@@ -1,0 +1,27 @@
+# QWNext
+
+Cliente QuakeWorld moderno, independente e escrito do zero, focado em **compatibilidade**, **desempenho competitivo** e **baixa latência**.
+
+> **Status: Fase 0, pesquisa e especificação.** Ainda não há código. Nenhuma implementação começa antes da aprovação da arquitetura e da matriz de compatibilidade QuakeWorld.
+
+## Filosofia
+
+1. **Compatibilidade primeiro.**
+2. **Desempenho competitivo em segundo.**
+3. **Gráficos modernos em terceiro.**
+4. **Experiência do usuário em todas as etapas.**
+
+Os gráficos nunca podem comprometer a jogabilidade competitiva.
+
+## Documentação
+
+| Capítulo | Documento |
+|---|---|
+| 0 | [Teses para revisão cruzada (Claude × Codex)](docs/00-teses-para-revisao-cruzada.md) |
+| 1 | [Estudo técnico e de arquitetura](docs/01-estudo-arquitetura.md) |
+| 2 | [Estudo comparativo de engines e projetos FPS](docs/02-estudo-comparativo-engines.md) |
+| — | [Decisões pendentes](docs/decisoes-pendentes.md) |
+
+## Aviso sobre as fontes
+
+Os capítulos 1 e 2 foram escritos a partir do conhecimento do assistente (até meados de 2026), **sem verificação ao vivo** da documentação nem do código-fonte. Os itens marcados com **[V]** precisam ser verificados antes de qualquer decisão definitiva.
