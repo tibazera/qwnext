@@ -24,11 +24,11 @@ Servidores escolhidos no hub.quakeworld.nu, com jogadores e vaga de espectador. 
 | Servidor | Partida | Resultado |
 |---|---|---|
 | França, MVDSV HBE 1.2.1 | FFA, 8 jogadores | dm2dmm4 baixado em 1,8 s; troca para e1m2 no meio; 46.068 pacotes, 38 perdidos; RESULT OK. A demo toca até o fim no ezQuake: 91.634 frames, com a troca de mapa |
-| Suécia, MVDSV 1.20-dev + KTX 1.48 | FFA, 11 jogadores, até o placar final | pkeg1 baixado em 1,4 s; ping de ~225 ms com 16% de perda real (6.308 pacotes); 39.795 recebidos; RESULT OK. A demo toca até o fim: 85.147 frames |
+| Suécia, MVDSV 1.20-dev + KTX 1.48 | FFA, 11 jogadores, até o placar final | pkeg1 baixado em 1,4 s; ping de ~225 ms com 13,7% de perda real (6.308 de 46.103 pacotes esperados); 39.795 recebidos; RESULT OK. A demo toca até o fim: 85.147 frames |
 
 **Observações:**
 - Mapas que vêm nos paks originais (e1m2 no `pak1.pak`) não podem ser baixados: o servidor recusa, igual faz com o ezQuake. O basedir precisa ter os paks originais.
-- A perda de 16% é real. A contagem segue o salto de sequência do netchan, como no Quake, e o `rate` não conta como perda. Com essa perda, os deltas se recuperaram sem nenhum erro de protocolo.
+- A perda de 13,7% é real. A contagem segue o salto de sequência do netchan, como no Quake, e o `rate` não conta como perda. Com essa perda, os deltas se recuperaram sem nenhum erro de protocolo.
 - O `play.sh` passou a copiar também o `pak1.pak`, porque as demos de partidas reais usam modelos dele (por exemplo `progs/end2.mdl`).
 
 ## Extensões além do núcleo
@@ -36,7 +36,7 @@ Servidores escolhidos no hub.quakeworld.nu, com jogadores e vaga de espectador. 
 |---|---|---|
 | `REPLACEMENTDELTAS` + `TE_BULLET` | **OK** | ezquakesv com `sv_pext_replacementdeltas 1`. O servidor recusa RD sem TE_BULLET (mensagem registrada). dm6→dm4, RESULT OK, 10 entidades por frame. O ezQuake toca a demo RD até o fim (2238 frames) |
 | `CHUNKEDDOWNLOADS` e download clássico | **OK** | Basedir sem mapas. dm6 (659 KB) baixado do ezquakesv e do MVDSV: 5 s no modo chunked, 23 s no clássico. Arquivo idêntico ao do servidor, sessão ativa em seguida |
-| `MVD1 HIDDEN_MESSAGES` | pendente | — |
+| `MVD1 HIDDEN_MESSAGES` | fora do M1 (Codex aprovou) | Os blocos só existem dentro de MVD/QTV (`dem_multiple(0)`); numa conexão ao vivo o servidor pode oferecer o bit, mas nunca manda o conteúdo. Fica para o futuro player MVD/QTV (D13) |
 
 ## Achados que mudam o plano
 1. **O `checksum2` do mapa difere entre ezquakesv e MVDSV.** O checksum integral é o mesmo nos dois, e ambos aceitam qualquer um dos dois valores. Por isso o QWNext envia o checksum integral.

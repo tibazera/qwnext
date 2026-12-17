@@ -48,7 +48,7 @@ Só esses bits são anunciados. O servidor nunca pode ativar mais do que isso (s
 | FTEX | 0x20000000 | `kFteChunkedDownloads` | Formato chunked de `svc_download` e blocos OOB (seção 6). Desligável com `--no-chunked` para testar o modo clássico |
 | MVD1 | 0x1 | `kMvdFloatCoords` | Coordenadas `float` só em entidades e jogadores |
 
-Ainda fora: `MVD1 HIDDEN_MESSAGES`, `FTE_PEXT_CSQC`. CSQC segue desligado no M1, por decisão aprovada.
+Ainda fora: `FTE_PEXT_CSQC`, desligado no M1 por decisão aprovada, e `MVD1 HIDDEN_MESSAGES`. Os blocos ocultos só existem dentro de MVD/QTV (`dem_multiple(0)`); numa conexão ao vivo o servidor pode oferecer o bit, mas nunca manda o conteúdo. Entram com o player MVD/QTV.
 
 `kClientZExt` reúne todos os bits Z_EXT conhecidos (511) e vai em `*z_ext` no userinfo.
 
