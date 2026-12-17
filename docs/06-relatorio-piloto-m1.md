@@ -31,6 +31,15 @@ Servidores escolhidos no hub.quakeworld.nu, com jogadores e vaga de espectador. 
 - A perda de 13,7% é real. A contagem segue o salto de sequência do netchan, como no Quake, e o `rate` não conta como perda. Com essa perda, os deltas se recuperaram sem nenhum erro de protocolo.
 - O `play.sh` passou a copiar também o `pak1.pak`, porque as demos de partidas reais usam modelos dele (por exemplo `progs/end2.mdl`).
 
+## Matriz de mapas (`tests/live/maps.sh`)
+Cada mapa num ezquakesv local, com o espectador entrando e recebendo frames por 6 s, sem e com replacement deltas.
+
+| Mapas | Sem RD | Com RD |
+|---|---|---|
+| start, e1m1, e1m3, e1m7, dm1–dm6, e2m2, e3m7, end | 13/13 OK | 13/13 OK |
+
+**Ainda não coberto:** mapas BSP2, HLBSP e com coordenadas fora de ±4096 (FLOATCOORDS). Nenhum deles existe no ambiente local, e conseguir um exige baixar mapas de fora.
+
 ## Extensões além do núcleo
 | Extensão | Status | Evidência |
 |---|---|---|
