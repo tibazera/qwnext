@@ -27,7 +27,7 @@ qwnext-spectate <host:porta> [--duration 1800] [--record saida.qwd] [--name qwne
   - `CHUNKEDDOWNLOADS`, `FLOATCOORDS`, `256PACKETENTITIES`, `MODELDBL`, `ENTITYDBL`, `ENTITYDBL2`, `SPAWNSTATIC2`, `TRANS`, `COLOURMOD`, `HLBSP` (este só para não ser recusado).
   - **Não** anunciar `CSQC` no M1: a VM QC chega depois (D9). Anunciar sem implementar quebraria a sessão.
 - **`FTE2`:** `REPLACEMENTDELTAS` quando o servidor oferecer. **Atenção:** o `mvdsvnew` local não implementa RD; o upstream implementa. A matriz cobre os dois.
-- **`MVD1`:** `FLOATCOORDS` e `HIDDEN_MESSAGES`. Os bits de predição de arma, EZCSQC e sprays ficam fora do M1.
+- **`MVD1`:** `FLOATCOORDS`. `HIDDEN_MESSAGES` saiu do M1 (decisão revisada pelo Codex): os blocos ocultos só existem em MVD/QTV e entram com o player MVD/QTV. Os bits de predição de arma, EZCSQC e sprays ficam fora do M1.
 - **`*z_ext` (userinfo):** `PM_TYPE`, `PM_TYPE_NEW`, `VIEWHEIGHT`, `SERVERTIME`, `PITCHLIMITS`, `JOIN_OBSERVE`, `PF_ONGROUND`, `VWEP`, `PF_SOLID` (igual a `CLIENT_EXTENSIONS`).
 
 **Regra:** só anunciar bits cujo formato de mensagem o parser já trata. Opcode de tamanho desconhecido = erro fatal com dump, nunca pular.
