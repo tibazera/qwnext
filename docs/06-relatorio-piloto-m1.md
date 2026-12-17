@@ -38,7 +38,11 @@ Cada mapa num ezquakesv local, com o espectador entrando e recebendo frames por 
 |---|---|---|
 | start, e1m1, e1m3, e1m7, dm1–dm6, e2m2, e3m7, end | 13/13 OK | 13/13 OK |
 
-**Ainda não coberto:** mapas BSP2, HLBSP e com coordenadas fora de ±4096 (FLOATCOORDS). Nenhum deles existe no ambiente local, e conseguir um exige baixar mapas de fora.
+| farroom (BSP29) e farroom2 (BSP2), sala em x/y 6000–6512 | 2/2 OK | 2/2 OK |
+
+As salas distantes são geradas de `tests/maps/farroom.map` com o `qbsp` do ericw-tools v0.18.1 (`tests/maps/build.sh`). O resumo da sessão mostra a maior coordenada decodificada: **6400.0**, acima do limite clássico de ±4096. Ela chega intacta porque o MVD1 FLOATCOORDS fica ativo. O ezquakesv não ativa o FTE FLOATCOORDS por padrão (FTEX efetivo sem 0x8000), mas o MVD1 cobre as coordenadas de entidades e jogadores.
+
+**Ainda não coberto:** HLBSP. O qbsp 0.18.1 não gera BSP30, e esse formato é raro em QW.
 
 ## Extensões além do núcleo
 | Extensão | Status | Evidência |

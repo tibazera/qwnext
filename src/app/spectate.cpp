@@ -1,5 +1,6 @@
 // qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md).
 #include <algorithm>
+#include <cmath>
 #include <cctype>
 #include <charconv>
 #include <chrono>
@@ -583,6 +584,16 @@ int Session::run() {
                 static_cast<unsigned long long>(dropsIn_), mapChanges_,
                 static_cast<unsigned long long>(parser_->entityFlushes));
     if (parser_->rdValid) std::printf("replacement deltas: %d entities in the last frame\n", parser_->rdLive());
+    {
+        // Largest |coordinate| decoded anywhere: shows whether far coordinates arrived intact.
+        float m = 0;
+        auto take = [&](const float* o) { for (int i = 0; i < 3; ++i) m = std::max(m, std::fabs(o[i])); };
+        for (auto& e : parser_->baselines) take(e.origin);
+        for (auto& f : parser_->frames) for (auto& e : f.entities) take(e.origin);
+        for (auto& e : parser_->rdEntities) take(e.origin);
+        for (auto& p : parser_->playerStates) take(p.origin);
+        std::printf("max |coord| seen: %.1f\n", m);
+    }
     std::printf("messages:");
     for (int i = 0; i < 256; ++i)
         if (parser_->counts[i]) std::printf(" %d:%llu", i, static_cast<unsigned long long>(parser_->counts[i]));
