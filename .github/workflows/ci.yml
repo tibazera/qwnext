@@ -2,6 +2,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
   schedule:
     - cron: "0 5 * * *"   # nightly 1 h fuzz (M1 criterion A6)
 
@@ -30,8 +31,11 @@ jobs:
         run: |
           CC=clang CXX=clang++ cmake -S . -B build -DQWNEXT_FUZZ=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build build -j --target fuzz-svc
-      - name: Fuzz the svc parser (5 min per push, 1 h nightly)
+      - name: Fuzz the svc parser (5 min per push or PR, 1 h nightly or manual)
         run: |
           mkdir -p corpus
-          secs=300; [ "${{ github.event_name }}" = schedule ] && secs=3600
+          secs=300
+          case "${{ github.event_name }}" in
+            schedule|workflow_dispatch) secs=3600 ;;
+          esac
           ./build/fuzz-svc corpus tests/fuzz-seeds -max_total_time=$secs -max_len=65536

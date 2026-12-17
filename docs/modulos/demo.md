@@ -23,6 +23,7 @@ O fim é um `dem_read` com sequência -1 e `svc_disconnect "EndOfDemo"`.
 | `QwdWriter(path)` / `ok()` | Abre o arquivo e informa falha |
 | `cmd(time, msec)` | Um `usercmd` nulo, que é o que um espectador manda |
 | `read(time, data, len)` | Um pacote recebido |
+| `set(time, incomingSequence, outgoingSequence)` | Grava `dem_set` com a sequência de saída seguida pela de entrada |
 | `finish(time)` | Grava o EndOfDemo e fecha. Quem chama confere `ok()` e falha a sessão se houve erro de escrita |
 
 ### Regras de gravação, todas aprendidas nos testes

@@ -4,8 +4,10 @@
 
 ## 1. Uso
 ```
-qwnext-spectate <host:porta> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome]
+qwnext-spectate <host[:porta]> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome] [--no-chunked]
 ```
+
+Quando a porta é omitida, o cliente usa `27500`.
 
 | Opção | Padrão | Função |
 |---|---|---|
@@ -21,12 +23,13 @@ Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 - uma linha de log por evento (`[tempo] categoria texto`);
 - um resumo com pacotes, perdas, trocas de mapa, flushes e contagem por opcode;
 - se houver RD, o número de entidades;
+- `max |coord| seen` mostra o maior valor absoluto entre as coordenadas das baselines clássicas, dos frames clássicos no anel, do estado RD publicado e dos estados de jogadores consultados no fim da sessão;
 - `RESULT: OK` (exit 0) ou `RESULT: FAIL (causa)` (exit 1). Exit 2 indica erro de uso, servidor que não resolve ou QWD que não abre.
 
 ## 2. Handshake (`Session::handshake`)
 1. Envia `getchallenge` por OOB, até 5 tentativas de 2 s.
 2. A resposta `c<challenge>` traz pares (id, máscara) das extensões **oferecidas**.
-3. **Anunciadas** = oferecidas ∩ `kSupported`. As três máscaras vão para o log.
+3. **Anunciadas** = oferecidas ∩ `kSupported`, com CHUNKEDDOWNLOADS removido se `--no-chunked` for usado. As máscaras oferecidas e anunciadas vão para o log durante o handshake. As efetivas saem no `serverdata`.
 4. Envia `connect 28 <qport> <challenge> "<userinfo>"`. O userinfo leva `\spectator\1`, `rate 25000`, `msg 1` e `*z_ext`; depois vem uma linha `0x<id> 0x<máscara>` por extensão anunciada.
 5. A resposta `j` significa aceito. Com `n<texto>`, a conexão foi recusada e a causa é informada.
 6. Logo depois do handshake: `parser.announced = anunciadas`, o relógio do signon começa e o cliente envia `new`.
@@ -78,7 +81,7 @@ Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico
 1. A cada 13 ms, `sendMove`.
 2. Verifica o prazo de signon (20 s) **antes** de cada `recv`.
 3. Recebe um datagrama. Descarta o que não vem do servidor. Um OOB `n` guarda o texto.
-4. `chan.process` descarta duplicados.
+4. `chan.process` descarta cabeçalhos incompletos e pacotes duplicados ou fora de ordem.
 5. `parser.parse`. Em caso de exceção: `FAIL` com um dump hexadecimal de até 48 bytes ao redor do erro.
 6. Se estiver gravando, escreve o pacote, já com os stufftexts reescritos pelo `StuffFilter`.
 7. Verifica a ativação.

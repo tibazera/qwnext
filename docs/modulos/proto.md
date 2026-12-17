@@ -40,13 +40,13 @@ Só esses bits são anunciados. O servidor nunca pode ativar mais do que isso (s
 | FTEX | 0x400 | `kFteTeBullet` | Temp entities 14, 15, 17–21. São decodificadas sempre, como no ezQuake. O ezquakesv exige esse bit junto com RD |
 | FTEX | 0x1000 | `kFteModelDbl` | Modelo > 255 (`U_FTE_MODELDBL`, bit alto do skin em `playerinfo`, `modellistshort`) |
 | FTEX | 0x2000 / 0x4000 | `kFteEntityDbl` / `kFteEntityDbl2` | Números de entidade > 511 em `packetentities` |
-| FTEX | 0x8000 | `kFteFloatCoords` | Coordenadas `float` e ângulos de 16 bits em todas as mensagens |
+| FTEX | 0x8000 | `kFteFloatCoords` | Coordenadas `float` e ângulos de 16 bits nos campos que usam os tamanhos padrão de `MsgReader` |
 | FTEX | 0x80000 | `kFteColourMod` | Três bytes de colourmod no delta |
 | FTEX | 0x400000 | `kFteSpawnStatic2` | `svc_fte_spawnbaseline2` (66) e `svc_fte_spawnstatic2` (21) |
 | FTEX | 0x1000000 | `kFte256PacketEntities` | O limite de entidades por frame sobe de 64 para 256 |
 | FTE2 | 0x8 | `kFte2ReplacementDeltas` | Entidades por replacement deltas (seção 5) e as mensagens que vêm junto |
 | FTEX | 0x20000000 | `kFteChunkedDownloads` | Formato chunked de `svc_download` e blocos OOB (seção 6). Desligável com `--no-chunked` para testar o modo clássico |
-| MVD1 | 0x1 | `kMvdFloatCoords` | Coordenadas `float` só em entidades e jogadores |
+| MVD1 | 0x1 | `kMvdFloatCoords` | Coordenadas `float` nos deltas de entidades, nas baselines e estáticas que usam deltas ou RD, e em `playerinfo`. `svc_spawnbaseline` conserva os tamanhos padrão, definidos pelo FTEX |
 
 Ainda fora: `FTE_PEXT_CSQC`, desligado no M1 por decisão aprovada, e `MVD1 HIDDEN_MESSAGES`. Os blocos ocultos só existem dentro de MVD/QTV (`dem_multiple(0)`); numa conexão ao vivo o servidor pode oferecer o bit, mas nunca manda o conteúdo. Entram com o player MVD/QTV.
 
@@ -55,7 +55,7 @@ Ainda fora: `FTE_PEXT_CSQC`, desligado no M1 por decisão aprovada, e `MVD1 HIDD
 ## 3. `svc.h` / `svc.cpp`: `SvcParser`
 
 ```cpp
-SvcParser p(events);      // callbacks: stufftext, print, serverdata, soundlistDone, modellistDone, disconnect
+SvcParser p(events);      // callbacks: stufftext, print, serverdata, soundlistDone, modellistDone, disconnect, download
 p.announced = negotiated; // o que anunciamos (antes do primeiro serverdata)
 p.parse(reader, incomingSequence, outgoingSequence); // uma mensagem do servidor, sem o cabeçalho do netchan
 ```
@@ -65,13 +65,14 @@ Em entrada inválida, `parse` lança `BadRead` ou `ProtocolError`. Quem chama tr
 ### 3.1 `svc_serverdata`: o ponto de reinício
 - Lê os pares de extensão até o número do protocolo. Qualquer valor diferente de 28 lança erro.
 - **Validação de segurança:** uma extensão efetiva fora de `announced` lança `ProtocolError`.
-- Zera todo o estado por mapa:
+- Reinicia o estado usado no próximo mapa:
   - listas de modelos e sons;
   - baselines e baselines RD;
   - jogadores, estados e stats;
   - `serverinfo`;
   - anel de frames e `validSequence`;
   - entidades RD e `playerModel`.
+- Também zera a contagem de entidades estáticas. Os contadores de opcodes e *flushes* são cumulativos na sessão.
 - Dispara `ev.serverdata`.
 
 ### 3.2 Listas: `svc_modellist`, `svc_soundlist`, `svc_fte_modellistshort`, `svc_fte_soundlistshort`
@@ -87,7 +88,7 @@ Segue `CL_ParsePacketEntities` do ezQuake.
 - Um delta precisa de uma base válida. A base é `Frame::deltaSequence`, gravado pelo `clc_move` que pediu o delta. Ela é rejeitada, com *flush* (a mensagem é consumida e o frame invalidado), quando:
   - `oldpacket <= 0`;
   - os 6 bits baixos do byte `from` não batem com os de `oldpacket`;
-  - a base está fora do anel: a diferença de sequências chega a 63 (`kUpdateBackup - 1`);
+  - a sequência de saída está 63 pacotes ou mais à frente da base ou do frame recebido (`kUpdateBackup - 1`);
   - `!base.valid` ou `base.sequence != oldpacket`.
 - O número da entidade usa 9 bits. `U_MOREBITS` com ENTITYDBL/ENTITYDBL2 acrescenta bits altos, inclusive em `U_REMOVE`, que precisa consumir esses bits.
 - O limite de entidades (64, ou 256 com 256PACKETENTITIES) é verificado na **inserção**, depois das remoções, e outra vez no fim.
@@ -110,7 +111,7 @@ Limites iguais aos do ezQuake `csqc`: no máximo 4096 entidades estáticas (`svc
 
 `svc_download` (41) é decodificado em `parseDownload` e entregue pelo evento `download`; o formato está na seção 6. Um opcode desconhecido lança `ProtocolError` com o deslocamento.
 
-`stuffs`: cada `svc_stufftext` da última mensagem, com a faixa de bytes e o texto. O gravador de demo usa isso para reescrever comandos (ver [demo.md](demo.md)).
+`stuffs` guarda a faixa de bytes e o texto de cada `svc_stufftext` do último pacote. `downloads` guarda as faixas de `svc_download`. O gravador usa as duas listas para reescrever comandos e remover downloads (ver [demo.md](demo.md)).
 
 ### 3.6 Temp entities (`parseTempEntity`)
 Cobre o conjunto do `CL_ParseTEnt` do ezQuake.
@@ -197,7 +198,7 @@ O formato depende de `FTE_PEXT_CHUNKEDDOWNLOADS` (0x20000000), agora anunciado. 
 | Modo | Corpo |
 |---|---|
 | Clássico | `short size`, `byte percent`, `size` bytes de dados. `size == -1` significa arquivo inexistente. Percent acima de 100, ou size abaixo de -1, é rejeitado |
-| Chunked, anúncio | `long -1`, `long total` e o nome. `total` -1 indica não encontrado, -2 negado e -3 cancelado |
+| Chunked, anúncio | `long chunk` negativo, `long total` e o nome. `total` -1 indica não encontrado, -2 negado e -3 cancelado |
 | Chunked, bloco | `long chunk` e 1024 bytes, com o último completado com zeros |
 
 No modo chunked, os blocos também chegam por OOB: `ff ff ff ff 'n' "\chunk" <long número> svc_download <corpo>`. A sessão confere o número e depois chama `parseDownload`, que é público por causa disso.
@@ -207,6 +208,7 @@ Os testes estão em `tests/test_main.cpp`:
 - CRC (0x29B1) e MD4("abc");
 - ida e volta de `MsgReader`/`MsgWriter`;
 - decodificação básica de `svc`;
+- coordenadas FLOATCOORDS de FTEX e MVD1 em baselines, entidades e jogadores, com comparação exata além de 4096;
 - RD: frame completo, delta, remoção, frame fora de ordem rejeitado com o estado preservado.
 
 O fuzzer (`tests/fuzz_svc.cpp`) alimenta um único parser com pacotes encadeados, para que os deltas encontrem bases válidas.

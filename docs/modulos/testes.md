@@ -10,7 +10,8 @@
 | `MsgReader`/`MsgWriter` | Ida e volta dos tipos. O NUL obrigatório não tem teste unitário; o fuzzer o exercita |
 | Netchan | Reliable, ack, reenvio com perda |
 | svc básico | serverdata, stufftext, baseline, opcode desconhecido |
-| `testSafePath` | Traversal, absoluto, drive, barra invertida |
+| `testFloatCoords` | FTEX e MVD1 em baselines, `packetentities` e `playerinfo`, com coordenadas fracionárias além de 4096 e comparação exata |
+| `testSafePath` | Travessia de diretórios, caminho absoluto, unidade do Windows, barra invertida e barra dupla |
 | `testStuffFilter` | Separação de comandos, retenção, CRLF, aspas, comentário, macro, teto de 8 KiB |
 | `testLimits` | Índice de som estático, cursor de soundlist e teto de 4096 estáticas: rejeita além do limite e mantém o alinhamento no limite |
 | `testReplacementDeltas` | Frame RD completo, delta, remoção de um slot vazio, frame fora de ordem rejeitado com estado preservado |
@@ -21,7 +22,7 @@ Com `-DQWNEXT_SANITIZE=ON`, tudo roda sob ASan/UBSan com `-fno-sanitize-recover=
 ## 2. Fuzzing (`tests/fuzz_svc.cpp`, alvo `fuzz-svc`)
 - Compilação: `CC=clang CXX=clang++ cmake -DQWNEXT_FUZZ=ON`. A biblioteca `qwcore` inteira também é instrumentada.
 - A entrada é uma sequência de `[u16 tamanho][pacote]` aplicada a **um único** parser, com sequências crescentes e `deltaSequence` definido como faria o cliente. Assim, os deltas alcançam bases válidas.
-- As sementes ficam em `tests/fuzz-seeds/`: pacotes reais de uma demo do dm6, encadeados.
+- As sementes ficam em `tests/fuzz-seeds/`. Além dos pacotes encadeados de uma demo do dm6, há sequências sintéticas para RD (reinício do mundo e delta), download clássico e chunked (anúncio e bloco) e coordenadas MVD1 em `packetentities` e `playerinfo`.
 - Uma exceção é o resultado esperado para entrada ruim. Crash, leak ou UB são os bugs procurados.
 
 ```sh
@@ -47,11 +48,14 @@ Ambiente em `~/qwnext-srv`:
 | `maps.sh` | Matriz de mapas | Um ezquakesv local por mapa, sem e com RD; uma linha de resultado por execução (`MAPS="..."` troca a lista) |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
+`tests/maps/build.sh` gera as salas distantes `farroom.bsp` (BSP29) e `farroom2.bsp` (BSP2) em `~/qwnext-srv/id1/maps`, com o `qbsp` indicado por `QBSP`.
+
 ## 4. CI (`.github/workflows/ci.yml`)
 - **A cada push/PR:**
   - build ASan/UBSan e unitários;
   - fuzz de 5 min.
 - **Toda noite (cron 05:00 UTC):** fuzz de 1 h, que é o critério A6.
+- **Disparo manual (`workflow_dispatch`):** build ASan/UBSan, unitários e fuzz de 1 h.
 - `UBSAN_OPTIONS=halt_on_error=1`.
 
 ## 5. Estado dos critérios do M1

@@ -9,12 +9,13 @@
 Vfs vfs(basedir, gamedir);                    // gamedir vem do servidor (svc_serverdata)
 std::optional<std::vector<uint8_t>> f = vfs.read("maps/dm6.bsp");
 std::optional<MapChecksums> cs = mapChecksums(*f);
+bool bspOk = validBsp(*f);
 bool ok = safeRelativePath("maps/dm6.bsp");
 ```
 
 ## 2. Ordem de busca (igual à do Quake)
 Para cada diretório, em ordem: `gamedir` (se for válido e diferente de `qw`/`id1`), depois `qw`, depois `id1`.
-1. Os `.pak` do diretório, do **maior número para o menor** (`pak9` vence `pak0`). Os PAKs são procurados de `pak0` até `pak99`, e a procura para no primeiro número que não existe.
+1. Os `.pak` do diretório, do **maior número para o menor** (`pak9` vence `pak0`). A enumeração vai de `pak0` até `pak99` e para no primeiro erro ao consultar o tamanho de um PAK, inclusive quando o arquivo está ausente.
 2. Os arquivos soltos do diretório.
 
 O primeiro que contiver o arquivo vence. Nomes dentro do PAK são comparados em minúsculas.
@@ -36,6 +37,7 @@ O servidor escolhe o `gamedir` e os nomes dos modelos, então tudo é tratado co
 O servidor confere o checksum no `prespawn`.
 - `checksum` é o XOR dos MD4 dobrados (`blockChecksum`) de cada lump, **menos as entidades**.
 - `checksum2` também ignora visibilidade, folhas e nós.
+- `mapChecksums` verifica o tamanho do cabeçalho e os limites dos lumps usados no cálculo. A validação da versão e de todos os lumps, inclusive o de entidades, fica em `validBsp`, usado antes de publicar um mapa baixado.
 - **O que o cliente envia:** o `checksum` integral. O ezquakesv calcula o `checksum2` por outras regras; ver o relatório `docs/06`. O integral é o mesmo nos dois servidores e ambos o aceitam. Isso foi conferido com um MD4 independente em Python.
 
 ## 5. Download de arquivos (`download.h`, `download.cpp`)
@@ -55,7 +57,7 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 - No fim, o temporário é lido de volta e precisa passar por `validBsp` (`vfs.h`): versão 29 (Quake), 30 (Half-Life) ou BSP2/2PSB, com os 15 lumps dentro do arquivo, inclusive o de entidades. Só então ocorre o `renameat`.
 - Qualquer falha remove o temporário: escrita, `fclose`, BSP inválido, `rename` ou o fim da sessão no meio. Um arquivo incompleto ou inválido nunca recebe o nome definitivo.
 
-**Progresso:** `onMessage` devolve `true` só quando houve progresso: bytes novos ou uma mudança de estado (início, anúncio, fim, falha). Blocos duplicados, fora da faixa, antecipados ou clássicos vazios devolvem `false`.
+**Progresso:** `onMessage` devolve `true` quando recebe bytes novos ou muda de estado (início, anúncio, fim, falha). Blocos chunked duplicados, fora da faixa ou antecipados devolvem `false`. Um bloco clássico vazio só conta se mudar o estado.
 
 **Modo clássico:** cada bloco é anexado. `percent == 100` termina o download; antes disso, `wantsNextdl()` pede à sessão um `nextdl` reliable.
 

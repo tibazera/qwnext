@@ -134,6 +134,81 @@ static void testSvcBasics() {
     assert(threw);
 }
 
+static void testFloatCoords() {
+    constexpr int entity = 5, player = 3;
+    constexpr int originBits = (1 << 9) | (1 << 10) | (1 << 11);
+    constexpr float origin[] = {6400.25f, -4300.5f, 16.125f};
+
+    for (bool fte : {true, false}) {
+        SvcParser p{SvcEvents{}};
+        p.announced = fte ? Extensions{kFteFloatCoords, 0, 0}
+                          : Extensions{kFteSpawnStatic2, 0, kMvdFloatCoords};
+        MsgWriter signon;
+        signon.u8(svc_serverdata);
+        signon.s32(static_cast<int32_t>(kProtoFTE));
+        signon.s32(static_cast<int32_t>(p.announced.fte));
+        if (!fte) {
+            signon.s32(static_cast<int32_t>(kProtoMVD1));
+            signon.s32(static_cast<int32_t>(kMvdFloatCoords));
+        }
+        signon.s32(kProtocolVersion);
+        signon.s32(1);
+        signon.str("qw");
+        signon.u8(128 | player);
+        signon.str("Float coordinates");
+        for (int i = 0; i < 10; ++i) signon.f32(0);
+        MsgReader serverdata(signon.buf.data(), signon.size());
+        p.parse(serverdata, 1, 2);
+
+        MsgWriter w;
+        w.u8(svc_spawnbaseline);
+        w.s16(entity);
+        w.u8(1); w.u8(0); w.u8(0); w.u8(0);
+        for (float value : origin) {
+            if (fte) {
+                w.f32(value);
+                w.s16(0x2080);
+            } else {
+                // MVD1 keeps the classic baseline's short coordinates and byte angles.
+                w.s16(129);
+                w.u8(32);
+            }
+        }
+        if (!fte) {
+            // SPAWNSTATIC2 baselines use the entity delta format, including MVD1 float coordinates.
+            w.u8(svc_fte_spawnbaseline2);
+            w.s16((entity + 1) | originBits);
+            for (float value : origin) w.f32(value);
+        }
+
+        w.u8(svc_packetentities);
+        w.s16(entity | originBits);
+        for (float value : origin) w.f32(-value);
+        w.s16(0);
+        w.u8(svc_playerinfo);
+        w.u8(player);
+        w.s16(0);  // flags
+        for (float value : origin) w.f32(value);
+        w.u8(7);  // frame
+        w.u8(svc_nop);
+
+        MsgReader r(w.buf.data(), w.size());
+        p.parse(r, 2, 3);
+        assert(r.eof() && p.counts[svc_nop] == 1);
+        const auto& frame = p.frames[2];
+        assert(p.validSequence == 2 && frame.valid && frame.entities.size() == 1);
+        assert(frame.entities[0].number == entity && frame.entities[0].modelindex == 1);
+        assert(p.playerStates[player].frame == 7);
+        for (int i = 0; i < 3; ++i) {
+            assert(p.baselines[entity].origin[i] == (fte ? origin[i] : 16.125f));
+            assert(p.baselines[entity].angles[i] == (fte ? 45.703125f : 45.0f));
+            if (!fte) assert(p.baselines[entity + 1].origin[i] == origin[i]);
+            assert(frame.entities[0].origin[i] == -origin[i]);
+            assert(p.playerStates[player].origin[i] == origin[i]);
+        }
+    }
+}
+
 static void testSafePath() {
     assert(safeRelativePath("maps/dm6.bsp"));
     assert(!safeRelativePath("../etc/passwd"));
@@ -356,6 +431,7 @@ int main() {
     testMsgRoundTrip();
     testNetchanReliable();
     testSvcBasics();
+    testFloatCoords();
     std::puts("tests: OK");
     return 0;
 }

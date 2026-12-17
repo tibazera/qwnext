@@ -8,7 +8,7 @@
 
 | API | Comportamento |
 |---|---|
-| `Addr` | IP e porta em ordem de rede. `str()` gera "a.b.c.d:porta". `resolve("host:porta")` usa o resolvedor do sistema |
+| `Addr` | IP e porta em ordem de rede. `str()` gera `a.b.c.d:porta`. `resolve("host:porta")` usa o resolvedor do sistema, com porta `27500` quando omitida |
 | `UdpSocket()` | Socket não bloqueante. O sistema atribui a porta efêmera no primeiro envio |
 | `send(to, data, len)` | `sendto`. Erros são ignorados, porque UDP já é com perda |
 | `recv(out, from, timeoutMs)` | Espera um datagrama com `poll`. Devolve `false` se o tempo esgotar |
@@ -32,7 +32,7 @@ O cabeçalho recebido do servidor tem 8 bytes (sequência e ack) e não traz qpo
 |---|---|
 | `queueReliable(cmd)` | Enfileira um comando **inteiro**, por exemplo `clc_stringcmd` com o texto. Recusa um comando vazio ou maior que 1450 bytes, que nunca caberia |
 | `transmit(unreliable)` | Monta um pacote: reenvia o reliable se for preciso, ou abre um reliable novo com os comandos da fila que couberem; depois acrescenta o não confiável se couber |
-| `process(pkt, len, &off)` | Valida o cabeçalho recebido. Devolve `false` para pacote duplicado ou fora de ordem, que deve ser descartado. Atualiza acks e a contagem de perda (`dropped()`) |
+| `process(pkt, len, off)` | Recebe `off` por referência. Devolve `false` para cabeçalhos com menos de 8 bytes e pacotes duplicados ou fora de ordem. Ao aceitar um pacote, atualiza os acks e `dropped()`, a lacuna desde a última sequência aceita |
 
 ### Regras do reliable, iguais às do Quake
 - Só existe um reliable em voo, marcado por `reliableSequence_`, que alterna entre 0 e 1.
