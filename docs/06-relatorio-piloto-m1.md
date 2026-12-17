@@ -52,3 +52,12 @@
 - Testes de mapas que exigem RD e `FLOATCOORDS`, e de mapas com sons estendidos.
 - A4 com partida real.
 - CI rodando os testes e o fuzzing.
+
+## Limite aceito: `packet` em demos
+O gravador remove `packet` e comandos com macro no nome, seguindo a semântica do `cbuf_svc` (`src/demo/stuff_filter.cpp`). Isso é só defesa em profundidade. Um `alias`, `tempalias` ou `exec` preservado ainda pode chegar a `packet` durante o playback, e remover todos eles quebraria a fidelidade dos aliases do KTX. O ezQuake também grava os stufftexts do servidor sem filtro, e o `CL_Packet_f` dele (`cl_cmd.c:394`) não bloqueia o comando durante o playback.
+
+**Requisito do player QWNext:** durante o playback, `packet` e qualquer envio de rede disparado por comando ficam desativados no próprio comando, não no gravador. Fica sugerido também levar ao ezQuake upstream a mesma guarda em `CL_Packet_f` com `cls.demoplayback`.
+
+## Direção de UI
+- Sem menu tradicional.
+- Ponto de partida para HUD e demo viewer: o modo broadcast já prototipado pelo usuário, nos commits locais `uq-demo-viewer`, branch `feature/demo-viewer`: `f8b651035` (broadcast + HUD), `d5db3b091` (split lado a lado) e `664e8efdc` (`broadcast_viewer` para QTV e observe).
