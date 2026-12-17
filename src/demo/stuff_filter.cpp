@@ -4,14 +4,17 @@
 
 namespace qw {
 
-std::string stuffCommandName(const std::string& cmd) {
+std::string stuffCommandName(const std::string& raw) {
+    std::string cmd;  // ezQuake drops every '\r' from the line before tokenizing
+    for (char c : raw)
+        if (c != '\r') cmd.push_back(c);
     size_t i = 0;
     while (i < cmd.size() && (cmd[i] == ' ' || cmd[i] == '\t' || cmd[i] == '\r' || cmd[i] == '\n')) ++i;
     if (cmd.compare(i, 2, "//") == 0) return "";  // the rest of the line is a comment
     std::string name;
     if (i < cmd.size() && cmd[i] == '"') {
         for (++i; i < cmd.size() && cmd[i] != '"'; ++i)
-            if (cmd[i] != '\r') name.push_back(cmd[i]);
+            name.push_back(cmd[i]);
     } else {
         for (; i < cmd.size() && static_cast<unsigned char>(cmd[i]) > ' '; ++i) name.push_back(cmd[i]);
     }
@@ -20,6 +23,10 @@ std::string stuffCommandName(const std::string& cmd) {
 }
 
 std::string StuffFilter::feed(const std::string& text) {
+    if (pending_.size() + text.size() > kMaxPending) {
+        overflow_ = true;  // more than cbuf_svc holds: the stream can no longer be mirrored
+        return "";
+    }
     pending_ += text;
     std::string out;
     size_t start = 0;
@@ -36,7 +43,9 @@ std::string StuffFilter::feed(const std::string& text) {
         }
         if (i == pending_.size()) break;  // incomplete: cbuf_svc waits for the rest
         std::string cmd = pending_.substr(start, i + 1 - start);
-        if (stuffCommandName(cmd.substr(0, cmd.size() - 1)) != "packet") out += cmd;
+        // A '$' in the name expands at run time to something we cannot see: drop it too.
+        std::string name = stuffCommandName(cmd.substr(0, cmd.size() - 1));
+        if (name != "packet" && name.find('$') == std::string::npos) out += cmd;
         start = i + 1;
     }
     pending_.erase(0, start);

@@ -14,8 +14,13 @@ public:
     // Feed one svc_stufftext; returns the text to write in its place (may be empty).
     std::string feed(const std::string& text);
 
+    // True once the held-back text passed cbuf_svc's 8 KiB; the demo must be abandoned.
+    bool overflow() const { return overflow_; }
+    static constexpr size_t kMaxPending = 8192;
+
 private:
     std::string pending_;
+    bool overflow_ = false;
 };
 
 // The command name as ezQuake's tokenizer reads it: skips spaces, '\r' and leading "//" comments,

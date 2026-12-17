@@ -441,6 +441,7 @@ int Session::run() {
                 size_t at = 0;
                 for (auto& st : parser_->stuffs) {
                     std::string t = stuffFilter_.feed(st.text);
+                    if (stuffFilter_.overflow()) fail("demo: server stuffed more than 8 KiB without a command end");
                     if (t == st.text) continue;
                     kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + st.start));
                     if (!t.empty()) {

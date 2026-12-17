@@ -148,6 +148,13 @@ static void testStuffFilter() {
     assert(f.feed("\"packet\" x\n") == "");    // quoted command name
     assert(f.feed("echo \"a;packet\" // c;packet\n") == "echo \"a;packet\" // c;packet\n");
     assert(stuffCommandName("  Packet x") == "packet");
+    assert(stuffCommandName("pac\rket x") == "packet");
+    assert(f.feed("pac\rket 1.2.3.4:5 x\n$cmd y\necho ok\n") == "echo ok\n");
+    StuffFilter g;
+    g.feed(std::string(8000, 'a'));
+    assert(!g.overflow());
+    g.feed(std::string(300, 'a'));
+    assert(g.overflow());
 }
 
 int main() {
