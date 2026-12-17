@@ -1,0 +1,67 @@
+// QuakeWorld protocol 28 constants and the extension bits QWNext speaks.
+// Values match qwprot/src/protocol.h (MVDSV, ezQuake).
+#pragma once
+#include <cstdint>
+
+namespace qw {
+
+inline constexpr int kProtocolVersion = 28;
+inline constexpr uint32_t kProtoFTE = 'F' | 'T' << 8 | 'E' << 16 | 'X' << 24;
+inline constexpr uint32_t kProtoFTE2 = 'F' | 'T' << 8 | 'E' << 16 | '2' << 24;
+inline constexpr uint32_t kProtoMVD1 = 'M' | 'V' << 8 | 'D' << 16 | static_cast<uint32_t>('1') << 24;
+
+inline constexpr int kMaxClients = 32;
+inline constexpr int kMaxEdicts = 2048;
+inline constexpr int kUpdateBackup = 64;
+inline constexpr int kUpdateMask = kUpdateBackup - 1;
+
+// FTE_PEXT_*
+inline constexpr uint32_t kFteTrans = 0x00000008;
+inline constexpr uint32_t kFteHlbsp = 0x00000200;
+inline constexpr uint32_t kFteModelDbl = 0x00001000;
+inline constexpr uint32_t kFteEntityDbl = 0x00002000;
+inline constexpr uint32_t kFteEntityDbl2 = 0x00004000;
+inline constexpr uint32_t kFteFloatCoords = 0x00008000;
+inline constexpr uint32_t kFteColourMod = 0x00080000;
+inline constexpr uint32_t kFteSpawnStatic2 = 0x00400000;
+inline constexpr uint32_t kFte256PacketEntities = 0x01000000;
+// MVD_PEXT1_*
+inline constexpr uint32_t kMvdFloatCoords = 1u << 0;
+// Z_EXT_*
+inline constexpr int kZExtPmType = 1 << 0, kZExtPmTypeNew = 1 << 1, kZExtViewHeight = 1 << 2,
+                     kZExtServerTime = 1 << 3, kZExtPitchLimits = 1 << 4, kZExtJoinObserve = 1 << 5,
+                     kZExtPfOnGround = 1 << 6, kZExtVwep = 1 << 7, kZExtPfSolid = 1 << 8;
+inline constexpr int kClientZExt = kZExtPmType | kZExtPmTypeNew | kZExtViewHeight | kZExtServerTime |
+                                   kZExtPitchLimits | kZExtJoinObserve | kZExtPfOnGround | kZExtVwep | kZExtPfSolid;
+
+struct Extensions {
+    uint32_t fte = 0, fte2 = 0, mvd1 = 0;
+};
+
+// What this build can decode. Only these bits are ever announced (spec 05, section 3).
+// ponytail: CHUNKEDDOWNLOADS and REPLACEMENTDELTAS come in later M1 steps.
+inline constexpr Extensions kSupported{
+    kFteTrans | kFteHlbsp | kFteModelDbl | kFteEntityDbl | kFteEntityDbl2 | kFteFloatCoords | kFteColourMod |
+        kFteSpawnStatic2 | kFte256PacketEntities,
+    0,
+    kMvdFloatCoords,
+};
+
+enum Svc : uint8_t {
+    svc_bad = 0, svc_nop = 1, svc_disconnect = 2, svc_updatestat = 3, nq_svc_time = 7, svc_sound = 6,
+    svc_print = 8, svc_stufftext = 9, svc_setangle = 10, svc_serverdata = 11, svc_lightstyle = 12,
+    svc_updatefrags = 14, svc_stopsound = 16, svc_damage = 19, svc_spawnstatic = 20,
+    svc_fte_spawnstatic2 = 21, svc_spawnbaseline = 22, svc_temp_entity = 23, svc_setpause = 24,
+    svc_centerprint = 26, svc_killedmonster = 27, svc_foundsecret = 28, svc_spawnstaticsound = 29,
+    svc_intermission = 30, svc_finale = 31, svc_cdtrack = 32, svc_sellscreen = 33, svc_smallkick = 34,
+    svc_bigkick = 35, svc_updateping = 36, svc_updateentertime = 37, svc_updatestatlong = 38,
+    svc_muzzleflash = 39, svc_updateuserinfo = 40, svc_download = 41, svc_playerinfo = 42, svc_nails = 43,
+    svc_chokecount = 44, svc_modellist = 45, svc_soundlist = 46, svc_packetentities = 47,
+    svc_deltapacketentities = 48, svc_maxspeed = 49, svc_entgravity = 50, svc_setinfo = 51,
+    svc_serverinfo = 52, svc_updatepl = 53, svc_nails2 = 54, svc_fte_modellistshort = 60,
+    svc_fte_spawnbaseline2 = 66,
+};
+
+enum Clc : uint8_t { clc_nop = 1, clc_move = 3, clc_stringcmd = 4, clc_delta = 5 };
+
+}  // namespace qw

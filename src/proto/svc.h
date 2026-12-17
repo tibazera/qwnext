@@ -1,0 +1,98 @@
+// Server-to-client message decoder and the world state it updates.
+// It knows nothing about where the bytes came from (netchan, demo), per T19.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#include "proto/msg.h"
+#include "proto/protocol.h"
+
+namespace qw {
+
+struct EntityState {
+    int number = 0;
+    int flags = 0;
+    int modelindex = 0, frame = 0, colormap = 0, skinnum = 0, effects = 0;
+    float origin[3] = {0, 0, 0};
+    float angles[3] = {0, 0, 0};
+    int trans = 255;
+    uint8_t colourmod[3] = {32, 32, 32};
+};
+
+struct PlayerState {
+    int flags = 0, frame = 0, msec = 0, modelindex = 0, skinnum = 0, effects = 0, weaponframe = 0, alpha = 255;
+    float origin[3] = {0, 0, 0};
+    float velocity[3] = {0, 0, 0};
+};
+
+struct PlayerInfo {
+    int userid = 0, frags = 0, ping = 0, pl = 0;
+    std::string userinfo;
+};
+
+struct Frame {
+    int deltaSequence = -1;          // set by the sender of the matching clc_move
+    bool valid = false;
+    std::vector<EntityState> entities;
+};
+
+// Events the session reacts to. All are optional.
+struct SvcEvents {
+    std::function<void(const std::string&)> stufftext;
+    std::function<void(int level, const std::string&)> print;
+    std::function<void()> serverdata;
+    std::function<void(int next)> soundlistDone;   // next != 0 means "ask for more from index next"
+    std::function<void(int next)> modellistDone;
+    std::function<void(const std::string&)> disconnect;
+};
+
+class SvcParser {
+public:
+    explicit SvcParser(SvcEvents ev) : ev_(std::move(ev)) {}
+
+    Extensions ext;          // effective, from svc_serverdata
+    int zext = 0;            // Z_EXT bits both sides agreed on
+    int servercount = 0;
+    int playernum = 0;
+    bool spectator = false;
+    std::string gamedir, levelname;
+    std::vector<std::string> models{""}, sounds{""};
+    std::map<std::string, std::string> serverinfo;
+    std::array<PlayerInfo, kMaxClients> players{};
+    std::array<PlayerState, kMaxClients> playerStates{};
+    std::array<int, 32> stats{};
+    std::array<Frame, kUpdateBackup> frames{};
+    int validSequence = 0;
+    std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);
+    int staticEntities = 0;
+    uint64_t counts[256] = {};
+    uint64_t entityFlushes = 0;
+
+    // Decodes one server message (the payload after the netchan header).
+    // Throws BadRead or ProtocolError on anything it cannot decode.
+    void parse(MsgReader& r, int incomingSequence, int outgoingSequence);
+
+private:
+    void parseServerData(MsgReader& r);
+    void parseList(MsgReader& r, bool models, bool shortCount);
+    void parseBaseline(MsgReader& r, EntityState& es);
+    void parseDelta(MsgReader& r, const EntityState& from, EntityState& to, int bits);
+    void parsePacketEntities(MsgReader& r, bool delta, int incomingSequence, int outgoingSequence);
+    void flushEntityPacket(MsgReader& r);
+    void parsePlayerinfo(MsgReader& r);
+    void parseTempEntity(MsgReader& r);
+    void parseSound(MsgReader& r);
+    void setCoordSizes(MsgReader& r) const;
+
+    SvcEvents ev_;
+};
+
+struct ProtocolError : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+
+}  // namespace qw

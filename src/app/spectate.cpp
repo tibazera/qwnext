@@ -1,0 +1,418 @@
+// qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md).
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <optional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "demo/qwd.h"
+#include "fs/vfs.h"
+#include "net/netchan.h"
+#include "net/udp.h"
+#include "proto/checksum.h"
+#include "proto/protocol.h"
+#include "proto/svc.h"
+
+using namespace qw;
+using Clock = std::chrono::steady_clock;
+
+namespace {
+
+struct Options {
+    std::string server;
+    std::string basedir = ".";
+    std::string name = "qwnext-m1";
+    std::string record;
+    double duration = 1800;
+    int msec = 13;  // ~77 packets per second
+};
+
+void usage() {
+    std::fprintf(stderr,
+                 "usage: qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
+                 "                       [--basedir dir] [--name name]\n");
+}
+
+std::optional<Options> parseArgs(int argc, char** argv) {
+    Options o;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        auto next = [&]() -> std::optional<std::string> {
+            if (i + 1 >= argc) return std::nullopt;
+            return std::string(argv[++i]);
+        };
+        if (a == "--duration") { auto v = next(); if (!v) return std::nullopt; o.duration = std::stod(*v); }
+        else if (a == "--record") { auto v = next(); if (!v) return std::nullopt; o.record = *v; }
+        else if (a == "--basedir") { auto v = next(); if (!v) return std::nullopt; o.basedir = *v; }
+        else if (a == "--name") { auto v = next(); if (!v) return std::nullopt; o.name = *v; }
+        else if (!a.empty() && a[0] != '-' && o.server.empty()) o.server = a;
+        else return std::nullopt;
+    }
+    if (o.server.empty()) return std::nullopt;
+    return o;
+}
+
+std::string hex(uint32_t v) {
+    char b[16];
+    std::snprintf(b, sizeof b, "0x%x", v);
+    return b;
+}
+
+// Splits stuffed text into commands: by line, then by ';' outside quotes.
+std::vector<std::string> splitCommands(const std::string& text) {
+    std::vector<std::string> out;
+    std::string cur;
+    bool quoted = false;
+    for (char c : text) {
+        if (c == '"') quoted = !quoted;
+        if (c == '\n' || (c == ';' && !quoted)) {
+            if (!cur.empty()) out.push_back(cur);
+            cur.clear();
+            quoted = false;
+            continue;
+        }
+        cur.push_back(c);
+    }
+    if (!cur.empty()) out.push_back(cur);
+    return out;
+}
+
+std::string firstToken(const std::string& s, std::string* rest = nullptr) {
+    size_t b = s.find_first_not_of(" \t");
+    if (b == std::string::npos) return "";
+    size_t e = s.find_first_of(" \t", b);
+    if (rest) {
+        size_t r = e == std::string::npos ? std::string::npos : s.find_first_not_of(" \t", e);
+        *rest = r == std::string::npos ? "" : s.substr(r);
+    }
+    return s.substr(b, e == std::string::npos ? std::string::npos : e - b);
+}
+
+class Session {
+public:
+    explicit Session(Options o) : opt_(std::move(o)) {}
+    int run();
+
+private:
+    float now() const { return std::chrono::duration<float>(Clock::now() - start_).count(); }
+    void log(const char* tag, const std::string& msg) { std::printf("[%8.3f] %-8s %s\n", now(), tag, msg.c_str()); std::fflush(stdout); }
+    void sendOob(const std::string& s);
+    void stringCmd(const std::string& s);
+    bool handshake();
+    void sendMove();
+    void onStufftext(const std::string& text);
+    void onModellistDone(int next);
+    void fail(const std::string& why) { if (error_.empty()) error_ = why; }
+
+    Options opt_;
+    Clock::time_point start_ = Clock::now();
+    UdpSocket sock_;
+    Addr server_{};
+    uint16_t qport_ = 0;
+    std::unique_ptr<Netchan> chan_;
+    std::unique_ptr<SvcParser> parser_;
+    std::unique_ptr<QwdWriter> demo_;
+    Extensions offered_, announced_;
+    bool active_ = false;
+    bool disconnected_ = false;
+    int mapChanges_ = 0;
+    uint64_t packetsIn_ = 0, packetsOut_ = 0, dropsIn_ = 0;
+    std::string error_;
+};
+
+void Session::sendOob(const std::string& s) {
+    std::vector<uint8_t> p{0xff, 0xff, 0xff, 0xff};
+    p.insert(p.end(), s.begin(), s.end());
+    sock_.send(server_, p.data(), p.size());
+}
+
+void Session::stringCmd(const std::string& s) {
+    chan_->message.u8(clc_stringcmd);
+    chan_->message.str(s);
+    log("send", s);
+}
+
+bool Session::handshake() {
+    std::vector<uint8_t> buf;
+    Addr from;
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        sendOob("getchallenge\n");
+        auto until = Clock::now() + std::chrono::seconds(2);
+        while (Clock::now() < until) {
+            if (!sock_.recv(buf, from, 200) || !(from == server_) || buf.size() < 5) continue;
+            if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
+            MsgReader r(buf.data(), buf.size());
+            r.skip(4);
+            int t = r.u8();
+            if (t == 'n') { log("server", r.str()); continue; }
+            if (t != 'c') continue;
+            std::string challenge = r.str();
+            while (r.size() - r.pos() >= 8) {
+                uint32_t id = static_cast<uint32_t>(r.s32()), mask = static_cast<uint32_t>(r.s32());
+                if (id == kProtoFTE) offered_.fte = mask;
+                else if (id == kProtoFTE2) offered_.fte2 = mask;
+                else if (id == kProtoMVD1) offered_.mvd1 = mask;
+            }
+            announced_ = {offered_.fte & kSupported.fte, offered_.fte2 & kSupported.fte2, offered_.mvd1 & kSupported.mvd1};
+            log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
+            log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
+
+            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\1\\rate\\25000\\msg\\1\\*z_ext\\" +
+                                   std::to_string(kClientZExt);
+            std::string pkt = "connect " + std::to_string(kProtocolVersion) + " " + std::to_string(qport_) + " " +
+                              challenge + " \"" + userinfo + "\"\n";
+            if (announced_.fte) pkt += hex(kProtoFTE) + " " + hex(announced_.fte) + "\n";
+            if (announced_.fte2) pkt += hex(kProtoFTE2) + " " + hex(announced_.fte2) + "\n";
+            if (announced_.mvd1) pkt += hex(kProtoMVD1) + " " + hex(announced_.mvd1) + "\n";
+            sendOob(pkt);
+
+            auto until2 = Clock::now() + std::chrono::seconds(3);
+            while (Clock::now() < until2) {
+                if (!sock_.recv(buf, from, 200) || !(from == server_) || buf.size() < 5) continue;
+                if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
+                if (buf[4] == 'j') { log("signon", "connection accepted"); return true; }
+                if (buf[4] == 'n') {
+                    MsgReader rr(buf.data(), buf.size());
+                    rr.skip(5);
+                    std::string why = rr.str();
+                    log("server", why);
+                    fail("server refused the connection: " + why);
+                    return false;
+                }
+            }
+        }
+    }
+    fail("no answer from " + server_.str());
+    return false;
+}
+
+void Session::onStufftext(const std::string& text) {
+    for (auto& line : splitCommands(text)) {
+        std::string rest;
+        std::string c = firstToken(line, &rest);
+        if (c == "cmd" && firstToken(rest) == "pext") {
+            // The server asks again for our extensions: answer "pext <id> <mask> ..." in decimal.
+            std::string reply = "pext";
+            auto add = [&](uint32_t id, uint32_t mask) {
+                reply += " " + std::to_string(static_cast<int32_t>(id)) + " " + std::to_string(static_cast<int32_t>(mask));
+            };
+            add(kProtoFTE, announced_.fte);
+            add(kProtoFTE2, announced_.fte2);
+            add(kProtoMVD1, announced_.mvd1);
+            stringCmd(reply);
+        } else if (c == "cmd") {
+            stringCmd(rest);
+        } else if (c == "packet") {
+            // packet <host:port> "<text>": out-of-band reply the server uses to learn our real IP.
+            std::string text;
+            std::string where = firstToken(rest, &text);
+            if (text.size() >= 2 && text.front() == '"' && text.back() == '"') text = text.substr(1, text.size() - 2);
+            // Only the realip probe, and only to the server's port: a server must not
+            // be able to make us send arbitrary datagrams to arbitrary hosts.
+            auto to = Addr::resolve(where);
+            if (to && to->port == server_.port && text.rfind("ip ", 0) == 0) {
+                std::vector<uint8_t> p{0xff, 0xff, 0xff, 0xff};
+                p.insert(p.end(), text.begin(), text.end());
+                sock_.send(*to, p.data(), p.size());
+                log("send", "packet " + to->str() + " \"" + text + "\"");
+            }
+        } else if (c == "skins") {
+            stringCmd("begin " + std::to_string(parser_->servercount));
+            log("signon", "begin sent");
+        } else if (c == "reconnect") {
+            log("signon", "server asked to reconnect (map change)");
+            stringCmd("new");
+        } else if (c == "changing") {
+            ++mapChanges_;
+            active_ = false;
+            log("signon", "map is changing");
+        } else if (c == "fullserverinfo") {
+            log("stuff", line);
+        } else if (!c.empty()) {
+            log("stuff", "(ignored) " + line);
+        }
+    }
+}
+
+void Session::onModellistDone(int next) {
+    if (next) {
+        stringCmd("modellist " + std::to_string(parser_->servercount) + " " + std::to_string(next));
+        return;
+    }
+    if (parser_->models.size() < 2) { fail("empty model list"); return; }
+    const std::string& map = parser_->models[1];
+    Vfs vfs(opt_.basedir, parser_->gamedir);
+    auto bsp = vfs.read(map);
+    if (!bsp) {
+        fail("map not found locally: " + map + " (downloads are not in this M1 step; put it under " + opt_.basedir + ")");
+        return;
+    }
+    auto cs = mapChecksums(*bsp);
+    if (!cs) { fail("bad BSP: " + map); return; }
+    // The server accepts either checksum. ezquakesv computes checksum2 with other rules than MVDSV,
+    // so we send the full one, which both agree on.
+    log("signon", "map " + map + " checksum " + std::to_string(static_cast<int32_t>(cs->checksum)));
+    stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + std::to_string(static_cast<int32_t>(cs->checksum)));
+}
+
+void Session::sendMove() {
+    MsgWriter w;
+    int seq = chan_->outgoingSequence();
+    w.u8(clc_move);
+    size_t checksumIndex = w.size();
+    w.u8(0);
+    w.u8(0);  // packet loss percentage; ponytail: always 0, report the real value when the HUD needs it
+    for (int i = 0; i < 3; ++i) {  // three null deltas: bits 0, then msec
+        w.u8(0);
+        w.u8(static_cast<uint8_t>(opt_.msec));
+    }
+    w.buf[checksumIndex] = blockSequenceCrcByte(w.buf.data() + checksumIndex + 1, w.size() - checksumIndex - 1, seq);
+
+    Frame& f = parser_->frames[seq & kUpdateMask];
+    // ezQuake does not ask for deltas while recording a QWD; we follow it.
+    if (parser_->validSequence && active_ && !demo_) {
+        w.u8(clc_delta);
+        w.u8(static_cast<uint8_t>(parser_->validSequence & 0xff));
+        f.deltaSequence = parser_->validSequence;
+    } else {
+        f.deltaSequence = -1;
+    }
+    if (demo_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec));
+    auto pkt = chan_->transmit(w.buf);
+    sock_.send(server_, pkt.data(), pkt.size());
+    ++packetsOut_;
+}
+
+int Session::run() {
+    auto a = Addr::resolve(opt_.server);
+    if (!a) { std::fprintf(stderr, "cannot resolve %s\n", opt_.server.c_str()); return 2; }
+    server_ = *a;
+    qport_ = static_cast<uint16_t>(std::random_device{}() & 0xffff);
+    chan_ = std::make_unique<Netchan>(qport_);
+    log("connect", server_.str() + " qport " + std::to_string(qport_));
+
+    SvcEvents ev;
+    ev.stufftext = [this](const std::string& s) { onStufftext(s); };
+    ev.print = [this](int lvl, const std::string& s) {
+        std::string t = s;
+        while (!t.empty() && t.back() == '\n') t.pop_back();
+        log("print", std::to_string(lvl) + " " + t);
+    };
+    ev.serverdata = [this] {
+        auto& p = *parser_;
+        log("signon", "serverdata: gamedir '" + p.gamedir + "' level '" + p.levelname + "' servercount " +
+                          std::to_string(p.servercount) + (p.spectator ? " (spectator)" : " (player!)"));
+        log("ext", "effective FTEX=" + hex(p.ext.fte) + " FTE2=" + hex(p.ext.fte2) + " MVD1=" + hex(p.ext.mvd1));
+        if (!p.spectator) fail("server put us in as a player, expected spectator");
+        stringCmd("soundlist " + std::to_string(p.servercount) + " 0");
+    };
+    ev.soundlistDone = [this](int next) {
+        if (next) stringCmd("soundlist " + std::to_string(parser_->servercount) + " " + std::to_string(next));
+        else stringCmd("modellist " + std::to_string(parser_->servercount) + " 0");
+    };
+    ev.modellistDone = [this](int next) { onModellistDone(next); };
+    ev.disconnect = [this](const std::string& why) {
+        log("server", "disconnect " + why);
+        disconnected_ = true;
+    };
+    parser_ = std::make_unique<SvcParser>(ev);
+
+    if (!handshake()) {
+        std::fprintf(stderr, "FAIL: %s\n", error_.c_str());
+        return 1;
+    }
+    if (!opt_.record.empty()) {
+        demo_ = std::make_unique<QwdWriter>(opt_.record);
+        if (!demo_->ok()) { std::fprintf(stderr, "cannot write %s\n", opt_.record.c_str()); return 2; }
+        demo_->set(now(), chan_->incomingSequence(), chan_->outgoingSequence());
+    }
+    stringCmd("new");
+
+    auto deadline = start_ + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(opt_.duration));
+    auto nextSend = Clock::now();
+    auto lastRecv = Clock::now();
+    std::vector<uint8_t> buf;
+    Addr from;
+    while (Clock::now() < deadline && error_.empty() && !disconnected_) {
+        if (Clock::now() >= nextSend) {
+            sendMove();
+            nextSend += std::chrono::milliseconds(opt_.msec);
+        }
+        int wait = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend - Clock::now()).count());
+        if (!sock_.recv(buf, from, wait < 0 ? 0 : wait)) {
+            if (Clock::now() - lastRecv > std::chrono::seconds(15)) fail("timeout: nothing from the server for 15 s");
+            continue;
+        }
+        if (!(from == server_) || buf.size() < 4) continue;
+        lastRecv = Clock::now();
+        if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
+            if (buf.size() > 5 && buf[4] == 'n') log("server", std::string(buf.begin() + 5, buf.end()));
+            continue;
+        }
+        size_t off = 0;
+        if (!chan_->process(buf.data(), buf.size(), off)) continue;
+        ++packetsIn_;
+        dropsIn_ += static_cast<uint64_t>(chan_->dropped());
+        if (demo_) demo_->read(now(), buf.data(), buf.size());
+        MsgReader r(buf.data() + off, buf.size() - off);
+        try {
+            int before = parser_->validSequence;
+            parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
+            if (!active_ && parser_->validSequence && parser_->validSequence != before) {
+                active_ = true;
+                log("signon", "active: receiving world frames");
+            }
+        } catch (const std::exception& e) {
+            char dump[64 * 3 + 1] = {};
+            size_t at = r.pos() > 16 ? r.pos() - 16 : 0;
+            for (size_t i = 0; i < 48 && at + i < r.size(); ++i)
+                std::snprintf(dump + i * 3, 4, "%02x ", r.data()[at + i]);
+            fail(std::string("parse error: ") + e.what() + " | bytes from offset " + std::to_string(at) + ": " + dump);
+        }
+    }
+
+    if (!disconnected_) {
+        stringCmd("drop");
+        for (int i = 0; i < 3; ++i) {
+            auto pkt = chan_->transmit({});
+            sock_.send(server_, pkt.data(), pkt.size());
+        }
+    }
+    if (demo_) demo_->finish(now());
+
+    std::printf("\n== summary ==\n");
+    std::printf("time %.1f s, packets in %llu, out %llu, dropped in %llu, map changes %d, entity flushes %llu\n", now(),
+                static_cast<unsigned long long>(packetsIn_), static_cast<unsigned long long>(packetsOut_),
+                static_cast<unsigned long long>(dropsIn_), mapChanges_,
+                static_cast<unsigned long long>(parser_->entityFlushes));
+    std::printf("messages:");
+    for (int i = 0; i < 256; ++i)
+        if (parser_->counts[i]) std::printf(" %d:%llu", i, static_cast<unsigned long long>(parser_->counts[i]));
+    std::printf("\n");
+    bool reachedActive = active_ || mapChanges_ > 0;
+    if (!error_.empty()) {
+        std::printf("RESULT: FAIL (%s)\n", error_.c_str());
+        return 1;
+    }
+    if (!reachedActive) {
+        std::printf("RESULT: FAIL (never became active)\n");
+        return 1;
+    }
+    std::printf("RESULT: OK\n");
+    return 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    auto o = parseArgs(argc, argv);
+    if (!o) {
+        usage();
+        return 2;
+    }
+    Session s(*o);
+    return s.run();
+}
