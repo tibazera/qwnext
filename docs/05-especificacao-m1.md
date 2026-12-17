@@ -40,7 +40,7 @@ qwnext-spectate <host:porta> [--duration 1800] [--record saida.qwd] [--name qwne
 | MVDSV upstream (versão fixada) + KTX upstream | mapa que exige RD | A1–A5, com RD efetivo |
 | MVDSV upstream, com `FLOATCOORDS` desligado no cliente | mapa com coordenadas estendidas | A7 |
 
-Bots não bastam para o A4: rodar pelo menos uma sessão contra um servidor com partida real, com permissão do dono do servidor.
+Bots não bastam para o A4: rodar pelo menos uma sessão contra um servidor com partida real. Servidores públicos listados no hub.quakeworld.nu servem, entrando como espectador numa vaga aberta; não é preciso pedir autorização.
 
 ## 5. Arquitetura mínima
 Uma thread, um loop. Sem RHI, sem SDL.
