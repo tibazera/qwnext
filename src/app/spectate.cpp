@@ -277,6 +277,12 @@ void Session::onStufftext(const std::string& text) {
             add(kProtoFTE2, announced_.fte2);
             add(kProtoMVD1, announced_.mvd1);
             stringCmd(reply);
+        } else if (c == "cmd" && reconnectPending_ && lowerAscii(firstToken(rest)) == "new") {
+            // The server itself asks for the signon (ezQuake sends "cmd new" after PEXT): that is the
+            // restart we were waiting for, so send it and stop waiting.
+            reconnectPending_ = false;
+            newPending_ = true;
+            stringCmd(rest);
         } else if (c == "cmd" && reconnectPending_) {
             log("stuff", "(old map, reconnect pending) " + line);  // do not continue the old signon
         } else if (c == "cmd") {
