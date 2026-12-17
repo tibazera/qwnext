@@ -609,6 +609,8 @@ qwnext/
 | 11 Render avançado | Clustered forward, sombras, HDR, pós, upscalers opcionais | 3, 7 | Modo Aprimorado | Escopo crescente | Teste de invariância entre perfis | A | Renderização |
 | 12 Expansão | Polimento de empacotamento no Linux, Android, macOS | todas | Ports | UX e drivers no Android | Matriz de dispositivos | A | Mobile |
 
+> **Revisado em 2026-12-17:** a Fase 4 (Protocolo) vem logo depois da Fase 1, antes das Fases 2 e 3. Especificação detalhada do M1: `05-especificacao-m1.md`.
+
 **Primeiro marco recomendado ("M1: Espectador Headless"):** um build de linha de comando, sem renderização, que:
 - conecta a um servidor MVDSV + KTX local;
 - completa o signon, incluindo a negociação Z_EXT e os downloads em blocos;
