@@ -163,7 +163,9 @@ private:
     std::string downloaded_;  // last map fetched, to avoid a download loop
     bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
     bool newPending_ = false;        // "new" sent, its serverdata not yet received
-    bool prespawnInFlight_ = false;  // prespawn sent, no answer (cmd/skins/serverdata) yet
+    // prespawn/spawn/begin (they carry the servercount) sent, no answer yet: the next cmd/skins,
+    // a serverdata or the first world frame settles it.
+    bool signonCmdInFlight_ = false;
     // One "new" per signon: a second one makes the server queue two signons and drop us (overflowed).
     void requestNew() {
         if (newPending_) { log("signon", "new already requested"); return; }
@@ -280,12 +282,15 @@ void Session::onStufftext(const std::string& text) {
         } else if (c == "cmd" && reconnectPending_) {
             // The deferred reconnect: the server answered our prespawn for the old map, so it did not
             // restart the signon by itself. Start the new one now instead of continuing the old.
-            prespawnInFlight_ = false;
+            signonCmdInFlight_ = false;
             log("signon", "applying the deferred reconnect");
             requestNew();
         } else if (c == "cmd") {
-            prespawnInFlight_ = false;
             stringCmd(rest);
+            // prespawn/spawn continuations carry the servercount too: a stale one restarts the signon
+            // on the server, so a reconnect while it is in flight must wait like the first prespawn.
+            std::string sub = lowerAscii(firstToken(rest));
+            signonCmdInFlight_ = sub == "prespawn" || sub == "spawn";
         } else if (c == "packet") {
             // packet <host:port> "<text>": out-of-band reply the server uses to learn our real IP.
             std::string text;
@@ -305,19 +310,20 @@ void Session::onStufftext(const std::string& text) {
                 log("stuff", "(refused) " + line);
             }
         } else if (c == "skins" && reconnectPending_) {
-            prespawnInFlight_ = false;
+            signonCmdInFlight_ = false;
             log("signon", "applying the deferred reconnect");
             requestNew();
         } else if (c == "skins") {
-            prespawnInFlight_ = false;
+            signonCmdInFlight_ = false;
             begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
             stringCmd("begin " + std::to_string(parser_->servercount));
+            signonCmdInFlight_ = true;  // begin carries the servercount as well
             log("signon", "begin sent");
-        } else if (c == "reconnect" && prespawnInFlight_) {
+        } else if (c == "reconnect" && signonCmdInFlight_) {
             // A prespawn with the old servercount is in flight. The server restarts the signon by itself
             // when it reads it (sv_user.c SV_PreSpawn_f); a "new" now would make two signons. Wait for
             // its answer: a serverdata settles it, an old-map answer applies the reconnect.
-            log("signon", "reconnect deferred: prespawn in flight");
+            log("signon", "reconnect deferred: signon command in flight");
             reconnectPending_ = true;
         } else if (c == "reconnect" && downloading()) {
             // ezQuake CL_Reconnect_f: no map change while downloading. Sending "new" now makes the
@@ -377,7 +383,7 @@ void Session::onModellistDone(int next) {
     // The server accepts either checksum. ezquakesv computes checksum2 with other rules than MVDSV,
     // so we send the full one, which both agree on.
     log("signon", "map " + map + " checksum " + std::to_string(static_cast<int32_t>(cs->checksum)));
-    prespawnInFlight_ = true;
+    signonCmdInFlight_ = true;
     stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + std::to_string(static_cast<int32_t>(cs->checksum)));
 }
 
@@ -489,7 +495,7 @@ int Session::run() {
         leaveActive();  // a new map, even without "changing" first
         haveServerdata_ = true;
         newPending_ = false;  // this serverdata answers the "new" in flight
-        prespawnInFlight_ = false;
+        signonCmdInFlight_ = false;
         reconnectPending_ = false;
         if (dl_) log("download", "cancelled: new signon");
         dl_.reset();          // a transfer belongs to one signon (one map)
@@ -597,8 +603,14 @@ int Session::run() {
                 kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.end());
                 demo_->read(now(), kept.data(), kept.size());
             }
-            if (!active_ && begun_ && parser_->validSequence && parser_->validSequence != before) {
+            if (!active_ && begun_ && parser_->validSequence && parser_->validSequence != before && reconnectPending_) {
+                // The old map went live while a reconnect waited: apply it instead of going active.
+                signonCmdInFlight_ = false;
+                log("signon", "applying the deferred reconnect");
+                requestNew();
+            } else if (!active_ && begun_ && parser_->validSequence && parser_->validSequence != before) {
                 active_ = true;
+                signonCmdInFlight_ = false;
                 if (changePending_) {
                     changePending_ = false;
                     ++mapChanges_;  // counted only once the new map is live
