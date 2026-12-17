@@ -52,7 +52,7 @@ void SvcParser::setCoordSizes(MsgReader& r) const {
 
 void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) {
     setCoordSizes(r);
-    dropRanges.clear();
+    stuffs.clear();
     while (!r.eof()) {
         size_t cmdStart = r.pos();
         int cmd = r.u8();
@@ -74,7 +74,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_centerprint: r.str(); break;
             case svc_stufftext: {
                 std::string s = r.str();
-                if (s.rfind("packet ", 0) == 0) dropRanges.emplace_back(cmdStart, r.pos());
+                stuffs.push_back({cmdStart, r.pos(), s});
                 if (ev_.stufftext) ev_.stufftext(s);
                 break;
             }

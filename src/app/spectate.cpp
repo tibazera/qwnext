@@ -1,5 +1,6 @@
 // qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md).
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
@@ -114,6 +115,23 @@ std::string firstToken(const std::string& s, std::string* rest = nullptr) {
     return s.substr(b, e == std::string::npos ? std::string::npos : e - b);
 }
 
+std::string lowerAscii(std::string s) {
+    for (auto& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return s;
+}
+
+// The stufftext without its "packet" commands (they must not replay from a demo); other
+// commands are kept. Returns the input unchanged when there is nothing to remove.
+std::string withoutPacketCommands(const std::string& text, bool* changed) {
+    std::string out;
+    *changed = false;
+    for (auto& cmd : splitCommands(text)) {
+        if (lowerAscii(firstToken(cmd)) == "packet") { *changed = true; continue; }
+        out += cmd + "\n";
+    }
+    return *changed ? out : text;
+}
+
 class Session {
 public:
     explicit Session(Options o) : opt_(std::move(o)) {}
@@ -151,7 +169,9 @@ private:
         }
         active_ = false;
         begun_ = false;
+        haveServerdata_ = false;
     }
+    bool haveServerdata_ = false;
     Clock::time_point signonStart_ = Clock::now();
     std::string lastPrint_;
     bool disconnected_ = false;
@@ -230,8 +250,8 @@ bool Session::handshake() {
 void Session::onStufftext(const std::string& text) {
     for (auto& line : splitCommands(text)) {
         std::string rest;
-        std::string c = firstToken(line, &rest);
-        if (c == "cmd" && firstToken(rest) == "pext") {
+        std::string c = lowerAscii(firstToken(line, &rest));  // console commands are case-insensitive
+        if (c == "cmd" && lowerAscii(firstToken(rest)) == "pext") {
             // The server asks again for our extensions: answer "pext <id> <mask> ..." in decimal.
             std::string reply = "pext";
             auto add = [&](uint32_t id, uint32_t mask) {
@@ -262,7 +282,7 @@ void Session::onStufftext(const std::string& text) {
                 log("stuff", "(refused) " + line);
             }
         } else if (c == "skins") {
-            begun_ = true;  // this signon (servercount) may now go active
+            begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
             stringCmd("begin " + std::to_string(parser_->servercount));
             log("signon", "begin sent");
         } else if (c == "reconnect") {
@@ -353,8 +373,8 @@ int Session::run() {
                           std::to_string(p.servercount) + (p.spectator ? " (spectator)" : " (player!)"));
         log("ext", "effective FTEX=" + hex(p.ext.fte) + " FTE2=" + hex(p.ext.fte2) + " MVD1=" + hex(p.ext.mvd1));
         if (!p.spectator) fail("server put us in as a player, expected spectator");
-        begun_ = false;
-        active_ = false;
+        leaveActive();  // a new map, even without "changing" first
+        haveServerdata_ = true;
         // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
         // the handshake before it (pext, realip probe) would stall playback.
         if (demo_ && !demoStarted_) {
@@ -429,9 +449,17 @@ int Session::run() {
             if (demo_ && demoStarted_) {
                 std::vector<uint8_t> kept(buf.begin(), buf.begin() + static_cast<long>(off));
                 size_t at = 0;
-                for (auto [b, e] : parser_->dropRanges) {
-                    kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + b));
-                    at = e;
+                for (auto& st : parser_->stuffs) {
+                    bool changed = false;
+                    std::string t = withoutPacketCommands(st.text, &changed);
+                    if (!changed) continue;
+                    kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + st.start));
+                    if (!t.empty()) {
+                        kept.push_back(svc_stufftext);
+                        kept.insert(kept.end(), t.begin(), t.end());
+                        kept.push_back(0);
+                    }
+                    at = st.end;
                 }
                 kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.end());
                 demo_->read(now(), kept.data(), kept.size());

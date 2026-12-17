@@ -1,8 +1,16 @@
 name: ci
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 5 * * *"   # nightly 1 h fuzz (M1 criterion A6)
+
+env:
+  UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
 
 jobs:
   test:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -15,13 +23,15 @@ jobs:
 
   fuzz:
     runs-on: ubuntu-24.04
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Build fuzzer
         run: |
           CC=clang CXX=clang++ cmake -S . -B build -DQWNEXT_FUZZ=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
           cmake --build build -j --target fuzz-svc
-      - name: Fuzz the svc parser for 5 minutes
+      - name: Fuzz the svc parser (5 min per push, 1 h nightly)
         run: |
           mkdir -p corpus
-          ./build/fuzz-svc corpus tests/fuzz-seeds -max_total_time=300 -max_len=4096
+          secs=300; [ "${{ github.event_name }}" = schedule ] && secs=3600
+          ./build/fuzz-svc corpus tests/fuzz-seeds -max_total_time=$secs -max_len=65536
