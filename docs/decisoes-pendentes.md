@@ -16,3 +16,4 @@ Estas decisões precisam ser tomadas **antes** de qualquer código.
 | D10 | Primeiro marco (M1) | — | Espectador headless: signon, troca de mapa, 30 min, QWD reproduzível no ezQuake | **Aprovada** |
 | D11 | Matriz de lançamento | — | Versões fixas de MVDSV/KTX/ezQuake/FTE; mapas clássico, coords estendidas e que exija RD | **Aprovada** |
 | D12 | Validação da física | — | Demos + rastros instrumentados do MVDSV | **Aprovada** |
+| D13 | Interface | — | **Tudo novo, padrão moderno:** menus, botões, HUDs e layouts redesenhados do zero. **Nada do menu tradicional do Quake.** Ponto de partida do HUD/demo viewer: modo broadcast do usuário (`uq-demo-viewer`, `feature/demo-viewer`). A compatibilidade com `hud_*` do ezQuake é só camada de importação, não o visual | **Aprovada (usuário)** |

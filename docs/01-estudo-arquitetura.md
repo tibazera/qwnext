@@ -414,6 +414,7 @@ A física deve ser determinística **dada a mesma sequência de usercmds e de `m
 | CEF / Ultralight | Chromium pesado / proprietário. Rejeitar |
 | UI totalmente própria | Custo alto; só para o HUD dentro do jogo |
 
+- **Diretriz do usuário (D13):** interface inteiramente nova e moderna: menus, botões, HUDs e layouts. O menu tradicional do Quake não entra, nem como opção padrão. O modo broadcast/demo viewer já prototipado pelo usuário é a referência inicial de HUD.
 - **HUD:** sistema próprio de elementos guiado por dados (layout em JSON/TOML). Importar as cvars `hud_*` do ezQuake numa camada de compatibilidade, porque as configs dos veteranos são condição para a adoção.
 - **Console:**
   - Sistema completo de cvars, comandos e aliases, `exec` e a semântica do `cfg_load`.
