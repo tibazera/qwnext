@@ -29,6 +29,17 @@ struct PlayerState {
     float velocity[3] = {0, 0, 0};
 };
 
+// Replacement-delta (FTE_PEXT2_REPLACEMENTDELTAS) entity: the fields a spectator uses.
+// Everything else on the wire is decoded and dropped.
+struct RdEntity {
+    int number = 0;  // 0 = slot empty
+    float origin[3]{}, angles[3]{};
+    int modelindex = 0, modelindex2 = 0, frame = 0, skinnum = 0, colormap = 0;
+    uint32_t effects = 0;
+    uint8_t pmovetype = 0;
+};
+inline constexpr int kRdMaxEdicts = 32768;  // ezQuake CL_MAX_EDICTS
+
 struct PlayerInfo {
     int userid = 0, frags = 0, ping = 0, pl = 0;
     std::string userinfo;
@@ -71,7 +82,12 @@ public:
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);
     int staticEntities = 0;
-    int playerModel = 0;     // precache index of progs/player.mdl, the default player model
+    int playerModel = 0;
+    // Replacement deltas: persistent state, replaced only by complete frames.
+    std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
+    bool rdValid = false;                           // a reset-world marker arrived
+    float rdTime = 0;
+    int rdLive() const;                             // entities present in the current frame     // precache index of progs/player.mdl, the default player model
     uint64_t counts[256] = {};
     uint64_t entityFlushes = 0;
     // Every svc_stufftext of the last parsed message: byte range [start, end) and its text,
@@ -93,6 +109,12 @@ private:
     void parsePlayerinfo(MsgReader& r);
     void parseTempEntity(MsgReader& r);
     void parseSound(MsgReader& r);
+    void parseSoundExtended(MsgReader& r);
+    void parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, const RdEntity* base, int number);
+    void parseRdEntities(MsgReader& r, int incomingSequence);
+    bool rd() const { return ext.fte2 & kFte2ReplacementDeltas; }
+    int readEntityRef(MsgReader& r) const;  // RD: 15 bits or 15+8; otherwise a short
+    float rdCoord(MsgReader& r) const { return (ext.mvd1 & kMvdFloatCoords) ? r.f32() : r.coord(); }
     void setCoordSizes(MsgReader& r) const;
 
     SvcEvents ev_;

@@ -488,6 +488,7 @@ int Session::run() {
                 static_cast<unsigned long long>(packetsIn_), static_cast<unsigned long long>(packetsOut_),
                 static_cast<unsigned long long>(dropsIn_), mapChanges_,
                 static_cast<unsigned long long>(parser_->entityFlushes));
+    if (parser_->rdValid) std::printf("replacement deltas: %d entities in the last frame\n", parser_->rdLive());
     std::printf("messages:");
     for (int i = 0; i < 256; ++i)
         if (parser_->counts[i]) std::printf(" %d:%llu", i, static_cast<unsigned long long>(parser_->counts[i]));

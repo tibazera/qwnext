@@ -25,6 +25,10 @@ inline constexpr uint32_t kFteFloatCoords = 0x00008000;
 inline constexpr uint32_t kFteColourMod = 0x00080000;
 inline constexpr uint32_t kFteSpawnStatic2 = 0x00400000;
 inline constexpr uint32_t kFte256PacketEntities = 0x01000000;
+inline constexpr uint32_t kFteSoundDbl = 0x00000080;
+inline constexpr uint32_t kFteTeBullet = 0x00000400;  // temp entities 14, 15, 17-21 (decoded unconditionally)
+// FTE_PEXT2_*
+inline constexpr uint32_t kFte2ReplacementDeltas = 0x00000008;
 // MVD_PEXT1_*
 inline constexpr uint32_t kMvdFloatCoords = 1u << 0;
 // Z_EXT_*
@@ -39,11 +43,11 @@ struct Extensions {
 };
 
 // What this build can decode. Only these bits are ever announced (spec 05, section 3).
-// ponytail: CHUNKEDDOWNLOADS and REPLACEMENTDELTAS come in later M1 steps.
+// ponytail: CHUNKEDDOWNLOADS comes in a later M1 step.
 inline constexpr Extensions kSupported{
     kFteTrans | kFteHlbsp | kFteModelDbl | kFteEntityDbl | kFteEntityDbl2 | kFteFloatCoords | kFteColourMod |
-        kFteSpawnStatic2 | kFte256PacketEntities,
-    0,
+        kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet,
+    kFte2ReplacementDeltas,
     kMvdFloatCoords,
 };
 
@@ -59,7 +63,11 @@ enum Svc : uint8_t {
     svc_chokecount = 44, svc_modellist = 45, svc_soundlist = 46, svc_packetentities = 47,
     svc_deltapacketentities = 48, svc_maxspeed = 49, svc_entgravity = 50, svc_setinfo = 51,
     svc_serverinfo = 52, svc_updatepl = 53, svc_nails2 = 54, svc_fte_modellistshort = 60,
-    svc_fte_spawnbaseline2 = 66,
+    svc_fte_soundextended = 55, svc_fte_soundlistshort = 56, svc_fte_spawnbaseline2 = 66,
+    // FTE messages ezQuake accepts without negotiation.
+    svc_fte_effect = 74, svc_fte_effect2 = 75, svc_fte_precache = 77, svc_fte_trailparticles = 80,
+    svc_fte_pointparticles = 81, svc_fte_pointparticles1 = 82, svc_fte_updateentities = 86,
+    svc_fte_spawnstaticsound2 = 94,
 };
 
 enum Clc : uint8_t { clc_nop = 1, clc_move = 3, clc_stringcmd = 4, clc_delta = 5 };

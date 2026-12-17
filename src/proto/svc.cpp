@@ -1,6 +1,9 @@
 // Decoders follow ezQuake's cl_parse.c / cl_ents.c / cl_tent.c field by field.
 #include "proto/svc.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <string>
 
 namespace qw {
@@ -114,6 +117,15 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             }
             case svc_fte_spawnbaseline2: {
+                if (rd()) {  // RD baseline: entity reference, then a full RD state
+                    int n = readEntityRef(r);
+                    if (n <= 0 || n >= kRdMaxEdicts) throw ProtocolError("RD baseline: bad entity number");
+                    if (rdBaselines.empty()) rdBaselines.resize(kRdMaxEdicts);
+                    RdEntity e;
+                    parseRdState(r, e, nullptr, nullptr, n);
+                    rdBaselines[n] = e;
+                    break;
+                }
                 if (!(ext.fte & kFteSpawnStatic2)) throw ProtocolError("spawnbaseline2 without SPAWNSTATIC2");
                 EntityState es;
                 parseDelta(r, EntityState{}, es, r.u16());
@@ -128,6 +140,12 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             }
             case svc_fte_spawnstatic2: {
+                if (rd()) {  // RD static: a state with no entity reference
+                    RdEntity e;
+                    parseRdState(r, e, nullptr, nullptr, 0);
+                    ++staticEntities;
+                    break;
+                }
                 if (!(ext.fte & kFteSpawnStatic2)) throw ProtocolError("spawnstatic2 without SPAWNSTATIC2");
                 EntityState es;
                 parseDelta(r, EntityState{}, es, r.u16());
@@ -156,7 +174,34 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_cdtrack: r.u8(); break;
             case svc_intermission: skipCoords(r, 3); for (int i = 0; i < 3; ++i) r.angle(); break;
             case svc_finale: r.str(); break;
-            case svc_muzzleflash: r.s16(); break;
+            case svc_muzzleflash: readEntityRef(r); break;
+            case svc_fte_soundextended:
+                if (!(ext.fte & kFteSoundDbl) && !rd()) throw ProtocolError("soundextended without SOUNDDBL");
+                parseSoundExtended(r);
+                break;
+            case svc_fte_soundlistshort:
+                if (!(ext.fte & kFteSoundDbl) && !rd()) throw ProtocolError("soundlistshort without SOUNDDBL");
+                parseList(r, false, true);
+                break;
+            case svc_fte_spawnstaticsound2: {
+                int flags = r.u8();
+                if (flags & ~1) throw ProtocolError("spawnstaticsound2: unsupported flags");
+                skipCoords(r, 3);
+                if (flags & 1) r.u16(); else r.u8();
+                r.u8();
+                r.u8();
+                break;
+            }
+            case svc_fte_precache: r.u16(); r.str(); break;
+            case svc_fte_effect: skipCoords(r, 3); r.skip(4); break;
+            case svc_fte_effect2: skipCoords(r, 3); r.skip(6); break;
+            case svc_fte_trailparticles: readEntityRef(r); r.u16(); skipCoords(r, 6); break;
+            case svc_fte_pointparticles: r.u16(); skipCoords(r, 6); r.u16(); break;
+            case svc_fte_pointparticles1: r.u16(); skipCoords(r, 3); break;
+            case svc_fte_updateentities:
+                if (!rd()) throw ProtocolError("RD entities without negotiation");
+                parseRdEntities(r, incomingSequence);
+                break;
             case svc_updateuserinfo: {
                 int slot = r.u8();
                 if (slot >= kMaxClients) throw ProtocolError("svc_updateuserinfo > MAX_CLIENTS");
@@ -185,7 +230,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_chokecount: r.u8(); break;
             case svc_modellist: parseList(r, true, false); break;
             case svc_fte_modellistshort:
-                if (!(ext.fte & kFteModelDbl)) throw ProtocolError("modellistshort without MODELDBL");
+                if (!(ext.fte & kFteModelDbl) && !rd()) throw ProtocolError("modellistshort without MODELDBL");
                 parseList(r, true, true);
                 break;
             case svc_soundlist: parseList(r, false, false); break;
@@ -227,6 +272,9 @@ void SvcParser::parseServerData(MsgReader& r) {
     players = {};
     playerStates = {};
     playerModel = 0;
+    rdEntities.clear();
+    rdBaselines.clear();
+    rdValid = false;
     stats = {};
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
@@ -243,13 +291,14 @@ void SvcParser::parseList(MsgReader& r, bool isModels, bool shortCount) {
         if (s.empty()) break;
         ++n;
         if (n >= 4096) throw ProtocolError("model/sound list too long");
-        if (n >= 256 && !(isModels && (ext.fte & kFteModelDbl))) throw ProtocolError("list exceeds 255 without MODELDBL");
+        bool wide = rd() || (isModels ? (ext.fte & kFteModelDbl) : (ext.fte & kFteSoundDbl));
+        if (n >= 256 && !wide) throw ProtocolError("list exceeds 255 without MODELDBL/SOUNDDBL");
         if (list.size() <= n) list.resize(n + 1);
         list[n] = s;
         if (isModels && s == "progs/player.mdl") playerModel = static_cast<int>(n);
     }
     int next = r.u8();
-    if (next && isModels) next = static_cast<int>((n & 0xff00) + static_cast<size_t>(next));
+    if (next) next = static_cast<int>((n & 0xff00) + static_cast<size_t>(next));
     if (isModels) {
         if (ev_.modellistDone) ev_.modellistDone(next);
     } else if (ev_.soundlistDone) {
@@ -442,18 +491,195 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
 }
 
 void SvcParser::parseTempEntity(MsgReader& r) {
+    // Every type ezQuake's CL_ParseTEnt accepts; the QW, FTE and DarkPlaces ones need no negotiation.
     int type = r.u8();
     switch (type) {
         case TE_LIGHTNING1:
         case TE_LIGHTNING2:
-        case TE_LIGHTNING3: r.s16(); skipCoords(r, 6); return;
+        case TE_LIGHTNING3:
+        case 18:  // TEQW_BEAM
+            readEntityRef(r);
+            skipCoords(r, 6);
+            return;
+        case 17: skipCoords(r, 6); return;                  // TEQW_RAILTRAIL
+        case 19: skipCoords(r, 3); r.skip(2); return;       // TEQW_EXPLOSION2: palette start, length
         case TE_GUNSHOT:
-        case TE_BLOOD: r.u8(); skipCoords(r, 3); return;
-        case TE_LIGHTNINGBLOOD: skipCoords(r, 3); return;
+        case TE_BLOOD: r.u8(); skipCoords(r, 3); return;    // count, position
+        case 50:
+        case 51: skipCoords(r, 3); r.skip(3); r.u8(); return;  // TEDP_BLOOD/SPARK: velocity chars, count
+        case 74:
+        case 77:
+        case 79: skipCoords(r, 6); r.u8(); return;          // TEDP_FLAMEJET/SMOKE/TEI_PLASMAHIT
+        case 52: skipCoords(r, 7); r.u16(); return;         // TEDP_BLOODSHOWER: mins, maxs, speed, count
+        case 54: skipCoords(r, 9); r.u16(); r.u8(); r.u8(); skipCoords(r, 1); return;  // PARTICLECUBE
+        case 55:
+        case 56: skipCoords(r, 9); r.u16(); r.u8(); return;  // PARTICLERAIN/SNOW
+        case 53: skipCoords(r, 3); r.skip(3); return;       // TEDP_EXPLOSIONRGB
+        case 73: skipCoords(r, 3); r.skip(5); return;       // TEDP_CUSTOMFLASH
+        case 76: skipCoords(r, 9); return;                  // TEDP_TEI_G3: start, end, angles
         default:
-            if (type > TE_LIGHTNINGBLOOD) throw ProtocolError("unknown temp entity " + std::to_string(type));
-            skipCoords(r, 3);
+            // Position-only types: Quake 0-13, FTE 14, 15, 20, 21, DarkPlaces 57-59, 70, 72, 75, 78.
+            if (type <= 15 || type == 20 || type == 21 || (type >= 57 && type <= 59) || type == 70 || type == 72 ||
+                type == 75 || type == 78) {
+                skipCoords(r, 3);
+                return;
+            }
+            throw ProtocolError("unknown temp entity " + std::to_string(type));
     }
+}
+
+int SvcParser::readEntityRef(MsgReader& r) const {
+    if (!rd()) return r.s16();
+    unsigned n = r.u16();
+    if (n & 0x8000) n = ((n & 0x7fff) << 8) | r.u8();
+    return static_cast<int>(n);
+}
+
+void SvcParser::parseSoundExtended(MsgReader& r) {
+    unsigned flags = r.u8();
+    if (rd() && (flags & 4)) {  // FTESND_MOREFLAGS: prefix-length integer of the high flags
+        unsigned first = r.u8(), count = 0, mask = 128;
+        while (mask && (first & mask)) { first -= mask; ++count; mask >>= 1; }
+        unsigned more = first;
+        while (count--) {
+            unsigned next = r.u8();
+            if (more > 255) throw ProtocolError("soundextended: unsupported flags");
+            more = (more << 8) | next;
+        }
+        flags |= more << 8;
+    }
+    unsigned allowed = 1 | 2 | 8 | 16 | (rd() ? (4u | 64 | 128 | 256 | 512 | 1024 | 8192 | 16384 | 32768) : 0u);
+    if (flags & ~allowed) throw ProtocolError("soundextended: unsupported flags " + std::to_string(flags));
+    if (flags & 1) r.u8();        // volume
+    if (flags & 2) r.u8();        // attenuation
+    if (flags & 128) r.u8();      // pitch
+    if (flags & 64) r.s16();      // time offset
+    if (flags & 256) r.skip(6);   // velocity
+    int ent;
+    if (flags & 8) {              // NQSND_LARGEENTITY
+        ent = rd() ? readEntityRef(r) : r.u16();
+        r.u8();
+    } else {
+        ent = r.u16() >> 3;
+    }
+    int sound = (flags & 16) ? r.u16() : r.u8();
+    skipCoords(r, 3);
+    if (ent >= kRdMaxEdicts || sound >= 4096) throw ProtocolError("soundextended: bad entity or sound");
+}
+
+void SvcParser::parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, const RdEntity* base, int number) {
+    // Mirrors ezQuake CL_RD_ReadState: decode fully, then commit.
+    constexpr unsigned UF_FRAME = 1u << 0, UF_ORIGINXY = 1u << 1, UF_ORIGINZ = 1u << 2, UF_ANGLESXZ = 1u << 3,
+                       UF_ANGLESY = 1u << 4, UF_EFFECTS = 1u << 5, UF_PREDINFO = 1u << 6, UF_EXTEND1 = 1u << 7,
+                       UF_RESET = 1u << 8, UF_16BIT = 1u << 9, UF_MODEL = 1u << 10, UF_SKIN = 1u << 11,
+                       UF_COLORMAP = 1u << 12, UF_SOLID = 1u << 13, UF_FLAGS = 1u << 14, UF_EXTEND2 = 1u << 15,
+                       UF_ALPHA = 1u << 16, UF_SCALE = 1u << 17, UF_BONEDATA = 1u << 18, UF_DRAWFLAGS = 1u << 19,
+                       UF_TAGINFO = 1u << 20, UF_LIGHT = 1u << 21, UF_TRAILEFFECT = 1u << 22, UF_EXTEND3 = 1u << 23,
+                       UF_COLORMOD = 1u << 24, UF_GLOW = 1u << 25, UF_FATNESS = 1u << 26, UF_MODELINDEX2 = 1u << 27,
+                       UF_GRAVITYDIR = 1u << 28, UF_EFFECTS2_OLD = 1u << 29, UF_UNUSED1 = 1u << 30,
+                       UF_EXTEND4 = 1u << 31;
+    unsigned bits = r.u8();
+    if (bits & UF_EXTEND1) bits |= unsigned(r.u8()) << 8;
+    if (bits & UF_EXTEND2) bits |= unsigned(r.u8()) << 16;
+    if (bits & UF_EXTEND3) bits |= unsigned(r.u8()) << 24;
+    if (bits & (UF_BONEDATA | UF_UNUSED1 | UF_EXTEND4)) throw ProtocolError("RD: unsupported entity bits");
+    RdEntity e = (bits & UF_RESET) && base ? *base : !(bits & UF_RESET) && old ? *old : RdEntity{};
+    e.number = number;
+    bool wide = bits & UF_16BIT;
+    if (bits & UF_FRAME) e.frame = wide ? r.u16() : r.u8();
+    if (bits & UF_ORIGINXY) { e.origin[0] = rdCoord(r); e.origin[1] = rdCoord(r); }
+    if (bits & UF_ORIGINZ) e.origin[2] = rdCoord(r);
+    bool pred = bits & UF_PREDINFO;
+    if (bits & UF_ANGLESXZ) {
+        e.angles[0] = pred ? r.angle16() : r.angle();
+        e.angles[2] = pred ? r.angle16() : r.angle();
+    }
+    if (bits & UF_ANGLESY) e.angles[1] = pred ? r.angle16() : r.angle();
+    if ((bits & (UF_EFFECTS | UF_EFFECTS2_OLD)) == (UF_EFFECTS | UF_EFFECTS2_OLD)) e.effects = static_cast<uint32_t>(r.s32());
+    else if (bits & UF_EFFECTS2_OLD) e.effects = r.u16();
+    else if (bits & UF_EFFECTS) e.effects = r.u8();
+    if (pred) {
+        unsigned p = r.u8();
+        for (int i = 0; i < 3; ++i)
+            if (p & (1u << i)) r.s16();           // movement
+        if (p & 8) e.pmovetype = r.u8();
+        if (p & 16) r.skip(4);                    // velocity xy
+        if (p & 32) r.s16();                      // velocity z
+        if (p & 64) r.u8();                       // msec
+        if (p & 128)                              // weaponframe, 7 or 15 bits
+            if (r.u8() & 128) r.u8();
+    }
+    if (bits & UF_MODEL) e.modelindex = wide ? r.u16() : r.u8();
+    if (bits & UF_SKIN) e.skinnum = wide ? r.s16() : r.u8();
+    if (bits & UF_COLORMAP) e.colormap = r.u8();
+    if (bits & UF_SOLID) r.u16();
+    if (bits & UF_FLAGS) r.u8();
+    if (bits & UF_ALPHA) r.u8();
+    if (bits & UF_SCALE) r.u8();
+    if (bits & UF_DRAWFLAGS)
+        if ((r.u8() & 7) >= 6) r.u8();            // abslight with MLS_ADDLIGHT and above
+    if (bits & UF_TAGINFO) {
+        if (readEntityRef(r) >= kRdMaxEdicts) throw ProtocolError("RD: bad tag entity");
+        r.u8();
+    }
+    if (bits & UF_LIGHT) r.skip(10);
+    if (bits & UF_TRAILEFFECT)
+        if (r.u16() & 0x8000) r.u16();            // emit effect
+    if (bits & UF_COLORMOD) r.skip(3);
+    if (bits & UF_GLOW) r.skip(5);
+    if (bits & UF_FATNESS) r.u8();
+    if (bits & UF_MODELINDEX2) e.modelindex2 = wide ? r.u16() : r.u8();
+    if (bits & UF_GRAVITYDIR) r.skip(2);
+    if (e.modelindex >= 4096 || e.modelindex2 >= 4096) throw ProtocolError("RD: model index out of range");
+    for (float v : e.origin)
+        if (!std::isfinite(v)) throw ProtocolError("RD: non-finite origin");
+    out = e;
+}
+
+void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
+    // Mirrors ezQuake CL_RD_ParseEntities: build the next frame aside, publish only when complete.
+    float time = r.f32();
+    if (!std::isfinite(time)) throw ProtocolError("RD: bad frame time");
+    if (rdEntities.empty()) rdEntities.resize(kRdMaxEdicts);
+    if (rdBaselines.empty()) rdBaselines.resize(kRdMaxEdicts);
+    std::vector<RdEntity> next = rdEntities;  // ponytail: full copy per frame (32k slots); track live slots if it shows up in a profile
+    bool valid = rdValid;
+    int last = 0;
+    for (;;) {
+        unsigned word = r.u16();
+        if (!word) break;
+        bool remove = word & 0x8000;
+        unsigned number = word & 0x3fff;
+        if (word & 0x4000) number |= unsigned(r.u8()) << 14;
+        if (number >= kRdMaxEdicts) throw ProtocolError("RD: entity number out of range");
+        if (!number && remove && !last) {  // reset-world marker
+            std::fill(next.begin(), next.end(), RdEntity{});
+            valid = true;
+            continue;
+        }
+        if (!number || static_cast<int>(number) <= last) throw ProtocolError("RD: entity numbers not ascending");
+        last = static_cast<int>(number);
+        if (remove) {
+            next[number] = RdEntity{};
+            continue;
+        }
+        const RdEntity* old = next[number].number ? &next[number] : nullptr;
+        const RdEntity* base = rdBaselines[number].number ? &rdBaselines[number] : nullptr;
+        RdEntity e;
+        parseRdState(r, e, old, base, static_cast<int>(number));
+        next[number] = e;
+    }
+    if (!valid) return;  // wait for the reset-world marker
+    rdEntities = std::move(next);
+    rdValid = true;
+    rdTime = time;
+    validSequence = incomingSequence;
+}
+
+int SvcParser::rdLive() const {
+    int n = 0;
+    for (auto& e : rdEntities) n += e.number != 0;
+    return n;
 }
 
 void SvcParser::parseSound(MsgReader& r) {

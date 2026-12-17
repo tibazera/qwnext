@@ -157,7 +157,55 @@ static void testStuffFilter() {
     assert(g.overflow());
 }
 
+static void testReplacementDeltas() {
+    SvcParser p{SvcEvents{}};
+    p.ext.fte2 = kFte2ReplacementDeltas;
+    MsgWriter w;
+    w.u8(svc_fte_updateentities);
+    w.f32(1.5f);
+    w.s16(static_cast<int16_t>(0x8000));  // reset-world marker
+    w.s16(5);                              // entity 5
+    w.u8(0x02 | 0x80);                     // UF_ORIGINXY | UF_EXTEND1
+    w.u8(0x04);                            // UF_MODEL >> 8
+    w.s16(80);                             // x = 10.0
+    w.s16(-16);                            // y = -2.0
+    w.u8(7);                               // model
+    w.s16(0);
+    MsgReader r(w.buf.data(), w.buf.size());
+    p.parse(r, 10, 11);
+    assert(p.rdValid && p.validSequence == 10 && p.rdLive() == 1);
+    assert(p.rdEntities[5].modelindex == 7 && p.rdEntities[5].origin[0] == 10.0f && p.rdEntities[5].origin[1] == -2.0f);
+
+    MsgWriter d;  // delta: entity 5 only changes frame; entity 9 removed (absent anyway)
+    d.u8(svc_fte_updateentities);
+    d.f32(1.6f);
+    d.s16(5);
+    d.u8(0x01);                            // UF_FRAME
+    d.u8(3);
+    d.s16(static_cast<int16_t>(0x8000 | 9));
+    d.s16(0);
+    MsgReader r2(d.buf.data(), d.buf.size());
+    p.parse(r2, 11, 12);
+    assert(p.rdEntities[5].frame == 3 && p.rdEntities[5].modelindex == 7 && p.rdLive() == 1);
+
+    MsgWriter bad;  // numbers must ascend: a truncated or reordered frame is rejected, state kept
+    bad.u8(svc_fte_updateentities);
+    bad.f32(1.7f);
+    bad.s16(6);
+    bad.u8(0x01);
+    bad.u8(1);
+    bad.s16(5);
+    bad.u8(0x01);
+    bad.u8(1);
+    bad.s16(0);
+    MsgReader r3(bad.buf.data(), bad.buf.size());
+    bool threw = false;
+    try { p.parse(r3, 12, 13); } catch (const ProtocolError&) { threw = true; }
+    assert(threw && p.rdEntities[5].frame == 3 && p.validSequence == 11);
+}
+
 int main() {
+    testReplacementDeltas();
     testStuffFilter();
     testSafePath();
     testCrc();
