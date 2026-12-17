@@ -24,7 +24,7 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp
   src/fs/vfs.cpp
-  src/demo/qwd.cpp)
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp)
 target_include_directories(qwcore PUBLIC src)
 
 add_executable(qwnext-spectate src/app/spectate.cpp)

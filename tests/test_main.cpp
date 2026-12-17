@@ -5,6 +5,7 @@
 #include <cstring>
 #include <string>
 
+#include "demo/stuff_filter.h"
 #include "fs/vfs.h"
 #include "net/netchan.h"
 #include "proto/checksum.h"
@@ -138,7 +139,19 @@ static void testSafePath() {
     assert(!safeRelativePath("maps//dm6.bsp"));
 }
 
+static void testStuffFilter() {
+    StuffFilter f;
+    assert(f.feed("skins\n") == "skins\n");
+    assert(f.feed("echo a;packet 1.2.3.4:5 \"ip 1 2\";echo b\n") == "echo a;echo b\n");
+    assert(f.feed("PAC") == "");               // incomplete: held back
+    assert(f.feed("KET 1.2.3.4:5 x\r\nbegin 1\n") == "begin 1\n");
+    assert(f.feed("\"packet\" x\n") == "");    // quoted command name
+    assert(f.feed("echo \"a;packet\" // c;packet\n") == "echo \"a;packet\" // c;packet\n");
+    assert(stuffCommandName("  Packet x") == "packet");
+}
+
 int main() {
+    testStuffFilter();
     testSafePath();
     testCrc();
     testMd4();

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "demo/qwd.h"
+#include "demo/stuff_filter.h"
 #include "fs/vfs.h"
 #include "net/netchan.h"
 #include "net/udp.h"
@@ -120,18 +121,6 @@ std::string lowerAscii(std::string s) {
     return s;
 }
 
-// The stufftext without its "packet" commands (they must not replay from a demo); other
-// commands are kept. Returns the input unchanged when there is nothing to remove.
-std::string withoutPacketCommands(const std::string& text, bool* changed) {
-    std::string out;
-    *changed = false;
-    for (auto& cmd : splitCommands(text)) {
-        if (lowerAscii(firstToken(cmd)) == "packet") { *changed = true; continue; }
-        out += cmd + "\n";
-    }
-    return *changed ? out : text;
-}
-
 class Session {
 public:
     explicit Session(Options o) : opt_(std::move(o)) {}
@@ -172,6 +161,7 @@ private:
         haveServerdata_ = false;
     }
     bool haveServerdata_ = false;
+    StuffFilter stuffFilter_;  // keeps "packet" out of the demo, cbuf_svc-style
     Clock::time_point signonStart_ = Clock::now();
     std::string lastPrint_;
     bool disconnected_ = false;
@@ -450,9 +440,8 @@ int Session::run() {
                 std::vector<uint8_t> kept(buf.begin(), buf.begin() + static_cast<long>(off));
                 size_t at = 0;
                 for (auto& st : parser_->stuffs) {
-                    bool changed = false;
-                    std::string t = withoutPacketCommands(st.text, &changed);
-                    if (!changed) continue;
+                    std::string t = stuffFilter_.feed(st.text);
+                    if (t == st.text) continue;
                     kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + st.start));
                     if (!t.empty()) {
                         kept.push_back(svc_stufftext);
