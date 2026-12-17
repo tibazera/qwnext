@@ -15,7 +15,7 @@
 | A3 | Troca de mapa sem reconectar | **OK** | dm6 → dm4 → dm2, nos dois servidores. A troca só conta quando o novo mapa fica ativo |
 | A4 | 30 min sem erro | **OK (sem jogadores)** | 1800 s, 138.440 pacotes, 22 perdidos, RESULT OK. Com partida real ainda está pendente |
 | A5 | O ezQuake toca o QWD até o fim | **OK** | ezQuake `csqc`, `timedemo`: 3017 frames, sem erro |
-| A6 | Fuzzing de 1 h sem crash nem leak | **OK** | libFuzzer + ASan/UBSan, 1 h local: ~72 milhões de execuções (~20 mil/s), 27.404 unidades novas, 951 arestas, zero crash e zero leak. Sementes de pacotes reais. A CI roda 1 h toda noite |
+| A6 | Fuzzing de 1 h sem crash nem leak | **OK** | libFuzzer + ASan/UBSan, 1 h local: ~72 milhões de execuções (~20 mil/s), 27.404 unidades novas, 951 arestas, zero crash e zero leak. Sementes de pacotes reais. Essa rodada usou o binário anterior ao RD e ao download; o job noturno de 1 h na CI cobre o código atual, mas ainda não foi confirmado verde |
 | A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |
 
 ## Extensões além do núcleo
