@@ -1,0 +1,68 @@
+# Módulo `demo`: gravação QWD e filtro de comandos
+
+**Arquivos:** `src/demo/qwd.h`, `qwd.cpp`, `stuff_filter.h`, `stuff_filter.cpp`
+
+**Referência:**
+- gravação: `cl_demo.c` do ezQuake (`CL_WriteDemoMessage`, `CL_WriteDemoCmd`);
+- separação de comandos: `cmd.c` (`Cbuf_ExecuteEx`).
+
+## 1. Formato QWD
+Cada registro começa com `float time` e um byte de tipo:
+
+| Tipo | Byte | Conteúdo |
+|---|---|---|
+| `dem_cmd` | 0 | `usercmd_t` de 24 bytes (msec, 3 de padding, 3 ângulos `float`, forward/side/up `short`, buttons, impulse) e 3 `float` de viewangles. Total: 36 bytes |
+| `dem_read` | 1 | `int32` com o tamanho e o pacote recebido **com** o cabeçalho de 8 bytes do netchan |
+| `dem_set` | 2 | `int32` de saída e `int32` de entrada. Existe na API, mas o piloto não grava, e o ezQuake toca a demo sem ele |
+
+O fim é um `dem_read` com sequência -1 e `svc_disconnect "EndOfDemo"`.
+
+## 2. `QwdWriter`
+| Método | Uso |
+|---|---|
+| `QwdWriter(path)` / `ok()` | Abre o arquivo e informa falha |
+| `cmd(time, msec)` | Um `usercmd` nulo, que é o que um espectador manda |
+| `read(time, data, len)` | Um pacote recebido |
+| `finish(time)` | Grava o EndOfDemo e fecha. Quem chama confere `ok()` e falha a sessão se houve erro de escrita |
+
+### Regras de gravação, todas aprendidas nos testes
+1. **Começar no pacote do `svc_serverdata`.** O gatilho é o evento do parser, não o primeiro byte do pacote. Pacotes de antes (`cmd pext`, sonda realip) fazem o playback travar. O ezQuake grava assim também.
+2. **Gravar só pacotes que o parser aceitou.** Um pacote inválido nunca vai para a demo.
+3. **Não pedir delta durante a gravação.** O ezQuake também não pede, e assim cada frame da demo é completo.
+4. **`usercmd` de 24 bytes.** É o formato do upstream e da branch `csqc`. Builds do ezQuake com `ANTILAG` usam 28 bytes e não são compatíveis (ver o relatório `docs/06`).
+
+## 3. `StuffFilter`: tirar `packet` da demo
+**Problema:** o servidor pode mandar `packet <endereço> "<texto>"` num stufftext. Se isso ficasse gravado, quem tocasse a demo enviaria datagramas para esse endereço.
+
+**Comportamento:** o filtro reproduz a separação de comandos do `cbuf_svc` do ezQuake, com `cl_curlybraces 0`:
+- O texto se acumula entre mensagens.
+- Só sai um comando completo, terminado por `\n` ou por `;` fora de aspas e fora de comentário `//`.
+- O comando mantido sai byte a byte, com o separador original.
+- O nome do comando é lido como no tokenizador do ezQuake:
+  - `\r` é removido da linha inteira;
+  - espaços iniciais são ignorados;
+  - um `//` inicial indica que não há comando;
+  - aspas são retiradas e o resultado vai para minúsculas.
+- São removidos os comandos chamados `packet` e os nomes que contêm `$`, porque a macro só é expandida na execução.
+- Uma cauda incompleta fica retida até a próxima mensagem, como no `cbuf_svc`.
+- **Teto de 8 KiB:** o tamanho do `cbuf_svc`. Ao passar disso, `overflow()` vira verdadeiro e a sessão falha com diagnóstico.
+
+**Onde age:** `app/spectate.cpp` reescreve cada `svc_stufftext` alterado dentro do pacote gravado, usando as faixas de `SvcParser::stuffs`.
+
+**Limite aceito, aprovado pelo Codex:**
+- O filtro é só defesa em profundidade.
+- Um `alias`, `tempalias` ou `exec` mantido ainda pode chegar a `packet` durante o playback.
+- Remover todos eles quebraria a fidelidade dos aliases do KTX.
+- **Requisito do player QWNext:** desligar `packet` e qualquer envio de rede disparado por comando durante o playback, no próprio comando.
+- O modo `cl_curlybraces 1` ainda não é modelado (`ponytail:` no `stuff_filter.h`).
+
+## 4. Testes
+- `testStuffFilter` cobre:
+  - separação por `;`;
+  - comando partido entre mensagens ("PAC" + "KET");
+  - CRLF e `\r` dentro do nome;
+  - nome entre aspas;
+  - comentário;
+  - macro `$cmd`;
+  - overflow de 8 KiB.
+- **Ao vivo (A5):** a demo gravada toca até o fim no ezQuake `csqc`. Foi testado com entidades clássicas (2247 frames) e com RD em duas trocas de mapa (2238 frames).

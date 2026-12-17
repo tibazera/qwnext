@@ -82,6 +82,7 @@ public:
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);
     int staticEntities = 0;
+    static constexpr int kMaxStaticEntities = 4096;  // ezQuake csqc MAX_STATIC_ENTITIES
     int playerModel = 0;
     // Replacement deltas: persistent state, replaced only by complete frames.
     std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
@@ -110,6 +111,7 @@ private:
     void parseTempEntity(MsgReader& r);
     void parseSound(MsgReader& r);
     void parseSoundExtended(MsgReader& r);
+    void addStatic();
     void parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, const RdEntity* base, int number);
     void parseRdEntities(MsgReader& r, int incomingSequence);
     bool rd() const { return ext.fte2 & kFte2ReplacementDeltas; }

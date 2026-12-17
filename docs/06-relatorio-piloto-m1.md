@@ -13,7 +13,7 @@
 | A1 | Signon completo como espectador | **OK** | Ativo em 0,27 s nos dois servidores |
 | A2 | Máscaras oferecidas, anunciadas e efetivas no log | **OK** | ezquakesv: oferecido `FTEX=0x6148f4c8`, efetivo `0x1487008`; MVD1 `0x1` |
 | A3 | Troca de mapa sem reconectar | **OK** | dm6 → dm4 → dm2, nos dois servidores. A troca só conta quando o novo mapa fica ativo |
-| A4 | 30 min sem erro | em execução | Sessão contra ezquakesv sem jogadores. Com partida real ainda está pendente |
+| A4 | 30 min sem erro | **OK (sem jogadores)** | 1800 s, 138.440 pacotes, 22 perdidos, RESULT OK. Com partida real ainda está pendente |
 | A5 | O ezQuake toca o QWD até o fim | **OK** | ezQuake `csqc`, `timedemo`: 3017 frames, sem erro |
 | A6 | Fuzzing de 1 h sem crash nem leak | em execução | libFuzzer + ASan/UBSan, com sementes tiradas de pacotes reais |
 | A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |

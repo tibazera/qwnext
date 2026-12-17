@@ -136,20 +136,20 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_spawnstatic: {
                 EntityState es;
                 parseBaseline(r, es);
-                ++staticEntities;
+                addStatic();
                 break;
             }
             case svc_fte_spawnstatic2: {
                 if (rd()) {  // RD static: a state with no entity reference
                     RdEntity e;
                     parseRdState(r, e, nullptr, nullptr, 0);
-                    ++staticEntities;
+                    addStatic();
                     break;
                 }
                 if (!(ext.fte & kFteSpawnStatic2)) throw ProtocolError("spawnstatic2 without SPAWNSTATIC2");
                 EntityState es;
                 parseDelta(r, EntityState{}, es, r.u16());
-                ++staticEntities;
+                addStatic();
                 break;
             }
             case svc_temp_entity: parseTempEntity(r); break;
@@ -187,7 +187,8 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 int flags = r.u8();
                 if (flags & ~1) throw ProtocolError("spawnstaticsound2: unsupported flags");
                 skipCoords(r, 3);
-                if (flags & 1) r.u16(); else r.u8();
+                int sound = (flags & 1) ? r.u16() : r.u8();
+                if (sound >= 4096) throw ProtocolError("spawnstaticsound2: sound index out of range");
                 r.u8();
                 r.u8();
                 break;
@@ -286,6 +287,7 @@ void SvcParser::parseServerData(MsgReader& r) {
 void SvcParser::parseList(MsgReader& r, bool isModels, bool shortCount) {
     auto& list = isModels ? models : sounds;
     size_t n = shortCount ? r.u16() : r.u8();
+    if (n >= 4096) throw ProtocolError("model/sound list cursor out of range");
     for (;;) {
         std::string s = r.str();
         if (s.empty()) break;
@@ -526,6 +528,10 @@ void SvcParser::parseTempEntity(MsgReader& r) {
             }
             throw ProtocolError("unknown temp entity " + std::to_string(type));
     }
+}
+
+void SvcParser::addStatic() {
+    if (++staticEntities > kMaxStaticEntities) throw ProtocolError("too many static entities");
 }
 
 int SvcParser::readEntityRef(MsgReader& r) const {

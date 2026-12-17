@@ -24,6 +24,7 @@ Os gráficos nunca podem comprometer a jogabilidade competitiva.
 | 4 | [Consolidação Claude + Codex](docs/04-consolidacao-claude-codex.md) |
 | 5 | [Especificação do M1: espectador headless](docs/05-especificacao-m1.md) |
 | 6 | [Relatório do piloto M1](docs/06-relatorio-piloto-m1.md) |
+| 7 | [Módulos do cliente (documentação detalhada)](docs/modulos/README.md) |
 | — | [Decisões pendentes](docs/decisoes-pendentes.md) |
 
 ## Aviso sobre as fontes

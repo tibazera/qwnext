@@ -204,7 +204,37 @@ static void testReplacementDeltas() {
     assert(threw && p.rdEntities[5].frame == 3 && p.validSequence == 11);
 }
 
+// A bad record must be rejected; a good one must leave the reader aligned for the next svc.
+static bool rejects(SvcParser& p, const MsgWriter& w) {
+    MsgReader r(w.buf.data(), w.buf.size());
+    try { p.parse(r, 1, 2); } catch (const ProtocolError&) { return true; }
+    return false;
+}
+
+static void testLimits() {
+    SvcParser p{SvcEvents{}};
+    p.ext.fte2 = kFte2ReplacementDeltas;
+    MsgWriter s;  // staticsound2 with a 16-bit index: 4095 is fine and aligned, 4096 is not
+    s.u8(svc_fte_spawnstaticsound2); s.u8(1); s.s16(0); s.s16(0); s.s16(0); s.s16(4095); s.u8(255); s.u8(64);
+    s.u8(svc_nop);
+    assert(!rejects(p, s));
+    MsgWriter s2;
+    s2.u8(svc_fte_spawnstaticsound2); s2.u8(1); s2.s16(0); s2.s16(0); s2.s16(0); s2.s16(4096); s2.u8(255); s2.u8(64);
+    assert(rejects(p, s2));
+    MsgWriter l;  // soundlistshort cursor, even with an empty list
+    l.u8(svc_fte_soundlistshort); l.s16(4096); l.u8(0); l.u8(0);
+    assert(rejects(p, l));
+    MsgWriter st;  // static entity cap
+    for (int i = 0; i < SvcParser::kMaxStaticEntities; ++i) { st.u8(svc_spawnstatic); for (int k = 0; k < 4; ++k) st.u8(0); st.s16(0); st.u8(0); st.s16(0); st.u8(0); st.s16(0); st.u8(0); }
+    st.u8(svc_nop);
+    assert(!rejects(p, st));
+    MsgWriter one;
+    one.u8(svc_spawnstatic); for (int k = 0; k < 4; ++k) one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0);
+    assert(rejects(p, one));
+}
+
 int main() {
+    testLimits();
     testReplacementDeltas();
     testStuffFilter();
     testSafePath();

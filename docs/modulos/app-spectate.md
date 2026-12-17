@@ -1,0 +1,91 @@
+# Aplicação `qwnext-spectate`: o piloto M1
+
+**Arquivo:** `src/app/spectate.cpp`. Contém a classe `Session` e as funções `parseArgs`, `realipProbe`, `oobText`, `splitCommands` e `firstToken`.
+
+## 1. Uso
+```
+qwnext-spectate <host:porta> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome]
+```
+
+| Opção | Padrão | Função |
+|---|---|---|
+| `--duration` | 1800 | Duração da sessão, em segundos |
+| `--record` | (nenhum) | Grava a sessão em QWD |
+| `--basedir` | `.` | Raiz com `id1/`, `qw/` e o gamedir, para achar os mapas |
+| `--name` | `qwnext-m1` | Nome no userinfo |
+
+Envia um pacote a cada 13 ms (cerca de 77 por segundo).
+
+**Saída:**
+- uma linha de log por evento (`[tempo] categoria texto`);
+- um resumo com pacotes, perdas, trocas de mapa, flushes e contagem por opcode;
+- se houver RD, o número de entidades;
+- `RESULT: OK` (exit 0) ou `RESULT: FAIL (causa)` (exit 1). Exit 2 indica erro de uso.
+
+## 2. Handshake (`Session::handshake`)
+1. Envia `getchallenge` por OOB, até 5 tentativas de 2 s.
+2. A resposta `c<challenge>` traz pares (id, máscara) das extensões **oferecidas**.
+3. **Anunciadas** = oferecidas ∩ `kSupported`. As três máscaras vão para o log.
+4. Envia `connect 28 <qport> <challenge> "<userinfo>"`. O userinfo leva `\spectator\1`, `rate 25000`, `msg 1` e `*z_ext`; depois vem uma linha `0x<id> 0x<máscara>` por extensão anunciada.
+5. A resposta `j` significa aceito. Com `n<texto>`, a conexão foi recusada e a causa é informada.
+6. Logo depois do handshake: `parser.announced = anunciadas`, o relógio do signon começa e o cliente envia `new`.
+
+O texto OOB não tem NUL garantido e pode começar com `\n`. `oobText` lê até o fim do datagrama e apara os espaços.
+
+## 3. Signon e stufftext (`onStufftext`)
+Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas. O nome é comparado sem diferenciar maiúsculas de minúsculas.
+
+| Comando do servidor | Reação |
+|---|---|
+| `cmd pext` | Responde `pext <id> <máscara> ...` em decimal com as máscaras anunciadas |
+| `cmd X` | Repassa `X` como `stringcmd` |
+| `packet <end> "ip <slot> <nonce>"` | A sonda realip. Só é aceita no formato exato (`from_chars`, slot de 0 a 31) e só **antes de ficar ativo**. O datagrama vai **sempre ao servidor conectado**, nunca ao endereço indicado |
+| `skins` | Envia `begin <servercount>`. Arma a ativação só se o `serverdata` deste signon já chegou |
+| `reconnect` / `changing` | `leaveActive()` e, no caso de `reconnect`, envia `new` |
+| Qualquer outro | Vai para o log como ignorado |
+
+**Sequência típica:** `new` → `cmd pext` → sonda realip → `serverdata` → `soundlist`/`modellist` (com continuação) → `prespawn <sc> 0 <checksum>` → `cmd spawn` → `skins` → `begin` → frames.
+
+`onModellistDone` carrega o BSP pelo VFS. Se o mapa não existir localmente, a sessão falha com mensagem; download fica para o próximo passo do M1.
+
+## 4. Máquina de estados de ativação
+- **`active_`:** a sessão está recebendo o mundo.
+- **`begun_`:** o `begin` do signon atual foi enviado.
+- **`haveServerdata_`:** o `serverdata` do signon atual chegou.
+- **Ativação:** só quando há `begun_`, um frame válido e um `validSequence` diferente do anterior. Um frame do mapa antigo não ativa o novo.
+- **`leaveActive()`:** chamado por `changing`, `reconnect` e por um `serverdata` em estado ativo. Abre **uma** janela de signon só ao sair do estado ativo; repetições não a estendem. Marca a troca como pendente.
+- **Contagem:** a troca de mapa só conta quando o novo mapa fica ativo.
+
+## 5. Laço principal (`run`)
+1. A cada 13 ms, `sendMove`.
+2. Verifica o prazo de signon (20 s) **antes** de cada `recv`.
+3. Recebe um datagrama. Descarta o que não vem do servidor. Um OOB `n` guarda o texto.
+4. `chan.process` descarta duplicados.
+5. `parser.parse`. Em caso de exceção: `FAIL` com um dump hexadecimal de 48 bytes ao redor do erro.
+6. Se estiver gravando, escreve o pacote, já com os stufftexts reescritos pelo `StuffFilter`.
+7. Verifica a ativação.
+
+**Saída do laço:** fim da duração, erro, desconexão ou 15 s sem pacotes. Ao terminar normalmente, envia `drop` três vezes.
+
+### `sendMove`
+- `clc_move` com checksum (`blockSequenceCrcByte`), byte de perda 0 e três `usercmd` nulos (bits 0 e msec).
+- Expira a base de delta mais velha que o anel.
+- Acrescenta `clc_delta` só se estiver ativo, houver `validSequence` e **não** estiver gravando.
+- Registra em `Frame::deltaSequence` o que foi pedido, para o parser validar.
+- Se estiver gravando, escreve o `dem_cmd`.
+
+## 6. Falhas que a sessão reporta
+- recusa no handshake, com o motivo do servidor;
+- nenhuma resposta;
+- o servidor colocou o cliente como jogador;
+- mapa ausente ou BSP inválido;
+- signon acima de 20 s;
+- 15 s sem pacotes;
+- desconexão inesperada, com o último print do servidor;
+- erro de parse, com dump;
+- comando grande demais para o reliable;
+- overflow do filtro;
+- erro de escrita da demo.
+
+## 7. Testes ao vivo
+Ver [testes.md](testes.md). Os scripts estão em `tests/live/`.
