@@ -112,6 +112,20 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
     return std::nullopt;
 }
 
+bool validBsp(const std::vector<uint8_t>& bsp) {
+    constexpr int kLumps = 15;
+    if (bsp.size() < 4 + kLumps * 8) return false;
+    uint32_t version = le32(bsp.data());
+    bool known = version == 29 || version == 30 || std::memcmp(bsp.data(), "BSP2", 4) == 0 ||
+                 std::memcmp(bsp.data(), "2PSB", 4) == 0;
+    if (!known) return false;
+    for (int i = 0; i < kLumps; ++i) {
+        uint32_t ofs = le32(bsp.data() + 4 + i * 8), len = le32(bsp.data() + 8 + i * 8);
+        if (ofs > bsp.size() || len > bsp.size() - ofs) return false;
+    }
+    return true;
+}
+
 std::optional<MapChecksums> mapChecksums(const std::vector<uint8_t>& bsp) {
     constexpr int kLumps = 15, kEntities = 0, kVisibility = 4, kNodes = 5, kLeafs = 10;
     if (bsp.size() < 4 + kLumps * 8) return std::nullopt;

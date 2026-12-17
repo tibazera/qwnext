@@ -46,15 +46,16 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 **Destino:**
 - O arquivo vai para `basedir/<gamedir>/<nome>`. Com um `gamedir` inválido, vai para `basedir/qw/<nome>`.
 - O `basedir` precisa existir.
-- Os diretórios abaixo dele são criados **um nível por vez**. Cada nível é recusado se for link simbólico ou se resolver fora do `basedir`. Nada é criado antes de passar por essa checagem.
+- O caminho até o destino é percorrido **por descritores**: cada nível é criado com `mkdirat` e aberto com `openat(O_DIRECTORY|O_NOFOLLOW)` relativo ao nível anterior. Um link simbólico em qualquer nível é recusado.
+- O descritor do diretório de destino (`dirfd_`) fica aberto. Criação do temporário, publicação (`renameat`) e limpeza (`unlinkat`) são todas relativas a ele. Nenhum caminho é resolvido de novo depois, então trocar um diretório por um link no meio da transferência não redireciona nada.
 
 **Escrita atômica:**
 - A gravação vai para um temporário exclusivo no diretório de destino, `<nome>.qwnext-<aleatório>.tmp`.
-- Ele é aberto com `O_CREAT|O_EXCL|O_NOFOLLOW`, então nunca segue link nem trunca um arquivo existente. O ezQuake também abre o temporário de forma exclusiva.
-- No fim, o temporário é lido de volta e precisa passar por `mapChecksums`, ou seja, ser um BSP válido. Só então ocorre o `rename`.
+- Ele é aberto com `openat(O_CREAT|O_EXCL|O_NOFOLLOW)`, então nunca segue link nem trunca um arquivo existente. O ezQuake também abre o temporário de forma exclusiva.
+- No fim, o temporário é lido de volta e precisa passar por `validBsp` (`vfs.h`): versão 29 (Quake), 30 (Half-Life) ou BSP2/2PSB, com os 15 lumps dentro do arquivo, inclusive o de entidades. Só então ocorre o `renameat`.
 - Qualquer falha remove o temporário: escrita, `fclose`, BSP inválido, `rename` ou o fim da sessão no meio. Um arquivo incompleto ou inválido nunca recebe o nome definitivo.
 
-**Progresso:** `onMessage` devolve `true` só quando houve progresso: dados novos, anúncio, fim ou falha. Blocos duplicados, fora da faixa ou antecipados devolvem `false`.
+**Progresso:** `onMessage` devolve `true` só quando houve progresso: bytes novos ou uma mudança de estado (início, anúncio, fim, falha). Blocos duplicados, fora da faixa, antecipados ou clássicos vazios devolvem `false`.
 
 **Modo clássico:** cada bloco é anexado. `percent == 100` termina o download; antes disso, `wantsNextdl()` pede à sessão um `nextdl` reliable.
 
@@ -90,6 +91,9 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
   - nome com traversal;
   - nome fora de `maps/*.bsp` ou com espaço;
   - BSP inválido, recusado sem deixar arquivo final nem temporário;
+  - cabeçalho completo com versão não suportada, e lump de entidades fora do arquivo;
+  - cancelamento no meio, que é o que acontece num signon novo: o temporário some e nada é publicado;
+  - bloco clássico vazio, que não conta como progresso;
   - `gamedir` que é link simbólico para fora do basedir, recusado sem criar nada lá fora;
   - `gamedir` inválido, que cai em `qw`.
 - Ao vivo (`tests/live/dl.sh`), contra ezquakesv e MVDSV, nos dois modos: o dm6 baixado sai idêntico ao do servidor e a sessão fica ativa.

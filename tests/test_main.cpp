@@ -1,3 +1,4 @@
+#include <memory>
 #include <iterator>
 #include <fstream>
 #include <filesystem>
@@ -248,7 +249,8 @@ static void testDownload() {
     fs::create_directories(base);  // basedir exists; everything below it is created contained
     std::vector<uint8_t> file(2500);
     for (size_t i = 0; i < file.size(); ++i) file[i] = static_cast<uint8_t>(i * 7);
-    for (size_t i = 0; i < 4 + 15 * 8; ++i) file[i] = 0;  // a BSP header with empty lumps passes mapChecksums
+    for (size_t i = 0; i < 4 + 15 * 8; ++i) file[i] = 0;  // BSP v29 header, all lumps empty and in bounds
+    file[0] = 29;
     auto chunk = [&](int n) {
         static std::vector<uint8_t> b;
         b.assign(kChunkSize, 0);
@@ -305,6 +307,31 @@ static void testDownload() {
         d.onMessage(m);
         assert(d.state() == Download::State::Failed && !fs::exists(base / "ktx/maps/bad.bsp"));
         for (auto& e : fs::directory_iterator(base / "ktx/maps")) assert(e.path().extension() != ".tmp");  // temp removed
+    }
+    {
+        std::vector<uint8_t> v0 = file;  // full header but unsupported version: refused
+        v0[0] = 0;
+        Download d(base.string(), "ktx", "maps/v0.bsp");
+        DownloadMsg m; m.size = 2500; m.percent = 100; m.data = v0.data(); m.len = 2500;
+        d.onMessage(m);
+        assert(d.state() == Download::State::Failed && !fs::exists(base / "ktx/maps/v0.bsp"));
+        std::vector<uint8_t> oob = file;  // entities lump (index 0) past the end: refused
+        oob[4] = 0xff; oob[5] = 0xff;
+        assert(!validBsp(oob) && validBsp(file));
+    }
+    {
+        // Cancelled mid-transfer (what a new signon does): the temp goes away, nothing is published,
+        // and an empty classic block never counted as progress.
+        auto d = std::make_unique<Download>(base.string(), "ktx", "maps/c.bsp");
+        DownloadMsg e; e.size = 0; e.percent = 10;
+        assert(!d->onMessage(e) || d->state() == Download::State::Active);
+        DownloadMsg m; m.size = 1000; m.percent = 40; m.data = file.data(); m.len = 1000;
+        assert(d->onMessage(m));
+        DownloadMsg e2; e2.size = 0; e2.percent = 40;
+        assert(!d->onMessage(e2));
+        d.reset();
+        for (auto& f : fs::directory_iterator(base / "ktx/maps")) assert(f.path().extension() != ".tmp");
+        assert(!fs::exists(base / "ktx/maps/c.bsp"));
     }
     {
         fs::path outside = fs::temp_directory_path() / "qwnext-dltest-outside";

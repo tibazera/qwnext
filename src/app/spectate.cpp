@@ -372,6 +372,9 @@ void Session::onOobChunk(const std::vector<uint8_t>& buf) {
         MsgReader r(buf.data(), buf.size());
         r.skip(11);
         if (r.s32() != chunkNumber_ || r.u8() != svc_download) return;  // stale or malformed: dropped, like ezQuake
+        size_t body = r.pos();
+        if (r.s32() < 0) return;  // OOB only carries data blocks, never announcements or cancels
+        r.seek(body);
         parser_->parseDownload(r);
     } catch (const std::exception&) {
         // A short OOB datagram is dropped; the block is asked for again.

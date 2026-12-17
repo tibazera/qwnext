@@ -1,11 +1,12 @@
 #include "fs/download.h"
 
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <random>
-#include <system_error>
 
 #include "fs/vfs.h"
 
@@ -26,42 +27,38 @@ bool mapDownloadName(const std::string& name) {
     return safeRelativePath(name);
 }
 
-namespace {
-// Creates root/<parts...> one level at a time, refusing symlinks and anything that
-// resolves outside root, so nothing is ever created outside it.
-bool makeContainedDirs(const fs::path& root, const fs::path& rel) {
-    std::error_code ec;
-    fs::path cur = root;
-    if (!fs::is_directory(root, ec) || fs::is_symlink(root, ec)) return false;
-    for (const auto& part : rel) {
-        cur /= part;
-        if (fs::is_symlink(cur, ec)) return false;
-        if (!fs::exists(cur, ec)) {
-            if (!fs::create_directory(cur, ec) || ec) return false;
-        }
-        if (!fs::is_directory(cur, ec) || !insideRoot(root, cur)) return false;
-    }
-    return true;
-}
-}  // namespace
-
 Download::Download(const std::string& basedir, const std::string& gamedir, const std::string& name) : name_(name) {
     if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp)"); return; }
     bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos;
-    root_ = fs::path(basedir);
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
-    if (!makeContainedDirs(root_, rel)) { fail("cannot create a contained directory for " + name); return; }
-    final_ = root_ / rel / fs::path(name).filename();
+    // Walk basedir -> destination with directory descriptors: every level is opened with
+    // O_NOFOLLOW relative to its parent, so no path is re-resolved later and a swapped
+    // symlink cannot redirect creation, publication or cleanup.
+    int fd = ::open(basedir.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    for (const auto& part : rel) {
+        if (fd < 0) break;
+        std::string c = part.string();
+        if (::mkdirat(fd, c.c_str(), 0755) != 0 && errno != EEXIST) { ::close(fd); fd = -1; break; }
+        int next = ::openat(fd, c.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        ::close(fd);
+        fd = next;
+    }
+    if (fd < 0) { fail("cannot open a contained directory for " + name); return; }
+    dirfd_ = fd;
+    finalName_ = fs::path(name).filename().string();
+    final_ = fs::path(basedir) / rel / finalName_;
 }
 
-Download::~Download() { discard(); }
+Download::~Download() {
+    discard();
+    if (dirfd_ >= 0) ::close(dirfd_);
+}
 
 void Download::discard() {
     if (f_) { std::fclose(f_); f_ = nullptr; }
-    if (!temp_.empty()) {
-        std::error_code ec;
-        fs::remove(temp_, ec);  // an unfinished file never takes the real name
-        temp_.clear();
+    if (!tempName_.empty()) {
+        ::unlinkat(dirfd_, tempName_.c_str(), 0);  // an unfinished file never takes the real name
+        tempName_.clear();
     }
 }
 
@@ -72,20 +69,18 @@ void Download::fail(const std::string& why) {
 }
 
 bool Download::open() {
-    // A fresh, exclusive temp file in the destination directory: O_EXCL never follows a
-    // symlink or truncates an existing file (ezQuake opens its temp file exclusively too).
+    // A fresh, exclusive temp file in the destination directory (ezQuake opens its temp exclusively too).
     std::random_device rd;
-    for (int attempt = 0; attempt < 8; ++attempt) {
-        fs::path t = final_;
-        t += ".qwnext-" + std::to_string(rd()) + ".tmp";
-        int fd = ::open(t.string().c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    for (int attempt = 0; attempt < 8 && dirfd_ >= 0; ++attempt) {
+        std::string t = finalName_ + ".qwnext-" + std::to_string(rd()) + ".tmp";
+        int fd = ::openat(dirfd_, t.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
         if (fd < 0) {
             if (errno == EEXIST) continue;
             break;
         }
         f_ = ::fdopen(fd, "w+b");
-        if (!f_) { ::close(fd); std::error_code ec; fs::remove(t, ec); break; }
-        temp_ = t;
+        if (!f_) { ::close(fd); ::unlinkat(dirfd_, t.c_str(), 0); break; }
+        tempName_ = t;
         return true;
     }
     fail("cannot create a temporary file next to " + final_.string());
@@ -95,7 +90,7 @@ bool Download::open() {
 bool Download::write(int64_t offset, const uint8_t* data, size_t len) {
     if (!f_ && !open()) return false;
     if (std::fseek(f_, static_cast<long>(offset), SEEK_SET) != 0 || (len && std::fwrite(data, 1, len, f_) != len)) {
-        fail("write error on " + temp_.string());
+        fail("write error on " + final_.string() + " (temporary)");
         return false;
     }
     return true;
@@ -103,17 +98,18 @@ bool Download::write(int64_t offset, const uint8_t* data, size_t len) {
 
 void Download::finish() {
     if (!f_ && !open()) return;
-    // Check the file before it gets its real name: it must be a BSP whose checksum we can compute.
+    // Check the file before it gets its real name: a supported BSP with every lump in bounds.
     std::vector<uint8_t> all(static_cast<size_t>(std::max<int64_t>(received_, 0)));
     std::rewind(f_);
     bool readOk = all.empty() || std::fread(all.data(), 1, all.size(), f_) == all.size();
-    if (std::fclose(f_) != 0 || !readOk) { f_ = nullptr; fail("write error on " + temp_.string()); return; }
+    if (std::fclose(f_) != 0 || !readOk) { f_ = nullptr; fail("write error on " + final_.string() + " (temporary)"); return; }
     f_ = nullptr;
-    if (!mapChecksums(all)) { fail("downloaded file is not a valid BSP: " + name_); return; }
-    std::error_code ec;
-    fs::rename(temp_, final_, ec);
-    if (ec) { fail("cannot rename to " + final_.string()); return; }
-    temp_.clear();
+    if (!validBsp(all)) { fail("downloaded file is not a valid BSP: " + name_); return; }
+    if (::renameat(dirfd_, tempName_.c_str(), dirfd_, finalName_.c_str()) != 0) {
+        fail("cannot rename to " + final_.string());
+        return;
+    }
+    tempName_.clear();
     percent_ = 100;
     state_ = State::Done;
 }
@@ -133,7 +129,7 @@ bool Download::onMessage(const DownloadMsg& m) {
         percent_ = m.percent;
         if (m.percent == 100) finish();
         else wantsNextdl_ = true;
-        return true;
+        return m.size > 0 || state_ != was;  // an empty block is not progress
     }
     if (m.chunk < 0) {
         if (state_ != State::Waiting) { fail("server announced a second download"); return true; }

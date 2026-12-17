@@ -62,7 +62,7 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
    - Depois, chama `onModellistDone(0)` de novo: lê o mapa, calcula o checksum e envia `prespawn`.
 5. Só mensagens de download com progresso renovam o prazo de signon. Assim, uma transferência longa não estoura os 20 s, e blocos repetidos não mantêm a sessão viva.
 6. **Ciclo de vida:** a transferência pertence a um signon. Um `serverdata` novo cancela o download em andamento e limpa o marcador `downloaded_`.
-7. **Blocos OOB:** só são aceitos com CHUNKEDDOWNLOADS efetivo, transferência ativa e número correspondente, e o datagrama precisa ter exatamente um bloco de dados (11 + 4 + 1 + 4 + 1024 bytes). Fora disso, são descartados.
+7. **Blocos OOB:** só são aceitos com CHUNKEDDOWNLOADS efetivo, transferência ativa, número correspondente e índice de bloco não negativo. O datagrama precisa ter exatamente um bloco de dados (11 + 4 + 1 + 4 + 1024 bytes). Anúncios e cancelamentos nunca vêm por OOB. Fora disso, o bloco é descartado.
 
 Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico.
 

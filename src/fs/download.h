@@ -51,7 +51,9 @@ private:
     bool write(int64_t offset, const uint8_t* data, size_t len);
 
     std::string name_, error_;
-    std::filesystem::path root_, final_, temp_;
+    std::filesystem::path final_;     // for messages only; all I/O goes through dirfd_
+    std::string finalName_, tempName_;
+    int dirfd_ = -1;
     std::FILE* f_ = nullptr;
     State state_ = State::Waiting;
     int64_t total_ = 0, received_ = 0;

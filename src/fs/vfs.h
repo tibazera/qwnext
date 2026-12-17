@@ -30,6 +30,10 @@ private:
 
 struct MapChecksums { uint32_t checksum = 0, checksum2 = 0; };
 
+// A BSP the engine can load: version 29 (Quake), 30 (Half-Life, HLBSP) or BSP2/2PSB,
+// with all 15 lumps inside the file.
+bool validBsp(const std::vector<uint8_t>& bsp);
+
 // Map checksums as computed by the server (all lumps but entities; checksum2 also skips vis, leafs, nodes).
 std::optional<MapChecksums> mapChecksums(const std::vector<uint8_t>& bsp);
 
