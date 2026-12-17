@@ -13,10 +13,23 @@
 | A1 | Signon completo como espectador | **OK** | Ativo em 0,27 s nos dois servidores |
 | A2 | Máscaras oferecidas, anunciadas e efetivas no log | **OK** | ezquakesv: oferecido `FTEX=0x6148f4c8`, efetivo `0x1487008`; MVD1 `0x1` |
 | A3 | Troca de mapa sem reconectar | **OK** | dm6 → dm4 → dm2, nos dois servidores. A troca só conta quando o novo mapa fica ativo |
-| A4 | 30 min sem erro | **OK (sem jogadores)** | 1800 s, 138.440 pacotes, 22 perdidos, RESULT OK. Com partida real ainda está pendente |
+| A4 | 30 min sem erro | **OK** | Servidor local vazio: 1800 s, 138.440 pacotes, 22 perdidos. Servidores públicos com partida real, 10 min cada (ver abaixo) |
 | A5 | O ezQuake toca o QWD até o fim | **OK** | ezQuake `csqc`, `timedemo`: 3017 frames, sem erro |
 | A6 | Fuzzing de 1 h sem crash nem leak | **OK** | libFuzzer + ASan/UBSan, 1 h local: ~72 milhões de execuções (~20 mil/s), 27.404 unidades novas, 951 arestas, zero crash e zero leak. Sementes de pacotes reais. Essa rodada usou o binário anterior ao RD e ao download; o job noturno de 1 h na CI cobre o código atual, mas ainda não foi confirmado verde |
 | A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |
+
+## Teste em servidores públicos (17/12/2026)
+Servidores escolhidos no hub.quakeworld.nu, com jogadores e vaga de espectador. O QWNext entrou como espectador por 10 minutos, sem mapas locais além dos paks originais, gravando a demo.
+
+| Servidor | Partida | Resultado |
+|---|---|---|
+| França, MVDSV HBE 1.2.1 | FFA, 8 jogadores | dm2dmm4 baixado em 1,8 s; troca para e1m2 no meio; 46.068 pacotes, 38 perdidos; RESULT OK. A demo toca até o fim no ezQuake: 91.634 frames, com a troca de mapa |
+| Suécia, MVDSV 1.20-dev + KTX 1.48 | FFA, 11 jogadores, até o placar final | pkeg1 baixado em 1,4 s; ping de ~225 ms com 16% de perda real (6.308 pacotes); 39.795 recebidos; RESULT OK. A demo toca até o fim: 85.147 frames |
+
+**Observações:**
+- Mapas que vêm nos paks originais (e1m2 no `pak1.pak`) não podem ser baixados: o servidor recusa, igual faz com o ezQuake. O basedir precisa ter os paks originais.
+- A perda de 16% é real. A contagem segue o salto de sequência do netchan, como no Quake, e o `rate` não conta como perda. Com essa perda, os deltas se recuperaram sem nenhum erro de protocolo.
+- O `play.sh` passou a copiar também o `pak1.pak`, porque as demos de partidas reais usam modelos dele (por exemplo `progs/end2.mdl`).
 
 ## Extensões além do núcleo
 | Extensão | Status | Evidência |
