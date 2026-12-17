@@ -15,7 +15,7 @@
 | A3 | Troca de mapa sem reconectar | **OK** | dm6 → dm4 → dm2, nos dois servidores. A troca só conta quando o novo mapa fica ativo |
 | A4 | 30 min sem erro | **OK** | Servidor local vazio: 1800 s, 138.440 pacotes, 22 perdidos. Servidores públicos com partida real, 10 min cada (ver abaixo) |
 | A5 | O ezQuake toca o QWD até o fim | **OK** | ezQuake `csqc`, `timedemo`: 3017 frames, sem erro |
-| A6 | Fuzzing de 1 h sem crash nem leak | **OK** | libFuzzer + ASan/UBSan, 1 h local: ~72 milhões de execuções (~20 mil/s), 27.404 unidades novas, 951 arestas, zero crash e zero leak. Sementes de pacotes reais. Essa rodada usou o binário anterior ao RD e ao download; o job noturno de 1 h na CI cobre o código atual, mas ainda não foi confirmado verde |
+| A6 | Fuzzing de 1 h sem crash nem leak | **OK** | CI com ASan/UBSan no código com RD, download e coordenadas longas (commit 73be01f): 3.280.146 execuções em 3601 s, zero crash e zero leak (https://github.com/tibazera/qwnext/actions/runs/50125337717). Antes, 1 h local num binário anterior: cerca de 72 milhões de execuções, também limpo |
 | A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |
 
 ## Teste em servidores públicos (17/12/2026)
