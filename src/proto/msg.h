@@ -44,7 +44,7 @@ public:
             if (c == 0) return s;
             if (c != 0xFF) s.push_back(static_cast<char>(c));
         }
-        return s;
+        throw BadRead("string without terminator");
     }
     float coord() { return coordSize == 4 ? f32() : s16() * (1.0f / 8); }
     float floatCoord() { return f32(); }

@@ -208,7 +208,7 @@ void SvcParser::parseServerData(MsgReader& r) {
         else if (v == static_cast<uint32_t>(kProtocolVersion)) break;
         else throw ProtocolError("server returned protocol " + std::to_string(v) + ", not 28");
     }
-    if ((ext.fte & ~kSupported.fte) || (ext.fte2 & ~kSupported.fte2) || (ext.mvd1 & ~kSupported.mvd1))
+    if ((ext.fte & ~announced.fte) || (ext.fte2 & ~announced.fte2) || (ext.mvd1 & ~announced.mvd1))
         throw ProtocolError("server enabled extensions we did not announce");
     servercount = r.s32();
     gamedir = r.str();
@@ -221,6 +221,10 @@ void SvcParser::parseServerData(MsgReader& r) {
     models.assign(1, "");
     sounds.assign(1, "");
     for (auto& b : baselines) b = EntityState{};
+    players = {};
+    playerStates = {};
+    stats = {};
+    serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
     staticEntities = 0;
@@ -234,11 +238,13 @@ void SvcParser::parseList(MsgReader& r, bool isModels, bool shortCount) {
         std::string s = r.str();
         if (s.empty()) break;
         ++n;
+        if (n >= 4096) throw ProtocolError("model/sound list too long");
+        if (n >= 256 && !(isModels && (ext.fte & kFteModelDbl))) throw ProtocolError("list exceeds 255 without MODELDBL");
         if (list.size() <= n) list.resize(n + 1);
         list[n] = s;
-        if (n >= 4096) throw ProtocolError("model/sound list too long");
     }
     int next = r.u8();
+    if (next && isModels) next = static_cast<int>((n & 0xff00) + static_cast<size_t>(next));
     if (isModels) {
         if (ev_.modellistDone) ev_.modellistDone(next);
     } else if (ev_.soundlistDone) {
@@ -312,8 +318,10 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
     if (delta) {
         int from = r.u8();
         int oldpacket = nf.deltaSequence;
-        if (outgoingSequence - incomingSequence >= kUpdateBackup - 1 || (from & kUpdateMask) != (oldpacket & kUpdateMask) ||
-            outgoingSequence - oldpacket >= kUpdateBackup - 1) {
+        const Frame& base = frames[oldpacket & kUpdateMask];
+        if (oldpacket <= 0 || outgoingSequence - incomingSequence >= kUpdateBackup - 1 ||
+            (from & kUpdateMask) != (oldpacket & kUpdateMask) || outgoingSequence - oldpacket >= kUpdateBackup - 1 ||
+            !base.valid || base.sequence != oldpacket) {
             flushEntityPacket(r);
             validSequence = 0;
             nf.valid = false;
@@ -322,6 +330,8 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
         oldp = &frames[oldpacket & kUpdateMask].entities;
     }
     validSequence = incomingSequence;
+    nf.sequence = incomingSequence;
+    const size_t maxEntities = (ext.fte & kFte256PacketEntities) ? 256 : 64;
 
     std::vector<EntityState> out;
     size_t oldindex = 0;
@@ -333,7 +343,8 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             break;
         }
         int newnum = word & 511;
-        if ((word & U_MOREBITS) && (ext.fte & kFteEntityDbl)) {
+        // Peek at the extension bytes that carry the high bits of the entity number.
+        if ((word & U_MOREBITS) && (ext.fte & (kFteEntityDbl | kFteEntityDbl2))) {
             size_t save = r.pos();
             int excessive = r.u8();
             if (excessive & U_FTE_EVENMORE) {
@@ -355,9 +366,10 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             out.push_back((*oldp)[oldindex++]);
         }
         auto skipRemoveExtra = [&] {
-            if ((word & U_MOREBITS) && (ext.fte & kFteEntityDbl))
+            if ((word & U_MOREBITS) && (ext.fte & (kFteEntityDbl | kFteEntityDbl2)))
                 if (r.u8() & U_FTE_EVENMORE) r.u8();
         };
+        if (out.size() >= maxEntities) throw ProtocolError("packetentities: too many entities");
         if (newnum < oldNum()) {
             if (word & U_REMOVE) {
                 skipRemoveExtra();
@@ -386,6 +398,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             ++oldindex;
         }
     }
+    if (out.size() > maxEntities) throw ProtocolError("packetentities: too many entities");
     nf.entities = std::move(out);
 }
 
@@ -393,6 +406,7 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     int num = r.u8();
     if (num >= kMaxClients) throw ProtocolError("playerinfo: num >= MAX_CLIENTS");
     PlayerState& st = playerStates[num];
+    st = PlayerState{};
     int flags = r.u16();
     if (ext.fte & kFteTrans) {
         if (flags & PF_EXTRA_PFS) flags |= r.u8() << 16;
@@ -407,7 +421,13 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     if (flags & PF_COMMAND) skipDeltaUsercmd(r);
     for (int i = 0; i < 3; ++i) st.velocity[i] = (flags & (PF_VELOCITY1 << i)) ? r.s16() : 0;
     if (flags & PF_MODEL) st.modelindex = r.u8();
-    if (flags & PF_SKINNUM) st.skinnum = r.u8();
+    if (flags & PF_SKINNUM) {
+        st.skinnum = r.u8();
+        if ((st.skinnum & 128) && (flags & PF_MODEL)) {  // MODELDBL: high bit of the model index
+            st.modelindex += 256;
+            st.skinnum &= 127;
+        }
+    }
     st.effects = (flags & PF_EFFECTS) ? r.u8() : 0;
     st.weaponframe = (flags & PF_WEAPONFRAME) ? r.u8() : 0;
     if ((flags & PF_TRANS_Z) && (ext.fte & kFteTrans)) st.alpha = r.u8();

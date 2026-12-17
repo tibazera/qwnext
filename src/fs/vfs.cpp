@@ -33,43 +33,68 @@ std::string lower(std::string s) {
 }
 }  // namespace
 
+bool safeRelativePath(const std::string& p) {
+    if (p.empty() || p[0] == '/' || p.find('\\') != std::string::npos || p.find(':') != std::string::npos) return false;
+    size_t start = 0;
+    while (start <= p.size()) {
+        size_t e = p.find('/', start);
+        std::string part = p.substr(start, e == std::string::npos ? std::string::npos : e - start);
+        if (part.empty() || part == "." || part == "..") return false;
+        if (e == std::string::npos) break;
+        start = e + 1;
+    }
+    return true;
+}
+
 Vfs::Vfs(std::string basedir, std::string gamedir) {
     std::vector<std::string> games;
-    if (!gamedir.empty() && gamedir != "id1") games.push_back(gamedir);
+    // The server names the game dir: accept only a single safe component.
+    if (!gamedir.empty() && gamedir != "id1" && gamedir != "qw" && safeRelativePath(gamedir) &&
+        gamedir.find('/') == std::string::npos)
+        games.push_back(gamedir);
     games.push_back("qw");
     games.push_back("id1");
     for (auto& g : games) {
         fs::path d = fs::path(basedir) / g;
         if (!fs::is_directory(d)) continue;
-        dirs_.push_back(d.string());
+        std::vector<Source> paks;
         for (int i = 0; i < 100; ++i) {
             fs::path pak = d / ("pak" + std::to_string(i) + ".pak");
+            std::error_code ec;
+            auto fileSize = fs::file_size(pak, ec);
+            if (ec) break;
             auto hdr = slurp(pak.string(), 0, 12);
-            if (!hdr) break;
-            if (std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
+            if (!hdr || std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
             uint32_t dirofs = le32(hdr->data() + 4), dirlen = le32(hdr->data() + 8);
+            if (dirofs > fileSize || dirlen > fileSize - dirofs || dirlen % 64) continue;
             auto dir = slurp(pak.string(), dirofs, dirlen);
             if (!dir) continue;
-            Pak p{pak.string(), {}};
+            Source src{"", pak.string(), {}};
             for (size_t o = 0; o + 64 <= dir->size(); o += 64) {
                 std::string name(reinterpret_cast<const char*>(dir->data() + o), strnlen(reinterpret_cast<const char*>(dir->data() + o), 56));
-                p.entries.push_back({lower(name), le32(dir->data() + o + 56), le32(dir->data() + o + 60)});
+                uint32_t pos = le32(dir->data() + o + 56), len = le32(dir->data() + o + 60);
+                if (pos > fileSize || len > fileSize - pos) continue;
+                src.entries.push_back({lower(name), pos, len});
             }
-            paks_.push_back(std::move(p));
+            paks.push_back(std::move(src));
         }
+        for (auto it = paks.rbegin(); it != paks.rend(); ++it) sources_.push_back(std::move(*it));
+        sources_.push_back({d.string(), "", {}});
     }
 }
 
 std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
-    if (path.find("..") != std::string::npos) return std::nullopt;
-    for (auto& d : dirs_) {
-        fs::path f = fs::path(d) / path;
-        if (fs::is_regular_file(f)) return slurp(f.string());
-    }
+    if (!safeRelativePath(path)) return std::nullopt;
     std::string want = lower(path);
-    for (auto& p : paks_)
-        for (auto& e : p.entries)
-            if (e.name == want) return slurp(p.file, e.pos, e.len);
+    for (auto& src : sources_) {
+        if (src.pakFile.empty()) {
+            fs::path f = fs::path(src.dir) / path;
+            if (fs::is_regular_file(f)) return slurp(f.string());
+            continue;
+        }
+        for (auto& e : src.entries)
+            if (e.name == want) return slurp(src.pakFile, e.pos, e.len);
+    }
     return std::nullopt;
 }
 

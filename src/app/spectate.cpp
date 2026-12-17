@@ -1,4 +1,5 @@
 // qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md).
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -53,6 +54,14 @@ std::optional<Options> parseArgs(int argc, char** argv) {
     }
     if (o.server.empty()) return std::nullopt;
     return o;
+}
+
+// Out-of-band text runs to the end of the datagram and may lack a NUL.
+std::string oobText(const std::vector<uint8_t>& b, size_t from) {
+    std::string t(b.begin() + static_cast<long>(std::min(from, b.size())), b.end());
+    if (auto z = t.find('\0'); z != std::string::npos) t.resize(z);
+    size_t b0 = t.find_first_not_of(" \t\r\n"), e0 = t.find_last_not_of(" \t\r\n");
+    return b0 == std::string::npos ? std::string() : t.substr(b0, e0 - b0 + 1);
 }
 
 std::string hex(uint32_t v) {
@@ -117,6 +126,10 @@ private:
     std::unique_ptr<QwdWriter> demo_;
     Extensions offered_, announced_;
     bool active_ = false;
+    bool demoStarted_ = false;
+    bool changePending_ = false;
+    Clock::time_point signonStart_ = Clock::now();
+    std::string lastPrint_;
     bool disconnected_ = false;
     int mapChanges_ = 0;
     uint64_t packetsIn_ = 0, packetsOut_ = 0, dropsIn_ = 0;
@@ -130,8 +143,10 @@ void Session::sendOob(const std::string& s) {
 }
 
 void Session::stringCmd(const std::string& s) {
-    chan_->message.u8(clc_stringcmd);
-    chan_->message.str(s);
+    MsgWriter c;
+    c.u8(clc_stringcmd);
+    c.str(s);
+    if (!chan_->queueReliable(c.buf)) { fail("command too long for one packet: " + s.substr(0, 40)); return; }
     log("send", s);
 }
 
@@ -144,12 +159,13 @@ bool Session::handshake() {
         while (Clock::now() < until) {
             if (!sock_.recv(buf, from, 200) || !(from == server_) || buf.size() < 5) continue;
             if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
-            MsgReader r(buf.data(), buf.size());
-            r.skip(4);
-            int t = r.u8();
-            if (t == 'n') { log("server", r.str()); continue; }
+            int t = buf[4];
+            if (t == 'n') { log("server", oobText(buf, 5)); continue; }
             if (t != 'c') continue;
-            std::string challenge = r.str();
+            MsgReader r(buf.data(), buf.size());
+            r.skip(5);
+            std::string challenge;
+            try { challenge = r.str(); } catch (const BadRead&) { continue; }
             while (r.size() - r.pos() >= 8) {
                 uint32_t id = static_cast<uint32_t>(r.s32()), mask = static_cast<uint32_t>(r.s32());
                 if (id == kProtoFTE) offered_.fte = mask;
@@ -175,9 +191,7 @@ bool Session::handshake() {
                 if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
                 if (buf[4] == 'j') { log("signon", "connection accepted"); return true; }
                 if (buf[4] == 'n') {
-                    MsgReader rr(buf.data(), buf.size());
-                    rr.skip(5);
-                    std::string why = rr.str();
+                    std::string why = oobText(buf, 5);
                     log("server", why);
                     fail("server refused the connection: " + why);
                     return false;
@@ -212,22 +226,33 @@ void Session::onStufftext(const std::string& text) {
             if (text.size() >= 2 && text.front() == '"' && text.back() == '"') text = text.substr(1, text.size() - 2);
             // Only the realip probe, and only to the server's port: a server must not
             // be able to make us send arbitrary datagrams to arbitrary hosts.
-            auto to = Addr::resolve(where);
-            if (to && to->port == server_.port && text.rfind("ip ", 0) == 0) {
+            // Only the realip probe ("ip <slot> <nonce>"), only during signon, and always to the
+            // endpoint we are connected to, whatever address the server names: a server must not be
+            // able to make us send datagrams to other hosts.
+            int slot = 0;
+            long long nonce = 0;
+            char tail = 0;
+            bool shape = std::sscanf(text.c_str(), "ip %d %lld%c", &slot, &nonce, &tail) == 2;
+            if (shape && !active_) {
                 std::vector<uint8_t> p{0xff, 0xff, 0xff, 0xff};
                 p.insert(p.end(), text.begin(), text.end());
-                sock_.send(*to, p.data(), p.size());
-                log("send", "packet " + to->str() + " \"" + text + "\"");
+                sock_.send(server_, p.data(), p.size());
+                log("send", "packet " + server_.str() + " \"" + text + "\" (server named " + where + ")");
+            } else {
+                log("stuff", "(refused) " + line);
             }
         } else if (c == "skins") {
             stringCmd("begin " + std::to_string(parser_->servercount));
             log("signon", "begin sent");
         } else if (c == "reconnect") {
             log("signon", "server asked to reconnect (map change)");
-            stringCmd("new");
+            parser_->announced = announced_;
+    signonStart_ = Clock::now();
+    stringCmd("new");
         } else if (c == "changing") {
-            ++mapChanges_;
+            changePending_ = true;
             active_ = false;
+            signonStart_ = Clock::now();
             log("signon", "map is changing");
         } else if (c == "fullserverinfo") {
             log("stuff", line);
@@ -280,7 +305,7 @@ void Session::sendMove() {
     } else {
         f.deltaSequence = -1;
     }
-    if (demo_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec));
+    if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec));
     auto pkt = chan_->transmit(w.buf);
     sock_.send(server_, pkt.data(), pkt.size());
     ++packetsOut_;
@@ -300,6 +325,7 @@ int Session::run() {
         std::string t = s;
         while (!t.empty() && t.back() == '\n') t.pop_back();
         log("print", std::to_string(lvl) + " " + t);
+        if (!t.empty()) lastPrint_ = t;
     };
     ev.serverdata = [this] {
         auto& p = *parser_;
@@ -317,6 +343,9 @@ int Session::run() {
     ev.disconnect = [this](const std::string& why) {
         log("server", "disconnect " + why);
         disconnected_ = true;
+        // We never ask to leave before the end, so any disconnect is a failure; keep the server's reason.
+        fail("server disconnected us" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_) +
+             (why.empty() ? std::string() : " (" + why + ")"));
     };
     parser_ = std::make_unique<SvcParser>(ev);
 
@@ -327,7 +356,6 @@ int Session::run() {
     if (!opt_.record.empty()) {
         demo_ = std::make_unique<QwdWriter>(opt_.record);
         if (!demo_->ok()) { std::fprintf(stderr, "cannot write %s\n", opt_.record.c_str()); return 2; }
-        demo_->set(now(), chan_->incomingSequence(), chan_->outgoingSequence());
     }
     stringCmd("new");
 
@@ -346,23 +374,38 @@ int Session::run() {
             if (Clock::now() - lastRecv > std::chrono::seconds(15)) fail("timeout: nothing from the server for 15 s");
             continue;
         }
+        if (!active_ && Clock::now() - signonStart_ > std::chrono::seconds(20))
+            fail("signon did not finish in 20 s" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_));
         if (!(from == server_) || buf.size() < 4) continue;
         lastRecv = Clock::now();
         if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
-            if (buf.size() > 5 && buf[4] == 'n') log("server", std::string(buf.begin() + 5, buf.end()));
+            if (buf.size() > 5 && buf[4] == 'n') {
+                lastPrint_ = oobText(buf, 5);
+                log("server", lastPrint_);
+            }
             continue;
         }
         size_t off = 0;
         if (!chan_->process(buf.data(), buf.size(), off)) continue;
         ++packetsIn_;
         dropsIn_ += static_cast<uint64_t>(chan_->dropped());
-        if (demo_) demo_->read(now(), buf.data(), buf.size());
+        // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
+        // the handshake before it (pext, realip probe) would stall playback.
+        if (demo_ && !demoStarted_ && buf.size() > off && buf[off] == svc_serverdata) {
+            demoStarted_ = true;
+            log("demo", "recording " + opt_.record);
+        }
+        if (demo_ && demoStarted_) demo_->read(now(), buf.data(), buf.size());
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
             if (!active_ && parser_->validSequence && parser_->validSequence != before) {
                 active_ = true;
+                if (changePending_) {
+                    changePending_ = false;
+                    ++mapChanges_;  // counted only once the new map is live
+                }
                 log("signon", "active: receiving world frames");
             }
         } catch (const std::exception& e) {
@@ -381,7 +424,10 @@ int Session::run() {
             sock_.send(server_, pkt.data(), pkt.size());
         }
     }
-    if (demo_) demo_->finish(now());
+    if (demo_) {
+        demo_->finish(now());
+        if (!demo_->ok()) fail("could not write the demo file " + opt_.record);
+    }
 
     std::printf("\n== summary ==\n");
     std::printf("time %.1f s, packets in %llu, out %llu, dropped in %llu, map changes %d, entity flushes %llu\n", now(),
@@ -392,7 +438,7 @@ int Session::run() {
     for (int i = 0; i < 256; ++i)
         if (parser_->counts[i]) std::printf(" %d:%llu", i, static_cast<unsigned long long>(parser_->counts[i]));
     std::printf("\n");
-    bool reachedActive = active_ || mapChanges_ > 0;
+    bool reachedActive = active_;
     if (!error_.empty()) {
         std::printf("RESULT: FAIL (%s)\n", error_.c_str());
         return 1;

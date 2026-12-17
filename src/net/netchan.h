@@ -11,8 +11,9 @@ class Netchan {
 public:
     explicit Netchan(uint16_t qport) : qport_(qport) {}
 
-    // Reliable data queued for the server (clc_stringcmd etc.).
-    MsgWriter message;
+    // Queues one whole reliable command (e.g. clc_stringcmd + text). Commands are
+    // never split across packets. Returns false if it can never fit.
+    bool queueReliable(const std::vector<uint8_t>& command);
 
     // Builds one outgoing packet. `unreliable` is appended if it fits.
     std::vector<uint8_t> transmit(const std::vector<uint8_t>& unreliable);
@@ -40,6 +41,7 @@ private:
     int lastReliableSequence_ = 0;
     int dropped_ = 0;
     std::vector<uint8_t> reliableBuf_;
+    std::vector<std::vector<uint8_t>> pending_;
 };
 
 }  // namespace qw

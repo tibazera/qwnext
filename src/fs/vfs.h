@@ -8,6 +8,9 @@
 
 namespace qw {
 
+// True for a relative path made of safe components (no "..", no absolute path, no drive or backslash).
+bool safeRelativePath(const std::string& p);
+
 class Vfs {
 public:
     Vfs(std::string basedir, std::string gamedir);
@@ -15,9 +18,9 @@ public:
 
 private:
     struct PakEntry { std::string name; uint32_t pos, len; };
-    struct Pak { std::string file; std::vector<PakEntry> entries; };
-    std::vector<std::string> dirs_;
-    std::vector<Pak> paks_;
+    struct Source { std::string dir; std::string pakFile; std::vector<PakEntry> entries; };
+    // Search order as in Quake: per game dir, highest pak first, then loose files.
+    std::vector<Source> sources_;
 };
 
 struct MapChecksums { uint32_t checksum = 0, checksum2 = 0; };

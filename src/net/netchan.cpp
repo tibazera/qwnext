@@ -2,14 +2,23 @@
 
 namespace qw {
 
+bool Netchan::queueReliable(const std::vector<uint8_t>& command) {
+    if (command.empty() || command.size() > kMaxMsgLen) return false;
+    pending_.push_back(command);
+    return true;
+}
+
 std::vector<uint8_t> Netchan::transmit(const std::vector<uint8_t>& unreliable) {
     bool sendReliable = incomingAcknowledged_ > lastReliableSequence_ &&
                         incomingReliableAcknowledged_ != reliableSequence_;
 
-    if (reliableBuf_.empty() && message.size()) {
-        size_t take = message.size() < kMaxMsgLen ? message.size() : kMaxMsgLen;
-        reliableBuf_.assign(message.buf.begin(), message.buf.begin() + static_cast<long>(take));
-        message.buf.erase(message.buf.begin(), message.buf.begin() + static_cast<long>(take));
+    if (reliableBuf_.empty() && !pending_.empty()) {
+        size_t used = 0;
+        while (used < pending_.size() && reliableBuf_.size() + pending_[used].size() <= kMaxMsgLen) {
+            reliableBuf_.insert(reliableBuf_.end(), pending_[used].begin(), pending_[used].end());
+            ++used;
+        }
+        pending_.erase(pending_.begin(), pending_.begin() + static_cast<long>(used));
         reliableSequence_ ^= 1;
         sendReliable = true;
     }

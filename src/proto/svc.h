@@ -36,6 +36,7 @@ struct PlayerInfo {
 
 struct Frame {
     int deltaSequence = -1;          // set by the sender of the matching clc_move
+    int sequence = 0;                // full incoming sequence this frame came from
     bool valid = false;
     std::vector<EntityState> entities;
 };
@@ -55,6 +56,7 @@ public:
     explicit SvcParser(SvcEvents ev) : ev_(std::move(ev)) {}
 
     Extensions ext;          // effective, from svc_serverdata
+    Extensions announced = kSupported;  // what we offered; the server may not enable more
     int zext = 0;            // Z_EXT bits both sides agreed on
     int servercount = 0;
     int playernum = 0;

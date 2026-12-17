@@ -1,9 +1,11 @@
 // Unit checks for the M1 core. Plain asserts, no framework.
+#include <algorithm>
 #include <cassert>
 #include <cstdio>
 #include <cstring>
 #include <string>
 
+#include "fs/vfs.h"
 #include "net/netchan.h"
 #include "proto/checksum.h"
 #include "proto/msg.h"
@@ -48,8 +50,11 @@ static void testMsgRoundTrip() {
 
 static void testNetchanReliable() {
     Netchan c(1234);
-    c.message.u8(clc_stringcmd);
-    c.message.str("new");
+    MsgWriter cmd;
+    cmd.u8(clc_stringcmd);
+    cmd.str("new");
+    assert(c.queueReliable(cmd.buf));
+    assert(!c.queueReliable(std::vector<uint8_t>(2000, 1)));  // never fits
     auto p = c.transmit({});
     MsgReader r(p.data(), p.size());
     uint32_t seq = static_cast<uint32_t>(r.s32());
@@ -68,6 +73,22 @@ static void testNetchanReliable() {
     auto p2 = c.transmit({});
     MsgReader r2(p2.data(), p2.size());
     assert((static_cast<uint32_t>(r2.s32()) & 0x80000000u) == 0);  // nothing to resend
+
+    // Loss: the server never acks the reliable; once it acks a later packet
+    // without our reliable bit, the same reliable bytes are sent again.
+    Netchan l(7);
+    assert(l.queueReliable(cmd.buf));
+    auto a1 = l.transmit({});            // seq 1, reliable
+    l.transmit({});                      // seq 2
+    l.transmit({});                      // seq 3
+    MsgWriter ack;
+    ack.s32(1);
+    ack.s32(3);                          // acks seq 3 (> last reliable), bit 0: ours was lost
+    assert(l.process(ack.buf.data(), ack.size(), off));
+    auto a3 = l.transmit({});
+    MsgReader r3(a3.data(), a3.size());
+    assert(static_cast<uint32_t>(r3.s32()) & 0x80000000u);   // resent
+    assert(std::equal(a1.begin() + 10, a1.end(), a3.begin() + 10));
 }
 
 static void testSvcBasics() {
@@ -107,7 +128,18 @@ static void testSvcBasics() {
     assert(threw);
 }
 
+static void testSafePath() {
+    assert(safeRelativePath("maps/dm6.bsp"));
+    assert(!safeRelativePath("../etc/passwd"));
+    assert(!safeRelativePath("maps/../../x"));
+    assert(!safeRelativePath("/etc/passwd"));
+    assert(!safeRelativePath("c:/x"));
+    assert(!safeRelativePath("maps\\dm6.bsp"));
+    assert(!safeRelativePath("maps//dm6.bsp"));
+}
+
 int main() {
+    testSafePath();
     testCrc();
     testMd4();
     testMsgRoundTrip();

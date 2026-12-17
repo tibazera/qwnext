@@ -23,6 +23,7 @@ Os gráficos nunca podem comprometer a jogabilidade competitiva.
 | 3 | [Verificação no código (capítulo 2)](docs/03-verificacao-codigo.md) |
 | 4 | [Consolidação Claude + Codex](docs/04-consolidacao-claude-codex.md) |
 | 5 | [Especificação do M1: espectador headless](docs/05-especificacao-m1.md) |
+| 6 | [Relatório do piloto M1](docs/06-relatorio-piloto-m1.md) |
 | — | [Decisões pendentes](docs/decisoes-pendentes.md) |
 
 ## Aviso sobre as fontes

@@ -1,0 +1,54 @@
+# Relatório do piloto M1 (qwnext-spectate), 2026-12-17
+
+## Ambiente
+- **Servidores:** Linux no WSL (Debian 13), nunca Windows.
+  - **ezquakesv:** alvo `EZQUAKE_SERVER_ONLY` da branch `csqc` de qw-ctf/ezquake-source. É o servidor-alvo, porque o MVDSV vai ficar obsoleto.
+  - **MVDSV 1.20-dev-ezcsqc:** artefato `qwl-20261116`, usado como segunda referência.
+  - Os dois rodam com KTX (`qwprogs.so`, `-progtype 1`) e os mapas GPL dm1–dm6.
+- **Cliente de referência para playback:** ezQuake da mesma branch `csqc`, compilado no WSL.
+
+## Resultado por critério
+| # | Critério | Status | Evidência |
+|---|---|---|---|
+| A1 | Signon completo como espectador | **OK** | Ativo em 0,27 s nos dois servidores |
+| A2 | Máscaras oferecidas, anunciadas e efetivas no log | **OK** | ezquakesv: oferecido `FTEX=0x6148f4c8`, efetivo `0x1487008`; MVD1 `0x1` |
+| A3 | Troca de mapa sem reconectar | **OK** | dm6 → dm4 → dm2, nos dois servidores. A troca só conta quando o novo mapa fica ativo |
+| A4 | 30 min sem erro | em execução | Sessão contra ezquakesv sem jogadores. Com partida real ainda está pendente |
+| A5 | O ezQuake toca o QWD até o fim | **OK** | ezQuake `csqc`, `timedemo`: 3017 frames, sem erro |
+| A6 | Fuzzing de 1 h sem crash nem leak | em execução | libFuzzer + ASan/UBSan, com sementes tiradas de pacotes reais |
+| A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |
+
+## Achados que mudam o plano
+1. **O `checksum2` do mapa difere entre ezquakesv e MVDSV.** O checksum integral é o mesmo nos dois, e ambos aceitam qualquer um dos dois valores. Por isso o QWNext envia o checksum integral.
+2. **O QWD não é portável entre builds do ezQuake.** Builds com `ANTILAG` (o fork local e o unezQuake) definem `MVD_PEXT1_WEAPONPREDICTION`, que aumenta o `usercmd_t` para 28 bytes; o registro `dem_cmd` passa a ter 40 bytes. O upstream e a branch `csqc` usam 24 bytes. O QWNext grava 24, o formato clássico. Ler os dois formatos fica para o leitor de demos da Fase 9.
+3. **Um demo não pode começar pelo handshake.** Se o demo incluir os pacotes de antes do `svc_serverdata` (`cmd pext`, `packet ip`), o playback trava. A gravação começa no pacote do `serverdata`, como o ezQuake faz.
+4. **O servidor exige duas etapas antes do `serverdata`:** a resposta a `cmd pext` e a sonda realip (`packet <ip> "ip <slot> <nonce>"`). Sem elas, o signon atrasa cerca de 10 ciclos. O cliente responde à sonda só durante o signon e sempre para o endpoint conectado, nunca para o endereço que o servidor indica.
+5. **Mensagens OOB não terminam em NUL** e podem começar com `\n`. O cliente lê esse texto de forma tolerante. Já as strings dentro de mensagens `svc` precisam de terminador.
+6. **O playback precisa do conteúdo registrado.** Sem o `nquake.pk3`, falta `progs/v_spike.mdl` e o ezQuake aborta o demo sem mensagem clara.
+
+## Correções da revisão do Codex (aplicadas)
+- **`modellistshort`:** recompõe o byte alto da continuação.
+- **Delta de entidades:**
+  - valida a base antes de usá-la (sequência completa, frame válido);
+  - lê os bits extras de forma unificada para `ENTITYDBL` e `ENTITYDBL2`;
+  - limita a 64 ou 256 entidades.
+- **Netchan:** só comandos inteiros entram no reliable; um comando que nunca cabe é recusado. Há teste de retransmissão com perda.
+- **Sessão:**
+  - desconexão inesperada vira falha, com o motivo dado pelo servidor;
+  - o signon tem prazo de 20 s;
+  - o estado por mapa é limpo a cada `serverdata`.
+- **VFS:**
+  - `gamedir` só aceita um componente seguro;
+  - o caminho do modelo é validado;
+  - os limites do PAK são checados;
+  - a precedência segue o Quake (PAK mais alto, depois arquivos soltos, por diretório).
+- **Entrada e fuzzing:**
+  - `playerinfo` volta aos valores padrão a cada snapshot e lê o bit alto do modelo;
+  - strings `svc` exigem NUL;
+  - o fuzzer instrumenta também o `qwcore`.
+
+## Pendente para fechar o M1
+- `REPLACEMENTDELTAS` (com `TE_BULLET`), `CHUNKEDDOWNLOADS` e `MVD1 HIDDEN_MESSAGES`.
+- Testes de mapas que exigem RD e `FLOATCOORDS`, e de mapas com sons estendidos.
+- A4 com partida real.
+- CI rodando os testes e o fuzzing.
