@@ -64,6 +64,8 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
    - Com chunked, envia `nextdl -1 100 <número>` quando `*version` é MVDSV ou EZQUAKE, e `stopdownload` nos demais. O `stopdownload` limparia a fila de demos desses dois servidores.
    - Depois, chama `onModellistDone(0)` de novo: lê o mapa, calcula o checksum e envia `prespawn`.
 5. Só mensagens de download com progresso renovam o prazo de signon. Assim, uma transferência longa não estoura os 20 s, e blocos repetidos não mantêm a sessão viva.
+6. **Troca de mapa durante o download:** igual ao ezQuake (`CL_Changing_f`/`CL_Reconnect_f`), `changing` e `reconnect` não interrompem a transferência. O `reconnect` fica pendente (`reconnectPending_`). Quando o download termina, a sessão envia `new` em vez de `prespawn`, e o servidor recomeça o signon no mapa novo, que pode ser baixado em seguida. Mandar `new` no meio do download fazia o servidor empilhar o signon novo sobre os dados pendentes e nos derrubar (`overflowed`).
+   **Um `new` por signon:** `requestNew()` não envia um segundo `new` antes do `serverdata` que responde ao primeiro. Dois `new` fazem o servidor enfileirar dois signons, com o mesmo estouro.
 6. **Ciclo de vida:** a transferência pertence a um signon. Um `serverdata` novo cancela o download em andamento e limpa o marcador `downloaded_`.
 7. **Blocos OOB:** só são aceitos com CHUNKEDDOWNLOADS efetivo, transferência ativa, número correspondente e índice de bloco não negativo. O datagrama precisa ter exatamente um bloco de dados (11 + 4 + 1 + 4 + 1024 bytes). Anúncios e cancelamentos nunca vêm por OOB. Fora disso, o bloco é descartado.
 

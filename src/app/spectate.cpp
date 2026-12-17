@@ -157,7 +157,18 @@ private:
     // Downloads (only the map, during signon). chunkNumber_ is never reset, like ezQuake's
     // chunked_download_number: the server echoes it in OOB blocks so stale ones can be dropped.
     std::unique_ptr<Download> dl_;
+    bool downloading() const {
+        return dl_ && (dl_->state() == Download::State::Waiting || dl_->state() == Download::State::Active);
+    }
     std::string downloaded_;  // last map fetched, to avoid a download loop
+    bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
+    bool newPending_ = false;        // "new" sent, its serverdata not yet received
+    // One "new" per signon: a second one makes the server queue two signons and drop us (overflowed).
+    void requestNew() {
+        if (newPending_) { log("signon", "new already requested"); return; }
+        newPending_ = true;
+        stringCmd("new");
+    }
     int chunkNumber_ = 0;
     void onDownload(const DownloadMsg& m);
     void onOobChunk(const std::vector<uint8_t>& buf);
@@ -289,10 +300,18 @@ void Session::onStufftext(const std::string& text) {
             begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
             stringCmd("begin " + std::to_string(parser_->servercount));
             log("signon", "begin sent");
+        } else if (c == "reconnect" && downloading()) {
+            // ezQuake CL_Reconnect_f: no map change while downloading. Sending "new" now makes the
+            // server queue the new signon on top of pending download data and drop us (overflowed).
+            // The download finishes, prespawn carries the old servercount and the server restarts the signon.
+            log("signon", "reconnect deferred: download in progress");
+            reconnectPending_ = true;
+        } else if (c == "changing" && downloading()) {
+            log("signon", "changing ignored: download in progress");  // ezQuake CL_Changing_f
         } else if (c == "reconnect") {
             log("signon", "server asked to reconnect (map change)");
             leaveActive();
-            stringCmd("new");
+            requestNew();
         } else if (c == "changing") {
             leaveActive();
             log("signon", "map is changing");
@@ -360,7 +379,13 @@ void Session::onDownload(const DownloadMsg& m) {
         }
         downloaded_ = dl_->name();
         dl_.reset();
-        onModellistDone(0);  // read the map now and continue with prespawn
+        if (reconnectPending_) {
+            // The map changed while we downloaded: the old signon is stale, start the new one.
+            log("signon", "download done, applying the deferred reconnect");
+            requestNew();
+        } else {
+            onModellistDone(0);  // read the map now and continue with prespawn
+        }
     }
 }
 
@@ -443,6 +468,8 @@ int Session::run() {
         if (!p.spectator) fail("server put us in as a player, expected spectator");
         leaveActive();  // a new map, even without "changing" first
         haveServerdata_ = true;
+        newPending_ = false;  // this serverdata answers the "new" in flight
+        reconnectPending_ = false;
         if (dl_) log("download", "cancelled: new signon");
         dl_.reset();          // a transfer belongs to one signon (one map)
         downloaded_.clear();
@@ -479,7 +506,7 @@ int Session::run() {
     }
     parser_->announced = announced_;  // the server may enable only what we announced
     signonStart_ = Clock::now();
-    stringCmd("new");
+    requestNew();
 
     auto deadline = start_ + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(opt_.duration));
     auto nextSend = Clock::now();

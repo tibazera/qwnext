@@ -45,6 +45,7 @@ Ambiente em `~/qwnext-srv`:
 | `a7.sh` | A7 | Servidor com `spectator_password`: precisa falhar com o motivo |
 | `rd.sh` | RD | ezquakesv com `sv_pext_replacementdeltas 1`, troca de mapa, gravação |
 | `dl.sh` | Download | Basedir sem mapas: baixa o dm6 nos modos chunked e clássico, compara com o original e grava `~/dl.qwd` e `~/dl--no-chunked.qwd` para o `play.sh` (`SRV=./mvdsv` para o MVDSV) |
+| `dlcancel.sh` | Download + troca de mapa | Troca dm6→dm4 no meio de um download clássico: sem temporário, dm6 concluído, dm4 baixado idêntico, sessão ativa |
 | `maps.sh` | Matriz de mapas | Um ezquakesv local por mapa, sem e com RD; uma linha de resultado por execução (`MAPS="..."` troca a lista) |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
