@@ -26,8 +26,8 @@ Esta é a lista das afirmações e recomendações centrais dos capítulos 1 e 2
 
 ## Rede e jogabilidade
 - T17. Nenhum protocolo novo. Extensões (PEXT, PEXT2, Z_EXT, MVD) são negociadas e condicionadas por conexão.
-- T18. Obrigatórios na v1: protocolo 28, Z_EXT, downloads em blocos, PEXT básico, QWD/MVD e respostas `f_*`. CSQC fica fora.
-- T19. Demo, QTV e jogo ao vivo compartilham o mesmo codec (objeto Session).
+- T18. Obrigatórios na v1: protocolo 28, Z_EXT, downloads em blocos, lista fechada de PEXT (FLOATCOORDS, REPLACEMENTDELTAS, CHUNKEDDOWNLOADS, TE_BULLET, SOUNDDBL, CSQC), QWD/MVD e respostas `f_*`. CSQC e SSQC nativos e ativos.
+- T19. Demo, QTV e jogo ao vivo compartilham o decodificador de mensagens e a aplicação de estado; enquadramento e relógio são separados por fonte (UDP, QWD, MVD, QTV).
 - T20. O pmove é validado por rastros dourados gravados de um MVDSV local e por testes diferenciais com bots.
 
 ## Plataforma e ferramentas
@@ -36,13 +36,13 @@ Esta é a lista das afirmações e recomendações centrais dos capítulos 1 e 2
 - T23. Áudio com miniaudio e mixer próprio; OpenAL Soft só como opção de HRTF.
 - T24. UI com RmlUi (menus) + Dear ImGui (console e ferramentas) + HUD próprio. Qt e CEF rejeitados.
 - T25. Fuzzing (libFuzzer) em todos os parsers; stufftext filtrado; downloads isolados.
-- T26. Plugins nativos não; no máximo script isolado (Lua/Wasm).
+- T26. Plugins nativos não; no máximo script isolado (Lua/Wasm). Exceção: a VM QC (CSQC/SSQC) é nativa e entra na Fase 0, com sandbox.
 
 ## Referências (Capítulo 2)
 - T27. Quake3e é a referência de filosofia (moderno e fiel ao competitivo).
 - T28. Ironwail é a referência de render do mundo BSP (culling na GPU, MDI, buffers persistentes).
 - T29. Wicked Engine é a referência de RHI pequena com HLSL → SPIR-V.
-- T30. As engines mais competitivas usam uma única thread no caminho de render; multithreading não é a fonte de desempenho no Quake.
+- T30. As engines mais competitivas usam uma única thread no caminho de render; multithreading não é a fonte de desempenho no Quake. Revisado: começar com uma thread e decidir por medição (o vkQuake tem os dois caminhos).
 
 ## Pontos que o próprio Claude marcou como incertos
 - Todos os itens [V] dos capítulos 1 e 2.

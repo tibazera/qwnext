@@ -83,7 +83,7 @@
 | **FTE PEXT** (`FTEX`) | Máscara de bits na resposta do challenge e no connect | TRANS, ACCURATETIMINGS, SOUNDDBL, FATNESS, HLBSP, ENTITYDBL/2, FLOATCOORDS, MODELDBL, SPAWNSTATIC2, CHUNKEDDOWNLOADS, 256PACKETENTITIES, COLOURMOD, CSQC… | FTE por completo; MVDSV e ezQuake em parte |
 | **FTE PEXT2** (`FTE2`) | Segunda máscara | VOICECHAT, REPLACEMENTDELTAS, MAXPLAYERS, PREDINFO, PRYDONCURSOR | FTE; parcial nos demais |
 | **Extensões MVD do MVDSV/ezQuake** | Máscara própria | Coordenadas em float, teleporte com lag alto, troca de arma no servidor etc. | MVDSV + ezQuake |
-| **Z_EXT** | Bits em `*z_ext` no serverinfo/userinfo | PM_TYPE(_NEW), VIEWHEIGHT, SERVERTIME, PITCHLIMITS, JOIN_OBSERVE, VWEP | MVDSV/ezQuake. Importante para entrar como observador e para os tipos corretos de pmove |
+| **Z_EXT** | Bits em `*z_ext` no serverinfo/userinfo | PM_TYPE(_NEW), VIEWHEIGHT, SERVERTIME, PITCHLIMITS, JOIN_OBSERVE, VWEP | MVDSV/ezQuake. O espectador entra pelo `connect` clássico (`spectator` no userinfo); JOIN_OBSERVE serve para alternar jogador/espectador dentro da sessão. Importante para os tipos corretos de pmove |
 | **Convenções de userinfo/serverinfo** | Strings chave-valor | `*client`, `*z_ext`, `rate`, `msg`, `noaim`, `*ver`, `maxfps` | Todos |
 | **Gatilhos `f_*` no chat** | Texto no chat → o cliente responde | `f_version`, `f_modified`, `f_server`, `f_ruleset`, `f_skins`, `f_flashbang` | Cultura do KTX e das ligas. **Esperado socialmente** |
 
@@ -101,13 +101,14 @@ Importância: **O** = obrigatório na v1, **D** = deveria ter, **P** = poderia t
 | Predição pmove (exata) | ✔ | ✔ | ✔ | ✔ | depende | A | **O** |
 | Z_EXT (PM_TYPE, SERVERTIME, JOIN_OBSERVE, VWEP) | ✘ | ✔ | parcial | ✔ | usa | M | **O** |
 | Downloads em blocos (PEXT) | ✘ | ✔ | ✔ | ✔ | — | M | **O** |
-| Float coords / ACCURATETIMINGS | ✘ | ✔ | ✔ | ✔ | — | B–M | **D** |
+| Float coords (ACCURATETIMINGS depende do build) | ✘ | ✔ | ✔ | ✔ | — | B–M | **D** |
 | ENTITYDBL / MODELDBL / 256PACKETENTITIES | ✘ | parcial–✔ | ✔ | ✔ | — | M | **D** |
-| TRANS / COLOURMOD / FATNESS | ✘ | parcial | ✔ | ✔ | — | B | P |
+| TRANS / COLOURMOD (por build); FATNESS não confirmado | ✘ | parcial | ✔ | ✔ | — | B | P |
 | Troca de arma no servidor (ext. MVD) | ✘ | ✔ | ? | ✔ | ✔ | M | **D** (competitivo) |
-| PEXT2 REPLACEMENTDELTAS / PREDINFO | ✘ | ✘/parcial | ✔ | ✘/parcial | — | A | P (depois) |
+| PEXT2 REPLACEMENTDELTAS | ✘ | ✔ | ✔ | ✔ (pode exigir por mapa) | — | A | **O** |
+| PEXT2 PREDINFO | ✘ | não confirmado | ✔ | não confirmado | — | M | P |
 | VOICECHAT (Opus/Speex) | ✘ | parcial | ✔ | ✔? | — | M | P |
-| CSQC | ✘ | ✘ | ✔ | ✘ | ✘ | Muito A | **N** (seria virar o FTE) |
+| CSQC / SSQC | ✘ | ✔ (`cl_pext_csqc`, desligado por padrão) | ✔ | ✔ (mods PR2) | ✘ | Muito A | **O** (nativo e ativo; decisão do usuário, 2026-12-17) |
 | Gravar e tocar QWD | ✔ | ✔ | ✔ | — | — | B | **O** |
 | Tocar MVD | ✘ | ✔ | ✔ | grava | — | M | **O** |
 | Multiview (MVD) | — | ✔ | parcial | — | — | M | D |
@@ -391,7 +392,7 @@ A física deve ser determinística **dada a mesma sequência de usercmds e de `m
 
 | Opção | Licença | Veredito |
 |---|---|---|
-| **miniaudio** | Domínio público / MIT-0 | **Recomendado.** Arquivo único; WASAPI (modo compartilhado de baixa latência, exclusivo opcional), PulseAudio/PipeWire/ALSA, AAudio/OpenSL no Android; avisos de troca de dispositivo |
+| **miniaudio** | Domínio público / MIT-0 | **Recomendado.** Arquivo único; WASAPI (modo compartilhado de baixa latência, exclusivo opcional), PulseAudio/ALSA (PipeWire via pipewire-pulse, sem backend nativo), AAudio/OpenSL no Android; avisos de troca de dispositivo |
 | OpenAL Soft | LGPL | Bom HRTF. Usar só como backend espacial opcional, se os usuários quiserem HRTF |
 | Áudio do SDL3 | zlib | Funciona, mas é mais básico; reserva aceitável |
 | WASAPI/PipeWire nativos | — | Não compensa; o miniaudio já os encapsula |

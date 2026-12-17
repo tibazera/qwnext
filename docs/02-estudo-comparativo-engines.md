@@ -11,7 +11,7 @@
 ## 1. Projeto a projeto
 
 ### 1.1 Daemon Engine / Unvanquished
-- **Licença:** GPLv3 na engine (deriva do ioq3 e do XreaL); partes da gamelogic têm outras licenças **[V]**.
+- **Licença:** BSD-3 na engine; o código herdado do ET-XreaL é GPLv3 e `src/libs/minizip` é zlib (`COPYING.txt`).
 - **Renderizador:** somente OpenGL, com caminhos GL 2.1/3.x e um **"material system" GPU-driven** mais recente: culling por compute shader, multi-draw indirect e texturas bindless. Exige extensões da classe GL 4.6 e tem fallback clássico **[C quanto à direção, V quanto ao status atual]**. Shaders GLSL com sistema de permutações montado em runtime.
 - **Recursos de GPU:** gerenciador de imagens e VBOs herdado do XreaL, caminhando para um modelo de buffers unificado **[V]**.
 - **Threads:** em geral uma só. A gamelogic roda **num processo de VM separado e isolado** (NaCl, com migração planejada) **[C]**.
@@ -68,7 +68,7 @@
 ### 1.6 vkQuake2
 - **Licença:** GPLv2 **[C]**.
 - **Renderizador:** backend Vulkan adicionado ao lado do GL e do software, como tradução direta do caminho GL **[C]**. Vulkan 1.0; MoltenVK no macOS.
-- **Maturidade:** pouca atividade há anos **[V]**.
+- **Maturidade:** ativo (último commit em 2026-12-01).
 - **Lição:** exemplo histórico de "traduzir GL para Vulkan", que mostra o que **não** fazer. O resultado carrega as suposições de modo imediato do GL.
 - **Prioridade:** baixa.
 
@@ -86,7 +86,7 @@
 - **Arquitetura:** C++, SDL2, renderizador GL **e renderizador por software**, rede com ENet, scripts em AngelScript (UI e armas) **[C]**.
 - **Pontos bons:** uma interface de renderizador limpa com duas implementações; UI por script.
 - **Inadequado para o QW:** voxels e ENet (outro protocolo).
-- **Maturidade:** pouca atividade recente **[V]**.
+- **Maturidade:** pouca atividade recente (último commit em 2024-06-02).
 - **Prioridade:** baixa; serve principalmente como exemplo de UI por script.
 
 ### 1.9 AssaultCube
@@ -127,7 +127,7 @@
 - **Inadequado para o QW:** adotar o framework em si, a toolchain de shader proprietária e o quadro extra.
 
 ### 1.14 Diligent Engine
-- **Licença:** Apache-2.0; o backend **Metal** já teve licenciamento separado **[V]**.
+- **Licença:** Apache-2.0; o backend **Metal** é disponível só para clientes comerciais (`README.md`).
 - **Backends:** D3D11, D3D12, Vulkan, GL/GLES, Metal, WebGPU **[C]**.
 - **Modelo:** PSOs mais **Shader Resource Bindings** (variáveis estáticas, mutáveis e dinâmicas), deferred contexts e HLSL como linguagem de origem com conversão **[C]**.
 - **Lição:** um modelo de binding de recursos que funciona em D3D12 e Vulkan, caso um backend D3D12 seja necessário um dia.
