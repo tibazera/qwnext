@@ -579,7 +579,7 @@ int Session::run() {
     }
 
     std::printf("\n== summary ==\n");
-    std::printf("time %.1f s, packets in %llu, out %llu, dropped in %llu, map changes %d, entity flushes %llu\n", now(),
+    std::printf("time %.1f s, packets in %llu, out %llu, skipped seq in %llu, map changes %d, entity flushes %llu\n", now(),
                 static_cast<unsigned long long>(packetsIn_), static_cast<unsigned long long>(packetsOut_),
                 static_cast<unsigned long long>(dropsIn_), mapChanges_,
                 static_cast<unsigned long long>(parser_->entityFlushes));

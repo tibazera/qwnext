@@ -28,7 +28,7 @@ Servidores escolhidos no hub.quakeworld.nu, com jogadores e vaga de espectador. 
 
 **Observações:**
 - Mapas que vêm nos paks originais (e1m2 no `pak1.pak`) não podem ser baixados: o servidor recusa, igual faz com o ezQuake. O basedir precisa ter os paks originais.
-- A perda de 13,7% é real. A contagem segue o salto de sequência do netchan, como no Quake, e o `rate` não conta como perda. Com essa perda, os deltas se recuperaram sem nenhum erro de protocolo.
+- **Os 13,7% não são só perda.** O contador mede sequências puladas, não perda: o servidor numera cada resposta com a sequência do último pacote recebido do cliente. Quando dois pacotes do cliente chegam no mesmo frame do servidor, ou quando o servidor segura uma resposta por limite de banda, aquele número nunca é enviado (MVDSV `sv_user.c:5000-5005`, ezquakesv `sv_user.c:4460-4465`). O ezQuake mostra o mesmo vermelho no netgraph nessa situação. Em localhost, o download clássico pula cerca de 50% das sequências sem perder nenhum pacote. Por isso o contador passou a se chamar `skipped seq`. Com rota de 225 ms, a parte que é perda real não foi separada. O cliente se recuperou sem erro.
 - O `play.sh` passou a copiar também o `pak1.pak`, porque as demos de partidas reais usam modelos dele (por exemplo `progs/end2.mdl`).
 
 ## Matriz de mapas (`tests/live/maps.sh`)

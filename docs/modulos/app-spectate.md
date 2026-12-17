@@ -21,7 +21,7 @@ Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 
 **Saída:**
 - uma linha de log por evento (`[tempo] categoria texto`);
-- um resumo com pacotes, perdas, trocas de mapa, flushes e contagem por opcode;
+- um resumo com pacotes, sequências puladas (`skipped seq`: inclui perda real e números que o servidor não usou, porque cada resposta leva a sequência do último pacote recebido do cliente), trocas de mapa, flushes e contagem por opcode;
 - se houver RD, o número de entidades;
 - `max |coord| seen` mostra o maior valor absoluto entre as coordenadas das baselines clássicas, dos frames clássicos no anel, do estado RD publicado e dos estados de jogadores consultados no fim da sessão;
 - `RESULT: OK` (exit 0) ou `RESULT: FAIL (causa)` (exit 1). Exit 2 indica erro de uso, servidor que não resolve ou QWD que não abre.
