@@ -1,4 +1,4 @@
-// One file download from the server, classic QW or FTE chunked, written atomically
+// One map download from the server, classic QW or FTE chunked, written atomically
 // under basedir/<gamedir> (or basedir/qw). Protocol decoding is in SvcParser; this class
 // only keeps the transfer state and the file. Reference: ezQuake cl_parse.c
 // (CL_ParseDownload, CL_ParseChunkedDownload, CL_RequestADownloadChunk).
@@ -13,19 +13,26 @@
 
 namespace qw {
 
+// True for "maps/<name>.bsp" with a name that is safe both as a path and as a protocol argument.
+bool mapDownloadName(const std::string& name);
+
 class Download {
 public:
     enum class State { Waiting, Active, Done, Failed };
     static constexpr int64_t kMaxSize = 64 << 20;      // ponytail: maps are a few MiB; raise for big pk3s
     static constexpr int64_t kRetryMs = 1000;          // re-request a missing chunk after this long
 
-    // `name` is the path we asked for ("maps/dm6.bsp"); it must pass safeRelativePath.
+    // `name` is the map we ask for ("maps/dm6.bsp"); anything but mapDownloadName() fails.
+    // Directories are created one level at a time inside basedir; data goes to an exclusive
+    // temp file that is checked as a BSP and only then renamed to the real name.
     Download(const std::string& basedir, const std::string& gamedir, const std::string& name);
     ~Download();
     Download(const Download&) = delete;
     Download& operator=(const Download&) = delete;
 
-    void onMessage(const DownloadMsg& m);
+    // Returns true when the message made progress (data, announcement, end or failure);
+    // ignored blocks (duplicate, out of range, early) return false.
+    bool onMessage(const DownloadMsg& m);
     // Chunked: up to `max` block numbers to ask for now (nextdl). Empty when nothing is due.
     std::vector<int> due(int max, int64_t nowMs);
 
@@ -39,6 +46,8 @@ public:
 private:
     void fail(const std::string& why);
     void finish();
+    bool open();
+    void discard();
     bool write(int64_t offset, const uint8_t* data, size_t len);
 
     std::string name_, error_;

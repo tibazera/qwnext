@@ -41,15 +41,20 @@ O servidor confere o checksum no `prespawn`.
 ## 5. Download de arquivos (`download.h`, `download.cpp`)
 A classe `Download` guarda o estado de uma transferência e o arquivo. Quem decodifica o fio é o `SvcParser` ([proto.md](proto.md), seção 6), e quem conversa com o servidor é a sessão ([app-spectate.md](app-spectate.md)).
 
+**O que pode ser baixado:** só mapas. `mapDownloadName` aceita apenas `maps/<nome>.bsp`, com o nome em `[A-Za-z0-9_.+-]`, porque ele também vai como argumento do comando `download`. O nome é o que **nós** pedimos; o que o servidor devolve no anúncio é ignorado.
+
 **Destino:**
 - O arquivo vai para `basedir/<gamedir>/<nome>`. Com um `gamedir` inválido, vai para `basedir/qw/<nome>`.
-- O nome é o que **nós** pedimos e passa por `safeRelativePath`. O nome que o servidor devolve no anúncio é ignorado.
-- O diretório pai é criado e precisa resolver dentro de `basedir` (`insideRoot`, que também barra links simbólicos).
+- O `basedir` precisa existir.
+- Os diretórios abaixo dele são criados **um nível por vez**. Cada nível é recusado se for link simbólico ou se resolver fora do `basedir`. Nada é criado antes de passar por essa checagem.
 
 **Escrita atômica:**
-- A gravação vai para `<nome>.qwnext-tmp`.
-- Só no fim há `rename` para o nome real. Uma falha, ou o fim da sessão no meio da transferência, apaga o temporário.
-- Um arquivo incompleto nunca recebe o nome definitivo.
+- A gravação vai para um temporário exclusivo no diretório de destino, `<nome>.qwnext-<aleatório>.tmp`.
+- Ele é aberto com `O_CREAT|O_EXCL|O_NOFOLLOW`, então nunca segue link nem trunca um arquivo existente. O ezQuake também abre o temporário de forma exclusiva.
+- No fim, o temporário é lido de volta e precisa passar por `mapChecksums`, ou seja, ser um BSP válido. Só então ocorre o `rename`.
+- Qualquer falha remove o temporário: escrita, `fclose`, BSP inválido, `rename` ou o fim da sessão no meio. Um arquivo incompleto ou inválido nunca recebe o nome definitivo.
+
+**Progresso:** `onMessage` devolve `true` só quando houve progresso: dados novos, anúncio, fim ou falha. Blocos duplicados, fora da faixa ou antecipados devolvem `false`.
 
 **Modo clássico:** cada bloco é anexado. `percent == 100` termina o download; antes disso, `wantsNextdl()` pede à sessão um `nextdl` reliable.
 
@@ -65,6 +70,8 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 - arquivo inexistente, negado ou cancelado no servidor;
 - tamanho acima do teto;
 - erro de escrita ou de rename;
+- arquivo que não é BSP;
+- nome fora de `maps/*.bsp`;
 - segundo anúncio na mesma transferência.
 
 ## 6. Limites conhecidos
@@ -81,5 +88,8 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
   - recusa sem deixar arquivo;
   - modo clássico com `nextdl`;
   - nome com traversal;
+  - nome fora de `maps/*.bsp` ou com espaço;
+  - BSP inválido, recusado sem deixar arquivo final nem temporário;
+  - `gamedir` que é link simbólico para fora do basedir, recusado sem criar nada lá fora;
   - `gamedir` inválido, que cai em `qw`.
 - Ao vivo (`tests/live/dl.sh`), contra ezquakesv e MVDSV, nos dois modos: o dm6 baixado sai idêntico ao do servidor e a sessão fica ativa.

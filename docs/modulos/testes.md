@@ -43,7 +43,7 @@ Ambiente em `~/qwnext-srv`:
 | `mapchg.sh` | A3 | dm6 → dm4 → dm2 via fifo no stdin do servidor (`SRV=./mvdsv PORT=27599` para o MVDSV) |
 | `a7.sh` | A7 | Servidor com `spectator_password`: precisa falhar com o motivo |
 | `rd.sh` | RD | ezquakesv com `sv_pext_replacementdeltas 1`, troca de mapa, gravação |
-| `dl.sh` | Download | Basedir sem mapas: baixa o dm6 nos modos chunked e clássico e compara com o original (`SRV=./mvdsv` para o MVDSV) |
+| `dl.sh` | Download | Basedir sem mapas: baixa o dm6 nos modos chunked e clássico, compara com o original e grava `~/dl.qwd` e `~/dl--no-chunked.qwd` para o `play.sh` (`SRV=./mvdsv` para o MVDSV) |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
 ## 4. CI (`.github/workflows/ci.yml`)

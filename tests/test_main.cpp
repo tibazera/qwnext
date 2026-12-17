@@ -245,8 +245,10 @@ static void testDownload() {
     namespace fs = std::filesystem;
     fs::path base = fs::temp_directory_path() / "qwnext-dltest";
     fs::remove_all(base);
+    fs::create_directories(base);  // basedir exists; everything below it is created contained
     std::vector<uint8_t> file(2500);
     for (size_t i = 0; i < file.size(); ++i) file[i] = static_cast<uint8_t>(i * 7);
+    for (size_t i = 0; i < 4 + 15 * 8; ++i) file[i] = 0;  // a BSP header with empty lumps passes mapChecksums
     auto chunk = [&](int n) {
         static std::vector<uint8_t> b;
         b.assign(kChunkSize, 0);
@@ -291,9 +293,27 @@ static void testDownload() {
         Download d(base.string(), "ktx", "../evil.bsp");
         assert(d.state() == Download::State::Failed);
         Download g(base.string(), "../x", "maps/w.bsp");  // bad gamedir falls back to qw
-        DownloadMsg m; m.size = 1; m.percent = 100; m.data = file.data(); m.len = 1;
+        DownloadMsg m; m.size = 2500; m.percent = 100; m.data = file.data(); m.len = 2500;
         g.onMessage(m);
         assert(g.state() == Download::State::Done && fs::exists(base / "qw/maps/w.bsp"));
+        assert(Download(base.string(), "ktx", "progs/player.mdl").state() == Download::State::Failed);  // maps only
+        assert(Download(base.string(), "ktx", "maps/a b.bsp").state() == Download::State::Failed);      // protocol-safe name
+    }
+    {
+        Download d(base.string(), "ktx", "maps/bad.bsp");  // not a BSP: refused before it gets its name
+        DownloadMsg m; m.size = 10; m.percent = 100; m.data = file.data() + 200; m.len = 10;
+        d.onMessage(m);
+        assert(d.state() == Download::State::Failed && !fs::exists(base / "ktx/maps/bad.bsp"));
+        for (auto& e : fs::directory_iterator(base / "ktx/maps")) assert(e.path().extension() != ".tmp");  // temp removed
+    }
+    {
+        fs::path outside = fs::temp_directory_path() / "qwnext-dltest-outside";
+        fs::remove_all(outside);
+        fs::create_directories(outside);
+        fs::create_directory_symlink(outside, base / "evil");  // gamedir that points outside basedir
+        Download d(base.string(), "evil", "maps/x.bsp");
+        assert(d.state() == Download::State::Failed && !fs::exists(outside / "maps"));
+        fs::remove_all(outside);
     }
     fs::remove_all(base);
 }

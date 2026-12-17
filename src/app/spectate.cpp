@@ -343,9 +343,8 @@ void Session::onModellistDone(int next) {
 
 void Session::onDownload(const DownloadMsg& m) {
     if (!dl_) return;  // not asked for: ignore, never write
-    if (m.chunked && m.chunk < 0 && m.total >= 0) ++chunkNumber_;
-    dl_->onMessage(m);
-    signonStart_ = Clock::now();  // a transfer in progress keeps the signon alive
+    if (m.chunked && m.chunk < 0 && m.total >= 0 && dl_->state() == Download::State::Waiting) ++chunkNumber_;
+    if (dl_->onMessage(m)) signonStart_ = Clock::now();  // only real progress keeps the signon alive
     if (dl_->wantsNextdl()) stringCmd("nextdl");
     if (dl_->state() == Download::State::Failed) {
         fail("download: " + dl_->error());
@@ -366,6 +365,9 @@ void Session::onDownload(const DownloadMsg& m) {
 
 void Session::onOobChunk(const std::vector<uint8_t>& buf) {
     // "\xff\xff\xff\xff" 'n' "\\chunk" <long number> svc_download <body> (sv_user.c SV_NextChunkedDownload)
+    // Only while a chunked transfer is running; anything else is dropped.
+    if (!dl_ || dl_->state() != Download::State::Active || !(parser_->ext.fte & kFteChunkedDownloads)) return;
+    if (buf.size() != 11 + 4 + 1 + 4 + kChunkSize) return;  // exactly one data block
     try {
         MsgReader r(buf.data(), buf.size());
         r.skip(11);
@@ -437,6 +439,9 @@ int Session::run() {
         if (!p.spectator) fail("server put us in as a player, expected spectator");
         leaveActive();  // a new map, even without "changing" first
         haveServerdata_ = true;
+        if (dl_) log("download", "cancelled: new signon");
+        dl_.reset();          // a transfer belongs to one signon (one map)
+        downloaded_.clear();
         // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
         // the handshake before it (pext, realip probe) would stall playback.
         if (demo_ && !demoStarted_) {
@@ -512,19 +517,30 @@ int Session::run() {
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay).
             if (demo_ && demoStarted_) {
-                std::vector<uint8_t> kept(buf.begin(), buf.begin() + static_cast<long>(off));
-                size_t at = 0;
+                // Edits in message order: stufftexts rewritten by the filter, svc_download removed
+                // (ezQuake csqc aborts a classic download message in playback; it strips them too).
+                struct Edit { size_t start, end; std::vector<uint8_t> with; };
+                std::vector<Edit> edits;
                 for (auto& st : parser_->stuffs) {
                     std::string t = stuffFilter_.feed(st.text);
                     if (stuffFilter_.overflow()) fail("demo: server stuffed more than 8 KiB without a command end");
                     if (t == st.text) continue;
-                    kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + st.start));
+                    Edit e{st.start, st.end, {}};
                     if (!t.empty()) {
-                        kept.push_back(svc_stufftext);
-                        kept.insert(kept.end(), t.begin(), t.end());
-                        kept.push_back(0);
+                        e.with.push_back(svc_stufftext);
+                        e.with.insert(e.with.end(), t.begin(), t.end());
+                        e.with.push_back(0);
                     }
-                    at = st.end;
+                    edits.push_back(std::move(e));
+                }
+                for (auto [b, e] : parser_->downloads) edits.push_back({b, e, {}});
+                std::sort(edits.begin(), edits.end(), [](const Edit& a, const Edit& b) { return a.start < b.start; });
+                std::vector<uint8_t> kept(buf.begin(), buf.begin() + static_cast<long>(off));
+                size_t at = 0;
+                for (auto& e : edits) {
+                    kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + e.start));
+                    kept.insert(kept.end(), e.with.begin(), e.with.end());
+                    at = e.end;
                 }
                 kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.end());
                 demo_->read(now(), kept.data(), kept.size());

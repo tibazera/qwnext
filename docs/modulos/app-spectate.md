@@ -60,7 +60,9 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
 4. **Fim:**
    - Com chunked, envia `nextdl -1 100 <número>` quando `*version` é MVDSV ou EZQUAKE, e `stopdownload` nos demais. O `stopdownload` limparia a fila de demos desses dois servidores.
    - Depois, chama `onModellistDone(0)` de novo: lê o mapa, calcula o checksum e envia `prespawn`.
-5. Cada mensagem de download renova o prazo de signon, para que uma transferência longa não estoure os 20 s.
+5. Só mensagens de download com progresso renovam o prazo de signon. Assim, uma transferência longa não estoura os 20 s, e blocos repetidos não mantêm a sessão viva.
+6. **Ciclo de vida:** a transferência pertence a um signon. Um `serverdata` novo cancela o download em andamento e limpa o marcador `downloaded_`.
+7. **Blocos OOB:** só são aceitos com CHUNKEDDOWNLOADS efetivo, transferência ativa e número correspondente, e o datagrama precisa ter exatamente um bloco de dados (11 + 4 + 1 + 4 + 1024 bytes). Fora disso, são descartados.
 
 Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico.
 

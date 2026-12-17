@@ -109,6 +109,8 @@ public:
     // so a demo writer can rewrite them.
     struct Stuff { size_t start, end; std::string text; };
     std::vector<Stuff> stuffs;
+    // Byte ranges of the svc_download messages of the last parsed message (kept out of demos).
+    std::vector<std::pair<size_t, size_t>> downloads;
 
     // Decodes one server message (the payload after the netchan header).
     // Throws BadRead or ProtocolError on anything it cannot decode.

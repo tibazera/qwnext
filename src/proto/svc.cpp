@@ -56,6 +56,7 @@ void SvcParser::setCoordSizes(MsgReader& r) const {
 void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) {
     setCoordSizes(r);
     stuffs.clear();
+    downloads.clear();
     while (!r.eof()) {
         size_t cmdStart = r.pos();
         int cmd = r.u8();
@@ -237,7 +238,10 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_soundlist: parseList(r, false, false); break;
             case svc_packetentities: parsePacketEntities(r, false, incomingSequence, outgoingSequence); break;
             case svc_deltapacketentities: parsePacketEntities(r, true, incomingSequence, outgoingSequence); break;
-            case svc_download: parseDownload(r); break;
+            case svc_download:
+                parseDownload(r);
+                downloads.emplace_back(cmdStart, r.pos());
+                break;
             case svc_maxspeed: r.f32(); break;
             case svc_entgravity: r.f32(); break;
             case svc_setpause: r.u8(); break;
