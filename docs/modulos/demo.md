@@ -27,8 +27,8 @@ O fim é um `dem_read` com sequência -1 e `svc_disconnect "EndOfDemo"`.
 
 ### Regras de gravação, todas aprendidas nos testes
 1. **Começar no pacote do `svc_serverdata`.** O gatilho é o evento do parser, não o primeiro byte do pacote. Pacotes de antes (`cmd pext`, sonda realip) fazem o playback travar. O ezQuake grava assim também.
-2. **Gravar só pacotes que o parser aceitou.** Um pacote inválido nunca vai para a demo.
-3. **Não pedir delta durante a gravação.** O ezQuake também não pede, e assim cada frame da demo é completo.
+2. **Gravar só pacotes que o parser aceitou.** Um pacote inválido nunca vai para a demo. Os `dem_cmd` também só começam depois do `serverdata`. Os blocos de download que chegam no datagrama ficam gravados, e o ezQuake os ignora no playback. Os blocos OOB não entram na demo.
+3. **O piloto não envia `clc_delta` enquanto grava**, então as entidades clássicas chegam em frames completos. Isso é escolha do piloto: o ezQuake pode pedir delta durante a gravação (`cl_input.c`). Com RD, o servidor continua mandando deltas RD, que são persistentes e tocam normalmente.
 4. **`usercmd` de 24 bytes.** É o formato do upstream e da branch `csqc`. Builds do ezQuake com `ANTILAG` usam 28 bytes e não são compatíveis (ver o relatório `docs/06`).
 
 ## 3. `StuffFilter`: tirar `packet` da demo
@@ -65,4 +65,4 @@ O fim é um `dem_read` com sequência -1 e `svc_disconnect "EndOfDemo"`.
   - comentário;
   - macro `$cmd`;
   - overflow de 8 KiB.
-- **Ao vivo (A5):** a demo gravada toca até o fim no ezQuake `csqc`. Foi testado com entidades clássicas (2247 frames) e com RD em duas trocas de mapa (2238 frames).
+- **Ao vivo (A5):** a demo gravada toca até o fim no ezQuake `csqc`. Foi testado com entidades clássicas (2247 frames) e com RD numa troca de mapa, dm6→dm4 (2238 frames).

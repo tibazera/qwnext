@@ -18,7 +18,7 @@ Cada decodificador segue o ezQuake campo por campo. Quando o comportamento muda,
 Leitura:
 - `coord()` lê um `short`/8. Com `coordSize == 4` (FTE_PEXT_FLOATCOORDS), lê `float`. `floatCoord()` é sempre `float` (MVD_PEXT1_FLOATCOORDS, só em entidades e jogadores).
 - `angle()` lê um byte×360/256. Com `angleSize == 2`, lê `short`×360/65536. `angle16()` é sempre `short`.
-- `str()` exige terminador NUL e lança `BadRead("string without terminator")` sem ele. O texto out-of-band (OOB) não passa por aqui: ele não tem NUL garantido. Ver [app-spectate.md](app-spectate.md).
+- `str()` exige terminador NUL e lança `BadRead("string without terminator")` sem ele. O texto OOB de recusa e print não passa por aqui, porque não tem NUL garantido; ele é lido por `oobText` (ver [app-spectate.md](app-spectate.md)). O challenge OOB usa `str()`, dentro de um `try`.
 - `seek()` reposiciona o cursor, com verificação de limite.
 
 **Invariante:** quem chama `SvcParser::parse` não precisa conferir tamanho; o leitor garante isso.
@@ -45,9 +45,10 @@ Só esses bits são anunciados. O servidor nunca pode ativar mais do que isso (s
 | FTEX | 0x400000 | `kFteSpawnStatic2` | `svc_fte_spawnbaseline2` (66) e `svc_fte_spawnstatic2` (21) |
 | FTEX | 0x1000000 | `kFte256PacketEntities` | O limite de entidades por frame sobe de 64 para 256 |
 | FTE2 | 0x8 | `kFte2ReplacementDeltas` | Entidades por replacement deltas (seção 5) e as mensagens que vêm junto |
+| FTEX | 0x20000000 | `kFteChunkedDownloads` | Formato chunked de `svc_download` e blocos OOB (seção 6). Desligável com `--no-chunked` para testar o modo clássico |
 | MVD1 | 0x1 | `kMvdFloatCoords` | Coordenadas `float` só em entidades e jogadores |
 
-Ainda fora: `CHUNKEDDOWNLOADS` (próximo passo do M1), `MVD1 HIDDEN_MESSAGES`, `FTE_PEXT_CSQC`. CSQC segue desligado no M1, por decisão aprovada.
+Ainda fora: `MVD1 HIDDEN_MESSAGES`, `FTE_PEXT_CSQC`. CSQC segue desligado no M1, por decisão aprovada.
 
 `kClientZExt` reúne todos os bits Z_EXT conhecidos (511) e vai em `*z_ext` no userinfo.
 
@@ -59,7 +60,7 @@ p.announced = negotiated; // o que anunciamos (antes do primeiro serverdata)
 p.parse(reader, incomingSequence, outgoingSequence); // uma mensagem do servidor, sem o cabeçalho do netchan
 ```
 
-Em entrada inválida, `parse` lança `BadRead` ou `ProtocolError`. Quem chama trata a exceção como falha da sessão. Não há recuperação parcial: a mensagem inteira é rejeitada.
+Em entrada inválida, `parse` lança `BadRead` ou `ProtocolError`. Quem chama trata a exceção como falha da sessão. **Atenção:** as mensagens são aplicadas uma a uma. As que vieram antes do erro no mesmo pacote já alteraram o estado e já dispararam callbacks. Por isso a sessão encerra em qualquer erro, e a gravação só escreve pacotes que passaram inteiros. Há uma exceção: um frame RD é montado à parte e só é publicado se chegar completo.
 
 ### 3.1 `svc_serverdata`: o ponto de reinício
 - Lê os pares de extensão até o número do protocolo. Qualquer valor diferente de 28 lança erro.
@@ -85,16 +86,16 @@ Segue `CL_ParsePacketEntities` do ezQuake.
 - O frame novo vai para `frames[incomingSequence & mask]`.
 - Um delta precisa de uma base válida. A base é `Frame::deltaSequence`, gravado pelo `clc_move` que pediu o delta. Ela é rejeitada, com *flush* (a mensagem é consumida e o frame invalidado), quando:
   - `oldpacket <= 0`;
-  - o byte `from` não bate com `oldpacket`;
-  - a base está fora do anel (64 frames);
+  - os 6 bits baixos do byte `from` não batem com os de `oldpacket`;
+  - a base está fora do anel: a diferença de sequências chega a 63 (`kUpdateBackup - 1`);
   - `!base.valid` ou `base.sequence != oldpacket`.
 - O número da entidade usa 9 bits. `U_MOREBITS` com ENTITYDBL/ENTITYDBL2 acrescenta bits altos, inclusive em `U_REMOVE`, que precisa consumir esses bits.
 - O limite de entidades (64, ou 256 com 256PACKETENTITIES) é verificado na **inserção**, depois das remoções, e outra vez no fim.
 
 ### 3.4 `svc_playerinfo`
 - O estado do jogador volta ao padrão a cada snapshot.
-- Com TRANS, flags extras chegam via `PF_EXTRA_PFS`. Sem TRANS, os bits altos são remapeados como no ezQuake.
-- Sem `PF_MODEL`, o modelo é `playerModel`. O bit 7 do skin com MODELDBL soma 256 ao modelo.
+- Com TRANS, `PF_EXTRA_PFS` indica um byte de flags extras, e `PF_TRANS_Z` indica o byte de alpha. Sem TRANS, os bits altos são remapeados como no ezQuake.
+- Sem `PF_MODEL`, o modelo é `playerModel`. Com `PF_MODEL`, o bit 7 do skin soma 256 ao modelo. O código não confere MODELDBL aqui, igual ao ezQuake.
 
 ### 3.5 Outras mensagens
 Todas são decodificadas e consumidas, mesmo quando o espectador não usa o conteúdo:
@@ -107,7 +108,7 @@ Todas são decodificadas e consumidas, mesmo quando o espectador não usa o cont
 
 Limites iguais aos do ezQuake `csqc`: no máximo 4096 entidades estáticas (`svc_spawnstatic` e `spawnstatic2`, nos dois formatos) e índice de som < 4096 em `spawnstaticsound2` e `soundextended`. Aceitar mais do que o ezQuake aceita produziria demos que ele não toca.
 
-Um opcode desconhecido lança `ProtocolError` com o deslocamento.
+`svc_download` (41) é decodificado em `parseDownload` e entregue pelo evento `download`; o formato está na seção 6. Um opcode desconhecido lança `ProtocolError` com o deslocamento.
 
 `stuffs`: cada `svc_stufftext` da última mensagem, com a faixa de bytes e o texto. O gravador de demo usa isso para reescrever comandos (ver [demo.md](demo.md)).
 
@@ -116,7 +117,7 @@ Cobre o conjunto do `CL_ParseTEnt` do ezQuake.
 
 | Tipos | Payload |
 |---|---|
-| Quake 0–13, FTE 14, 15, 20, 21, DarkPlaces 57–59, 70, 72, 75, 78 | Posição |
+| Quake 0–13 (menos 2, 5, 6, 9 e 12), FTE 14, 15, 20, 21, DarkPlaces 57–59, 70, 72, 75, 78 | Posição |
 | 2 e 12 (gunshot, blood) | Byte de contagem, depois posição |
 | 5, 6, 9 e 18 (lightning, beam) | Referência de entidade (com RD, 15 ou 23 bits) e duas posições |
 | 17 (railtrail) | Duas posições |
@@ -190,7 +191,18 @@ Espelha `CL_RD_ReadState`.
 - `muzzleflash`, `trailparticles` e os beams usam referência de entidade RD: 15 bits, ou com `0x8000` 15 bits altos mais um byte.
 - `modellistshort`, `soundlistshort` e `soundextended` ficam permitidos sem MODELDBL/SOUNDDBL.
 
-## 6. Testes deste módulo
+## 6. Downloads (`svc_download`, `parseDownload`)
+O formato depende de `FTE_PEXT_CHUNKEDDOWNLOADS` (0x20000000), agora anunciado. O parser só decodifica; o estado da transferência e o arquivo ficam em `fs/download` (ver [fs.md](fs.md)).
+
+| Modo | Corpo |
+|---|---|
+| Clássico | `short size`, `byte percent`, `size` bytes de dados. `size == -1` significa arquivo inexistente. Percent acima de 100, ou size abaixo de -1, é rejeitado |
+| Chunked, anúncio | `long -1`, `long total` e o nome. `total` -1 indica não encontrado, -2 negado e -3 cancelado |
+| Chunked, bloco | `long chunk` e 1024 bytes, com o último completado com zeros |
+
+No modo chunked, os blocos também chegam por OOB: `ff ff ff ff 'n' "\chunk" <long número> svc_download <corpo>`. A sessão confere o número e depois chama `parseDownload`, que é público por causa disso.
+
+## 7. Testes deste módulo
 Os testes estão em `tests/test_main.cpp`:
 - CRC (0x29B1) e MD4("abc");
 - ida e volta de `MsgReader`/`MsgWriter`;
@@ -199,7 +211,7 @@ Os testes estão em `tests/test_main.cpp`:
 
 O fuzzer (`tests/fuzz_svc.cpp`) alimenta um único parser com pacotes encadeados, para que os deltas encontrem bases válidas.
 
-## 7. Como estender
+## 8. Como estender
 1. Ache o caso no `cl_parse.c` do ezQuake e copie a ordem exata dos campos.
 2. Se depender de extensão, verifique o bit em `ext` e lance `ProtocolError` sem ele, como o `Host_Error` do ezQuake.
 3. Inclua o bit em `kSupported` só quando o fio estiver completo.

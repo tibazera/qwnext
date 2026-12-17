@@ -18,6 +18,13 @@
 | A6 | Fuzzing de 1 h sem crash nem leak | em execução | libFuzzer + ASan/UBSan, com sementes tiradas de pacotes reais |
 | A7 | Recusa clara | **OK** | `FAIL: server refused the connection: requires a spectator password`, exit 1 |
 
+## Extensões além do núcleo
+| Extensão | Status | Evidência |
+|---|---|---|
+| `REPLACEMENTDELTAS` + `TE_BULLET` | **OK** | ezquakesv com `sv_pext_replacementdeltas 1`. O servidor recusa RD sem TE_BULLET (mensagem registrada). dm6→dm4, RESULT OK, 10 entidades por frame. O ezQuake toca a demo RD até o fim (2238 frames) |
+| `CHUNKEDDOWNLOADS` e download clássico | **OK** | Basedir sem mapas. dm6 (659 KB) baixado do ezquakesv e do MVDSV: 5 s no modo chunked, 23 s no clássico. Arquivo idêntico ao do servidor, sessão ativa em seguida |
+| `MVD1 HIDDEN_MESSAGES` | pendente | — |
+
 ## Achados que mudam o plano
 1. **O `checksum2` do mapa difere entre ezquakesv e MVDSV.** O checksum integral é o mesmo nos dois, e ambos aceitam qualquer um dos dois valores. Por isso o QWNext envia o checksum integral.
 2. **O QWD não é portável entre builds do ezQuake.** Builds com `ANTILAG` (o fork local e o unezQuake) definem `MVD_PEXT1_WEAPONPREDICTION`, que aumenta o `usercmd_t` para 28 bytes; o registro `dem_cmd` passa a ter 40 bytes. O upstream e a branch `csqc` usam 24 bytes. O QWNext grava 24, o formato clássico. Ler os dois formatos fica para o leitor de demos da Fase 9.

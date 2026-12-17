@@ -53,6 +53,19 @@ struct Frame {
 };
 
 // Events the session reacts to. All are optional.
+// One svc_download. Classic: size/percent/data (size -1 = not found).
+// Chunked (FTE_PEXT_CHUNKEDDOWNLOADS): chunk < 0 announces the file (total < 0 = refused),
+// otherwise `data` is block `chunk`, always kChunkSize bytes (zero padded at the end).
+struct DownloadMsg {
+    bool chunked = false;
+    int size = 0, percent = 0;          // classic
+    int chunk = 0, total = 0;           // chunked
+    std::string name;                   // chunked announcement
+    const uint8_t* data = nullptr;
+    size_t len = 0;
+};
+inline constexpr int kChunkSize = 1024;
+
 struct SvcEvents {
     std::function<void(const std::string&)> stufftext;
     std::function<void(int level, const std::string&)> print;
@@ -60,6 +73,7 @@ struct SvcEvents {
     std::function<void(int next)> soundlistDone;   // next != 0 means "ask for more from index next"
     std::function<void(int next)> modellistDone;
     std::function<void(const std::string&)> disconnect;
+    std::function<void(const DownloadMsg&)> download;
 };
 
 class SvcParser {
@@ -112,6 +126,10 @@ private:
     void parseSound(MsgReader& r);
     void parseSoundExtended(MsgReader& r);
     void addStatic();
+public:
+    // Also used for the OOB "\\chunk" packets, which carry an svc_download body.
+    void parseDownload(MsgReader& r);
+private:
     void parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, const RdEntity* base, int number);
     void parseRdEntities(MsgReader& r, int incomingSequence);
     bool rd() const { return ext.fte2 & kFte2ReplacementDeltas; }

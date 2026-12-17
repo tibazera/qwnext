@@ -2,6 +2,7 @@
 // ponytail: no .pk3 (zip) support yet; add when a map only exists inside a pk3.
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -10,6 +11,9 @@ namespace qw {
 
 // True for a relative path made of safe components (no "..", no absolute path, no drive or backslash).
 bool safeRelativePath(const std::string& p);
+
+// True if the real (symlink-resolved) path of p stays inside root.
+bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& p);
 
 class Vfs {
 public:

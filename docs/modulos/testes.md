@@ -7,13 +7,14 @@
 | Teste | Cobre |
 |---|---|
 | CRC / MD4 | Valor de verificação 0x29B1, MD4("abc") |
-| `MsgReader`/`MsgWriter` | Ida e volta, NUL obrigatório |
+| `MsgReader`/`MsgWriter` | Ida e volta dos tipos. O NUL obrigatório não tem teste unitário; o fuzzer o exercita |
 | Netchan | Reliable, ack, reenvio com perda |
-| svc básico | serverdata, listas, deltas |
+| svc básico | serverdata, stufftext, baseline, opcode desconhecido |
 | `testSafePath` | Traversal, absoluto, drive, barra invertida |
 | `testStuffFilter` | Separação de comandos, retenção, CRLF, aspas, comentário, macro, teto de 8 KiB |
 | `testLimits` | Índice de som estático, cursor de soundlist e teto de 4096 estáticas: rejeita além do limite e mantém o alinhamento no limite |
-| `testReplacementDeltas` | Frame RD completo, delta, remoção, frame fora de ordem rejeitado com estado preservado |
+| `testReplacementDeltas` | Frame RD completo, delta, remoção de um slot vazio, frame fora de ordem rejeitado com estado preservado |
+| `testDownload` | Download chunked fora de ordem, duplicado, novo pedido, corte do último bloco, recusa, clássico com `nextdl`, traversal, `gamedir` inválido |
 
 Com `-DQWNEXT_SANITIZE=ON`, tudo roda sob ASan/UBSan com `-fno-sanitize-recover=all`: qualquer diagnóstico aborta o processo.
 
@@ -24,7 +25,10 @@ Com `-DQWNEXT_SANITIZE=ON`, tudo roda sob ASan/UBSan com `-fno-sanitize-recover=
 - Uma exceção é o resultado esperado para entrada ruim. Crash, leak ou UB são os bugs procurados.
 
 ```sh
-./build/fuzz-svc corpus tests/fuzz-seeds -max_total_time=3600 -max_len=65536
+CC=clang CXX=clang++ cmake -S . -B build-fuzz -DQWNEXT_FUZZ=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+cmake --build build-fuzz -j --target fuzz-svc
+mkdir -p corpus
+./build-fuzz/fuzz-svc corpus tests/fuzz-seeds -max_total_time=3600 -max_len=65536
 ```
 
 ## 3. Testes ao vivo (`tests/live/`, sempre em Linux/WSL)
@@ -35,10 +39,11 @@ Ambiente em `~/qwnext-srv`:
 
 | Script | Critério | O que faz |
 |---|---|---|
-| `rec.sh` | A1, A2, A5 | Sessão curta gravando `~/m1.qwd` |
+| `rec.sh` | A1, A2 | Sessão curta gravando `~/m1.qwd`, que alimenta o `play.sh` |
 | `mapchg.sh` | A3 | dm6 → dm4 → dm2 via fifo no stdin do servidor (`SRV=./mvdsv PORT=27599` para o MVDSV) |
 | `a7.sh` | A7 | Servidor com `spectator_password`: precisa falhar com o motivo |
 | `rd.sh` | RD | ezquakesv com `sv_pext_replacementdeltas 1`, troca de mapa, gravação |
+| `dl.sh` | Download | Basedir sem mapas: baixa o dm6 nos modos chunked e clássico e compara com o original (`SRV=./mvdsv` para o MVDSV) |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
 ## 4. CI (`.github/workflows/ci.yml`)

@@ -13,6 +13,7 @@ qwnext-spectate <host:porta> [--duration s] [--record arquivo.qwd] [--basedir di
 | `--record` | (nenhum) | Grava a sessão em QWD |
 | `--basedir` | `.` | Raiz com `id1/`, `qw/` e o gamedir, para achar os mapas |
 | `--name` | `qwnext-m1` | Nome no userinfo |
+| `--no-chunked` | (desligado) | Não anuncia downloads chunked. Serve para testar o modo clássico |
 
 Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 
@@ -20,7 +21,7 @@ Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 - uma linha de log por evento (`[tempo] categoria texto`);
 - um resumo com pacotes, perdas, trocas de mapa, flushes e contagem por opcode;
 - se houver RD, o número de entidades;
-- `RESULT: OK` (exit 0) ou `RESULT: FAIL (causa)` (exit 1). Exit 2 indica erro de uso.
+- `RESULT: OK` (exit 0) ou `RESULT: FAIL (causa)` (exit 1). Exit 2 indica erro de uso, servidor que não resolve ou QWD que não abre.
 
 ## 2. Handshake (`Session::handshake`)
 1. Envia `getchallenge` por OOB, até 5 tentativas de 2 s.
@@ -30,7 +31,7 @@ Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 5. A resposta `j` significa aceito. Com `n<texto>`, a conexão foi recusada e a causa é informada.
 6. Logo depois do handshake: `parser.announced = anunciadas`, o relógio do signon começa e o cliente envia `new`.
 
-O texto OOB não tem NUL garantido e pode começar com `\n`. `oobText` lê até o fim do datagrama e apara os espaços.
+O texto OOB não tem NUL garantido e pode começar com `\n`. `oobText` lê até o primeiro NUL ou até o fim do datagrama, o que vier antes, e apara os espaços.
 
 ## 3. Signon e stufftext (`onStufftext`)
 Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas. O nome é comparado sem diferenciar maiúsculas de minúsculas.
@@ -42,15 +43,30 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
 | `packet <end> "ip <slot> <nonce>"` | A sonda realip. Só é aceita no formato exato (`from_chars`, slot de 0 a 31) e só **antes de ficar ativo**. O datagrama vai **sempre ao servidor conectado**, nunca ao endereço indicado |
 | `skins` | Envia `begin <servercount>`. Arma a ativação só se o `serverdata` deste signon já chegou |
 | `reconnect` / `changing` | `leaveActive()` e, no caso de `reconnect`, envia `new` |
+| `fullserverinfo "\k\v..."` | Substitui o `serverinfo` do parser. É dele que vem `*version`, usado para concluir o download chunked |
 | Qualquer outro | Vai para o log como ignorado |
 
 **Sequência típica:** `new` → `cmd pext` → sonda realip → `serverdata` → `soundlist`/`modellist` (com continuação) → `prespawn <sc> 0 <checksum>` → `cmd spawn` → `skins` → `begin` → frames.
 
-`onModellistDone` carrega o BSP pelo VFS. Se o mapa não existir localmente, a sessão falha com mensagem; download fica para o próximo passo do M1.
+`onModellistDone` carrega o BSP pelo VFS. Se o mapa não existir localmente, a sessão o baixa (seção 4a) e depois retoma o signon.
+
+## 4a. Download do mapa
+1. Com o mapa ausente, cria um `Download` e envia `download <mapa>` (reliable). Um mapa que já foi baixado e continua ilegível falha a sessão, em vez de entrar em laço.
+2. **Clássico:** cada `svc_download` grava um bloco e, se não for o último, envia `nextdl`.
+3. **Chunked:**
+   - O anúncio incrementa `chunkNumber_`, que nunca é zerado.
+   - A cada pacote, `sendMove` acrescenta até 5 comandos `nextdl <bloco> <pct> <número>` na parte **não confiável**, como no ezQuake.
+   - Blocos OOB `n\chunk` com outro número são descartados.
+4. **Fim:**
+   - Com chunked, envia `nextdl -1 100 <número>` quando `*version` é MVDSV ou EZQUAKE, e `stopdownload` nos demais. O `stopdownload` limparia a fila de demos desses dois servidores.
+   - Depois, chama `onModellistDone(0)` de novo: lê o mapa, calcula o checksum e envia `prespawn`.
+5. Cada mensagem de download renova o prazo de signon, para que uma transferência longa não estoure os 20 s.
+
+Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico.
 
 ## 4. Máquina de estados de ativação
 - **`active_`:** a sessão está recebendo o mundo.
-- **`begun_`:** o `begin` do signon atual foi enviado.
+- **`begun_`:** o `begin` do signon atual foi enfileirado no reliable.
 - **`haveServerdata_`:** o `serverdata` do signon atual chegou.
 - **Ativação:** só quando há `begun_`, um frame válido e um `validSequence` diferente do anterior. Um frame do mapa antigo não ativa o novo.
 - **`leaveActive()`:** chamado por `changing`, `reconnect` e por um `serverdata` em estado ativo. Abre **uma** janela de signon só ao sair do estado ativo; repetições não a estendem. Marca a troca como pendente.
@@ -61,18 +77,19 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
 2. Verifica o prazo de signon (20 s) **antes** de cada `recv`.
 3. Recebe um datagrama. Descarta o que não vem do servidor. Um OOB `n` guarda o texto.
 4. `chan.process` descarta duplicados.
-5. `parser.parse`. Em caso de exceção: `FAIL` com um dump hexadecimal de 48 bytes ao redor do erro.
+5. `parser.parse`. Em caso de exceção: `FAIL` com um dump hexadecimal de até 48 bytes ao redor do erro.
 6. Se estiver gravando, escreve o pacote, já com os stufftexts reescritos pelo `StuffFilter`.
 7. Verifica a ativação.
 
-**Saída do laço:** fim da duração, erro, desconexão ou 15 s sem pacotes. Ao terminar normalmente, envia `drop` três vezes.
+**Saída do laço:** fim da duração, erro, desconexão ou 15 s sem pacotes. Se não houve desconexão, inclusive depois de uma falha, `drop` é enfileirado uma vez e `transmit()` é chamado três vezes, para que o comando chegue mesmo com perda.
 
 ### `sendMove`
 - `clc_move` com checksum (`blockSequenceCrcByte`), byte de perda 0 e três `usercmd` nulos (bits 0 e msec).
 - Expira a base de delta mais velha que o anel.
 - Acrescenta `clc_delta` só se estiver ativo, houver `validSequence` e **não** estiver gravando.
 - Registra em `Frame::deltaSequence` o que foi pedido, para o parser validar.
-- Se estiver gravando, escreve o `dem_cmd`.
+- Se estiver gravando, escreve o `dem_cmd`. Isso só acontece depois do `serverdata`.
+- Durante um download chunked, acrescenta os pedidos `nextdl` (seção 4a).
 
 ## 6. Falhas que a sessão reporta
 - recusa no handshake, com o motivo do servidor;
@@ -85,7 +102,8 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
 - erro de parse, com dump;
 - comando grande demais para o reliable;
 - overflow do filtro;
-- erro de escrita da demo.
+- erro de escrita da demo;
+- falha de download, com a causa.
 
 ## 7. Testes ao vivo
 Ver [testes.md](testes.md). Os scripts estão em `tests/live/`.

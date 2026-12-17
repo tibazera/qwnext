@@ -46,9 +46,7 @@ bool safeRelativePath(const std::string& p) {
     return true;
 }
 
-namespace {
-// True if the real (symlink-resolved) path stays inside root.
-bool inside(const fs::path& root, const fs::path& p) {
+bool insideRoot(const fs::path& root, const fs::path& p) {
     std::error_code ec;
     auto r = fs::weakly_canonical(root, ec);
     if (ec) return false;
@@ -57,6 +55,8 @@ bool inside(const fs::path& root, const fs::path& p) {
     auto rel = c.lexically_relative(r);
     return !rel.empty() && *rel.begin() != "..";
 }
+namespace {
+bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p); }
 }  // namespace
 
 Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {

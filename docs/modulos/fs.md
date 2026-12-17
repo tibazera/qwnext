@@ -14,7 +14,7 @@ bool ok = safeRelativePath("maps/dm6.bsp");
 
 ## 2. Ordem de busca (igual à do Quake)
 Para cada diretório, em ordem: `gamedir` (se for válido e diferente de `qw`/`id1`), depois `qw`, depois `id1`.
-1. Os `.pak` do diretório, do **maior número para o menor** (`pak9` vence `pak0`).
+1. Os `.pak` do diretório, do **maior número para o menor** (`pak9` vence `pak0`). Os PAKs são procurados de `pak0` até `pak99`, e a procura para no primeiro número que não existe.
 2. Os arquivos soltos do diretório.
 
 O primeiro que contiver o arquivo vence. Nomes dentro do PAK são comparados em minúsculas.
@@ -28,8 +28,8 @@ O servidor escolhe o `gamedir` e os nomes dos modelos, então tudo é tratado co
 - **Contenção real:** diretórios, PAKs e arquivos soltos passam por `weakly_canonical`. Assim, um link simbólico que aponte para fora de `basedir` é recusado.
 - **PAK:**
   - O cabeçalho precisa ser `PACK`.
-  - O diretório (`dirofs`/`dirlen`) precisa caber no arquivo, com `dirlen` múltiplo de 64.
-  - Cada entrada (`pos`/`len`) é verificada contra o tamanho do arquivo **antes** de qualquer alocação.
+  - O diretório (`dirofs`/`dirlen`) precisa caber no arquivo, com `dirlen` múltiplo de 64. Só então ele é lido para a memória, então a alocação tem como teto o tamanho do arquivo.
+  - Cada entrada (`pos`/`len`) é verificada contra o tamanho do arquivo antes de entrar no índice.
   - Entradas inválidas são ignoradas.
 
 ## 4. Checksum do mapa (`mapChecksums`)
@@ -38,10 +38,48 @@ O servidor confere o checksum no `prespawn`.
 - `checksum2` também ignora visibilidade, folhas e nós.
 - **O que o cliente envia:** o `checksum` integral. O ezquakesv calcula o `checksum2` por outras regras; ver o relatório `docs/06`. O integral é o mesmo nos dois servidores e ambos o aceitam. Isso foi conferido com um MD4 independente em Python.
 
-## 5. Limites conhecidos
+## 5. Download de arquivos (`download.h`, `download.cpp`)
+A classe `Download` guarda o estado de uma transferência e o arquivo. Quem decodifica o fio é o `SvcParser` ([proto.md](proto.md), seção 6), e quem conversa com o servidor é a sessão ([app-spectate.md](app-spectate.md)).
+
+**Destino:**
+- O arquivo vai para `basedir/<gamedir>/<nome>`. Com um `gamedir` inválido, vai para `basedir/qw/<nome>`.
+- O nome é o que **nós** pedimos e passa por `safeRelativePath`. O nome que o servidor devolve no anúncio é ignorado.
+- O diretório pai é criado e precisa resolver dentro de `basedir` (`insideRoot`, que também barra links simbólicos).
+
+**Escrita atômica:**
+- A gravação vai para `<nome>.qwnext-tmp`.
+- Só no fim há `rename` para o nome real. Uma falha, ou o fim da sessão no meio da transferência, apaga o temporário.
+- Um arquivo incompleto nunca recebe o nome definitivo.
+
+**Modo clássico:** cada bloco é anexado. `percent == 100` termina o download; antes disso, `wantsNextdl()` pede à sessão um `nextdl` reliable.
+
+**Modo chunked:**
+- O anúncio define o tamanho total, com teto de 64 MiB (`kMaxSize`), e cria um vetor de estado por bloco de 1 KiB.
+- `due(max, agora)` devolve até `max` blocos que ainda faltam, em rodízio. Um bloco só é pedido de novo depois de 1 s (`kRetryMs`).
+- Blocos fora da faixa, duplicados ou recebidos antes do anúncio são ignorados, como no ezQuake.
+- O último bloco é cortado no tamanho real.
+
+**Falhas:**
+- nome inseguro;
+- diretório fora do basedir;
+- arquivo inexistente, negado ou cancelado no servidor;
+- tamanho acima do teto;
+- erro de escrita ou de rename;
+- segundo anúncio na mesma transferência.
+
+## 6. Limites conhecidos
 - Não lê `.pk3` (zip) (`ponytail:` no `vfs.h`). Vai ser preciso quando um mapa só existir num pk3, e junto com downloads.
 - Não há cache: cada `read` abre o arquivo de novo. Para o M1 basta, porque só o BSP é lido.
 
-## 6. Testes
+## 7. Testes
 - `testSafePath` cobre traversal, absoluto, drive, barra invertida e barra dupla.
 - O checksum é validado ao vivo: o servidor aceita o `prespawn` em dm1–dm6.
+- `testDownload` cobre:
+  - blocos fora de ordem e duplicados;
+  - novo pedido só do bloco que falta;
+  - corte do último bloco;
+  - recusa sem deixar arquivo;
+  - modo clássico com `nextdl`;
+  - nome com traversal;
+  - `gamedir` inválido, que cai em `qw`.
+- Ao vivo (`tests/live/dl.sh`), contra ezquakesv e MVDSV, nos dois modos: o dm6 baixado sai idêntico ao do servidor e a sessão fica ativa.

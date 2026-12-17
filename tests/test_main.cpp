@@ -1,3 +1,6 @@
+#include <iterator>
+#include <fstream>
+#include <filesystem>
 // Unit checks for the M1 core. Plain asserts, no framework.
 #include <algorithm>
 #include <cassert>
@@ -6,6 +9,7 @@
 #include <string>
 
 #include "demo/stuff_filter.h"
+#include "fs/download.h"
 #include "fs/vfs.h"
 #include "net/netchan.h"
 #include "proto/checksum.h"
@@ -224,16 +228,78 @@ static void testLimits() {
     MsgWriter l;  // soundlistshort cursor, even with an empty list
     l.u8(svc_fte_soundlistshort); l.s16(4096); l.u8(0); l.u8(0);
     assert(rejects(p, l));
+    MsgWriter l2;
+    l2.u8(svc_fte_soundlistshort); l2.s16(4095); l2.u8(0); l2.u8(0); l2.u8(svc_nop);
+    uint64_t nops = p.counts[svc_nop];
+    assert(!rejects(p, l2) && p.counts[svc_nop] == nops + 1);  // the svc after it was dispatched
     MsgWriter st;  // static entity cap
     for (int i = 0; i < SvcParser::kMaxStaticEntities; ++i) { st.u8(svc_spawnstatic); for (int k = 0; k < 4; ++k) st.u8(0); st.s16(0); st.u8(0); st.s16(0); st.u8(0); st.s16(0); st.u8(0); }
     st.u8(svc_nop);
     assert(!rejects(p, st));
     MsgWriter one;
     one.u8(svc_spawnstatic); for (int k = 0; k < 4; ++k) one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0);
-    assert(rejects(p, one));
+    assert(rejects(p, one) && p.staticEntities == SvcParser::kMaxStaticEntities);
+}
+
+static void testDownload() {
+    namespace fs = std::filesystem;
+    fs::path base = fs::temp_directory_path() / "qwnext-dltest";
+    fs::remove_all(base);
+    std::vector<uint8_t> file(2500);
+    for (size_t i = 0; i < file.size(); ++i) file[i] = static_cast<uint8_t>(i * 7);
+    auto chunk = [&](int n) {
+        static std::vector<uint8_t> b;
+        b.assign(kChunkSize, 0);
+        for (int i = 0; i < kChunkSize && n * kChunkSize + i < static_cast<int>(file.size()); ++i) b[i] = file[n * kChunkSize + i];
+        DownloadMsg m; m.chunked = true; m.chunk = n; m.data = b.data(); m.len = b.size();
+        return m;
+    };
+    {
+        Download d(base.string(), "ktx", "maps/t.bsp");
+        DownloadMsg a; a.chunked = true; a.chunk = -1; a.total = 2500; a.name = "maps/t.bsp";
+        d.onMessage(a);
+        assert(d.state() == Download::State::Active);
+        auto due = d.due(10, 1);
+        assert(due.size() == 3 && d.due(10, 2).empty());  // asked once, not again before the retry time
+        d.onMessage(chunk(2));                              // out of order
+        d.onMessage(chunk(0));
+        d.onMessage(chunk(0));                              // duplicate: ignored
+        assert(d.state() == Download::State::Active && !fs::exists(base / "ktx/maps/t.bsp"));
+        assert(d.due(10, 2000) == std::vector<int>{1});     // only the missing block is retried
+        d.onMessage(chunk(1));
+        assert(d.state() == Download::State::Done);
+        std::ifstream in(base / "ktx/maps/t.bsp", std::ios::binary);
+        std::vector<uint8_t> got((std::istreambuf_iterator<char>(in)), {});
+        assert(got == file);                                // last block trimmed to the real size
+    }
+    {
+        Download d(base.string(), "ktx", "maps/u.bsp");
+        DownloadMsg a; a.chunked = true; a.chunk = -1; a.total = -2;
+        d.onMessage(a);
+        assert(d.state() == Download::State::Failed && !fs::exists(base / "ktx/maps/u.bsp"));
+    }
+    {
+        Download d(base.string(), "ktx", "maps/v.bsp");  // classic: two blocks, nextdl between
+        DownloadMsg m; m.size = 1000; m.percent = 40; m.data = file.data(); m.len = 1000;
+        d.onMessage(m);
+        assert(d.wantsNextdl() && !d.wantsNextdl());
+        DownloadMsg e; e.size = 1500; e.percent = 100; e.data = file.data() + 1000; e.len = 1500;
+        d.onMessage(e);
+        assert(d.state() == Download::State::Done && fs::file_size(base / "ktx/maps/v.bsp") == 2500);
+    }
+    {
+        Download d(base.string(), "ktx", "../evil.bsp");
+        assert(d.state() == Download::State::Failed);
+        Download g(base.string(), "../x", "maps/w.bsp");  // bad gamedir falls back to qw
+        DownloadMsg m; m.size = 1; m.percent = 100; m.data = file.data(); m.len = 1;
+        g.onMessage(m);
+        assert(g.state() == Download::State::Done && fs::exists(base / "qw/maps/w.bsp"));
+    }
+    fs::remove_all(base);
 }
 
 int main() {
+    testDownload();
     testLimits();
     testReplacementDeltas();
     testStuffFilter();

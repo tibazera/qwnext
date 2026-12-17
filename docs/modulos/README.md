@@ -25,14 +25,14 @@ flowchart LR
   NET --> PROTO
   PROTO --> MSG[proto/msg.h<br/>MsgReader/MsgWriter]
   FS --> CK[proto/checksum<br/>MD4, CRC]
-  NET --> CK
+  APP --> CK
 ```
 
 | Módulo | Documento | Arquivos | Responsabilidade |
 |---|---|---|---|
 | Protocolo | [proto.md](proto.md) | `src/proto/*` | Mensagens do servidor (`svc_*`), extensões, checksums, leitura e escrita de bytes |
 | Rede | [net.md](net.md) | `src/net/*` | Socket UDP, netchan do QuakeWorld (sequências, reliable, qport) |
-| Sistema de arquivos | [fs.md](fs.md) | `src/fs/*` | Leitura de arquivos soltos e `.pak`, checksum do mapa, contenção de caminhos |
+| Sistema de arquivos | [fs.md](fs.md) | `src/fs/*` | Leitura de arquivos soltos e `.pak`, checksum do mapa, contenção de caminhos, download de arquivos |
 | Demo | [demo.md](demo.md) | `src/demo/*` | Gravação QWD compatível com o ezQuake, filtro de comandos perigosos |
 | Aplicação | [app-spectate.md](app-spectate.md) | `src/app/spectate.cpp` | Handshake, signon, troca de mapa, laço principal, relatório |
 | Testes | [testes.md](testes.md) | `tests/*`, `.github/workflows/ci.yml` | Unitários, fuzzing, testes ao vivo, CI |

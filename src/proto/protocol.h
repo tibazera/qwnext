@@ -26,7 +26,8 @@ inline constexpr uint32_t kFteColourMod = 0x00080000;
 inline constexpr uint32_t kFteSpawnStatic2 = 0x00400000;
 inline constexpr uint32_t kFte256PacketEntities = 0x01000000;
 inline constexpr uint32_t kFteSoundDbl = 0x00000080;
-inline constexpr uint32_t kFteTeBullet = 0x00000400;  // temp entities 14, 15, 17-21 (decoded unconditionally)
+inline constexpr uint32_t kFteTeBullet = 0x00000400;
+inline constexpr uint32_t kFteChunkedDownloads = 0x20000000;  // temp entities 14, 15, 17-21 (decoded unconditionally)
 // FTE_PEXT2_*
 inline constexpr uint32_t kFte2ReplacementDeltas = 0x00000008;
 // MVD_PEXT1_*
@@ -43,10 +44,9 @@ struct Extensions {
 };
 
 // What this build can decode. Only these bits are ever announced (spec 05, section 3).
-// ponytail: CHUNKEDDOWNLOADS comes in a later M1 step.
 inline constexpr Extensions kSupported{
     kFteTrans | kFteHlbsp | kFteModelDbl | kFteEntityDbl | kFteEntityDbl2 | kFteFloatCoords | kFteColourMod |
-        kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet,
+        kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet | kFteChunkedDownloads,
     kFte2ReplacementDeltas,
     kMvdFloatCoords,
 };

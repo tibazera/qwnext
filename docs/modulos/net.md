@@ -9,7 +9,7 @@
 | API | Comportamento |
 |---|---|
 | `Addr` | IP e porta em ordem de rede. `str()` gera "a.b.c.d:porta". `resolve("host:porta")` usa o resolvedor do sistema |
-| `UdpSocket()` | Socket não bloqueante, ligado a uma porta efêmera |
+| `UdpSocket()` | Socket não bloqueante. O sistema atribui a porta efêmera no primeiro envio |
 | `send(to, data, len)` | `sendto`. Erros são ignorados, porque UDP já é com perda |
 | `recv(out, from, timeoutMs)` | Espera um datagrama com `poll`. Devolve `false` se o tempo esgotar |
 
@@ -52,5 +52,5 @@ Em `tests/test_main.cpp`:
 - **Perda:** transmite as sequências 1, 2 e 3, o servidor confirma a 3 sem o bit de reliable, e o reliable precisa ser reenviado no próximo pacote.
 
 ## 4. Limites conhecidos e próximos passos
-- Não há fragmentação de pacotes grandes. O QW 28 não usa, mas o FTE tem `PEXT_FRAGMENT`, que fica para depois do M1.
+- Não há fragmentação de pacotes grandes. O QW 28 não usa; o FTE negocia isso como `PROTOCOL_VERSION_FRAGMENT` ("FRAG"), que fica para depois do M1.
 - O byte de perda do `clc_move` é sempre 0. Ele vai passar a mostrar a perda real quando existir HUD (`ponytail:` no código).

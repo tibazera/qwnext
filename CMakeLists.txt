@@ -23,7 +23,7 @@ add_library(qwcore STATIC
   src/proto/svc.cpp
   src/net/netchan.cpp
   src/net/udp.cpp
-  src/fs/vfs.cpp
+  src/fs/vfs.cpp src/fs/download.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp)
 target_include_directories(qwcore PUBLIC src)
 

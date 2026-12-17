@@ -237,6 +237,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_soundlist: parseList(r, false, false); break;
             case svc_packetentities: parsePacketEntities(r, false, incomingSequence, outgoingSequence); break;
             case svc_deltapacketentities: parsePacketEntities(r, true, incomingSequence, outgoingSequence); break;
+            case svc_download: parseDownload(r); break;
             case svc_maxspeed: r.f32(); break;
             case svc_entgravity: r.f32(); break;
             case svc_setpause: r.u8(); break;
@@ -530,8 +531,36 @@ void SvcParser::parseTempEntity(MsgReader& r) {
     }
 }
 
+void SvcParser::parseDownload(MsgReader& r) {
+    // ezQuake CL_ParseDownload / CL_ParseChunkedDownload.
+    DownloadMsg d;
+    if (ext.fte & kFteChunkedDownloads) {
+        d.chunked = true;
+        d.chunk = r.s32();
+        if (d.chunk < 0) {
+            d.total = r.s32();
+            d.name = r.str();
+        } else {
+            d.len = kChunkSize;
+            d.data = r.data() + r.pos();
+            r.skip(kChunkSize);
+        }
+    } else {
+        d.size = r.s16();
+        d.percent = r.u8();
+        if (d.size < -1 || d.percent > 100) throw ProtocolError("svc_download: bad size or percent");
+        if (d.size > 0) {
+            d.len = static_cast<size_t>(d.size);
+            d.data = r.data() + r.pos();
+            r.skip(d.len);
+        }
+    }
+    if (ev_.download) ev_.download(d);
+}
+
 void SvcParser::addStatic() {
-    if (++staticEntities > kMaxStaticEntities) throw ProtocolError("too many static entities");
+    if (staticEntities >= kMaxStaticEntities) throw ProtocolError("too many static entities");
+    ++staticEntities;
 }
 
 int SvcParser::readEntityRef(MsgReader& r) const {

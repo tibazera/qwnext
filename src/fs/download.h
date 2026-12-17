@@ -1,0 +1,55 @@
+// One file download from the server, classic QW or FTE chunked, written atomically
+// under basedir/<gamedir> (or basedir/qw). Protocol decoding is in SvcParser; this class
+// only keeps the transfer state and the file. Reference: ezQuake cl_parse.c
+// (CL_ParseDownload, CL_ParseChunkedDownload, CL_RequestADownloadChunk).
+#pragma once
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "proto/svc.h"
+
+namespace qw {
+
+class Download {
+public:
+    enum class State { Waiting, Active, Done, Failed };
+    static constexpr int64_t kMaxSize = 64 << 20;      // ponytail: maps are a few MiB; raise for big pk3s
+    static constexpr int64_t kRetryMs = 1000;          // re-request a missing chunk after this long
+
+    // `name` is the path we asked for ("maps/dm6.bsp"); it must pass safeRelativePath.
+    Download(const std::string& basedir, const std::string& gamedir, const std::string& name);
+    ~Download();
+    Download(const Download&) = delete;
+    Download& operator=(const Download&) = delete;
+
+    void onMessage(const DownloadMsg& m);
+    // Chunked: up to `max` block numbers to ask for now (nextdl). Empty when nothing is due.
+    std::vector<int> due(int max, int64_t nowMs);
+
+    State state() const { return state_; }
+    const std::string& error() const { return error_; }
+    const std::string& name() const { return name_; }
+    int percent() const;
+    // Classic transfers need a reliable "nextdl" after each block that is not the last.
+    bool wantsNextdl() { bool w = wantsNextdl_; wantsNextdl_ = false; return w; }
+
+private:
+    void fail(const std::string& why);
+    void finish();
+    bool write(int64_t offset, const uint8_t* data, size_t len);
+
+    std::string name_, error_;
+    std::filesystem::path root_, final_, temp_;
+    std::FILE* f_ = nullptr;
+    State state_ = State::Waiting;
+    int64_t total_ = 0, received_ = 0;
+    int percent_ = 0;
+    bool wantsNextdl_ = false;
+    std::vector<int64_t> asked_;   // chunked: last request time per block, -1 = received
+    size_t cursor_ = 0;
+};
+
+}  // namespace qw

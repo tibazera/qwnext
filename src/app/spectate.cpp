@@ -13,6 +13,7 @@
 
 #include "demo/qwd.h"
 #include "demo/stuff_filter.h"
+#include "fs/download.h"
 #include "fs/vfs.h"
 #include "net/netchan.h"
 #include "net/udp.h"
@@ -25,11 +26,14 @@ using Clock = std::chrono::steady_clock;
 
 namespace {
 
+constexpr int kChunksPerPacket = 5;  // ponytail: fixed; ezQuake cl_chunksperframe allows 1-30
+
 struct Options {
     std::string server;
     std::string basedir = ".";
     std::string name = "qwnext-m1";
     std::string record;
+    bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
     double duration = 1800;
     int msec = 13;  // ~77 packets per second
 };
@@ -37,7 +41,7 @@ struct Options {
 void usage() {
     std::fprintf(stderr,
                  "usage: qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
-                 "                       [--basedir dir] [--name name]\n");
+                 "                       [--basedir dir] [--name name] [--no-chunked]\n");
 }
 
 std::optional<Options> parseArgs(int argc, char** argv) {
@@ -52,6 +56,7 @@ std::optional<Options> parseArgs(int argc, char** argv) {
         else if (a == "--record") { auto v = next(); if (!v) return std::nullopt; o.record = *v; }
         else if (a == "--basedir") { auto v = next(); if (!v) return std::nullopt; o.basedir = *v; }
         else if (a == "--name") { auto v = next(); if (!v) return std::nullopt; o.name = *v; }
+        else if (a == "--no-chunked") o.chunked = false;
         else if (!a.empty() && a[0] != '-' && o.server.empty()) o.server = a;
         else return std::nullopt;
     }
@@ -148,6 +153,13 @@ private:
     Extensions offered_, announced_;
     bool active_ = false;
     bool demoStarted_ = false;
+    // Downloads (only the map, during signon). chunkNumber_ is never reset, like ezQuake's
+    // chunked_download_number: the server echoes it in OOB blocks so stale ones can be dropped.
+    std::unique_ptr<Download> dl_;
+    std::string downloaded_;  // last map fetched, to avoid a download loop
+    int chunkNumber_ = 0;
+    void onDownload(const DownloadMsg& m);
+    void onOobChunk(const std::vector<uint8_t>& buf);
     bool changePending_ = false;
     bool begun_ = false;  // "begin" sent for the current serverdata
     // Leaving the active state (map change) opens one new signon window; repeats do not extend it.
@@ -207,6 +219,7 @@ bool Session::handshake() {
                 else if (id == kProtoMVD1) offered_.mvd1 = mask;
             }
             announced_ = {offered_.fte & kSupported.fte, offered_.fte2 & kSupported.fte2, offered_.mvd1 & kSupported.mvd1};
+            if (!opt_.chunked) announced_.fte &= ~kFteChunkedDownloads;
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
@@ -283,6 +296,19 @@ void Session::onStufftext(const std::string& text) {
             leaveActive();
             log("signon", "map is changing");
         } else if (c == "fullserverinfo") {
+            // fullserverinfo "\\key\\value..." replaces the serverinfo (ezQuake CL_FullServerinfo_f).
+            std::string info = rest;
+            if (info.size() >= 2 && info.front() == '"' && info.back() == '"') info = info.substr(1, info.size() - 2);
+            parser_->serverinfo.clear();
+            size_t p = 0;
+            while (p < info.size() && info[p] == '\\') {
+                size_t k = info.find('\\', p + 1);
+                if (k == std::string::npos) break;
+                size_t v = info.find('\\', k + 1);
+                parser_->serverinfo[info.substr(p + 1, k - p - 1)] =
+                    info.substr(k + 1, v == std::string::npos ? std::string::npos : v - k - 1);
+                p = v == std::string::npos ? info.size() : v;
+            }
             log("stuff", line);
         } else if (!c.empty()) {
             log("stuff", "(ignored) " + line);
@@ -300,7 +326,11 @@ void Session::onModellistDone(int next) {
     Vfs vfs(opt_.basedir, parser_->gamedir);
     auto bsp = vfs.read(map);
     if (!bsp) {
-        fail("map not found locally: " + map + " (downloads are not in this M1 step; put it under " + opt_.basedir + ")");
+        if (downloaded_ == map) { fail("downloaded map still unreadable: " + map); return; }
+        dl_ = std::make_unique<Download>(opt_.basedir, parser_->gamedir, map);
+        if (dl_->state() == Download::State::Failed) { fail(dl_->error()); return; }
+        log("download", "map " + map + " missing locally, asking the server");
+        stringCmd("download " + map);
         return;
     }
     auto cs = mapChecksums(*bsp);
@@ -309,6 +339,41 @@ void Session::onModellistDone(int next) {
     // so we send the full one, which both agree on.
     log("signon", "map " + map + " checksum " + std::to_string(static_cast<int32_t>(cs->checksum)));
     stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + std::to_string(static_cast<int32_t>(cs->checksum)));
+}
+
+void Session::onDownload(const DownloadMsg& m) {
+    if (!dl_) return;  // not asked for: ignore, never write
+    if (m.chunked && m.chunk < 0 && m.total >= 0) ++chunkNumber_;
+    dl_->onMessage(m);
+    signonStart_ = Clock::now();  // a transfer in progress keeps the signon alive
+    if (dl_->wantsNextdl()) stringCmd("nextdl");
+    if (dl_->state() == Download::State::Failed) {
+        fail("download: " + dl_->error());
+        dl_.reset();
+    } else if (dl_->state() == Download::State::Done) {
+        log("download", dl_->name() + " done");
+        if (m.chunked) {
+            // MVDSV and ezquakesv take "nextdl -1" as completion; "stopdownload" would clear their demo queue.
+            std::string v = parser_->serverinfo.count("*version") ? parser_->serverinfo["*version"] : "";
+            bool q = v.find("MVDSV") != std::string::npos || v.rfind("EZQUAKE ", 0) == 0;
+            stringCmd(q ? "nextdl -1 100 " + std::to_string(chunkNumber_) : std::string("stopdownload"));
+        }
+        downloaded_ = dl_->name();
+        dl_.reset();
+        onModellistDone(0);  // read the map now and continue with prespawn
+    }
+}
+
+void Session::onOobChunk(const std::vector<uint8_t>& buf) {
+    // "\xff\xff\xff\xff" 'n' "\\chunk" <long number> svc_download <body> (sv_user.c SV_NextChunkedDownload)
+    try {
+        MsgReader r(buf.data(), buf.size());
+        r.skip(11);
+        if (r.s32() != chunkNumber_ || r.u8() != svc_download) return;  // stale or malformed: dropped, like ezQuake
+        parser_->parseDownload(r);
+    } catch (const std::exception&) {
+        // A short OOB datagram is dropped; the block is asked for again.
+    }
 }
 
 void Session::sendMove() {
@@ -336,6 +401,13 @@ void Session::sendMove() {
         f.deltaSequence = -1;
     }
     if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec));
+    if (dl_ && dl_->state() == Download::State::Active) {
+        // Chunk requests ride in the unreliable part, as ezQuake does (CL_SendChunkDownloadReq).
+        for (int i : dl_->due(kChunksPerPacket, static_cast<int64_t>(now() * 1000))) {
+            w.u8(clc_stringcmd);
+            w.str("nextdl " + std::to_string(i) + " " + std::to_string(dl_->percent()) + " " + std::to_string(chunkNumber_));
+        }
+    }
     auto pkt = chan_->transmit(w.buf);
     sock_.send(server_, pkt.data(), pkt.size());
     ++packetsOut_;
@@ -378,6 +450,7 @@ int Session::run() {
         else stringCmd("modellist " + std::to_string(parser_->servercount) + " 0");
     };
     ev.modellistDone = [this](int next) { onModellistDone(next); };
+    ev.download = [this](const DownloadMsg& m) { onDownload(m); };
     ev.disconnect = [this](const std::string& why) {
         log("server", "disconnect " + why);
         disconnected_ = true;
@@ -421,7 +494,9 @@ int Session::run() {
         if (!(from == server_) || buf.size() < 4) continue;
         lastRecv = Clock::now();
         if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
-            if (buf.size() > 5 && buf[4] == 'n') {
+            if (buf.size() > 11 && buf[4] == 'n' && std::memcmp(buf.data() + 5, "\\chunk", 6) == 0) {
+                onOobChunk(buf);
+            } else if (buf.size() > 5 && buf[4] == 'n') {
                 lastPrint_ = oobText(buf, 5);
                 log("server", lastPrint_);
             }
