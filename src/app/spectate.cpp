@@ -1,5 +1,6 @@
 // qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md).
 #include <algorithm>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -54,6 +55,19 @@ std::optional<Options> parseArgs(int argc, char** argv) {
     }
     if (o.server.empty()) return std::nullopt;
     return o;
+}
+
+// Exactly "ip <slot> <nonce>" with decimal integers in range, nothing else.
+bool realipProbe(const std::string& t) {
+    if (t.rfind("ip ", 0) != 0) return false;
+    const char* p = t.data() + 3;
+    const char* end = t.data() + t.size();
+    int slot = 0;
+    long long nonce = 0;
+    auto a = std::from_chars(p, end, slot);
+    if (a.ec != std::errc() || a.ptr == p || slot < 0 || slot >= kMaxClients || a.ptr == end || *a.ptr != ' ') return false;
+    auto b = std::from_chars(a.ptr + 1, end, nonce);
+    return b.ec == std::errc() && b.ptr != a.ptr + 1 && b.ptr == end;
 }
 
 // Out-of-band text runs to the end of the datagram and may lack a NUL.
@@ -128,6 +142,16 @@ private:
     bool active_ = false;
     bool demoStarted_ = false;
     bool changePending_ = false;
+    bool begun_ = false;  // "begin" sent for the current serverdata
+    // Leaving the active state (map change) opens one new signon window; repeats do not extend it.
+    void leaveActive() {
+        if (active_) {
+            changePending_ = true;
+            signonStart_ = Clock::now();
+        }
+        active_ = false;
+        begun_ = false;
+    }
     Clock::time_point signonStart_ = Clock::now();
     std::string lastPrint_;
     bool disconnected_ = false;
@@ -229,11 +253,7 @@ void Session::onStufftext(const std::string& text) {
             // Only the realip probe ("ip <slot> <nonce>"), only during signon, and always to the
             // endpoint we are connected to, whatever address the server names: a server must not be
             // able to make us send datagrams to other hosts.
-            int slot = 0;
-            long long nonce = 0;
-            char tail = 0;
-            bool shape = std::sscanf(text.c_str(), "ip %d %lld%c", &slot, &nonce, &tail) == 2;
-            if (shape && !active_) {
+            if (realipProbe(text) && !active_) {
                 std::vector<uint8_t> p{0xff, 0xff, 0xff, 0xff};
                 p.insert(p.end(), text.begin(), text.end());
                 sock_.send(server_, p.data(), p.size());
@@ -242,17 +262,15 @@ void Session::onStufftext(const std::string& text) {
                 log("stuff", "(refused) " + line);
             }
         } else if (c == "skins") {
+            begun_ = true;  // this signon (servercount) may now go active
             stringCmd("begin " + std::to_string(parser_->servercount));
             log("signon", "begin sent");
         } else if (c == "reconnect") {
             log("signon", "server asked to reconnect (map change)");
-            parser_->announced = announced_;
-    signonStart_ = Clock::now();
-    stringCmd("new");
+            leaveActive();
+            stringCmd("new");
         } else if (c == "changing") {
-            changePending_ = true;
-            active_ = false;
-            signonStart_ = Clock::now();
+            leaveActive();
             log("signon", "map is changing");
         } else if (c == "fullserverinfo") {
             log("stuff", line);
@@ -297,6 +315,8 @@ void Session::sendMove() {
     w.buf[checksumIndex] = blockSequenceCrcByte(w.buf.data() + checksumIndex + 1, w.size() - checksumIndex - 1, seq);
 
     Frame& f = parser_->frames[seq & kUpdateMask];
+    // A base older than the frame ring is gone on both sides: stop asking for it (as ezQuake does).
+    if (parser_->validSequence && seq - parser_->validSequence >= kUpdateBackup - 1) parser_->validSequence = 0;
     // ezQuake does not ask for deltas while recording a QWD; we follow it.
     if (parser_->validSequence && active_ && !demo_) {
         w.u8(clc_delta);
@@ -333,6 +353,14 @@ int Session::run() {
                           std::to_string(p.servercount) + (p.spectator ? " (spectator)" : " (player!)"));
         log("ext", "effective FTEX=" + hex(p.ext.fte) + " FTE2=" + hex(p.ext.fte2) + " MVD1=" + hex(p.ext.mvd1));
         if (!p.spectator) fail("server put us in as a player, expected spectator");
+        begun_ = false;
+        active_ = false;
+        // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
+        // the handshake before it (pext, realip probe) would stall playback.
+        if (demo_ && !demoStarted_) {
+            demoStarted_ = true;
+            log("demo", "recording " + opt_.record);
+        }
         stringCmd("soundlist " + std::to_string(p.servercount) + " 0");
     };
     ev.soundlistDone = [this](int next) {
@@ -357,6 +385,8 @@ int Session::run() {
         demo_ = std::make_unique<QwdWriter>(opt_.record);
         if (!demo_->ok()) { std::fprintf(stderr, "cannot write %s\n", opt_.record.c_str()); return 2; }
     }
+    parser_->announced = announced_;  // the server may enable only what we announced
+    signonStart_ = Clock::now();
     stringCmd("new");
 
     auto deadline = start_ + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(opt_.duration));
@@ -369,13 +399,15 @@ int Session::run() {
             sendMove();
             nextSend += std::chrono::milliseconds(opt_.msec);
         }
+        if (!active_ && Clock::now() - signonStart_ > std::chrono::seconds(20)) {
+            fail("signon did not finish in 20 s" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_));
+            break;
+        }
         int wait = static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend - Clock::now()).count());
         if (!sock_.recv(buf, from, wait < 0 ? 0 : wait)) {
             if (Clock::now() - lastRecv > std::chrono::seconds(15)) fail("timeout: nothing from the server for 15 s");
             continue;
         }
-        if (!active_ && Clock::now() - signonStart_ > std::chrono::seconds(20))
-            fail("signon did not finish in 20 s" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_));
         if (!(from == server_) || buf.size() < 4) continue;
         lastRecv = Clock::now();
         if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
@@ -389,18 +421,22 @@ int Session::run() {
         if (!chan_->process(buf.data(), buf.size(), off)) continue;
         ++packetsIn_;
         dropsIn_ += static_cast<uint64_t>(chan_->dropped());
-        // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
-        // the handshake before it (pext, realip probe) would stall playback.
-        if (demo_ && !demoStarted_ && buf.size() > off && buf[off] == svc_serverdata) {
-            demoStarted_ = true;
-            log("demo", "recording " + opt_.record);
-        }
-        if (demo_ && demoStarted_) demo_->read(now(), buf.data(), buf.size());
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
-            if (!active_ && parser_->validSequence && parser_->validSequence != before) {
+            // Record only packets that parsed, minus any "packet" stufftext (it must not replay).
+            if (demo_ && demoStarted_) {
+                std::vector<uint8_t> kept(buf.begin(), buf.begin() + static_cast<long>(off));
+                size_t at = 0;
+                for (auto [b, e] : parser_->dropRanges) {
+                    kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.begin() + static_cast<long>(off + b));
+                    at = e;
+                }
+                kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.end());
+                demo_->read(now(), kept.data(), kept.size());
+            }
+            if (!active_ && begun_ && parser_->validSequence && parser_->validSequence != before) {
                 active_ = true;
                 if (changePending_) {
                     changePending_ = false;

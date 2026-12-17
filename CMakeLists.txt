@@ -39,6 +39,7 @@ add_test(NAME unit COMMAND qwnext-tests)
 if(QWNEXT_FUZZ)
   # Instrument the code under test too, or libFuzzer gets no coverage from the parser.
   target_compile_options(qwcore PRIVATE -fsanitize=fuzzer-no-link,address,undefined)
+  target_link_options(qwcore INTERFACE -fsanitize=address,undefined)
   add_executable(fuzz-svc tests/fuzz_svc.cpp)
   target_compile_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined)
   target_link_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined)

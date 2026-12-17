@@ -71,8 +71,11 @@ public:
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);
     int staticEntities = 0;
+    int playerModel = 0;     // precache index of progs/player.mdl, the default player model
     uint64_t counts[256] = {};
     uint64_t entityFlushes = 0;
+    // Byte ranges (within the last parsed message) of "packet ..." stufftexts, to keep them out of demos.
+    std::vector<std::pair<size_t, size_t>> dropRanges;
 
     // Decodes one server message (the payload after the netchan header).
     // Throws BadRead or ProtocolError on anything it cannot decode.

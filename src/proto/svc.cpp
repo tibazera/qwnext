@@ -52,7 +52,9 @@ void SvcParser::setCoordSizes(MsgReader& r) const {
 
 void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) {
     setCoordSizes(r);
+    dropRanges.clear();
     while (!r.eof()) {
+        size_t cmdStart = r.pos();
         int cmd = r.u8();
         ++counts[cmd];
         switch (cmd) {
@@ -72,6 +74,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_centerprint: r.str(); break;
             case svc_stufftext: {
                 std::string s = r.str();
+                if (s.rfind("packet ", 0) == 0) dropRanges.emplace_back(cmdStart, r.pos());
                 if (ev_.stufftext) ev_.stufftext(s);
                 break;
             }
@@ -223,6 +226,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     for (auto& b : baselines) b = EntityState{};
     players = {};
     playerStates = {};
+    playerModel = 0;
     stats = {};
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
@@ -242,6 +246,7 @@ void SvcParser::parseList(MsgReader& r, bool isModels, bool shortCount) {
         if (n >= 256 && !(isModels && (ext.fte & kFteModelDbl))) throw ProtocolError("list exceeds 255 without MODELDBL");
         if (list.size() <= n) list.resize(n + 1);
         list[n] = s;
+        if (isModels && s == "progs/player.mdl") playerModel = static_cast<int>(n);
     }
     int next = r.u8();
     if (next && isModels) next = static_cast<int>((n & 0xff00) + static_cast<size_t>(next));
@@ -369,7 +374,6 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             if ((word & U_MOREBITS) && (ext.fte & (kFteEntityDbl | kFteEntityDbl2)))
                 if (r.u8() & U_FTE_EVENMORE) r.u8();
         };
-        if (out.size() >= maxEntities) throw ProtocolError("packetentities: too many entities");
         if (newnum < oldNum()) {
             if (word & U_REMOVE) {
                 skipRemoveExtra();
@@ -383,6 +387,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             }
             EntityState es;
             parseDelta(r, baselines[newnum], es, word);
+            if (out.size() >= maxEntities) throw ProtocolError("packetentities: too many entities");
             out.push_back(es);
             continue;
         }
@@ -394,6 +399,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
             }
             EntityState es;
             parseDelta(r, (*oldp)[oldindex], es, word);
+            if (out.size() >= maxEntities) throw ProtocolError("packetentities: too many entities");
             out.push_back(es);
             ++oldindex;
         }
@@ -420,7 +426,9 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     st.msec = (flags & PF_MSEC) ? r.u8() : 0;
     if (flags & PF_COMMAND) skipDeltaUsercmd(r);
     for (int i = 0; i < 3; ++i) st.velocity[i] = (flags & (PF_VELOCITY1 << i)) ? r.s16() : 0;
+    // Without PF_MODEL the player uses progs/player.mdl from the precache list (ezQuake cl_ents.c).
     if (flags & PF_MODEL) st.modelindex = r.u8();
+    else st.modelindex = playerModel;
     if (flags & PF_SKINNUM) {
         st.skinnum = r.u8();
         if ((st.skinnum & 128) && (flags & PF_MODEL)) {  // MODELDBL: high bit of the model index

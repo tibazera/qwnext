@@ -21,6 +21,7 @@ private:
     struct Source { std::string dir; std::string pakFile; std::vector<PakEntry> entries; };
     // Search order as in Quake: per game dir, highest pak first, then loose files.
     std::vector<Source> sources_;
+    std::string base_;  // every file opened must resolve inside it (no symlink escapes)
 };
 
 struct MapChecksums { uint32_t checksum = 0, checksum2 = 0; };

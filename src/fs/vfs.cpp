@@ -46,7 +46,20 @@ bool safeRelativePath(const std::string& p) {
     return true;
 }
 
-Vfs::Vfs(std::string basedir, std::string gamedir) {
+namespace {
+// True if the real (symlink-resolved) path stays inside root.
+bool inside(const fs::path& root, const fs::path& p) {
+    std::error_code ec;
+    auto r = fs::weakly_canonical(root, ec);
+    if (ec) return false;
+    auto c = fs::weakly_canonical(p, ec);
+    if (ec) return false;
+    auto rel = c.lexically_relative(r);
+    return !rel.empty() && *rel.begin() != "..";
+}
+}  // namespace
+
+Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
     std::vector<std::string> games;
     // The server names the game dir: accept only a single safe component.
     if (!gamedir.empty() && gamedir != "id1" && gamedir != "qw" && safeRelativePath(gamedir) &&
@@ -56,13 +69,14 @@ Vfs::Vfs(std::string basedir, std::string gamedir) {
     games.push_back("id1");
     for (auto& g : games) {
         fs::path d = fs::path(basedir) / g;
-        if (!fs::is_directory(d)) continue;
+        if (!fs::is_directory(d) || !inside(base_, d)) continue;
         std::vector<Source> paks;
         for (int i = 0; i < 100; ++i) {
             fs::path pak = d / ("pak" + std::to_string(i) + ".pak");
             std::error_code ec;
             auto fileSize = fs::file_size(pak, ec);
             if (ec) break;
+            if (!inside(base_, pak)) continue;
             auto hdr = slurp(pak.string(), 0, 12);
             if (!hdr || std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
             uint32_t dirofs = le32(hdr->data() + 4), dirlen = le32(hdr->data() + 8);
@@ -89,7 +103,7 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = fs::path(src.dir) / path;
-            if (fs::is_regular_file(f)) return slurp(f.string());
+            if (fs::is_regular_file(f) && inside(base_, f)) return slurp(f.string());
             continue;
         }
         for (auto& e : src.entries)

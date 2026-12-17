@@ -1,0 +1,27 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with ASan/UBSan
+        run: |
+          cmake -S . -B build -DQWNEXT_SANITIZE=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build -j
+      - name: Unit tests
+        run: ./build/qwnext-tests
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build fuzzer
+        run: |
+          CC=clang CXX=clang++ cmake -S . -B build -DQWNEXT_FUZZ=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build -j --target fuzz-svc
+      - name: Fuzz the svc parser for 5 minutes
+        run: |
+          mkdir -p corpus
+          ./build/fuzz-svc corpus tests/fuzz-seeds -max_total_time=300 -max_len=4096
