@@ -9,8 +9,18 @@
 #include "render/camera.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
+#include "world/mdl.h"
 
 namespace qw {
+
+// One alias model instance to draw this frame.
+struct DrawEntity {
+    int model = -1;      // handle from Renderer::loadModel
+    uint32_t pose = 0;   // from mdlPose
+    float origin[3] = {0, 0, 0};
+    float angles[3] = {0, 0, 0};  // pitch, yaw, roll as the entity carries them (Quake convention)
+    float light = 1.0f;  // flat light level, 1 = texture as is
+};
 
 struct RendererOptions {
     bool validation = false;  // Khronos validation + synchronization validation; any message counts as an error
@@ -25,10 +35,12 @@ public:
     // Uploads the world mesh, its textures (converted with the 768-byte Quake palette) and the lightmap atlas.
     virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
                            std::string& err) = 0;
+    // Uploads an alias model (all poses) and returns its handle, or -1 with err set.
+    virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     // Re-uploads the lightmap atlas pixels (lightstyle animation).
     virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.
-    virtual bool renderOffscreen(const Camera& cam, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
+    virtual bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
                                  std::string& err) = 0;
     // Validation messages seen so far (always 0 without validation).
     virtual unsigned validationMessages() const = 0;

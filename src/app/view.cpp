@@ -3,10 +3,14 @@
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation]
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "demo/qwd.h"
 #include "fs/vfs.h"
@@ -16,7 +20,14 @@
 #include "world/lightmap.h"
 
 // Plays the demo up to `time` and fills the map name and the tracked player's eye. False on a bad demo.
-static bool demoCamera(const std::string& path, float time, int track, std::string& map, qw::Camera& cam, std::string& err) {
+struct SceneEntity {
+    std::string model;
+    int frame;
+    float origin[3], angles[3];
+};
+
+static bool demoCamera(const std::string& path, float time, int track, std::string& map, qw::Camera& cam,
+                       std::vector<SceneEntity>& ents, std::string& err) {
     qw::QwdReader rd(path);
     if (!rd.ok()) { err = "cannot open " + path; return false; }
     qw::SvcParser parser{qw::SvcEvents{}};
@@ -43,13 +54,34 @@ static bool demoCamera(const std::string& path, float time, int track, std::stri
     if (!rd.error().empty()) { err = rd.error(); return false; }
     if (parser.models.size() < 2) { err = "demo has no map"; return false; }
     map = parser.models[1];
+    // Players sent in the newest playerinfo batch are the ones currently in view of the recorder.
+    int newest = 0;
+    for (const qw::PlayerState& p : parser.playerStates) newest = std::max(newest, p.sequence);
+    auto current = [&](const qw::PlayerState& p) {
+        const int slot = static_cast<int>(&p - parser.playerStates.data());
+        return p.sequence == newest && newest != 0 &&
+               parser.players[slot].userinfo.find("\\*spectator\\1") == std::string::npos;  // spectators have no body
+    };
     for (int i = 0; i < qw::kMaxClients; i++) {
         if (track >= 0 && i != track) continue;
         const qw::PlayerState& p = parser.playerStates[i];
-        if (track < 0 && p.origin[0] == 0 && p.origin[1] == 0 && p.origin[2] == 0) continue;
+        if (track < 0 && !current(p)) continue;
         for (int k = 0; k < 3; k++) cam.origin[k] = p.origin[k];
         cam.origin[2] += 22;  // DEFAULT_VIEWHEIGHT
         for (int k = 0; k < 3; k++) cam.angles[k] = p.viewangles[k];
+        auto modelName = [&](int idx) { return idx > 0 && static_cast<size_t>(idx) < parser.models.size() ? parser.models[idx] : std::string(); };
+        if (parser.validSequence)
+            for (const qw::EntityState& e : parser.frames[parser.validSequence & qw::kUpdateMask].entities) {
+                SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+                if (!se.model.empty()) ents.push_back(se);
+            }
+        for (int j = 0; j < qw::kMaxClients; j++) {
+            const qw::PlayerState& o = parser.playerStates[j];
+            if (j == i || !current(o)) continue;
+            // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
+            SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};
+            if (!se.model.empty()) ents.push_back(se);
+        }
         std::printf("view: demo t=%.1f map %s, tracking slot %d (%s) at %.0f %.0f %.0f\n", time, map.c_str(), i,
                     parser.players[i].userinfo.c_str(), p.origin[0], p.origin[1], p.origin[2]);
         return true;
@@ -68,6 +100,7 @@ int main(int argc, char** argv) {
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
     int track = -1;
+    std::vector<SceneEntity> sceneEnts;
     qw::Camera cam;
     uint32_t w = 640, h = 480;
     bool havePos = false;
@@ -90,7 +123,7 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoCamera(demo, demoTime, track, map, cam, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        if (!demoCamera(demo, demoTime, track, map, cam, sceneEnts, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
         havePos = true;
     }
     if (basedir.empty() || map.empty() || out.empty() || !havePos) return usage();
@@ -110,7 +143,32 @@ int main(int argc, char** argv) {
     std::string err;
     auto r = qw::Renderer::create(opt, err);
     std::vector<uint8_t> rgba;
-    if (!r || !r->loadWorld(*world, atlas, palette, err) || !r->renderOffscreen(cam, w, h, rgba, err)) {
+    if (!r || !r->loadWorld(*world, atlas, palette, err)) {
+        std::fprintf(stderr, "view: %s\n", err.c_str());
+        return 1;
+    }
+    // Alias models referenced by the scene; anything else (brush models, sprites) is skipped for now.
+    std::map<std::string, std::pair<int, std::optional<qw::MdlModel>>> models;
+    std::vector<qw::DrawEntity> draw;
+    for (const SceneEntity& se : sceneEnts) {
+        if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;
+        auto it = models.find(se.model);
+        if (it == models.end()) {
+            std::optional<qw::MdlModel> md;
+            int handle = -1;
+            if (auto bytes = vfs.read(se.model)) md = qw::loadMdl(*bytes);
+            if (md) handle = r->loadModel(*md, palette, err);
+            if (handle < 0) std::fprintf(stderr, "view: skipping %s%s%s\n", se.model.c_str(), md ? ": " : "", md ? err.c_str() : "");
+            it = models.emplace(se.model, std::make_pair(handle, std::move(md))).first;
+        }
+        if (it->second.first < 0) continue;
+        qw::DrawEntity de;
+        de.model = it->second.first;
+        de.pose = qw::mdlPose(*it->second.second, se.frame, demoTime);
+        for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
+        draw.push_back(de);
+    }
+    if (!r->renderOffscreen(cam, draw, w, h, rgba, err)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;
     }
@@ -119,7 +177,7 @@ int main(int argc, char** argv) {
     std::fprintf(f, "P6\n%u %u\n255\n", w, h);
     for (size_t i = 0; i < size_t(w) * h; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
     if (std::fclose(f) != 0) { std::perror(out.c_str()); return 1; }
-    std::printf("view: %s %ux%u, %zu faces, atlas %u, validation messages %u\n", map.c_str(), w, h, world->faces.size(), atlas.size,
-                r->validationMessages());
+    std::printf("view: %s %ux%u, %zu faces, atlas %u, %zu models drawn, validation messages %u\n", map.c_str(), w, h,
+                world->faces.size(), atlas.size, draw.size(), r->validationMessages());
     return opt.validation && r->validationMessages() ? 1 : 0;
 }

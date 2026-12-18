@@ -28,6 +28,7 @@ struct PlayerState {
     float origin[3] = {0, 0, 0};
     float velocity[3] = {0, 0, 0};
     float viewangles[3] = {0, 0, 0};  // from the PF_COMMAND usercmd; 0 when the server did not send one
+    int sequence = 0;                  // incoming sequence of the packet that carried this state
 };
 
 // Replacement-delta (FTE_PEXT2_REPLACEMENTDELTAS) entity: the fields a spectator uses.
@@ -116,6 +117,7 @@ public:
     // Decodes one server message (the payload after the netchan header).
     // Throws BadRead or ProtocolError on anything it cannot decode.
     void parse(MsgReader& r, int incomingSequence, int outgoingSequence);
+    int lastSequence = 0;  // incoming sequence of the packet being (or last) parsed
 
 private:
     void parseServerData(MsgReader& r);

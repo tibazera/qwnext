@@ -37,6 +37,8 @@ Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z
 
 Primeira captura: dm2 do pak1, do spawn em (2560, -192, 54) olhando para yaw 180, em 640x480. Saíram 4631 faces, atlas de 512 e 0 mensagens de validação, com texturas, lightmaps e fullbrights corretos. Um BSP de servidor (texturas zeradas) renderiza a geometria, mas com texturas lisas.
 
+O job `render` do CI usa o lavapipe (Vulkan por software) e as camadas de validação. O teste gera em Python uma sala BSP29 com textura e iluminação, além de uma paleta própria. A captura deve ter 160x120 pixels, pelo menos quatro cores distintas e zero mensagens de validação. Para rodar localmente após compilar o viewer, use `QWNEXT_VIEW=/caminho/para/qwnext-view sh tests/render/smoke.sh`. O caminho padrão é `build/qwnext-view` a partir da raiz do repositório.
+
 ### Câmera de demo
 
 `qwnext-view --demo arquivo.qwd --time S [--track SLOT]` lê a demo com `QwdReader` (`src/demo/qwd.h`). O fluxo:
@@ -49,3 +51,22 @@ Primeira captura: dm2 do pak1, do spawn em (2560, -192, 54) olhando para yaw 180
 Os ângulos vêm do usercmd `PF_COMMAND` de `svc_playerinfo`. O parser agora guarda esse usercmd em `PlayerState::viewangles`, em vez de descartá-lo. A conversão é a do ezQuake: delta a partir de um usercmd nulo, `s16 * 360/65536`, com os bits CM_ANGLE1, CM_ANGLE2 e CM_ANGLE3 lidos nessa ordem, embora não sejam consecutivos.
 
 Conferido com `pub1b.qwd` (servidor público na França, gravado no M1): em t=60 aparece e1m2 acompanhando o slot 0, e em t=400 dm3, depois da troca de mapa. Validação limpa nos dois.
+
+### Modelos MDL
+
+`Renderer::loadModel(mdl, palette, err)` envia todas as poses do modelo num vertex buffer só (formato `WorldVertex`, sem lightmap) e a skin como textura. Devolve um handle. Os modelos são liberados junto com o mundo, porque os descriptor sets deles ficam no pool do mundo, que tem espaço fixo para 256 skins (`ponytail:`).
+
+`renderOffscreen(camera, entities, ...)` desenha o mundo e depois cada `DrawEntity`:
+- usa um draw não indexado a partir de `pose * vertsPerPose`;
+- monta a matriz do modelo como o `R_RotateForEntity` do GLQuake: yaw em z, -pitch em y, roll em x, depois a origem;
+- aplica uma luz plana (`light`, push constant `ambient`); fullbrights continuam acesos.
+
+Ainda não há luz por ponto (`R_LightPoint`), interpolação nem cores do jogador.
+
+No `qwnext-view --demo`:
+- as entidades vêm do último quadro válido de packet entities;
+- os jogadores vêm do lote mais novo de `svc_playerinfo`; `PlayerState::sequence` marca o pacote que trouxe cada estado, e espectadores (`*spectator 1`) ficam de fora;
+- o corpo do jogador inclina um terço do pitch da visão, no sentido oposto, como no `CL_LinkPlayers`;
+- só modelos `.mdl` são desenhados; modelos de brush e sprites ainda não.
+
+A câmera, quando não há `--track`, segue o primeiro jogador do lote mais novo. Conferido em `pub1b.qwd`, no e1m2: itens e caixas de munição com os fullbrights certos, validação limpa.

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -62,7 +63,14 @@ struct PushConstants {
     float mvp[16];
     float texSize[2];
     float lit;
-    float pad;
+    float ambient;  // light level when lit == 0
+};
+
+struct Model {
+    Buffer vbuf;
+    uint32_t vertsPerPose = 0, poses = 0;
+    int texture = -1;  // index into modelTextures_
+    float texSize[2] = {1, 1};
 };
 
 VKAPI_ATTR VkBool32 VKAPI_CALL onDebug(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT type,
@@ -238,7 +246,8 @@ public:
             upload(lightmap_, lmPixels.data(), lmPixels.size());
 
             // Descriptor sets: one per texture (set 0) and one for the lightmap (set 1).
-            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1)};
+            // ponytail: fixed room for 256 model skins; a model past that fails to load (raise it or add a second pool).
+            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 256)};
             VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
             dpi.maxSets = ps.descriptorCount;
             dpi.poolSizeCount = 1;
@@ -273,6 +282,44 @@ public:
         }
     }
 
+    int loadModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, std::string& err) override {
+        try {
+            if (!descPool_) throw VkError("load the world before models");
+            Model md;
+            md.vertsPerPose = m.vertsPerPose;
+            md.poses = m.vertsPerPose ? static_cast<uint32_t>(m.poses.size() / m.vertsPerPose) : 0;
+            if (!md.poses) throw VkError("model has no poses");
+            std::vector<WorldVertex> v(m.poses.size());
+            for (size_t i = 0; i < v.size(); i++) {
+                std::memcpy(v[i].pos, m.poses[i].pos, sizeof v[i].pos);
+                std::memcpy(v[i].st, m.poses[i].st, sizeof v[i].st);
+                v[i].lm[0] = v[i].lm[1] = 0;
+            }
+            md.vbuf = createBuffer(v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            std::memcpy(md.vbuf.map, v.data(), md.vbuf.size);
+            auto rgba = paletteToRgba(m.skin, pal);
+            Image img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
+                                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            try {
+                upload(img, rgba.data(), rgba.size());
+                modelSets_.push_back(makeSet(img.view, texSampler_));
+            } catch (...) {
+                destroy(img);
+                destroy(md.vbuf);
+                throw;
+            }
+            modelTextures_.push_back(img);
+            md.texture = static_cast<int>(modelTextures_.size() - 1);
+            md.texSize[0] = static_cast<float>(m.skinWidth);
+            md.texSize[1] = static_cast<float>(m.skinHeight);
+            models_.push_back(md);
+            return static_cast<int>(models_.size() - 1);
+        } catch (const std::exception& e) {
+            err = e.what();
+            return -1;
+        }
+    }
+
     bool updateLightmap(const LightmapAtlas& atlas, std::string& err) override {
         try {
             if (!lightmap_.img || atlas.size != lightmap_.w) throw VkError("lightmap atlas size changed; reload the world");
@@ -285,7 +332,7 @@ public:
         }
     }
 
-    bool renderOffscreen(const Camera& cam, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err) override {
+    bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err) override {
         try {
             if (!vbuf_.buf) throw VkError("no world loaded");
             if (!width || !height || width > 8192 || height > 8192) throw VkError("bad target size");
@@ -302,7 +349,7 @@ public:
                          VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                          VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                          VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-            drawWorld(cam, width, height, color_.view, depth_.view);
+            drawWorld(cam, entities, width, height, color_.view, depth_.view);
             imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                          VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -433,6 +480,11 @@ private:
         descPool_ = VK_NULL_HANDLE;
         texSets_.clear();
         batches_.clear();
+        for (Model& md : models_) destroy(md.vbuf);
+        models_.clear();
+        for (Image& t : modelTextures_) destroy(t);
+        modelTextures_.clear();
+        modelSets_.clear();
     }
     void destroyTarget() {
         if (!dev_) return;
@@ -610,7 +662,7 @@ private:
         vkDestroyShaderModule(dev_, fs, nullptr);
     }
 
-    void drawWorld(const Camera& cam, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView) {
+    void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView) {
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = colorView;
         ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -647,8 +699,36 @@ private:
             pc.texSize[0] = texSizes_[b.texture][0];
             pc.texSize[1] = texSizes_[b.texture][1];
             pc.lit = b.lit ? 1.0f : 0.0f;
+            pc.ambient = 1.0f;
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
+        }
+        // Alias models: model matrix as GLQuake's R_RotateForEntity (yaw about z, then -pitch about y, then roll about x).
+        for (const DrawEntity& e : entities) {
+            if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
+            const Model& md = models_[e.model];
+            if (e.pose >= md.poses) continue;
+            const float d = 3.14159265358979f / 180;
+            const float cy = std::cos(e.angles[1] * d), sy = std::sin(e.angles[1] * d);
+            const float cp = std::cos(-e.angles[0] * d), sp = std::sin(-e.angles[0] * d);
+            const float cr = std::cos(e.angles[2] * d), sr = std::sin(e.angles[2] * d);
+            const Mat4 rz = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            const Mat4 ry = {cp, 0, -sp, 0, 0, 1, 0, 0, sp, 0, cp, 0, 0, 0, 0, 1};
+            const Mat4 rx = {1, 0, 0, 0, 0, cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1};
+            Mat4 model = mul(rz, mul(ry, rx));
+            model[12] = e.origin[0];
+            model[13] = e.origin[1];
+            model[14] = e.origin[2];
+            const Mat4 mvp = mul(m, model);
+            std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+            pc.texSize[0] = md.texSize[0];
+            pc.texSize[1] = md.texSize[1];
+            pc.lit = 0;
+            pc.ambient = e.light;
+            vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[md.texture], 0, nullptr);
+            vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+            vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
         }
         vkCmdEndRendering(cmd_);
     }
@@ -678,6 +758,10 @@ private:
     VkDescriptorPool descPool_ = VK_NULL_HANDLE;
     Buffer vbuf_, ibuf_;
     std::vector<Batch> batches_;
+    // Alias models (freed with the world: their descriptor sets live in its pool).
+    std::vector<Model> models_;
+    std::vector<Image> modelTextures_;
+    std::vector<VkDescriptorSet> modelSets_;
     // Offscreen target.
     Image color_, depth_;
     Buffer readback_;

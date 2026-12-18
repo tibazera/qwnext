@@ -55,6 +55,7 @@ void SvcParser::setCoordSizes(MsgReader& r) const {
 
 void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) {
     setCoordSizes(r);
+    lastSequence = incomingSequence;
     stuffs.clear();
     downloads.clear();
     while (!r.eof()) {
@@ -469,6 +470,7 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     if (num >= kMaxClients) throw ProtocolError("playerinfo: num >= MAX_CLIENTS");
     PlayerState& st = playerStates[num];
     st = PlayerState{};
+    st.sequence = lastSequence;
     int flags = r.u16();
     if (ext.fte & kFteTrans) {
         if (flags & PF_EXTRA_PFS) flags |= r.u8() << 16;
