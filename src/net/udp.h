@@ -1,5 +1,9 @@
-// Non-blocking IPv4 UDP socket (POSIX). M1 runs on Linux only.
+// Non-blocking IPv4 UDP socket.
 #pragma once
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
+
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -27,7 +31,11 @@ public:
     bool recv(std::vector<uint8_t>& out, Addr& from, int timeoutMs);
 
 private:
+#ifdef _WIN32
+    SOCKET fd_ = INVALID_SOCKET;
+#else
     int fd_ = -1;
+#endif
 };
 
 }  // namespace qw

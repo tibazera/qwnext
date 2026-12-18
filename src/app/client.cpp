@@ -1,6 +1,7 @@
-// qwnext: the windowed client (M2). For now it plays a QWD in a window; live spectating comes next.
-// Usage: qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation]
-//               [--selftest SECONDS]
+// qwnext: the windowed client (M2): plays a QWD or spectates a server live, in a window.
+// Usage: qwnext --basedir DIR [--game qw] (--demo FILE.qwd | --connect HOST:PORT) [--track SLOT] [--size WxH]
+//               [--validation] [--selftest SECONDS]
+// Live mode is POSIX-only for now (the map download code); Windows builds play demos.
 // Keys: Space pause/resume, Tab next player, Esc quit. The window title is the interim HUD (map, source, state,
 // demo time) until the RmlUi HUD lands (M2-D3).
 // --selftest runs the demo for SECONDS of wall time at 4x speed, pausing once and resizing the window once, and
@@ -12,9 +13,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <string>
 
 #include "client/assets.h"
+#ifndef _WIN32
+#include "client/live.h"
+#endif
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -42,7 +47,7 @@ std::string clockText(double t) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string basedir, game = "qw", demoPath;
+    std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     qw::RendererOptions opt;
@@ -51,13 +56,17 @@ int main(int argc, char** argv) {
         if (!std::strcmp(argv[i], "--basedir") && need(1)) basedir = argv[++i];
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
+        else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else return usage();
     }
-    if (basedir.empty() || demoPath.empty() || w <= 0 || h <= 0) return usage();
+    if (basedir.empty() || demoPath.empty() == server.empty() || w <= 0 || h <= 0) return usage();
+#ifdef _WIN32
+    if (!server.empty()) return fail("live mode is not available on Windows yet; use --demo");
+#endif
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
@@ -81,12 +90,27 @@ int main(int argc, char** argv) {
     qw::Vfs vfs(basedir, game);
     qw::Assets assets(vfs, *r);
     if (!assets.loadPalette(err)) return fail(err);
-    qw::DemoPlayer demo(demoPath);
-    if (!demo.ok()) return fail(demo.error());
+    const bool live = !server.empty();
+    qw::DemoPlayer demo(live ? std::string() : demoPath);
+    if (!live && !demo.ok()) return fail(demo.error());
+#ifndef _WIN32
+    std::unique_ptr<qw::LiveSession> session;
+    if (live) {
+        qw::LiveOptions lo;
+        lo.server = server;
+        lo.basedir = basedir;
+        lo.name = "qwnext";
+        session = std::make_unique<qw::LiveSession>(lo);
+        if (!session->start()) return fail(session->error());
+    }
+    auto parser = [&]() -> const qw::SvcParser& { return session ? session->parser() : demo.parser(); };
+#else
+    auto parser = [&]() -> const qw::SvcParser& { return demo.parser(); };
+#endif
+    std::string mapKey;  // map name + servercount of what is loaded
 
     qw::Camera cam;
     qw::Scene scene;
-    int serverdatas = -1;
     std::string title;
     Uint64 last = SDL_GetTicksNS(), started = last;
     bool quit = false, resized = false, pausedOnce = false, pauseChecked = false;
@@ -100,11 +124,11 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) quit = true;
-                if (ev.key.key == SDLK_SPACE) demo.setPaused(!demo.paused());
+                if (ev.key.key == SDLK_SPACE && !live) demo.setPaused(!demo.paused());
                 if (ev.key.key == SDLK_TAB) {  // next current player
                     for (int k = 1; k <= qw::kMaxClients; k++) {
                         int s = (scene.tracked + k) % qw::kMaxClients;
-                        if (qw::playerCurrent(demo.parser(), s)) { track = s; break; }
+                        if (qw::playerCurrent(parser(), s)) { track = s; break; }
                     }
                 }
             }
@@ -114,7 +138,7 @@ int main(int argc, char** argv) {
         last = now;
         const double wall = (now - started) / 1e9;
 
-        if (selftest > 0) {  // scripted checks: pause at 25% for a while, resize at 50%, stop at 100%
+        if (selftest > 0 && !live) {  // scripted checks: pause at 25% for a while, resize at 50%, stop at 100%
             if (!pausedOnce && wall > selftest * 0.25) { demo.setPaused(true); pausedAt = demo.time(); pausedOnce = true; }
             if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
                 if (demo.time() != pausedAt) return fail("selftest: demo clock moved while paused");
@@ -125,12 +149,26 @@ int main(int argc, char** argv) {
             if (wall > selftest) quit = true;
         }
 
+        bool ready = true;  // the protocol state describes a complete scene
+#ifndef _WIN32
+        if (session) {
+            // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
+            for (int k = 0; k < 64; k++)
+                if (!session->step(0)) return fail("live: " + session->error());
+            ready = session->active();
+            if (selftest > 0 && wall > selftest) quit = true;
+        } else
+#endif
         if (!demo.advance(dt * speed)) return fail(demo.error());
-        if (demo.serverdataCount() != serverdatas && demo.parser().models.size() >= 2) {  // first map or a map change
-            serverdatas = demo.serverdataCount();
-            if (!assets.loadMap(demo.parser().models[1], err)) return fail(err);
+        const qw::SvcParser& ps = parser();
+        if (ready && ps.models.size() >= 2) {  // first map or a map change
+            const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
+            if (key != mapKey) {
+                mapKey = key;
+                if (!assets.loadMap(ps.models[1], err)) return fail(err);
+            }
         }
-        qw::buildScene(demo.parser(), track, scene);
+        qw::buildScene(ps, track, scene);
         if (scene.tracked >= 0)
             for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
         // else: keep the last camera (free camera fallback, M2-D4)
@@ -138,25 +176,30 @@ int main(int argc, char** argv) {
         int pw = 0, ph = 0;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);
         if (!assets.map().empty()) {
-            const auto draw = assets.resolve(scene, demo.time());
+            const auto draw = assets.resolve(scene, live ? wall : demo.time());
             if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err)) return fail(err);
             ++frames;
         }
-        std::string t = "QWNext - demo " + assets.map() + " - " + (demo.finished() ? "end" : demo.paused() ? "paused" : "playing") +
-                        " " + clockText(demo.time());
+        std::string t = live ? "QWNext - live " + server + " " + assets.map() + " - " + (ready ? "spectating" : "connecting")
+                             : "QWNext - demo " + assets.map() + " - " + (demo.finished() ? "end" : demo.paused() ? "paused" : "playing") +
+                                   " " + clockText(demo.time());
         if (scene.tracked >= 0) {
-            const std::string& ui = demo.parser().players[scene.tracked].userinfo;
+            const std::string& ui = parser().players[scene.tracked].userinfo;
             size_t n = ui.find("\\name\\");
             if (n != std::string::npos) t += " - " + ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
         }
         if (t != title) { SDL_SetWindowTitle(win, t.c_str()); title = t; }
-        if (demo.finished() && selftest <= 0) SDL_Delay(16);  // idle at the end; Esc closes
+        if (!live && demo.finished() && selftest <= 0) SDL_Delay(16);  // idle at the end; Esc closes
     }
+#ifndef _WIN32
+    if (session) session->finish();
+#endif
 
-    std::printf("qwnext: %u frames, demo %s at %s%s, validation messages %u\n", frames, assets.map().c_str(),
-                clockText(demo.time()).c_str(), demo.finished() ? " (end)" : "", r->validationMessages());
+    if (live) std::printf("qwnext: %u frames, live %s, validation messages %u\n", frames, assets.map().c_str(), r->validationMessages());
+    else std::printf("qwnext: %u frames, demo %s at %s%s, validation messages %u\n", frames, assets.map().c_str(),
+                     clockText(demo.time()).c_str(), demo.finished() ? " (end)" : "", r->validationMessages());
     if (selftest > 0) {
-        if (!frames || !pauseChecked || !resized) return fail("selftest: did not render, pause or resize");
+        if (!frames || (!live && (!pauseChecked || !resized))) return fail("selftest: did not render, pause or resize");
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
         std::printf("CLIENT SELFTEST: PASS\n");
     }

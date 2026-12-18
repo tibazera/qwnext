@@ -36,3 +36,13 @@ Os lightstyles ficam fixos em normal (`ponytail:`).
 - No Windows ainda não compilam a rede (`udp.cpp`), o download (`download.cpp`), o `qwnext-spectate` nem os testes, porque são código POSIX. Portar para winsock antes do modo ao vivo no Windows.
 
 Resultado: `qwnext.exe` no Windows 11, com `pub1b.qwd` e o pak0/pak1 local, em `--validation --selftest 12`: 4151 quadros, 0 mensagens de validação, `CLIENT SELFTEST: PASS`.
+
+## Modo ao vivo (`--connect HOST:PORT`)
+
+O modo ao vivo usa `LiveSession` (`src/client/live.h`), a mesma sessão do `qwnext-spectate` do M1: signon, extensões, download do mapa e reconexão. O código saiu de `spectate.cpp` e foi dividido em `start()`, `step(maxWaitMs)`, `finish()` e `summary()`. O `qwnext-spectate` virou um `main` curto que chama `step(1000)` até o prazo.
+
+A cada quadro, a janela chama `step(0)` até 64 vezes, o que esvazia o socket sem bloquear (`ponytail:`). O mapa é carregado quando a sessão fica ativa e recarregado quando `models[1]` + `servercount` mudam, ou seja, quando o mapa troca. A demo usa a mesma chave. O título mostra `live HOST mapa - connecting` ou `spectating`.
+
+Teste: `ezquakesv` local no WSL com KTX, `dm6` e depois `map dm4` aos 8 s. O `qwnext` roda em `xvfb-run` com lavapipe, `--validation --selftest 16` e um basedir só com pak0, então baixa o dm6 do servidor. Resultado: 3089 quadros, troca para o dm4 e 0 mensagens de validação (`CLIENT SELFTEST: PASS`).
+
+Ainda é só POSIX, porque `download.cpp` usa chamadas `*at()`. A UDP já foi portada para winsock (`src/net/udp.cpp`, Codex). No Windows, `--connect` responde com um erro claro.

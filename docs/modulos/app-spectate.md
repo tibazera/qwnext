@@ -116,3 +116,13 @@ Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico
 
 ## 7. Testes ao vivo
 Ver [testes.md](testes.md). Os scripts estão em `tests/live/`.
+
+## Reorganização no M2
+
+A sessão (`Session`) foi movida para `src/client/live.cpp`, atrás de `LiveSession` (`src/client/live.h`), para o cliente com janela usar a mesma lógica. `Session::run()` virou:
+- `start()`: resolve o endereço, faz o handshake e pede `new`;
+- `step(maxWaitMs)`: uma volta do antigo loop, onde `continue` passou a ser `return true` e `break` passou a ser `return false`;
+- `finish()`: manda `drop` e fecha a demo;
+- `summary()`: imprime o resumo do M1 e devolve o código de saída.
+
+O comportamento não mudou. Rodei de novo `mapchg.sh` (2 trocas, OK), `dlcancel.sh` (PASS) e `rec.sh` (OK).

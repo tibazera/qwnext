@@ -25,15 +25,18 @@ add_library(qwcore STATIC
   src/proto/checksum.cpp
   src/proto/svc.cpp
   src/net/netchan.cpp
+  src/net/udp.cpp
   src/fs/vfs.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)
 target_include_directories(qwcore PUBLIC src)
+if(WIN32)
+  target_link_libraries(qwcore PUBLIC ws2_32)
+endif()
 
-# POSIX-only for now (sockets, *at() file calls): the live spectator and the map download.
-# ponytail: Windows gets demo playback only; port udp.cpp (winsock) and download.cpp before live mode there.
+# POSIX-only for now: the live spectator and its map download (*at() file calls).
 if(NOT WIN32)
-  target_sources(qwcore PRIVATE src/net/udp.cpp src/fs/download.cpp)
+  target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp)
   add_executable(qwnext-spectate src/app/spectate.cpp)
   target_link_libraries(qwnext-spectate PRIVATE qwcore)
 endif()
