@@ -100,7 +100,7 @@ printf 'INVALID: PASS\n'
 
 # A7 in one client process: every damaged source is refused through the menu path, then the good demo (whose
 # player model is missing: skipped with a warning, the rest drawn) plays in the same process.
-if [ -n "$QWNEXT_CLIENT" ]; then
+if [ -n "${QWNEXT_CLIENT:-}" ]; then
     out=$(timeout -k 1 60 xvfb-run -a "$QWNEXT_CLIENT" --basedir "$basedir" --validation --selftest 4 --size 320x200 \
         --selftest-bad "$work_dir/map-missing.qwd" --selftest-bad "$work_dir/map-trunc.qwd" \
         --selftest-bad "$work_dir/map-halflife.qwd" --selftest-bad "$work_dir/trunc.qwd" \
