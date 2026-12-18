@@ -1,5 +1,7 @@
 #include "ui/hud.h"
 
+#include <algorithm>
+
 namespace qw {
 
 void overlayRect(Overlay& o, float x, float y, float w, float h, const uint8_t c[4]) {
@@ -15,6 +17,19 @@ void overlayRect(Overlay& o, float x, float y, float w, float h, const uint8_t c
     else
         o.draws.push_back({first, 6, 0});
 }
+
+namespace {
+// Shortens s with "..." to fit maxWidth pixels (empty if even "..." does not fit).
+std::string fit(const Font& f, std::string s, float maxWidth) {
+    if (f.width(s) <= maxWidth) return s;
+    while (!s.empty()) {
+        do s.pop_back(); while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80);  // whole UTF-8 chars
+        if (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0xC0) s.pop_back();
+        if (f.width(s + "...") <= maxWidth) return s + "...";
+    }
+    return f.width("...") <= maxWidth ? "..." : "";
+}
+}  // namespace
 
 void buildHud(Overlay& o, const Font& f, const HudState& s, int width, int height) {
     const float pad = 10, bar = static_cast<float>(f.lineHeight()) + 2 * pad;
@@ -32,13 +47,16 @@ void buildHud(Overlay& o, const Font& f, const HudState& s, int width, int heigh
     overlayRect(o, x, y + pad - 2, bw, static_cast<float>(f.lineHeight()) + 4, accent);
     f.draw(o, x, y + pad, badge, white);
     x += bw + pad;
-    f.draw(o, x, y + pad, s.source, dim);
-    std::string right = s.map + (s.clock.empty() ? "" : "   " + s.clock);
-    f.draw(o, static_cast<float>(width) - pad - f.width(right), y + pad, right, white);
-    if (!s.player.empty()) {
-        std::string p = "seguindo " + s.player;
-        f.draw(o, (static_cast<float>(width) - f.width(p)) / 2, y + pad, p, white);
-    }
+    // Three slots that never overlap: source (left), player (centre), map + clock (right).
+    const float W = static_cast<float>(width);
+    std::string right = fit(f, s.map + (s.clock.empty() ? "" : "   " + s.clock), W * 0.3f);
+    const float rightX = W - pad - f.width(right);
+    std::string player = s.player.empty() ? "" : fit(f, "seguindo " + s.player, W * 0.3f);
+    const float pw = f.width(player), px = (W - pw) / 2;
+    const float sourceEnd = player.empty() ? rightX - pad : px - pad;
+    f.draw(o, x, y + pad, fit(f, s.source, std::max(0.0f, sourceEnd - x)), dim);
+    if (!player.empty() && px >= x && px + pw <= rightX - pad) f.draw(o, px, y + pad, player, white);
+    f.draw(o, rightX, y + pad, right, white);
 }
 
 }  // namespace qw

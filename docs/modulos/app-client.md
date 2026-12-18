@@ -64,3 +64,18 @@ O título da janela deixou de servir de HUD provisório. Agora o HUD e o menu de
 ## Ao vivo no Windows e gamedir do servidor
 
 Com `download.cpp` portado (veja `fs.md`), o modo ao vivo também funciona no Windows. Quando o servidor anuncia um gamedir diferente do `--game`, o cliente recria o `Vfs` e o `Assets` para esse gamedir antes de carregar o mapa. É lá que o download grava os arquivos.
+
+## Achados da revisão do Codex (aplicados)
+
+- **Troca de origem:** chama `Renderer::unloadWorld()` e zera `Scene` e `Camera`. Assim, enquanto a origem nova conecta ou se ela falhar, o mapa antigo não fica na tela.
+- **Caminhos UTF-8:** `SDL_main.h` entrega `argv` em UTF-8 no Windows, e `QwdReader`/`QwdWriter` abrem pelo `utf8Path`. Testado com `demo-日.qwd`. Basedir com caracteres fora do ASCII ainda não funciona (`ponytail:` em `qwd.h`).
+- **Selftest:**
+  - só abre o menu depois de haver quadros com mapa;
+  - só volta depois que o menu foi desenhado;
+  - falha se o menu ficar aberto no fim ou se nenhum quadro da origem for apresentado.
+- **HUD:** são três faixas que não se sobrepõem. Origem e mapa são cortados com `...` (respeitando caracteres UTF-8) e o nome do jogador some se não couber.
+- **Esc:** ignora a repetição da tecla segurada.
+
+## Servidor público (A1 ao vivo)
+
+Com `qwnext.exe --connect 45.234.93.70:27500 --validation --selftest 20` no Windows nativo, o servidor brasileiro do hub, no mapa custom `bravado`, mandou o mapa por download. Resultado: 7149 quadros, 0 mensagens de validação, PASS.

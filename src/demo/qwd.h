@@ -1,11 +1,16 @@
 // QWD recorder: the same records ezQuake writes (dem_cmd, dem_read, dem_set).
 #pragma once
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <string>
 #include <vector>
 
 namespace qw {
+
+// Paths inside QWNext are UTF-8 (SDL hands UTF-8 argv and text input on Windows too).
+// ponytail: only demo files use this so far; basedir/pak paths stay narrow, convert them when a non-ASCII basedir matters.
+inline std::filesystem::path utf8Path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 
 class QwdWriter {
 public:
@@ -40,7 +45,7 @@ struct QwdRecord {
 
 class QwdReader {
 public:
-    explicit QwdReader(const std::string& path) : f_(path, std::ios::binary) {}
+    explicit QwdReader(const std::string& path) : f_(utf8Path(path), std::ios::binary) {}
     bool ok() const { return static_cast<bool>(f_); }
     // False at the end of the file or on a malformed record (then error() says which).
     bool next(QwdRecord& rec);

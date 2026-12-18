@@ -619,6 +619,12 @@ private:
         im = {};
     }
 
+    void unloadWorld() override {
+        if (!dev_) return;
+        vkDeviceWaitIdle(dev_);
+        destroyWorld();
+    }
+
     void destroyWorld() {
         if (!dev_) return;
         for (Image& t : textures_) destroy(t);

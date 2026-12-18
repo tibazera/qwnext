@@ -6,6 +6,7 @@
 // --selftest runs the source for SECONDS of wall time (demo at 4x, pausing once and resizing once), opens and
 // closes the menu, and exits non-zero if a frame fails, validation reports anything or the demo clock misbehaves.
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>  // UTF-8 argv on Windows
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 
@@ -95,14 +96,21 @@ int main(int argc, char** argv) {
     std::unique_ptr<qw::LiveSession> session;
     std::string sourceLabel, mapKey;  // mapKey: map name + servercount of what is loaded
     qw::Menu menu;
-    bool menuSeen = false;  // selftest: the menu was opened and closed over a running source
+    qw::Camera cam;
+    qw::Scene scene;
+    bool menuSeen = false, menuDrawn = false;
+    unsigned sourceFrames = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         demo.reset();
         if (session) { session->finish(); session.reset(); }
-        assets = std::make_unique<qw::Assets>(*vfs, *r);  // drops the previous map
+        assets.reset();
+        r->unloadWorld();  // nothing of the old source stays on screen
+        assets = std::make_unique<qw::Assets>(*vfs, *r);
         mapKey.clear();
+        scene = qw::Scene{};
+        cam = qw::Camera{};
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
         const bool isDemo = what.size() > 4 && (what.compare(what.size() - 4, 4, ".qwd") == 0 || what.compare(what.size() - 4, 4, ".QWD") == 0);
         if (isDemo) {
@@ -133,8 +141,6 @@ int main(int argc, char** argv) {
     }
     SDL_StartTextInput(win);
 
-    qw::Camera cam;
-    qw::Scene scene;
     Uint64 last = SDL_GetTicksNS(), started = last;
     bool quit = false, resized = false, pausedOnce = false, pauseChecked = false;
     double pausedAt = 0;
@@ -187,8 +193,9 @@ int main(int argc, char** argv) {
                 }
                 if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
             }
-            if (!menuSeen && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
-            if (menuSeen && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
+            // Menu over a running source: open once frames flow, resume only after it was drawn.
+            if (!menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
+            if (menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
             if (wall > selftest) quit = true;
         }
 
@@ -267,10 +274,14 @@ int main(int argc, char** argv) {
             qw::buildHud(overlay, font, hs, pw, ph);
         }
         menu.canResume = hasSource();
-        if (menu.open) menu.build(overlay, font, pw, ph);
+        if (menu.open) {
+            menu.build(overlay, font, pw, ph);
+            if (menuSeen) menuDrawn = true;
+        }
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         ++frames;
+        if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
         if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU
     }
     if (session) session->finish();
@@ -279,7 +290,8 @@ int main(int argc, char** argv) {
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
     if (selftest > 0) {
-        if (!frames || !menuSeen || (demo && (!pauseChecked || !resized))) return fail("selftest: did not render, pause, resize or show the menu");
+        if (!sourceFrames || !menuDrawn || menu.open || (demo && (!pauseChecked || !resized)))
+            return fail("selftest: no source frames, or the pause, resize or menu check did not run");
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
         std::printf("CLIENT SELFTEST: PASS\n");
     }

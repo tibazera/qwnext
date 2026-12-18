@@ -11,7 +11,7 @@ namespace {
 constexpr uint8_t dem_cmd = 0, dem_read = 1, dem_set = 2;
 }
 
-QwdWriter::QwdWriter(const std::string& path) : f_(path, std::ios::binary) {}
+QwdWriter::QwdWriter(const std::string& path) : f_(utf8Path(path), std::ios::binary) {}
 
 void QwdWriter::i32(int32_t v) {
     uint8_t b[4] = {static_cast<uint8_t>(v), static_cast<uint8_t>(v >> 8), static_cast<uint8_t>(v >> 16),

@@ -54,6 +54,8 @@ public:
     static std::unique_ptr<Renderer> create(const RendererOptions& opt, std::string& err);
     virtual ~Renderer() = default;
 
+    // Frees the world and every model; frames then show only the overlay (a source switch, before the new map).
+    virtual void unloadWorld() = 0;
     // Uploads the world mesh, its textures (converted with the 768-byte Quake palette) and the lightmap atlas.
     virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
                            std::string& err) = 0;
