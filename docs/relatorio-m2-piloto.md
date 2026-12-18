@@ -29,7 +29,7 @@ A revisão final do Codex (2026-12-18) **bloqueou** o fechamento. A tabela abaix
 - `golden_d5.sh`: coordenadas além de ±4096 e entidades RD.
 
 Os pacotes de Mesa, loader e validação estão fixados na CI, e a CI falha se o `render-env.txt` divergir das versões fixadas. Local: `a2_local.sh`, com referências aprovadas e regeneradas só por `--bless`. | O cliente com janela não roda na CI, porque o ubuntu-24.04 não tem SDL3. O teste do A7 no cliente roda local. |
-| A7: entradas inválidas | Cumprido | Em um processo só do cliente (`invalid.sh` com `QWNEXT_CLIENT`): demos que apontam para mapa ausente, truncado ou Half-Life, e um QWD truncado, são recusados pelo caminho do menu com mensagem. Em seguida, no mesmo processo, uma demo com o modelo do jogador ausente toca (o modelo é pulado com aviso). O `qwnext-view` também recusa cada caso e segue renderizando. Servidor mudo: `--selftest-bad 127.0.0.1:1`. | — |
+| A7: entradas inválidas | Cumprido | Em um processo só do cliente (`invalid.sh` com `QWNEXT_CLIENT`): demos que apontam para mapa ausente, truncado ou Half-Life, e um QWD truncado, passam pelo laço de quadros, um depois do outro, como uma origem aberta pelo usuário. Quando o mapa falha, a origem é fechada e o cliente volta ao menu com a mensagem. Antes, a demo continuava sem mundo. Em seguida, no mesmo processo, uma demo com o modelo do jogador ausente toca (o modelo é pulado com aviso). O `qwnext-view` também recusa cada caso e segue renderizando. Servidor mudo: `--selftest-bad 127.0.0.1:1`. | — |
 
 O que já está sólido: o cliente com janela, a reprodução de demo, o espectador ao vivo nos dois sistemas e o download contido de mapas.
 

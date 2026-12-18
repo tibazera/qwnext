@@ -11,6 +11,7 @@
 #include <vulkan/vulkan.h>
 
 #include <cstdio>
+#include <deque>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -167,28 +168,18 @@ int main(int argc, char** argv) {
 
     // A7 in one process: each bad source goes through the menu path, must leave a message and no source,
     // and the good source opened next must work in the same client.
-    for (const std::string& bad : selftestBad) {
-        menu.input = bad;
-        menu.status.clear();
-        if (openSource(bad)) {  // some damage only shows while playing: run it the way the frame loop does
-            if (!demo) return fail("selftest: bad source played: " + bad);
-            if (!demo->advance(1e6)) menu.status = demo->error();
-            else {  // the stream is fine: the damage must be in the map it names (missing, truncated, foreign)
-                const qw::SvcParser& ps = demo->parser();
-                if (ps.models.size() < 2 || !assets || assets->loadMap(ps.models[1], err, ps.models))
-                    return fail("selftest: bad source played: " + bad);
-                menu.status = err;
-            }
-            demo.reset();
-        }
-        if (menu.status.empty() || hasSource()) return fail("selftest: bad source left no message or a source: " + bad);
-        std::printf("qwnext: selftest bad source refused: %s: %s\n", bad.c_str(), menu.status.c_str());
-    }
-    if (!demoPath.empty() || !server.empty()) {
-        menu.input = demoPath.empty() ? server : demoPath;
-        if (!openSource(menu.input)) return fail(menu.status);  // a source named on the command line must work
-        menu.open = false;
-    }
+    // A7 in one process: bad sources go through the frame loop like a user's, one after the other; each must end
+    // in the menu with a message and no source. The source named on the command line opens after them.
+    std::deque<std::string> badQueue(selftestBad.begin(), selftestBad.end());
+    std::string badCurrent;  // the bad source being played, empty when none
+    double badSince = 0;
+    bool goodPending = !demoPath.empty() || !server.empty();
+    auto closeSource = [&](const std::string& why) {  // a source failed: back to the menu, the message says why
+        menu.status = why;
+        if (session) { session->finish(); session.reset(); }
+        demo.reset();
+        menu.open = true;
+    };
     SDL_StartTextInput(win);
 
     Uint64 last = SDL_GetTicksNS(), started = last;
@@ -206,6 +197,26 @@ int main(int argc, char** argv) {
     };
 
     while (!quit) {
+        if (!badCurrent.empty() && !hasSource()) {  // the bad source ended: it must have left a message
+            if (menu.status.empty()) return fail("selftest: bad source left no message: " + badCurrent);
+            std::printf("qwnext: selftest bad source refused: %s: %s\n", badCurrent.c_str(), menu.status.c_str());
+            badCurrent.clear();
+        }
+        if (badCurrent.empty() && !badQueue.empty()) {
+            menu.input = badQueue.front();
+            badQueue.pop_front();
+            menu.status.clear();
+            if (openSource(menu.input)) { badCurrent = menu.input; badSince = (SDL_GetTicksNS() - started) / 1e9; }
+            else std::printf("qwnext: selftest bad source refused: %s: %s\n", menu.input.c_str(), menu.status.c_str());
+        } else if (!badCurrent.empty() && (SDL_GetTicksNS() - started) / 1e9 > badSince + 10) {
+            return fail("selftest: bad source played: " + badCurrent);
+        } else if (badCurrent.empty() && goodPending) {
+            goodPending = false;
+            menu.input = demoPath.empty() ? server : demoPath;
+            if (!openSource(menu.input)) return fail(menu.status);  // a source named on the command line must work
+            menu.open = false;
+            started = SDL_GetTicksNS();  // the scripted checks time the good source only
+        }
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
@@ -234,7 +245,7 @@ int main(int argc, char** argv) {
         last = now;
         const double wall = (now - started) / 1e9;
 
-        if (selftest > 0) {  // scripted checks
+        if (selftest > 0 && badQueue.empty() && badCurrent.empty() && !goodPending) {  // scripted checks (good source)
             if (demo && uiSource.empty()) {  // pause at 25% for a while, resize at 50%
                 if (!pausedOnce && wall > selftest * 0.25) { demo->setPaused(true); pausedAt = demo->time(); pausedOnce = true; }
                 if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
@@ -303,17 +314,14 @@ int main(int argc, char** argv) {
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
             for (int k = 0; k < 64 && session; k++)
                 if (!session->step(0)) {
-                    if (selftest > 0) return fail("live: " + session->error());
-                    menu.status = "conexão encerrada: " + session->error();
-                    session->finish();
-                    session.reset();
-                    menu.open = true;
+                    if (selftest > 0 && badCurrent.empty()) return fail("live: " + session->error());
+                    closeSource("conexão encerrada: " + session->error());
                 }
             ready = session && session->active();
         }
         if (demo) {
             if (!demo->advance(dt * speed)) {
-                if (selftest > 0) return fail(demo->error());
+                if (selftest > 0 && badCurrent.empty()) return fail(demo->error());
                 menu.status = demo->error();
                 demo.reset();
                 menu.open = true;
@@ -346,13 +354,16 @@ int main(int argc, char** argv) {
                         if (!assets->loadPalette(err)) return fail(err);
                     }
                     firstFrameOfMap = true;
-                    if (!assets->loadMap(ps.models[1], err, ps.models)) {
-                        if (selftest > 0) return fail(err);
-                        menu.status = err;
-                        menu.open = true;
+                    if (!assets->loadMap(ps.models[1], err, ps.models)) {  // the source is unusable without its map
+                        if (selftest > 0 && badCurrent.empty()) return fail(err);
+                        closeSource(err);
+                        ready = false;
                     }
                 }
             }
+        }
+        if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
+            const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
             if (scene.tracked >= 0) {
