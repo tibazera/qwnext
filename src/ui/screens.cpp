@@ -210,6 +210,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     m.ui->render(out);
 }
 
+void Screens::showConsole(bool on) {
+    Rml::ElementDocument* d = impl_->conDoc;
+    if (on) {
+        if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+        d->PullToFront();
+    } else if (d->IsVisible()) d->Hide();
+    impl_->ui->context().Update();  // hit tests of the next events see the new stacking
+}
+
 bool Screens::consoleShown() const {
     // equal z-index: the context draws documents in order, so the console must come after the menu
     Rml::Context& ctx = impl_->ui->context();
