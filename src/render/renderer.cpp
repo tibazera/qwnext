@@ -92,6 +92,7 @@ public:
         destroyWorld();
         destroyTarget();
         destroySwapchain();
+        freeRetired(true);
         if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
@@ -520,6 +521,8 @@ public:
             pi.pSwapchains = &swapchain_;
             pi.pImageIndices = &idx;
             VkResult pr = vkQueuePresentKHR(queue_, &pi);
+            for (Retired& old : retired_) --old.framesLeft;
+            freeRetired(false);
             if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) destroySwapchain();
             else check(pr, "vkQueuePresentKHR");
             return true;
@@ -853,16 +856,40 @@ private:
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     }
 
+    // A swapchain being replaced is retired, not destroyed: vkDeviceWaitIdle does not cover its pending presents, which
+    // still wait on its semaphores. It is freed once the new swapchain has presented kRetireFrames times (presents on one
+    // queue complete in order), or at shutdown. ponytail: frame-count retirement; VK_EXT_swapchain_maintenance1 present
+    // fences make it exact where the driver offers them.
+    static constexpr int kRetireFrames = 4;
+    struct Retired {
+        VkSwapchainKHR swapchain = VK_NULL_HANDLE;
+        std::vector<VkSemaphore> semaphores;
+        int framesLeft = kRetireFrames;
+        bool replaced = false;  // already passed as oldSwapchain (a swapchain can be replaced once)
+    };
+    std::vector<Retired> retired_;
+
     void destroySwapchain() {
         if (!dev_) return;
         if (swapchain_ || !rendered_.empty()) vkDeviceWaitIdle(dev_);
-        for (VkSemaphore s : rendered_) vkDestroySemaphore(dev_, s, nullptr);
+        Retired r;
+        r.swapchain = swapchain_;
+        r.semaphores = std::move(rendered_);
+        if (acquired_) r.semaphores.push_back(acquired_);
         rendered_.clear();
-        if (acquired_) vkDestroySemaphore(dev_, acquired_, nullptr);
         acquired_ = VK_NULL_HANDLE;
-        if (swapchain_) vkDestroySwapchainKHR(dev_, swapchain_, nullptr);
         swapchain_ = VK_NULL_HANDLE;
         swapImages_.clear();
+        if (r.swapchain || !r.semaphores.empty()) retired_.push_back(std::move(r));
+    }
+
+    void freeRetired(bool all) {  // all: shutdown, after vkDeviceWaitIdle
+        for (auto it = retired_.begin(); it != retired_.end();) {
+            if (!all && it->framesLeft > 0) { ++it; continue; }
+            for (VkSemaphore s : it->semaphores) vkDestroySemaphore(dev_, s, nullptr);
+            if (it->swapchain) vkDestroySwapchainKHR(dev_, it->swapchain, nullptr);
+            it = retired_.erase(it);
+        }
     }
 
     void recreateSwapchain(uint32_t w, uint32_t h) {
@@ -896,15 +923,27 @@ private:
         sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
         if (!vsync_) {
-            VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, nullptr));
-            std::vector<VkPresentModeKHR> modes(n);
-            VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, modes.data()));
+            std::vector<VkPresentModeKHR> modes;
+            for (VkResult q = VK_INCOMPLETE; q == VK_INCOMPLETE;) {  // the list may grow between the two calls
+                VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, nullptr));
+                modes.resize(n);
+                q = vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, modes.data());
+                if (q != VK_INCOMPLETE) check(q, "vkGetPhysicalDeviceSurfacePresentModesKHR");
+            }
+            modes.resize(n);
             auto has = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
             sci.presentMode = has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR
                             : has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
         }
         swapVsync_ = vsync_;
         sci.clipped = VK_TRUE;
+        // the surface still has the retired swapchain attached until it is replaced: hand it over as oldSwapchain
+        for (auto it = retired_.rbegin(); it != retired_.rend(); ++it)
+            if (it->swapchain && !it->replaced) {
+                sci.oldSwapchain = it->swapchain;
+                it->replaced = true;
+                break;
+            }
         VK(vkCreateSwapchainKHR(dev_, &sci, nullptr, &swapchain_));
         VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, nullptr));
         swapImages_.resize(n);

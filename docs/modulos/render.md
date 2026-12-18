@@ -139,3 +139,5 @@ Caixas de munição e de vida são BSPs externos. `Assets::loadMap` recebe a lis
 
 ## V-sync (`Renderer::setVsync`)
 Ligado: `VK_PRESENT_MODE_FIFO_KHR` (sempre suportado). Desligado: `MAILBOX` se a superfície oferece, senão `IMMEDIATE`, senão FIFO. A troca recria a swapchain no próximo `present` (a mudança entra na mesma condição de recriação do tamanho). O cliente aplica o `vsync` do `qwnext.cfg` logo depois de ligar a superfície; a aba Ajustes e o comando `vsync` do console alternam.
+
+Troca de swapchain (tamanho, V-sync, `OUT_OF_DATE`): a antiga é aposentada, não destruída na hora, porque `vkDeviceWaitIdle` não cobre os presents pendentes que esperam nos semáforos dela. Ela vai como `oldSwapchain` da nova e é liberada depois de 4 presents da nova (presents numa fila terminam em ordem), ou no encerramento. ponytail: aposentadoria por contagem de quadros; as present fences do `VK_EXT_swapchain_maintenance1` tornam isso exato onde existirem. A lista de modos de apresentação é relida se o driver devolver `VK_INCOMPLETE`.
