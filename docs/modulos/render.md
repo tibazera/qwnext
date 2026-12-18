@@ -90,3 +90,11 @@ A geometria vai para buffers host-visible, que crescem com `vkDeviceWaitIdle` qu
 As texturas de overlay (`createOverlayTexture` e `releaseOverlayTexture`) têm pool próprio e sampler linear, e não são afetadas pela troca de mapa. O slot 0 é o branco 1x1, que nunca é liberado. O limite é de 1024 texturas (`ponytail:`).
 
 Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e desenha só o overlay. É o caso do menu antes de abrir qualquer mapa. Por isso, `drawWorld` foi dividido em `drawScene` + overlay.
+
+## Verificação por região (A6): `tests/render/golden.sh`
+
+- **Cenário sintético:** `make_basedir.py` gera a mesma sala, com uma parede texturizada que oculta parte da vista, em dois formatos: BSP29 e BSP2.
+- **Comparação:** `golden.sh` renderiza as duas versões com pose fixa, em 160x120. `regions.py` compara os PPMs por retângulos nomeados (JSON). A tolerância do A6 é: diferença máxima de canal RGB ≤ 2 em pelo menos 99,5% dos pixels de cada região, avaliada separadamente para cada região. Verifica o quadro inteiro e o centro.
+- **Determinismo:** a mesma entrada, renderizada duas vezes, gera bytes idênticos.
+- **Validação do comparador:** tirar a parede muda 5192 pixels, entre eles todos os 1200 do centro, e o teste falha. Com exatamente 99,5% de pixels dentro da tolerância, ele passa.
+- **CI:** roda no job `render` depois do `invalid.sh` e anexa as capturas quando falha.

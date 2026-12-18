@@ -55,8 +55,9 @@ Font::Font(Renderer& r, const std::string& path, int pixelSize) : r_(r), glyphs_
     std::vector<std::vector<uint8_t>> bitmaps(256);
     for (int c = 32; c < 256; c++) {
         if (c >= 127 && c < 160) continue;  // control range of Latin-1
-        if (FT_Load_Char(face, static_cast<FT_ULong>(c), FT_LOAD_RENDER)) continue;
+        if (FT_Load_Char(face, static_cast<FT_ULong>(c), FT_LOAD_RENDER | FT_LOAD_NO_BITMAP)) continue;
         FT_GlyphSlot g = face->glyph;
+        if (g->bitmap.width && g->bitmap.rows && g->bitmap.pixel_mode != FT_PIXEL_MODE_GRAY) continue;
         Glyph& gl = glyphs_[c];
         gl.w = static_cast<int>(g->bitmap.width);
         gl.h = static_cast<int>(g->bitmap.rows);
@@ -75,6 +76,7 @@ Font::Font(Renderer& r, const std::string& path, int pixelSize) : r_(r), glyphs_
     }
     FT_Done_Face(face);
     FT_Done_FreeType(lib);
+    if (!atlasH) { error_ = "font has no renderable Latin-1 glyphs: " + path; return; }
     // Atlas: white premultiplied by coverage. Pixel (0,0) stays transparent.
     std::vector<uint8_t> rgba(static_cast<size_t>(atlasW) * atlasH * 4, 0);
     for (int c = 32; c < 256; c++) {

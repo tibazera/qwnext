@@ -317,6 +317,7 @@ public:
             std::memcpy(ibuf_.map, indices.data(), ibuf_.size);
             return true;
         } catch (const std::exception& e) {
+            destroyWorld();
             err = e.what();
             return false;
         }

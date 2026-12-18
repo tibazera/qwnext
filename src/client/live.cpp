@@ -598,9 +598,12 @@ bool Session::step(int maxWaitMs) {
 
 void Session::finish() {
     if (!disconnected_) {
-        stringCmd("drop");
+        MsgWriter drop;
+        drop.u8(clc_stringcmd);
+        drop.str("drop");
+        log("send", "drop");
         for (int i = 0; i < 3; ++i) {
-            auto pkt = chan_->transmit({});
+            auto pkt = chan_->transmit(drop.buf);
             sock_.send(server_, pkt.data(), pkt.size());
         }
     }

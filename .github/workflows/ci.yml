@@ -38,6 +38,19 @@ jobs:
         run: sh tests/render/smoke.sh
       - name: Render invalid input test
         run: sh tests/render/invalid.sh
+      - name: Render golden test
+        id: golden
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: sh tests/render/golden.sh
+      - name: Upload failed golden captures
+        if: failure() && steps.golden.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-golden-failure
+          path: |
+            ${{ runner.temp }}/qwnext-golden.*/*.ppm
+            ${{ runner.temp }}/qwnext-golden.*/regions.json
 
   fuzz:
     runs-on: ubuntu-24.04
