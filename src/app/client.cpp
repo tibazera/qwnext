@@ -388,8 +388,10 @@ int main(int argc, char** argv) {
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
-        const bool firstWanted = !captureFirst.empty() && assets && firstFrameOfMap && assets->map() == captureFirst && !draw.empty();
-        if (!draw.empty()) firstFrameOfMap = false;
+        // The first frame with the new world loaded, entities or not (a world-only frame counts too).
+        const bool worldUp = assets && !assets->map().empty();
+        const bool firstWanted = !captureFirst.empty() && firstFrameOfMap && worldUp && assets->map() == captureFirst;
+        if (worldUp) firstFrameOfMap = false;
         if (!captureOut.empty() && ((captureFirst.empty() && quit && !draw.empty()) || firstWanted)) {
             std::vector<uint8_t> rgba;
             if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
