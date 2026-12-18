@@ -136,3 +136,11 @@ Teste portátil: `tests/download_check.cpp` (`qwnext-dlcheck`).
   - o mesmo helper falha no destino com o temporário dentro;
   - os pais ficam travados contra escrita e os níveis contra rename;
   - tudo é liberado quando o download termina.
+
+### A janela antes do temporário existir (terceira revisão do Codex)
+
+Entre a checagem do destino e a criação do temporário, o destino ainda está vazio e aceita escrita. Em teoria, dá para transformá-lo em junction nesse intervalo. Duas defesas cobrem isso:
+1. O temporário é criado relativo ao handle já aberto do destino, e não pelo nome. Quando o diretório desse handle vira reparse point, o NTFS recusa a criação (resultado: `cannot create a temporary file`).
+2. Logo depois de criar o temporário, o handle do destino é conferido de novo (`plainDirectory`). Se ele tiver virado link, o temporário é apagado pelo próprio handle e o download falha.
+
+O `qwnext-dlcheck` reproduz o ataque nessa janela: abre o destino vazio, transforma-o em junction e manda o primeiro bloco. O download é recusado e nada é gravado do outro lado. No fim, o teste remove o próprio junction, para que a limpeza nunca o percorra.

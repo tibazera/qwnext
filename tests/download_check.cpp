@@ -130,6 +130,23 @@ int main() {
             check(!canDelete(root / "ktx" / "maps") && !canDelete(root / "ktx"), "directories locked against rename during a download");
         }
         check(canWrite(root / "ktx") && canDelete(root / "ktx" / "maps"), "directories released after the download");
+        {  // The gap before the temp exists: the empty destination becomes a junction after its check. The temp is
+           // created through the pinned handle, the recheck sees the reparse point, nothing lands outside.
+            fs::create_directories(base / "outside2");
+            fs::create_directories(root / "ktx2" / "maps");  // existing and empty (another live Download above holds the basedir)
+            Download d(root.string(), "ktx2", "maps/g.bsp");
+            check(d.state() != Download::State::Failed, "destination opened before the attack");
+            DownloadMsg a; a.chunked = true; a.chunk = -1; a.total = 2500; a.name = "maps/g.bsp";
+            d.onMessage(a);
+            check(makeJunction(root / "ktx2" / "maps", base / "outside2"), "empty destination turned into a junction mid-download");
+            std::vector<uint8_t> b(kChunkSize, 1);
+            DownloadMsg m; m.chunked = true; m.chunk = 0; m.data = b.data(); m.len = b.size();
+            d.onMessage(m);
+            check(d.state() == Download::State::Failed, "download refused after the destination became a junction");
+            std::printf("      reason: %s\n", d.error().c_str());
+            check(fs::is_empty(base / "outside2"), "nothing written through the junction");
+        }
+        fs::remove(root / "ktx2" / "maps", ec);  // the junction itself, so remove_all never walks through it
     }
 #endif
 

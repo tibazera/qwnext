@@ -102,6 +102,7 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
         if (!ok) std::fprintf(stderr, "download: cannot open %s (NTSTATUS 0x%08lx)\n", part.string().c_str(), static_cast<unsigned long>(st));
         if (ok) dirHandles_.push_back(next);
         ok = ok && plainDirectory(next);
+        if (!ok) std::fprintf(stderr, "download: %s is not a plain directory\n", part.string().c_str());
     }
     if (!ok) { fail("cannot open a contained directory for " + name); return; }
 #else
@@ -139,6 +140,15 @@ std::FILE* Download::createExclusive(const std::string& t, bool& exists) {
     NTSTATUS st = openAt(static_cast<HANDLE>(dirHandles_.back()), fs::path(t).wstring(), GENERIC_READ | GENERIC_WRITE | DELETE, 0,
                          kFileCreate, kNonDirectoryFile, &h);
     if (!NT_SUCCESS(st)) { exists = st == kNameCollision; return nullptr; }
+    // Close the gap between the destination's reparse check and this create: the temp now sits in the directory,
+    // so from here on it cannot become a reparse point (NTFS refuses a non-empty one). If it became one before,
+    // refuse, and delete the temp by its handle.
+    if (!plainDirectory(static_cast<HANDLE>(dirHandles_.back()))) {
+        std::fprintf(stderr, "download: destination directory changed into a link while downloading\n");
+        deleteByHandle(h);
+        CloseHandle(h);
+        return nullptr;
+    }
     int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDWR | _O_BINARY);
     if (fd < 0) { deleteByHandle(h); CloseHandle(h); return nullptr; }
     std::FILE* f = _fdopen(fd, "w+b");
