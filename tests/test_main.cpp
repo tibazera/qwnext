@@ -662,8 +662,8 @@ static void testQwReadable() {
 }
 
 static void testSettings() {
-    qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\n");
-    assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud);
+    qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\nvsync 0\n");
+    assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud && !s.vsync);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
     assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
     assert(qw::Settings::cleanName("a$b;c#d") == "abcd");

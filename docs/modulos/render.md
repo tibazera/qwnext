@@ -135,3 +135,7 @@ Controle negativo: com a referência de t=41 alterada, a região `entity` falha 
 ## Itens BSP (`maps/b_*.bsp`)
 
 Caixas de munição e de vida são BSPs externos. `Assets::loadMap` recebe a lista de precache, carrega cada `.bsp` dela que não seja o próprio mapa e o anexa ao mundo com `appendBspModel`. O anexo vira mais um modelo de brush, com texturas e luz rebaseadas, antes de montar o atlas. Essas entidades são desenhadas como submodelos, então o renderizador não mudou. Um item que não carrega é pulado com o aviso `assets: skipping`.
+
+
+## V-sync (`Renderer::setVsync`)
+Ligado: `VK_PRESENT_MODE_FIFO_KHR` (sempre suportado). Desligado: `MAILBOX` se a superfície oferece, senão `IMMEDIATE`, senão FIFO. A troca recria a swapchain no próximo `present` (a mudança entra na mesma condição de recriação do tamanho). O cliente aplica o `vsync` do `qwnext.cfg` logo depois de ligar a superfície; a aba Ajustes e o comando `vsync` do console alternam.

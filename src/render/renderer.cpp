@@ -469,7 +469,7 @@ public:
         try {
             if (!surface_) throw VkError("no surface attached");
             if (!width || !height) return true;  // minimised
-            if (!swapchain_ || reqW_ != width || reqH_ != height) recreateSwapchain(width, height);
+            if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_) recreateSwapchain(width, height);
             if (!swapchain_) return true;  // surface reports a zero extent right now
             width = swapW_;  // draw at the swapchain's real extent
             height = swapH_;
@@ -529,6 +529,7 @@ public:
         }
     }
 
+    void setVsync(bool on) override { vsync_ = on; }
     unsigned validationMessages() const override { return messages_.load(); }
 
 private:
@@ -894,6 +895,15 @@ private:
         sci.preTransform = caps.currentTransform;
         sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+        if (!vsync_) {
+            VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, nullptr));
+            std::vector<VkPresentModeKHR> modes(n);
+            VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, modes.data()));
+            auto has = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
+            sci.presentMode = has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR
+                            : has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
+        }
+        swapVsync_ = vsync_;
         sci.clipped = VK_TRUE;
         VK(vkCreateSwapchainKHR(dev_, &sci, nullptr, &swapchain_));
         VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, nullptr));
@@ -1086,6 +1096,7 @@ private:
     VkSemaphore acquired_ = VK_NULL_HANDLE;
     std::vector<VkSemaphore> rendered_;  // per swapchain image: presentation waits on it
     uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
+    bool vsync_ = true, swapVsync_ = true;
     // Offscreen target.
     Image color_, depth_;
     Buffer readback_;

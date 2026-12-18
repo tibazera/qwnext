@@ -32,6 +32,7 @@ Settings Settings::parse(const std::string& text) {
             if (std::string n = cleanName(value); !n.empty()) s.name = n;
         } else if (key == "fullscreen" && (value == "0" || value == "1")) s.fullscreen = value == "1";
         else if (key == "hud" && (value == "0" || value == "1")) s.showHud = value == "1";
+        else if (key == "vsync" && (value == "0" || value == "1")) s.vsync = value == "1";
     }
     return s;
 }
@@ -41,7 +42,7 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\n";
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\n";
 }
 
 Settings Settings::load(const std::string& path) {

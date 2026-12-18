@@ -117,7 +117,9 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
       <button id="fullscreen" class="toggle" data-class-on="fullscreen" data-event-click="action('fullscreen')">{{ fullscreen ? 'Ligada' : 'Desligada' }}</button></div>
     <div class="set"><span class="label">HUD</span>
       <button id="hud" class="toggle" data-class-on="show_hud" data-event-click="action('hud')">{{ show_hud ? 'Visível' : 'Oculto' }}</button></div>
-    <span class="soon">Vídeo completo, skins, controles e console: próximas etapas.</span>
+    <div class="set"><span class="label">V-sync</span>
+      <button id="vsync" class="toggle" data-class-on="vsync" data-event-click="action('vsync')">{{ vsync ? 'Ligado' : 'Desligado (menor latência)' }}</button></div>
+    <span class="soon">Resolução de render, FOV, skins e controles: próximas etapas.</span>
   </div>
 </div>
 </body>

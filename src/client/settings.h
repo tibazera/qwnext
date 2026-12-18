@@ -10,6 +10,7 @@ struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
     bool fullscreen = false;
     bool showHud = true;
+    bool vsync = true;
 
     static Settings parse(const std::string& text);
     std::string serialize() const;

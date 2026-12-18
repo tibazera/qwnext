@@ -33,7 +33,7 @@ struct Screens::Impl {
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     std::string input, status, state, source, map, clock, player;
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
-    bool canResume = false, fullscreen = false, showHud = true;
+    bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     std::string name;
     Menu::Action pending = Menu::Action::None;
 };
@@ -53,6 +53,7 @@ const char* actionId(Menu::Action a) {
         case Menu::Action::Refresh: return "refresh";
         case Menu::Action::ToggleFullscreen: return "fullscreen";
         case Menu::Action::ToggleHud: return "hud";
+        case Menu::Action::ToggleVsync: return "vsync";
         default: return "";
     }
 }
@@ -83,6 +84,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("name", &m.name);
     mc.Bind("fullscreen", &m.fullscreen);
     mc.Bind("show_hud", &m.showHud);
+    mc.Bind("vsync", &m.vsync);
     if (auto c = mc.RegisterStruct<Card>()) {
         c.RegisterMember("addr", &Card::addr);
         c.RegisterMember("name", &Card::name);
@@ -106,7 +108,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
                     : a == "refresh" ? Menu::Action::Refresh : a == "fullscreen" ? Menu::Action::ToggleFullscreen
-                    : a == "hud" ? Menu::Action::ToggleHud : a == "pick" ? Menu::Action::Open : Menu::Action::None;
+                    : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "pick" ? Menu::Action::Open : Menu::Action::None;
         ip->chosen = a == "pick" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
         if (a == "pick" && ip->chosen.empty()) ip->pending = Menu::Action::None;  // never fall back to the typed field
     });
@@ -152,6 +154,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "name", m.name, settings.name);
     sync(m.menuModel, "fullscreen", m.fullscreen, settings.fullscreen);
     sync(m.menuModel, "show_hud", m.showHud, settings.showHud);
+    sync(m.menuModel, "vsync", m.vsync, settings.vsync);
     if (m.page == "servers") {
         std::vector<const ServerInfo*> up;
         for (const ServerInfo& s : servers)

@@ -179,6 +179,7 @@ int main(int argc, char** argv) {
     if (!SDL_Vulkan_CreateSurface(win, static_cast<VkInstance>(r->vkInstance()), nullptr, &surface))
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
+    r->setVsync(settings.vsync);
     // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
     if (uiDir.empty())
         for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
@@ -284,6 +285,11 @@ int main(int argc, char** argv) {
             const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
             if (!SDL_SetWindowFullscreen(win, !now)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
         }
+        if (a == qw::Menu::Action::ToggleVsync) {
+            settings.vsync = !settings.vsync;
+            r->setVsync(settings.vsync);
+            saveSettings();
+        }
         if (a == qw::Menu::Action::ToggleHud) {
             settings.showHud = !settings.showHud;
             saveSettings();
@@ -303,7 +309,7 @@ int main(int argc, char** argv) {
             return r;
         };
         const std::string& c = w[0];
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -329,6 +335,10 @@ int main(int argc, char** argv) {
             console.print("name: " + settings.sendName() + " (vale na próxima conexão)");
         } else if (c == "fullscreen") act(qw::Menu::Action::ToggleFullscreen);
         else if (c == "hud") act(qw::Menu::Action::ToggleHud);
+        else if (c == "vsync") {
+            act(qw::Menu::Action::ToggleVsync);
+            console.print(std::string("vsync ") + (settings.vsync ? "1" : "0"));
+        }
         else if (c == "servers") {
             menu.open = true;
             screens->setPage("servers");

@@ -80,6 +80,8 @@ public:
 
     // Validation messages seen so far (always 0 without validation).
     virtual unsigned validationMessages() const = 0;
+    // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
+    virtual void setVsync(bool on) = 0;
 };
 
 // Palette index to RGBA: rgb from the palette, alpha 255 for the fullbright range (224..254), 0 otherwise.
