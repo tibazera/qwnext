@@ -110,7 +110,7 @@ O cliente abre sem origem, com o menu aberto. O selftest empurra eventos SDL na 
 1. digita SOURCE (`SDL_EVENT_TEXT_INPUT`) e aperta Enter;
 2. aperta Esc;
 3. clica em "Voltar", nas coordenadas do botão (`Menu::buttonCentre`, convertidas de pixels para pontos);
-4. aperta Space e confere que a demo ficou pausada;
+4. aperta Space e confere que a demo pausou e que o HUD mostra `pausado`, com origem, mapa e relógio; aperta Space de novo e confere que o relógio volta a andar e que o HUD mostra `rodando` (ao vivo, confere o estado `ao vivo`, a origem e o mapa);
 5. aperta Esc;
 6. clica em "Sair".
 

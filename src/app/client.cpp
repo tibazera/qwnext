@@ -112,6 +112,8 @@ int main(int argc, char** argv) {
     bool menuSeen = false, menuDrawn = false;
     unsigned sourceFrames = 0;
     int uiStep = 0;
+    double uiClock = 0;
+    qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
@@ -249,7 +251,25 @@ int main(int argc, char** argv) {
                     if (demo) { key(SDLK_SPACE); uiPausedAt = wall; }
                     uiStep = 4;
                 } else if (uiStep == 4 && wall > uiPausedAt + 0.5) {
-                    if (demo && !demo->paused()) return fail("selftest-ui: Space did not pause");
+                    if (demo) {  // paused: the clock holds; Space again resumes and it moves
+                        if (!demo->paused()) return fail("selftest-ui: Space did not pause");
+                        uiClock = demo->time();
+                        std::printf("qwnext: ui hud: state=%s source=%s map=%s clock=%s player=%s\n", lastHud.state.c_str(), lastHud.source.c_str(),
+                                    lastHud.map.c_str(), lastHud.clock.c_str(), lastHud.player.c_str());
+                        if (lastHud.state != "pausado" || lastHud.map.empty() || lastHud.clock.empty() || lastHud.source.empty())
+                            return fail("selftest-ui: HUD fields wrong while paused");
+                        key(SDLK_SPACE);
+                        uiPausedAt = wall;
+                        uiStep = 7;
+                    } else {
+                        std::printf("qwnext: ui hud: state=%s source=%s map=%s\n", lastHud.state.c_str(), lastHud.source.c_str(), lastHud.map.c_str());
+                        if (lastHud.state != "ao vivo" || lastHud.map.empty() || lastHud.source.empty()) return fail("selftest-ui: HUD fields wrong live");
+                        key(SDLK_ESCAPE); uiStep = 5;
+                    }
+                } else if (uiStep == 7 && wall > uiPausedAt + 0.5) {
+                    if (demo->paused() || demo->time() <= uiClock) return fail("selftest-ui: Space did not resume the clock");
+                    if (lastHud.state != "rodando") return fail("selftest-ui: HUD state not 'rodando' after resume");
+                    std::printf("qwnext: ui resumed: clock %.2f -> %.2f, hud state=%s\n", uiClock, demo->time(), lastHud.state.c_str());
                     key(SDLK_ESCAPE); uiStep = 5;
                 } else if (uiStep == 5 && menu.open && click(qw::Menu::Action::Quit)) uiStep = 6;
                 if (wall > selftest + 20) return fail("selftest-ui: stuck at step " + std::to_string(uiStep));
@@ -350,6 +370,7 @@ int main(int argc, char** argv) {
                 if (n != std::string::npos) hs.player = ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
             }
             qw::buildHud(overlay, font, hs, pw, ph);
+            lastHud = hs;
         }
         menu.canResume = hasSource();
         if (menu.open) {
@@ -386,7 +407,7 @@ int main(int argc, char** argv) {
     if (selftest > 0 && !uiSource.empty()) {
         if (uiStep != 6 || !sourceFrames) return fail("selftest-ui: flow ended at step " + std::to_string(uiStep));
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
-        std::printf("CLIENT UI SELFTEST: PASS (typed source, Enter, Esc, Voltar, %sEsc, Sair)\n", demo ? "Space pause, " : "");
+        std::printf("CLIENT UI SELFTEST: PASS (typed source, Enter, Esc, Voltar, %sHUD fields, Esc, Sair)\n", demo ? "Space pause, Space resume, " : "");
         return 0;
     }
     if (selftest > 0) {
