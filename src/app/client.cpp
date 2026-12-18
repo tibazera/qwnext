@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
+    std::string captureOut;  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
@@ -67,6 +68,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
+        else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
@@ -313,6 +315,16 @@ int main(int argc, char** argv) {
         }
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
+        if (!captureOut.empty() && quit && !draw.empty()) {  // the frame we are leaving on, read back offscreen
+            std::vector<uint8_t> rgba;
+            if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
+            FILE* f = std::fopen(captureOut.c_str(), "wb");
+            if (!f) return fail("cannot write " + captureOut);
+            std::fprintf(f, "P6\n%d %d\n255\n", pw, ph);
+            for (size_t i = 0; i < static_cast<size_t>(pw) * ph; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
+            if (std::fclose(f) != 0) return fail("cannot write " + captureOut);
+            std::printf("qwnext: captured %dx%d to %s (map %s)\n", pw, ph, captureOut.c_str(), assets->map().c_str());
+        }
         ++frames;
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
         if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU

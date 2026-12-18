@@ -95,3 +95,11 @@ Resultado: `M2 MAPCHANGE: PASS`.
 O parâmetro pode ser repetido. Antes da origem válida, cada origem ruim passa pelo mesmo `openSource` do menu. Se ela abrir e o defeito só aparecer na reprodução, a demo avança do mesmo jeito que no laço de quadros. Cada uma tem de terminar com mensagem e sem origem aberta. Depois, a origem válida roda no mesmo processo.
 
 Testado com QWD ausente, QWD com lixo, QWD truncado e `127.0.0.1:1` (sem resposta): todos foram recusados com mensagem, e o selftest com o pub1b passou.
+
+## `--selftest-capture FILE.ppm` (A1)
+
+Quando o selftest termina, o último quadro de uma origem é renderizado de novo fora da tela, pelo mesmo `recordScene` e com o mesmo overlay, e gravado em PPM. Isso segue o D6: janela e captura usam o mesmo caminho de desenho.
+
+`tests/live/a1_window.sh` usa a captura ao vivo do dm6 e verifica:
+- que a imagem acima do HUD tem geometria iluminada (mais de 200 cores e menos de 50% de pixels quase pretos);
+- que existe a linha de destaque do HUD.
