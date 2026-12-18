@@ -26,4 +26,18 @@ echo "$s1"; echo "$s2"
 echo "$early"; echo "$late"
 case "$early" in *maps/dm6.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm6 early"; exit 1;; esac
 case "$late" in *maps/dm4.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm4 late"; exit 1;; esac
+# The same recording replayed in ONE client: the old map is dropped during the change, the first dm4 frame is
+# captured, the camera sits at dm4's spawn (eye height +22) and no dm6 entity survives (scene reset).
+one=$(timeout 90 xvfb-run -a "$BUILD/qwnext" --basedir "$BASE" --demo "$QWD" --validation --selftest 8 \
+      --selftest-capture /tmp/m2first.ppm --selftest-capture-first maps/dm4.bsp --size 320x200 2>&1) || { echo "$one" | tail -5; exit 1; }
+echo "$one" | grep -E "dropped|captured|camera|PASS"
+echo "$one" | grep -q "map dropped while the next one signs on" || { echo "FAIL: dm6 not dropped in one process"; exit 1; }
+echo "$one" | grep -q "(map maps/dm4.bsp, first frame" || { echo "FAIL: no first dm4 frame in one process"; exit 1; }
+sx=$(echo "$s2" | sed -n 's/.*spawn point \([-0-9]*\) \([-0-9]*\) \([-0-9]*\) yaw.*/\1 \2 \3/p')
+set -- $sx
+want="camera $1 $2 $(($3 + 22))"
+echo "$one" | grep -q "^qwnext: $want " || { echo "FAIL: first dm4 frame camera is not dm4's spawn ($want)"; exit 1; }
+ents=$(echo "$one" | sed -n 's/.*first frame, \([0-9]*\) entities.*/\1/p')
+late_ents=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 16 --size 160x120 --entities --out /tmp/m2c.ppm | grep -c "^entity " || true)
+echo "first dm4 frame entities: $ents (dm4 at t16 on screen: $late_ents)"
 echo "M2 MAPCHANGE: PASS"

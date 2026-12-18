@@ -321,10 +321,9 @@ int main(int argc, char** argv) {
         }
         if (demo) {
             if (!demo->advance(dt * speed)) {
-                if (selftest > 0 && badCurrent.empty()) return fail(demo->error());
-                menu.status = demo->error();
-                demo.reset();
-                menu.open = true;
+                const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
+                if (selftest > 0 && badCurrent.empty()) return fail(why);
+                closeSource(why);
             } else {
                 ready = true;
             }
@@ -425,6 +424,7 @@ int main(int argc, char** argv) {
             std::fprintf(f, "P6\n%d %d\n255\n", pw, ph);
             for (size_t i = 0; i < static_cast<size_t>(pw) * ph; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
             if (std::fclose(f) != 0) return fail("cannot write " + captureOut);
+            std::printf("qwnext: camera %.0f %.0f %.0f yaw %.0f\n", cam.origin[0], cam.origin[1], cam.origin[2], cam.angles[1]);
             std::printf("qwnext: captured %dx%d to %s (map %s, %s frame, %zu entities)\n", pw, ph, captureOut.c_str(), assets->map().c_str(),
                         firstWanted ? "first" : "last", draw.size());
             if (firstWanted) captureFirst = "captured";

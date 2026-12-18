@@ -108,5 +108,8 @@ if [ -n "${QWNEXT_CLIENT:-}" ]; then
     printf '%s\n' "$out" | grep -E "refused|skipping|PASS"
     [ "$(printf '%s\n' "$out" | grep -c "bad source refused")" -eq 4 ] || fail "client did not refuse all 4 bad sources"
     printf '%s\n' "$out" | grep -q "skipping progs/player.mdl" || fail "missing model not reported"
+    # The menu message itself names the file and the reason (not only the test's log line).
+    printf '%s\n' "$out" | grep -q "refused: .*trunc.qwd: trunc.qwd: truncated dem_read" || fail "menu message for trunc.qwd lacks the file name"
+    printf '%s\n' "$out" | grep -q "refused: .*map-missing.qwd: cannot read maps/missing.bsp" || fail "menu message for map-missing.qwd lacks the map name"
     printf 'INVALID CLIENT: PASS\n'
 fi
