@@ -18,10 +18,10 @@ A revisão final do Codex (2026-12-18) **bloqueou** o fechamento. A tabela abaix
 
 | Critério | Estado | O que existe | O que falta para fechar |
 |---|---|---|---|
-| A1: espectador ao vivo | Parcial | Rodou no ezquakesv/KTX local (Linux e Windows) e no servidor público do hub (Windows, mapa baixado). Selftest com validação. | Rodar contra o MVDSV/KTX de referência (D7). Verificar HUD e geometria vistos de dentro do mapa. |
+| A1: espectador ao vivo | Parcial | Rodou no ezquakesv/KTX local (Linux e Windows) e no servidor público do hub (Windows, mapa baixado). Selftest com validação. | Verificar HUD e geometria vistos de dentro do mapa. Já rodou contra o MVDSV/KTX de referência (veja abaixo). |
 | A2: mundo, profundidade, entidades, jogadores | Parcial | Capturas de dm2, e1m2 e dm3 conferidas visualmente. | Câmera fixa nas 4 regiões, cada uma com uma referência independente. Comparar a posição de um jogador em dois instantes do QWD. Casos de coordenada estendida e RD (D5). |
 | A3: QWD completo | Parcial | `m1.qwd` chega ao fim (HUD `fim`). O pub1b roda com pausa, troca de jogador e redimensionamento. | No selftest: verificar que o relógio volta a andar depois de retomar e que a demo chega ao EOF. Rodar uma partida completa do M1 sem rede. |
-| A4: troca de mapa | Parcial | Selftest ao vivo dm6→dm4. `m2mapchg.sh` com amostras em t=3 e t=16. | Verificar o primeiro quadro válido de dm4, sem entidades velhas. Câmera em `info_player_start` quando não há jogador (D4). |
+| A4: troca de mapa | Parcial | Selftest ao vivo dm6→dm4 (ezquakesv e MVDSV). `m2mapchg.sh` com amostras em t=3 e t=16 e câmera no spawn de cada mapa (D4, feito). | Verificar o primeiro quadro válido de dm4, sem entidades velhas. |
 | A5: interface | Parcial | Menu e HUD próprios, mais o selftest de abrir e voltar. | Decisão sobre o RmlUi (D3). Validar os fluxos manuais: conectar, abrir, pausar, sair. |
 | A6: referências offscreen | Parcial | `golden.sh`: BSP29 contra BSP2 e determinismo. | Referências independentes por região. Fixture com MDL de entidade e de jogador. CI com versões fixadas, incluindo o loader e as validation layers. |
 | A7: entradas inválidas | Parcial | `invalid.sh` (6 casos). Erros vindos do menu não derrubam o cliente. | Recuperação dentro do mesmo processo do cliente. Regressão contra o MVDSV de referência, ligada a este piloto. |
@@ -45,6 +45,21 @@ Correção:
 Teste: `qwnext-dlcheck` roda no Windows e no Linux e dá `DLCHECK: PASS`. Ele cobre publicação, bytes publicados iguais aos validados, substituição de arquivo, BSP inválido, ausência de temporários, nomes reservados, e junction/symlink apontando para fora do basedir (recusado, nada é escrito fora). O `dlcancel.sh` continua passando, e o hub ao vivo no Windows baixou `aerowalk` com PASS.
 
 Fica de fora: diretórios acima do basedir não são verificados, porque o basedir é escolha do usuário.
+
+## Evidências contra o servidor de referência (D7)
+
+Servidores no WSL, em `~/qwnext-srv`, ambos com KTX (`-progtype 1 -game ktx`) e `+map dm6`:
+- **MVDSV:** `MVDSV 1.20-dev-ezcsqc`.
+- **ezquakesv:** fork qw-ctf, que substitui o MVDSV.
+
+A troca de mapa vem do console do servidor (`map dm4`, por FIFO).
+
+| Teste | ezquakesv | MVDSV |
+|---|---|---|
+| A1: `qwnext --connect`, janela com validação, download dm6 e dm4 e troca | PASS (Linux e Windows) | PASS (Linux: 5149 quadros, 0 mensagens) |
+| A4: `m2mapchg.sh` (gravação, reprodução de dm6 e dm4, câmera no spawn de cada mapa) | PASS | PASS |
+| M1: `mapchg.sh` (espectador headless, 2 trocas) | OK | OK |
+| M1: `dlcancel.sh` e `rec.sh` | PASS / OK | (não rodado) |
 
 ## Ambiente fixado (D6)
 
