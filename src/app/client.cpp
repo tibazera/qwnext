@@ -301,7 +301,7 @@ int main(int argc, char** argv) {
         if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
-            if (what.find_first_not_of(' ') == std::string::npos) {
+            if (what.find_first_not_of(" \t") == std::string::npos) {
                 console.print(c + ": falta o destino");
                 return;
             }
@@ -420,8 +420,8 @@ int main(int argc, char** argv) {
                     saveSettings();
                 } else if (screens->page() == "home") menu.typed(ev.text.text);
             }
-            if (ev.type == SDL_EVENT_MOUSE_WHEEL && menu.open) screens->wheel(ev.wheel.y);
-            if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
+            if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) screens->wheel(ev.wheel.y);
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && (menu.open || console.open)) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
                 act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
         }

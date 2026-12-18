@@ -185,6 +185,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (menu.open && !m.menuDoc->IsVisible()) m.menuDoc->Show();
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
     Rml::Element* log = m.conDoc->GetElementById("log");
+    if (console.open) m.ui->context().Update();  // queued wheel scrolling lands before the at-bottom check
     const bool opening = console.open && !m.conDoc->IsVisible();
     const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
     bool newLines = false;
