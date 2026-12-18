@@ -8,7 +8,8 @@ body { background-color: #0000008c; }
          padding: 28dp; background-color: #0e1218eb; border: 1dp #28aae6; border-radius: 10dp; }
 h1 { display: block; font-size: 30dp; margin-bottom: 4dp; }
 #hint { display: block; margin-bottom: 14dp; font-size: 15dp; }
-#field { display: block; padding: 10dp 12dp; background-color: #202630; border-radius: 6dp; min-height: 22dp; }
+#field { display: block; padding: 10dp 12dp; background-color: #202630; border-radius: 6dp; height: 22dp;
+         overflow: hidden; white-space: nowrap; }
 #status { display: block; margin-top: 8dp; color: #f0b040; font-size: 15dp; min-height: 18dp; }
 button { display: block; margin-top: 10dp; padding: 10dp; text-align: center; background-color: #1c222c;
          border-radius: 6dp; transition: background-color 0.12s linear-in-out; }
