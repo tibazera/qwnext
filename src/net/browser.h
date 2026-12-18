@@ -1,0 +1,47 @@
+// Server browser: asks QuakeWorld master servers for their list ("c\n", reply "\xff\xff\xff\xffd\n" + 6-byte
+// ip:port entries), then sends each server a connectionless "status" and measures the round trip as its ping.
+// Non-blocking: the client calls poll() once a frame. The menu's Servidores page shows servers().
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "net/udp.h"
+
+namespace qw {
+
+// Masters that answered in 2026-12 (qwmaster.ocrana.de no longer resolves).
+inline const std::vector<std::string> kDefaultMasters = {"master.quakeworld.nu:27000", "qwmaster.fodquake.net:27000",
+                                                         "master.quakeservers.net:27000"};
+
+struct ServerInfo {
+    Addr addr;
+    std::string name, map, mode, matchStatus;  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
+    int players = 0, maxPlayers = 0;
+    int pingMs = -1;  // -1 until the status reply arrives
+};
+
+// Pure parsers, unit tested.
+std::vector<Addr> parseMasterReply(const uint8_t* data, size_t len);
+bool parseStatusReply(const uint8_t* data, size_t len, ServerInfo& out);
+
+class ServerBrowser {
+public:
+    // Masters as host:port. Unresolvable masters are skipped.
+    void refresh(const std::vector<std::string>& masters);
+    // Drains replies, sends pending status queries. nowMs: a monotonic clock.
+    void poll(double nowMs);
+    const std::vector<ServerInfo>& servers() const { return servers_; }
+    bool busy() const { return busy_; }
+
+private:
+    UdpSocket sock_;
+    std::vector<Addr> masters_;
+    std::vector<ServerInfo> servers_;
+    std::vector<double> sentAt_;  // per server, 0 = not sent yet
+    double startedAt_ = -1;
+    bool busy_ = false;
+};
+
+}  // namespace qw

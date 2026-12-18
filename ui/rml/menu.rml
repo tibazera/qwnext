@@ -28,6 +28,24 @@ button:hover { background-color: #2a3442; }
 button.primary { background-color: #28aae6; color: #0a0e14; }
 button.primary:hover { background-color: #48c0f4; }
 button.danger:hover { background-color: #c0402f; }
+#page.wide { width: 900dp; margin-left: -450dp; }
+.bar { display: flex; align-items: center; margin-bottom: 12dp; }
+.bar .sub { flex: 1; margin-bottom: 0; }
+#refresh { flex: 0 0 120dp; margin-right: 0; }
+#cards { display: block; height: 420dp; overflow-y: auto; }
+scrollbarvertical { width: 8dp; }
+scrollbarvertical slidertrack { background-color: #0e1218; }
+scrollbarvertical sliderbar { background-color: #2a3442; border-radius: 4dp; }
+card { display: block; float: left; width: 252dp; height: 92dp; margin: 0 8dp 8dp 0; padding: 10dp 12dp; background-color: #161c25;
+       border-radius: 8dp; border-left: 3dp #2a3442; vertical-align: top; }
+card:hover { background-color: #1f2a38; border-left: 3dp #28aae6; }
+card.live { border-left: 3dp #3cc864; }
+card .name { display: block; height: 20dp; overflow: hidden; white-space: nowrap; font-size: 15dp; }
+card .map { display: block; font-size: 22dp; color: #28aae6; margin-top: 2dp; }
+card .meta { display: flex; margin-top: 6dp; font-size: 13dp; color: #8a96a3; }
+card .meta span { margin-right: 10dp; }
+badge { display: inline; margin-right: 8dp; padding: 0 5dp; border-radius: 3dp; background-color: #2a3442; color: #c8d0d8; }
+badge.live { background-color: #3cc864; color: #0a0e14; }
 .soon { display: block; margin-top: 18dp; color: #8a96a3; font-size: 15dp; }
 </style>
 </head>
@@ -43,7 +61,7 @@ button.danger:hover { background-color: #c0402f; }
     <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
   </nav>
 </div>
-<div id="page">
+<div id="page" data-class-wide="page == 'servers'">
   <div data-if="page == 'home'">
     <h2>Assistir</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
@@ -54,7 +72,20 @@ button.danger:hover { background-color: #c0402f; }
       <button id="resume" data-if="can_resume" data-event-click="action('resume')">Voltar</button>
     </div>
   </div>
-  <div data-if="page == 'servers'"><h2>Servidores</h2><span class="soon">Lista do hub.quakeworld.nu com cards por mapa: próxima etapa.</span></div>
+  <div data-if="page == 'servers'">
+    <h2>Servidores</h2>
+    <div class="bar">
+      <span class="sub">{{ browse }}</span>
+      <button id="refresh" data-event-click="action('refresh')">Atualizar</button>
+    </div>
+    <div id="cards">
+      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('connect', s.addr)">
+        <span class="name">{{ s.name }}</span>
+        <span class="map">{{ s.map }}</span>
+        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'LIVE' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+      </card>
+    </div>
+  </div>
   <div data-if="page == 'demos'"><h2>Demos</h2><span class="soon">Navegador de demos locais: próxima etapa.</span></div>
   <div data-if="page == 'settings'"><h2>Ajustes</h2><span class="soon">Vídeo, entrada e interface: próxima etapa.</span></div>
 </div>

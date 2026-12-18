@@ -25,7 +25,7 @@ add_library(qwcore STATIC
   src/proto/checksum.cpp
   src/proto/svc.cpp
   src/net/netchan.cpp
-  src/net/udp.cpp
+  src/net/udp.cpp src/net/browser.cpp
   src/fs/vfs.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)

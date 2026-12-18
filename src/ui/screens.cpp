@@ -2,11 +2,23 @@
 
 #include <RmlUi/Core.h>
 
+#include <algorithm>
+#include <utility>
+
 #include "ui/rml.h"
 
 namespace qw {
 
+struct Card {
+    std::string addr, name, map, mode, players, ping;
+    bool live = false;
+    bool operator==(const Card&) const = default;
+};
+
 struct Screens::Impl {
+    std::vector<Card> cards;
+    std::string browse;  // line above the cards: counting or empty
+    std::string chosen;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
     Rml::ElementDocument* hudDoc = nullptr;
@@ -30,6 +42,7 @@ const char* actionId(Menu::Action a) {
         case Menu::Action::Open: return "open";
         case Menu::Action::Resume: return "resume";
         case Menu::Action::Quit: return "quit";
+        case Menu::Action::Refresh: return "refresh";
         default: return "";
     }
 }
@@ -50,10 +63,24 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("can_resume", &m.canResume);
     mc.Bind("page", &m.page);
     mc.Bind("session", &m.session);
+    mc.Bind("browse", &m.browse);
+    if (auto c = mc.RegisterStruct<Card>()) {
+        c.RegisterMember("addr", &Card::addr);
+        c.RegisterMember("name", &Card::name);
+        c.RegisterMember("map", &Card::map);
+        c.RegisterMember("mode", &Card::mode);
+        c.RegisterMember("players", &Card::players);
+        c.RegisterMember("ping", &Card::ping);
+        c.RegisterMember("live", &Card::live);
+    }
+    mc.RegisterArray<std::vector<Card>>();
+    mc.Bind("servers", &m.cards);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
-        ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit : Menu::Action::None;
+        ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
+                    : a == "refresh" ? Menu::Action::Refresh : a == "connect" ? Menu::Action::Open : Menu::Action::None;
+        ip->chosen = a == "connect" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
     });
     m.menuModel = mc.GetModelHandle();
 
@@ -75,8 +102,32 @@ Screens::~Screens() = default;
 
 void Screens::resize(int width, int height) { impl_->ui->resize(width, height); }
 
-void Screens::frame(Menu& menu, const HudState* hud, Overlay& out) {
+void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, Overlay& out) {
     Impl& m = *impl_;
+    if (m.page == "servers") {
+        std::vector<const ServerInfo*> up;
+        for (const ServerInfo& s : servers)
+            if (s.pingMs >= 0) up.push_back(&s);
+        std::stable_sort(up.begin(), up.end(), [](const ServerInfo* a, const ServerInfo* b) {
+            return a->players != b->players ? a->players > b->players : a->pingMs < b->pingMs;
+        });
+        std::vector<Card> cards;
+        for (const ServerInfo* s : up) {
+            if (cards.size() >= 60) break;  // ponytail: no scrolling list yet, the 60 fullest servers
+            const std::string addr = s->addr.str();
+            cards.push_back({addr, s->name.empty() ? addr : s->name, s->map, s->mode,
+                             std::to_string(s->players) + "/" + std::to_string(s->maxPlayers), std::to_string(s->pingMs) + " ms",
+                             s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos});
+        }
+        if (cards != m.cards) {
+            m.cards = std::move(cards);
+            m.menuModel.DirtyVariable("servers");
+        }
+        const std::string browse = browsing ? "Consultando servidores... " + std::to_string(up.size()) + " de " + std::to_string(servers.size())
+                                   : servers.empty() ? "Nenhum servidor: verifique a rede e clique em Atualizar."
+                                                     : std::to_string(up.size()) + " servidores responderam.";
+        sync(m.menuModel, "browse", m.browse, browse);
+    }
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
@@ -96,26 +147,43 @@ void Screens::frame(Menu& menu, const HudState* hud, Overlay& out) {
     m.ui->render(out);
 }
 
+const std::string& Screens::page() const { return impl_->page; }
+
+void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", impl_->page, page); }
+
+std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
+
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
+
+void Screens::wheel(float dy) { impl_->ui->context().ProcessMouseWheel(-dy, 0); }
 
 Menu::Action Screens::click(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();
     impl_->pending = Menu::Action::None;
+    impl_->chosen.clear();
     ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
     ctx.ProcessMouseButtonDown(0, 0);
     ctx.ProcessMouseButtonUp(0, 0);
     return impl_->pending;
 }
 
-bool Screens::buttonCentre(Menu::Action a, float& x, float& y) {
-    if (!impl_->menuDoc->IsVisible()) return false;
-    Rml::Element* e = impl_->menuDoc->GetElementById(actionId(a));
+namespace {
+bool centre(Rml::Element* e, float& x, float& y) {
     if (!e || !e->IsVisible(true)) return false;
     const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Border);
     const Rml::Vector2f sz = e->GetBox().GetSize(Rml::BoxArea::Border);
     x = p.x + sz.x / 2;
     y = p.y + sz.y / 2;
     return true;
+}
+}  // namespace
+
+bool Screens::buttonCentre(Menu::Action a, float& x, float& y) {
+    return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->GetElementById(actionId(a)), x, y);
+}
+
+bool Screens::cardCentre(float& x, float& y) {
+    return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->QuerySelector("card"), x, y);
 }
 
 }  // namespace qw

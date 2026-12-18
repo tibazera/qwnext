@@ -3,8 +3,10 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "client/live.h"
+#include "net/browser.h"
 
 using qw::LiveOptions;
 
@@ -12,7 +14,8 @@ namespace {
 
 void usage() {
     std::fprintf(stderr,
-                 "usage: qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
+                 "usage: qwnext-spectate --browse [master:port...]  (list servers from QuakeWorld masters)\n"
+                 "       qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
                  "                       [--basedir dir] [--name name] [--no-chunked]\n");
 }
 
@@ -38,7 +41,26 @@ std::optional<LiveOptions> parseArgs(int argc, char** argv) {
 
 }  // namespace
 
+int browse(int argc, char** argv) {
+    std::vector<std::string> masters(argv + 2, argv + argc);
+    if (masters.empty()) masters = qw::kDefaultMasters;
+    qw::ServerBrowser b;
+    b.refresh(masters);
+    const auto t0 = std::chrono::steady_clock::now();
+    while (b.busy()) b.poll(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    int up = 0;
+    for (const qw::ServerInfo& si : b.servers()) {
+        if (si.pingMs < 0) continue;
+        ++up;
+        std::printf("%-22s %4d ms %2d/%-2d %-5s %-10s %s | %s\n", si.addr.str().c_str(), si.pingMs, si.players, si.maxPlayers,
+                    si.mode.c_str(), si.map.c_str(), si.name.c_str(), si.matchStatus.c_str());
+    }
+    std::printf("browse: %d of %zu servers answered\n", up, b.servers().size());
+    return up > 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv) {
+    if (argc >= 2 && std::string(argv[1]) == "--browse") return browse(argc, argv);
     auto o = parseArgs(argc, argv);
     if (!o) {
         usage();

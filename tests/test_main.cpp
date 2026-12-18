@@ -1,3 +1,4 @@
+#include "net/browser.h"
 #include <memory>
 #include <iterator>
 #include <fstream>
@@ -627,7 +628,20 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testBrowserParse() {
+    const uint8_t m[] = {0xff, 0xff, 0xff, 0xff, 'd', '\n', 10, 0, 0, 1, 0x6b, 0x6c, 0, 0, 0, 0, 0, 0, 1, 2, 3};
+    auto list = qw::parseMasterReply(m, sizeof m);
+    assert(list.size() == 1 && reinterpret_cast<uint8_t*>(&list[0].port)[0] == 0x6b && reinterpret_cast<uint8_t*>(&list[0].ip)[0] == 10);
+    const std::string st = std::string("\xff\xff\xff\xffn\\maxclients\\8\\teamplay\\2\\map\\dm3\\hostname\\Q\xc1 srv\\status\\Standby\n")
+        + "1 0 5 30 \"alice\" \"\" 4 4\n2 0 5 40 \"\\s\\bob\" \"\" 0 0\n3 0 5 50 \"carl\" \"\" 1 1\n";
+    qw::ServerInfo si;
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st.data()), st.size(), si));
+    assert(si.map == "dm3" && si.name == "QA srv" && si.mode == "4on4" && si.players == 2 && si.maxPlayers == 8 && si.matchStatus == "Standby");
+    assert(!qw::parseStatusReply(m, sizeof m, si));
+}
+
 int main() {
+    testBrowserParse();
     testSpawn();
     testLightstyle();
     testDemoPlayer();

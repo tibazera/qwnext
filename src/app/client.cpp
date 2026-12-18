@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
     double selftest = 0;
     bool selftestEof = false;
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
-    std::string captureOut, captureFirst;  // captureFirst: --selftest-capture-first MAP
+    std::string captureOut, captureFirst, browseOut;  // browseOut: --selftest-browse FILE.ppm (Servidores page)  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
@@ -75,6 +75,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
+        else if (!std::strcmp(argv[i], "--selftest-browse") && need(1)) browseOut = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
@@ -190,8 +191,13 @@ int main(int argc, char** argv) {
     const double speed = selftest > 0 ? (selftestEof ? 16.0 : 4.0) : 1.0;
     float mouseScale = 1;  // window points to pixels
 
+    qw::ServerBrowser browser;
+    bool browsed = false;
+    // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) quit = true;
+        if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters); browsed = true; }
+        if (std::string addr = screens->takeChosen(); a == qw::Menu::Action::Open && !addr.empty()) menu.input = addr;
         if (a == qw::Menu::Action::Resume && hasSource()) menu.open = false;
         if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
     };
@@ -236,6 +242,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) menu.typed(ev.text.text);
+            if (ev.type == SDL_EVENT_MOUSE_WHEEL && menu.open) screens->wheel(ev.wheel.y);
             if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
                 act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
@@ -407,7 +414,11 @@ int main(int argc, char** argv) {
             lastHud = hs;
         }
         menu.canResume = hasSource();
-        screens->frame(menu, hasSource() ? &hs : nullptr, overlay);
+        if (!browseOut.empty() && !browsed) screens->setPage("servers");
+        const bool browseDone = !browseOut.empty() && browsed && !browser.busy();  // this frame shows the finished list
+        if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
+        browser.poll(SDL_GetTicksNS() / 1e6);
+        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), overlay);
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
@@ -429,6 +440,25 @@ int main(int argc, char** argv) {
                         firstWanted ? "first" : "last", draw.size());
             if (firstWanted) captureFirst = "captured";
         }
+        if (browseDone) {
+            std::vector<uint8_t> rgba;
+            if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
+            FILE* f = std::fopen(browseOut.c_str(), "wb");
+            if (!f) return fail("cannot write " + browseOut);
+            std::fprintf(f, "P6\n%d %d\n255\n", pw, ph);
+            for (size_t i = 0; i < static_cast<size_t>(pw) * ph; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
+            if (std::fclose(f) != 0) return fail("cannot write " + browseOut);
+            size_t up = 0;
+            for (const qw::ServerInfo& si : browser.servers()) up += si.pingMs >= 0;
+            std::printf("qwnext: browse captured %dx%d to %s (%zu of %zu servers answered)\n", pw, ph, browseOut.c_str(), up, browser.servers().size());
+            if (!up) return fail("selftest-browse: no server answered");
+            float cx, cy;  // the fullest server's card, clicked like a user would: it must start connecting
+            if (!screens->cardCentre(cx, cy)) return fail("selftest-browse: no server card shown");
+            act(screens->click(cx, cy));
+            if (!hasSource() || menu.open) return fail("selftest-browse: clicking a card did not connect: " + menu.status);
+            std::printf("qwnext: browse card clicked, connecting to %s\n", menu.input.c_str());
+            quit = true;
+        }
         ++frames;
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
         if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU
@@ -439,6 +469,11 @@ int main(int argc, char** argv) {
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
+    if (!browseOut.empty()) {
+        if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
+        std::puts("CLIENT BROWSE SELFTEST: PASS");
+        return 0;
+    }
     if (selftest > 0 && !uiSource.empty()) {
         if (uiStep != 6 || !sourceFrames) return fail("selftest-ui: flow ended at step " + std::to_string(uiStep));
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");

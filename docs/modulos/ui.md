@@ -70,6 +70,13 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
   - O cliente repassa a posição e o clique do mouse em pixels (`hover`, `click`). O hit test é do RmlUi, e o botão clicado devolve a `Menu::Action`.
   - A digitação continua em `qw::Menu` (`typed`, `backspace`) e aparece no campo pelo binding.
   - O `--selftest-ui` clica no centro do elemento (`buttonCentre`, que lê a caixa do elemento no documento).
+- **Página Servidores (conceito dos cards do unezQuake):**
+  - Ao abrir a aba pela primeira vez, o cliente chama `ServerBrowser::refresh` (ver `net.md`). O botão `#refresh` (`action('refresh')`, `Menu::Action::Refresh`) refaz a consulta.
+  - Os servidores que responderam viram cards (`servers`, struct `Card` registrada no data model): nome, mapa em destaque, selo de modo ou `LIVE` (verde, quando o `status` do KTX tem "left" ou "Countdown"), jogadores/máximo e ping. A ordem é por jogadores e depois por ping, com até 60 cards.
+  - A grade usa `float: left` dentro de `#cards`, que rola (`overflow-y: auto`, barra estilizada em `scrollbarvertical`). Sem o estilo da barra, o RmlUi empilhava os cards numa coluna. A roda do mouse chega por `Screens::wheel`.
+  - Clicar num card dispara `action('connect', addr)`: o clique devolve `Open`, `takeChosen()` entrega o endereço, que vai para o campo, e a conexão abre como se tivesse sido digitada.
+  - `--selftest-browse FILE.ppm` abre a aba, espera a lista terminar, grava a captura, clica no primeiro card e exige que a conexão comece. Passou no Windows (593 de 762 servidores responderam, conexão aberta pelo card).
+  - Ainda não tem: prévia do mapa no card (o `LoadTexture` do RmlUi é só um stub) e filtros.
 - **Pasta da UI:** `--ui DIR`; senão `ui/` no diretório atual, `../ui`, ou ao lado do executável. O build copia `ui/` para junto do binário.
 - **Verificação:** o `--selftest-ui` passou com os cliques passando pelo RmlUi, em demo e ao vivo, no Linux e no Windows (com uma demo de nome UTF-8 e o servidor público do hub). O `a1_window.sh` passou, com a linha de destaque do HUD em RmlUi encontrada.
 - **Reserva:** `menu.cpp` e `hud.cpp` (o overlay desenhado à mão) continuam só para o `qwnext-view --hud/--menu`, até as capturas usarem o RmlUi.

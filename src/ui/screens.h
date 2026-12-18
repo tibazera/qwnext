@@ -6,6 +6,7 @@
 #include <string>
 
 #include "render/renderer.h"
+#include "net/browser.h"
 #include "ui/hud.h"
 #include "ui/menu.h"
 
@@ -19,10 +20,17 @@ public:
     ~Screens();
     void resize(int width, int height);
     // Pushes the state into the documents and draws the visible ones into `out`.
-    void frame(Menu& menu, const HudState* hud, Overlay& out);
+    // servers/browsing: the Servidores page (cards sorted by players, then ping).
+    void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, Overlay& out);
+    const std::string& page() const;
+    void setPage(const std::string& page);
+    // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
+    std::string takeChosen();
     void hover(float x, float y);
+    void wheel(float dy);  // SDL wheel units, positive = away from the user
     Menu::Action click(float x, float y);  // pixels; the action of the button hit, if any
     bool buttonCentre(Menu::Action a, float& x, float& y);
+    bool cardCentre(float& x, float& y);  // the first server card (browse selftest)
 
 private:
     Screens() = default;

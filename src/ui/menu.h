@@ -11,7 +11,7 @@ namespace qw {
 
 class Menu {
 public:
-    enum class Action { None, Open, Resume, Quit };
+    enum class Action { None, Open, Resume, Quit, Refresh };  // Refresh: server list (RmlUi menu only)
     bool open = true;
     std::string input;   // the text field: host:port or a path to a .qwd
     std::string status;  // last error or hint, shown under the field
