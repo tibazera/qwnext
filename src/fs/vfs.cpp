@@ -69,7 +69,11 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
     games.push_back("id1");
     for (auto& g : games) {
         fs::path d = fs::path(basedir) / g;
-        if (!fs::is_directory(d) || !inside(base_, d)) continue;
+        if (!inside(base_, d)) continue;
+        if (!fs::is_directory(d)) {  // may appear later (a map download creates it): loose files only
+            sources_.push_back({d.string(), "", {}});
+            continue;
+        }
         std::vector<Source> paks;
         for (int i = 0; i < 100; ++i) {
             fs::path pak = d / ("pak" + std::to_string(i) + ".pak");

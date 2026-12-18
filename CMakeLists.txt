@@ -34,12 +34,10 @@ if(WIN32)
   target_link_libraries(qwcore PUBLIC ws2_32)
 endif()
 
-# POSIX-only for now: the live spectator and its map download (*at() file calls).
-if(NOT WIN32)
-  target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp)
-  add_executable(qwnext-spectate src/app/spectate.cpp)
-  target_link_libraries(qwnext-spectate PRIVATE qwcore)
-endif()
+# Live spectator and its map download (POSIX *at() calls, or pinned directory handles on Windows).
+target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp)
+add_executable(qwnext-spectate src/app/spectate.cpp)
+target_link_libraries(qwnext-spectate PRIVATE qwcore)
 
 # M2 renderer: built only where Vulkan and glslangValidator are available.
 find_package(Vulkan COMPONENTS glslangValidator)

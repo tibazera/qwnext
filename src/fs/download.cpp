@@ -1,8 +1,14 @@
 #include "fs/download.h"
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#include <windows.h>
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -31,6 +37,29 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
     if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp)"); return; }
     bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos;
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
+#ifdef _WIN32
+    // Walk basedir -> destination: create each level, refuse reparse points (symlinks, junctions), and keep a
+    // handle on every level opened without FILE_SHARE_DELETE, so no level can be renamed or replaced later.
+    fs::path at = fs::path(basedir);
+    auto pin = [&](const fs::path& p) -> bool {
+        DWORD attr = GetFileAttributesW(p.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+        HANDLE h = CreateFileW(p.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return false;
+        dirHandles_.push_back(h);
+        return true;
+    };
+    bool ok = pin(at);
+    for (const auto& part : rel) {
+        if (!ok) break;
+        at /= part;
+        if (!CreateDirectoryW(at.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) { ok = false; break; }
+        ok = pin(at);
+    }
+    if (!ok) { fail("cannot open a contained directory for " + name); return; }
+    dirPath_ = at;
+#else
     // Walk basedir -> destination with directory descriptors: every level is opened with
     // O_NOFOLLOW relative to its parent, so no path is re-resolved later and a swapped
     // symlink cannot redirect creation, publication or cleanup.
@@ -45,19 +74,68 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
     }
     if (fd < 0) { fail("cannot open a contained directory for " + name); return; }
     dirfd_ = fd;
+#endif
     finalName_ = fs::path(name).filename().string();
     final_ = fs::path(basedir) / rel / finalName_;
 }
 
+bool Download::dirOk() const {
+#ifdef _WIN32
+    return !dirPath_.empty();
+#else
+    return dirfd_ >= 0;
+#endif
+}
+
+std::FILE* Download::createExclusive(const std::string& t, bool& exists) {
+    exists = false;
+#ifdef _WIN32
+    HANDLE h = CreateFileW((dirPath_ / t).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (h == INVALID_HANDLE_VALUE) { exists = GetLastError() == ERROR_FILE_EXISTS; return nullptr; }
+    int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDWR | _O_BINARY);
+    if (fd < 0) { CloseHandle(h); unlinkTemp(t); return nullptr; }
+    std::FILE* f = _fdopen(fd, "w+b");
+    if (!f) { _close(fd); unlinkTemp(t); }
+    return f;
+#else
+    int fd = ::openat(dirfd_, t.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
+    if (fd < 0) { exists = errno == EEXIST; return nullptr; }
+    std::FILE* f = ::fdopen(fd, "w+b");
+    if (!f) { ::close(fd); unlinkTemp(t); }
+    return f;
+#endif
+}
+
+bool Download::unlinkTemp(const std::string& t) {
+#ifdef _WIN32
+    return DeleteFileW((dirPath_ / t).c_str()) != 0;
+#else
+    return ::unlinkat(dirfd_, t.c_str(), 0) == 0;
+#endif
+}
+
+bool Download::renameTemp() {
+#ifdef _WIN32
+    return MoveFileExW((dirPath_ / tempName_).c_str(), (dirPath_ / finalName_).c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+#else
+    return ::renameat(dirfd_, tempName_.c_str(), dirfd_, finalName_.c_str()) == 0;
+#endif
+}
+
 Download::~Download() {
     discard();
+#ifdef _WIN32
+    for (void* h : dirHandles_) CloseHandle(static_cast<HANDLE>(h));
+#else
     if (dirfd_ >= 0) ::close(dirfd_);
+#endif
 }
 
 void Download::discard() {
     if (f_) { std::fclose(f_); f_ = nullptr; }
     if (!tempName_.empty()) {
-        ::unlinkat(dirfd_, tempName_.c_str(), 0);  // an unfinished file never takes the real name
+        unlinkTemp(tempName_);  // an unfinished file never takes the real name
         tempName_.clear();
     }
 }
@@ -71,15 +149,14 @@ void Download::fail(const std::string& why) {
 bool Download::open() {
     // A fresh, exclusive temp file in the destination directory (ezQuake opens its temp exclusively too).
     std::random_device rd;
-    for (int attempt = 0; attempt < 8 && dirfd_ >= 0; ++attempt) {
+    for (int attempt = 0; attempt < 8 && dirOk(); ++attempt) {
         std::string t = finalName_ + ".qwnext-" + std::to_string(rd()) + ".tmp";
-        int fd = ::openat(dirfd_, t.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
-        if (fd < 0) {
-            if (errno == EEXIST) continue;
+        bool exists = false;
+        f_ = createExclusive(t, exists);
+        if (!f_) {
+            if (exists) continue;
             break;
         }
-        f_ = ::fdopen(fd, "w+b");
-        if (!f_) { ::close(fd); ::unlinkat(dirfd_, t.c_str(), 0); break; }
         tempName_ = t;
         return true;
     }
@@ -105,7 +182,7 @@ void Download::finish() {
     if (std::fclose(f_) != 0 || !readOk) { f_ = nullptr; fail("write error on " + final_.string() + " (temporary)"); return; }
     f_ = nullptr;
     if (!validBsp(all)) { fail("downloaded file is not a valid BSP: " + name_); return; }
-    if (::renameat(dirfd_, tempName_.c_str(), dirfd_, finalName_.c_str()) != 0) {
+    if (!renameTemp()) {
         fail("cannot rename to " + final_.string());
         return;
     }

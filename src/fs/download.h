@@ -51,9 +51,18 @@ private:
     bool write(int64_t offset, const uint8_t* data, size_t len);
 
     std::string name_, error_;
-    std::filesystem::path final_;     // for messages only; all I/O goes through dirfd_
+    std::filesystem::path final_;     // for messages only; all I/O goes through the pinned directory
     std::string finalName_, tempName_;
+    // POSIX: a descriptor on the destination directory (all I/O is *at() relative to it).
+    // Windows: handles on every directory from basedir down, opened without FILE_SHARE_DELETE so none can be
+    // renamed or swapped while the download lives, and dirPath_ for the file calls.
     int dirfd_ = -1;
+    std::vector<void*> dirHandles_;
+    std::filesystem::path dirPath_;
+    bool dirOk() const;
+    bool unlinkTemp(const std::string& name);
+    bool renameTemp();
+    std::FILE* createExclusive(const std::string& name, bool& exists);
     std::FILE* f_ = nullptr;
     State state_ = State::Waiting;
     int64_t total_ = 0, received_ = 0;

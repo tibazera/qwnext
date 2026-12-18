@@ -60,3 +60,7 @@ O título da janela deixou de servir de HUD provisório. Agora o HUD e o menu de
   - Tab passa para o próximo jogador.
 - **Troca de origem:** cria um `Assets` novo. Os modelos já carregados no renderizador não são liberados (`ponytail:`, o teto é o pool de 256 skins). Liberar por origem fica para quando trocar for frequente.
 - **Selftest:** abre o menu aos 60% do tempo e volta aos 70%. Passou com validação no WSL com lavapipe (demo, e ao vivo de dm6 para dm4) e no Windows nativo (demo).
+
+## Ao vivo no Windows e gamedir do servidor
+
+Com `download.cpp` portado (veja `fs.md`), o modo ao vivo também funciona no Windows. Quando o servidor anuncia um gamedir diferente do `--game`, o cliente recria o `Vfs` e o `Assets` para esse gamedir antes de carregar o mapa. É lá que o download grava os arquivos.

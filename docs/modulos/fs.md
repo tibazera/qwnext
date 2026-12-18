@@ -99,3 +99,17 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
   - `gamedir` que é link simbólico para fora do basedir, recusado sem criar nada lá fora;
   - `gamedir` inválido, que cai em `qw`.
 - Ao vivo (`tests/live/dl.sh`), contra ezquakesv e MVDSV, nos dois modos: o dm6 baixado sai idêntico ao do servidor e a sessão fica ativa.
+
+## Download no Windows (M2)
+
+`download.cpp` agora também compila com MinGW. Os dois sistemas compartilham a lógica de mensagens, blocos e validação. Só as operações de arquivo mudam: `createExclusive`, `unlinkTemp`, `renameTemp` e `dirOk`.
+
+- **POSIX (sem mudança):** um descritor no diretório de destino. Todas as operações usam `*at()` com `O_NOFOLLOW`.
+- **Windows:** cada nível, do basedir até `<gamedir>/maps`, é criado com `CreateDirectoryW` e verificado:
+  - nível que não é diretório ou que é reparse point (symlink, junction) faz o download ser recusado;
+  - cada nível fica com um handle aberto sem `FILE_SHARE_DELETE` até o fim do download, então nenhum nível pode ser renomeado ou trocado no meio.
+
+  O temporário é criado com `CREATE_NEW` e `FILE_FLAG_OPEN_REPARSE_POINT`, sem compartilhamento. A publicação final usa `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING)`, que equivale ao `renameat` do POSIX.
+- **Vfs:** um diretório de jogo que ainda não existe passa a entrar como fonte de arquivos soltos. Antes ele era ignorado, e um mapa recém-baixado num basedir novo não era encontrado. As verificações `inside()` continuam valendo.
+
+Teste no Windows nativo: `qwnext.exe --connect <ip do WSL>:27611 --validation --selftest 25`, com basedir só com pak0. O servidor é o ezquakesv/KTX no WSL, que começa em dm6 e troca para dm4 aos 14 s. Resultado: os dois mapas foram baixados e publicados, 8955 quadros, 0 mensagens de validação, PASS. No Linux, `dlcancel.sh` continua passando.

@@ -1,8 +1,7 @@
 // qwnext: the windowed client (M2): plays a QWD or spectates a server live, in a window.
 // Usage: qwnext --basedir DIR [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]
 //               [--font FILE.ttf] [--validation] [--selftest SECONDS]
-// Without a source it opens on the menu (docs/modulos/app-client.md). Live mode is POSIX-only for now (the map
-// download code); Windows builds play demos.
+// Without a source it opens on the menu (docs/modulos/app-client.md).
 // Keys: Esc menu, Space pause/resume (demo), Tab next player. HUD bar at the bottom: state, source, player, map, time.
 // --selftest runs the source for SECONDS of wall time (demo at 4x, pausing once and resizing once), opens and
 // closes the menu, and exits non-zero if a frame fails, validation reports anything or the demo clock misbehaves.
@@ -17,9 +16,7 @@
 #include <string>
 
 #include "client/assets.h"
-#ifndef _WIN32
 #include "client/live.h"
-#endif
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -91,12 +88,11 @@ int main(int argc, char** argv) {
     qw::Font font(*r, fontPath, 18);
     if (!font.ok()) return fail(font.error());
 
-    qw::Vfs vfs(basedir, game);
+    auto vfs = std::make_unique<qw::Vfs>(basedir, game);
+    std::string vfsGame = game;  // live: follows the server's gamedir
     std::unique_ptr<qw::Assets> assets;
     std::unique_ptr<qw::DemoPlayer> demo;
-#ifndef _WIN32
     std::unique_ptr<qw::LiveSession> session;
-#endif
     std::string sourceLabel, mapKey;  // mapKey: map name + servercount of what is loaded
     qw::Menu menu;
     bool menuSeen = false;  // selftest: the menu was opened and closed over a running source
@@ -104,10 +100,8 @@ int main(int argc, char** argv) {
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         demo.reset();
-#ifndef _WIN32
         if (session) { session->finish(); session.reset(); }
-#endif
-        assets = std::make_unique<qw::Assets>(vfs, *r);  // drops the previous map
+        assets = std::make_unique<qw::Assets>(*vfs, *r);  // drops the previous map
         mapKey.clear();
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
         const bool isDemo = what.size() > 4 && (what.compare(what.size() - 4, 4, ".qwd") == 0 || what.compare(what.size() - 4, 4, ".QWD") == 0);
@@ -117,7 +111,6 @@ int main(int argc, char** argv) {
             sourceLabel = "demo " + what.substr(what.find_last_of("/\\") == std::string::npos ? 0 : what.find_last_of("/\\") + 1);
             return true;
         }
-#ifndef _WIN32
         qw::LiveOptions lo;
         lo.server = what;
         lo.basedir = basedir;
@@ -126,21 +119,10 @@ int main(int argc, char** argv) {
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
         return true;
-#else
-        menu.status = "ao vivo ainda não disponível no Windows; abra uma .qwd";
-        return false;
-#endif
     };
-    auto hasSource = [&] {
-#ifndef _WIN32
-        if (session) return true;
-#endif
-        return demo != nullptr;
-    };
+    auto hasSource = [&] { return session || demo; };
     auto parser = [&]() -> const qw::SvcParser* {
-#ifndef _WIN32
         if (session) return &session->parser();
-#endif
         return demo ? &demo->parser() : nullptr;
     };
 
@@ -171,7 +153,7 @@ int main(int argc, char** argv) {
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                if (ev.key.key == SDLK_ESCAPE) { if (hasSource()) menu.open = !menu.open; }
+                if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
                 else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE) menu.backspace();
                     if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) act(qw::Menu::Action::Open);
@@ -211,7 +193,6 @@ int main(int argc, char** argv) {
         }
 
         bool ready = false;  // the protocol state describes a complete scene
-#ifndef _WIN32
         if (session) {
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
             for (int k = 0; k < 64 && session; k++)
@@ -224,7 +205,6 @@ int main(int argc, char** argv) {
                 }
             ready = session && session->active();
         }
-#endif
         if (demo) {
             if (!demo->advance(dt * speed)) {
                 if (selftest > 0) return fail(demo->error());
@@ -241,6 +221,13 @@ int main(int argc, char** argv) {
                 const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
                 if (key != mapKey) {
                     mapKey = key;
+                    if (session && !ps.gamedir.empty() && ps.gamedir != vfsGame) {  // search where the server's files are
+                        vfsGame = ps.gamedir;
+                        assets.reset();
+                        vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
+                        assets = std::make_unique<qw::Assets>(*vfs, *r);
+                        if (!assets->loadPalette(err)) return fail(err);
+                    }
                     if (!assets->loadMap(ps.models[1], err)) {
                         if (selftest > 0) return fail(err);
                         menu.status = err;
@@ -286,9 +273,7 @@ int main(int argc, char** argv) {
         ++frames;
         if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU
     }
-#ifndef _WIN32
     if (session) session->finish();
-#endif
 
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
