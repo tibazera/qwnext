@@ -26,6 +26,7 @@ static int infoInt(const std::string& info, const std::string& key) {
         if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) {
             // signed decimal prefix like atoi, saturated instead of overflowing
             const char* c = info.c_str() + at + k.size();
+            while (*c == ' ' || (*c >= '\t' && *c <= '\r')) ++c;  // atoi skips leading whitespace
             const bool neg = *c == '-';
             if (*c == '-' || *c == '+') ++c;
             long long v = 0;
@@ -54,6 +55,13 @@ void translateSkin(std::vector<uint8_t>& skin, int colors) {
     for (uint8_t& c : skin) c = map[c];
 }
 
+// A player body left as a packet entity (dead body, KTX bots) points at its player by colormap 1..32.
+static void bodyColors(const SvcParser& p, int modelindex, int colormap, SceneEntity& se) {
+    if (!p.playerModel || modelindex != p.playerModel || colormap < 1 || colormap > kMaxClients) return;
+    se.slot = colormap - 1;
+    se.colors = playerColors(p.players[se.slot].userinfo);
+}
+
 void buildScene(const SvcParser& p, int track, Scene& out) {
     out = Scene{};
     if (p.models.size() >= 2) out.map = p.models[1];
@@ -73,17 +81,14 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
     if (p.validSequence)
         for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
-            // a player body left as a packet entity (dead body, KTX bots) points at its player by colormap 1..32
-            if (e.modelindex == p.playerModel && p.playerModel && e.colormap >= 1 && e.colormap <= kMaxClients) {
-                se.slot = e.colormap - 1;
-                se.colors = playerColors(p.players[se.slot].userinfo);
-            }
+            bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }
     if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
         for (const RdEntity& e : p.rdEntities) {
             if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }
     for (int j = 0; j < kMaxClients; j++) {

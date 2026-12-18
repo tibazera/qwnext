@@ -43,7 +43,10 @@ struct RdEntity {
 inline constexpr int kRdMaxEdicts = 32768;  // ezQuake CL_MAX_EDICTS
 
 // Sets key to value in a \\key\\value userinfo string (svc_setinfo); an empty value removes the key.
-void setInfoKey(std::string& info, const std::string& key, const std::string& value);
+// Like Info_SetValueForKey: a key or value with a backslash or quote, or one past 63 bytes, is refused, and so is a
+// result past kMaxInfoString; a refused update leaves info as it was. Returns whether it applied.
+constexpr size_t kMaxInfoString = 196;
+bool setInfoKey(std::string& info, const std::string& key, const std::string& value);
 
 struct PlayerInfo {
     int userid = 0, frags = 0, ping = 0, pl = 0;

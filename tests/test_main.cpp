@@ -631,6 +631,32 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testPlayerColorScene() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    w.u8(svc_updateuserinfo); w.u8(3); w.s32(7); w.str("\\name\\x\\topcolor\\2");
+    w.u8(svc_setinfo); w.u8(3); w.str("bottomcolor"); w.str("9");
+    MsgReader r(w.buf.data(), w.size());
+    p.parse(r, 1, 2);
+    assert(qw::playerColors(p.players[3].userinfo) == (2 << 4 | 9));
+    p.models = {"", "maps/dm2.bsp", "progs/player.mdl", "progs/eyes.mdl"};
+    p.playerModel = 2;
+    p.validSequence = 5;
+    EntityState body;
+    body.modelindex = 2;
+    body.colormap = 4;  // slot 3
+    EntityState other = body;
+    other.modelindex = 3;
+    EntityState bad = body;
+    bad.colormap = 33;
+    p.frames[5 & kUpdateMask].entities = {body, other, bad};
+    qw::Scene sc;
+    qw::buildScene(p, -1, sc);
+    assert(sc.entities.size() == 3);
+    assert(sc.entities[0].slot == 3 && sc.entities[0].colors == (2 << 4 | 9));
+    assert(sc.entities[1].colors == -1 && sc.entities[2].colors == -1);
+}
+
 static void testConsole() {
     std::string u = "a\xc3\xa9";
     qw::popUtf8(u);
@@ -699,6 +725,10 @@ static void testPlayerColors() {
     std::string info = "\\name\\a\\topcolor\\4\\team\\red";
     qw::setInfoKey(info, "topcolor", "11");
     assert(info == "\\name\\a\\team\\red\\topcolor\\11");
+    assert(!qw::setInfoKey(info, "topcolor", "1\\name\\x") && !qw::setInfoKey(info, "a\"b", "1") && !qw::setInfoKey(info, "k", std::string(64, 'x')));
+    { std::string full = "\\k\\" + std::string(190, 'x'), was = full; assert(!qw::setInfoKey(full, "t", "1") && full == was); }
+    info = "\\name\\a\\team\\red\\topcolor\\11";
+    assert(qw::playerColors("\\topcolor\\  12") == (12 << 4));
     qw::setInfoKey(info, "team", "");
     assert(info == "\\name\\a\\topcolor\\11");
     std::vector<uint8_t> skin = {0, 16, 31, 96, 111, 200};
@@ -710,6 +740,7 @@ int main() {
     testBrowserParse();
     testSettings();
     testPlayerColors();
+    testPlayerColorScene();
     testQwReadable();
     testConsole();
     testSpawn();

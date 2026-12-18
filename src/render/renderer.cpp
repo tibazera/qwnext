@@ -284,8 +284,9 @@ public:
             upload(lightmap_, lmPixels.data(), lmPixels.size());
 
             // Descriptor sets: one per texture (set 0) and one for the lightmap (set 1).
-            // ponytail: fixed room for 256 model skins; a model past that fails to load (raise it or add a second pool).
-            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 256)};
+            // ponytail: fixed room for 256 model skins plus 32 player-colour skins (one per slot); a model past that fails to
+            // load (raise it or add a second pool).
+            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 256 + 32)};
             VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
             dpi.maxSets = ps.descriptorCount;
             dpi.poolSizeCount = 1;
@@ -342,6 +343,9 @@ public:
             md.vbuf = createBuffer(v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             std::memcpy(md.vbuf.map, v.data(), md.vbuf.size);
             auto rgba = paletteToRgba(m.skin, pal);
+            modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
+            modelTextures_.reserve(modelTextures_.size() + 1);
+            models_.reserve(models_.size() + 1);
             Image img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
                                     VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
             try {
@@ -370,6 +374,8 @@ public:
             const Image& own = modelTextures_[models_[model].texture];
             if (indices.size() != static_cast<size_t>(own.w) * own.h) throw VkError("skin size differs from the model's");
             auto rgba = paletteToRgba(indices, pal);
+            modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
+            modelTextures_.reserve(modelTextures_.size() + 1);
             Image img = createImage(own.w, own.h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                     VK_IMAGE_ASPECT_COLOR_BIT);
             try {
@@ -779,8 +785,9 @@ private:
             VK(vkEndCommandBuffer(cmd_));
             submitAndWait();
         } catch (...) {
-            vkDeviceWaitIdle(dev_);
-            destroy(staging);
+            // a copy may be in flight: free its staging only once the device is known idle; if even that fails the
+            // device is lost and the buffer is left for the renderer's teardown rather than freed under the GPU
+            if (vkDeviceWaitIdle(dev_) == VK_SUCCESS) destroy(staging);
             throw;
         }
         destroy(staging);

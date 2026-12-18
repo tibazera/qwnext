@@ -8,7 +8,9 @@
 
 namespace qw {
 
-void setInfoKey(std::string& info, const std::string& key, const std::string& value) {
+bool setInfoKey(std::string& info, const std::string& key, const std::string& value) {
+    auto bad = [](const std::string& f) { return f.size() > 63 || f.find_first_of("\\\"") != std::string::npos; };
+    if (key.empty() || bad(key) || bad(value)) return false;
     // rebuild without the key (first-wins duplicates included), then append the new pair
     std::string out;
     size_t i = 0;
@@ -22,7 +24,9 @@ void setInfoKey(std::string& info, const std::string& key, const std::string& va
     }
     out.append(info, i, std::string::npos);  // anything malformed past the pairs stays as it was
     if (!value.empty()) out += "\\" + key + "\\" + value;
+    if (out.size() > kMaxInfoString) return false;
     info = std::move(out);
+    return true;
 }
 
 
