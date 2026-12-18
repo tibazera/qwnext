@@ -523,12 +523,15 @@ public:
             pi.pSwapchains = &swapchain_;
             pi.pImageIndices = &idx;
             VkResult pr = vkQueuePresentKHR(queue_, &pi);
-            if (pr == VK_SUCCESS) {  // only a present that really queued on the new chain counts toward retirement
+            // Queued presents (SUCCESS or SUBOPTIMAL) count toward retirement. Known limit: a present count does not prove
+            // the presentation engine released the old chain; maintenance1 present fences would (docs/modulos/render.md).
+            if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
                 for (Retired& old : retired_) --old.framesLeft;
                 freeRetired(false);
             }
-            if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) destroySwapchain();
-            else check(pr, "vkQueuePresentKHR");
+            // SUBOPTIMAL keeps the chain (still presents); only OUT_OF_DATE or a size/V-sync change recreates it
+            if (pr == VK_ERROR_OUT_OF_DATE_KHR) destroySwapchain();
+            else if (pr != VK_SUBOPTIMAL_KHR) check(pr, "vkQueuePresentKHR");
             return true;
         } catch (const std::exception& e) {
             err = e.what();
