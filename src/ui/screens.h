@@ -33,7 +33,7 @@ public:
                Overlay& out);
     const std::string& page() const;
     void setPage(const std::string& page);
-    void showConsole(bool on);  // at once, so input later in the same event batch already hits it
+    void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).

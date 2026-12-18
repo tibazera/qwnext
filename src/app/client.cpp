@@ -333,7 +333,7 @@ int main(int argc, char** argv) {
             menu.open = true;
             screens->setPage("servers");
             console.open = false;
-            screens->showConsole(false);
+            screens->showConsole(console);
         } else if (c == "clear") console.clear();
         else if (c == "quit") quit = true;
         else console.print("comando desconhecido: " + c + " (help lista os comandos)");
@@ -379,7 +379,7 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (!ev.key.repeat) {  // the key left of 1, whatever the layout prints on it
                     console.open = !console.open;
-                    screens->showConsole(console.open);
+                    screens->showConsole(console);
                 }
                 swallowText = true;  // also for auto-repeat: its text never lands anywhere
                 // A dead-key layout leaves an accent pending. Restarting text input resets the IME and, on Windows, the
@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) {
                     console.open = false;
-                    screens->showConsole(false);
+                    screens->showConsole(console);
                 }
                 if (ev.key.key == SDLK_BACKSPACE) qw::popUtf8(console.input);
                 if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runCommand(console.submit());

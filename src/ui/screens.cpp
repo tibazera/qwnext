@@ -27,7 +27,6 @@ struct Screens::Impl {
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
-    bool conOpening = false;  // set when shown, consumed by the next frame (jump to the newest line)
     std::vector<std::string> conLines;
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
@@ -188,8 +187,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
     Rml::Element* log = m.conDoc->GetElementById("log");
     if (console.open) m.ui->context().Update();  // queued wheel scrolling lands before the at-bottom check
-    const bool opening = console.open && (m.conOpening || !m.conDoc->IsVisible());
-    m.conOpening = false;
+    const bool opening = console.open && !m.conDoc->IsVisible();
     const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
     bool newLines = false;
     if (console.open) {
@@ -212,16 +210,23 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     m.ui->render(out);
 }
 
-void Screens::showConsole(bool on) {
-    Rml::ElementDocument* d = impl_->conDoc;
-    if (on) {
-        if (!d->IsVisible()) {
-            d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
-            impl_->conOpening = true;
-        }
-        d->PullToFront();
-    } else if (d->IsVisible()) d->Hide();
-    impl_->ui->context().Update();  // hit tests of the next events see the new stacking
+void Screens::showConsole(const Console& console) {
+    Impl& m = *impl_;
+    Rml::ElementDocument* d = m.conDoc;
+    if (!console.open) {
+        if (d->IsVisible()) d->Hide();
+        m.ui->context().Update();
+        return;
+    }
+    // opening: current lines, layout, then the newest line, all before the rest of this event batch is routed
+    const auto& all = console.lines();
+    std::vector<std::string> tail(all.size() > 40 ? all.end() - 40 : all.begin(), all.end());
+    sync(m.conModel, "lines", m.conLines, tail);
+    sync(m.conModel, "input", m.conInput, console.input);
+    if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    d->PullToFront();
+    m.ui->context().Update();
+    if (Rml::Element* log = d->GetElementById("log")) log->SetScrollTop(log->GetScrollHeight());
 }
 
 bool Screens::consoleShown() const {
