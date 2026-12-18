@@ -738,9 +738,12 @@ int main(int argc, char** argv) {
                 quit = true;
             } else {
             if (!screens->firstCentre(pageName == "servers" ? "card" : "demo", cx, cy)) return fail("selftest-page: no entry shown");
-            act(screens->click(cx, cy));
-            // a public server may refuse or ignore a spectator: for servers the attempt to connect is the pass
-            const bool tried = pageName == "servers" && menu.status.rfind("no answer from ", 0) == 0;
+            menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
+            const qw::Menu::Action clicked = screens->click(cx, cy);
+            if (clicked != qw::Menu::Action::Open) return fail("selftest-page: the first entry did not answer the click");
+            act(clicked);
+            // a public server may refuse or ignore a spectator: for servers this click's own connect attempt is the pass
+            const bool tried = pageName == "servers" && !menu.input.empty() && menu.status == "no answer from " + menu.input;
             if (!tried && (!hasSource() || menu.open)) return fail("selftest-page: clicking the first entry did not open it: " + menu.status);
             if (tried) std::printf("qwnext: page servers card click tried %s\n", menu.status.c_str() + 15);
             else std::printf("qwnext: page %s entry clicked, opened %s\n", pageName.c_str(), menu.input.c_str());
