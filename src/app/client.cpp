@@ -37,6 +37,13 @@ namespace {
 
 // The Demos page: *.qwd in basedir/<game>/ and basedir/<game>/demos/, newest first.
 // ponytail: scanned once per run, a rescan button when demos get recorded from inside the client.
+bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos list and openSource
+    if (path.size() <= 4) return false;
+    std::string ext = path.substr(path.size() - 4);
+    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return ext == ".qwd";
+}
+
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.generic_u8string();
     return {s.begin(), s.end()};
@@ -47,17 +54,23 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
     const fs::path base = qw::utf8Path(basedir);
     std::vector<std::pair<fs::file_time_type, qw::DemoFile>> found;
     std::error_code ec;
-    for (const fs::directory_entry& game : fs::directory_iterator(base, ec)) {
-        if (!game.is_directory(ec)) continue;
+    // increment(ec), never operator++: a read error mid-scan must not throw out of the frame loop
+    for (fs::directory_iterator gi(base, ec), end; !ec && gi != end; gi.increment(ec)) {
+        const fs::directory_entry game = *gi;
+        std::error_code gec;
+        if (!game.is_directory(gec)) continue;
         for (const fs::path& dir : {game.path(), game.path() / "demos"})
-            for (const fs::directory_entry& f : fs::directory_iterator(dir, ec)) {
-                std::string ext = utf8(f.path().extension());
-                for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                if (ext != ".qwd" || !f.is_regular_file(ec)) continue;
+            for (fs::directory_iterator fi(dir, gec); !gec && fi != end; fi.increment(gec)) {
+                const fs::directory_entry& f = *fi;
+                std::error_code fec;
+                if (!isQwd(utf8(f.path())) || !f.is_regular_file(fec)) continue;
                 char size[32];
-                std::snprintf(size, sizeof size, "%.1f MB", f.file_size(ec) / 1048576.0);
-                const std::string rel = utf8(fs::relative(f.path().parent_path(), base, ec));
-                found.push_back({f.last_write_time(ec), {utf8(f.path()), utf8(f.path().filename()), rel + "  ·  " + size}});
+                const auto bytes = f.file_size(fec);
+                const auto when = f.last_write_time(fec);
+                if (fec) continue;
+                std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
+                const std::string rel = utf8(fs::relative(f.path().parent_path(), base, fec));
+                found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel + "  ·  " + size}});
             }
     }
     std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -111,7 +124,11 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
-        else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) { pageName = argv[++i]; pageOut = argv[++i]; }
+        else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
+            pageName = argv[++i];
+            pageOut = argv[++i];
+            if ((pageName != "servers" && pageName != "demos") || pageOut.empty()) return usage();
+        }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
@@ -181,7 +198,7 @@ int main(int argc, char** argv) {
         scene = qw::Scene{};
         cam = qw::Camera{};
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
-        const bool isDemo = what.size() > 4 && (what.compare(what.size() - 4, 4, ".qwd") == 0 || what.compare(what.size() - 4, 4, ".QWD") == 0);
+        const bool isDemo = isQwd(what);
         if (isDemo) {
             demo = std::make_unique<qw::DemoPlayer>(what);
             if (!demo->ok()) { menu.status = demo->error(); demo.reset(); return false; }
@@ -451,6 +468,7 @@ int main(int argc, char** argv) {
         }
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
+        if (!pageOut.empty() && (SDL_GetTicksNS() - started) / 1e9 > 60) return fail("selftest-page: list not complete after 60 s");
         const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : demosListed);
         if (!pageOut.empty() && screens->page() != pageName) screens->setPage(pageName);
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);

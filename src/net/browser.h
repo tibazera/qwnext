@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "net/udp.h"
@@ -40,6 +41,8 @@ private:
     std::unique_ptr<UdpSocket> sock_;
     std::vector<Addr> masters_;
     std::vector<ServerInfo> servers_;
+    std::unordered_map<uint64_t, size_t> index_;  // address to servers_ slot
+    static uint64_t key(const Addr& a) { return uint64_t(a.ip) << 16 | a.port; }
     std::vector<double> sentAt_;  // per server, 0 = not sent yet
     double startedAt_ = -1;
     bool busy_ = false;

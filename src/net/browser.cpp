@@ -44,6 +44,9 @@ bool publicUnicast(const Addr& a) {
     if (b[0] == 172 && (b[1] & 0xf0) == 16) return false;
     if (b[0] == 192 && b[1] == 168) return false;
     if (b[0] == 100 && (b[1] & 0xc0) == 64) return false;
+    if (b[0] == 198 && (b[1] & 0xfe) == 18) return false;                          // benchmarking 198.18/15
+    if (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) return false;        // 192.0.0/24, TEST-NET-1
+    if ((b[0] == 198 && b[1] == 51 && b[2] == 100) || (b[0] == 203 && b[1] == 0 && b[2] == 113)) return false;  // TEST-NET-2/3
     return true;
 }
 std::string printable(std::string s) {  // QW high-bit "red" text to plain, control bytes dropped
@@ -92,6 +95,7 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         // well-formed rows only: a quoted name after the numbers
         if (q != std::string_view::npos && q > 0 && line.find('"', q + 1) != std::string_view::npos && line.substr(q + 1, 3) != "\\s\\")
             ++out.players;
+        if (out.players > out.maxPlayers) return false;  // more rows than slots: not a real server
         i = e + 1;
     }
     return true;
@@ -99,14 +103,18 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
 
 void ServerBrowser::refresh(const std::vector<std::string>& masters) {
     servers_.clear();
+    index_.clear();
     sentAt_.clear();
     masters_.clear();
     startedAt_ = -1;
-    sock_ = std::make_unique<UdpSocket>();  // fresh port: late replies to an older refresh cannot land here
     for (const std::string& m : masters)
         if (auto a = Addr::resolve(m)) masters_.push_back(*a);
+    // Fresh port for each refresh, so late replies to an older one cannot land here. The first send binds the new
+    // socket to an ephemeral port while the old socket still holds its own, so the OS cannot hand the old port back.
+    auto fresh = std::make_unique<UdpSocket>();
     static const uint8_t query[] = {'c', '\n'};
-    for (const Addr& a : masters_) sock_->send(a, query, sizeof query);
+    for (const Addr& a : masters_) fresh->send(a, query, sizeof query);
+    sock_ = std::move(fresh);
     busy_ = !masters_.empty();
 }
 
@@ -119,7 +127,7 @@ void ServerBrowser::poll(double nowMs) {
         if (std::find(masters_.begin(), masters_.end(), from) != masters_.end()) {
             for (const Addr& a : parseMasterReply(buf.data(), buf.size())) {
                 if (servers_.size() >= kMaxServers) break;
-                if (std::none_of(servers_.begin(), servers_.end(), [&](const ServerInfo& s) { return s.addr == a; })) {
+                if (index_.emplace(key(a), servers_.size()).second) {
                     ServerInfo s;
                     s.addr = a;
                     servers_.push_back(std::move(s));
@@ -128,8 +136,8 @@ void ServerBrowser::poll(double nowMs) {
             }
             continue;
         }
-        for (size_t i = 0; i < servers_.size(); ++i)
-            if (servers_[i].addr == from && sentAt_[i] > 0 && servers_[i].pingMs < 0 && parseStatusReply(buf.data(), buf.size(), servers_[i]))
+        if (auto it = index_.find(key(from)); it != index_.end())
+            if (size_t i = it->second; sentAt_[i] > 0 && servers_[i].pingMs < 0 && parseStatusReply(buf.data(), buf.size(), servers_[i]))
                 servers_[i].pingMs = std::max(1, static_cast<int>(nowMs - sentAt_[i]));
     }
     static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', '\n'};
