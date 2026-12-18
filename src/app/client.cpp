@@ -151,7 +151,10 @@ int main(int argc, char** argv) {
     if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
-    struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
+    // A device that never went idle keeps its surface (the renderer leaves it to process exit): then the window and
+    // SDL video stay too, so the surface never outlives what it presents to.
+    bool keepWindow = false;
+    struct SdlQuit { bool& keep; ~SdlQuit() { if (!keep) SDL_Quit(); } } sdlQuit{keepWindow};
     std::filesystem::path selftestDir;  // settings selftest: a directory it created itself, so it owns everything inside
     if (pageName == "settings" || pageName == "console") {
         selftestDir = qw::utf8Path(pageOut + ".selftest-" + std::to_string(SDL_GetTicksNS()));
@@ -165,7 +168,7 @@ int main(int argc, char** argv) {
     qw::Settings settings = qw::Settings::load(settingsPath);
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
-    struct WinClose { SDL_Window* w; ~WinClose() { SDL_DestroyWindow(w); } } winClose{win};
+    struct WinClose { SDL_Window* w; bool& keep; ~WinClose() { if (!keep) SDL_DestroyWindow(w); } } winClose{win, keepWindow};
 
     Uint32 extCount = 0;
     const char* const* exts = SDL_Vulkan_GetInstanceExtensions(&extCount);
@@ -175,6 +178,7 @@ int main(int argc, char** argv) {
     std::string err;
     auto r = qw::Renderer::create(opt, err);
     if (!r) return fail(err);
+    struct Settle { qw::Renderer* r; bool& keep; ~Settle() { if (!r->settle()) keep = true; } } settle{r.get(), keepWindow};  // before r goes
     VkSurfaceKHR surface = VK_NULL_HANDLE;
     if (!SDL_Vulkan_CreateSurface(win, static_cast<VkInstance>(r->vkInstance()), nullptr, &surface))
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());

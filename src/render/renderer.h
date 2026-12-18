@@ -87,6 +87,8 @@ public:
     virtual unsigned validationMessages() const = 0;
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
+    // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
+    virtual bool settle() = 0;
 };
 
 // Palette index to RGBA: rgb from the palette, alpha 255 for the fullbright range (224..254), 0 otherwise.
