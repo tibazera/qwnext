@@ -66,6 +66,7 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
                 if (!isQwd(utf8(f.path())) || !f.is_regular_file(fec)) continue;
                 char size[32];
                 const auto bytes = f.file_size(fec);
+                if (fec) continue;
                 const auto when = f.last_write_time(fec);
                 if (fec) continue;
                 std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
@@ -256,6 +257,8 @@ int main(int argc, char** argv) {
     };
 
     while (!quit) {
+        // top of the loop: a minimized window skips the drawing below, the deadline must still hold
+        if (!pageOut.empty() && (SDL_GetTicksNS() - started) / 1e9 > 60) return fail("selftest-page: list not complete after 60 s");
         if (!badCurrent.empty() && !hasSource()) {  // the bad source ended: it must have left a message
             if (menu.status.empty()) return fail("selftest: bad source left no message: " + badCurrent);
             std::printf("qwnext: selftest bad source refused: %s: %s\n", badCurrent.c_str(), menu.status.c_str());
@@ -468,7 +471,6 @@ int main(int argc, char** argv) {
         }
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
-        if (!pageOut.empty() && (SDL_GetTicksNS() - started) / 1e9 > 60) return fail("selftest-page: list not complete after 60 s");
         const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : demosListed);
         if (!pageOut.empty() && screens->page() != pageName) screens->setPage(pageName);
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);

@@ -14,6 +14,7 @@ constexpr double kTimeoutMs = 2500;  // after the last query, the refresh ends
 constexpr size_t kMaxServers = 1024;
 constexpr int kQueriesPerPoll = 16;
 constexpr int kRecvPerPoll = 256;  // a flood of datagrams cannot stall the frame
+constexpr int kMasterRepliesPerPoll = 4;  // each master reply parses up to ~11k entries
 
 bool header(const uint8_t* d, size_t len, char kind) {
     return len >= 5 && d[0] == 0xff && d[1] == 0xff && d[2] == 0xff && d[3] == 0xff && d[4] == static_cast<uint8_t>(kind);
@@ -44,7 +45,8 @@ bool publicUnicast(const Addr& a) {
     if (b[0] == 172 && (b[1] & 0xf0) == 16) return false;
     if (b[0] == 192 && b[1] == 168) return false;
     if (b[0] == 100 && (b[1] & 0xc0) == 64) return false;
-    if (b[0] == 198 && (b[1] & 0xfe) == 18) return false;                          // benchmarking 198.18/15
+    if (b[0] == 198 && (b[1] & 0xfe) == 18) return false;
+    if (b[0] == 192 && b[1] == 88 && b[2] == 99) return false;                     // 6to4 relay anycast                          // benchmarking 198.18/15
     if (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) return false;        // 192.0.0/24, TEST-NET-1
     if ((b[0] == 198 && b[1] == 51 && b[2] == 100) || (b[0] == 203 && b[1] == 0 && b[2] == 113)) return false;  // TEST-NET-2/3
     return true;
@@ -109,6 +111,8 @@ void ServerBrowser::refresh(const std::vector<std::string>& masters) {
     startedAt_ = -1;
     for (const std::string& m : masters)
         if (auto a = Addr::resolve(m)) masters_.push_back(*a);
+    busy_ = false;
+    if (masters_.empty()) return;  // keep the old socket: an unbound one could be handed the old port later
     // Fresh port for each refresh, so late replies to an older one cannot land here. The first send binds the new
     // socket to an ephemeral port while the old socket still holds its own, so the OS cannot hand the old port back.
     auto fresh = std::make_unique<UdpSocket>();
@@ -123,8 +127,11 @@ void ServerBrowser::poll(double nowMs) {
     if (startedAt_ < 0) startedAt_ = nowMs;
     std::vector<uint8_t> buf;
     Addr from;
-    for (int n = 0; n < kRecvPerPoll && sock_->recv(buf, from, 0); ++n) {
+    int masterReplies = 0;  // the rest stay queued in the socket for the next poll
+    for (int n = 0; n < kRecvPerPoll && masterReplies < kMasterRepliesPerPoll && sock_->recv(buf, from, 0); ++n) {
         if (std::find(masters_.begin(), masters_.end(), from) != masters_.end()) {
+            ++masterReplies;
+            if (servers_.size() >= kMaxServers) continue;
             for (const Addr& a : parseMasterReply(buf.data(), buf.size())) {
                 if (servers_.size() >= kMaxServers) break;
                 if (index_.emplace(key(a), servers_.size()).second) {
