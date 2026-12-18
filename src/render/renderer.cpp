@@ -91,6 +91,8 @@ public:
         if (dev_) vkDeviceWaitIdle(dev_);
         destroyWorld();
         destroyTarget();
+        // Known limit without VK_EXT_swapchain_maintenance1: vkDeviceWaitIdle does not formally cover unfenced presents,
+        // so teardown right after a swapchain change relies on the driver having finished them (all tested drivers do).
         destroySwapchain();
         freeRetired(true);
         if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
@@ -521,8 +523,10 @@ public:
             pi.pSwapchains = &swapchain_;
             pi.pImageIndices = &idx;
             VkResult pr = vkQueuePresentKHR(queue_, &pi);
-            for (Retired& old : retired_) --old.framesLeft;
-            freeRetired(false);
+            if (pr == VK_SUCCESS) {  // only a present that really queued on the new chain counts toward retirement
+                for (Retired& old : retired_) --old.framesLeft;
+                freeRetired(false);
+            }
             if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) destroySwapchain();
             else check(pr, "vkQueuePresentKHR");
             return true;
