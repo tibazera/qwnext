@@ -87,4 +87,4 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
 
 
 ## Filtros da aba Servidores
-Chips acima da grade: Todos, Com jogadores, 1on1, 2on2, 4on4, FFA. O filtro é estado só da tela (\Impl::filter\, variável \ilter\ do modelo), tratado dentro do callback \ction('filter', modo)\ sem virar ação do cliente. Ele se aplica depois da ordenação e antes do limite de 60 cartões. A linha de status mostra quantos responderam e, com filtro, quantos ficaram. No selftest \servers\, um servidor público que ignora o espectador conta como tentativa válida (o answer from\).
+Chips acima da grade: Todos, Com jogadores, 1on1, 2on2, 4on4, FFA. O filtro é estado só da tela (`Impl::filter`, variável `filter` do modelo), tratado dentro do callback `action('filter', modo)` sem virar ação do cliente. Ele se aplica depois da ordenação e antes do limite de 60 cartões. A linha de status mostra quantos responderam e, com filtro, quantos ficaram. No selftest `servers`, um servidor público que ignora o espectador conta como tentativa válida (`no answer from`).
