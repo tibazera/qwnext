@@ -23,6 +23,26 @@ struct DrawEntity {
     float light = 1.0f;  // flat light level, 1 = texture as is
 };
 
+// 2D overlay drawn on top of the scene (HUD, menus; also the target of a future RmlUi backend).
+// Pixel coordinates from the top-left, premultiplied RGBA8 colours, triangles.
+struct OverlayVertex {
+    float pos[2];
+    uint8_t color[4];
+    float uv[2];
+};
+struct OverlayDraw {
+    uint32_t firstIndex = 0, indexCount = 0;
+    int texture = -1;           // from createOverlayTexture; -1 = plain white
+    float translate[2] = {0, 0};
+    bool scissor = false;
+    int clip[4] = {0, 0, 0, 0};  // x, y, width, height in pixels when scissor is set
+};
+struct Overlay {
+    std::vector<OverlayVertex> vertices;
+    std::vector<uint32_t> indices;
+    std::vector<OverlayDraw> draws;
+};
+
 struct RendererOptions {
     bool validation = false;  // Khronos validation + synchronization validation; any message counts as an error
     std::vector<std::string> instanceExtensions;  // e.g. what SDL_Vulkan_GetInstanceExtensions asks for
@@ -43,7 +63,7 @@ public:
     virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.
     virtual bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
-                                 std::string& err) = 0;
+                                 std::string& err, const Overlay* overlay = nullptr) = 0;
     // Window path. The caller creates the surface (SDL_Vulkan_CreateSurface) on vkInstance() and hands it over;
     // the renderer owns it from then on. present() draws exactly like renderOffscreen, then blits the image to the
     // swapchain (so captures and the window share one draw path). Width/height are the drawable size in pixels;
@@ -51,7 +71,10 @@ public:
     virtual void* vkInstance() const = 0;  // VkInstance
     virtual bool attachSurface(uint64_t surface, std::string& err) = 0;  // VkSurfaceKHR
     virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,
-                         std::string& err) = 0;
+                         std::string& err, const Overlay* overlay = nullptr) = 0;
+    // Overlay textures live until released or the renderer goes away (not tied to the world). -1 on failure.
+    virtual int createOverlayTexture(const uint8_t* rgbaPremultiplied, uint32_t width, uint32_t height, std::string& err) = 0;
+    virtual void releaseOverlayTexture(int handle) = 0;
 
     // Validation messages seen so far (always 0 without validation).
     virtual unsigned validationMessages() const = 0;

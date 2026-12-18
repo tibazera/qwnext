@@ -1,11 +1,11 @@
 // qwnext: the windowed client (M2): plays a QWD or spectates a server live, in a window.
-// Usage: qwnext --basedir DIR [--game qw] (--demo FILE.qwd | --connect HOST:PORT) [--track SLOT] [--size WxH]
-//               [--validation] [--selftest SECONDS]
-// Live mode is POSIX-only for now (the map download code); Windows builds play demos.
-// Keys: Space pause/resume, Tab next player, Esc quit. The window title is the interim HUD (map, source, state,
-// demo time) until the RmlUi HUD lands (M2-D3).
-// --selftest runs the demo for SECONDS of wall time at 4x speed, pausing once and resizing the window once, and
-// exits non-zero if a frame fails, validation reports anything or the demo clock misbehaves.
+// Usage: qwnext --basedir DIR [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]
+//               [--font FILE.ttf] [--validation] [--selftest SECONDS]
+// Without a source it opens on the menu (docs/modulos/app-client.md). Live mode is POSIX-only for now (the map
+// download code); Windows builds play demos.
+// Keys: Esc menu, Space pause/resume (demo), Tab next player. HUD bar at the bottom: state, source, player, map, time.
+// --selftest runs the source for SECONDS of wall time (demo at 4x, pausing once and resizing once), opens and
+// closes the menu, and exits non-zero if a frame fails, validation reports anything or the demo clock misbehaves.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
@@ -24,12 +24,15 @@
 #include "demo/player.h"
 #include "fs/vfs.h"
 #include "render/renderer.h"
+#include "ui/font.h"
+#include "ui/hud.h"
+#include "ui/menu.h"
 
 namespace {
 
 int usage() {
-    std::fprintf(stderr, "usage: qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] "
-                         "[--selftest SECONDS]\n");
+    std::fprintf(stderr, "usage: qwnext --basedir DIR [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]\n"
+                         "              [--font FILE.ttf] [--validation] [--selftest SECONDS]\n");
     return 2;
 }
 
@@ -47,7 +50,7 @@ std::string clockText(double t) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string basedir, game = "qw", demoPath, server;
+    std::string basedir, game = "qw", demoPath, server, fontPath = qw::defaultFontPath();
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     qw::RendererOptions opt;
@@ -57,16 +60,15 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
         else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
+        else if (!std::strcmp(argv[i], "--font") && need(1)) fontPath = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else return usage();
     }
-    if (basedir.empty() || demoPath.empty() == server.empty() || w <= 0 || h <= 0) return usage();
-#ifdef _WIN32
-    if (!server.empty()) return fail("live mode is not available on Windows yet; use --demo");
-#endif
+    if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
+    if (fontPath.empty()) return fail("no system font found; pass --font FILE.ttf");
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
@@ -86,120 +88,212 @@ int main(int argc, char** argv) {
     if (!SDL_Vulkan_CreateSurface(win, static_cast<VkInstance>(r->vkInstance()), nullptr, &surface))
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
+    qw::Font font(*r, fontPath, 18);
+    if (!font.ok()) return fail(font.error());
 
     qw::Vfs vfs(basedir, game);
-    qw::Assets assets(vfs, *r);
-    if (!assets.loadPalette(err)) return fail(err);
-    const bool live = !server.empty();
-    qw::DemoPlayer demo(live ? std::string() : demoPath);
-    if (!live && !demo.ok()) return fail(demo.error());
+    std::unique_ptr<qw::Assets> assets;
+    std::unique_ptr<qw::DemoPlayer> demo;
 #ifndef _WIN32
     std::unique_ptr<qw::LiveSession> session;
-    if (live) {
+#endif
+    std::string sourceLabel, mapKey;  // mapKey: map name + servercount of what is loaded
+    qw::Menu menu;
+    bool menuSeen = false;  // selftest: the menu was opened and closed over a running source
+
+    // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
+    auto openSource = [&](const std::string& what) -> bool {
+        demo.reset();
+#ifndef _WIN32
+        if (session) { session->finish(); session.reset(); }
+#endif
+        assets = std::make_unique<qw::Assets>(vfs, *r);  // drops the previous map
+        mapKey.clear();
+        if (!assets->loadPalette(err)) { menu.status = err; return false; }
+        const bool isDemo = what.size() > 4 && (what.compare(what.size() - 4, 4, ".qwd") == 0 || what.compare(what.size() - 4, 4, ".QWD") == 0);
+        if (isDemo) {
+            demo = std::make_unique<qw::DemoPlayer>(what);
+            if (!demo->ok()) { menu.status = demo->error(); demo.reset(); return false; }
+            sourceLabel = "demo " + what.substr(what.find_last_of("/\\") == std::string::npos ? 0 : what.find_last_of("/\\") + 1);
+            return true;
+        }
+#ifndef _WIN32
         qw::LiveOptions lo;
-        lo.server = server;
+        lo.server = what;
         lo.basedir = basedir;
         lo.name = "qwnext";
         session = std::make_unique<qw::LiveSession>(lo);
-        if (!session->start()) return fail(session->error());
-    }
-    auto parser = [&]() -> const qw::SvcParser& { return session ? session->parser() : demo.parser(); };
+        if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
+        sourceLabel = "live " + what;
+        return true;
 #else
-    auto parser = [&]() -> const qw::SvcParser& { return demo.parser(); };
+        menu.status = "ao vivo ainda não disponível no Windows; abra uma .qwd";
+        return false;
 #endif
-    std::string mapKey;  // map name + servercount of what is loaded
+    };
+    auto hasSource = [&] {
+#ifndef _WIN32
+        if (session) return true;
+#endif
+        return demo != nullptr;
+    };
+    auto parser = [&]() -> const qw::SvcParser* {
+#ifndef _WIN32
+        if (session) return &session->parser();
+#endif
+        return demo ? &demo->parser() : nullptr;
+    };
+
+    if (!demoPath.empty() || !server.empty()) {
+        menu.input = demoPath.empty() ? server : demoPath;
+        if (!openSource(menu.input)) return fail(menu.status);  // a source named on the command line must work
+        menu.open = false;
+    }
+    SDL_StartTextInput(win);
 
     qw::Camera cam;
     qw::Scene scene;
-    std::string title;
     Uint64 last = SDL_GetTicksNS(), started = last;
     bool quit = false, resized = false, pausedOnce = false, pauseChecked = false;
     double pausedAt = 0;
     unsigned frames = 0;
     const double speed = selftest > 0 ? 4.0 : 1.0;
+    float mouseScale = 1;  // window points to pixels
+
+    auto act = [&](qw::Menu::Action a) {
+        if (a == qw::Menu::Action::Quit) quit = true;
+        if (a == qw::Menu::Action::Resume && hasSource()) menu.open = false;
+        if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
+    };
 
     while (!quit) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                if (ev.key.key == SDLK_ESCAPE) quit = true;
-                if (ev.key.key == SDLK_SPACE && !live) demo.setPaused(!demo.paused());
-                if (ev.key.key == SDLK_TAB) {  // next current player
-                    for (int k = 1; k <= qw::kMaxClients; k++) {
-                        int s = (scene.tracked + k) % qw::kMaxClients;
-                        if (qw::playerCurrent(parser(), s)) { track = s; break; }
+                if (ev.key.key == SDLK_ESCAPE) { if (hasSource()) menu.open = !menu.open; }
+                else if (menu.open) {
+                    if (ev.key.key == SDLK_BACKSPACE) menu.backspace();
+                    if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) act(qw::Menu::Action::Open);
+                } else {
+                    if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
+                    if (ev.key.key == SDLK_TAB && parser()) {  // next current player
+                        for (int k = 1; k <= qw::kMaxClients; k++) {
+                            int s = (scene.tracked + k + qw::kMaxClients) % qw::kMaxClients;
+                            if (qw::playerCurrent(*parser(), s)) { track = s; break; }
+                        }
                     }
                 }
             }
+            if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) menu.typed(ev.text.text);
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) menu.hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
+                act(menu.click(ev.button.x * mouseScale, ev.button.y * mouseScale));
         }
         const Uint64 now = SDL_GetTicksNS();
         const double dt = (now - last) / 1e9;
         last = now;
         const double wall = (now - started) / 1e9;
 
-        if (selftest > 0 && !live) {  // scripted checks: pause at 25% for a while, resize at 50%, stop at 100%
-            if (!pausedOnce && wall > selftest * 0.25) { demo.setPaused(true); pausedAt = demo.time(); pausedOnce = true; }
-            if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
-                if (demo.time() != pausedAt) return fail("selftest: demo clock moved while paused");
-                demo.setPaused(false);
-                pauseChecked = true;
+        if (selftest > 0) {  // scripted checks
+            if (demo) {  // pause at 25% for a while, resize at 50%
+                if (!pausedOnce && wall > selftest * 0.25) { demo->setPaused(true); pausedAt = demo->time(); pausedOnce = true; }
+                if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
+                    if (demo->time() != pausedAt) return fail("selftest: demo clock moved while paused");
+                    demo->setPaused(false);
+                    pauseChecked = true;
+                }
+                if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
             }
-            if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
+            if (!menuSeen && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
+            if (menuSeen && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
             if (wall > selftest) quit = true;
         }
 
-        bool ready = true;  // the protocol state describes a complete scene
+        bool ready = false;  // the protocol state describes a complete scene
 #ifndef _WIN32
         if (session) {
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
-            for (int k = 0; k < 64; k++)
-                if (!session->step(0)) return fail("live: " + session->error());
-            ready = session->active();
-            if (selftest > 0 && wall > selftest) quit = true;
-        } else
+            for (int k = 0; k < 64 && session; k++)
+                if (!session->step(0)) {
+                    if (selftest > 0) return fail("live: " + session->error());
+                    menu.status = "conexão encerrada: " + session->error();
+                    session->finish();
+                    session.reset();
+                    menu.open = true;
+                }
+            ready = session && session->active();
+        }
 #endif
-        if (!demo.advance(dt * speed)) return fail(demo.error());
-        const qw::SvcParser& ps = parser();
-        if (ready && ps.models.size() >= 2) {  // first map or a map change
-            const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
-            if (key != mapKey) {
-                mapKey = key;
-                if (!assets.loadMap(ps.models[1], err)) return fail(err);
+        if (demo) {
+            if (!demo->advance(dt * speed)) {
+                if (selftest > 0) return fail(demo->error());
+                menu.status = demo->error();
+                demo.reset();
+                menu.open = true;
+            } else {
+                ready = true;
             }
         }
-        qw::buildScene(ps, track, scene);
-        if (scene.tracked >= 0)
-            for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
-        // else: keep the last camera (free camera fallback, M2-D4)
+        if (ready) {
+            const qw::SvcParser& ps = *parser();
+            if (ps.models.size() >= 2) {  // first map or a map change
+                const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
+                if (key != mapKey) {
+                    mapKey = key;
+                    if (!assets->loadMap(ps.models[1], err)) {
+                        if (selftest > 0) return fail(err);
+                        menu.status = err;
+                        menu.open = true;
+                    }
+                }
+            }
+            qw::buildScene(ps, track, scene);
+            if (scene.tracked >= 0)
+                for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
+            // else: keep the last camera (free camera fallback, M2-D4)
+        }
 
-        int pw = 0, ph = 0;
+        int pw = 0, ph = 0, ww = 0, wh = 0;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);
-        if (!assets.map().empty()) {
-            const auto draw = assets.resolve(scene, live ? wall : demo.time());
-            if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err)) return fail(err);
-            ++frames;
+        SDL_GetWindowSize(win, &ww, &wh);
+        mouseScale = ww > 0 ? static_cast<float>(pw) / ww : 1;
+        if (pw <= 0 || ph <= 0) { SDL_Delay(16); continue; }  // minimized
+
+        qw::Overlay overlay;
+        if (hasSource()) {
+            qw::HudState hs;
+            hs.map = assets ? assets->map() : "";
+            hs.source = sourceLabel;
+            if (demo) {
+                hs.state = demo->finished() ? "fim" : demo->paused() ? "pausado" : "rodando";
+                hs.clock = clockText(demo->time());
+            } else {
+                hs.state = ready ? "ao vivo" : "conectando";
+            }
+            if (ready && scene.tracked >= 0) {
+                const std::string& ui = parser()->players[scene.tracked].userinfo;
+                size_t n = ui.find("\\name\\");
+                if (n != std::string::npos) hs.player = ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
+            }
+            qw::buildHud(overlay, font, hs, pw, ph);
         }
-        std::string t = live ? "QWNext - live " + server + " " + assets.map() + " - " + (ready ? "spectating" : "connecting")
-                             : "QWNext - demo " + assets.map() + " - " + (demo.finished() ? "end" : demo.paused() ? "paused" : "playing") +
-                                   " " + clockText(demo.time());
-        if (scene.tracked >= 0) {
-            const std::string& ui = parser().players[scene.tracked].userinfo;
-            size_t n = ui.find("\\name\\");
-            if (n != std::string::npos) t += " - " + ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
-        }
-        if (t != title) { SDL_SetWindowTitle(win, t.c_str()); title = t; }
-        if (!live && demo.finished() && selftest <= 0) SDL_Delay(16);  // idle at the end; Esc closes
+        menu.canResume = hasSource();
+        if (menu.open) menu.build(overlay, font, pw, ph);
+        const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
+        if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
+        ++frames;
+        if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU
     }
 #ifndef _WIN32
     if (session) session->finish();
 #endif
 
-    if (live) std::printf("qwnext: %u frames, live %s, validation messages %u\n", frames, assets.map().c_str(), r->validationMessages());
-    else std::printf("qwnext: %u frames, demo %s at %s%s, validation messages %u\n", frames, assets.map().c_str(),
-                     clockText(demo.time()).c_str(), demo.finished() ? " (end)" : "", r->validationMessages());
+    std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
+                assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
+                r->validationMessages());
     if (selftest > 0) {
-        if (!frames || (!live && (!pauseChecked || !resized))) return fail("selftest: did not render, pause or resize");
+        if (!frames || !menuSeen || (demo && (!pauseChecked || !resized))) return fail("selftest: did not render, pause, resize or show the menu");
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
         std::printf("CLIENT SELFTEST: PASS\n");
     }

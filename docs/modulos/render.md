@@ -78,3 +78,15 @@ A câmera, quando não há `--track`, segue o primeiro jogador do lote mais novo
 ## Entradas inválidas (A7): `tests/render/invalid.sh`
 
 O script roda o `qwnext-view` com timeout de 20 s em seis casos: BSP ausente, BSP truncado, BSP Half-Life (v30), QWD truncado, `palette.lmp` ausente e MDL ausente. Nos cinco primeiros, o esperado é código de saída diferente de zero e uma mensagem com o nome do arquivo e o motivo. No do MDL ausente, a renderização continua e aparece `assets: skipping ...`. Depois de cada caso, uma renderização válida tem de funcionar. O script imprime `INVALID: PASS` e roda no job `render` da CI, logo após o `smoke.sh`. O teste revelou um defeito: o erro de QWD truncado não dizia qual era o arquivo. Corrigido em `view.cpp`.
+
+## Overlay 2D (`Overlay`, pipeline `ui`)
+
+O `Overlay` é desenhado no mesmo passo de renderização, depois da cena. O pipeline `ui` (`ui.vert`/`ui.frag`) não usa depth e faz blend pré-multiplicado (`ONE`, `ONE_MINUS_SRC_ALPHA`). As posições são em pixels: o push constant leva `2/w`, `2/h` e a translação.
+
+`OverlayDraw` carrega a faixa de índices, a textura (`-1` ou `0` significam branco), a translação e um scissor opcional. O scissor é recortado ao alvo; se ficar vazio, o draw é pulado.
+
+A geometria vai para buffers host-visible, que crescem com `vkDeviceWaitIdle` quando falta espaço. Como só há um quadro em voo, dá para sobrescrever esses buffers a cada quadro.
+
+As texturas de overlay (`createOverlayTexture` e `releaseOverlayTexture`) têm pool próprio e sampler linear, e não são afetadas pela troca de mapa. O slot 0 é o branco 1x1, que nunca é liberado. O limite é de 1024 texturas (`ponytail:`).
+
+Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e desenha só o overlay. É o caso do menu antes de abrir qualquer mapa. Por isso, `drawWorld` foi dividido em `drawScene` + overlay.

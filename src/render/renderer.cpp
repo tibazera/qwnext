@@ -13,6 +13,8 @@
 
 #include "world.frag.h"
 #include "world.vert.h"
+#include "ui.frag.h"
+#include "ui.vert.h"
 
 namespace qw {
 
@@ -90,6 +92,7 @@ public:
         destroyWorld();
         destroyTarget();
         destroySwapchain();
+        if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
     }
@@ -225,7 +228,28 @@ public:
         pli.pPushConstantRanges = &pcr;
         VK(vkCreatePipelineLayout(dev_, &pli, nullptr, &pipeLayout_));
         cleanup_.push_back([this] { vkDestroyPipelineLayout(dev_, pipeLayout_, nullptr); });
-        createPipeline();
+        pipeline_ = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), false);
+        cleanup_.push_back([this] { vkDestroyPipeline(dev_, pipeline_, nullptr); });
+        uiPipeline_ = createPipeline(ui_vert, sizeof(ui_vert), ui_frag, sizeof(ui_frag), true);
+        cleanup_.push_back([this] { vkDestroyPipeline(dev_, uiPipeline_, nullptr); });
+        // Overlay textures get their own pool: they outlive world reloads.
+        VkDescriptorPoolSize ups{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1024};
+        VkDescriptorPoolCreateInfo udp{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        udp.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
+        udp.maxSets = 1024;  // ponytail: fixed cap on live overlay textures (glyph atlases, images)
+        udp.poolSizeCount = 1;
+        udp.pPoolSizes = &ups;
+        VK(vkCreateDescriptorPool(dev_, &udp, nullptr, &uiPool_));
+        cleanup_.push_back([this] {
+            for (auto& t : uiTextures_) if (t.img.img) destroy(t.img);
+            vkDestroyDescriptorPool(dev_, uiPool_, nullptr);
+        });
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        VK(vkCreateSampler(dev_, &si, nullptr, &uiSampler_));
+        cleanup_.push_back([this] { vkDestroySampler(dev_, uiSampler_, nullptr); });
+        const uint8_t white[4] = {255, 255, 255, 255};
+        std::string terr;
+        if (createOverlayTexture(white, 1, 1, terr) != 0) throw VkError("white overlay texture: " + terr);
     }
 
     bool loadWorld(const BspWorld& w, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& pal, std::string& err) override {
@@ -348,16 +372,16 @@ public:
         }
     }
 
-    bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err) override {
+    bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err,
+                         const Overlay* overlay) override {
         try {
-            if (!vbuf_.buf) throw VkError("no world loaded");
             if (!width || !height || width > 8192 || height > 8192) throw VkError("bad target size");
             ensureTarget(width, height);
             VK(vkResetCommandBuffer(cmd_, 0));
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             VK(vkBeginCommandBuffer(cmd_, &bi));
-            recordScene(cam, entities, width, height);
+            recordScene(cam, entities, width, height, overlay);
             VkBufferImageCopy reg{};
             reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             reg.imageExtent = {width, height, 1};
@@ -385,6 +409,48 @@ public:
     }
 
 
+    int createOverlayTexture(const uint8_t* rgba, uint32_t w, uint32_t h, std::string& err) override {
+        try {
+            if (!w || !h || w > 8192 || h > 8192) throw VkError("bad overlay texture size");
+            size_t slot = 0;
+            while (slot < uiTextures_.size() && uiTextures_[slot].img.img) slot++;
+            UiTexture t;
+            t.img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            try {
+                upload(t.img, rgba, size_t(w) * h * 4);
+                VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+                ai.descriptorPool = uiPool_;
+                ai.descriptorSetCount = 1;
+                ai.pSetLayouts = &setLayout_;
+                VK(vkAllocateDescriptorSets(dev_, &ai, &t.set));
+            } catch (...) {
+                destroy(t.img);
+                throw;
+            }
+            VkDescriptorImageInfo ii{uiSampler_, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = t.set;
+            wr.descriptorCount = 1;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            wr.pImageInfo = &ii;
+            vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
+            if (slot == uiTextures_.size()) uiTextures_.push_back(t);
+            else uiTextures_[slot] = t;
+            return static_cast<int>(slot);
+        } catch (const std::exception& e) {
+            err = e.what();
+            return -1;
+        }
+    }
+
+    void releaseOverlayTexture(int handle) override {
+        if (handle <= 0 || static_cast<size_t>(handle) >= uiTextures_.size() || !uiTextures_[handle].img.img) return;  // 0 = white, kept
+        vkDeviceWaitIdle(dev_);
+        vkFreeDescriptorSets(dev_, uiPool_, 1, &uiTextures_[handle].set);
+        destroy(uiTextures_[handle].img);
+        uiTextures_[handle] = UiTexture{};
+    }
+
     void* vkInstance() const override { return instance_; }
 
     bool attachSurface(uint64_t surface, std::string& err) override {
@@ -397,10 +463,10 @@ public:
         return true;
     }
 
-    bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::string& err) override {
+    bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::string& err,
+                 const Overlay* overlay) override {
         try {
             if (!surface_) throw VkError("no surface attached");
-            if (!vbuf_.buf) throw VkError("no world loaded");
             if (!width || !height) return true;  // minimised
             if (!swapchain_ || reqW_ != width || reqH_ != height) recreateSwapchain(width, height);
             if (!swapchain_) return true;  // surface reports a zero extent right now
@@ -415,7 +481,7 @@ public:
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             VK(vkBeginCommandBuffer(cmd_, &bi));
-            recordScene(cam, entities, width, height);
+            recordScene(cam, entities, width, height, overlay);
             const VkImage sw = swapImages_[idx];
             imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -671,11 +737,13 @@ private:
         return m;
     }
 
-    void createPipeline() {
-        VkShaderModule vs = module(world_vert, sizeof(world_vert));
+    // ui = the 2D overlay pipeline: OverlayVertex input, premultiplied alpha blending, no depth test.
+    VkPipeline createPipeline(const uint32_t* vcode, size_t vbytes, const uint32_t* fcode, size_t fbytes, bool ui) {
+        VkPipeline result = VK_NULL_HANDLE;
+        VkShaderModule vs = module(vcode, vbytes);
         VkShaderModule fs = VK_NULL_HANDLE;
         try {
-            fs = module(world_frag, sizeof(world_frag));
+            fs = module(fcode, fbytes);
             VkPipelineShaderStageCreateInfo st[2]{{VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}, {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO}};
             st[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
             st[0].module = vs;
@@ -683,11 +751,16 @@ private:
             st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             st[1].module = fs;
             st[1].pName = "main";
-            VkVertexInputBindingDescription bind{0, sizeof(WorldVertex), VK_VERTEX_INPUT_RATE_VERTEX};
+            VkVertexInputBindingDescription bind{0, static_cast<uint32_t>(ui ? sizeof(OverlayVertex) : sizeof(WorldVertex)), VK_VERTEX_INPUT_RATE_VERTEX};
             VkVertexInputAttributeDescription attr[3] = {
                 {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(WorldVertex, pos)},
                 {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(WorldVertex, st)},
                 {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(WorldVertex, lm)}};
+            if (ui) {
+                attr[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, pos)};
+                attr[1] = {1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(OverlayVertex, color)};
+                attr[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, uv)};
+            }
             VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
             vin.vertexBindingDescriptionCount = 1;
             vin.pVertexBindingDescriptions = &bind;
@@ -705,11 +778,20 @@ private:
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
             ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-            ds.depthTestEnable = VK_TRUE;
-            ds.depthWriteEnable = VK_TRUE;
+            ds.depthTestEnable = ui ? VK_FALSE : VK_TRUE;
+            ds.depthWriteEnable = ui ? VK_FALSE : VK_TRUE;
             ds.depthCompareOp = VK_COMPARE_OP_LESS;
             VkPipelineColorBlendAttachmentState cba{};
             cba.colorWriteMask = 0xF;
+            if (ui) {
+                cba.blendEnable = VK_TRUE;
+                cba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+                cba.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                cba.colorBlendOp = VK_BLEND_OP_ADD;
+                cba.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+                cba.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+                cba.alphaBlendOp = VK_BLEND_OP_ADD;
+            }
             VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
             cb.attachmentCount = 1;
             cb.pAttachments = &cba;
@@ -735,8 +817,7 @@ private:
             gp.pColorBlendState = &cb;
             gp.pDynamicState = &dy;
             gp.layout = pipeLayout_;
-            VK(vkCreateGraphicsPipelines(dev_, VK_NULL_HANDLE, 1, &gp, nullptr, &pipeline_));
-            cleanup_.push_back([this] { vkDestroyPipeline(dev_, pipeline_, nullptr); });
+            VK(vkCreateGraphicsPipelines(dev_, VK_NULL_HANDLE, 1, &gp, nullptr, &result));
         } catch (...) {
             vkDestroyShaderModule(dev_, vs, nullptr);
             if (fs) vkDestroyShaderModule(dev_, fs, nullptr);
@@ -744,10 +825,12 @@ private:
         }
         vkDestroyShaderModule(dev_, vs, nullptr);
         vkDestroyShaderModule(dev_, fs, nullptr);
+        return result;
     }
 
     // Draws the scene into color_ and leaves it in TRANSFER_SRC_OPTIMAL (read by the copy or the blit).
-    void recordScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height) {
+    void recordScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, const Overlay* overlay) {
+        if (overlay) uploadOverlay(*overlay);
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -756,7 +839,7 @@ private:
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-        drawWorld(cam, entities, width, height, color_.view, depth_.view);
+        drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay);
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -819,6 +902,49 @@ private:
         swapH_ = ext.height;
     }
 
+    // Copies the overlay geometry into host-visible buffers (grown as needed). Safe to overwrite every frame:
+    // the previous frame finished before this one is recorded (one frame in flight).
+    void uploadOverlay(const Overlay& o) {
+        auto fit = [&](Buffer& b, size_t bytes, VkBufferUsageFlags usage) {
+            if (b.buf && b.size >= bytes) return;
+            vkDeviceWaitIdle(dev_);
+            destroy(b);
+            b = createBuffer(std::max<VkDeviceSize>(bytes, 64 * 1024), usage);
+        };
+        if (o.vertices.empty() || o.indices.empty()) return;
+        fit(uiVerts_, o.vertices.size() * sizeof(OverlayVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        fit(uiIdx_, o.indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        std::memcpy(uiVerts_.map, o.vertices.data(), o.vertices.size() * sizeof(OverlayVertex));
+        std::memcpy(uiIdx_.map, o.indices.data(), o.indices.size() * 4);
+    }
+
+    void drawOverlay(const Overlay& o, uint32_t w, uint32_t h) {
+        if (!uiVerts_.buf || o.vertices.empty()) return;
+        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, uiPipeline_);
+        VkDeviceSize zero = 0;
+        vkCmdBindVertexBuffers(cmd_, 0, 1, &uiVerts_.buf, &zero);
+        vkCmdBindIndexBuffer(cmd_, uiIdx_.buf, 0, VK_INDEX_TYPE_UINT32);
+        const VkRect2D full{{0, 0}, {w, h}};
+        for (const OverlayDraw& d : o.draws) {
+            if (!d.indexCount || uint64_t(d.firstIndex) + d.indexCount > o.indices.size()) continue;
+            int t = d.texture < 0 ? 0 : d.texture;
+            if (static_cast<size_t>(t) >= uiTextures_.size() || !uiTextures_[t].img.img) t = 0;
+            VkRect2D sc = full;
+            if (d.scissor) {  // clamp to the target; an empty rectangle draws nothing
+                int x0 = std::clamp(d.clip[0], 0, int(w)), y0 = std::clamp(d.clip[1], 0, int(h));
+                int x1 = std::clamp(d.clip[0] + d.clip[2], x0, int(w)), y1 = std::clamp(d.clip[1] + d.clip[3], y0, int(h));
+                if (x1 == x0 || y1 == y0) continue;
+                sc = {{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
+            }
+            vkCmdSetScissor(cmd_, 0, 1, &sc);
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &uiTextures_[t].set, 0, nullptr);
+            float pc[20] = {2.0f / w, 2.0f / h, d.translate[0], d.translate[1]};
+            vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), pc);
+            vkCmdDrawIndexed(cmd_, d.indexCount, 1, d.firstIndex, 0, 0);
+        }
+        vkCmdSetScissor(cmd_, 0, 1, &full);
+    }
+
     // GLQuake's R_RotateForEntity: yaw about z, then -pitch about y, then roll about x, then the origin.
     static Mat4 entityMatrix(const DrawEntity& e) {
         const float d = 3.14159265358979f / 180;
@@ -835,7 +961,8 @@ private:
         return model;
     }
 
-    void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView) {
+    void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView,
+                   const Overlay* overlay) {
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = colorView;
         ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -859,6 +986,12 @@ private:
         VkRect2D sc{{0, 0}, {w, h}};
         vkCmdSetViewport(cmd_, 0, 1, &vp);
         vkCmdSetScissor(cmd_, 0, 1, &sc);
+        if (vbuf_.buf) drawScene(cam, entities, w, h);  // no world yet (menu before any map): overlay only
+        if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
+        vkCmdEndRendering(cmd_);
+    }
+
+    void drawScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h) {
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         VkDeviceSize zero = 0;
         vkCmdBindVertexBuffers(cmd_, 0, 1, &vbuf_.buf, &zero);
@@ -899,7 +1032,6 @@ private:
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
         }
-        vkCmdEndRendering(cmd_);
     }
 
     std::vector<std::function<void()>> cleanup_;  // device-lifetime objects, destroyed in reverse order
@@ -918,6 +1050,13 @@ private:
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
+    // Overlay.
+    VkPipeline uiPipeline_ = VK_NULL_HANDLE;
+    VkDescriptorPool uiPool_ = VK_NULL_HANDLE;
+    VkSampler uiSampler_ = VK_NULL_HANDLE;
+    struct UiTexture { Image img; VkDescriptorSet set = VK_NULL_HANDLE; };
+    std::vector<UiTexture> uiTextures_;  // index = handle; img.img null = free slot
+    Buffer uiVerts_, uiIdx_;
     // World.
     std::vector<Image> textures_;
     std::vector<std::array<float, 2>> texSizes_;

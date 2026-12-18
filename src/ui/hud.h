@@ -1,0 +1,24 @@
+// In-game HUD (M2 A5): a bottom bar with map, source, playback state and time, plus the tracked player.
+// Builds overlay geometry only; the renderer draws it over the scene.
+#pragma once
+#include <string>
+
+#include "render/renderer.h"
+#include "ui/font.h"
+
+namespace qw {
+
+struct HudState {
+    std::string map;     // e.g. "maps/dm4.bsp"
+    std::string source;  // "demo pub1b.qwd" or "live 1.2.3.4:27500"
+    std::string state;   // "playing", "paused", "end", "connecting", "spectating"
+    std::string clock;   // "m:ss.s", empty for live
+    std::string player;  // tracked player name, empty for the free camera
+};
+
+// Appends a filled rectangle with a premultiplied colour (texture 0 = white).
+void overlayRect(Overlay& o, float x, float y, float w, float h, const uint8_t rgba[4]);
+
+void buildHud(Overlay& o, const Font& font, const HudState& s, int width, int height);
+
+}  // namespace qw

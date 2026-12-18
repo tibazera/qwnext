@@ -1,10 +1,11 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
-//                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation]
+//                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu]
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
 #include <algorithm>
 #include <cstdio>
+#include <memory>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -13,6 +14,9 @@
 #include <vector>
 
 #include "client/assets.h"
+#include "ui/font.h"
+#include "ui/hud.h"
+#include "ui/menu.h"
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -41,6 +45,7 @@ static int usage() {
 }
 
 int main(int argc, char** argv) {
+    bool hud = false, menu = false;  // --hud: draw the HUD overlay too; --menu: and the menu (A5 captures)
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
     int track = -1;
@@ -63,6 +68,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demo = argv[++i];
         else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--hud")) hud = true;
+        else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;
         else return usage();
     }
     if (!demo.empty()) {
@@ -85,7 +92,22 @@ int main(int argc, char** argv) {
     if (!assets.loadPalette(err) || !assets.loadMap(map, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     std::vector<uint8_t> rgba;
-    if (!r->renderOffscreen(cam, draw, w, h, rgba, err)) {
+    qw::Overlay overlay;
+    std::unique_ptr<qw::Font> font;
+    if (hud) {
+        font = std::make_unique<qw::Font>(*r, qw::defaultFontPath(), 18);
+        if (!font->ok()) { std::fprintf(stderr, "view: %s\n", font->error().c_str()); return 1; }
+        qw::HudState hs{map, demo.empty() ? "camera livre" : "demo " + demo, demo.empty() ? "view" : "playing", "", ""};
+        qw::buildHud(overlay, *font, hs, static_cast<int>(w), static_cast<int>(h));
+        if (menu) {
+            qw::Menu m;
+            m.canResume = true;
+            m.input = "qw.example.net:27500";
+            m.status = "exemplo de aviso";
+            m.build(overlay, *font, static_cast<int>(w), static_cast<int>(h));
+        }
+    }
+    if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;
     }
