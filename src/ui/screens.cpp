@@ -27,6 +27,7 @@ struct Screens::Impl {
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
+    bool conOpening = false;  // set when shown, consumed by the next frame (jump to the newest line)
     std::vector<std::string> conLines;
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
@@ -187,7 +188,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
     Rml::Element* log = m.conDoc->GetElementById("log");
     if (console.open) m.ui->context().Update();  // queued wheel scrolling lands before the at-bottom check
-    const bool opening = console.open && !m.conDoc->IsVisible();
+    const bool opening = console.open && (m.conOpening || !m.conDoc->IsVisible());
+    m.conOpening = false;
     const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
     bool newLines = false;
     if (console.open) {
@@ -213,7 +215,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
 void Screens::showConsole(bool on) {
     Rml::ElementDocument* d = impl_->conDoc;
     if (on) {
-        if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+        if (!d->IsVisible()) {
+            d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+            impl_->conOpening = true;
+        }
         d->PullToFront();
     } else if (d->IsVisible()) d->Hide();
     impl_->ui->context().Update();  // hit tests of the next events see the new stacking
