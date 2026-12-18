@@ -25,6 +25,7 @@ struct DrawEntity {
 
 struct RendererOptions {
     bool validation = false;  // Khronos validation + synchronization validation; any message counts as an error
+    std::vector<std::string> instanceExtensions;  // e.g. what SDL_Vulkan_GetInstanceExtensions asks for
 };
 
 class Renderer {
@@ -43,6 +44,15 @@ public:
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.
     virtual bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
                                  std::string& err) = 0;
+    // Window path. The caller creates the surface (SDL_Vulkan_CreateSurface) on vkInstance() and hands it over;
+    // the renderer owns it from then on. present() draws exactly like renderOffscreen, then blits the image to the
+    // swapchain (so captures and the window share one draw path). Width/height are the drawable size in pixels;
+    // 0 (minimised) skips the frame.
+    virtual void* vkInstance() const = 0;  // VkInstance
+    virtual bool attachSurface(uint64_t surface, std::string& err) = 0;  // VkSurfaceKHR
+    virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,
+                         std::string& err) = 0;
+
     // Validation messages seen so far (always 0 without validation).
     virtual unsigned validationMessages() const = 0;
 };

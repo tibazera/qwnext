@@ -89,6 +89,8 @@ public:
         if (dev_) vkDeviceWaitIdle(dev_);
         destroyWorld();
         destroyTarget();
+        destroySwapchain();
+        if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
     }
 
@@ -111,13 +113,17 @@ public:
         vf.pNext = &dbg;
         vf.enabledValidationFeatureCount = 1;
         vf.pEnabledValidationFeatures = &sync;
+        std::vector<const char*> extList;
+        for (const std::string& e : opt.instanceExtensions) extList.push_back(e.c_str());
         if (opt.validation) {
             ici.pNext = &vf;
             ici.enabledLayerCount = 1;
             ici.ppEnabledLayerNames = &layer;
-            ici.enabledExtensionCount = 2;
-            ici.ppEnabledExtensionNames = exts;
+            extList.insert(extList.end(), std::begin(exts), std::end(exts));
         }
+        ici.enabledExtensionCount = static_cast<uint32_t>(extList.size());
+        ici.ppEnabledExtensionNames = extList.data();
+        wantSwapchain_ = !opt.instanceExtensions.empty();
         VK(vkCreateInstance(&ici, nullptr, &instance_));
         cleanup_.push_back([this] { vkDestroyInstance(instance_, nullptr); });
         if (opt.validation) {
@@ -161,6 +167,11 @@ public:
         qci.queueCount = 1;
         qci.pQueuePriorities = &prio;
         VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+        const char* swapExt = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
+        if (wantSwapchain_) {
+            dci.enabledExtensionCount = 1;
+            dci.ppEnabledExtensionNames = &swapExt;
+        }
         dci.pNext = &want;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
@@ -346,18 +357,7 @@ public:
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             VK(vkBeginCommandBuffer(cmd_, &bi));
-            imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT,
-                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-            imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
-                         VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-            drawWorld(cam, entities, width, height, color_.view, depth_.view);
-            imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+            recordScene(cam, entities, width, height);
             VkBufferImageCopy reg{};
             reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             reg.imageExtent = {width, height, 1};
@@ -377,6 +377,84 @@ public:
             VK(vkEndCommandBuffer(cmd_));
             submitAndWait();
             rgba.assign(static_cast<const uint8_t*>(readback_.map), static_cast<const uint8_t*>(readback_.map) + size_t(width) * height * 4);
+            return true;
+        } catch (const std::exception& e) {
+            err = e.what();
+            return false;
+        }
+    }
+
+
+    void* vkInstance() const override { return instance_; }
+
+    bool attachSurface(uint64_t surface, std::string& err) override {
+        surface_ = reinterpret_cast<VkSurfaceKHR>(surface);
+        VkBool32 ok = VK_FALSE;
+        if (!wantSwapchain_ || vkGetPhysicalDeviceSurfaceSupportKHR(pd_, qfi_, surface_, &ok) != VK_SUCCESS || !ok) {
+            err = "the graphics queue cannot present to this surface";
+            return false;
+        }
+        return true;
+    }
+
+    bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::string& err) override {
+        try {
+            if (!surface_) throw VkError("no surface attached");
+            if (!vbuf_.buf) throw VkError("no world loaded");
+            if (!width || !height) return true;  // minimised
+            if (!swapchain_ || reqW_ != width || reqH_ != height) recreateSwapchain(width, height);
+            if (!swapchain_) return true;  // surface reports a zero extent right now
+            width = swapW_;  // draw at the swapchain's real extent
+            height = swapH_;
+            ensureTarget(width, height);
+            uint32_t idx = 0;
+            VkResult ar = vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx);
+            if (ar == VK_ERROR_OUT_OF_DATE_KHR) { destroySwapchain(); return true; }
+            if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) check(ar, "vkAcquireNextImageKHR");
+            VK(vkResetCommandBuffer(cmd_, 0));
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            VK(vkBeginCommandBuffer(cmd_, &bi));
+            recordScene(cam, entities, width, height);
+            const VkImage sw = swapImages_[idx];
+            imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkImageBlit blit{};
+            blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            blit.srcOffsets[1] = blit.dstOffsets[1] = {static_cast<int32_t>(width), static_cast<int32_t>(height), 1};
+            vkCmdBlitImage(cmd_, color_.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, sw, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                           VK_FILTER_NEAREST);
+            imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                         VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
+            VK(vkEndCommandBuffer(cmd_));
+            VkSemaphoreSubmitInfo waitInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+            waitInfo.semaphore = acquired_;
+            waitInfo.stageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+            VkSemaphoreSubmitInfo signalInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
+            signalInfo.semaphore = rendered_[idx];
+            signalInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+            VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+            cbi.commandBuffer = cmd_;
+            VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+            si.waitSemaphoreInfoCount = 1;
+            si.pWaitSemaphoreInfos = &waitInfo;
+            si.commandBufferInfoCount = 1;
+            si.pCommandBufferInfos = &cbi;
+            si.signalSemaphoreInfoCount = 1;
+            si.pSignalSemaphoreInfos = &signalInfo;
+            VK(vkResetFences(dev_, 1, &fence_));
+            VK(vkQueueSubmit2(queue_, 1, &si, fence_));
+            // ponytail: one frame in flight (CPU waits for the GPU each frame); add a second frame if CPU time matters.
+            VK(vkWaitForFences(dev_, 1, &fence_, VK_TRUE, UINT64_MAX));
+            VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+            pi.waitSemaphoreCount = 1;
+            pi.pWaitSemaphores = &rendered_[idx];
+            pi.swapchainCount = 1;
+            pi.pSwapchains = &swapchain_;
+            pi.pImageIndices = &idx;
+            VkResult pr = vkQueuePresentKHR(queue_, &pi);
+            if (pr == VK_ERROR_OUT_OF_DATE_KHR || pr == VK_SUBOPTIMAL_KHR) destroySwapchain();
+            else check(pr, "vkQueuePresentKHR");
             return true;
         } catch (const std::exception& e) {
             err = e.what();
@@ -668,6 +746,79 @@ private:
         vkDestroyShaderModule(dev_, fs, nullptr);
     }
 
+    // Draws the scene into color_ and leaves it in TRANSFER_SRC_OPTIMAL (read by the copy or the blit).
+    void recordScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height) {
+        imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE,
+                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+                     VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+        drawWorld(cam, entities, width, height, color_.view, depth_.view);
+        imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                     VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    }
+
+    void destroySwapchain() {
+        if (!dev_) return;
+        if (swapchain_ || !rendered_.empty()) vkDeviceWaitIdle(dev_);
+        for (VkSemaphore s : rendered_) vkDestroySemaphore(dev_, s, nullptr);
+        rendered_.clear();
+        if (acquired_) vkDestroySemaphore(dev_, acquired_, nullptr);
+        acquired_ = VK_NULL_HANDLE;
+        if (swapchain_) vkDestroySwapchainKHR(dev_, swapchain_, nullptr);
+        swapchain_ = VK_NULL_HANDLE;
+        swapImages_.clear();
+    }
+
+    void recreateSwapchain(uint32_t w, uint32_t h) {
+        destroySwapchain();
+        VkSurfaceCapabilitiesKHR caps;
+        VK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(pd_, surface_, &caps));
+        VkExtent2D ext = caps.currentExtent;
+        if (ext.width == UINT32_MAX) ext = {std::clamp(w, caps.minImageExtent.width, caps.maxImageExtent.width),
+                                            std::clamp(h, caps.minImageExtent.height, caps.maxImageExtent.height)};
+        if (!ext.width || !ext.height) return;
+        if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) throw VkError("swapchain cannot be a blit target");
+        uint32_t n = 0;
+        VK(vkGetPhysicalDeviceSurfaceFormatsKHR(pd_, surface_, &n, nullptr));
+        std::vector<VkSurfaceFormatKHR> fmts(n);
+        VK(vkGetPhysicalDeviceSurfaceFormatsKHR(pd_, surface_, &n, fmts.data()));
+        if (fmts.empty()) throw VkError("surface has no formats");
+        // UNORM keeps Quake's palette colours as they are (no sRGB re-encoding); the blit converts RGBA to BGRA.
+        VkSurfaceFormatKHR fmt = fmts[0];
+        for (const VkSurfaceFormatKHR& f : fmts)
+            if ((f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) fmt = f;
+        VkSwapchainCreateInfoKHR sci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
+        sci.surface = surface_;
+        sci.minImageCount = caps.maxImageCount ? std::min(caps.minImageCount + 1, caps.maxImageCount) : caps.minImageCount + 1;
+        sci.imageFormat = fmt.format;
+        sci.imageColorSpace = fmt.colorSpace;
+        sci.imageExtent = ext;
+        sci.imageArrayLayers = 1;
+        sci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        sci.preTransform = caps.currentTransform;
+        sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+        sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+        sci.clipped = VK_TRUE;
+        VK(vkCreateSwapchainKHR(dev_, &sci, nullptr, &swapchain_));
+        VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, nullptr));
+        swapImages_.resize(n);
+        VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, swapImages_.data()));
+        VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+        VK(vkCreateSemaphore(dev_, &sem, nullptr, &acquired_));
+        rendered_.resize(n, VK_NULL_HANDLE);
+        for (VkSemaphore& s : rendered_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &s));
+        reqW_ = w;
+        reqH_ = h;
+        swapW_ = ext.width;
+        swapH_ = ext.height;
+    }
+
     // GLQuake's R_RotateForEntity: yaw about z, then -pitch about y, then roll about x, then the origin.
     static Mat4 entityMatrix(const DrawEntity& e) {
         const float d = 3.14159265358979f / 180;
@@ -781,6 +932,14 @@ private:
     std::vector<Model> models_;
     std::vector<Image> modelTextures_;
     std::vector<VkDescriptorSet> modelSets_;
+    // Window.
+    bool wantSwapchain_ = false;
+    VkSurfaceKHR surface_ = VK_NULL_HANDLE;
+    VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
+    std::vector<VkImage> swapImages_;
+    VkSemaphore acquired_ = VK_NULL_HANDLE;
+    std::vector<VkSemaphore> rendered_;  // per swapchain image: presentation waits on it
+    uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
     // Offscreen target.
     Image color_, depth_;
     Buffer readback_;

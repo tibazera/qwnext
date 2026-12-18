@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "client/assets.h"
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -74,52 +75,13 @@ int main(int argc, char** argv) {
     if (basedir.empty() || map.empty() || out.empty() || !havePos) return usage();
 
     qw::Vfs vfs(basedir, game);
-    auto bsp = vfs.read(map);
-    auto pal = vfs.read("gfx/palette.lmp");
-    if (!bsp || !pal || pal->size() < 768) { std::fprintf(stderr, "view: cannot read %s or gfx/palette.lmp\n", map.c_str()); return 1; }
-    auto world = qw::loadBspWorld(*bsp);
-    if (!world) { std::fprintf(stderr, "view: %s is not a loadable BSP\n", map.c_str()); return 1; }
-    std::array<float, 64> styles;
-    styles.fill(1.0f);
-    auto atlas = qw::buildLightmapAtlas(*world, styles);
-    std::array<uint8_t, 768> palette;
-    std::memcpy(palette.data(), pal->data(), 768);
-
     std::string err;
     auto r = qw::Renderer::create(opt, err);
+    if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    qw::Assets assets(vfs, *r);
+    if (!assets.loadPalette(err) || !assets.loadMap(map, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     std::vector<uint8_t> rgba;
-    if (!r || !r->loadWorld(*world, atlas, palette, err)) {
-        std::fprintf(stderr, "view: %s\n", err.c_str());
-        return 1;
-    }
-    // Alias models referenced by the scene; anything else (brush models, sprites) is skipped for now.
-    std::map<std::string, std::pair<int, std::optional<qw::MdlModel>>> models;
-    std::vector<qw::DrawEntity> draw;
-    for (const qw::SceneEntity& se : scene.entities) {
-        if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
-            qw::DrawEntity de;
-            de.brush = std::atoi(se.model.c_str() + 1);
-            for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
-            draw.push_back(de);
-            continue;
-        }
-        if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;
-        auto it = models.find(se.model);
-        if (it == models.end()) {
-            std::optional<qw::MdlModel> md;
-            int handle = -1;
-            if (auto bytes = vfs.read(se.model)) md = qw::loadMdl(*bytes);
-            if (md) handle = r->loadModel(*md, palette, err);
-            if (handle < 0) std::fprintf(stderr, "view: skipping %s%s%s\n", se.model.c_str(), md ? ": " : "", md ? err.c_str() : "");
-            it = models.emplace(se.model, std::make_pair(handle, std::move(md))).first;
-        }
-        if (it->second.first < 0) continue;
-        qw::DrawEntity de;
-        de.model = it->second.first;
-        de.pose = qw::mdlPose(*it->second.second, se.frame, demoTime);
-        for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
-        draw.push_back(de);
-    }
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;
@@ -130,6 +92,6 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < size_t(w) * h; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
     if (std::fclose(f) != 0) { std::perror(out.c_str()); return 1; }
     std::printf("view: %s %ux%u, %zu faces, atlas %u, %zu models drawn, validation messages %u\n", map.c_str(), w, h,
-                world->faces.size(), atlas.size, draw.size(), r->validationMessages());
+                assets.faces(), assets.atlasSize(), draw.size(), r->validationMessages());
     return opt.validation && r->validationMessages() ? 1 : 0;
 }

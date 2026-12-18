@@ -13,6 +13,9 @@ if(MSVC)
 else()
   add_compile_options(-Wall -Wextra)
 endif()
+if(MINGW)
+  add_link_options(-static)  # no libstdc++/libgcc DLLs to ship next to the exe
+endif()
 if(QWNEXT_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   add_link_options(-fsanitize=address,undefined)
@@ -22,14 +25,18 @@ add_library(qwcore STATIC
   src/proto/checksum.cpp
   src/proto/svc.cpp
   src/net/netchan.cpp
-  src/net/udp.cpp
-  src/fs/vfs.cpp src/fs/download.cpp
+  src/fs/vfs.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)
 target_include_directories(qwcore PUBLIC src)
 
-add_executable(qwnext-spectate src/app/spectate.cpp)
-target_link_libraries(qwnext-spectate PRIVATE qwcore)
+# POSIX-only for now (sockets, *at() file calls): the live spectator and the map download.
+# ponytail: Windows gets demo playback only; port udp.cpp (winsock) and download.cpp before live mode there.
+if(NOT WIN32)
+  target_sources(qwcore PRIVATE src/net/udp.cpp src/fs/download.cpp)
+  add_executable(qwnext-spectate src/app/spectate.cpp)
+  target_link_libraries(qwnext-spectate PRIVATE qwcore)
+endif()
 
 # M2 renderer: built only where Vulkan and glslangValidator are available.
 find_package(Vulkan COMPONENTS glslangValidator)
@@ -43,7 +50,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/world.${stage} VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
-  add_library(qwrender STATIC src/render/renderer.cpp ${QW_SHADERS})
+  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp ${QW_SHADERS})
   target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
   if(NOT MSVC)
@@ -51,15 +58,30 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   endif()
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
+  # Windowed client: needs SDL3 (system package, or the copy the Windows Vulkan SDK ships).
+  find_package(SDL3 CONFIG QUIET)
+  if(NOT TARGET SDL3::SDL3 AND DEFINED ENV{VULKAN_SDK} AND EXISTS "$ENV{VULKAN_SDK}/Lib/SDL3.lib")
+    add_library(SDL3::SDL3 UNKNOWN IMPORTED)
+    set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION "$ENV{VULKAN_SDK}/Lib/SDL3.lib"
+                          INTERFACE_INCLUDE_DIRECTORIES "$ENV{VULKAN_SDK}/Include")
+  endif()
+  if(TARGET SDL3::SDL3)
+    add_executable(qwnext src/app/client.cpp)
+    target_link_libraries(qwnext PRIVATE qwrender SDL3::SDL3)
+  else()
+    message(STATUS "SDL3 not found: the windowed client qwnext is not built")
+  endif()
 else()
   message(STATUS "Vulkan or glslangValidator not found: qwnext-view is not built")
 endif()
 
 enable_testing()
-add_executable(qwnext-tests tests/test_main.cpp)
-target_link_libraries(qwnext-tests PRIVATE qwcore)
-target_compile_options(qwnext-tests PRIVATE -UNDEBUG)
-add_test(NAME unit COMMAND qwnext-tests)
+if(NOT WIN32)  # the unit tests cover the POSIX download code
+  add_executable(qwnext-tests tests/test_main.cpp)
+  target_link_libraries(qwnext-tests PRIVATE qwcore)
+  target_compile_options(qwnext-tests PRIVATE -UNDEBUG)
+  add_test(NAME unit COMMAND qwnext-tests)
+endif()
 
 if(QWNEXT_FUZZ)
   # Instrument the code under test too, or libFuzzer gets no coverage from the parser.

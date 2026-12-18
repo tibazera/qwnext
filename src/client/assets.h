@@ -1,0 +1,40 @@
+// Loads what a scene needs into the renderer: the map (world, lightmaps, textures) and alias models on first use.
+// Shared by qwnext-view and the windowed client.
+#pragma once
+#include <array>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+#include "client/scene.h"
+#include "fs/vfs.h"
+#include "render/renderer.h"
+#include "world/mdl.h"
+
+namespace qw {
+
+class Assets {
+public:
+    Assets(const Vfs& vfs, Renderer& r) : vfs_(vfs), r_(r) {}
+    // Reads gfx/palette.lmp. Call once before loadMap.
+    bool loadPalette(std::string& err);
+    // Loads a map and forgets every model (the renderer frees them with the old world). err names file and reason.
+    bool loadMap(const std::string& map, std::string& err);
+    const std::string& map() const { return map_; }
+    size_t faces() const { return faces_; }
+    uint32_t atlasSize() const { return atlasSize_; }
+    // Turns scene entities into draws: "*N" submodels and .mdl models (loaded on first sight; a model that
+    // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
+    std::vector<DrawEntity> resolve(const Scene& scene, double t);
+
+private:
+    const Vfs& vfs_;
+    Renderer& r_;
+    std::array<uint8_t, 768> palette_{};
+    std::string map_;
+    size_t faces_ = 0;
+    uint32_t atlasSize_ = 0;
+    std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
+};
+
+}  // namespace qw
