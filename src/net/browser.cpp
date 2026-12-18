@@ -127,8 +127,8 @@ void ServerBrowser::poll(double nowMs) {
     if (startedAt_ < 0) startedAt_ = nowMs;
     std::vector<uint8_t> buf;
     Addr from;
-    int masterReplies = 0;  // the rest stay queued in the socket for the next poll
-    for (int n = 0; n < kRecvPerPoll && masterReplies < kMasterRepliesPerPoll && sock_->recv(buf, from, 0); ++n) {
+    int masterReplies = 0, n = 0;  // the rest stay queued in the socket for the next poll
+    for (; n < kRecvPerPoll && masterReplies < kMasterRepliesPerPoll && sock_->recv(buf, from, 0); ++n) {
         if (std::find(masters_.begin(), masters_.end(), from) != masters_.end()) {
             ++masterReplies;
             if (servers_.size() >= kMaxServers) continue;
@@ -159,7 +159,10 @@ void ServerBrowser::poll(double nowMs) {
         if (sentAt_[i] == 0) last = nowMs;  // still queued
         else last = std::max(last, sentAt_[i]);
     }
-    if (nowMs - last > kTimeoutMs) busy_ = false;
+    // a budget-capped poll may have left replies queued: the refresh ends only on a poll that drained the socket
+    const bool capped = n >= kRecvPerPoll || masterReplies >= kMasterRepliesPerPoll;
+    // a flood cannot keep it busy forever: hard stop 4x the timeout after the last query
+    if ((!capped && nowMs - last > kTimeoutMs) || nowMs - last > 4 * kTimeoutMs) busy_ = false;
 }
 
 }  // namespace qw
