@@ -566,9 +566,6 @@ int main(int argc, char** argv) {
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
                 saved.close();  // Windows cannot delete an open file
-                std::error_code ec;
-                if (std::filesystem::remove_all(selftestDir, ec) == static_cast<std::uintmax_t>(-1) || ec)
-                    return fail("selftest-page: cannot remove " + utf8(selftestDir));
                 pageChecked = true;
                 quit = true;
             } else {
@@ -592,7 +589,10 @@ int main(int argc, char** argv) {
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {
         if (!pageChecked) return fail("selftest-page: quit before the capture and the click");
-        if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
+        if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");  // the test dir stays for a look
+        std::error_code ec;
+        if (!selftestDir.empty() && (std::filesystem::remove_all(selftestDir, ec) == static_cast<std::uintmax_t>(-1) || ec))
+            return fail("selftest-page: cannot remove " + utf8(selftestDir));
         std::printf("CLIENT PAGE SELFTEST: PASS (%s)\n", pageName.c_str());
         return 0;
     }

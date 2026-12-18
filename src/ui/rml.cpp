@@ -112,7 +112,9 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
         err = "RmlUi failed to initialise";
         return nullptr;
     }
-    // registered as "DejaVu Sans", the family base.rcss asks for, whatever face --font or the system gave
+    // registered as "DejaVu Sans", the family base.rcss asks for, whatever face --font or the system gave; and under
+    // its own family too, for stylesheets that name it (a second registration of DejaVu itself is harmless)
+    Rml::LoadFontFace(fontFile, false);
     if (!Rml::LoadFontFace(fontFile, "DejaVu Sans", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, true)) {
         Rml::Shutdown();
         err = "RmlUi cannot load font " + fontFile;
