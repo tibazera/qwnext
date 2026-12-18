@@ -39,6 +39,15 @@ packet += bytes((svc_modellist, 0)) + b"maps/render-smoke.bsp\0progs/player.mdl\
 for slot in (0, 1):
     packet += pack("<BBHhhhB", svc_playerinfo, slot, 0, 0, 0, 0, 0)
 (work / "missing-model.qwd").write_bytes(pack("<fBi", 0, dem_read, len(packet)) + packet)
+# A 6 s version for the client (pause/resume checks need the clock to run): empty packets every 50 ms.
+longer = pack("<fBi", 0, dem_read, len(packet)) + packet
+for i in range(1, 121):
+    longer += pack("<fBi", i * 0.05, dem_read, 8) + pack("<ii", i + 1, 0)
+(work / "missing-model-long.qwd").write_bytes(longer)
+# The same stream naming a damaged map: missing, truncated, foreign format (A7 in the client).
+for name in ("missing", "trunc", "halflife"):
+    p = packet.replace(b"maps/render-smoke.bsp", f"maps/{name}.bsp".encode())
+    (work / f"map-{name}.qwd").write_bytes(pack("<fBi", 0, dem_read, len(p)) + p)
 PY
 
 run_view() {
@@ -88,3 +97,16 @@ valid_run || fail 'valid render after the missing model failed'
 printf 'exit 0, valid render recovered: %s\n' "$diagnostic"
 
 printf 'INVALID: PASS\n'
+
+# A7 in one client process: every damaged source is refused through the menu path, then the good demo (whose
+# player model is missing: skipped with a warning, the rest drawn) plays in the same process.
+if [ -n "$QWNEXT_CLIENT" ]; then
+    out=$(timeout -k 1 60 xvfb-run -a "$QWNEXT_CLIENT" --basedir "$basedir" --validation --selftest 4 --size 320x200 \
+        --selftest-bad "$work_dir/map-missing.qwd" --selftest-bad "$work_dir/map-trunc.qwd" \
+        --selftest-bad "$work_dir/map-halflife.qwd" --selftest-bad "$work_dir/trunc.qwd" \
+        --demo "$work_dir/missing-model-long.qwd" 2>&1) || { printf '%s\n' "$out"; fail "client in-process recovery"; }
+    printf '%s\n' "$out" | grep -E "refused|skipping|PASS"
+    [ "$(printf '%s\n' "$out" | grep -c "bad source refused")" -eq 4 ] || fail "client did not refuse all 4 bad sources"
+    printf '%s\n' "$out" | grep -q "skipping progs/player.mdl" || fail "missing model not reported"
+    printf 'INVALID CLIENT: PASS\n'
+fi

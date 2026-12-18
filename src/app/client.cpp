@@ -155,8 +155,14 @@ int main(int argc, char** argv) {
         menu.input = bad;
         menu.status.clear();
         if (openSource(bad)) {  // some damage only shows while playing: run it the way the frame loop does
-            if (!demo || demo->advance(1e6)) return fail("selftest: bad source played: " + bad);
-            menu.status = demo->error();
+            if (!demo) return fail("selftest: bad source played: " + bad);
+            if (!demo->advance(1e6)) menu.status = demo->error();
+            else {  // the stream is fine: the damage must be in the map it names (missing, truncated, foreign)
+                const qw::SvcParser& ps = demo->parser();
+                if (ps.models.size() < 2 || !assets || assets->loadMap(ps.models[1], err, ps.models))
+                    return fail("selftest: bad source played: " + bad);
+                menu.status = err;
+            }
             demo.reset();
         }
         if (menu.status.empty() || hasSource()) return fail("selftest: bad source left no message or a source: " + bad);
