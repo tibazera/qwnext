@@ -8,6 +8,24 @@
 
 namespace qw {
 
+void setInfoKey(std::string& info, const std::string& key, const std::string& value) {
+    // rebuild without the key (first-wins duplicates included), then append the new pair
+    std::string out;
+    size_t i = 0;
+    while (i < info.size() && info[i] == '\\') {
+        const size_t ks = i + 1, ke = info.find('\\', ks);
+        if (ke == std::string::npos) break;
+        size_t ve = info.find('\\', ke + 1);
+        if (ve == std::string::npos) ve = info.size();
+        if (info.compare(ks, ke - ks, key) != 0) out.append(info, i, ve - i);
+        i = ve;
+    }
+    out.append(info, i, std::string::npos);  // anything malformed past the pairs stays as it was
+    if (!value.empty()) out += "\\" + key + "\\" + value;
+    info = std::move(out);
+}
+
+
 namespace {
 // entity update bits
 constexpr int U_ORIGIN1 = 1 << 9, U_ORIGIN2 = 1 << 10, U_ORIGIN3 = 1 << 11, U_ANGLE2 = 1 << 12, U_FRAME = 1 << 13,
@@ -220,8 +238,8 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_setinfo: {
                 int slot = r.u8();
                 if (slot >= kMaxClients) throw ProtocolError("svc_setinfo > MAX_CLIENTS");
-                r.str();
-                r.str();
+                const std::string key = r.str(), value = r.str();
+                setInfoKey(players[slot].userinfo, key, value);  // CL_ParseSetInfo: colours and names change this way
                 break;
             }
             case svc_serverinfo: {

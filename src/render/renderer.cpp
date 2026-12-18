@@ -364,6 +364,46 @@ public:
         }
     }
 
+    int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& pal, std::string& err) override {
+        try {
+            if (model < 0 || static_cast<size_t>(model) >= models_.size()) throw VkError("no such model");
+            const Image& own = modelTextures_[models_[model].texture];
+            if (indices.size() != static_cast<size_t>(own.w) * own.h) throw VkError("skin size differs from the model's");
+            auto rgba = paletteToRgba(indices, pal);
+            Image img = createImage(own.w, own.h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                    VK_IMAGE_ASPECT_COLOR_BIT);
+            try {
+                upload(img, rgba.data(), rgba.size());
+                modelSets_.push_back(makeSet(img.view, texSampler_));
+            } catch (...) {
+                destroy(img);
+                throw;
+            }
+            modelTextures_.push_back(img);
+            return static_cast<int>(modelTextures_.size() - 1);
+        } catch (const std::exception& e) {
+            err = e.what();
+            return -1;
+        }
+    }
+
+    bool updateSkin(int skin, int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& pal, std::string& err) override {
+        try {
+            if (skin < 0 || static_cast<size_t>(skin) >= modelTextures_.size()) throw VkError("no such skin");
+            if (model < 0 || static_cast<size_t>(model) >= models_.size()) throw VkError("no such model");
+            Image& img = modelTextures_[skin];
+            const Image& own = modelTextures_[models_[model].texture];
+            if (img.w != own.w || img.h != own.h || indices.size() != static_cast<size_t>(img.w) * img.h) throw VkError("skin size differs");
+            auto rgba = paletteToRgba(indices, pal);
+            vkDeviceWaitIdle(dev_);  // the old pixels may still be sampled by the frame in flight
+            upload(img, rgba.data(), rgba.size(), true);
+            return true;
+        } catch (const std::exception& e) {
+            err = e.what();
+            return false;
+        }
+    }
+
     bool updateLightmap(const LightmapAtlas& atlas, std::string& err) override {
         try {
             if (!lightmap_.img || atlas.size != lightmap_.w) throw VkError("lightmap atlas size changed; reload the world");
@@ -1091,7 +1131,8 @@ private:
             pc.lit = 0;
             pc.ambient = e.light;
             vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
-            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[md.texture], 0, nullptr);
+            const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
         }

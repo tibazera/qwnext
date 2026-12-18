@@ -18,6 +18,7 @@ bool Assets::loadPalette(std::string& err) {
 
 bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
     models_.clear();
+    slotSkins_ = {};  // the renderer freed them with the old world
     itemBrushes_.clear();
     map_.clear();
     auto bsp = vfs_.read(map);
@@ -53,6 +54,25 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     return r_.updateLightmap(atlas_, err);
 }
 
+int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors) {
+    if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
+    SlotSkin& s = slotSkins_[slot];
+    if (s.model == model && s.colors == colors) return s.ok ? s.skin : -1;  // done, or failed for these colours: no retry
+    std::vector<uint8_t> skin = md.skin;
+    translateSkin(skin, colors);
+    std::string err;
+    if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, palette_, err);
+    else {  // first use of the slot (only progs/player.mdl is coloured, so one skin per slot per map)
+        const int made = r_.createSkin(model, skin, palette_, err);
+        s.ok = made >= 0;
+        if (s.ok) s.skin = made;
+    }
+    if (!s.ok) std::fprintf(stderr, "assets: player %d colours: %s\n", slot, err.c_str());
+    s.model = model;
+    s.colors = colors;
+    return s.ok ? s.skin : -1;  // -1: the model's own skin
+}
+
 std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     std::vector<DrawEntity> draw;
     for (const SceneEntity& se : scene.entities) {
@@ -69,22 +89,20 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             continue;
         }
         if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;  // sprites: later
-        // a coloured player is its own model upload, keyed by name and colours (at most one per distinct pair in play)
-        const std::string key = se.colors < 0 ? se.model : se.model + "#" + std::to_string(se.colors);
-        auto it = models_.find(key);
+        auto it = models_.find(se.model);
         if (it == models_.end()) {
             std::optional<MdlModel> md;
             int handle = -1;
             std::string err = "missing or not a valid MDL";
             if (auto bytes = vfs_.read(se.model)) md = loadMdl(*bytes);
-            if (md) translateSkin(md->skin, se.colors);
             if (md) handle = r_.loadModel(*md, palette_, err);
             if (handle < 0) std::fprintf(stderr, "assets: skipping %s: %s\n", se.model.c_str(), err.c_str());
-            it = models_.emplace(key, std::make_pair(handle, std::move(md))).first;
+            it = models_.emplace(se.model, std::make_pair(handle, std::move(md))).first;
         }
         if (it->second.first < 0) continue;
         de.model = it->second.first;
         de.pose = mdlPose(*it->second.second, se.frame, t);
+        if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors);
         draw.push_back(de);
     }
     return draw;

@@ -21,6 +21,7 @@ struct DrawEntity {
     float origin[3] = {0, 0, 0};
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll as the entity carries them (Quake convention)
     float light = 1.0f;  // flat light level, 1 = texture as is
+    int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
 };
 
 // 2D overlay drawn on top of the scene (HUD, menus; also the target of a future RmlUi backend).
@@ -62,6 +63,10 @@ public:
     // Uploads an alias model (all poses) and returns its handle, or -1 with err set.
     virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     // Re-uploads the lightmap atlas pixels (lightstyle animation).
+    // A second skin for a loaded model (same size as its own): player colours. Returns a skin handle or -1 with err.
+    // Skins live until the world is unloaded; updateSkin rewrites one in place, so a fixed set of them is reused.
+    virtual int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
+    virtual bool updateSkin(int skin, int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.
     virtual bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,

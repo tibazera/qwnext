@@ -23,7 +23,15 @@ static int infoInt(const std::string& info, const std::string& key) {
     size_t at = 0;
     while ((at = info.find(k, at)) != std::string::npos) {
         // a match must start at a key: an even count of backslashes before it (key\value\key\value)
-        if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) return std::atoi(info.c_str() + at + k.size());
+        if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) {
+            // signed decimal prefix like atoi, saturated instead of overflowing
+            const char* c = info.c_str() + at + k.size();
+            const bool neg = *c == '-';
+            if (*c == '-' || *c == '+') ++c;
+            long long v = 0;
+            while (*c >= '0' && *c <= '9' && v < 1000000) v = v * 10 + (*c++ - '0');
+            return static_cast<int>(neg ? -v : v);
+        }
         at += 1;
     }
     return 0;
@@ -65,6 +73,11 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
     if (p.validSequence)
         for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            // a player body left as a packet entity (dead body, KTX bots) points at its player by colormap 1..32
+            if (e.modelindex == p.playerModel && p.playerModel && e.colormap >= 1 && e.colormap <= kMaxClients) {
+                se.slot = e.colormap - 1;
+                se.colors = playerColors(p.players[se.slot].userinfo);
+            }
             if (!se.model.empty()) out.entities.push_back(se);
         }
     if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
@@ -77,8 +90,11 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
         if (j == track || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];
         // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
-        SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0},
-                       playerColors(p.players[j].userinfo)};
+        SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};
+        if (o.modelindex == p.playerModel && p.playerModel) {  // a PF_MODEL replacement keeps its own skin, like GLQW
+            se.slot = j;
+            se.colors = playerColors(p.players[j].userinfo);
+        }
         if (!se.model.empty()) out.entities.push_back(se);
     }
 }

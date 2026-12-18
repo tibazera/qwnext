@@ -44,6 +44,13 @@ private:
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
     std::optional<BspWorld> world_;
+    // Player colours, GLQW style: one translated skin per player slot, rewritten in place when the colours change.
+    struct SlotSkin {
+        int model = -1, colors = -1, skin = -1;  // renderer handles; skin -1 = none made yet
+        bool ok = false;                         // the skin shows these colours
+    };
+    std::array<SlotSkin, 32> slotSkins_{};
+    int playerSkin(int slot, int model, const MdlModel& md, int colors);
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     std::array<float, 64> styles_{};

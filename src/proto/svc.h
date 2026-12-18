@@ -42,6 +42,9 @@ struct RdEntity {
 };
 inline constexpr int kRdMaxEdicts = 32768;  // ezQuake CL_MAX_EDICTS
 
+// Sets key to value in a \\key\\value userinfo string (svc_setinfo); an empty value removes the key.
+void setInfoKey(std::string& info, const std::string& key, const std::string& value);
+
 struct PlayerInfo {
     int userid = 0, frags = 0, ping = 0, pl = 0;
     std::string userinfo;
