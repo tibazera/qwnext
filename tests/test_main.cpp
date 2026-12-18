@@ -18,6 +18,7 @@
 #include "proto/msg.h"
 #include "proto/svc.h"
 #include "world/bsp.h"
+#include "world/lightmap.h"
 
 using namespace qw;
 
@@ -481,6 +482,18 @@ static void testBspWorld() {
         std::vector<uint8_t> cut(bsp.begin(), bsp.begin() + n);
         (void)qw::loadBspWorld(cut);
     }
+    {  // atlas: the 5x3 lightmap lands at the origin, UVs become atlas-relative, styles scale the luxels
+        auto wa = *w;
+        std::array<float, 64> one; one.fill(1.0f);
+        auto atlas = qw::buildLightmapAtlas(wa, one);
+        assert(atlas.size == 256 && atlas.facePos[0][0] == 0 && atlas.facePos[0][1] == 0);
+        assert(atlas.pixels[0] == 0 && atlas.pixels[1] == 10 && atlas.pixels[256 + 0] == 50 && atlas.pixels[2 * 256 + 4] == 140);
+        assert(wa.vertices[2].lm[0] == 4.5f / 256 && wa.vertices[2].lm[1] == 2.5f / 256);
+        std::array<float, 64> dim = one; dim[0] = 0.5f;
+        qw::updateLightmapAtlas(atlas, wa, dim);
+        assert(atlas.pixels[2 * 256 + 4] == 70);
+        assert(qw::lightstyleScale("m", 0) == 1.0f && qw::lightstyleScale("az", 0.1) == 25 * 22 / 264.0f);
+    }
     auto bad = bsp; bad[0] = 30;  // Half-Life BSP is refused
     assert(!qw::loadBspWorld(bad));
     if (const char* path = std::getenv("QWNEXT_BSP")) {  // optional: a real map
@@ -488,6 +501,10 @@ static void testBspWorld() {
         std::vector<uint8_t> real((std::istreambuf_iterator<char>(in)), {});
         auto rw = qw::loadBspWorld(real);
         assert(rw);
+        std::array<float, 64> one; one.fill(1.0f);
+        auto atlas = qw::buildLightmapAtlas(*rw, one);
+        assert(atlas.size);
+        std::printf("atlas %u\n", atlas.size);
         std::printf("bsp %s: %zu faces, %zu tris, %zu textures\n", path, rw->faces.size(), rw->indices.size() / 3, rw->textures.size());
     }
 }

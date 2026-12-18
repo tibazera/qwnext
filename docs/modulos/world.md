@@ -27,3 +27,13 @@ Toda leitura confere limites. Qualquer índice, offset ou tamanho fora do arquiv
 Com `QWNEXT_BSP=caminho` o teste também carrega um mapa real e imprime faces, triângulos e texturas. Conferido assim:
 - dm2: 4757 faces, 14540 triângulos, 37 texturas;
 - farroom (BSP29) e farroom2 (BSP2): 42 faces e 100 triângulos cada.
+
+## `lightmap.h` / `lightmap.cpp`
+
+`buildLightmapAtlas(world, styleScale)` junta os lightmaps de todas as faces numa textura quadrada de tons de cinza. Começa em 256 e dobra até 4096 enquanto não couber. As faces entram em prateleiras, das mais altas para as mais baixas, com 1 luxel de borda para o filtro bilinear não vazar de uma face para a outra. As coordenadas `lm` dos vértices viram UV de 0 a 1 no atlas.
+
+Cada luxel soma os até 4 estilos da face, cada um multiplicado pela escala atual do seu lightstyle. A faixa é a do Quake: 128 é luz normal e 255 é o dobro. O shader faz `texel * lm * 2`.
+
+`updateLightmapAtlas` recompõe os luxels com novas escalas sem mover nada, para a animação de lightstyles. `lightstyleScale(padrão, t)` converte a string do Quake na escala do instante `t` (10 passos por segundo), com `m` valendo 1,0.
+
+O atlas do dm2 cabe em 512x512. O teste confere a posição, os valores dos luxels, as UVs e a recomposição com um estilo a 0,5.
