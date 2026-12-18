@@ -639,6 +639,10 @@ static void testSettings() {
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
     assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
+    assert(qw::Settings::cleanName("a$b;c#d") == "abcd");
+    qw::Settings blank;
+    blank.name = "   ";
+    assert(blank.sendName() == "qwnext");
 }
 
 static void testBrowserParse() {

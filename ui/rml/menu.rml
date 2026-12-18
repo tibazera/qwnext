@@ -110,6 +110,7 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
   </div>
   <div data-if="page == 'settings'">
     <h2>Ajustes</h2>
+    <span id="status">{{ status }}</span>
     <span class="sub">Salvos em qwnext.cfg na pasta base. Digite para mudar o nome (até 15 caracteres).</span>
     <div class="set"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
     <div class="set"><span class="label">Tela cheia</span>

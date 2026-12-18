@@ -40,6 +40,6 @@ Resultado com ASan:
 
 ## `settings.{h,cpp}`: ajustes do cliente (aba Ajustes)
 - **Arquivo:** `<basedir>/qwnext.cfg`, linhas `chave valor`. É o nosso formato; a importação de cfg do ezQuake fica para o fim (`docs/decisoes-pendentes.md`).
-- **Chaves:** `name` (nome do jogador enviado ao servidor; só ASCII imprimível, sem `"` e `\`, até 15 caracteres; vazio mantém o padrão `qwnext`), `fullscreen` (0/1) e `hud` (0/1). Chave desconhecida ou valor inválido é ignorado.
-- **Gravação:** a cada mudança, num `.tmp` seguido de rename.
+- **Chaves:** `name` (nome do jogador enviado ao servidor; só ASCII imprimível, sem `"`, `\`, `$`, `;` e `#`, que o MVDSV descarta, até 15 caracteres; vazio ou só espaços envia `qwnext` (`sendName`)), `fullscreen` (0/1) e `hud` (0/1). Chave desconhecida ou valor inválido é ignorado.
+- **Gravação:** a cada mudança, num arquivo temporário irmão com sufixo aleatório (dois clientes na mesma pasta não dividem o temporário), com escrita e fechamento conferidos, seguido de rename; o temporário é apagado se algo falhar. Falha ao salvar aparece na linha de status. `--config FILE` troca o arquivo.
 - **Teste:** `testSettings` (limpeza do nome, `\r\n`, valores inválidos, ida e volta).

@@ -13,10 +13,11 @@ struct Settings {
 
     static Settings parse(const std::string& text);
     std::string serialize() const;
+    std::string sendName() const;  // the name to send: "qwnext" when empty or blank
     static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max
 
     static Settings load(const std::string& path);  // defaults when missing or unreadable
-    bool save(const std::string& path) const;       // via a temp file and rename
+    bool save(const std::string& path) const;  // unique sibling temp file, checked write and close, then rename
 };
 
 }  // namespace qw

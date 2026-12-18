@@ -14,6 +14,8 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <deque>
 #include <cstdlib>
 #include <cstring>
@@ -108,6 +110,7 @@ int main(int argc, char** argv) {
     double selftest = 0;
     bool selftestEof = false;
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
+    std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
     std::string captureOut, captureFirst, pageName, pageOut;  // --selftest-page servers|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
@@ -127,6 +130,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
+        else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
             pageName = argv[++i];
             pageOut = argv[++i];
@@ -142,7 +146,9 @@ int main(int argc, char** argv) {
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
-    const std::string settingsPath = basedir + "/qwnext.cfg";
+    if (pageName == "settings" && configPath.empty()) return fail("selftest-page settings needs --config FILE: it must not touch the user's qwnext.cfg");
+    if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
+    const std::string settingsPath = configPath;
     qw::Settings settings = qw::Settings::load(settingsPath);
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
@@ -213,7 +219,7 @@ int main(int argc, char** argv) {
         qw::LiveOptions lo;
         lo.server = what;
         lo.basedir = basedir;
-        lo.name = settings.name;
+        lo.name = settings.sendName();
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
@@ -252,14 +258,22 @@ int main(int argc, char** argv) {
     qw::ServerBrowser browser;
     bool browsed = false, demosListed = false, pageChecked = false;
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
+    auto saveSettings = [&] {
+        if (settings.save(settingsPath)) return true;
+        menu.status = "não foi possível salvar " + settingsPath;
+        return false;
+    };
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) quit = true;
-        if (a == qw::Menu::Action::ToggleFullscreen || a == qw::Menu::Action::ToggleHud) {
-            if (a == qw::Menu::Action::ToggleFullscreen) {
+        if (a == qw::Menu::Action::ToggleFullscreen) {
+            if (SDL_SetWindowFullscreen(win, !settings.fullscreen)) {  // persist only what the window accepted
                 settings.fullscreen = !settings.fullscreen;
-                SDL_SetWindowFullscreen(win, settings.fullscreen);
-            } else settings.showHud = !settings.showHud;
-            if (!settings.save(settingsPath)) menu.status = "não foi possível salvar " + settingsPath;
+                saveSettings();
+            } else menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
+        }
+        if (a == qw::Menu::Action::ToggleHud) {
+            settings.showHud = !settings.showHud;
+            saveSettings();
         }
         if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters); browsed = true; }
         if (std::string addr = screens->takeChosen(); a == qw::Menu::Action::Open && !addr.empty()) menu.input = addr;
@@ -298,8 +312,8 @@ int main(int argc, char** argv) {
                 else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE) {
                         if (screens->page() == "settings") {
-                            if (!settings.name.empty()) { settings.name.pop_back(); settings.save(settingsPath); }
-                        } else menu.backspace();
+                            if (!settings.name.empty()) { settings.name.pop_back(); saveSettings(); }
+                        } else if (screens->page() == "home") menu.backspace();
                     }
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
                 } else {
@@ -315,8 +329,8 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
                 if (screens->page() == "settings") {  // the name takes the typing on this page; the server gets it on the next connect
                     settings.name = qw::Settings::cleanName(settings.name + ev.text.text);
-                    settings.save(settingsPath);
-                } else menu.typed(ev.text.text);
+                    saveSettings();
+                } else if (screens->page() == "home") menu.typed(ev.text.text);
             }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && menu.open) screens->wheel(ev.wheel.y);
             if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
@@ -537,7 +551,10 @@ int main(int argc, char** argv) {
                 const bool before = settings.showHud;
                 if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
                 act(screens->click(cx, cy));
-                if (settings.showHud == before || qw::Settings::load(settingsPath).showHud != settings.showHud)
+                const std::string want = std::string("\nhud ") + (settings.showHud ? "1" : "0") + "\n";
+                std::ifstream saved(qw::utf8Path(settingsPath), std::ios::binary);
+                const std::string text((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
+                if (settings.showHud == before || text.find(want) == std::string::npos)
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
                 pageChecked = true;

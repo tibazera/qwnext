@@ -2,6 +2,9 @@
 
 #include <filesystem>
 #include <fstream>
+#include <cstdio>
+#include <cstring>
+#include <random>
 #include <sstream>
 
 #include "demo/qwd.h"  // utf8Path
@@ -11,7 +14,8 @@ namespace qw {
 std::string Settings::cleanName(const std::string& s) {
     std::string o;
     for (unsigned char c : s)
-        if (c >= 32 && c < 127 && c != '"' && c != '\\' && o.size() < 15) o += static_cast<char>(c);
+        if (c >= 32 && c < 127 && !std::strchr("\"\\$;#", c) && o.size() < 15)  // MVDSV drops or replaces $ ; #
+            o += static_cast<char>(c);
     return o;
 }
 
@@ -32,6 +36,10 @@ Settings Settings::parse(const std::string& text) {
     return s;
 }
 
+std::string Settings::sendName() const {
+    return name.find_first_not_of(' ') == std::string::npos ? "qwnext" : name;
+}
+
 std::string Settings::serialize() const {
     return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\n";
 }
@@ -45,13 +53,22 @@ Settings Settings::load(const std::string& path) {
 }
 
 bool Settings::save(const std::string& path) const {
-    const std::filesystem::path p = utf8Path(path), tmp = utf8Path(path + ".tmp");
+    // a random suffix per save: two clients on one basedir never share the temp file
+    char suffix[24];
+    std::snprintf(suffix, sizeof suffix, ".%016llx.tmp", static_cast<unsigned long long>(std::random_device{}()) << 32 ^ std::random_device{}());
+    const std::filesystem::path p = utf8Path(path), tmp = utf8Path(path + suffix);
+    std::error_code ec;
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        if (!(f << serialize()) || !f.flush()) return false;
+        f << serialize();
+        f.close();
+        if (!f) {
+            std::filesystem::remove(tmp, ec);
+            return false;
+        }
     }
-    std::error_code ec;
     std::filesystem::rename(tmp, p, ec);
+    if (ec) std::filesystem::remove(tmp, ec);
     return !ec;
 }
 
