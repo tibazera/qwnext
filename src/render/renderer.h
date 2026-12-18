@@ -1,0 +1,41 @@
+// Vulkan 1.3 world renderer (M2). Offscreen for now: renders into its own colour/depth target and reads it back.
+// The window path (SDL3 swapchain) reuses the same draw code later.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+#include "render/camera.h"
+#include "world/bsp.h"
+#include "world/lightmap.h"
+
+namespace qw {
+
+struct RendererOptions {
+    bool validation = false;  // Khronos validation + synchronization validation; any message counts as an error
+};
+
+class Renderer {
+public:
+    // Returns nullptr and fills err if Vulkan 1.3 with dynamic rendering is unavailable.
+    static std::unique_ptr<Renderer> create(const RendererOptions& opt, std::string& err);
+    virtual ~Renderer() = default;
+
+    // Uploads the world mesh, its textures (converted with the 768-byte Quake palette) and the lightmap atlas.
+    virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
+                           std::string& err) = 0;
+    // Re-uploads the lightmap atlas pixels (lightstyle animation).
+    virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
+    // Renders one frame and returns tightly packed RGBA8 rows, top row first.
+    virtual bool renderOffscreen(const Camera& cam, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
+                                 std::string& err) = 0;
+    // Validation messages seen so far (always 0 without validation).
+    virtual unsigned validationMessages() const = 0;
+};
+
+// Palette index to RGBA: rgb from the palette, alpha 255 for the fullbright range (224..254), 0 otherwise.
+// Index 255 is transparent in Quake but drawn as a colour on world surfaces, as in the original renderer.
+std::vector<uint8_t> paletteToRgba(const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette);
+
+}  // namespace qw

@@ -31,6 +31,30 @@ target_include_directories(qwcore PUBLIC src)
 add_executable(qwnext-spectate src/app/spectate.cpp)
 target_link_libraries(qwnext-spectate PRIVATE qwcore)
 
+# M2 renderer: built only where Vulkan and glslangValidator are available.
+find_package(Vulkan COMPONENTS glslangValidator)
+if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
+  set(QW_SHADERS)
+  foreach(stage vert frag)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/world.${stage}.h)
+    add_custom_command(OUTPUT ${out}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
+      COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --vn world_${stage} -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/src/render/world.${stage}
+      DEPENDS src/render/world.${stage} VERBATIM)
+    list(APPEND QW_SHADERS ${out})
+  endforeach()
+  add_library(qwrender STATIC src/render/renderer.cpp ${QW_SHADERS})
+  target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
+  target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
+  if(NOT MSVC)
+    target_compile_options(qwrender PRIVATE -Wno-missing-field-initializers)  # Vulkan {sType} init
+  endif()
+  add_executable(qwnext-view src/app/view.cpp)
+  target_link_libraries(qwnext-view PRIVATE qwrender)
+else()
+  message(STATUS "Vulkan or glslangValidator not found: qwnext-view is not built")
+endif()
+
 enable_testing()
 add_executable(qwnext-tests tests/test_main.cpp)
 target_link_libraries(qwnext-tests PRIVATE qwcore)
