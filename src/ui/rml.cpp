@@ -112,14 +112,14 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
         err = "RmlUi failed to initialise";
         return nullptr;
     }
-    // registered as "DejaVu Sans", the family base.rcss asks for, whatever face --font or the system gave; and under
-    // its own family too, for stylesheets that name it (a second registration of DejaVu itself is harmless)
-    Rml::LoadFontFace(fontFile, false);
+    // First as "DejaVu Sans" (the family base.rcss asks for) with fallback on, so its glyphs back Oxanium too. Then under
+    // its own family for stylesheets that name it; for DejaVu itself that second one duplicates and RmlUi keeps the first.
     if (!Rml::LoadFontFace(fontFile, "DejaVu Sans", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, true)) {
         Rml::Shutdown();
         err = "RmlUi cannot load font " + fontFile;
         return nullptr;
     }
+    Rml::LoadFontFace(fontFile, false);
     // Bundled faces from the UI folder: Oxanium (titles, OFL) and Droid Sans Fallback (CJK and other scripts the main
     // font lacks, Apache 2.0; fallback faces are searched for any glyph a font-family does not have). Without the
     // Oxanium file, the main font is registered under that family name, so titles never render blank.
