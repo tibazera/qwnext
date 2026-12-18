@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+case $#:$* in
+    0:|1:--bless) ;;
+    *) echo "Usage: $0 [--bless]" >&2; exit 2 ;;
+esac
+
 script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 view=${QWNEXT_VIEW:-"$script_dir/../../build/qwnext-view"}
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/qwnext-golden-mdl.XXXXXX")
@@ -21,17 +26,21 @@ render demo --demo "$work_dir/scene.qwd" --time 0.5 --entities
 render map --map maps/render-smoke.bsp --pos 0 0 0 --angles 0 0 0
 render repeat --demo "$work_dir/scene.qwd" --time 0.5 --entities
 
-python3 -B - "$script_dir" "$work_dir" <<'PY'
+cmp "$work_dir/demo.ppm" "$work_dir/repeat.ppm"
+printf 'MDL determinism: PASS (byte-identical)\n'
+
+python3 -B - "$script_dir" "$work_dir" "$@" <<'PY'
 from pathlib import Path
 import json
 import re
 import sys
 
 sys.path.insert(0, sys.argv[1])
-from regions import check_mean_rgb, read_ppm
+from regions import check_reference_crop, read_ppm
 
 work = Path(sys.argv[2])
-expected = json.loads((Path(sys.argv[1]) / "expected_stats.json").read_text(encoding="utf-8"))["mdl"]
+bless = sys.argv[3:] == ["--bless"]
+rects = json.loads((Path(sys.argv[1]) / "regions.json").read_text(encoding="utf-8"))["mdl"]
 width, height, demo = read_ppm(work / "demo.ppm")
 map_width, map_height, background = read_ppm(work / "map.ppm")
 if (width, height) != (160, 120) or (map_width, map_height) != (width, height):
@@ -44,10 +53,8 @@ projections = re.findall(r"^entity progs/box\.mdl origin (-?\d+ -?\d+ -?\d+) "
                          r"screen (\d+) (\d+) depth \d+$", log, re.MULTILINE)
 
 # The fixed camera projects the two origins near (40, 60) and (120, 60).
-stats_passed = True
 for name, origin in (("entity", "24 12 0"), ("player", "24 -12 0")):
-    rect = expected[name]["rect"]
-    x, y, w, h = rect
+    x, y, w, h = rects[name]
     points = [(int(px), int(py)) for pos, px, py in projections if pos == origin]
     if len(points) != 1:
         sys.exit(f"{name}: expected one projection for origin {origin}, got {points}")
@@ -63,12 +70,11 @@ for name, origin in (("entity", "24 12 0"), ("player", "24 -12 0")):
     if changed < 100:
         sys.exit(f"{name}: only {changed} pixels differ from the map-only render (expected at least 100)")
     print(f"{name}: PASS (screen {px}, {py}; {changed}/{w * h} pixels differ from map-only)")
-    stats_passed &= check_mean_rgb(f"mdl {name}", (width, height, demo), rect, expected[name]["mean_rgb"])
 
-if not stats_passed:
-    sys.exit(1)
+passed = True
+for name, rect in rects.items():
+    passed &= check_reference_crop("mdl", name, (width, height, demo), rect, bless)
+sys.exit(not passed)
 PY
 
-cmp "$work_dir/demo.ppm" "$work_dir/repeat.ppm"
-printf 'MDL determinism: PASS (byte-identical)\n'
 printf 'GOLDEN MDL: PASS\n'

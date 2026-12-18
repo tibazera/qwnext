@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 
+case $#:$* in
+    0:|1:--bless) ;;
+    *) echo "Usage: $0 [--bless]" >&2; exit 2 ;;
+esac
+
 script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
 view=${QWNEXT_VIEW:-"$script_dir/../../build/qwnext-view"}
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/qwnext-golden.XXXXXX")
@@ -25,5 +30,5 @@ for format in bsp29 bsp2; do
 done
 
 python3 "$script_dir/regions.py" "$work_dir/bsp29.ppm" "$work_dir/bsp2.ppm" \
-    "$script_dir/expected_stats.json" --scene bsp
+    "$script_dir/regions.json" --scene bsp "$@"
 printf 'GOLDEN: PASS\n'

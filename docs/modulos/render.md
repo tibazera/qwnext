@@ -93,17 +93,17 @@ Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e dese
 ## Verificação por região (A6) com `tests/render/golden.sh`
 
 - **Cenário sintético:** `make_basedir.py` gera a mesma sala, com uma parede texturizada que oculta parte da vista, em dois formatos: BSP29 e BSP2.
-- `golden.sh` renderiza as duas versões com pose fixa, em 160x120. `regions.py` compara o quadro inteiro e o centro. Em cada região, pelo menos 99,5% dos pixels devem ter diferença de até 2 por canal RGB entre BSP29 e BSP2.
-- Cada formato também deve ficar a até 3 níveis por canal das médias RGB registradas em `tests/render/expected_stats.json`. As médias foram medidas nas cenas sintéticas com o build Windows. Essa referência detecta mudanças de cor que afetam os dois formatos ao mesmo tempo.
+- `golden.sh` renderiza as duas versões com pose fixa, em 160x120. `regions.py` compara o quadro inteiro e o centro entre BSP29 e BSP2. Também compara cada formato com as mesmas referências em `tests/render/refs/`.
+- Os três goldens usam a tolerância D6. Em cada região, pelo menos 99,5% dos pixels devem ter diferença de até 2 em cada canal RGB. As referências contêm apenas os bytes RGB das regiões, em ordem de linha.
 - **Determinismo:** a mesma entrada, renderizada duas vezes, gera bytes idênticos.
-- **Validação do comparador:** tirar a parede muda 5192 pixels, entre eles todos os 1200 do centro, e o teste falha. Com exatamente 99,5% de pixels dentro da tolerância, ele passa.
+- Para atualizar as referências após uma mudança visual intencional, rode `golden.sh`, `golden_mdl.sh` e `golden_d5.sh` com `--bless` e confira os recortes alterados. Por exemplo, `QWNEXT_VIEW=/caminho/para/qwnext-view sh tests/render/golden.sh --bless`. A execução normal só lê as referências.
 - O job `render` do CI instala versões fixas de `mesa-vulkan-drivers`, `libvulkan1`, `libvulkan-dev` e `vulkan-validationlayers` no Ubuntu 24.04. O job anexa `render-env.txt` e falha se as versões registradas divergirem das fixadas no workflow. Os goldens rodam depois de `invalid.sh` e o CI anexa as capturas em caso de falha.
 
 ## Modelos MDL em cena sintética: `tests/render/golden_mdl.sh`
 
 `make_basedir.py` gera o cubo `progs/box.mdl` (IDPO v6, uma skin 8x8 e um quadro) e a demo `scene.qwd`. A demo usa o slot 0 como câmera, uma entidade de pacote e um jogador no slot 1. A entidade e o jogador usam o mesmo MDL.
 
-O script captura a demo em t=0,5 s a 160x120 com validação Vulkan. Confere com `--entities` se as duas origens projetadas caem nas regiões esperadas, perto de (40, 60) e (120, 60). Cada região deve ter pelo menos 100 pixels com diferença maior que 2 em algum canal RGB em relação à captura só do mapa, na mesma pose de câmera. As médias RGB de cada região devem ficar a até 3 níveis por canal das referências em `expected_stats.json`. A segunda captura da demo deve ser idêntica byte a byte à primeira.
+O script captura a demo em t=0,5 s a 160x120 com validação Vulkan. Confere com `--entities` se as duas origens projetadas caem nas regiões esperadas, perto de (40, 60) e (120, 60). Cada região deve ter pelo menos 100 pixels com diferença maior que 2 em algum canal RGB em relação à captura só do mapa, na mesma pose de câmera. As duas regiões também são comparadas com seus recortes em `tests/render/refs/` pela tolerância D6. A segunda captura da demo deve ser idêntica byte a byte à primeira.
 
 O teste roda depois de `golden.sh` no job `render`. Em caso de falha, o CI anexa os PPMs e os logs. Para rodar localmente, use `QWNEXT_VIEW=/caminho/para/qwnext-view sh tests/render/golden_mdl.sh`.
 
@@ -113,7 +113,7 @@ A demo sintética `scene-far.qwd` anuncia `kFteFloatCoords` no `serverdata` e us
 
 `scene-far-rd.qwd` usa a mesma sala e câmera. Ela anuncia `FTE2` com `kFte2ReplacementDeltas` e `MVD1` com `kMvdFloatCoords`. O pacote RD começa com o marcador de reinicialização do mundo e envia o cubo como entidade 33. O teste cobre o caminho de `rdEntities` e `rdValid` até a cena renderizada.
 
-Para cada demo, o script confere as origens, a profundidade e as regiões projetadas com `--entities`. Cada região deve ter ao menos 100 pixels com diferença maior que 2 em algum canal RGB em relação ao mapa renderizado na mesma pose. As capturas de 160x120 rodam com validação Vulkan e cada demo deve produzir duas capturas idênticas byte a byte. O CI roda o teste depois de `golden_mdl.sh` e anexa os PPMs e os logs em caso de falha.
+Para cada demo, o script confere as origens, a profundidade e as regiões projetadas com `--entities`. Cada região deve ter ao menos 100 pixels com diferença maior que 2 em algum canal RGB em relação ao mapa renderizado na mesma pose. O script também compara cada região de cada demo com seu recorte em `tests/render/refs/` pela tolerância D6. As capturas de 160x120 rodam com validação Vulkan e cada demo deve produzir duas capturas idênticas byte a byte. O CI roda o teste depois de `golden_mdl.sh` e anexa os PPMs e os logs em caso de falha.
 
 ## A2 com dados locais: `tests/render/a2_local.sh`
 

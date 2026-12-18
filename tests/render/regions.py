@@ -1,4 +1,4 @@
-"""Compare two 8-bit binary PPMs over named JSON regions, optionally checking absolute RGB means."""
+"""Compare named RGB regions using the D6 pixel tolerance."""
 
 import argparse
 import json
@@ -22,21 +22,39 @@ def read_ppm(path):
     return width, height, memoryview(data)[start:]
 
 
-def check_mean_rgb(label, image, rect, expected):
+def crop_rgb(label, image, rect):
     width, height, pixels = image
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4 or any(type(v) is not int for v in rect):
+        raise ValueError(f"{label}: expected [x, y, width, height] as integers")
     x, y, w, h = rect
     if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > width or y + h > height:
         raise ValueError(f"{label}: region must be nonempty and inside the image")
-    totals = [0, 0, 0]
-    for row in range(y, y + h):
-        start = 3 * (row * width + x)
-        for channel in range(3):
-            totals[channel] += sum(pixels[start + channel:start + 3 * w:3])
-    mean = tuple(total / (w * h) for total in totals)
-    passed = all(abs(actual - target) <= 3 for actual, target in zip(mean, expected, strict=True))
-    values = ", ".join(f"{value:.2f}" for value in mean)
-    print(f"{label}: {'PASS' if passed else 'FAIL'} (mean RGB [{values}]; expected {expected} +/-3 per channel)")
+    start = 3 * (y * width + x)
+    stride = 3 * width
+    return b"".join(pixels[row:row + 3 * w] for row in range(start, start + h * stride, stride))
+
+
+def check_tolerance(label, reference, actual):
+    if len(reference) != len(actual):
+        raise ValueError(f"{label}: reference has {len(reference)} RGB bytes, expected {len(actual)}")
+    total = len(actual) // 3
+    good = sum(all(abs(reference[i + channel] - actual[i + channel]) <= 2 for channel in range(3))
+               for i in range(0, len(actual), 3))
+    passed = good * 200 >= total * 199
+    print(f"{label}: {'PASS' if passed else 'FAIL'} ({good}/{total} pixels within RGB tolerance)")
     return passed
+
+
+def check_reference_crop(scene, name, image, rect, bless=False, *, capture=None):
+    label = f"{capture or scene} {name}"
+    actual = crop_rgb(label, image, rect)
+    path = Path(__file__).with_name("refs") / f"{scene}-{name}.rgb"
+    if bless:
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(actual)
+        print(f"{label}: wrote {path.name} ({len(actual)} RGB bytes)")
+        return True
+    return check_tolerance(f"{label} vs {path.name}", path.read_bytes(), actual)
 
 
 def main():
@@ -44,13 +62,16 @@ def main():
     parser.add_argument("reference", type=Path)
     parser.add_argument("actual", type=Path)
     parser.add_argument("regions", type=Path, help="path to the JSON region definitions")
-    parser.add_argument("--scene", help="scene key in expected_stats.json for absolute RGB checks")
+    parser.add_argument("--scene", help="scene key for comparing both PPMs with shared reference crops")
+    parser.add_argument("--bless", action="store_true", help="write reference crops from the first PPM")
     args = parser.parse_args()
+    if args.bless and not args.scene:
+        parser.error("--bless requires --scene")
 
     try:
-        width, height, ref = read_ppm(args.reference)
-        actual_width, actual_height, actual = read_ppm(args.actual)
-        if (width, height) != (actual_width, actual_height):
+        reference = read_ppm(args.reference)
+        actual = read_ppm(args.actual)
+        if reference[:2] != actual[:2]:
             raise ValueError("image dimensions differ")
         regions = json.loads(args.regions.read_text(encoding="utf-8"))
         if args.scene:
@@ -59,27 +80,14 @@ def main():
             raise ValueError("expected a nonempty JSON object of named regions")
 
         failed = False
-        for name, region in regions.items():
-            rect = region["rect"] if args.scene else region
-            if not isinstance(rect, list) or len(rect) != 4 or any(type(v) is not int for v in rect):
-                raise ValueError(f"{name}: expected [x, y, width, height] as integers")
-            x, y, w, h = rect
-            if x < 0 or y < 0 or w <= 0 or h <= 0 or x + w > width or y + h > height:
-                raise ValueError(f"{name}: region must be nonempty and inside the image")
-            good = 0
-            for row in range(y, y + h):
-                start = 3 * (row * width + x)
-                for i in range(start, start + 3 * w, 3):
-                    good += all(abs(ref[i + channel] - actual[i + channel]) <= 2 for channel in range(3))
-            total = w * h
-            passed = good * 200 >= total * 199
-            failed |= not passed
-            print(f"{name}: {'PASS' if passed else 'FAIL'} ({good}/{total} pixels within RGB tolerance)")
-            if args.scene:
-                failed |= not check_mean_rgb(f"{args.reference.stem} {name}", (width, height, ref),
-                                             rect, region["mean_rgb"])
-                failed |= not check_mean_rgb(f"{args.actual.stem} {name}", (width, height, actual),
-                                             rect, region["mean_rgb"])
+        for name, rect in regions.items():
+            failed |= not check_tolerance(name, crop_rgb(name, reference, rect), crop_rgb(name, actual, rect))
+
+        if args.scene and not (args.bless and failed):
+            for name, rect in regions.items():
+                failed |= not check_reference_crop(args.scene, name, reference, rect, args.bless,
+                                                   capture=args.reference.stem)
+                failed |= not check_reference_crop(args.scene, name, actual, rect, capture=args.actual.stem)
     except (KeyError, OSError, ValueError) as error:
         parser.exit(2, f"regions: {error}\n")
     return int(failed)
