@@ -25,6 +25,10 @@ struct Screens::Impl {
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
     Rml::ElementDocument* hudDoc = nullptr;
+    Rml::ElementDocument* conDoc = nullptr;
+    Rml::DataModelHandle conModel;
+    std::vector<std::string> conLines;
+    std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     std::string input, status, state, source, map, clock, player;
@@ -113,9 +117,16 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         hc.Bind(name, ptr);
     m.hudModel = hc.GetModelHandle();
 
+    Rml::DataModelConstructor cc = ctx.CreateDataModel("console");
+    cc.RegisterArray<std::vector<std::string>>();
+    cc.Bind("lines", &m.conLines);
+    cc.Bind("input", &m.conInput);
+    m.conModel = cc.GetModelHandle();
+
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
+    m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
-    if (!m.menuDoc || !m.hudDoc) {
+    if (!m.menuDoc || !m.hudDoc || !m.conDoc) {
         err = "cannot load the UI documents from " + uiDir + "/rml";
         return nullptr;
     }
@@ -126,7 +137,8 @@ Screens::~Screens() = default;
 
 void Screens::resize(int width, int height) { impl_->ui->resize(width, height); }
 
-void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, Overlay& out) {
+void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
+                    Overlay& out) {
     Impl& m = *impl_;
     sync(m.menuModel, "name", m.name, settings.name);
     sync(m.menuModel, "fullscreen", m.fullscreen, settings.fullscreen);
@@ -172,6 +184,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();
     if (menu.open && !m.menuDoc->IsVisible()) m.menuDoc->Show();
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
+    if (console.open) {
+        sync(m.conModel, "input", m.conInput, console.input);
+        // ponytail: the last 40 lines are shown, no scrollback paging yet
+        const auto& all = console.lines();
+        std::vector<std::string> tail(all.size() > 40 ? all.end() - 40 : all.begin(), all.end());
+        sync(m.conModel, "lines", m.conLines, tail);
+    }
+    if (console.open && !m.conDoc->IsVisible()) m.conDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (console.open) m.conDoc->PullToFront();  // over the menu, which Show() may have raised this frame
+    if (!console.open && m.conDoc->IsVisible()) m.conDoc->Hide();
     m.ui->render(out);
 }
 

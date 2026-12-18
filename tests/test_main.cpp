@@ -1,5 +1,6 @@
 #include "net/browser.h"
 #include "client/settings.h"
+#include "client/console.h"
 #include "proto/qwchar.h"
 #include <memory>
 #include <iterator>
@@ -630,6 +631,26 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testConsole() {
+    auto w = qw::Console::split("  connect  \"my server\" x ");
+    assert(w.size() == 3 && w[0] == "connect" && w[1] == "my server" && w[2] == "x");
+    qw::Console c;
+    c.print("a\nb");
+    for (int i = 0; i < 300; i++) c.print("x");
+    assert(c.lines().size() == qw::Console::kMaxLines);
+    c.input = "name foo";
+    assert(c.submit().size() == 2 && c.input.empty() && c.lines().back() == "] name foo");
+    c.input = "quit";
+    c.submit();
+    c.historyUp();
+    assert(c.input == "quit");
+    c.historyUp();
+    assert(c.input == "name foo");
+    c.historyDown();
+    c.historyDown();
+    assert(c.input.empty());
+}
+
 static void testQwReadable() {
     assert(qw::qwReadable("\x10\xe7rue\x11 \x92\x93\x8d\n") == "[grue] 01>");
 }
@@ -668,6 +689,7 @@ int main() {
     testBrowserParse();
     testSettings();
     testQwReadable();
+    testConsole();
     testSpawn();
     testLightstyle();
     testDemoPlayer();

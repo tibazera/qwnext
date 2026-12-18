@@ -26,6 +26,7 @@
 #include "client/assets.h"
 #include "client/live.h"
 #include "client/scene.h"
+#include "client/console.h"
 #include "client/settings.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
@@ -135,7 +136,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
             pageName = argv[++i];
             pageOut = argv[++i];
-            if ((pageName != "servers" && pageName != "demos" && pageName != "settings") || pageOut.empty()) return usage();
+            if ((pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
@@ -147,7 +148,7 @@ int main(int argc, char** argv) {
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
     std::filesystem::path selftestDir;  // settings selftest: a directory it created itself, so it owns everything inside
-    if (pageName == "settings") {
+    if (pageName == "settings" || pageName == "console") {
         selftestDir = qw::utf8Path(pageOut + ".selftest-" + std::to_string(SDL_GetTicksNS()));
         std::error_code ec;
         if (!std::filesystem::create_directory(selftestDir, ec))  // atomic: false when the path already exists
@@ -251,6 +252,9 @@ int main(int argc, char** argv) {
         menu.open = true;
     };
     SDL_StartTextInput(win);
+    qw::Console console;
+    console.print("QWNext: console. Digite help para os comandos.");
+    std::string lastStatus;
 
     Uint64 last = SDL_GetTicksNS(), started = last;
     bool quit = false, resized = false, pausedOnce = false, pauseChecked = false;
@@ -261,7 +265,7 @@ int main(int argc, char** argv) {
     float mouseScale = 1;  // window points to pixels
 
     qw::ServerBrowser browser;
-    bool browsed = false, demosListed = false, pageChecked = false;
+    bool browsed = false, demosListed = false, pageChecked = false, consoleRan = false;
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     auto saveSettings = [&] {
         if (settings.save(settingsPath)) return true;
@@ -285,7 +289,46 @@ int main(int argc, char** argv) {
         if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
     };
 
+    // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
+    auto runCommand = [&](const std::vector<std::string>& w) {
+        if (w.empty()) return;
+        auto rest = [&] {
+            std::string r;
+            for (size_t i = 1; i < w.size(); ++i) r += (i > 1 ? " " : "") + w[i];
+            return r;
+        };
+        const std::string& c = w[0];
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
+        else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
+            menu.input = rest();
+            act(qw::Menu::Action::Open);
+            if (hasSource() && !menu.open) console.print("abrindo " + menu.input);
+        } else if (c == "disconnect") {
+            if (hasSource()) closeSource("desconectado pelo console");
+            else console.print("nenhuma origem aberta");
+        } else if (c == "name") {
+            if (w.size() >= 2) {
+                settings.name = qw::Settings::cleanName(rest());
+                saveSettings();
+            }
+            console.print("name: " + settings.sendName() + " (vale na próxima conexão)");
+        } else if (c == "fullscreen") act(qw::Menu::Action::ToggleFullscreen);
+        else if (c == "hud") act(qw::Menu::Action::ToggleHud);
+        else if (c == "servers") {
+            menu.open = true;
+            screens->setPage("servers");
+            console.open = false;
+        } else if (c == "clear") console.clear();
+        else if (c == "quit") quit = true;
+        else console.print("comando desconhecido: " + c + " (help lista os comandos)");
+    };
+    bool swallowText = false;  // the text event of the console key itself
+
     while (!quit) {
+        if (menu.status != lastStatus) {  // messages for the user also land in the console
+            if (!menu.status.empty()) console.print(menu.status);
+            lastStatus = menu.status;
+        }
         // top of the loop: a minimized window skips the drawing below, the deadline must still hold
         if (!pageOut.empty() && (SDL_GetTicksNS() - started) / 1e9 > 60) return fail("selftest-page: list not complete after 60 s");
         if (!badCurrent.empty() && !hasSource()) {  // the bad source ended: it must have left a message
@@ -316,6 +359,26 @@ int main(int argc, char** argv) {
                 settings.fullscreen = ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
                 saveSettings();
             }
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode != SDL_SCANCODE_GRAVE) swallowText = false;  // dead-key layouts
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE && !ev.key.repeat) {
+                console.open = !console.open;  // the key left of 1, whatever the layout prints on it
+                swallowText = true;
+                continue;
+            }
+            if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
+                if (ev.key.key == SDLK_ESCAPE) console.open = false;
+                if (ev.key.key == SDLK_BACKSPACE && !console.input.empty()) console.input.pop_back();
+                if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runCommand(console.submit());
+                if (ev.key.key == SDLK_UP) console.historyUp();
+                if (ev.key.key == SDLK_DOWN) console.historyDown();
+                continue;
+            }
+            if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
+                if (!swallowText && console.input.size() < 256) console.input += ev.text.text;
+                swallowText = false;
+                continue;
+            }
+            if (ev.type == SDL_EVENT_TEXT_INPUT && swallowText) { swallowText = false; continue; }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
                 else if (menu.open) {
@@ -514,12 +577,21 @@ int main(int argc, char** argv) {
         }
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed : screens->page() == "settings");
-        if (!pageOut.empty() && screens->page() != pageName) screens->setPage(pageName);
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
+                                                       : pageName == "console" ? consoleRan : screens->page() == "settings");
+        if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
+        if (pageName == "console" && !consoleRan) {  // typed like a user would, captured on the next frame
+            console.open = true;
+            for (const char* line : {"name console test", "help", "bogus"}) {
+                console.input = line;
+                runCommand(console.submit());
+            }
+            consoleRan = true;
+        }
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
-        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings,
+        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
@@ -556,7 +628,18 @@ int main(int argc, char** argv) {
                         browser.servers().size());
             if (pageName == "servers" && !up) return fail("selftest-page: no server answered");
             float cx, cy;  // the first entry, clicked like a user would: it must open that source
-            if (pageName == "settings") {  // the HUD toggle: flips the setting and writes qwnext.cfg
+            if (pageName == "console") {
+                bool help = false, unknown = false;
+                for (const std::string& l : console.lines()) {
+                    help |= l.rfind("comandos:", 0) == 0;
+                    unknown |= l.rfind("comando desconhecido: bogus", 0) == 0;
+                }
+                if (settings.name != "console test" || qw::Settings::load(settingsPath).name != "console test" || !help || !unknown)
+                    return fail("selftest-page: console commands did not run (name, help, unknown)");
+                std::printf("qwnext: page console ran name/help/bogus, name saved as '%s'\n", settings.name.c_str());
+                pageChecked = true;
+                quit = true;
+            } else if (pageName == "settings") {  // the HUD toggle: flips the setting and writes qwnext.cfg
                 const bool before = settings.showHud;
                 if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
                 act(screens->click(cx, cy));
