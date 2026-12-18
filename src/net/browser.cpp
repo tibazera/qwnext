@@ -1,5 +1,7 @@
 #include "net/browser.h"
 
+#include "proto/qwchar.h"
+
 #include <algorithm>
 #include <charconv>
 #include <cstdlib>
@@ -51,14 +53,7 @@ bool publicUnicast(const Addr& a) {
     if ((b[0] == 198 && b[1] == 51 && b[2] == 100) || (b[0] == 203 && b[1] == 0 && b[2] == 113)) return false;  // TEST-NET-2/3
     return true;
 }
-std::string printable(std::string s) {  // QW high-bit "red" text to plain, control bytes dropped
-    std::string o;
-    for (unsigned char c : s) {
-        c &= 0x7f;
-        if (c >= 32 && c < 127) o += static_cast<char>(c);
-    }
-    return o;
-}
+std::string printable(const std::string& s) { return qwReadable(s); }
 }  // namespace
 
 std::vector<Addr> parseMasterReply(const uint8_t* d, size_t len) {

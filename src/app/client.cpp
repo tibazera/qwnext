@@ -25,6 +25,7 @@
 #include "client/live.h"
 #include "client/scene.h"
 #include "client/settings.h"
+#include "proto/qwchar.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
 #include "fs/vfs.h"
@@ -482,7 +483,7 @@ int main(int argc, char** argv) {
             if (ready && scene.tracked >= 0) {
                 const std::string& ui = parser()->players[scene.tracked].userinfo;
                 size_t n = ui.find("\\name\\");
-                if (n != std::string::npos) hs.player = ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
+                if (n != std::string::npos) hs.player = qw::qwReadable(ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6)));
             }
             if (selftest > 0 && hs.state != lastHud.state)  // A3: the order of states, for the tests
                 std::printf("qwnext: state %s -> %s at %s\n", lastHud.state.empty() ? "-" : lastHud.state.c_str(), hs.state.c_str(), hs.clock.c_str());

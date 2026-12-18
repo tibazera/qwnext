@@ -1,5 +1,6 @@
 #include "net/browser.h"
 #include "client/settings.h"
+#include "proto/qwchar.h"
 #include <memory>
 #include <iterator>
 #include <fstream>
@@ -629,6 +630,10 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testQwReadable() {
+    assert(qw::qwReadable("\x10\xe7rue\x11 \x92\x93") == "[grue] 01");
+}
+
 static void testSettings() {
     qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\n");
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud);
@@ -658,6 +663,7 @@ static void testBrowserParse() {
 int main() {
     testBrowserParse();
     testSettings();
+    testQwReadable();
     testSpawn();
     testLightstyle();
     testDemoPlayer();
