@@ -17,3 +17,18 @@ Estas decisões precisam ser tomadas **antes** de qualquer código.
 | D11 | Matriz de lançamento | — | Versões fixas de MVDSV/KTX/ezQuake/FTE; mapas clássico, coords estendidas e que exija RD | **Aprovada** |
 | D12 | Validação da física | — | Demos + rastros instrumentados do MVDSV | **Aprovada** |
 | D13 | Interface | — | **Tudo novo, padrão moderno:** menus, botões, HUDs e layouts redesenhados do zero. **Nada do menu tradicional do Quake.** Ponto de partida do HUD/demo viewer: modo broadcast do usuário (`uq-demo-viewer`, `feature/demo-viewer`). A compatibilidade com `hud_*` do ezQuake é só camada de importação, não o visual | **Aprovada (usuário)** |
+
+## Pedido do usuário (2026-12-18): console, opções completas e compatibilidade com cfg do ezQuake
+
+Fica para o fim, depois do M2/M3 da interface. Antes da implementação vem um estudo próprio.
+
+1. **Console:** console do cliente com comandos e variáveis, histórico, autocompletar e ajuda inline.
+2. **Opções completas:** a aba Ajustes em RmlUi com todas as opções de vídeo, skins e modelos, HUD, entrada, som e rede.
+3. **Estudo de nomes:** antes de fixar a API pública de comandos e variáveis, comparar ezQuake, FTE e outros clientes e escolher os melhores nomes. Sem copiar a sujeira histórica.
+4. **Compatibilidade com cfg do ezQuake:**
+   - um importador lê o `config.cfg` e os `exec` do ezQuake;
+   - traduz o que tem equivalente (binds, sensibilidade, FOV, nomes, cores, skins, aliases);
+   - mostra num relatório o que foi aplicado, o que foi convertido e o que foi ignorado, com o motivo;
+   - nunca sobrescreve a configuração própria do QWNext sem confirmação.
+   - "Inteligente" quer dizer: binds e aliases são analisados (por exemplo, scripts de arma e de report de time viram ações nativas quando der) e os conflitos são apontados.
+5. **Reports e binds inteligentes:** reports de time e binds de comunicação como recurso nativo, configurável pela interface, sem depender de scripts de alias.
