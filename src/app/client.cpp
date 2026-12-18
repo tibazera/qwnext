@@ -322,7 +322,7 @@ int main(int argc, char** argv) {
                 const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
                 if (key != mapKey) {
                     mapKey = key;
-                    if (session && !ps.gamedir.empty() && ps.gamedir != vfsGame) {  // search where the server's files are
+                    if (!ps.gamedir.empty() && ps.gamedir != vfsGame) {  // the files live in the gamedir the server (or the recording) names
                         vfsGame = ps.gamedir;
                         assets.reset();
                         vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
@@ -376,6 +376,8 @@ int main(int argc, char** argv) {
                 if (n != std::string::npos) hs.player = ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
             }
             qw::buildHud(overlay, font, hs, pw, ph);
+            if (selftest > 0 && hs.state != lastHud.state)  // A3: the order of states, for the tests
+                std::printf("qwnext: state %s -> %s at %s\n", lastHud.state.empty() ? "-" : lastHud.state.c_str(), hs.state.c_str(), hs.clock.c_str());
             lastHud = hs;
         }
         menu.canResume = hasSource();
