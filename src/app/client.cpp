@@ -337,7 +337,7 @@ int main(int argc, char** argv) {
         else if (c == "quit") quit = true;
         else console.print("comando desconhecido: " + c + " (help lista os comandos)");
     };
-    bool swallowText = false;  // the text event of the console key itself
+    bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
     while (!quit) {
         if (menu.status != lastStatus) {  // messages for the user also land in the console
@@ -430,11 +430,18 @@ int main(int argc, char** argv) {
                 screens->wheel(ev.wheel.y);
             }
             if (ev.type == SDL_EVENT_MOUSE_MOTION && (menu.open || console.open)) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
-            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
-                act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
-            else if ((ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) && console.open &&
-                     ev.button.button == SDL_BUTTON_LEFT)  // console scrollbar: click and drag, menu closed
-                screens->button(ev.button.x * mouseScale, ev.button.y * mouseScale, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            // While the console is open it owns the left button (raw down/up, so its scrollbar drags); a release always
+            // follows a forwarded press, even if the console closed in between.
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                if (console.open) {
+                    screens->button(ev.button.x * mouseScale, ev.button.y * mouseScale, true);
+                    rawPressed = true;
+                } else if (menu.open) act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
+            }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && rawPressed) {
+                screens->button(ev.button.x * mouseScale, ev.button.y * mouseScale, false);
+                rawPressed = false;
+            }
         }
         const Uint64 now = SDL_GetTicksNS();
         const double dt = (now - last) / 1e9;
