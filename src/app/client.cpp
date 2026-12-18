@@ -248,6 +248,7 @@ int main(int argc, char** argv) {
                     }
                 }
             }
+            if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
             if (scene.tracked >= 0)
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }

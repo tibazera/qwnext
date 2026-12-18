@@ -597,7 +597,18 @@ static void testDemoPlayer() {
     std::remove(cut.c_str());
 }
 
+static void testLightstyle() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    w.u8(svc_lightstyle); w.u8(1); w.str("mmnmmommommnonmmonqnmmo");
+    w.u8(svc_lightstyle); w.u8(200); w.str("a");  // out of range: read and ignored
+    MsgReader r(w.buf.data(), w.size());
+    p.parse(r, 1, 2);
+    assert(p.lightstyles[1] == "mmnmmommommnonmmonqnmmo" && p.lightstyles[0].empty());
+}
+
 int main() {
+    testLightstyle();
     testDemoPlayer();
     testMdl();
     testBspWorld();

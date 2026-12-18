@@ -90,6 +90,7 @@ public:
     bool spectator = false;
     std::string gamedir, levelname;
     std::vector<std::string> models{""}, sounds{""};
+    std::array<std::string, 64> lightstyles;  // svc_lightstyle patterns ("m" = normal); index >= 64 ignored
     std::map<std::string, std::string> serverinfo;
     std::array<PlayerInfo, kMaxClients> players{};
     std::array<PlayerState, kMaxClients> playerStates{};

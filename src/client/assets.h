@@ -9,6 +9,8 @@
 #include "client/scene.h"
 #include "fs/vfs.h"
 #include "render/renderer.h"
+#include "world/bsp.h"
+#include "world/lightmap.h"
 #include "world/mdl.h"
 
 namespace qw {
@@ -26,6 +28,9 @@ public:
     // Turns scene entities into draws: "*N" submodels and .mdl models (loaded on first sight; a model that
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
+    // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
+    // lightmap only when a scale changed. false with err if the upload failed.
+    bool animateLights(const std::array<std::string, 64>& patterns, double t, std::string& err);
 
 private:
     const Vfs& vfs_;
@@ -35,6 +40,9 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
+    std::optional<BspWorld> world_;  // kept for lightmap recomposition
+    LightmapAtlas atlas_;
+    std::array<float, 64> styles_{};
 };
 
 }  // namespace qw

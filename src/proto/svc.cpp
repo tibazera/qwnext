@@ -86,7 +86,12 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_damage: r.u8(); r.u8(); skipCoords(r, 3); break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle: for (int i = 0; i < 3; ++i) r.angle(); break;
-            case svc_lightstyle: r.u8(); r.str(); break;
+            case svc_lightstyle: {
+                const uint8_t i = r.u8();
+                std::string p = r.str();
+                if (i < lightstyles.size()) lightstyles[i] = std::move(p);
+                break;
+            }
             case svc_sound: parseSound(r); break;
             case svc_stopsound: r.s16(); break;
             case svc_updatefrags: {

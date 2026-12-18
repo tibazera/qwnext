@@ -28,3 +28,12 @@ Testes (`testDemoPlayer`):
 Resultado com ASan:
 - `m1.qwd`: 8 s, 1 mapa;
 - `pub1b.qwd`: 599 s, 2 serverdata (e1m2 e depois dm3) e 4088 quadros com jogador acompanhado.
+
+## Lightstyles animados
+
+- O `SvcParser` guarda os padrões de `svc_lightstyle` em `lightstyles[64]`. Índices acima de 63 são lidos e descartados.
+- `Assets::animateLights(padrões, t)` calcula a escala de cada estilo com `lightstyleScale`, a 10 passos por segundo como no Quake.
+- O lightmap só é recomposto e reenviado (`updateLightmap`) quando alguma escala muda. Para isso, `Assets` guarda o `BspWorld` e o atlas do mapa carregado.
+- O cliente chama `animateLights` a cada quadro, com o tempo da demo ou o relógio de parede no modo ao vivo. O `qwnext-view` aplica os padrões do instante pedido.
+- Teste: `testLightstyle` (parse). A composição já era coberta por `testBspWorld`.
+- Pendente: confirmar visualmente com uma captura de uma face com luz piscando.

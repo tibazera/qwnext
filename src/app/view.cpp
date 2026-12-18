@@ -4,6 +4,7 @@
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <memory>
 #include <cstdlib>
@@ -25,15 +26,17 @@
 #include "world/bsp.h"
 #include "world/lightmap.h"
 
-// Plays the demo up to `time` and fills the map name and the tracked player's eye. False on a bad demo.
-// Plays the demo up to `time` and returns its scene. False (with err) on a bad demo or nobody to track.
-static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::string& err) {
+// Plays the demo up to `time` and returns its scene and lightstyles. False (with err) on a bad demo or nobody to track.
+static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::string& err) {
     qw::DemoPlayer demo(path);
     if (!demo.advance(time)) { err = demo.error(); return false; }
     qw::buildScene(demo.parser(), track, scene);
+    styles.assign(demo.parser().lightstyles.begin(), demo.parser().lightstyles.end());
     if (scene.map.empty()) { err = "demo has no map"; return false; }
     if (scene.tracked < 0) { err = "no player to track"; return false; }
-    std::printf("view: demo t=%.1f map %s, tracking slot %d (%s)\n", time, scene.map.c_str(), scene.tracked,
+    int animated = 0;
+    for (const auto& p : styles) animated += p.size() > 1;
+    std::printf("view: demo t=%.1f map %s, %d animated lightstyles, tracking slot %d (%s)\n", time, scene.map.c_str(), animated, scene.tracked,
                 demo.parser().players[scene.tracked].userinfo.c_str());
     return true;
 }
@@ -45,6 +48,7 @@ static int usage() {
 }
 
 int main(int argc, char** argv) {
+    std::vector<std::string> lightstyles;  // from the demo; empty = all normal
     bool hud = false, menu = false;  // --hud: draw the HUD overlay too; --menu: and the menu (A5 captures)
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
@@ -74,7 +78,7 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, err)) {
+        if (!demoScene(demo, demoTime, track, scene, lightstyles, err)) {
             std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
             return 1;
         }
@@ -90,6 +94,9 @@ int main(int argc, char** argv) {
     if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     qw::Assets assets(vfs, *r);
     if (!assets.loadPalette(err) || !assets.loadMap(map, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    std::array<std::string, 64> styleArr;
+    for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
+    if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     std::vector<uint8_t> rgba;
     qw::Overlay overlay;
