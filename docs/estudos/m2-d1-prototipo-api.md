@@ -21,26 +21,25 @@ A mesma cena (um triângulo colorido, 256x256, fundo cinza) renderizada fora da 
 - O código Vulkan cresce com cada recurso (descriptor sets, swapchain, upload de texturas, alocação). O SDL_GPU já traz swapchain, ciclos de frame e uploads, e ainda dá D3D12 e Metal sem código extra.
 - O SDL_GPU não expõe extensões Vulkan arbitrárias (ray tracing, mesh shaders, bindless). Para o M2, que é BSP29, MDL e lightmaps, nada disso faz falta.
 
-## Status: não decidido (revisão do Codex: BLOCKERS)
+## Decisão: Vulkan 1.3 direto (a D3 fica como está)
 
-O triângulo mostra só que as duas APIs funcionam fora da tela. Para decidir falta:
+O SDL_GPU foi comparado como a D3 pedia e não substitui a decisão. O SDL 3.2.10 cria a instância como Vulkan 1.0, o download no backend Vulkan não tem a dependência transfer-write para host-read (revisão do Codex), e os shaders só valeriam no backend Vulkan. O SDL3 continua cuidando da janela e do input (D3).
 
-1. **Leitura de volta no SDL 3.2.10.** O caminho de download no backend Vulkan não tem a dependência de memória transfer-write para host-read; esperar a fence não garante que o host veja os pixels. O lavapipe não expõe o problema. Antes de confiar na captura portátil via SDL, usar uma versão do SDL que corrija isso ou aplicar um patch.
-2. **Relação com a D3 da v1** (`docs/decisoes-pendentes.md`, Vulkan direto aprovado). É preciso registrar se o SDL_GPU seria exceção do M2 ou substituto da D3. O SDL 3.2.10 cria a instância como Vulkan 1.0, então não garante a base Vulkan 1.3. O SPIR-V puro só vale no backend Vulkan; D3D12 e Metal precisam de artefatos próprios ou de tradução.
-3. **Spike de integração** com a mesma cena nas duas APIs:
-   - geometria indexada com teste de profundidade;
-   - textura base e um segundo sampler de lightmap;
-   - vértices de MDL atualizados a cada quadro (buffer cycling e fences no SDL);
-   - layout de bindings do SPIR-V no SDL;
-   - janela nativa no Windows com redimensionar e minimizar/restaurar;
-   - captura fora da tela pelo mesmo caminho de desenho, com formato e row pitch conhecidos;
-   - um HUD pequeno de RmlUi no mesmo device, com scissor e alpha pré-multiplicado. O RmlUi não tem backend SDL_GPU pronto.
-4. **Falhas.**
-   - Limpeza com escopo quando a inicialização para no meio.
-   - Checar os resultados de enumeração e de criação de shaders que hoje são ignorados.
-   - Rodar com a validação Vulkan ativa, incluindo synchronization validation, e provocar uma falha de inicialização.
+**Referência de código:** o projeto do próprio autor, github.com/tibazera/nextquake (fork do ezQuake, GPLv2-ou-posterior, compatível com a D1). O renderizador Vulkan fica em `src/vk_*.c`, cerca de 12,4 mil linhas, com Vulkan 1.0 e render passes clássicos. Partes úteis:
+- mundo e lightmaps (`vk_world.c`, `vk_lightmaps.c`);
+- modelos MDL (`vk_aliasmodel.c`);
+- swapchain com redimensionar e minimizar, incluindo Android e iOS (`vk_swapchain.c`);
+- texturas (`vk_texture.c`);
+- escolha de GPU (`vk_physical_devices.c`).
 
-O `build.sh` já sai com código diferente de zero em caso de divergência. Ele valida cabeçalho, tamanho, cor de fundo e um pixel do triângulo, e mantém as capturas.
+O QWNext usa dynamic rendering e sync2 do 1.3, então serve de modelo e não de cópia direta. Código aproveitado registra a proveniência no commit e no cabeçalho do arquivo.
+
+**Próximo passo, que também cobre os itens que o Codex levantou para o caminho Vulkan:**
+- cena de spike indexada com teste de profundidade, textura base, sampler de lightmap e vértices de MDL atualizados por quadro;
+- captura fora da tela pelo mesmo caminho de desenho;
+- validação com synchronization validation;
+- limpeza com escopo e falha de inicialização provocada;
+- depois, janela no Windows com redimensionar e minimizar.
 
 ## M2-D2: Slang
 

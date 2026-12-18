@@ -86,7 +86,7 @@ ui/                   seleção da fonte, controles e HUD
 
 | # | Decisão | Recomendação para revisão |
 |---|---|---|
-| M2-D1 | API de renderização do M2 | Começar o protótipo com Vulkan 1.3 direto atrás de uma interface fina, alinhado à D3 da v1. Comparar com SDL_GPU usando Vulkan na mesma cena. Decidir após medir o esforço de integração e comprovar janela, captura fora da tela e diagnóstico de falhas. |
+| M2-D1 | API de renderização do M2 | **Decidida: Vulkan 1.3 direto** (D3 mantida). SDL_GPU comparado e descartado; detalhes e referência ao nextquake em `docs/estudos/m2-d1-prototipo-api.md`. |
 | M2-D2 | Linguagem e compilação dos shaders (D4) | Prototipar Slang para SPIR-V. Comparar com HLSL + DXC se a integração com a API ou o build pesar no M2. |
 | M2-D3 | Framework e desenho inicial da interface (D5 e aplicação da D13) | Avaliar RmlUi para menus e controles, com Dear ImGui reservado às ferramentas se necessário. Aprovar o layout do HUD mínimo com A5 e estudar a referência broadcast em etapa posterior. |
 | M2-D4 | Controle de câmera e escolha do ponto de vista | Começar com uma câmera por vez. Validar uma vista de espectador ao vivo com os dados que o servidor entrega e escolher como posicionar a câmera com os dados disponíveis nos QWDs do M1. |
