@@ -31,13 +31,15 @@ add_library(qwcore STATIC
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)
 target_include_directories(qwcore PUBLIC src)
 if(WIN32)
-  target_link_libraries(qwcore PUBLIC ws2_32)
+  target_link_libraries(qwcore PUBLIC ws2_32 ntdll)
 endif()
 
 # Live spectator and its map download (POSIX *at() calls, or pinned directory handles on Windows).
 target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp)
 add_executable(qwnext-spectate src/app/spectate.cpp)
 target_link_libraries(qwnext-spectate PRIVATE qwcore)
+add_executable(qwnext-dlcheck tests/download_check.cpp)  # download containment, runs on Windows too
+target_link_libraries(qwnext-dlcheck PRIVATE qwcore)
 
 # M2 renderer: built only where Vulkan and glslangValidator are available.
 find_package(Vulkan COMPONENTS glslangValidator)

@@ -14,15 +14,37 @@ O código roda em Linux (WSL, com lavapipe) e no Windows nativo (MinGW, com GPU 
 
 ## Critérios de aceite
 
-| Critério | Estado | Evidência |
-|---|---|---|
-| A1: espectador ao vivo em janela | Cumprido | `qwnext --connect`. No servidor local ezquakesv/KTX (WSL), em Linux e Windows, e no servidor público brasileiro do hub (`45.234.93.70:27500`, mapa custom `bravado` baixado), no Windows. Selftest com validação: 7149 quadros, 0 mensagens. |
-| A2: imagem correta do mundo | Cumprido | Capturas de dm2, e1m2 e dm3 conferidas visualmente: texturas, lightmaps com overbright, fullbrights, itens, jogadores e portas/plataformas (submodelos). |
-| A3: reprodução de QWD do início ao fim, com indicação de fim | Cumprido | `qwnext --demo m1.qwd` até o fim: o HUD mostra `fim` e o resumo diz `(end)`. O pub1b (599 s, 2 mapas) foi reproduzido com pausa, troca de jogador e redimensionamento da janela. |
-| A4: troca de mapa dm6→dm4, ao vivo e gravada | Cumprido | Ao vivo: selftest com troca dm6→dm4, nos dois sistemas. Gravada: `tests/live/m2mapchg.sh` (`M2 MAPCHANGE: PASS`). |
-| A5: interface (conectar, abrir QWD, pausar, sair; HUD) | Cumprido, com ressalva | Menu com campo de endereço ou `.qwd` e botões Abrir / conectar, Voltar e Sair. Esc, Space e Tab. HUD com estado, origem, jogador, mapa e tempo. A ressalva: a interface roda no overlay próprio, não no RmlUi (veja "Desvios"). |
-| A6: regiões com tolerância | Cumprido | `tests/render/golden.sh`: BSP29 contra BSP2 em quadro inteiro e no centro, com diferença ≤ 2 em ≥ 99,5% dos pixels, e determinismo byte a byte. Roda na CI. |
-| A7: entradas inválidas | Cumprido | `tests/render/invalid.sh`: 6 casos, cada um com mensagem clara e saída controlada. Pelo menu, um QWD ou mapa inválido vira aviso na tela em vez de fechar o programa. A suíte do M1 e o `qwnext-spectate` continuam passando (`mapchg`, `dlcancel`, `rec`). |
+A revisão final do Codex (2026-12-18) **bloqueou** o fechamento. A tabela abaixo dá o estado real: "parcial" quer dizer que a função existe e tem teste de fumaça, mas falta a evidência exata que a especificação pede.
+
+| Critério | Estado | O que existe | O que falta para fechar |
+|---|---|---|---|
+| A1: espectador ao vivo | Parcial | Rodou no ezquakesv/KTX local (Linux e Windows) e no servidor público do hub (Windows, mapa baixado). Selftest com validação. | Rodar contra o MVDSV/KTX de referência (D7). Verificar HUD e geometria vistos de dentro do mapa. |
+| A2: mundo, profundidade, entidades, jogadores | Parcial | Capturas de dm2, e1m2 e dm3 conferidas visualmente. | Câmera fixa nas 4 regiões, cada uma com uma referência independente. Comparar a posição de um jogador em dois instantes do QWD. Casos de coordenada estendida e RD (D5). |
+| A3: QWD completo | Parcial | `m1.qwd` chega ao fim (HUD `fim`). O pub1b roda com pausa, troca de jogador e redimensionamento. | No selftest: verificar que o relógio volta a andar depois de retomar e que a demo chega ao EOF. Rodar uma partida completa do M1 sem rede. |
+| A4: troca de mapa | Parcial | Selftest ao vivo dm6→dm4. `m2mapchg.sh` com amostras em t=3 e t=16. | Verificar o primeiro quadro válido de dm4, sem entidades velhas. Câmera em `info_player_start` quando não há jogador (D4). |
+| A5: interface | Parcial | Menu e HUD próprios, mais o selftest de abrir e voltar. | Decisão sobre o RmlUi (D3). Validar os fluxos manuais: conectar, abrir, pausar, sair. |
+| A6: referências offscreen | Parcial | `golden.sh`: BSP29 contra BSP2 e determinismo. | Referências independentes por região. Fixture com MDL de entidade e de jogador. CI com versões fixadas, incluindo o loader e as validation layers. |
+| A7: entradas inválidas | Parcial | `invalid.sh` (6 casos). Erros vindos do menu não derrubam o cliente. | Recuperação dentro do mesmo processo do cliente. Regressão contra o MVDSV de referência, ligada a este piloto. |
+
+O que já está sólido: o cliente com janela, a reprodução de demo, o espectador ao vivo nos dois sistemas e o download contido de mapas.
+
+### Segurança do download no Windows (corrigido depois da revisão)
+
+O Codex achou três falhas de severidade alta no `download.cpp` para Windows:
+- caminhos eram resolvidos de novo depois de o diretório ser fixado;
+- reparse points eram checados pelo nome, e não pelo handle;
+- o arquivo temporário era publicado pelo nome depois de fechado.
+
+Correção:
+- cada nível é aberto com `NtCreateFile` relativo ao handle do nível pai, com `FILE_OPEN_REPARSE_POINT`;
+- o handle aberto é verificado com `FileAttributeTagInfo`;
+- o temporário é criado relativo ao diretório fixado e fica aberto, exclusivo, da validação até a publicação, que é um rename pelo handle (`NtSetInformationFile`, `FileRenameInformation` com `RootDirectory`);
+- o descarte usa delete-on-close pelo handle;
+- nomes de dispositivo do Windows (`con`, `nul`, `com1`…), stems terminados em `.` e gamedirs terminados em `.` ou espaço são recusados em todas as plataformas.
+
+Teste: `qwnext-dlcheck` roda no Windows e no Linux e dá `DLCHECK: PASS`. Ele cobre publicação, bytes publicados iguais aos validados, substituição de arquivo, BSP inválido, ausência de temporários, nomes reservados, e junction/symlink apontando para fora do basedir (recusado, nada é escrito fora). O `dlcancel.sh` continua passando, e o hub ao vivo no Windows baixou `aerowalk` com PASS.
+
+Fica de fora: diretórios acima do basedir não são verificados, porque o basedir é escolha do usuário.
 
 ## Ambiente fixado (D6)
 

@@ -113,3 +113,16 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 - **Vfs:** um diretório de jogo que ainda não existe passa a entrar como fonte de arquivos soltos. Antes ele era ignorado, e um mapa recém-baixado num basedir novo não era encontrado. As verificações `inside()` continuam valendo.
 
 Teste no Windows nativo: `qwnext.exe --connect <ip do WSL>:27611 --validation --selftest 25`, com basedir só com pak0. O servidor é o ezquakesv/KTX no WSL, que começa em dm6 e troca para dm4 aos 14 s. Resultado: os dois mapas foram baixados e publicados, 8955 quadros, 0 mensagens de validação, PASS. No Linux, `dlcancel.sh` continua passando.
+
+## Revisão de segurança do download no Windows (substitui a seção anterior)
+
+Com a primeira versão por nome, um ator local conseguiria redirecionar a escrita (revisão do Codex). O código atual funciona assim:
+- `openAt()` chama `NtCreateFile` relativo ao handle do diretório pai, sempre com `FILE_OPEN_REPARSE_POINT`;
+- `plainDirectory()` confere o handle aberto (`FileAttributeTagInfo`): precisa ser diretório e não pode ser reparse point;
+- o temporário é criado com `FILE_CREATE`, sem compartilhamento, com acesso `DELETE`;
+- `renameTemp()` publica pelo handle do arquivo validado (`NtSetInformationFile`/`FileRenameInformation` com `RootDirectory` igual ao diretório fixado; `SetFileInformationByHandle` recusa `RootDirectory`, com o erro 87);
+- `discard()` marca delete-on-close pelo handle.
+
+O ntdll é ligado no WIN32. `mapDownloadName` recusa nomes de dispositivo e stems terminados em `.`. O gamedir não pode terminar em `.` nem em espaço.
+
+Teste portátil: `tests/download_check.cpp` (`qwnext-dlcheck`).

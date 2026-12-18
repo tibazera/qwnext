@@ -4,6 +4,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#include <winternl.h>
 #else
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -11,6 +12,8 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
+#include <cstdio>
 #include <cerrno>
 #include <random>
 
@@ -30,35 +33,71 @@ bool mapDownloadName(const std::string& name) {
               c == '.' || c == '+'))
             return false;
     }
+    // Windows device names (con, nul, com1, ...) and a stem ending in '.' resolve to something else there;
+    // refused everywhere so a name means the same file on every platform.
+    std::string stem = name.substr(5, name.size() - 9);
+    for (auto& ch : stem) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    std::string base = stem.substr(0, stem.find('.'));
+    static const char* reserved[] = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+                                     "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"};
+    for (const char* r : reserved)
+        if (base == r) return false;
+    if (stem.back() == '.') return false;
     return safeRelativePath(name);
 }
 
+#ifdef _WIN32
+namespace {
+// openat() for Windows: NtCreateFile relative to an open directory handle, never following a reparse point.
+NTSTATUS openAt(HANDLE root, const std::wstring& name, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, HANDLE* out) {
+    UNICODE_STRING us;
+    us.Buffer = const_cast<PWSTR>(name.c_str());
+    us.Length = us.MaximumLength = static_cast<USHORT>(name.size() * sizeof(wchar_t));
+    OBJECT_ATTRIBUTES oa;
+    InitializeObjectAttributes(&oa, &us, OBJ_CASE_INSENSITIVE, root, nullptr);
+    IO_STATUS_BLOCK io{};
+    return NtCreateFile(out, access | SYNCHRONIZE, &oa, &io, nullptr, FILE_ATTRIBUTE_NORMAL, share, disposition,
+                        options | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT, nullptr, 0);
+}
+// The handle itself (not a name) is a plain directory: not a symlink, junction or other reparse point.
+bool plainDirectory(HANDLE h) {
+    FILE_ATTRIBUTE_TAG_INFO t{};
+    return GetFileInformationByHandleEx(h, FileAttributeTagInfo, &t, sizeof t) && (t.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+           !(t.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+}
+constexpr ULONG kFileOpenIf = 3, kFileCreate = 2;          // FILE_OPEN_IF, FILE_CREATE
+constexpr ULONG kDirectoryFile = 0x1, kNonDirectoryFile = 0x40;
+// Rename goes through ntdll's NtSetInformationFile: SetFileInformationByHandle refuses a RootDirectory.
+constexpr auto kFileRenameInformation = static_cast<FILE_INFORMATION_CLASS>(10);  // FileRenameInformation
+constexpr NTSTATUS kNameCollision = static_cast<NTSTATUS>(0xC0000035L);  // STATUS_OBJECT_NAME_COLLISION
+}  // namespace
+#endif
+
 Download::Download(const std::string& basedir, const std::string& gamedir, const std::string& name) : name_(name) {
     if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp)"); return; }
-    bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos;
+    bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos &&
+                  gamedir.back() != '.' && gamedir.back() != ' ';  // Windows strips trailing dots and spaces
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
 #ifdef _WIN32
-    // Walk basedir -> destination: create each level, refuse reparse points (symlinks, junctions), and keep a
-    // handle on every level opened without FILE_SHARE_DELETE, so no level can be renamed or replaced later.
-    fs::path at = fs::path(basedir);
-    auto pin = [&](const fs::path& p) -> bool {
-        DWORD attr = GetFileAttributesW(p.c_str());
-        if (attr == INVALID_FILE_ATTRIBUTES || !(attr & FILE_ATTRIBUTE_DIRECTORY) || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
-        HANDLE h = CreateFileW(p.c_str(), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (h == INVALID_HANDLE_VALUE) return false;
-        dirHandles_.push_back(h);
-        return true;
-    };
-    bool ok = pin(at);
+    // Walk basedir -> destination by handle: each level is opened (or created) relative to its parent's handle
+    // without following reparse points, and the opened handle is checked to be a plain directory. Later file
+    // operations are relative to the last handle, so no path is resolved again. Handles stay open until the end.
+    HANDLE h = CreateFileW(fs::path(basedir).c_str(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                           OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    bool ok = h != INVALID_HANDLE_VALUE;
+    if (ok) dirHandles_.push_back(h);
+    ok = ok && plainDirectory(h);
     for (const auto& part : rel) {
         if (!ok) break;
-        at /= part;
-        if (!CreateDirectoryW(at.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) { ok = false; break; }
-        ok = pin(at);
+        HANDLE next = nullptr;
+        NTSTATUS st = openAt(static_cast<HANDLE>(dirHandles_.back()), part.wstring(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | FILE_ADD_FILE |
+                                   FILE_ADD_SUBDIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, kFileOpenIf, kDirectoryFile, &next);
+        ok = NT_SUCCESS(st);
+        if (!ok) std::fprintf(stderr, "download: cannot open %s (NTSTATUS 0x%08lx)\n", part.string().c_str(), static_cast<unsigned long>(st));
+        if (ok) dirHandles_.push_back(next);
+        ok = ok && plainDirectory(next);
     }
     if (!ok) { fail("cannot open a contained directory for " + name); return; }
-    dirPath_ = at;
 #else
     // Walk basedir -> destination with directory descriptors: every level is opened with
     // O_NOFOLLOW relative to its parent, so no path is re-resolved later and a swapped
@@ -81,7 +120,7 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
 
 bool Download::dirOk() const {
 #ifdef _WIN32
-    return !dirPath_.empty();
+    return !dirHandles_.empty() && state_ != State::Failed;
 #else
     return dirfd_ >= 0;
 #endif
@@ -90,13 +129,14 @@ bool Download::dirOk() const {
 std::FILE* Download::createExclusive(const std::string& t, bool& exists) {
     exists = false;
 #ifdef _WIN32
-    HANDLE h = CreateFileW((dirPath_ / t).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, CREATE_NEW,
-                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    if (h == INVALID_HANDLE_VALUE) { exists = GetLastError() == ERROR_FILE_EXISTS; return nullptr; }
+    HANDLE h = nullptr;
+    NTSTATUS st = openAt(static_cast<HANDLE>(dirHandles_.back()), fs::path(t).wstring(), GENERIC_READ | GENERIC_WRITE | DELETE, 0,
+                         kFileCreate, kNonDirectoryFile, &h);
+    if (!NT_SUCCESS(st)) { exists = st == kNameCollision; return nullptr; }
     int fd = _open_osfhandle(reinterpret_cast<intptr_t>(h), _O_RDWR | _O_BINARY);
-    if (fd < 0) { CloseHandle(h); unlinkTemp(t); return nullptr; }
+    if (fd < 0) { deleteByHandle(h); CloseHandle(h); return nullptr; }
     std::FILE* f = _fdopen(fd, "w+b");
-    if (!f) { _close(fd); unlinkTemp(t); }
+    if (!f) { deleteByHandle(h); _close(fd); }
     return f;
 #else
     int fd = ::openat(dirfd_, t.c_str(), O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0644);
@@ -109,17 +149,47 @@ std::FILE* Download::createExclusive(const std::string& t, bool& exists) {
 
 bool Download::unlinkTemp(const std::string& t) {
 #ifdef _WIN32
-    return DeleteFileW((dirPath_ / t).c_str()) != 0;
+    (void)t;  // Windows deletes through the open temp handle (closeTemp)
+    return true;
 #else
     return ::unlinkat(dirfd_, t.c_str(), 0) == 0;
 #endif
 }
 
+#ifdef _WIN32
+bool Download::deleteByHandle(void* h) {
+    FILE_DISPOSITION_INFO d{TRUE};
+    return SetFileInformationByHandle(static_cast<HANDLE>(h), FileDispositionInfo, &d, sizeof d) != 0;
+}
+#endif
+
+// Publishes the validated temp file under its final name and closes it. Windows renames the very file that was
+// validated (by its still-open handle, into the pinned directory); POSIX renames by name inside the pinned dirfd.
 bool Download::renameTemp() {
 #ifdef _WIN32
-    return MoveFileExW((dirPath_ / tempName_).c_str(), (dirPath_ / finalName_).c_str(), MOVEFILE_REPLACE_EXISTING) != 0;
+    HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(f_)));
+    std::wstring target = fs::path(finalName_).wstring();
+    std::vector<uint8_t> buf(sizeof(FILE_RENAME_INFO) + target.size() * sizeof(wchar_t));
+    auto* ri = reinterpret_cast<FILE_RENAME_INFO*>(buf.data());
+    ri->ReplaceIfExists = TRUE;
+    ri->RootDirectory = static_cast<HANDLE>(dirHandles_.back());
+    ri->FileNameLength = static_cast<DWORD>(target.size() * sizeof(wchar_t));
+    std::copy(target.begin(), target.end(), ri->FileName);
+    IO_STATUS_BLOCK io{};
+    NTSTATUS st = 0;
+    bool ok = std::fflush(f_) == 0 &&
+              NT_SUCCESS(st = NtSetInformationFile(h, &io, ri, static_cast<ULONG>(buf.size()), kFileRenameInformation));
+    if (!ok) {
+        std::fprintf(stderr, "download: publish failed (NTSTATUS 0x%08lx)\n", static_cast<unsigned long>(st));
+        deleteByHandle(h);
+    }
+    bool closed = std::fclose(f_) == 0;
+    f_ = nullptr;
+    return ok && closed;
 #else
-    return ::renameat(dirfd_, tempName_.c_str(), dirfd_, finalName_.c_str()) == 0;
+    bool closed = std::fclose(f_) == 0;
+    f_ = nullptr;
+    return closed && ::renameat(dirfd_, tempName_.c_str(), dirfd_, finalName_.c_str()) == 0;
 #endif
 }
 
@@ -133,9 +203,14 @@ Download::~Download() {
 }
 
 void Download::discard() {
+    // An unfinished file never takes the real name. Windows marks the open temp file for deletion by handle;
+    // POSIX unlinks the name inside the pinned directory.
+#ifdef _WIN32
+    if (f_) deleteByHandle(reinterpret_cast<HANDLE>(_get_osfhandle(_fileno(f_))));
+#endif
     if (f_) { std::fclose(f_); f_ = nullptr; }
     if (!tempName_.empty()) {
-        unlinkTemp(tempName_);  // an unfinished file never takes the real name
+        if (!unlinkTemp(tempName_)) std::fprintf(stderr, "download: could not remove the temporary %s\n", tempName_.c_str());
         tempName_.clear();
     }
 }
@@ -179,11 +254,11 @@ void Download::finish() {
     std::vector<uint8_t> all(static_cast<size_t>(std::max<int64_t>(received_, 0)));
     std::rewind(f_);
     bool readOk = all.empty() || std::fread(all.data(), 1, all.size(), f_) == all.size();
-    if (std::fclose(f_) != 0 || !readOk) { f_ = nullptr; fail("write error on " + final_.string() + " (temporary)"); return; }
-    f_ = nullptr;
+    if (!readOk) { fail("write error on " + final_.string() + " (temporary)"); return; }
+    // The temp stays open (and exclusive on Windows) from validation to publication.
     if (!validBsp(all)) { fail("downloaded file is not a valid BSP: " + name_); return; }
     if (!renameTemp()) {
-        fail("cannot rename to " + final_.string());
+        fail("cannot publish " + final_.string());
         return;
     }
     tempName_.clear();

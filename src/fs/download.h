@@ -54,11 +54,11 @@ private:
     std::filesystem::path final_;     // for messages only; all I/O goes through the pinned directory
     std::string finalName_, tempName_;
     // POSIX: a descriptor on the destination directory (all I/O is *at() relative to it).
-    // Windows: handles on every directory from basedir down, opened without FILE_SHARE_DELETE so none can be
-    // renamed or swapped while the download lives, and dirPath_ for the file calls.
+    // Windows: handles on every directory from basedir down (each opened relative to its parent, reparse points
+    // refused by handle); the temp file is created, published and deleted through handles only.
     int dirfd_ = -1;
     std::vector<void*> dirHandles_;
-    std::filesystem::path dirPath_;
+    static bool deleteByHandle(void* h);
     bool dirOk() const;
     bool unlinkTemp(const std::string& name);
     bool renameTemp();
