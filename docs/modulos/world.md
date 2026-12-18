@@ -37,3 +37,25 @@ Cada luxel soma os até 4 estilos da face, cada um multiplicado pela escala atua
 `updateLightmapAtlas` recompõe os luxels com novas escalas sem mover nada, para a animação de lightstyles. `lightstyleScale(padrão, t)` converte a string do Quake na escala do instante `t` (10 passos por segundo), com `m` valendo 1,0.
 
 O atlas do dm2 cabe em 512x512. O teste confere a posição, os valores dos luxels, as UVs e a recomposição com um estilo a 0,5.
+
+## `mdl.h` / `mdl.cpp`
+
+`loadMdl(bytes)` lê modelos MDL do Quake (IDPO, versão 6):
+- guarda a primeira skin; numa skin em grupo, a primeira do grupo;
+- desenrola os triângulos em 3 vértices por triângulo, para cada pose;
+- quando a face do triângulo é traseira e o vértice está na costura (`onseam`), soma meia largura da skin à coordenada `s`, como no Quake;
+- `st` fica em texels com +0,5, como o GLQuake;
+- uma frame simples vira uma pose; uma frame em grupo vira todas as poses dela, com os intervalos acumulados em `frameTimes`.
+
+`mdlPose(model, frame, t)` escolhe a pose. Uma frame em grupo anima pelo tempo e uma frame fora da faixa cai na 0. Ainda não há interpolação entre poses nem tradução de cores do jogador (`colormap`).
+
+Os testes montam um MDL de um triângulo, com uma frame simples e uma em grupo, e conferem:
+- posições escaladas e transladadas;
+- o deslocamento da costura;
+- a escolha da pose no tempo;
+- que todo truncamento é recusado, inclusive com ASan.
+
+Com `QWNEXT_MDL=caminho`, o teste também carrega um modelo real. Conferidos do pak0:
+- player.mdl: skin 296x194, 1224 vértices por pose, 143 frames;
+- armor.mdl;
+- flame.mdl.

@@ -19,6 +19,7 @@
 #include "proto/svc.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
+#include "world/mdl.h"
 
 using namespace qw;
 
@@ -509,7 +510,55 @@ static void testBspWorld() {
     }
 }
 
+// One-triangle MDL: 2x2 skin, 3 verts (one on the seam), a simple frame and a 2-pose group frame.
+static std::vector<uint8_t> tinyMdl() {
+    std::vector<uint8_t> b;
+    auto i32 = [&](int32_t v) { for (int i = 0; i < 4; i++) b.push_back(static_cast<uint8_t>(v >> (8 * i))); };
+    auto f32 = [&](float f) { int32_t v; std::memcpy(&v, &f, 4); i32(v); };
+    b.insert(b.end(), {'I', 'D', 'P', 'O'});
+    i32(6);
+    for (float v : {2.f, 2.f, 2.f}) f32(v);       // scale
+    for (float v : {-1.f, 0.f, 0.f}) f32(v);      // translate
+    f32(10); for (int i = 0; i < 3; i++) f32(0);  // radius, eye
+    i32(1); i32(2); i32(2); i32(3); i32(1); i32(2);  // skins, sw, sh, verts, tris, frames
+    i32(0); i32(0); i32(0);                          // sync, flags, size
+    i32(0); for (uint8_t c : {1, 2, 3, 4}) b.push_back(c);  // skin
+    for (int32_t v : {0, 0, 0, 1, 1, 0, 0, 0, 1}) i32(v);   // st: vert 1 on the seam at s=1
+    i32(0); i32(0); i32(1); i32(2);                         // back-facing triangle
+    auto pose = [&](uint8_t x) {
+        for (int i = 0; i < 8 + 16; i++) b.push_back(0);
+        for (uint8_t v : {x, uint8_t(0), uint8_t(0), uint8_t(0), uint8_t(0), uint8_t(1), uint8_t(0), uint8_t(0), uint8_t(0), uint8_t(0), uint8_t(1), uint8_t(0)}) b.push_back(v);
+    };
+    i32(0); pose(0);                                 // frame 0: simple
+    i32(1); i32(2); for (int i = 0; i < 8; i++) b.push_back(0); f32(0.1f); f32(0.2f); pose(5); pose(7);  // frame 1: group
+    return b;
+}
+
+static void testMdl() {
+    auto data = tinyMdl();
+    auto m = qw::loadMdl(data);
+    assert(m && m->skinWidth == 2 && m->skin.size() == 4 && m->skin[3] == 4 && m->vertsPerPose == 3);
+    assert(m->poses.size() == 9 && m->frameFirstPose.size() == 2 && m->frameNumPoses[1] == 2);
+    assert(m->poses[0].pos[0] == -1 && m->poses[1].pos[1] == 2);
+    assert(m->poses[1].st[0] == 1 + 1 + 0.5f);  // seam vertex on a back-facing triangle shifts by sw/2
+    assert(m->poses[3].pos[0] == 9 && m->poses[6].pos[0] == 13);
+    assert(qw::mdlPose(*m, 0, 5) == 0 && qw::mdlPose(*m, 1, 0.05) == 1 && qw::mdlPose(*m, 1, 0.15) == 2 &&
+           qw::mdlPose(*m, 1, 0.25) == 1 && qw::mdlPose(*m, 9, 0) == 0);
+    for (size_t n = 0; n < data.size(); n++) {
+        std::vector<uint8_t> cut(data.begin(), data.begin() + n);
+        assert(!qw::loadMdl(cut));
+    }
+    if (const char* path = std::getenv("QWNEXT_MDL")) {
+        std::ifstream in(path, std::ios::binary);
+        std::vector<uint8_t> real((std::istreambuf_iterator<char>(in)), {});
+        auto rm = qw::loadMdl(real);
+        assert(rm);
+        std::printf("mdl %s: skin %ux%u, %u verts/pose, %zu frames\n", path, rm->skinWidth, rm->skinHeight, rm->vertsPerPose, rm->frameFirstPose.size());
+    }
+}
+
 int main() {
+    testMdl();
     testBspWorld();
     testDownload();
     testLimits();
