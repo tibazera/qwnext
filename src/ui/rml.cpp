@@ -101,7 +101,8 @@ struct RmlUi::Impl {
     Rml::Context* context = nullptr;
 };
 
-std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, int width, int height, std::string& err) {
+std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, int width, int height, std::string& err,
+                                     const std::string& fontsDir) {
     std::unique_ptr<RmlUi> ui(new RmlUi);
     ui->impl_ = std::make_unique<Impl>();
     ui->impl_->render = std::make_unique<RenderBackend>(r);
@@ -116,11 +117,12 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
         err = "RmlUi cannot load font " + fontFile;
         return nullptr;
     }
-    // Optional faces next to the main font: Oxanium (titles, OFL) and Droid Sans Fallback (CJK and other scripts the
-    // main font lacks, Apache 2.0; fallback faces are searched for any glyph a font-family does not have).
-    const std::string dir = fontFile.substr(0, fontFile.find_last_of("/\\") + 1);
-    Rml::LoadFontFace(dir + "Oxanium.ttf", false);
-    Rml::LoadFontFace(dir + "DroidSansFallbackFull.ttf", true);
+    // Bundled faces from the UI folder: Oxanium (titles, OFL) and Droid Sans Fallback (CJK and other scripts the main
+    // font lacks, Apache 2.0; fallback faces are searched for any glyph a font-family does not have). Without the
+    // Oxanium file, the main font is registered under that family name, so titles never render blank.
+    if (fontsDir.empty() || !Rml::LoadFontFace(fontsDir + "/Oxanium.ttf", false))
+        Rml::LoadFontFace(fontFile, "Oxanium", Rml::Style::FontStyle::Normal);
+    if (!fontsDir.empty()) Rml::LoadFontFace(fontsDir + "/DroidSansFallbackFull.ttf", true);
     ui->impl_->context = Rml::CreateContext("main", {width, height});
     if (!ui->impl_->context) {
         Rml::Shutdown();

@@ -146,7 +146,10 @@ int main(int argc, char** argv) {
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
-    if (pageName == "settings" && configPath.empty()) return fail("selftest-page settings needs --config FILE: it must not touch the user's qwnext.cfg");
+    if (pageName == "settings") {  // a fresh file of its own, next to the capture: never the user's qwnext.cfg
+        configPath = pageOut + ".cfg";
+        std::remove(configPath.c_str());
+    }
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
     const std::string settingsPath = configPath;
     qw::Settings settings = qw::Settings::load(settingsPath);
@@ -266,10 +269,14 @@ int main(int argc, char** argv) {
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) quit = true;
         if (a == qw::Menu::Action::ToggleFullscreen) {
-            if (SDL_SetWindowFullscreen(win, !settings.fullscreen)) {  // persist only what the window accepted
-                settings.fullscreen = !settings.fullscreen;
+            // the window manager may still refuse after SDL accepts: save the state the window actually ended in
+            if (!SDL_SetWindowFullscreen(win, !settings.fullscreen)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
+            SDL_SyncWindow(win);
+            const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
+            if (now != settings.fullscreen) {
+                settings.fullscreen = now;
                 saveSettings();
-            } else menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
+            } else if (menu.status.empty()) menu.status = "tela cheia não mudou";
         }
         if (a == qw::Menu::Action::ToggleHud) {
             settings.showHud = !settings.showHud;
@@ -551,10 +558,9 @@ int main(int argc, char** argv) {
                 const bool before = settings.showHud;
                 if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
                 act(screens->click(cx, cy));
-                const std::string want = std::string("\nhud ") + (settings.showHud ? "1" : "0") + "\n";
                 std::ifstream saved(qw::utf8Path(settingsPath), std::ios::binary);
                 const std::string text((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
-                if (settings.showHud == before || text.find(want) == std::string::npos)
+                if (settings.showHud == before || !menu.status.empty() || text != settings.serialize())
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
                 pageChecked = true;

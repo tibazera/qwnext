@@ -3,6 +3,7 @@
 #include <RmlUi/Core.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 
 #include "ui/rml.h"
@@ -57,7 +58,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     std::unique_ptr<Screens> s(new Screens);
     s->impl_ = std::make_unique<Impl>();
     Impl& m = *s->impl_;
-    m.ui = RmlUi::create(r, font, width, height, err);
+    // the shipped DejaVu in the chosen UI folder wins over whatever the working directory resolved
+    std::string mainFont = font;
+    if (FILE* f = std::fopen((uiDir + "/fonts/DejaVuSans.ttf").c_str(), "rb")) {
+        std::fclose(f);
+        mainFont = uiDir + "/fonts/DejaVuSans.ttf";
+    }
+    m.ui = RmlUi::create(r, mainFont, width, height, err, uiDir + "/fonts");
     if (!m.ui) return nullptr;
     Rml::Context& ctx = m.ui->context();
 

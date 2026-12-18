@@ -68,8 +68,10 @@ bool Settings::save(const std::string& path) const {
         }
     }
     std::filesystem::rename(tmp, p, ec);
-    if (ec) std::filesystem::remove(tmp, ec);
-    return !ec;
+    if (!ec) return true;
+    std::error_code cleanup;  // the rename failure stands, whatever the cleanup does
+    std::filesystem::remove(tmp, cleanup);
+    return false;
 }
 
 }  // namespace qw

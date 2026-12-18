@@ -221,4 +221,4 @@ O fuzzer (`tests/fuzz_svc.cpp`) alimenta um único parser com pacotes encadeados
 5. Atualize este documento.
 
 ## `qwchar.h`: texto do QW para a UI
-`qwReadable` converte bytes do charset do QW em ASCII: o bit alto (texto "vermelho") cai, e os especiais abaixo de 0x20 viram a tabela legível usual (`[` `]` em 0x10/0x11, dígitos dourados 0x12-0x1b, `.` `<` `=` `>`); quebras de linha somem. Nome do jogador no HUD e nome/mapa dos servidores passam por aqui. Antes, os bytes crus não eram UTF-8 e o RmlUi desenhava lixo (o nome "/ grue"). Teste: `testQwReadable`.
+`qwReadable` converte bytes do charset do QW em ASCII: o bit alto (texto "vermelho") cai, e os especiais abaixo de 0x20 viram a tabela legível usual (`[` `]` em 0x10/0x11, dígitos dourados 0x12-0x1b, `.` `<` `=` `>`); quebras de linha cruas (0x0a/0x0d) somem antes do mapeamento, então os glifos 0x8a/0x8d continuam (0x8d vira `>`). Nome do jogador no HUD e nome/mapa dos servidores passam por aqui. Antes, os bytes crus não eram UTF-8 e o RmlUi desenhava lixo (o nome "/ grue"). Teste: `testQwReadable`.

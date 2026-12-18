@@ -13,8 +13,10 @@ namespace qw {
 // Owns RmlUi (one process-wide instance) and one context the size of the window.
 class RmlUi {
 public:
-    // fontFile: a TTF loaded as the default face. Returns nullptr and fills err on failure.
-    static std::unique_ptr<RmlUi> create(Renderer& r, const std::string& fontFile, int width, int height, std::string& err);
+    // fontFile: a TTF loaded as the default face. fontsDir: the bundled ui/fonts (Oxanium, CJK fallback), "" for none.
+    // Returns nullptr and fills err on failure.
+    static std::unique_ptr<RmlUi> create(Renderer& r, const std::string& fontFile, int width, int height, std::string& err,
+                                         const std::string& fontsDir = "");
     ~RmlUi();
     Rml::Context& context();
     void resize(int width, int height);

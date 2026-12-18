@@ -12,9 +12,9 @@ inline std::string qwReadable(std::string_view s) {
     std::string o;
     o.reserve(s.size());
     for (unsigned char c : s) {
+        if (c == 10 || c == 13) continue;  // raw line breaks only: 0x8a/0x8d are glyphs
         c &= 0x7f;
         if (c < 32) {
-            if (c == 10 || c == 13) continue;
             o += low[c];
         } else if (c < 127) o += static_cast<char>(c);
     }

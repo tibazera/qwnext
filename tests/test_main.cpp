@@ -631,7 +631,7 @@ static void testLightstyle() {
 }
 
 static void testQwReadable() {
-    assert(qw::qwReadable("\x10\xe7rue\x11 \x92\x93") == "[grue] 01");
+    assert(qw::qwReadable("\x10\xe7rue\x11 \x92\x93\x8d\n") == "[grue] 01>");
 }
 
 static void testSettings() {
