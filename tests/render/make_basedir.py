@@ -139,10 +139,11 @@ def box_mdl():
     return header + skin + texcoords + faces + frame
 
 
-def scene_qwd(*, far=False):
+def scene_qwd(*, far=False, rd=False):
     dem_read = 1
     svc_disconnect, svc_serverdata, svc_spawnbaseline = 2, 11, 22
     svc_playerinfo, svc_modellist, svc_packetentities = 42, 45, 47
+    svc_fte_updateentities = 86  # svc_fte_packetentitiesrd on the wire
     box_model, box_entity = 2, 33
     pf_model = 1 << 5
 
@@ -152,23 +153,32 @@ def scene_qwd(*, far=False):
     map_name = b"maps/render-far.bsp" if far else b"maps/render-smoke.bsp"
     camera_x = 6000 if far else 0
     signon = pack("<2iB", 1, 0, svc_serverdata)
-    if far:
+    if rd:
+        signon += pack("<4sI4sI", b"FTE2", 0x00000008, b"MVD1", 1)  # RD and RD float coords
+    elif far:
         signon += pack("<4sI", b"FTEX", 0x00008000)  # kFteFloatCoords
     signon += pack("<2i", 28, 1)
     signon += b"qw\0\0MDL fixture\0" + bytes(40)  # Slot 0, level name, movevars.
     signon += bytes((svc_modellist, 0)) + map_name + b"\0progs/box.mdl\0\0\0"
 
-    frame = pack("<2iB", 2, 0, svc_packetentities)
-    if far:
+    frame = pack("<2i", 2, 0)
+    if rd:
+        reset_world = 0x8000
+        uf_originxy, uf_originz, uf_extend1 = 1 << 1, 1 << 2, 1 << 7
+        uf_reset, uf_model = 1 << 0, 1 << 2  # Second flag byte.
+        frame += pack("<Bf2H2B3fBH", svc_fte_updateentities, 0.25, reset_world, box_entity,
+                      uf_originxy | uf_originz | uf_extend1, uf_reset | uf_model,
+                      camera_x + 24, 12, 0, box_model, 0)
+    elif far:
         origin_bits = (1 << 9) | (1 << 10) | (1 << 11)
         u_morebits, u_model = 1 << 15, 1 << 2
-        frame += pack("<HBB3fH", box_entity | origin_bits | u_morebits, u_model, box_model,
+        frame += pack("<BHBB3fH", svc_packetentities, box_entity | origin_bits | u_morebits, u_model, box_model,
                       camera_x + 24, 12, 0, 0)
     else:
         # Classic baseline coordinates are in eighths of a unit, interleaved with angles.
         signon += pack("<BH4BhBhBhB", svc_spawnbaseline, box_entity, box_model, 0, 0, 0,
                        24 * 8, 0, 12 * 8, 0, 0, 0)
-        frame += pack("<2H", box_entity, 0)
+        frame += pack("<B2H", svc_packetentities, box_entity, 0)
 
     # The viewer hides slot 0 and uses its eye at (camera_x, 0, 0), looking down +X.
     # Slot 1 uses the cube on the other side of the view.
@@ -197,6 +207,7 @@ def main():
     (id1 / "progs/box.mdl").write_bytes(box_mdl())
     (args.basedir / "scene.qwd").write_bytes(scene_qwd())
     (args.basedir / "scene-far.qwd").write_bytes(scene_qwd(far=True))
+    (args.basedir / "scene-far-rd.qwd").write_bytes(scene_qwd(far=True, rd=True))
 
 
 if __name__ == "__main__":

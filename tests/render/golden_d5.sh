@@ -18,9 +18,11 @@ render() {
     cat "$work_dir/$name.log"
 }
 
-render far --demo "$work_dir/scene-far.qwd" --time 0.5 --track 0
 render map --map maps/render-far.bsp --pos 6000 0 0 --angles 0 0 0
-render repeat --demo "$work_dir/scene-far.qwd" --time 0.5 --track 0
+for variant in far far-rd; do
+    render "$variant" --demo "$work_dir/scene-$variant.qwd" --time 0.5 --track 0
+    render "$variant-repeat" --demo "$work_dir/scene-$variant.qwd" --time 0.5 --track 0
+done
 
 python3 -B - "$script_dir" "$work_dir" <<'PY'
 from pathlib import Path
@@ -31,42 +33,48 @@ sys.path.insert(0, sys.argv[1])
 from regions import read_ppm
 
 work = Path(sys.argv[2])
-width, height, far = read_ppm(work / "far.ppm")
-map_width, map_height, background = read_ppm(work / "map.ppm")
-if (width, height) != (160, 120) or (map_width, map_height) != (width, height):
-    sys.exit("expected two 160x120 PPMs")
+width, height, background = read_ppm(work / "map.ppm")
+if (width, height) != (160, 120):
+    sys.exit("map: expected a 160x120 PPM")
 
-for name, models in (("far", 2), ("map", 0), ("repeat", 2)):
+for name, models in (("map", 0), ("far", 2), ("far-repeat", 2), ("far-rd", 2), ("far-rd-repeat", 2)):
     log = (work / f"{name}.log").read_text(encoding="utf-8")
     if not re.search(rf", {models} models drawn, validation messages 0$", log, re.MULTILINE):
         sys.exit(f"{name}: expected {models} model draws with zero validation messages")
 
-log = (work / "far.log").read_text(encoding="utf-8")
-projections = re.findall(r"^entity progs/box\.mdl origin (-?\d+ -?\d+ -?\d+) "
-                         r"screen (\d+) (\d+) depth (\d+)$", log, re.MULTILINE)
+for variant in ("far", "far-rd"):
+    actual_width, actual_height, demo = read_ppm(work / f"{variant}.ppm")
+    if (actual_width, actual_height) != (width, height):
+        sys.exit(f"{variant}: expected a {width}x{height} PPM")
+    log = (work / f"{variant}.log").read_text(encoding="utf-8")
+    projections = re.findall(r"^entity progs/box\.mdl origin (-?\d+ -?\d+ -?\d+) "
+                             r"screen (\d+) (\d+) depth (\d+)$", log, re.MULTILINE)
 
-# At x=6000, looking along +X, both origins are 24 units ahead of the camera.
-for name, origin, (x, y, w, h) in (
-    ("entity", "6024 12 0", (20, 44, 40, 32)),
-    ("player", "6024 -12 0", (100, 44, 40, 32)),
-):
-    points = [(int(px), int(py), int(depth)) for pos, px, py, depth in projections if pos == origin]
-    if len(points) != 1:
-        sys.exit(f"{name}: expected one projection for origin {origin}, got {points}")
-    px, py, depth = points[0]
-    if depth != 24 or not (x <= px < x + w and y <= py < y + h):
-        sys.exit(f"{name}: unexpected projection ({px}, {py}) at depth {depth}")
+    # At x=6000, looking along +X, both origins are 24 units ahead of the camera.
+    for name, origin, (x, y, w, h) in (
+        ("entity", "6024 12 0", (20, 44, 40, 32)),
+        ("player", "6024 -12 0", (100, 44, 40, 32)),
+    ):
+        label = f"{variant} {name}"
+        points = [(int(px), int(py), int(depth)) for pos, px, py, depth in projections if pos == origin]
+        if len(points) != 1:
+            sys.exit(f"{label}: expected one projection for origin {origin}, got {points}")
+        px, py, depth = points[0]
+        if depth != 24 or not (x <= px < x + w and y <= py < y + h):
+            sys.exit(f"{label}: unexpected projection ({px}, {py}) at depth {depth}")
 
-    changed = 0
-    for row in range(y, y + h):
-        start = 3 * (row * width + x)
-        for i in range(start, start + 3 * w, 3):
-            changed += any(abs(far[i + c] - background[i + c]) > 2 for c in range(3))
-    if changed < 100:
-        sys.exit(f"{name}: only {changed} pixels differ from the map-only render (expected at least 100)")
-    print(f"{name}: PASS (origin {origin}; screen {px}, {py}; {changed}/{w * h} pixels differ from map-only)")
+        changed = 0
+        for row in range(y, y + h):
+            start = 3 * (row * width + x)
+            for i in range(start, start + 3 * w, 3):
+                changed += any(abs(demo[i + c] - background[i + c]) > 2 for c in range(3))
+        if changed < 100:
+            sys.exit(f"{label}: only {changed} pixels differ from the map-only render (expected at least 100)")
+        print(f"{label}: PASS (origin {origin}; screen {px}, {py}; {changed}/{w * h} pixels differ from map-only)")
 PY
 
-cmp "$work_dir/far.ppm" "$work_dir/repeat.ppm"
-printf 'D5 determinism: PASS (byte-identical)\n'
-printf 'GOLDEN D5: PASS (extended coordinates)\n'
+for variant in far far-rd; do
+    cmp "$work_dir/$variant.ppm" "$work_dir/$variant-repeat.ppm"
+    printf '%s determinism: PASS (byte-identical)\n' "$variant"
+done
+printf 'GOLDEN D5: PASS (extended coordinates and replacement deltas)\n'

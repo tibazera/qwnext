@@ -8,12 +8,6 @@ trap 'status=$?; if [ "$status" -eq 0 ]; then rm -rf -- "$work_dir"; else printf
 trap 'exit 1' HUP INT TERM
 
 python3 "$script_dir/make_basedir.py" "$work_dir"
-cat >"$work_dir/regions.json" <<'JSON'
-{
-  "full-frame": [0, 0, 160, 120],
-  "centre": [60, 45, 40, 30]
-}
-JSON
 
 render() {
     "$view" --basedir "$work_dir" --map "maps/$1.bsp" --pos 0 0 0 \
@@ -30,5 +24,6 @@ for format in bsp29 bsp2; do
     printf '%s determinism: PASS (byte-identical)\n' "$format"
 done
 
-python3 "$script_dir/regions.py" "$work_dir/bsp29.ppm" "$work_dir/bsp2.ppm" "$work_dir/regions.json"
+python3 "$script_dir/regions.py" "$work_dir/bsp29.ppm" "$work_dir/bsp2.ppm" \
+    "$script_dir/expected_stats.json" --scene bsp
 printf 'GOLDEN: PASS\n'
