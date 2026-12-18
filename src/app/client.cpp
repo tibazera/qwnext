@@ -105,7 +105,7 @@ std::string clockText(double t) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    std::string basedir, game = "qw", demoPath, server, fontPath = qw::defaultFontPath();
+    std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
         else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
-        else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = fontPath = argv[++i];
+        else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = argv[++i];
         else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
@@ -143,16 +143,16 @@ int main(int argc, char** argv) {
         else return usage();
     }
     if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
-    if (fontPath.empty()) return fail("no system font found; pass --font FILE.ttf");
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
-    if (pageName == "settings") {  // a new file of its own: never deletes or reuses an existing one (the user's qwnext.cfg)
-        configPath = pageOut + ".selftest-" + std::to_string(SDL_GetTicksNS()) + ".cfg";
-        if (FILE* f = std::fopen(configPath.c_str(), "rb")) {
-            std::fclose(f);
-            return fail("selftest-page: " + configPath + " already exists");
-        }
+    std::filesystem::path selftestDir;  // settings selftest: a directory it created itself, so it owns everything inside
+    if (pageName == "settings") {
+        selftestDir = qw::utf8Path(pageOut + ".selftest-" + std::to_string(SDL_GetTicksNS()));
+        std::error_code ec;
+        if (!std::filesystem::create_directory(selftestDir, ec))  // atomic: false when the path already exists
+            return fail("selftest-page: cannot create a new directory " + utf8(selftestDir));
+        configPath = utf8(selftestDir / "qwnext.cfg");
     }
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
     const std::string settingsPath = configPath;
@@ -173,8 +173,6 @@ int main(int argc, char** argv) {
     if (!SDL_Vulkan_CreateSurface(win, static_cast<VkInstance>(r->vkInstance()), nullptr, &surface))
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
-    qw::Font font(*r, fontPath, 18);
-    if (!font.ok()) return fail(font.error());
     // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
     if (uiDir.empty())
         for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
@@ -568,7 +566,9 @@ int main(int argc, char** argv) {
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
                 saved.close();  // Windows cannot delete an open file
-                std::remove(settingsPath.c_str());  // the test's own file
+                std::error_code ec;
+                if (std::filesystem::remove_all(selftestDir, ec) == static_cast<std::uintmax_t>(-1) || ec)
+                    return fail("selftest-page: cannot remove " + utf8(selftestDir));
                 pageChecked = true;
                 quit = true;
             } else {

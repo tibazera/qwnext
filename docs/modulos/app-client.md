@@ -132,3 +132,6 @@ Entre um `svc_serverdata` novo e o primeiro frame completo do mapa novo, o clien
 As origens de `--selftest-bad` entram numa fila e abrem dentro do laço de quadros, pelo mesmo `openSource` do menu. Cada uma precisa terminar sozinha, sem origem ativa e com uma mensagem, em até 10 s. Só depois a origem da linha de comando abre e o relógio das verificações recomeça.
 
 Em uso normal: se a conexão cair, a demo falhar ou o mapa não carregar, `closeSource` fecha a origem (encerra a sessão ou descarta a demo), volta ao menu e mostra o motivo.
+
+
+O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então a falta de fonte do sistema não impede a abertura se a pasta da UI tem a DejaVu. `--font FILE.ttf` troca a fonte do corpo da interface.
