@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
         sourceLabel = "live " + what;
         return true;
 #else
-        menu.status = "ao vivo ainda n„o disponÌvel no Windows; abra uma .qwd";
+        menu.status = "ao vivo ainda n√£o dispon√≠vel no Windows; abra uma .qwd";
         return false;
 #endif
     };
@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 64 && session; k++)
                 if (!session->step(0)) {
                     if (selftest > 0) return fail("live: " + session->error());
-                    menu.status = "conex„o encerrada: " + session->error();
+                    menu.status = "conex√£o encerrada: " + session->error();
                     session->finish();
                     session.reset();
                     menu.open = true;
