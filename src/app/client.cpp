@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
-    std::string captureOut;
+    std::string captureOut, captureFirst;  // captureFirst: --selftest-capture-first MAP
+    bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
     qw::RendererOptions opt;
@@ -70,6 +71,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
+        else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
@@ -277,6 +279,17 @@ int main(int argc, char** argv) {
                 ready = true;
             }
         }
+        // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
+        // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
+        if (assets && !mapKey.empty() && (!hasSource() || !ready || parser()->models.size() < 2)) {
+            r->unloadWorld();
+            assets = std::make_unique<qw::Assets>(*vfs, *r);
+            if (!assets->loadPalette(err)) return fail(err);
+            mapKey.clear();
+            camMap.clear();
+            scene = qw::Scene{};
+            std::printf("qwnext: map dropped while the next one signs on\n");
+        }
         if (ready) {
             const qw::SvcParser& ps = *parser();
             if (ps.models.size() >= 2) {  // first map or a map change
@@ -290,6 +303,7 @@ int main(int argc, char** argv) {
                         assets = std::make_unique<qw::Assets>(*vfs, *r);
                         if (!assets->loadPalette(err)) return fail(err);
                     }
+                    firstFrameOfMap = true;
                     if (!assets->loadMap(ps.models[1], err, ps.models)) {
                         if (selftest > 0) return fail(err);
                         menu.status = err;
@@ -344,7 +358,10 @@ int main(int argc, char** argv) {
         }
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
-        if (!captureOut.empty() && quit && !draw.empty()) {  // the frame we are leaving on, read back offscreen
+        // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
+        const bool firstWanted = !captureFirst.empty() && assets && firstFrameOfMap && assets->map() == captureFirst && !draw.empty();
+        if (!draw.empty()) firstFrameOfMap = false;
+        if (!captureOut.empty() && ((captureFirst.empty() && quit && !draw.empty()) || firstWanted)) {
             std::vector<uint8_t> rgba;
             if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
             FILE* f = std::fopen(captureOut.c_str(), "wb");
@@ -352,7 +369,9 @@ int main(int argc, char** argv) {
             std::fprintf(f, "P6\n%d %d\n255\n", pw, ph);
             for (size_t i = 0; i < static_cast<size_t>(pw) * ph; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
             if (std::fclose(f) != 0) return fail("cannot write " + captureOut);
-            std::printf("qwnext: captured %dx%d to %s (map %s)\n", pw, ph, captureOut.c_str(), assets->map().c_str());
+            std::printf("qwnext: captured %dx%d to %s (map %s, %s frame, %zu entities)\n", pw, ph, captureOut.c_str(), assets->map().c_str(),
+                        firstWanted ? "first" : "last", draw.size());
+            if (firstWanted) captureFirst = "captured";
         }
         ++frames;
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
@@ -363,6 +382,7 @@ int main(int argc, char** argv) {
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
+    if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (selftest > 0 && !uiSource.empty()) {
         if (uiStep != 6 || !sourceFrames) return fail("selftest-ui: flow ended at step " + std::to_string(uiStep));
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");

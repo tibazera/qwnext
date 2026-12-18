@@ -115,3 +115,12 @@ O cliente abre sem origem, com o menu aberto. O selftest empurra eventos SDL na 
 6. clica em "Sair".
 
 Passa se o processo termina pelo botão Sair, depois de apresentar quadros da origem, e sem mensagens de validação. Se o fluxo travar em algum passo, o selftest falha nesse passo.
+
+## Troca de mapa sem a cena antiga (A4, segunda revisão)
+
+Entre um `svc_serverdata` novo e o primeiro frame completo do mapa novo, o cliente descarta o mapa antigo. Isso vale para o signon ao vivo e para o intervalo dentro de uma demo. O descarte faz `unloadWorld`, cria um `Assets` novo, limpa `mapKey`, `camMap` e `scene`, e imprime `map dropped while the next one signs on`. Nesse intervalo, só o HUD aparece.
+
+`--selftest-capture-first MAPA` captura o **primeiro** quadro apresentado daquele mapa, pelo mesmo caminho de desenho. Se esse quadro não aparecer, o selftest falha. Com `CHANGE_TO=dm4`, o `tests/live/a1_window.sh` exige o descarte e a captura do primeiro quadro de dm4, e confere geometria e HUD. Resultados:
+- ezquakesv: PASS;
+- MVDSV: PASS;
+- demo pub1b, na troca de e1m2 para dm3 (`--selftest-eof`): PASS.

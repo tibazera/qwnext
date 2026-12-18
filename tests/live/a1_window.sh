@@ -9,9 +9,10 @@ BUILD=${BUILD:-$HOME/qwnext-build}
 OUT=/tmp/a1_window.ppm
 cd ~/qwnext-srv
 pkill -f "$SRV -port $PORT" 2>/dev/null || true; sleep 0.5
-EXPECT=dm6
+EXPECT=dm6; FIRST=""
 if [ -n "$CHANGE_TO" ]; then
     EXPECT=$CHANGE_TO
+    FIRST="--selftest-capture-first maps/$CHANGE_TO.bsp"  # the first frame of the new map, not the last one
     rm -f /tmp/a1fifo; mkfifo /tmp/a1fifo
     ( sleep 8; echo "map $CHANGE_TO"; sleep 20 ) > /tmp/a1fifo &
     $SRV -port $PORT -progtype 1 -game ktx +map dm6 < /tmp/a1fifo > srv_$PORT.log 2>&1 &
@@ -21,10 +22,14 @@ fi
 sleep 2
 rm -f "$OUT"
 log=$(timeout 60 xvfb-run -a "$BUILD/qwnext" --basedir "$BASE" --connect 127.0.0.1:$PORT --validation --selftest ${SECONDS_RUN:-14} \
-      --selftest-capture "$OUT" --size 640x360 2>&1) || { echo "$log" | tail -5; pkill -f "$SRV -port $PORT"; exit 1; }
+      --selftest-capture "$OUT" $FIRST --size 640x360 2>&1) || { echo "$log" | tail -5; pkill -f "$SRV -port $PORT"; exit 1; }
 pkill -f "$SRV -port $PORT" || true
-echo "$log" | grep -E "captured|PASS"
-echo "$log" | grep -q "captured 640x360 to $OUT (map maps/$EXPECT.bsp)" || { echo "FAIL: no $EXPECT capture"; exit 1; }
+echo "$log" | grep -E "captured|PASS|dropped"
+if [ -n "$CHANGE_TO" ]; then
+    echo "$log" | grep -q "map dropped while the next one signs on" || { echo "FAIL: old map not dropped during the change"; exit 1; }
+    echo "$log" | grep -q "first frame" || { echo "FAIL: no first frame of $CHANGE_TO"; exit 1; }
+fi
+echo "$log" | grep -q "captured 640x360 to $OUT (map maps/$EXPECT.bsp" || { echo "FAIL: no $EXPECT capture"; exit 1; }
 python3 - "$OUT" <<'EOF'
 import sys
 d = open(sys.argv[1], 'rb').read()
