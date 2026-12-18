@@ -33,6 +33,7 @@ public:
                Overlay& out);
     const std::string& page() const;
     void setPage(const std::string& page);
+    bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();

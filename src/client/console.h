@@ -8,6 +8,13 @@
 
 namespace qw {
 
+// Drops the last UTF-8 code point (a whole multi-byte character).
+inline void popUtf8(std::string& s) {
+    size_t i = s.size();
+    while (i > 0 && (static_cast<unsigned char>(s[--i]) & 0xC0) == 0x80) {}
+    s.resize(i);
+}
+
 class Console {
 public:
     static constexpr size_t kMaxLines = 200;

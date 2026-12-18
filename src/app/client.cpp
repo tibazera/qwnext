@@ -300,9 +300,15 @@ int main(int argc, char** argv) {
         const std::string& c = w[0];
         if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
-            menu.input = rest();
+            const std::string what = rest();
+            if (isQwd(what) != (c == "playdemo")) {  // checked before the current source is touched
+                console.print(c == "playdemo" ? "playdemo: precisa de um arquivo .qwd" : "connect: use playdemo para demos");
+                return;
+            }
+            menu.input = what;
             act(qw::Menu::Action::Open);
-            if (hasSource() && !menu.open) console.print("abrindo " + menu.input);
+            if (hasSource() && !menu.open) console.print("abrindo " + what);
+            else menu.open = true;  // the old source is gone either way: the menu shows the error and stays reachable
         } else if (c == "disconnect") {
             if (hasSource()) closeSource("desconectado pelo console");
             else console.print("nenhuma origem aberta");
@@ -360,14 +366,15 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode != SDL_SCANCODE_GRAVE) swallowText = false;  // dead-key layouts
-            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE && !ev.key.repeat) {
-                console.open = !console.open;  // the key left of 1, whatever the layout prints on it
-                swallowText = true;
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE) {
+                if (!ev.key.repeat) console.open = !console.open;  // the key left of 1, whatever the layout prints on it
+                swallowText = true;  // also for auto-repeat: its text never lands anywhere
+                SDL_ClearComposition(win);  // a dead-key layout leaves an accent pending: drop it
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) console.open = false;
-                if (ev.key.key == SDLK_BACKSPACE && !console.input.empty()) console.input.pop_back();
+                if (ev.key.key == SDLK_BACKSPACE) qw::popUtf8(console.input);
                 if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runCommand(console.submit());
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
@@ -384,7 +391,7 @@ int main(int argc, char** argv) {
                 else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE) {
                         if (screens->page() == "settings") {
-                            if (!settings.name.empty()) { settings.name.pop_back(); saveSettings(); }
+                            if (!settings.name.empty()) { qw::popUtf8(settings.name); saveSettings(); }
                         } else if (screens->page() == "home") menu.backspace();
                     }
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
@@ -577,17 +584,37 @@ int main(int argc, char** argv) {
         }
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
-                                                       : pageName == "console" ? consoleRan : screens->page() == "settings");
         if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
-        if (pageName == "console" && !consoleRan) {  // typed like a user would, captured on the next frame
-            console.open = true;
-            for (const char* line : {"name console test", "help", "bogus"}) {
-                console.input = line;
-                runCommand(console.submit());
+        if (pageName == "console" && !consoleRan && frames > 3) {  // through SDL like a user: console key, text, Enter
+            const SDL_WindowID wid = SDL_GetWindowID(win);
+            auto push = [&](SDL_Scancode sc, SDL_Keycode k) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_KEY_DOWN;
+                e.key.scancode = sc;
+                e.key.key = k;
+                e.key.down = true;
+                e.key.windowID = wid;
+                SDL_PushEvent(&e);
+            };
+            static const char* const lines[] = {"`", "name console test", "help", "bogus"};  // "`": the toggle's own text
+            push(SDL_SCANCODE_GRAVE, SDLK_GRAVE);
+            for (const char* line : lines) {
+                SDL_Event e{};
+                e.type = SDL_EVENT_TEXT_INPUT;
+                e.text.windowID = wid;
+                e.text.text = line;
+                SDL_PushEvent(&e);
+                if (line != lines[0]) push(SDL_SCANCODE_RETURN, SDLK_RETURN);
             }
             consoleRan = true;
         }
+        const bool consoleDone = [&] {
+            for (const std::string& l : console.lines())
+                if (l.rfind("comando desconhecido: bogus", 0) == 0) return true;
+            return false;
+        }();
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
+                                                       : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings");
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
@@ -634,7 +661,7 @@ int main(int argc, char** argv) {
                     help |= l.rfind("comandos:", 0) == 0;
                     unknown |= l.rfind("comando desconhecido: bogus", 0) == 0;
                 }
-                if (settings.name != "console test" || qw::Settings::load(settingsPath).name != "console test" || !help || !unknown)
+                if (!screens->consoleShown() || console.input != "" || settings.name != "console test" || qw::Settings::load(settingsPath).name != "console test" || !help || !unknown)
                     return fail("selftest-page: console commands did not run (name, help, unknown)");
                 std::printf("qwnext: page console ran name/help/bogus, name saved as '%s'\n", settings.name.c_str());
                 pageChecked = true;

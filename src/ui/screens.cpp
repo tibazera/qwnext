@@ -193,8 +193,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     }
     if (console.open && !m.conDoc->IsVisible()) m.conDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (console.open) m.conDoc->PullToFront();  // over the menu, which Show() may have raised this frame
+    if (console.open)
+        if (Rml::Element* log = m.conDoc->GetElementById("log")) {  // newest line in view
+            m.conDoc->UpdateDocument();
+            log->SetScrollTop(log->GetScrollHeight());
+        }
     if (!console.open && m.conDoc->IsVisible()) m.conDoc->Hide();
     m.ui->render(out);
+}
+
+bool Screens::consoleShown() const {
+    Rml::ElementDocument* menu = impl_->menuDoc;
+    return impl_->conDoc->IsVisible() && (!menu->IsVisible() || impl_->conDoc->GetZIndex() >= menu->GetZIndex());
 }
 
 const std::string& Screens::page() const { return impl_->page; }

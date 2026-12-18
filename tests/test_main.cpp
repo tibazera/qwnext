@@ -632,6 +632,12 @@ static void testLightstyle() {
 }
 
 static void testConsole() {
+    std::string u = "a\xc3\xa9";
+    qw::popUtf8(u);
+    assert(u == "a");
+    qw::popUtf8(u);
+    qw::popUtf8(u);
+    assert(u.empty());
     auto w = qw::Console::split("  connect  \"my server\" x ");
     assert(w.size() == 3 && w[0] == "connect" && w[1] == "my server" && w[2] == "x");
     qw::Console c;
