@@ -32,3 +32,6 @@ Fica para o fim, depois do M2/M3 da interface. Antes da implementação vem um e
    - nunca sobrescreve a configuração própria do QWNext sem confirmação.
    - "Inteligente" quer dizer: binds e aliases são analisados (por exemplo, scripts de arma e de report de time viram ações nativas quando der) e os conflitos são apontados.
 5. **Reports e binds inteligentes:** reports de time e binds de comunicação como recurso nativo, configurável pela interface, sem depender de scripts de alias.
+
+## Pendência técnica: fim exato dos presents (swapchain)
+A troca de swapchain aposenta a antiga e a libera depois de 4 presents enfileirados; no encerramento, uma única espera do dispositivo. Nenhuma das duas prova que o motor de apresentação soltou os semáforos (o Codex aceitou como limite conhecido, documentado em `docs/modulos/render.md`). Correção completa: fences de present do `VK_EXT_swapchain_maintenance1` onde houver; sem a extensão, conclusão por reaquisição de imagem (amostra `swapchain_recreation` da Khronos). Fazer quando houver relato de travamento ou erro de validação na troca de V-sync, tamanho ou ao fechar.
