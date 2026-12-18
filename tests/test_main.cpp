@@ -20,6 +20,8 @@
 #include "world/bsp.h"
 #include "world/lightmap.h"
 #include "world/mdl.h"
+#include "client/scene.h"
+#include "demo/player.h"
 
 using namespace qw;
 
@@ -557,7 +559,46 @@ static void testMdl() {
     }
 }
 
+// QWNEXT_QWD=demo: plays it to the end in 0.1 s steps (pausing once), then replays truncated copies.
+static void testDemoPlayer() {
+    {
+        qw::DemoPlayer missing("/nonexistent/x.qwd");
+        assert(!missing.ok() && !missing.advance(1));
+    }
+    const char* path = std::getenv("QWNEXT_QWD");
+    if (!path) return;
+    qw::DemoPlayer d(path);
+    assert(d.ok());
+    int scenes = 0, maps = 0;
+    std::string lastMap;
+    while (!d.finished()) {
+        assert(d.advance(0.1));
+        if (d.time() > 5 && d.time() < 5.15) {  // pause holds the clock
+            d.setPaused(true);
+            double t = d.time();
+            assert(d.advance(1) && d.time() == t);
+            d.setPaused(false);
+        }
+        qw::Scene sc;
+        qw::buildScene(d.parser(), -1, sc);
+        if (sc.tracked >= 0) ++scenes;
+        if (!sc.map.empty() && sc.map != lastMap) { ++maps; lastMap = sc.map; }
+    }
+    std::printf("qwd %s: %.1f s, %d serverdata, %d maps, %d frames with a tracked player\n", path, d.time(), d.serverdataCount(), maps, scenes);
+    std::ifstream in(path, std::ios::binary);
+    std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
+    const std::string cut = std::string(path) + ".cut";
+    for (size_t n : {size_t(3), bytes.size() / 3, bytes.size() / 2 + 7}) {
+        std::ofstream(cut, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(n));
+        qw::DemoPlayer t(cut);
+        while (t.ok() && !t.finished()) t.advance(1);
+        assert(t.finished() || !t.error().empty());  // ends cleanly or names the problem, never hangs or crashes
+    }
+    std::remove(cut.c_str());
+}
+
 int main() {
+    testDemoPlayer();
     testMdl();
     testBspWorld();
     testDownload();

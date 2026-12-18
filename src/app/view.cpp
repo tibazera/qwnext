@@ -12,7 +12,8 @@
 #include <string>
 #include <vector>
 
-#include "demo/qwd.h"
+#include "client/scene.h"
+#include "demo/player.h"
 #include "fs/vfs.h"
 #include "proto/svc.h"
 #include "render/renderer.h"
@@ -20,74 +21,16 @@
 #include "world/lightmap.h"
 
 // Plays the demo up to `time` and fills the map name and the tracked player's eye. False on a bad demo.
-struct SceneEntity {
-    std::string model;
-    int frame;
-    float origin[3], angles[3];
-};
-
-static bool demoCamera(const std::string& path, float time, int track, std::string& map, qw::Camera& cam,
-                       std::vector<SceneEntity>& ents, std::string& err) {
-    qw::QwdReader rd(path);
-    if (!rd.ok()) { err = "cannot open " + path; return false; }
-    qw::SvcParser parser{qw::SvcEvents{}};
-    qw::QwdRecord rec;
-    int outgoing = 0;
-    float start = -1;
-    while (rd.next(rec)) {
-        if (start < 0) start = rec.time;
-        if (rec.time - start > time) break;
-        if (rec.type == 0) { ++outgoing; continue; }
-        if (rec.type == 2) { outgoing = rec.outgoing; continue; }
-        if (rec.data.size() < 8) continue;
-        int32_t seq;
-        std::memcpy(&seq, rec.data.data(), 4);
-        if (seq == -1) continue;  // connectionless (the EndOfDemo disconnect)
-        qw::MsgReader r(rec.data.data() + 8, rec.data.size() - 8);
-        try {
-            parser.parse(r, seq & 0x7fffffff, outgoing);
-        } catch (const std::exception& e) {
-            err = std::string("demo parse: ") + e.what();
-            return false;
-        }
-    }
-    if (!rd.error().empty()) { err = rd.error(); return false; }
-    if (parser.models.size() < 2) { err = "demo has no map"; return false; }
-    map = parser.models[1];
-    // Players sent in the newest playerinfo batch are the ones currently in view of the recorder.
-    int newest = 0;
-    for (const qw::PlayerState& p : parser.playerStates) newest = std::max(newest, p.sequence);
-    auto current = [&](const qw::PlayerState& p) {
-        const int slot = static_cast<int>(&p - parser.playerStates.data());
-        return p.sequence == newest && newest != 0 &&
-               parser.players[slot].userinfo.find("\\*spectator\\1") == std::string::npos;  // spectators have no body
-    };
-    for (int i = 0; i < qw::kMaxClients; i++) {
-        if (track >= 0 && i != track) continue;
-        const qw::PlayerState& p = parser.playerStates[i];
-        if (track < 0 && !current(p)) continue;
-        for (int k = 0; k < 3; k++) cam.origin[k] = p.origin[k];
-        cam.origin[2] += 22;  // DEFAULT_VIEWHEIGHT
-        for (int k = 0; k < 3; k++) cam.angles[k] = p.viewangles[k];
-        auto modelName = [&](int idx) { return idx > 0 && static_cast<size_t>(idx) < parser.models.size() ? parser.models[idx] : std::string(); };
-        if (parser.validSequence)
-            for (const qw::EntityState& e : parser.frames[parser.validSequence & qw::kUpdateMask].entities) {
-                SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
-                if (!se.model.empty()) ents.push_back(se);
-            }
-        for (int j = 0; j < qw::kMaxClients; j++) {
-            const qw::PlayerState& o = parser.playerStates[j];
-            if (j == i || !current(o)) continue;
-            // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
-            SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};
-            if (!se.model.empty()) ents.push_back(se);
-        }
-        std::printf("view: demo t=%.1f map %s, tracking slot %d (%s) at %.0f %.0f %.0f\n", time, map.c_str(), i,
-                    parser.players[i].userinfo.c_str(), p.origin[0], p.origin[1], p.origin[2]);
-        return true;
-    }
-    err = "no player to track";
-    return false;
+// Plays the demo up to `time` and returns its scene. False (with err) on a bad demo or nobody to track.
+static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::string& err) {
+    qw::DemoPlayer demo(path);
+    if (!demo.advance(time)) { err = demo.error(); return false; }
+    qw::buildScene(demo.parser(), track, scene);
+    if (scene.map.empty()) { err = "demo has no map"; return false; }
+    if (scene.tracked < 0) { err = "no player to track"; return false; }
+    std::printf("view: demo t=%.1f map %s, tracking slot %d (%s)\n", time, scene.map.c_str(), scene.tracked,
+                demo.parser().players[scene.tracked].userinfo.c_str());
+    return true;
 }
 
 static int usage() {
@@ -100,7 +43,7 @@ int main(int argc, char** argv) {
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
     int track = -1;
-    std::vector<SceneEntity> sceneEnts;
+    qw::Scene scene;
     qw::Camera cam;
     uint32_t w = 640, h = 480;
     bool havePos = false;
@@ -123,7 +66,9 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoCamera(demo, demoTime, track, map, cam, sceneEnts, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        if (!demoScene(demo, demoTime, track, scene, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        map = scene.map;
+        for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
         havePos = true;
     }
     if (basedir.empty() || map.empty() || out.empty() || !havePos) return usage();
@@ -150,7 +95,7 @@ int main(int argc, char** argv) {
     // Alias models referenced by the scene; anything else (brush models, sprites) is skipped for now.
     std::map<std::string, std::pair<int, std::optional<qw::MdlModel>>> models;
     std::vector<qw::DrawEntity> draw;
-    for (const SceneEntity& se : sceneEnts) {
+    for (const qw::SceneEntity& se : scene.entities) {
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             qw::DrawEntity de;
             de.brush = std::atoi(se.model.c_str() + 1);

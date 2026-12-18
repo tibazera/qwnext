@@ -24,7 +24,7 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp
   src/fs/vfs.cpp src/fs/download.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)
 target_include_directories(qwcore PUBLIC src)
 

@@ -1,0 +1,38 @@
+// Plays a QWD in demo time: advance(dt) feeds every record up to the clock into the svc parser.
+#pragma once
+#include <memory>
+#include <optional>
+#include <string>
+#include "demo/qwd.h"
+#include "proto/svc.h"
+
+namespace qw {
+
+class DemoPlayer {
+public:
+    explicit DemoPlayer(const std::string& path);
+    bool ok() const { return error_.empty(); }
+    const std::string& error() const { return error_; }  // file or parse failure, with the reason
+
+    // Moves the demo clock by dt seconds (ignored while paused) and parses what is due. False on error.
+    bool advance(double dt);
+    void setPaused(bool p) { paused_ = p; }
+    bool paused() const { return paused_; }
+    bool finished() const { return finished_; }  // end of file or the EndOfDemo disconnect
+    double time() const { return clock_; }       // seconds since the first record
+    const SvcParser& parser() const { return *parser_; }
+    int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)
+
+private:
+    bool feed(const QwdRecord& rec);
+    QwdReader reader_;
+    std::unique_ptr<SvcParser> parser_;
+    std::optional<QwdRecord> pending_;  // next record, read ahead to know its time
+    std::string error_;
+    double clock_ = 0;
+    float start_ = -1;
+    int outgoing_ = 0, serverdatas_ = 0;
+    bool paused_ = false, finished_ = false;
+};
+
+}  // namespace qw
