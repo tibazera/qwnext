@@ -67,7 +67,10 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        if (!demoScene(demo, demoTime, track, scene, err)) {
+            std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
+            return 1;
+        }
         map = scene.map;
         for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
         havePos = true;

@@ -1,0 +1,90 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH= cd "$(dirname "$0")" && pwd)
+view=${QWNEXT_VIEW:-"$script_dir/../../build/qwnext-view"}
+work_dir=$(mktemp -d)
+trap 'rm -rf -- "$work_dir"' EXIT
+trap 'exit 1' HUP INT TERM
+
+basedir="$work_dir/good"
+no_palette="$work_dir/no-palette"
+map=maps/render-smoke.bsp
+stderr="$work_dir/stderr"
+ppm="$work_dir/frame.ppm"
+python3 "$script_dir/make_basedir.py" "$basedir"
+python3 "$script_dir/make_basedir.py" "$no_palette"
+rm "$no_palette/id1/gfx/palette.lmp"
+
+python3 - "$work_dir" <<'PY'
+from pathlib import Path
+from struct import pack
+import sys
+
+work = Path(sys.argv[1])
+maps = work / "good/id1/maps"
+bsp = (maps / "render-smoke.bsp").read_bytes()
+(maps / "trunc.bsp").write_bytes(bsp[:len(bsp) // 2])
+(maps / "halflife.bsp").write_bytes(pack("<i", 30) + bsp[4:])
+
+dem_read = 1
+(work / "trunc.qwd").write_bytes(pack("<fBi", 0, dem_read, 8) + bytes(4))
+
+# One packet with signon data, the model precache, and two players.
+# Slot 0 supplies the camera. Slot 1 uses the missing default player model.
+svc_serverdata, svc_modellist, svc_playerinfo = 11, 45, 42
+packet = pack("<ii", 1, 0)  # Netchan sequence and acknowledgement.
+packet += pack("<Bii", svc_serverdata, 28, 1) + b"qw\0\0Test room\0" + bytes(40)
+packet += bytes((svc_modellist, 0)) + b"maps/render-smoke.bsp\0progs/player.mdl\0\0\0"
+for slot in (0, 1):
+    packet += pack("<BBHhhhB", svc_playerinfo, slot, 0, 0, 0, 0, 0)
+(work / "missing-model.qwd").write_bytes(pack("<fBi", 0, dem_read, len(packet)) + packet)
+PY
+
+run_view() {
+    timeout -k 1 20 "$view" --size 160x120 --out "$ppm" "$@" >/dev/null
+}
+
+valid_run() {
+    rm -f "$ppm" || return 1
+    run_view --basedir "$basedir" --map "$map" --pos 0 0 0 --angles 10 25 0 || return 1
+    python3 "$script_dir/check_ppm.py" "$ppm" 160 120 >/dev/null
+}
+
+fail() {
+    printf 'INVALID: FAIL: %s\n' "$1" >&2
+    cat "$stderr" >&2
+    exit 1
+}
+
+expect_failure() {
+    file=$1
+    reason=$2
+    shift 2
+    status=0
+    run_view "$@" 2>"$stderr" || status=$?
+    if [ "$status" -eq 0 ] || [ "$status" -ge 124 ]; then
+        fail "$file returned $status (expected a nonzero exit without a timeout or crash)"
+    fi
+    diagnostic=$(grep -F -- "$file" "$stderr" | grep -E -- "$reason") ||
+        fail "$file stderr should name the file and the reason"
+    valid_run || fail "valid render after $file failed"
+    printf 'exit %s, valid render recovered: %s\n' "$status" "$diagnostic"
+}
+
+expect_failure maps/missing.bsp 'cannot read' --basedir "$basedir" --map maps/missing.bsp --pos 0 0 0
+expect_failure maps/trunc.bsp 'truncat' --basedir "$basedir" --map maps/trunc.bsp --pos 0 0 0
+expect_failure maps/halflife.bsp 'Half-Life|version' --basedir "$basedir" --map maps/halflife.bsp --pos 0 0 0
+expect_failure trunc.qwd 'truncated dem_read' --basedir "$basedir" --demo "$work_dir/trunc.qwd"
+expect_failure gfx/palette.lmp 'cannot read' --basedir "$no_palette" --map "$map" --pos 0 0 0
+
+rm -f "$ppm"
+run_view --basedir "$basedir" --demo "$work_dir/missing-model.qwd" 2>"$stderr" ||
+    fail 'demo with a missing model failed to render'
+diagnostic=$(grep -F 'assets: skipping progs/player.mdl:' "$stderr") ||
+    fail 'missing model stderr should contain the skip warning'
+python3 "$script_dir/check_ppm.py" "$ppm" 160 120 >/dev/null
+valid_run || fail 'valid render after the missing model failed'
+printf 'exit 0, valid render recovered: %s\n' "$diagnostic"
+
+printf 'INVALID: PASS\n'

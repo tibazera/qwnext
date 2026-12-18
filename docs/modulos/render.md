@@ -74,3 +74,7 @@ A câmera, quando não há `--track`, segue o primeiro jogador do lote mais novo
 ### Submodelos BSP
 
 `loadBspWorld` monta todos os modelos do BSP. `BspWorld::models[i]` diz a faixa de faces de cada um: o 0 é o mundo, o 1 em diante são `*1`, `*2`... (portas, plataformas, botões). Modelos que se sobrepõem são recusados, o que limita o trabalho a uma passada pelo lump de faces. O renderizador agrupa os batches por modelo (`modelBatches_`) e desenha o mundo e depois cada `DrawEntity` com `brush > 0`, usando a mesma matriz de entidade dos MDL. O `qwnext-view --demo` manda as entidades `*N` como submodelos. No e1m2 entraram 512 faces de submodelos (5404 contra 4892 só do mundo).
+
+## Entradas inválidas (A7): `tests/render/invalid.sh`
+
+O script roda o `qwnext-view` com timeout de 20 s em seis casos: BSP ausente, BSP truncado, BSP Half-Life (v30), QWD truncado, `palette.lmp` ausente e MDL ausente. Nos cinco primeiros, o esperado é código de saída diferente de zero e uma mensagem com o nome do arquivo e o motivo. No do MDL ausente, a renderização continua e aparece `assets: skipping ...`. Depois de cada caso, uma renderização válida tem de funcionar. O script imprime `INVALID: PASS` e roda no job `render` da CI, logo após o `smoke.sh`. O teste revelou um defeito: o erro de QWD truncado não dizia qual era o arquivo. Corrigido em `view.cpp`.

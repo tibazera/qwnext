@@ -36,6 +36,8 @@ jobs:
           cmake --build build -j --target qwnext-view
       - name: Render smoke test
         run: sh tests/render/smoke.sh
+      - name: Render invalid input test
+        run: sh tests/render/invalid.sh
 
   fuzz:
     runs-on: ubuntu-24.04
