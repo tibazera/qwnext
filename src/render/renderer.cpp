@@ -90,7 +90,7 @@ public:
     ~VkRenderer() override {
         // A device that never went idle may still be using anything: leave every Vulkan object to process exit
         // rather than free one under the GPU. ponytail: leak on that fatal path; a device-lost recovery would rebuild.
-        if (dev_ && !idle()) return;
+        if (dev_ && !settle()) return;  // no second wait when the client already settled
         destroyWorld();
         destroyTarget();
         // Known limit without VK_EXT_swapchain_maintenance1: vkDeviceWaitIdle does not formally cover unfenced presents,
@@ -259,7 +259,7 @@ public:
 
     bool loadWorld(const BspWorld& w, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& pal, std::string& err) override {
         try {
-            idle();
+            idleOrThrow();
             destroyWorld();
             // Textures, plus one grey checker for missing ones (last index).
             texSizes_.clear();
@@ -410,7 +410,7 @@ public:
             const Image& own = modelTextures_[models_[model].texture];
             if (img.w != own.w || img.h != own.h || indices.size() != static_cast<size_t>(img.w) * img.h) throw VkError("skin size differs");
             auto rgba = paletteToRgba(indices, pal);
-            idle();  // the old pixels may still be sampled by the frame in flight
+            idleOrThrow();  // the old pixels may still be sampled by the frame in flight
             upload(img, rgba.data(), rgba.size(), true);
             return true;
         } catch (const std::exception& e) {
@@ -422,7 +422,7 @@ public:
     bool updateLightmap(const LightmapAtlas& atlas, std::string& err) override {
         try {
             if (!lightmap_.img || atlas.size != lightmap_.w) throw VkError("lightmap atlas size changed; reload the world");
-            idle();
+            idleOrThrow();
             upload(lightmap_, atlas.pixels.data(), atlas.pixels.size(), true);
             return true;
         } catch (const std::exception& e) {
@@ -570,6 +570,7 @@ public:
             si.signalSemaphoreInfoCount = 1;
             si.pSignalSemaphoreInfos = &signalInfo;
             VK(vkResetFences(dev_, 1, &fence_));
+            settled_ = false;  // work in flight again
             VK(vkQueueSubmit2(queue_, 1, &si, fence_));
             // ponytail: one frame in flight (CPU waits for the GPU each frame); add a second frame if CPU time matters.
             waitFence();
@@ -597,7 +598,12 @@ public:
     }
 
     void setVsync(bool on) override { vsync_ = on; }
-    bool settle() override { return !dev_ || idle(); }
+    bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
+        if (!dev_) return true;
+        if (!idle()) return false;
+        settled_ = true;
+        return true;
+    }
     unsigned validationMessages() const override { return messages_.load(); }
 
 private:
@@ -681,10 +687,16 @@ private:
     bool idleFailed_ = false;
 
     // The one way to wait for the device: a failure latches idleFailed_ for good (frees become no-ops, no submits).
+    bool settled_ = false;  // the shutdown wait succeeded and nothing is submitted after it: later waits are free
     bool idle() {
         if (idleFailed_) return false;
+        if (settled_) return true;
         if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;
         return !idleFailed_;
+    }
+    // Inside a frame or an upload: a failed wait stops the call before it allocates, records or submits anything more.
+    void idleOrThrow() {
+        if (!idle()) throw VkError("device did not go idle");
     }
     // A submit's fence: if the wait fails the work may still be pending, so fall back to idle() (and its latch).
     void waitFence() {
@@ -747,7 +759,7 @@ private:
 
     void ensureTarget(uint32_t w, uint32_t h) {
         if (color_.img && color_.w == w && color_.h == h) return;
-        idle();
+        idleOrThrow();
         destroyTarget();
         color_ = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
                              VK_IMAGE_ASPECT_COLOR_BIT);
@@ -797,6 +809,7 @@ private:
         si.commandBufferInfoCount = 1;
         si.pCommandBufferInfos = &cbi;
         VK(vkResetFences(dev_, 1, &fence_));
+        settled_ = false;  // work in flight again
         VK(vkQueueSubmit2(queue_, 1, &si, fence_));
         waitFence();
     }
@@ -965,7 +978,7 @@ private:
 
     void destroySwapchain() {
         if (!dev_) return;
-        if (swapchain_ || !rendered_.empty()) idle();
+        if (swapchain_ || !rendered_.empty()) idleOrThrow();
         Retired r;
         r.swapchain = swapchain_;
         r.semaphores = std::move(rendered_);
@@ -1057,7 +1070,7 @@ private:
     void uploadOverlay(const Overlay& o) {
         auto fit = [&](Buffer& b, size_t bytes, VkBufferUsageFlags usage) {
             if (b.buf && b.size >= bytes) return;
-            idle();
+            idleOrThrow();
             destroy(b);
             b = createBuffer(std::max<VkDeviceSize>(bytes, 64 * 1024), usage);
         };
