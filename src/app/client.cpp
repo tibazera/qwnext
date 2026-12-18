@@ -24,6 +24,7 @@
 #include "client/assets.h"
 #include "client/live.h"
 #include "client/scene.h"
+#include "client/settings.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
 #include "fs/vfs.h"
@@ -128,7 +129,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
             pageName = argv[++i];
             pageOut = argv[++i];
-            if ((pageName != "servers" && pageName != "demos") || pageOut.empty()) return usage();
+            if ((pageName != "servers" && pageName != "demos" && pageName != "settings") || pageOut.empty()) return usage();
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
@@ -140,7 +141,9 @@ int main(int argc, char** argv) {
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
-    SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE);
+    const std::string settingsPath = basedir + "/qwnext.cfg";
+    qw::Settings settings = qw::Settings::load(settingsPath);
+    SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
     struct WinClose { SDL_Window* w; ~WinClose() { SDL_DestroyWindow(w); } } winClose{win};
 
@@ -209,7 +212,7 @@ int main(int argc, char** argv) {
         qw::LiveOptions lo;
         lo.server = what;
         lo.basedir = basedir;
-        lo.name = "qwnext";
+        lo.name = settings.name;
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
@@ -250,6 +253,13 @@ int main(int argc, char** argv) {
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) quit = true;
+        if (a == qw::Menu::Action::ToggleFullscreen || a == qw::Menu::Action::ToggleHud) {
+            if (a == qw::Menu::Action::ToggleFullscreen) {
+                settings.fullscreen = !settings.fullscreen;
+                SDL_SetWindowFullscreen(win, settings.fullscreen);
+            } else settings.showHud = !settings.showHud;
+            if (!settings.save(settingsPath)) menu.status = "não foi possível salvar " + settingsPath;
+        }
         if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters); browsed = true; }
         if (std::string addr = screens->takeChosen(); a == qw::Menu::Action::Open && !addr.empty()) menu.input = addr;
         if (a == qw::Menu::Action::Resume && hasSource()) menu.open = false;
@@ -285,8 +295,12 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
                 else if (menu.open) {
-                    if (ev.key.key == SDLK_BACKSPACE) menu.backspace();
-                    if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) act(qw::Menu::Action::Open);
+                    if (ev.key.key == SDLK_BACKSPACE) {
+                        if (screens->page() == "settings") {
+                            if (!settings.name.empty()) { settings.name.pop_back(); settings.save(settingsPath); }
+                        } else menu.backspace();
+                    }
+                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
                     if (ev.key.key == SDLK_TAB && parser()) {  // next current player
@@ -297,7 +311,12 @@ int main(int argc, char** argv) {
                     }
                 }
             }
-            if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) menu.typed(ev.text.text);
+            if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
+                if (screens->page() == "settings") {  // the name takes the typing on this page; the server gets it on the next connect
+                    settings.name = qw::Settings::cleanName(settings.name + ev.text.text);
+                    settings.save(settingsPath);
+                } else menu.typed(ev.text.text);
+            }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && menu.open) screens->wheel(ev.wheel.y);
             if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
@@ -471,12 +490,13 @@ int main(int argc, char** argv) {
         }
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : demosListed);
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed : screens->page() == "settings");
         if (!pageOut.empty() && screens->page() != pageName) screens->setPage(pageName);
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
-        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), overlay);
+        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings,
+                       overlay);
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
@@ -512,12 +532,23 @@ int main(int argc, char** argv) {
                         browser.servers().size());
             if (pageName == "servers" && !up) return fail("selftest-page: no server answered");
             float cx, cy;  // the first entry, clicked like a user would: it must open that source
+            if (pageName == "settings") {  // the HUD toggle: flips the setting and writes qwnext.cfg
+                const bool before = settings.showHud;
+                if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
+                act(screens->click(cx, cy));
+                if (settings.showHud == before || qw::Settings::load(settingsPath).showHud != settings.showHud)
+                    return fail("selftest-page: the HUD toggle did not change and save the setting");
+                std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
+                pageChecked = true;
+                quit = true;
+            } else {
             if (!screens->firstCentre(pageName == "servers" ? "card" : "demo", cx, cy)) return fail("selftest-page: no entry shown");
             act(screens->click(cx, cy));
             if (!hasSource() || menu.open) return fail("selftest-page: clicking the first entry did not open it: " + menu.status);
             std::printf("qwnext: page %s entry clicked, opened %s\n", pageName.c_str(), menu.input.c_str());
             pageChecked = true;
             quit = true;
+            }
         }
         ++frames;
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;

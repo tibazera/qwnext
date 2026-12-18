@@ -1,4 +1,5 @@
 #include "net/browser.h"
+#include "client/settings.h"
 #include <memory>
 #include <iterator>
 #include <fstream>
@@ -628,6 +629,13 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testSettings() {
+    qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\n");
+    assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud);
+    assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
+    assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
+}
+
 static void testBrowserParse() {
     // public, private (10/8), loopback, multicast, zero: only the public one survives
     const uint8_t m[] = {0xff, 0xff, 0xff, 0xff, 'd', '\n', 8, 0, 0, 1, 0x6b, 0x6c, 10, 0, 0, 1, 0x6b, 0x6c, 127, 0, 0, 1, 0x6b, 0x6c,
@@ -649,6 +657,7 @@ static void testBrowserParse() {
 
 int main() {
     testBrowserParse();
+    testSettings();
     testSpawn();
     testLightstyle();
     testDemoPlayer();

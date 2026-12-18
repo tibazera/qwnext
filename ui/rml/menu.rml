@@ -51,6 +51,11 @@ card .meta { display: flex; margin-top: 6dp; font-size: 13dp; color: #8a96a3; }
 card .meta span { margin-right: 10dp; }
 badge { display: inline; margin-right: 8dp; padding: 0 5dp; border-radius: 3dp; background-color: #2a3442; color: #c8d0d8; }
 badge.live { background-color: #3cc864; color: #0a0e14; }
+.set { display: flex; align-items: center; margin-top: 10dp; }
+.set .label { flex: 1; color: #c8d0d8; }
+.set .value { flex: 0 0 260dp; padding: 8dp 12dp; background-color: #202630; border-radius: 6dp; height: 22dp; overflow: hidden; white-space: nowrap; }
+button.toggle { flex: 0 0 260dp; margin-right: 0; }
+button.toggle.on { background-color: #28aae6; color: #0a0e14; }
 .soon { display: block; margin-top: 18dp; color: #8a96a3; font-size: 15dp; }
 </style>
 </head>
@@ -103,7 +108,16 @@ badge.live { background-color: #3cc864; color: #0a0e14; }
       </demo>
     </div>
   </div>
-  <div data-if="page == 'settings'"><h2>Ajustes</h2><span class="soon">Vídeo, entrada e interface: próxima etapa.</span></div>
+  <div data-if="page == 'settings'">
+    <h2>Ajustes</h2>
+    <span class="sub">Salvos em qwnext.cfg na pasta base. Digite para mudar o nome (até 15 caracteres).</span>
+    <div class="set"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
+    <div class="set"><span class="label">Tela cheia</span>
+      <button id="fullscreen" class="toggle" data-class-on="fullscreen" data-event-click="action('fullscreen')">{{ fullscreen ? 'Ligada' : 'Desligada' }}</button></div>
+    <div class="set"><span class="label">HUD</span>
+      <button id="hud" class="toggle" data-class-on="show_hud" data-event-click="action('hud')">{{ show_hud ? 'Visível' : 'Oculto' }}</button></div>
+    <span class="soon">Vídeo completo, skins, controles e console: próximas etapas.</span>
+  </div>
 </div>
 </body>
 </rml>

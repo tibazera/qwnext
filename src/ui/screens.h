@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "render/renderer.h"
+#include "client/settings.h"
 #include "net/browser.h"
 #include "ui/hud.h"
 #include "ui/menu.h"
@@ -27,7 +28,7 @@ public:
     void resize(int width, int height);
     // Pushes the state into the documents and draws the visible ones into `out`.
     // servers/browsing: the Servidores page (cards sorted by players, then ping).
-    void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, Overlay& out);
+    void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, Overlay& out);
     const std::string& page() const;
     void setPage(const std::string& page);
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first

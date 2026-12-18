@@ -27,7 +27,8 @@ struct Screens::Impl {
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     std::string input, status, state, source, map, clock, player;
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
-    bool canResume = false;
+    bool canResume = false, fullscreen = false, showHud = true;
+    std::string name;
     Menu::Action pending = Menu::Action::None;
 };
 
@@ -44,6 +45,8 @@ const char* actionId(Menu::Action a) {
         case Menu::Action::Resume: return "resume";
         case Menu::Action::Quit: return "quit";
         case Menu::Action::Refresh: return "refresh";
+        case Menu::Action::ToggleFullscreen: return "fullscreen";
+        case Menu::Action::ToggleHud: return "hud";
         default: return "";
     }
 }
@@ -65,6 +68,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("page", &m.page);
     mc.Bind("session", &m.session);
     mc.Bind("browse", &m.browse);
+    mc.Bind("name", &m.name);
+    mc.Bind("fullscreen", &m.fullscreen);
+    mc.Bind("show_hud", &m.showHud);
     if (auto c = mc.RegisterStruct<Card>()) {
         c.RegisterMember("addr", &Card::addr);
         c.RegisterMember("name", &Card::name);
@@ -87,7 +93,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
-                    : a == "refresh" ? Menu::Action::Refresh : a == "pick" ? Menu::Action::Open : Menu::Action::None;
+                    : a == "refresh" ? Menu::Action::Refresh : a == "fullscreen" ? Menu::Action::ToggleFullscreen
+                    : a == "hud" ? Menu::Action::ToggleHud : a == "pick" ? Menu::Action::Open : Menu::Action::None;
         ip->chosen = a == "pick" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
         if (a == "pick" && ip->chosen.empty()) ip->pending = Menu::Action::None;  // never fall back to the typed field
     });
@@ -111,8 +118,11 @@ Screens::~Screens() = default;
 
 void Screens::resize(int width, int height) { impl_->ui->resize(width, height); }
 
-void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, Overlay& out) {
+void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, Overlay& out) {
     Impl& m = *impl_;
+    sync(m.menuModel, "name", m.name, settings.name);
+    sync(m.menuModel, "fullscreen", m.fullscreen, settings.fullscreen);
+    sync(m.menuModel, "show_hud", m.showHud, settings.showHud);
     if (m.page == "servers") {
         std::vector<const ServerInfo*> up;
         for (const ServerInfo& s : servers)
@@ -149,8 +159,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "clock", m.clock, hud->clock);
         sync(m.hudModel, "player", m.player, hud->player);
     }
-    if (hud && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
-    if (!hud && m.hudDoc->IsVisible()) m.hudDoc->Hide();
+    const bool hudOn = hud && settings.showHud;
+    if (hudOn && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();
     if (menu.open && !m.menuDoc->IsVisible()) m.menuDoc->Show();
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
     m.ui->render(out);

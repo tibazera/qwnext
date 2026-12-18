@@ -1,0 +1,22 @@
+// Client settings (Ajustes page), saved as "key value" lines in <basedir>/qwnext.cfg. Our own file: the ezQuake
+// cfg import comes later (docs/decisoes-pendentes.md). Unknown keys and bad values are ignored on load.
+#pragma once
+
+#include <string>
+
+namespace qw {
+
+struct Settings {
+    std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
+    bool fullscreen = false;
+    bool showHud = true;
+
+    static Settings parse(const std::string& text);
+    std::string serialize() const;
+    static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max
+
+    static Settings load(const std::string& path);  // defaults when missing or unreadable
+    bool save(const std::string& path) const;       // via a temp file and rename
+};
+
+}  // namespace qw

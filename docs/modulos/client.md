@@ -37,3 +37,9 @@ Resultado com ASan:
 - O cliente chama `animateLights` a cada quadro, com o tempo da demo ou o relógio de parede no modo ao vivo. O `qwnext-view` aplica os padrões do instante pedido.
 - Teste: `testLightstyle` (parse). A composição já era coberta por `testBspWorld`.
 - Pendente: confirmar visualmente com uma captura de uma face com luz piscando.
+
+## `settings.{h,cpp}`: ajustes do cliente (aba Ajustes)
+- **Arquivo:** `<basedir>/qwnext.cfg`, linhas `chave valor`. É o nosso formato; a importação de cfg do ezQuake fica para o fim (`docs/decisoes-pendentes.md`).
+- **Chaves:** `name` (nome do jogador enviado ao servidor; só ASCII imprimível, sem `"` e `\`, até 15 caracteres; vazio mantém o padrão `qwnext`), `fullscreen` (0/1) e `hud` (0/1). Chave desconhecida ou valor inválido é ignorado.
+- **Gravação:** a cada mudança, num `.tmp` seguido de rename.
+- **Teste:** `testSettings` (limpeza do nome, `\r\n`, valores inválidos, ida e volta).
