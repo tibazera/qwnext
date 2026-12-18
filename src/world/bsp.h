@@ -1,5 +1,5 @@
 // World loader for M2: turns a BSP29/BSP2/2PSB file into a GPU-agnostic triangle mesh.
-// Only the world model (model 0) is built; brush entities come later.
+// Builds every model: model 0 is the world, models 1.. are the brush submodels ("*1", "*2", ...: doors, plats).
 #pragma once
 #include <array>
 #include <cstdint>
@@ -36,6 +36,9 @@ struct BspWorld {
     std::vector<WorldFace> faces;
     std::vector<WorldTexture> textures;
     std::vector<uint8_t> lighting;  // 8-bit greyscale luxels, as stored in the BSP
+    // faces[firstFace .. firstFace+numFaces) of each model; models[0] is the world.
+    struct Model { uint32_t firstFace = 0, numFaces = 0; };
+    std::vector<Model> models;
 };
 
 // Returns nothing if the file is malformed. Bounds are checked on every read.

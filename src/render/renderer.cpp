@@ -257,18 +257,23 @@ public:
             for (size_t i = 0; i < textures_.size(); i++) texSets_[i] = makeSet(textures_[i].view, texSampler_);
             lmSet_ = makeSet(lightmap_.view, lmSampler_);
 
-            // Group faces by (texture, lit) so each batch is one draw.
-            std::map<std::pair<int32_t, bool>, std::vector<uint32_t>> groups;
+            // Per BSP model (0 = world, 1.. = submodels), group faces by (texture, lit) so each batch is one draw.
             const int32_t missing = static_cast<int32_t>(textures_.size() - 1);
-            for (const WorldFace& f : w.faces) {
-                int32_t t = f.texture >= 0 && static_cast<size_t>(f.texture) < w.textures.size() ? f.texture : missing;
-                auto& v = groups[{t, f.lmW > 0}];
-                v.insert(v.end(), w.indices.begin() + f.firstIndex, w.indices.begin() + f.firstIndex + f.indexCount);
-            }
             std::vector<uint32_t> indices;
-            for (auto& [key, idx] : groups) {
-                batches_.push_back({static_cast<uint32_t>(indices.size()), static_cast<uint32_t>(idx.size()), key.first, key.second});
-                indices.insert(indices.end(), idx.begin(), idx.end());
+            for (const BspWorld::Model& bm : w.models) {
+                std::map<std::pair<int32_t, bool>, std::vector<uint32_t>> groups;
+                for (uint32_t fi = bm.firstFace; fi < bm.firstFace + bm.numFaces; fi++) {
+                    const WorldFace& f = w.faces[fi];
+                    int32_t t = f.texture >= 0 && static_cast<size_t>(f.texture) < w.textures.size() ? f.texture : missing;
+                    auto& v = groups[{t, f.lmW > 0}];
+                    v.insert(v.end(), w.indices.begin() + f.firstIndex, w.indices.begin() + f.firstIndex + f.indexCount);
+                }
+                const uint32_t start = static_cast<uint32_t>(batches_.size());
+                for (auto& [key, idx] : groups) {
+                    batches_.push_back({static_cast<uint32_t>(indices.size()), static_cast<uint32_t>(idx.size()), key.first, key.second});
+                    indices.insert(indices.end(), idx.begin(), idx.end());
+                }
+                modelBatches_.push_back({start, static_cast<uint32_t>(batches_.size())});
             }
             if (w.vertices.empty() || indices.empty()) throw VkError("world has no geometry");
             vbuf_ = createBuffer(w.vertices.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
@@ -480,6 +485,7 @@ private:
         descPool_ = VK_NULL_HANDLE;
         texSets_.clear();
         batches_.clear();
+        modelBatches_.clear();
         for (Model& md : models_) destroy(md.vbuf);
         models_.clear();
         for (Image& t : modelTextures_) destroy(t);
@@ -662,6 +668,22 @@ private:
         vkDestroyShaderModule(dev_, fs, nullptr);
     }
 
+    // GLQuake's R_RotateForEntity: yaw about z, then -pitch about y, then roll about x, then the origin.
+    static Mat4 entityMatrix(const DrawEntity& e) {
+        const float d = 3.14159265358979f / 180;
+        const float cy = std::cos(e.angles[1] * d), sy = std::sin(e.angles[1] * d);
+        const float cp = std::cos(-e.angles[0] * d), sp = std::sin(-e.angles[0] * d);
+        const float cr = std::cos(e.angles[2] * d), sr = std::sin(e.angles[2] * d);
+        const Mat4 rz = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        const Mat4 ry = {cp, 0, -sp, 0, 0, 1, 0, 0, sp, 0, cp, 0, 0, 0, 0, 1};
+        const Mat4 rx = {1, 0, 0, 0, 0, cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1};
+        Mat4 model = mul(rz, mul(ry, rx));
+        model[12] = e.origin[0];
+        model[13] = e.origin[1];
+        model[14] = e.origin[2];
+        return model;
+    }
+
     void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView) {
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = colorView;
@@ -693,33 +715,29 @@ private:
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &lmSet_, 0, nullptr);
         PushConstants pc{};
         const Mat4 m = viewProjection(cam, float(w) / float(h));
-        std::memcpy(pc.mvp, m.data(), sizeof pc.mvp);
-        for (const Batch& b : batches_) {
-            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[b.texture], 0, nullptr);
-            pc.texSize[0] = texSizes_[b.texture][0];
-            pc.texSize[1] = texSizes_[b.texture][1];
-            pc.lit = b.lit ? 1.0f : 0.0f;
-            pc.ambient = 1.0f;
-            vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-            vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
-        }
-        // Alias models: model matrix as GLQuake's R_RotateForEntity (yaw about z, then -pitch about y, then roll about x).
+        auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp) {
+            std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+            for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
+                const Batch& b = batches_[bi];
+                vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[b.texture], 0, nullptr);
+                pc.texSize[0] = texSizes_[b.texture][0];
+                pc.texSize[1] = texSizes_[b.texture][1];
+                pc.lit = b.lit ? 1.0f : 0.0f;
+                pc.ambient = 1.0f;
+                vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+                vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
+            }
+        };
+        if (!modelBatches_.empty()) drawBatches(0, m);
+        for (const DrawEntity& e : entities)
+            if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
+                drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)));
+        // Alias models.
         for (const DrawEntity& e : entities) {
             if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
             const Model& md = models_[e.model];
             if (e.pose >= md.poses) continue;
-            const float d = 3.14159265358979f / 180;
-            const float cy = std::cos(e.angles[1] * d), sy = std::sin(e.angles[1] * d);
-            const float cp = std::cos(-e.angles[0] * d), sp = std::sin(-e.angles[0] * d);
-            const float cr = std::cos(e.angles[2] * d), sr = std::sin(e.angles[2] * d);
-            const Mat4 rz = {cy, sy, 0, 0, -sy, cy, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-            const Mat4 ry = {cp, 0, -sp, 0, 0, 1, 0, 0, sp, 0, cp, 0, 0, 0, 0, 1};
-            const Mat4 rx = {1, 0, 0, 0, 0, cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1};
-            Mat4 model = mul(rz, mul(ry, rx));
-            model[12] = e.origin[0];
-            model[13] = e.origin[1];
-            model[14] = e.origin[2];
-            const Mat4 mvp = mul(m, model);
+            const Mat4 mvp = mul(m, entityMatrix(e));
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
@@ -758,6 +776,7 @@ private:
     VkDescriptorPool descPool_ = VK_NULL_HANDLE;
     Buffer vbuf_, ibuf_;
     std::vector<Batch> batches_;
+    std::vector<std::pair<uint32_t, uint32_t>> modelBatches_;  // [begin, end) into batches_ per BSP model
     // Alias models (freed with the world: their descriptor sets live in its pool).
     std::vector<Model> models_;
     std::vector<Image> modelTextures_;

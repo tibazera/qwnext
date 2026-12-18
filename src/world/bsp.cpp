@@ -71,79 +71,83 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
         }
     }
 
-    // Model 0 is the world.
-    int32_t first = r.i32(lm->ofs + 56), count = r.i32(lm->ofs + 60);
-    if (first < 0 || count < 0 || static_cast<size_t>(first) + count > nFaces) return std::nullopt;
-
-    for (int32_t fi = first; fi < first + count; fi++) {
-        size_t f = lf->ofs + fi * faceSize;
-        int32_t firstEdge, numEdges, texinfo; size_t st;
-        if (wide) { firstEdge = r.i32(f + 8); numEdges = r.i32(f + 12); texinfo = r.i32(f + 16); st = f + 20; }
-        else { firstEdge = r.i32(f + 4); numEdges = r.u16(f + 8); texinfo = r.u16(f + 10); st = f + 12; }
-        int32_t lightofs = r.i32(st + 4);
-        if (!r.ok) return std::nullopt;
-        if (numEdges < 3 || firstEdge < 0 || static_cast<size_t>(firstEdge) + numEdges > nSurf ||
-            texinfo < 0 || static_cast<size_t>(texinfo) >= nTexinfo)
-            return std::nullopt;
-
-        size_t ti = lti->ofs + texinfo * 40;
-        float vecs[2][4];
-        for (int a = 0; a < 2; a++) for (int b = 0; b < 4; b++) vecs[a][b] = r.f32(ti + (a * 4 + b) * 4);
-        int32_t miptex = r.i32(ti + 32);
-        uint32_t flags = r.u32(ti + 36);
-
-        WorldFace face;
-        face.texture = miptex >= 0 && static_cast<size_t>(miptex) < w.textures.size() ? miptex : -1;
-        face.texFlags = flags;
-        for (int s = 0; s < 4; s++) face.styles[s] = bsp[st + s];
-        face.firstIndex = static_cast<uint32_t>(w.indices.size());
-
-        const size_t base = w.vertices.size();
-        float mins[2] = {1e30f, 1e30f}, maxs[2] = {-1e30f, -1e30f};
-        for (int32_t e = 0; e < numEdges; e++) {
-            int32_t se = r.i32(lse->ofs + (firstEdge + e) * 4);
-            size_t ei = static_cast<size_t>(se < 0 ? -static_cast<int64_t>(se) : se);
-            if (ei >= nEdges) return std::nullopt;
-            size_t eo = le->ofs + ei * edgeSize;
-            uint32_t v = wide ? r.u32(eo + (se < 0 ? 4 : 0)) : r.u16(eo + (se < 0 ? 2 : 0));
-            if (v >= nVerts) return std::nullopt;
-            WorldVertex wv{};
-            for (int k = 0; k < 3; k++) wv.pos[k] = r.f32(lv->ofs + v * 12 + k * 4);
-            for (int a = 0; a < 2; a++) {
-                // Quake computes extents in double precision; float here shifts luxels on far-out maps.
-                double s = static_cast<double>(wv.pos[0]) * vecs[a][0] + static_cast<double>(wv.pos[1]) * vecs[a][1] +
-                           static_cast<double>(wv.pos[2]) * vecs[a][2] + vecs[a][3];
-                wv.st[a] = static_cast<float>(s);
-                mins[a] = std::fmin(mins[a], wv.st[a]); maxs[a] = std::fmax(maxs[a], wv.st[a]);
-            }
-            w.vertices.push_back(wv);
-        }
-
-        if (!(flags & 1) && lightofs >= 0) {
-            int bmin[2], ext[2];
-            for (int a = 0; a < 2; a++) {
-                bmin[a] = static_cast<int>(std::floor(mins[a] / 16));
-                ext[a] = static_cast<int>(std::ceil(maxs[a] / 16)) - bmin[a] + 1;
-            }
-            size_t need = static_cast<size_t>(ext[0]) * ext[1];
-            int nstyles = 0;
-            while (nstyles < 4 && face.styles[nstyles] != 255) nstyles++;
-            if (ext[0] <= 0 || ext[1] <= 0 || ext[0] > 1024 || ext[1] > 1024 ||
-                static_cast<size_t>(lightofs) > w.lighting.size() || need * nstyles > w.lighting.size() - lightofs)
+    const size_t nModels = lm->len / 64;
+    for (size_t mi = 0; mi < nModels; mi++) {
+        int32_t first = r.i32(lm->ofs + mi * 64 + 56), count = r.i32(lm->ofs + mi * 64 + 60);
+        if (first < 0 || count < 0 || static_cast<size_t>(first) + count > nFaces) return std::nullopt;
+        // Models partition the faces in real maps; refusing overlap caps the work at one pass over the lump.
+        if (w.faces.size() + count > nFaces) return std::nullopt;
+        w.models.push_back({static_cast<uint32_t>(w.faces.size()), static_cast<uint32_t>(count)});
+        for (int32_t fi = first; fi < first + count; fi++) {
+            size_t f = lf->ofs + fi * faceSize;
+            int32_t firstEdge, numEdges, texinfo; size_t st;
+            if (wide) { firstEdge = r.i32(f + 8); numEdges = r.i32(f + 12); texinfo = r.i32(f + 16); st = f + 20; }
+            else { firstEdge = r.i32(f + 4); numEdges = r.u16(f + 8); texinfo = r.u16(f + 10); st = f + 12; }
+            int32_t lightofs = r.i32(st + 4);
+            if (!r.ok) return std::nullopt;
+            if (numEdges < 3 || firstEdge < 0 || static_cast<size_t>(firstEdge) + numEdges > nSurf ||
+                texinfo < 0 || static_cast<size_t>(texinfo) >= nTexinfo)
                 return std::nullopt;
-            face.lmW = static_cast<uint16_t>(ext[0]); face.lmH = static_cast<uint16_t>(ext[1]);
-            face.lightofs = lightofs;
-            for (size_t i = base; i < w.vertices.size(); i++)
-                for (int a = 0; a < 2; a++) w.vertices[i].lm[a] = w.vertices[i].st[a] / 16 - bmin[a] + 0.5f;
-        }
 
-        for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan
-            w.indices.push_back(static_cast<uint32_t>(base));
-            w.indices.push_back(static_cast<uint32_t>(base + k));
-            w.indices.push_back(static_cast<uint32_t>(base + k + 1));
+            size_t ti = lti->ofs + texinfo * 40;
+            float vecs[2][4];
+            for (int a = 0; a < 2; a++) for (int b = 0; b < 4; b++) vecs[a][b] = r.f32(ti + (a * 4 + b) * 4);
+            int32_t miptex = r.i32(ti + 32);
+            uint32_t flags = r.u32(ti + 36);
+
+            WorldFace face;
+            face.texture = miptex >= 0 && static_cast<size_t>(miptex) < w.textures.size() ? miptex : -1;
+            face.texFlags = flags;
+            for (int s = 0; s < 4; s++) face.styles[s] = bsp[st + s];
+            face.firstIndex = static_cast<uint32_t>(w.indices.size());
+
+            const size_t base = w.vertices.size();
+            float mins[2] = {1e30f, 1e30f}, maxs[2] = {-1e30f, -1e30f};
+            for (int32_t e = 0; e < numEdges; e++) {
+                int32_t se = r.i32(lse->ofs + (firstEdge + e) * 4);
+                size_t ei = static_cast<size_t>(se < 0 ? -static_cast<int64_t>(se) : se);
+                if (ei >= nEdges) return std::nullopt;
+                size_t eo = le->ofs + ei * edgeSize;
+                uint32_t v = wide ? r.u32(eo + (se < 0 ? 4 : 0)) : r.u16(eo + (se < 0 ? 2 : 0));
+                if (v >= nVerts) return std::nullopt;
+                WorldVertex wv{};
+                for (int k = 0; k < 3; k++) wv.pos[k] = r.f32(lv->ofs + v * 12 + k * 4);
+                for (int a = 0; a < 2; a++) {
+                    // Quake computes extents in double precision; float here shifts luxels on far-out maps.
+                    double s = static_cast<double>(wv.pos[0]) * vecs[a][0] + static_cast<double>(wv.pos[1]) * vecs[a][1] +
+                               static_cast<double>(wv.pos[2]) * vecs[a][2] + vecs[a][3];
+                    wv.st[a] = static_cast<float>(s);
+                    mins[a] = std::fmin(mins[a], wv.st[a]); maxs[a] = std::fmax(maxs[a], wv.st[a]);
+                }
+                w.vertices.push_back(wv);
+            }
+
+            if (!(flags & 1) && lightofs >= 0) {
+                int bmin[2], ext[2];
+                for (int a = 0; a < 2; a++) {
+                    bmin[a] = static_cast<int>(std::floor(mins[a] / 16));
+                    ext[a] = static_cast<int>(std::ceil(maxs[a] / 16)) - bmin[a] + 1;
+                }
+                size_t need = static_cast<size_t>(ext[0]) * ext[1];
+                int nstyles = 0;
+                while (nstyles < 4 && face.styles[nstyles] != 255) nstyles++;
+                if (ext[0] <= 0 || ext[1] <= 0 || ext[0] > 1024 || ext[1] > 1024 ||
+                    static_cast<size_t>(lightofs) > w.lighting.size() || need * nstyles > w.lighting.size() - lightofs)
+                    return std::nullopt;
+                face.lmW = static_cast<uint16_t>(ext[0]); face.lmH = static_cast<uint16_t>(ext[1]);
+                face.lightofs = lightofs;
+                for (size_t i = base; i < w.vertices.size(); i++)
+                    for (int a = 0; a < 2; a++) w.vertices[i].lm[a] = w.vertices[i].st[a] / 16 - bmin[a] + 0.5f;
+            }
+
+            for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan
+                w.indices.push_back(static_cast<uint32_t>(base));
+                w.indices.push_back(static_cast<uint32_t>(base + k));
+                w.indices.push_back(static_cast<uint32_t>(base + k + 1));
+            }
+            face.indexCount = static_cast<uint32_t>(w.indices.size()) - face.firstIndex;
+            w.faces.push_back(face);
         }
-        face.indexCount = static_cast<uint32_t>(w.indices.size()) - face.firstIndex;
-        w.faces.push_back(face);
     }
     if (!r.ok) return std::nullopt;
     return w;

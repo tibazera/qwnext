@@ -15,7 +15,8 @@ namespace qw {
 
 // One alias model instance to draw this frame.
 struct DrawEntity {
-    int model = -1;      // handle from Renderer::loadModel
+    int model = -1;      // alias model handle from Renderer::loadModel, or -1
+    int brush = -1;      // BSP submodel index (1.. for "*1"...), used when model is -1
     uint32_t pose = 0;   // from mdlPose
     float origin[3] = {0, 0, 0};
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll as the entity carries them (Quake convention)

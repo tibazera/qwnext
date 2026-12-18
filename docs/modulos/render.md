@@ -70,3 +70,7 @@ No `qwnext-view --demo`:
 - só modelos `.mdl` são desenhados; modelos de brush e sprites ainda não.
 
 A câmera, quando não há `--track`, segue o primeiro jogador do lote mais novo. Conferido em `pub1b.qwd`, no e1m2: itens e caixas de munição com os fullbrights certos, validação limpa.
+
+### Submodelos BSP
+
+`loadBspWorld` monta todos os modelos do BSP. `BspWorld::models[i]` diz a faixa de faces de cada um: o 0 é o mundo, o 1 em diante são `*1`, `*2`... (portas, plataformas, botões). Modelos que se sobrepõem são recusados, o que limita o trabalho a uma passada pelo lump de faces. O renderizador agrupa os batches por modelo (`modelBatches_`) e desenha o mundo e depois cada `DrawEntity` com `brush > 0`, usando a mesma matriz de entidade dos MDL. O `qwnext-view --demo` manda as entidades `*N` como submodelos. No e1m2 entraram 512 faces de submodelos (5404 contra 4892 só do mundo).

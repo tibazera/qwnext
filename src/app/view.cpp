@@ -151,6 +151,13 @@ int main(int argc, char** argv) {
     std::map<std::string, std::pair<int, std::optional<qw::MdlModel>>> models;
     std::vector<qw::DrawEntity> draw;
     for (const SceneEntity& se : sceneEnts) {
+        if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
+            qw::DrawEntity de;
+            de.brush = std::atoi(se.model.c_str() + 1);
+            for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
+            draw.push_back(de);
+            continue;
+        }
         if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;
         auto it = models.find(se.model);
         if (it == models.end()) {
