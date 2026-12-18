@@ -27,11 +27,12 @@
 #include "world/lightmap.h"
 
 // Plays the demo up to `time` and returns its scene and lightstyles. False (with err) on a bad demo or nobody to track.
-static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::string& err) {
+static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::vector<std::string>& precache, std::string& err) {
     qw::DemoPlayer demo(path);
     if (!demo.advance(time)) { err = demo.error(); return false; }
     qw::buildScene(demo.parser(), track, scene);
     styles.assign(demo.parser().lightstyles.begin(), demo.parser().lightstyles.end());
+    precache = demo.parser().models;
     if (scene.map.empty()) { err = "demo has no map"; return false; }
     int animated = 0;
     for (const auto& p : styles) animated += p.size() > 1;
@@ -47,7 +48,8 @@ static int usage() {
 }
 
 int main(int argc, char** argv) {
-    std::vector<std::string> lightstyles;  // from the demo; empty = all normal
+    std::vector<std::string> lightstyles, precache;  // from the demo; empty = all normal
+    bool listEntities = false;  // --entities: print where each scene entity lands on screen (A2 regions)
     bool hud = false, menu = false;  // --hud: draw the HUD overlay too; --menu: and the menu (A5 captures)
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
@@ -72,12 +74,13 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--hud")) hud = true;
+        else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
         else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;
         else return usage();
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, lightstyles, err)) {
+        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, err)) {
             std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
             return 1;
         }
@@ -94,7 +97,7 @@ int main(int argc, char** argv) {
     auto r = qw::Renderer::create(opt, err);
     if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     qw::Assets assets(vfs, *r);
-    if (!assets.loadPalette(err) || !assets.loadMap(map, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    if (!assets.loadPalette(err) || !assets.loadMap(map, err, precache)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     if (!havePos) {  // a demo with nobody to follow: the spawn point, at eye height
         const auto& sp = assets.spawn();
         if (!sp) { std::fprintf(stderr, "view: %s has no player to track and %s no spawn point; pass --pos\n", demo.c_str(), map.c_str()); return 1; }
@@ -108,6 +111,17 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
     if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
+    if (listEntities) {
+        const qw::Mat4 m = qw::viewProjection(cam, float(w) / float(h));
+        for (const qw::SceneEntity& e : scene.entities) {
+            float c[4];
+            for (int i = 0; i < 4; i++) c[i] = m[0 * 4 + i] * e.origin[0] + m[1 * 4 + i] * e.origin[1] + m[2 * 4 + i] * e.origin[2] + m[12 + i];
+            if (c[3] <= 1) continue;  // behind or at the camera
+            const float px = (c[0] / c[3] + 1) * 0.5f * w, py = (c[1] / c[3] + 1) * 0.5f * h;
+            if (px < 0 || py < 0 || px >= w || py >= h) continue;
+            std::printf("entity %s origin %.0f %.0f %.0f screen %.0f %.0f depth %.0f\n", e.model.c_str(), e.origin[0], e.origin[1], e.origin[2], px, py, c[3]);
+        }
+    }
     std::vector<uint8_t> rgba;
     qw::Overlay overlay;
     std::unique_ptr<qw::Font> font;

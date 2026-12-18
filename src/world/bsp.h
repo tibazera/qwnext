@@ -5,8 +5,6 @@
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <optional>
-#include <string>
 #include <vector>
 
 namespace qw {
@@ -45,6 +43,10 @@ struct BspWorld {
     struct Spawn { float origin[3] = {0, 0, 0}; float yaw = 0; };
     std::optional<Spawn> spawn;
 };
+
+// Appends model 0 of `item` (a pickup BSP such as maps/b_shell0.bsp) to `world` as one more brush model, with its
+// textures and lighting rebased. Returns the new model index. Call before building the lightmap atlas.
+uint32_t appendBspModel(BspWorld& world, const BspWorld& item);
 
 // Parses the spawn point out of an entity lump text; nothing if there is none.
 std::optional<BspWorld::Spawn> findSpawn(const std::string& entities);

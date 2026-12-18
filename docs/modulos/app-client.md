@@ -2,7 +2,7 @@
 
 Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo vem depois.
 
-`qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S]`
+`qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S [--selftest-eof]]`
 
 - **Janela:** SDL3 (`SDL_WINDOW_VULKAN`, redimensionável). As extensões de instância vêm de `SDL_Vulkan_GetInstanceExtensions`, a superfície de `SDL_Vulkan_CreateSurface` na `VkInstance` do renderizador. `Renderer::attachSurface` assume a superfície e a destrói no final.
 - **Desenho:** `Renderer::present` desenha exatamente como as capturas e copia a imagem para a swapchain com `vkCmdBlitImage`. Assim a janela e o `qwnext-view` usam o mesmo caminho (critério A6).
@@ -17,8 +17,10 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 - **HUD provisório:** o título da janela mostra mapa, origem (demo), estado (playing, paused ou end), tempo da demo e nome do jogador acompanhado. O HUD em RmlUi (M2-D3) substitui isso.
 - **`--selftest S`:** toca a demo em 4x durante S segundos de relógio:
   - pausa aos 25% e confere que o relógio da demo não anda até os 35%;
+  - retoma aos 35% e confere aos 40% que o relógio voltou a andar;
   - aos 50%, redimensiona a janela para 3/4;
-  - sai com erro se algum quadro falhar, se a validação reclamar ou se a pausa ou o redimensionamento não acontecerem.
+  - sai com erro se algum quadro falhar, se a validação reclamar ou se as verificações de pausa, retomada ou redimensionamento falharem.
+- **`--selftest-eof`:** com `--selftest S` em modo demo, usa 16x e exige que a reprodução chegue ao fim dentro dos S segundos.
 
 ## `client/assets.h`
 

@@ -21,7 +21,8 @@ public:
     // Reads gfx/palette.lmp. Call once before loadMap.
     bool loadPalette(std::string& err);
     // Loads a map and forgets every model (the renderer frees them with the old world). err names file and reason.
-    bool loadMap(const std::string& map, std::string& err);
+    // `precache` (the server's model list) lets pickup BSPs such as maps/b_shell0.bsp join the world as brush models.
+    bool loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache = {});
     const std::string& map() const { return map_; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
     const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
@@ -42,7 +43,8 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
-    std::optional<BspWorld> world_;  // kept for lightmap recomposition
+    std::optional<BspWorld> world_;
+    std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     std::array<float, 64> styles_{};
 };

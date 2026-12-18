@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
     std::string basedir, game = "qw", demoPath, server, fontPath = qw::defaultFontPath();
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
+    bool selftestEof = false;
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -63,6 +64,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else return usage();
     }
     if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
@@ -94,7 +96,7 @@ int main(int argc, char** argv) {
     std::unique_ptr<qw::Assets> assets;
     std::unique_ptr<qw::DemoPlayer> demo;
     std::unique_ptr<qw::LiveSession> session;
-    std::string sourceLabel, mapKey;  // mapKey: map name + servercount of what is loaded
+    std::string sourceLabel, mapKey, camMap;  // mapKey: map + servercount loaded; camMap: map the camera was placed for
     qw::Menu menu;
     qw::Camera cam;
     qw::Scene scene;
@@ -143,9 +145,10 @@ int main(int argc, char** argv) {
 
     Uint64 last = SDL_GetTicksNS(), started = last;
     bool quit = false, resized = false, pausedOnce = false, pauseChecked = false;
-    double pausedAt = 0;
+    bool resumeChecked = false, finishedBeforeDeadline = false;
+    double pausedAt = 0, resumedAt = 0;
     unsigned frames = 0;
-    const double speed = selftest > 0 ? 4.0 : 1.0;
+    const double speed = selftest > 0 ? (selftestEof ? 16.0 : 4.0) : 1.0;
     float mouseScale = 1;  // window points to pixels
 
     auto act = [&](qw::Menu::Action a) {
@@ -189,9 +192,14 @@ int main(int argc, char** argv) {
                 if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
                     if (demo->time() != pausedAt) return fail("selftest: demo clock moved while paused");
                     demo->setPaused(false);
+                    resumedAt = demo->time();
                     pauseChecked = true;
+                } else if (pauseChecked && !resumeChecked && wall > selftest * 0.4) {
+                    if (demo->time() <= resumedAt) return fail("selftest: demo clock did not advance after resume");
+                    resumeChecked = true;
                 }
                 if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
+                if (selftestEof && wall <= selftest && demo->finished()) finishedBeforeDeadline = true;
             }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
             if (!menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
@@ -235,7 +243,7 @@ int main(int argc, char** argv) {
                         assets = std::make_unique<qw::Assets>(*vfs, *r);
                         if (!assets->loadPalette(err)) return fail(err);
                     }
-                    if (!assets->loadMap(ps.models[1], err)) {
+                    if (!assets->loadMap(ps.models[1], err, ps.models)) {
                         if (selftest > 0) return fail(err);
                         menu.status = err;
                         menu.open = true;
@@ -244,9 +252,18 @@ int main(int argc, char** argv) {
             }
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
-            if (scene.tracked >= 0)
+            if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
-            // else: keep the last camera (free camera fallback, M2-D4)
+                camMap = mapKey;
+            } else if (camMap != mapKey) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
+                if (const auto& sp = assets->spawn()) {
+                    cam = qw::Camera{};
+                    for (int k = 0; k < 3; k++) cam.origin[k] = sp->origin[k];
+                    cam.origin[2] += 22;  // DEFAULT_VIEWHEIGHT
+                    cam.angles[1] = sp->yaw;
+                }
+                camMap = mapKey;
+            }
         }
 
         int pw = 0, ph = 0, ww = 0, wh = 0;
@@ -292,6 +309,8 @@ int main(int argc, char** argv) {
     if (selftest > 0) {
         if (!sourceFrames || !menuDrawn || menu.open || (demo && (!pauseChecked || !resized)))
             return fail("selftest: no source frames, or the pause, resize or menu check did not run");
+        if (demo && !resumeChecked) return fail("selftest: demo resume check did not run");
+        if (demo && selftestEof && !finishedBeforeDeadline) return fail("selftest: demo did not reach EOF before the deadline");
         if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
         std::printf("CLIENT SELFTEST: PASS\n");
     }

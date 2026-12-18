@@ -16,14 +16,22 @@ bool Assets::loadPalette(std::string& err) {
     return true;
 }
 
-bool Assets::loadMap(const std::string& map, std::string& err) {
+bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
     models_.clear();
+    itemBrushes_.clear();
     map_.clear();
     auto bsp = vfs_.read(map);
     if (!bsp) { err = "cannot read " + map; return false; }
     world_ = loadBspWorld(*bsp);
     auto& world = world_;
     if (!world) { err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return false; }
+    for (const std::string& name : precache) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
+        if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || itemBrushes_.count(name)) continue;
+        std::optional<BspWorld> item;
+        if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
+        if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
+        itemBrushes_[name] = static_cast<int>(appendBspModel(*world, *item));
+    }
     styles_.fill(1.0f);  // until animateLights sees the server's patterns
     atlas_ = buildLightmapAtlas(*world, styles_);
     LightmapAtlas& atlas = atlas_;
@@ -52,6 +60,11 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             de.brush = std::atoi(se.model.c_str() + 1);
+            draw.push_back(de);
+            continue;
+        }
+        if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
+            de.brush = ib->second;
             draw.push_back(de);
             continue;
         }

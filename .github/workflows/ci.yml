@@ -23,13 +23,28 @@ jobs:
         run: ./build/qwnext-tests
 
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install Vulkan dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers glslang-tools vulkan-validationlayers libfreetype-dev fonts-dejavu-core
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers glslang-tools vulkan-validationlayers libfreetype-dev fonts-dejavu-core vulkan-tools
+      - name: Record render environment
+        run: |
+          {
+            dpkg -l mesa-vulkan-drivers vulkan-validationlayers libvulkan1 glslang-tools libfreetype6
+            if command -v vulkaninfo >/dev/null; then
+              vulkaninfo --summary || echo "vulkaninfo --summary failed"
+            else
+              echo "vulkaninfo unavailable"
+            fi
+          } 2>&1 | tee render-env.txt
+      - name: Upload render environment
+        uses: actions/upload-artifact@v4
+        with:
+          name: render-env
+          path: render-env.txt
       - name: Build qwnext-view
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo

@@ -98,3 +98,24 @@ Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e dese
 - **Determinismo:** a mesma entrada, renderizada duas vezes, gera bytes idênticos.
 - **Validação do comparador:** tirar a parede muda 5192 pixels, entre eles todos os 1200 do centro, e o teste falha. Com exatamente 99,5% de pixels dentro da tolerância, ele passa.
 - **CI:** roda no job `render` depois do `invalid.sh` e anexa as capturas quando falha.
+
+## A2 com dados locais: `tests/render/a2_local.sh`
+
+O teste usa o `pub1b.qwd` fixado (os 16 primeiros caracteres do sha256 são conferidos) e o basedir local. Não roda na CI, por causa do D7. Captura quatro quadros 320x200 com validação:
+
+| Instante | Região | O que confere |
+|---|---|---|
+| t=41 | superfície | parede texturizada |
+| t=41 | entidade | caixas de pregos (BSP de item) |
+| t=85 | oclusão | um jogador atrás da parede: a parede tem de aparecer |
+| t=135 | jogador | modelo de jogador |
+
+As posições das regiões vêm de `qwnext-view --entities`, que imprime a projeção de cada entidade na tela. O script confere que cada entidade está mesmo onde a região espera. Confere também que um jogador muda de posição entre t=130 e t=135.
+
+Cada região é comparada com a referência aprovada em `~/qwnext-refs/a2`, com a tolerância D6. Se a captura falhar, ela fica guardada em `/tmp/qwnext-a2`. As referências só mudam com `--bless`, e só depois de olhar as imagens.
+
+Controle negativo: com a referência de t=41 alterada, a região `entity` falha (2200 de 4000 pixels dentro da tolerância).
+
+## Itens BSP (`maps/b_*.bsp`)
+
+Caixas de munição e de vida são BSPs externos. `Assets::loadMap` recebe a lista de precache, carrega cada `.bsp` dela que não seja o próprio mapa e o anexa ao mundo com `appendBspModel`. O anexo vira mais um modelo de brush, com texturas e luz rebaseadas, antes de montar o atlas. Essas entidades são desenhadas como submodelos, então o renderizador não mudou. Um item que não carrega é pulado com o aviso `assets: skipping`.

@@ -163,6 +163,27 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
     return w;
 }
 
+uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
+    const uint32_t vBase = static_cast<uint32_t>(w.vertices.size()), iBase = static_cast<uint32_t>(w.indices.size());
+    const int32_t tBase = static_cast<int32_t>(w.textures.size());
+    const int32_t lBase = static_cast<int32_t>(w.lighting.size());
+    const uint32_t fBase = static_cast<uint32_t>(w.faces.size());
+    w.vertices.insert(w.vertices.end(), it.vertices.begin(), it.vertices.end());
+    for (uint32_t i : it.indices) w.indices.push_back(i + vBase);
+    w.textures.insert(w.textures.end(), it.textures.begin(), it.textures.end());
+    w.lighting.insert(w.lighting.end(), it.lighting.begin(), it.lighting.end());
+    const BspWorld::Model m0 = it.models.empty() ? BspWorld::Model{0, static_cast<uint32_t>(it.faces.size())} : it.models[0];
+    for (const WorldFace& f0 : it.faces) {
+        WorldFace f = f0;
+        f.firstIndex += iBase;
+        if (f.texture >= 0) f.texture += tBase;
+        if (f.lightofs >= 0) f.lightofs += lBase;
+        w.faces.push_back(f);
+    }
+    w.models.push_back({fBase + m0.firstFace, m0.numFaces});
+    return static_cast<uint32_t>(w.models.size() - 1);
+}
+
 std::optional<BspWorld::Spawn> findSpawn(const std::string& ents) {
     // Entities are { "key" "value" ... } blocks. Take the first info_player_start, else the first deathmatch spot.
     std::optional<BspWorld::Spawn> start, dm;
