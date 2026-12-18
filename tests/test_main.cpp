@@ -629,9 +629,16 @@ static void testLightstyle() {
 }
 
 static void testBrowserParse() {
-    const uint8_t m[] = {0xff, 0xff, 0xff, 0xff, 'd', '\n', 10, 0, 0, 1, 0x6b, 0x6c, 0, 0, 0, 0, 0, 0, 1, 2, 3};
+    // public, private (10/8), loopback, multicast, zero: only the public one survives
+    const uint8_t m[] = {0xff, 0xff, 0xff, 0xff, 'd', '\n', 8, 0, 0, 1, 0x6b, 0x6c, 10, 0, 0, 1, 0x6b, 0x6c, 127, 0, 0, 1, 0x6b, 0x6c,
+                         239, 0, 0, 1, 0x6b, 0x6c, 0, 0, 0, 0, 0, 0};
     auto list = qw::parseMasterReply(m, sizeof m);
-    assert(list.size() == 1 && reinterpret_cast<uint8_t*>(&list[0].port)[0] == 0x6b && reinterpret_cast<uint8_t*>(&list[0].ip)[0] == 10);
+    assert(list.size() == 1 && reinterpret_cast<uint8_t*>(&list[0].port)[0] == 0x6b && reinterpret_cast<uint8_t*>(&list[0].ip)[0] == 8);
+    assert(qw::parseMasterReply(m, sizeof m - 1).empty());  // broken framing
+    const std::string print = "\xff\xff\xff\xffnhello\n", huge = "\xff\xff\xff\xffn\\maxclients\\99999999999999\n";
+    qw::ServerInfo bad;
+    assert(!qw::parseStatusReply(reinterpret_cast<const uint8_t*>(print.data()), print.size(), bad));
+    assert(!qw::parseStatusReply(reinterpret_cast<const uint8_t*>(huge.data()), huge.size(), bad));
     const std::string st = std::string("\xff\xff\xff\xffn\\maxclients\\8\\teamplay\\2\\map\\dm3\\hostname\\Q\xc1 srv\\status\\Standby\n")
         + "1 0 5 30 \"alice\" \"\" 4 4\n2 0 5 40 \"\\s\\bob\" \"\" 0 0\n3 0 5 50 \"carl\" \"\" 1 1\n";
     qw::ServerInfo si;

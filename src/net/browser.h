@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -36,7 +37,7 @@ public:
     bool busy() const { return busy_; }
 
 private:
-    UdpSocket sock_;
+    std::unique_ptr<UdpSocket> sock_;
     std::vector<Addr> masters_;
     std::vector<ServerInfo> servers_;
     std::vector<double> sentAt_;  // per server, 0 = not sent yet

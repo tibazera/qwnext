@@ -120,7 +120,7 @@ Passa se o processo termina pelo botão Sair, depois de apresentar quadros da or
 
 Entre um `svc_serverdata` novo e o primeiro frame completo do mapa novo, o cliente descarta o mapa antigo. Isso vale para o signon ao vivo e para o intervalo dentro de uma demo. O descarte faz `unloadWorld`, cria um `Assets` novo, limpa `mapKey`, `camMap` e `scene`, e imprime `map dropped while the next one signs on`. Nesse intervalo, só o HUD aparece.
 
-`--selftest-browse FILE.ppm` abre o menu na aba Servidores, espera a consulta aos masters terminar, grava a captura, clica no primeiro card e exige que a conexão com aquele servidor comece; imprime `CLIENT BROWSE SELFTEST: PASS`. O cliente consulta os masters na primeira vez que a aba aparece e a cada `Atualizar`; o `ServerBrowser::poll` roda em todo quadro e a roda do mouse vai para o RmlUi (`Screens::wheel`).
+`--selftest-page servers|demos FILE.ppm` abre o menu naquela aba, espera a lista ficar completa (masters consultados, ou demos listadas), grava a captura, clica na primeira entrada e exige que a origem abra; só imprime `CLIENT PAGE SELFTEST: PASS` se a captura e o clique rodaram. O cliente consulta os masters na primeira vez que a aba aparece e a cada `Atualizar`; o `ServerBrowser::poll` roda em todo quadro e a roda do mouse vai para o RmlUi (`Screens::wheel`).
 
 `--selftest-capture-first MAPA` captura o **primeiro** quadro apresentado daquele mapa, pelo mesmo caminho de desenho. Se esse quadro não aparecer, o selftest falha. Com `CHANGE_TO=dm4`, o `tests/live/a1_window.sh` exige o descarte e a captura do primeiro quadro de dm4, e confere geometria e HUD. Resultados:
 - ezquakesv: PASS;

@@ -1,6 +1,7 @@
 #include "net/browser.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdlib>
 #include <cstring>
 #include <string_view>
@@ -12,6 +13,7 @@ namespace {
 constexpr double kTimeoutMs = 2500;  // after the last query, the refresh ends
 constexpr size_t kMaxServers = 1024;
 constexpr int kQueriesPerPoll = 16;
+constexpr int kRecvPerPoll = 256;  // a flood of datagrams cannot stall the frame
 
 bool header(const uint8_t* d, size_t len, char kind) {
     return len >= 5 && d[0] == 0xff && d[1] == 0xff && d[2] == 0xff && d[3] == 0xff && d[4] == static_cast<uint8_t>(kind);
@@ -29,6 +31,21 @@ std::string value(std::string_view info, std::string_view key) {
     }
     return {};
 }
+int number(const std::string& s, int lo, int hi) {  // whole field, range-checked; anything else is 0
+    int v = 0;
+    auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    return ec == std::errc() && p == s.data() + s.size() && v >= lo && v <= hi ? v : 0;
+}
+// A public master may only send us to public unicast IPv4 (no loopback, private, link-local, multicast, broadcast).
+bool publicUnicast(const Addr& a) {
+    const uint8_t* b = reinterpret_cast<const uint8_t*>(&a.ip);
+    if (b[0] == 0 || b[0] == 10 || b[0] == 127 || b[0] >= 224) return false;
+    if (b[0] == 169 && b[1] == 254) return false;
+    if (b[0] == 172 && (b[1] & 0xf0) == 16) return false;
+    if (b[0] == 192 && b[1] == 168) return false;
+    if (b[0] == 100 && (b[1] & 0xc0) == 64) return false;
+    return true;
+}
 std::string printable(std::string s) {  // QW high-bit "red" text to plain, control bytes dropped
     std::string o;
     for (unsigned char c : s) {
@@ -41,14 +58,12 @@ std::string printable(std::string s) {  // QW high-bit "red" text to plain, cont
 
 std::vector<Addr> parseMasterReply(const uint8_t* d, size_t len) {
     std::vector<Addr> out;
-    if (!header(d, len, 'd')) return out;
-    size_t i = 5;
-    if (i < len && d[i] == '\n') ++i;
-    for (; i + 6 <= len; i += 6) {
+    if (!header(d, len, 'd') || len < 6 || d[5] != '\n' || (len - 6) % 6) return out;
+    for (size_t i = 6; i + 6 <= len; i += 6) {
         Addr a;
         std::memcpy(&a.ip, d + i, 4);      // already network order
         std::memcpy(&a.port, d + i + 4, 2);
-        if (a.ip && a.port) out.push_back(a);
+        if (a.port && publicUnicast(a)) out.push_back(a);
     }
     return out;
 }
@@ -58,11 +73,13 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     std::string_view s(reinterpret_cast<const char*>(d) + 5, len - 5);
     const size_t nl = s.find('\n');
     const std::string_view info = s.substr(0, nl);
+    if (info.empty() || info[0] != '\\') return false;  // a print or empty packet is not a status reply
     out.name = printable(value(info, "hostname"));
     out.map = printable(value(info, "map"));
     out.matchStatus = printable(value(info, "status"));
-    out.maxPlayers = std::atoi(value(info, "maxclients").c_str());
-    const int teamplay = std::atoi(value(info, "teamplay").c_str());
+    out.maxPlayers = number(value(info, "maxclients"), 1, 255);
+    if (!out.maxPlayers) return false;
+    const int teamplay = number(value(info, "teamplay"), 0, 1 << 20);
     out.mode = out.maxPlayers == 2 ? "1on1" : !teamplay ? "ffa" : out.maxPlayers == 4 ? "2on2" : out.maxPlayers == 8 ? "4on4" : "team";
     out.players = 0;
     if (nl == std::string_view::npos) return true;
@@ -72,7 +89,9 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         if (e == std::string_view::npos) e = s.size();
         const std::string_view line = s.substr(i, e - i);
         const size_t q = line.find('"');
-        if (q != std::string_view::npos && line.substr(q + 1, 3) != "\\s\\") ++out.players;
+        // well-formed rows only: a quoted name after the numbers
+        if (q != std::string_view::npos && q > 0 && line.find('"', q + 1) != std::string_view::npos && line.substr(q + 1, 3) != "\\s\\")
+            ++out.players;
         i = e + 1;
     }
     return true;
@@ -83,10 +102,11 @@ void ServerBrowser::refresh(const std::vector<std::string>& masters) {
     sentAt_.clear();
     masters_.clear();
     startedAt_ = -1;
+    sock_ = std::make_unique<UdpSocket>();  // fresh port: late replies to an older refresh cannot land here
     for (const std::string& m : masters)
         if (auto a = Addr::resolve(m)) masters_.push_back(*a);
     static const uint8_t query[] = {'c', '\n'};
-    for (const Addr& a : masters_) sock_.send(a, query, sizeof query);
+    for (const Addr& a : masters_) sock_->send(a, query, sizeof query);
     busy_ = !masters_.empty();
 }
 
@@ -95,7 +115,7 @@ void ServerBrowser::poll(double nowMs) {
     if (startedAt_ < 0) startedAt_ = nowMs;
     std::vector<uint8_t> buf;
     Addr from;
-    while (sock_.recv(buf, from, 0)) {
+    for (int n = 0; n < kRecvPerPoll && sock_->recv(buf, from, 0); ++n) {
         if (std::find(masters_.begin(), masters_.end(), from) != masters_.end()) {
             for (const Addr& a : parseMasterReply(buf.data(), buf.size())) {
                 if (servers_.size() >= kMaxServers) break;
@@ -117,7 +137,7 @@ void ServerBrowser::poll(double nowMs) {
     double last = startedAt_;
     for (size_t i = 0; i < servers_.size(); ++i) {
         if (sentAt_[i] == 0 && sent < kQueriesPerPoll) {
-            sock_.send(servers_[i].addr, status, sizeof status);
+            sock_->send(servers_[i].addr, status, sizeof status);
             sentAt_[i] = nowMs;
             ++sent;
         }

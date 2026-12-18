@@ -17,6 +17,7 @@ struct Card {
 
 struct Screens::Impl {
     std::vector<Card> cards;
+    std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
     std::string chosen;
     std::unique_ptr<RmlUi> ui;
@@ -75,12 +76,20 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<Card>>();
     mc.Bind("servers", &m.cards);
+    if (auto d = mc.RegisterStruct<DemoFile>()) {
+        d.RegisterMember("path", &DemoFile::path);
+        d.RegisterMember("name", &DemoFile::name);
+        d.RegisterMember("info", &DemoFile::info);
+    }
+    mc.RegisterArray<std::vector<DemoFile>>();
+    mc.Bind("demos", &m.demos);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
-                    : a == "refresh" ? Menu::Action::Refresh : a == "connect" ? Menu::Action::Open : Menu::Action::None;
-        ip->chosen = a == "connect" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
+                    : a == "refresh" ? Menu::Action::Refresh : a == "pick" ? Menu::Action::Open : Menu::Action::None;
+        ip->chosen = a == "pick" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
+        if (a == "pick" && ip->chosen.empty()) ip->pending = Menu::Action::None;  // never fall back to the typed field
     });
     m.menuModel = mc.GetModelHandle();
 
@@ -151,6 +160,12 @@ const std::string& Screens::page() const { return impl_->page; }
 
 void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", impl_->page, page); }
 
+void Screens::setDemos(std::vector<DemoFile> demos) {
+    if (demos == impl_->demos) return;
+    impl_->demos = std::move(demos);
+    impl_->menuModel.DirtyVariable("demos");
+}
+
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
@@ -182,8 +197,8 @@ bool Screens::buttonCentre(Menu::Action a, float& x, float& y) {
     return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->GetElementById(actionId(a)), x, y);
 }
 
-bool Screens::cardCentre(float& x, float& y) {
-    return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->QuerySelector("card"), x, y);
+bool Screens::firstCentre(const char* tag, float& x, float& y) {
+    return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->QuerySelector(tag), x, y);
 }
 
 }  // namespace qw

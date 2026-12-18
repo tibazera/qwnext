@@ -50,6 +50,7 @@ O cabeçalho recebido do servidor tem 8 bytes (sequência e ack) e não traz qpo
 - **Fluxo:** `ServerBrowser::refresh(masters)` resolve os masters (`kDefaultMasters`: master.quakeworld.nu, qwmaster.fodquake.net, master.quakeservers.net; o qwmaster.ocrana.de não resolve mais) e manda `c\n` a cada um. O `poll(nowMs)`, chamado uma vez por quadro, lê as respostas sem bloquear:
   - Resposta de um master (`\xff\xff\xff\xffd\n` seguido de entradas de 6 bytes, IP e porta já em ordem de rede): os endereços entram na lista sem repetição, até 1024.
   - Resposta de um servidor (`\xff\xff\xff\xffn` com o serverinfo e uma linha por jogador): preenche `ServerInfo`. O ping é o tempo entre o `status` enviado e a resposta.
+- **Fronteira de confiança (revisão do Codex):** a resposta do master precisa ter o enquadramento exato (`d\n` + múltiplos de 6 bytes), e só passam IPv4 públicos unicast (nada de 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, multicast ou broadcast). Um `status` só vale com serverinfo começando em `\` e `maxclients` entre 1 e 255 (`from_chars`, campo inteiro); linhas de jogador precisam de nome entre aspas. Cada `refresh` abre um socket novo, para resposta atrasada de uma consulta antiga não cair na nova, e cada `poll` lê no máximo 256 datagramas.
 - **Ritmo:** no máximo 16 consultas `status` por `poll`. A atualização termina (`busy() == false`) 2,5 s depois da última consulta enviada.
 - **Campos:** `hostname`, `map` e o `status` do KTX (ex.: "Standby", "5 min left"); bytes de texto "vermelho" do QW viram ASCII. O modo sai de `maxclients` e `teamplay`: 2 jogadores dá `1on1`; sem teamplay, `ffa`; com teamplay, `2on2` (4), `4on4` (8) ou `team`. Espectadores (nome com prefixo `\s\`) não contam como jogadores.
 - **Limites:** o DNS dos masters bloqueia o quadro uma vez por atualização (`ponytail:` no cliente). No WSL a resposta do master não chega (datagrama grande e fragmentado, perdido no NAT do WSL), mas o `status` direto funciona: a verificação ao vivo da lista roda no Windows.
@@ -58,7 +59,7 @@ O cabeçalho recebido do servidor tem 8 bytes (sequência e ack) e não traz qpo
 ## 3. Testes
 Em `tests/test_main.cpp`:
 - **Reliable básico:** enfileira um comando, ele sai com o bit 31 e é liberado no ack.
-- **Browser:** `testBrowserParse` lê uma resposta de master (descarta a entrada zerada e o resto incompleto) e uma de `status` (texto vermelho, modo `4on4`, espectador fora da contagem, `status` do KTX), e recusa um cabeçalho errado.
+- **Browser:** `testBrowserParse` lê uma resposta de master (só o IP público passa; privado, loopback, multicast e zero caem; enquadramento quebrado é recusado), recusa um print e um `maxclients` fora da faixa, e uma de `status` (texto vermelho, modo `4on4`, espectador fora da contagem, `status` do KTX), e recusa um cabeçalho errado.
 - **Perda:** transmite as sequências 1, 2 e 3, o servidor confirma a 3 sem o bit de reliable, e o reliable precisa ser reenviado no próximo pacote.
 
 ## 4. Limites conhecidos e próximos passos

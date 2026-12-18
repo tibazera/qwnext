@@ -4,6 +4,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "render/renderer.h"
 #include "net/browser.h"
@@ -11,6 +12,11 @@
 #include "ui/menu.h"
 
 namespace qw {
+
+struct DemoFile {
+    std::string path, name, info;  // info: gamedir and size, shown under the name
+    bool operator==(const DemoFile&) const = default;
+};
 
 class Screens {
 public:
@@ -24,13 +30,14 @@ public:
     void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, Overlay& out);
     const std::string& page() const;
     void setPage(const std::string& page);
+    void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
     void hover(float x, float y);
     void wheel(float dy);  // SDL wheel units, positive = away from the user
     Menu::Action click(float x, float y);  // pixels; the action of the button hit, if any
     bool buttonCentre(Menu::Action a, float& x, float& y);
-    bool cardCentre(float& x, float& y);  // the first server card (browse selftest)
+    bool firstCentre(const char* tag, float& x, float& y);  // first element of that tag in the menu (page selftest)
 
 private:
     Screens() = default;
