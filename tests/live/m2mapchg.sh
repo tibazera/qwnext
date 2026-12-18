@@ -33,11 +33,13 @@ one=$(timeout 90 xvfb-run -a "$BUILD/qwnext" --basedir "$BASE" --demo "$QWD" --v
 echo "$one" | grep -E "dropped|captured|camera|PASS"
 echo "$one" | grep -q "map dropped while the next one signs on" || { echo "FAIL: dm6 not dropped in one process"; exit 1; }
 echo "$one" | grep -q "(map maps/dm4.bsp, first frame" || { echo "FAIL: no first dm4 frame in one process"; exit 1; }
-sx=$(echo "$s2" | sed -n 's/.*spawn point \([-0-9]*\) \([-0-9]*\) \([-0-9]*\) yaw.*/\1 \2 \3/p')
+sx=$(echo "$s2" | sed -n 's/.*spawn point \([-0-9]*\) \([-0-9]*\) \([-0-9]*\) yaw \([-0-9]*\).*/\1 \2 \3 \4/p')
 set -- $sx
-want="camera $1 $2 $(($3 + 22))"
-echo "$one" | grep -q "^qwnext: $want " || { echo "FAIL: first dm4 frame camera is not dm4's spawn ($want)"; exit 1; }
+want="camera $1 $2 $(($3 + 22)) yaw $4"
+echo "$one" | grep -q "^qwnext: $want\$" || { echo "FAIL: first dm4 frame camera is not dm4's spawn ($want)"; exit 1; }
 ents=$(echo "$one" | sed -n 's/.*first frame, \([0-9]*\) entities.*/\1/p')
 late_ents=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 16 --size 160x120 --entities --out /tmp/m2c.ppm | grep -c "^entity " || true)
 echo "first dm4 frame entities: $ents (dm4 at t16 on screen: $late_ents)"
+# Nothing from dm6 may be drawn on dm4's first frame (its own entities arrive with later packets).
+[ "$ents" = 0 ] || { echo "FAIL: $ents entities on the first dm4 frame (stale dm6 state)"; exit 1; }
 echo "M2 MAPCHANGE: PASS"
