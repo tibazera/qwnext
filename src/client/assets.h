@@ -23,6 +23,8 @@ public:
     // Loads a map and forgets every model (the renderer frees them with the old world). err names file and reason.
     bool loadMap(const std::string& map, std::string& err);
     const std::string& map() const { return map_; }
+    // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
+    const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
     size_t faces() const { return faces_; }
     uint32_t atlasSize() const { return atlasSize_; }
     // Turns scene entities into draws: "*N" submodels and .mdl models (loaded on first sight; a model that

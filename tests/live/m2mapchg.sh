@@ -16,8 +16,13 @@ sleep 2
 timeout 60 "$BUILD/qwnext-spectate" 127.0.0.1:$PORT --duration 20 --basedir "$BASE" --record "$QWD" > /tmp/m2mapchg.log 2>&1 || { tail -5 /tmp/m2mapchg.log; exit 1; }
 pkill -f "$SRV -port $PORT" || true
 grep -q "map changes 1" /tmp/m2mapchg.log || { echo "FAIL: live map change not seen"; grep "time " /tmp/m2mapchg.log; exit 1; }
-early=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 3 --pos 0 0 0 --size 160x120 --validation --out /tmp/m2a.ppm | tail -1)
-late=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 16 --pos 0 0 0 --size 160x120 --validation --out /tmp/m2b.ppm | tail -1)
+# Nobody plays on the test server: the camera must come from each map's own spawn point (M2-D4).
+early_all=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 3 --size 160x120 --validation --out /tmp/m2a.ppm)
+late_all=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 16 --size 160x120 --validation --out /tmp/m2b.ppm)
+early=$(echo "$early_all" | tail -1); late=$(echo "$late_all" | tail -1)
+s1=$(echo "$early_all" | grep "spawn point"); s2=$(echo "$late_all" | grep "spawn point")
+echo "$s1"; echo "$s2"
+[ -n "$s1" ] && [ -n "$s2" ] && [ "$s1" != "$s2" ] || { echo "FAIL: camera not placed at each map's spawn"; exit 1; }
 echo "$early"; echo "$late"
 case "$early" in *maps/dm6.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm6 early"; exit 1;; esac
 case "$late" in *maps/dm4.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm4 late"; exit 1;; esac

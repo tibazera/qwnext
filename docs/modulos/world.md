@@ -59,3 +59,9 @@ Com `QWNEXT_MDL=caminho`, o teste também carrega um modelo real. Conferidos do 
 - player.mdl: skin 296x194, 1224 vértices por pose, 143 frames;
 - armor.mdl;
 - flame.mdl.
+
+## Ponto de spawn (M2-D4)
+
+`loadBspWorld` lê o lump de entidades (0) e guarda em `BspWorld::spawn` o primeiro `info_player_start`. Se o mapa não tiver nenhum, usa o primeiro `info_player_deathmatch`. Do spawn, guarda `origin` e `angle`. O parser em si é `findSpawn()`: lê blocos `{ "chave" "valor" ... }`. Um bloco sem `origin` válido é ignorado. Coberto por `testSpawn`.
+
+Esse ponto serve de câmera quando ninguém está jogando, com a altura do olho (+22). No cliente, isso acontece a cada mapa novo. No `qwnext-view`, quando a demo não tem jogador e não foi passado `--pos`. O `m2mapchg.sh` confere que dm6 e dm4 usam cada um o próprio spawn.

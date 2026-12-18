@@ -597,6 +597,15 @@ static void testDemoPlayer() {
     std::remove(cut.c_str());
 }
 
+static void testSpawn() {
+    auto s = findSpawn("{\n\"classname\" \"worldspawn\"\n}\n{\n\"origin\" \"1 2 3\"\n\"classname\" \"info_player_deathmatch\"\n}\n"
+                       "{\n\"classname\" \"info_player_start\"\n\"angle\" \"90\"\n\"origin\" \"-10 20 30.5\"\n}");
+    assert(s && s->origin[0] == -10 && s->origin[2] == 30.5f && s->yaw == 90);  // start wins over deathmatch
+    auto d = findSpawn("{ \"classname\" \"info_player_deathmatch\" \"origin\" \"1 2 3\" }");
+    assert(d && d->origin[1] == 2 && d->yaw == 0);
+    assert(!findSpawn("{ \"classname\" \"info_player_start\" }") && !findSpawn("{ \"origin\" ") && !findSpawn(""));
+}
+
 static void testLightstyle() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -608,6 +617,7 @@ static void testLightstyle() {
 }
 
 int main() {
+    testSpawn();
     testLightstyle();
     testDemoPlayer();
     testMdl();

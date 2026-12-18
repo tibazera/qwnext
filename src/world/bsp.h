@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace qw {
@@ -39,7 +41,13 @@ struct BspWorld {
     // faces[firstFace .. firstFace+numFaces) of each model; models[0] is the world.
     struct Model { uint32_t firstFace = 0, numFaces = 0; };
     std::vector<Model> models;
+    // First info_player_start (else info_player_deathmatch) from the entity lump: the camera when nobody plays.
+    struct Spawn { float origin[3] = {0, 0, 0}; float yaw = 0; };
+    std::optional<Spawn> spawn;
 };
+
+// Parses the spawn point out of an entity lump text; nothing if there is none.
+std::optional<BspWorld::Spawn> findSpawn(const std::string& entities);
 
 // Returns nothing if the file is malformed. Bounds are checked on every read.
 std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp);

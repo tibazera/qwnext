@@ -85,12 +85,9 @@ int main(int argc, char** argv) {
         if (scene.tracked >= 0) {
             for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
             havePos = true;
-        } else if (!havePos) {  // nobody in the game (a spectator-only recording): --pos gives the camera
-            std::fprintf(stderr, "view: %s: no player to track at t=%.1f; pass --pos\n", demo.c_str(), demoTime);
-            return 1;
-        }
+        }  // else: --pos, or the map's spawn point once the map is loaded (M2-D4)
     }
-    if (basedir.empty() || map.empty() || out.empty() || !havePos) return usage();
+    if (basedir.empty() || map.empty() || out.empty() || (!havePos && demo.empty())) return usage();
 
     qw::Vfs vfs(basedir, game);
     std::string err;
@@ -98,6 +95,15 @@ int main(int argc, char** argv) {
     if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     qw::Assets assets(vfs, *r);
     if (!assets.loadPalette(err) || !assets.loadMap(map, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    if (!havePos) {  // a demo with nobody to follow: the spawn point, at eye height
+        const auto& sp = assets.spawn();
+        if (!sp) { std::fprintf(stderr, "view: %s has no player to track and %s no spawn point; pass --pos\n", demo.c_str(), map.c_str()); return 1; }
+        for (int k = 0; k < 3; k++) cam.origin[k] = sp->origin[k];
+        cam.origin[2] += 22;
+        cam.angles[0] = cam.angles[2] = 0;
+        cam.angles[1] = sp->yaw;
+        std::printf("view: nobody to track; camera at the spawn point %.0f %.0f %.0f yaw %.0f\n", sp->origin[0], sp->origin[1], sp->origin[2], sp->yaw);
+    }
     std::array<std::string, 64> styleArr;
     for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
     if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }

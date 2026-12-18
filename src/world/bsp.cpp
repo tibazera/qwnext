@@ -1,12 +1,18 @@
 #include "world/bsp.h"
 
+#include <string>
+
+#include <cstdlib>
+
+#include <cstdio>
+
 #include <cmath>
 #include <cstring>
 
 namespace qw {
 namespace {
 
-enum Lump { Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
+enum Lump { Entities = 0, Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
 
 struct Reader {
     const std::vector<uint8_t>& d;
@@ -150,7 +156,47 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
         }
     }
     if (!r.ok) return std::nullopt;
+    if (auto lent = lump(Entities)) {
+        std::string text(reinterpret_cast<const char*>(bsp.data() + lent->ofs), lent->len);
+        w.spawn = findSpawn(text.substr(0, text.find('\0')));
+    }
     return w;
+}
+
+std::optional<BspWorld::Spawn> findSpawn(const std::string& ents) {
+    // Entities are { "key" "value" ... } blocks. Take the first info_player_start, else the first deathmatch spot.
+    std::optional<BspWorld::Spawn> start, dm;
+    size_t at = 0;
+    while ((at = ents.find('{', at)) != std::string::npos) {
+        size_t end = ents.find('}', at);
+        if (end == std::string::npos) break;
+        std::string block = ents.substr(at + 1, end - at - 1);
+        at = end + 1;
+        std::string cls, origin, angle;
+        size_t p = 0;
+        auto quoted = [&](std::string& out) {
+            size_t a = block.find('"', p);
+            if (a == std::string::npos) return false;
+            size_t z = block.find('"', a + 1);
+            if (z == std::string::npos) return false;
+            out = block.substr(a + 1, z - a - 1);
+            p = z + 1;
+            return true;
+        };
+        std::string k, v;
+        while (quoted(k) && quoted(v)) {
+            if (k == "classname") cls = v;
+            else if (k == "origin") origin = v;
+            else if (k == "angle") angle = v;
+        }
+        if (cls != "info_player_start" && cls != "info_player_deathmatch") continue;
+        BspWorld::Spawn s;
+        if (std::sscanf(origin.c_str(), "%f %f %f", &s.origin[0], &s.origin[1], &s.origin[2]) != 3) continue;
+        if (!angle.empty()) s.yaw = std::strtof(angle.c_str(), nullptr);
+        if (cls == "info_player_start" && !start) start = s;
+        if (cls == "info_player_deathmatch" && !dm) dm = s;
+    }
+    return start ? start : dm;
 }
 
 }  // namespace qw
