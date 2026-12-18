@@ -16,6 +16,9 @@
 
 #include "client/assets.h"
 #include "ui/font.h"
+#include "ui/rml.h"
+
+#include <RmlUi/Core.h>
 #include "ui/hud.h"
 #include "ui/menu.h"
 #include "client/scene.h"
@@ -50,6 +53,7 @@ static int usage() {
 int main(int argc, char** argv) {
     std::vector<std::string> lightstyles, precache;  // from the demo; empty = all normal
     bool listEntities = false;  // --entities: print where each scene entity lands on screen (A2 regions)
+    std::string rmlDoc;  // --rml FILE.rml: draw an RmlUi document over the frame
     bool hud = false, menu = false;  // --hud: draw the HUD overlay too; --menu: and the menu (A5 captures)
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
@@ -74,6 +78,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--hud")) hud = true;
+        else if (!std::strcmp(argv[i], "--rml") && i + 1 < argc) rmlDoc = argv[++i];
         else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
         else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;
         else return usage();
@@ -138,7 +143,17 @@ int main(int argc, char** argv) {
             m.build(overlay, *font, static_cast<int>(w), static_cast<int>(h));
         }
     }
-    if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud ? &overlay : nullptr)) {
+    std::unique_ptr<qw::RmlUi> rml;
+    if (!rmlDoc.empty()) {
+        rml = qw::RmlUi::create(*r, qw::uiFontPath(), static_cast<int>(w), static_cast<int>(h), err);
+        if (!rml) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        Rml::ElementDocument* doc = rml->context().LoadDocument(rmlDoc);
+        if (!doc) { std::fprintf(stderr, "view: cannot load %s\n", rmlDoc.c_str()); return 1; }
+        doc->Show();
+        rml->render(overlay);
+        std::printf("view: rml %s, %zu draws\n", rmlDoc.c_str(), overlay.draws.size());
+    }
+    if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;
     }

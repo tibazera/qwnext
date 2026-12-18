@@ -39,3 +39,22 @@ O cliente repassa ao menu o texto digitado, o Backspace, o Enter, o movimento do
 - `qwnext-view --hud` e `--menu` desenham a interface na captura offscreen, com validação limpa.
 - O `--selftest` do `qwnext` abre e fecha o menu com uma origem rodando.
 - Ainda não há verificação por região dos pixels da interface. Ela entra junto com o A6.
+
+## RmlUi 6.3 (D3, aprovado em 2026-12-18)
+
+O menu, a lista de servidores, as configurações, o placar e o HUD passam a ser documentos RML/RCSS do RmlUi 6.3. A referência de arquitetura é a prova de conceito vkQuake-RmlUi. Usamos as ideias dela (documentos persistentes, data model sincronizado uma vez por quadro, pilha de menus, HUD dividido em vários documentos), sem copiar código.
+
+- **Dependência:**
+  - FetchContent fixado por versão e SHA-256 do arquivo da release (`CMakeLists.txt`);
+  - compilado estático, com o motor de fontes FreeType;
+  - sem Lua e sem os samples.
+- **Backend** (`src/ui/rml.{h,cpp}`, `qw::RmlUi`):
+  - `CompileGeometry` guarda vértices e índices e `RenderGeometry` os copia para o `qw::Overlay` do quadro, com translate e scissor. O renderizador não muda.
+  - As cores chegam pré-multiplicadas, como o pipeline do overlay espera.
+  - `GenerateTexture` usa `createOverlayTexture`. O handle 0 do RmlUi significa "sem textura", então guardamos handle+1.
+  - `LoadTexture` (imagens de arquivo) ainda não é suportado e gera um aviso. Quando a arte precisar, entra um decodificador.
+  - Não há transformações 3D, máscaras nem filtros. O RmlUi segue funcionando sem eles.
+- **Fonte:** `ui/fonts/DejaVuSans.ttf` vai junto com o projeto (licença em `ui/fonts/DejaVu-LICENSE.txt`). `uiFontPath()` prefere essa fonte e cai para a do sistema. A Segoe UI do Windows não desenhou texto no RmlUi.
+- **Verificação:** `qwnext-view --rml ui/test.rml` desenha o documento sobre o quadro. O resultado foi idêntico no Linux (lavapipe) e no Windows (RX 6800 XT): cartão com borda arredondada e texto colorido, com zero mensagens de validação.
+
+Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data model, e manter `menu.cpp`/`hud.cpp` só como reserva até a troca.

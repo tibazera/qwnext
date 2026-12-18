@@ -37,5 +37,6 @@ std::vector<uint8_t> latin1(const std::string& utf8);
 
 // The first readable font of the usual system ones (DejaVu on Linux, Segoe UI on Windows); empty if none.
 std::string defaultFontPath();
+std::string uiFontPath();
 
 }  // namespace qw

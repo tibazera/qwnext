@@ -69,6 +69,19 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   if(NOT MSVC)
     target_compile_options(qwrender PRIVATE -Wno-missing-field-initializers)  # Vulkan {sType} init
   endif()
+  # RmlUi 6.3 (D3, approved 2026-12-18): menus and HUD as RML/RCSS documents, drawn through our overlay.
+  # Pinned by version and SHA-256 of the GitHub release archive; static, FreeType font engine, no Lua.
+  include(FetchContent)
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+  set(RMLUI_FONT_ENGINE "freetype" CACHE STRING "" FORCE)
+  FetchContent_Declare(rmlui
+    URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
+    URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
+    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+  FetchContent_MakeAvailable(rmlui)
+  target_sources(qwrender PRIVATE src/ui/rml.cpp)
+  target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
   # Windowed client: needs SDL3 (system package, or the copy the Windows Vulkan SDK ships).

@@ -26,6 +26,12 @@ std::vector<uint8_t> latin1(const std::string& s) {
     return out;
 }
 
+std::string uiFontPath() {  // the font we ship (ui/fonts, DejaVu license), else the system one
+    for (const char* p : {"ui/fonts/DejaVuSans.ttf", "../ui/fonts/DejaVuSans.ttf"})
+        if (FILE* f = std::fopen(p, "rb")) { std::fclose(f); return p; }
+    return defaultFontPath();
+}
+
 std::string defaultFontPath() {
     const char* candidates[] = {"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
                                 "/usr/share/fonts/dejavu/DejaVuSans.ttf", "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf"};
