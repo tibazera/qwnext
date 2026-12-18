@@ -123,6 +123,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     cc.Bind("input", &m.conInput);
     m.conModel = cc.GetModelHandle();
 
+    ctx.SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.f);  // the console's at-bottom check sees the whole step
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
@@ -233,6 +234,13 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
+
+void Screens::button(float x, float y, bool down) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    if (down) ctx.ProcessMouseButtonDown(0, 0);
+    else ctx.ProcessMouseButtonUp(0, 0);
+}
 
 void Screens::wheel(float dy) { impl_->ui->context().ProcessMouseWheel(-dy, 0); }
 

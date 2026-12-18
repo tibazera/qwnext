@@ -42,6 +42,11 @@ namespace {
 
 // The Demos page: *.qwd in basedir/<game>/ and basedir/<game>/demos/, newest first.
 // ponytail: scanned once per run, a rescan button when demos get recorded from inside the client.
+bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A0)
+    for (size_t p; (p = s.find("\xc2\xa0")) != std::string::npos;) s.erase(p, 2);
+    return s.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
+}
+
 bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos list and openSource
     if (path.size() <= 4) return false;
     std::string ext = path.substr(path.size() - 4);
@@ -301,7 +306,7 @@ int main(int argc, char** argv) {
         if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
-            if (what.find_first_not_of(" \t") == std::string::npos) {
+            if (blank(what)) {
                 console.print(c + ": falta o destino");
                 return;
             }
@@ -420,10 +425,16 @@ int main(int argc, char** argv) {
                     saveSettings();
                 } else if (screens->page() == "home") menu.typed(ev.text.text);
             }
-            if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) screens->wheel(ev.wheel.y);
+            if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) {
+                screens->hover(ev.wheel.mouse_x * mouseScale, ev.wheel.mouse_y * mouseScale);  // RmlUi scrolls what is under it
+                screens->wheel(ev.wheel.y);
+            }
             if (ev.type == SDL_EVENT_MOUSE_MOTION && (menu.open || console.open)) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
                 act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
+            else if ((ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP) && console.open &&
+                     ev.button.button == SDL_BUTTON_LEFT)  // console scrollbar: click and drag, menu closed
+                screens->button(ev.button.x * mouseScale, ev.button.y * mouseScale, ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
         }
         const Uint64 now = SDL_GetTicksNS();
         const double dt = (now - last) / 1e9;
