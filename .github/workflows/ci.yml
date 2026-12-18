@@ -58,14 +58,21 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: sh tests/render/golden.sh
+      - name: Render MDL golden test
+        id: golden_mdl
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: sh tests/render/golden_mdl.sh
       - name: Upload failed golden captures
-        if: failure() && steps.golden.outcome == 'failure'
+        if: failure() && (steps.golden.outcome == 'failure' || steps.golden_mdl.outcome == 'failure')
         uses: actions/upload-artifact@v4
         with:
           name: render-golden-failure
           path: |
             ${{ runner.temp }}/qwnext-golden.*/*.ppm
             ${{ runner.temp }}/qwnext-golden.*/regions.json
+            ${{ runner.temp }}/qwnext-golden-mdl.*/*.ppm
+            ${{ runner.temp }}/qwnext-golden-mdl.*/*.log
 
   fuzz:
     runs-on: ubuntu-24.04

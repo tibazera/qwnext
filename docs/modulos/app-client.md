@@ -103,3 +103,15 @@ Quando o selftest termina, o último quadro de uma origem é renderizado de novo
 `tests/live/a1_window.sh` usa a captura ao vivo do dm6 e verifica:
 - que a imagem acima do HUD tem geometria iluminada (mais de 200 cores e menos de 50% de pixels quase pretos);
 - que existe a linha de destaque do HUD.
+
+## `--selftest-ui SOURCE` (A5)
+
+O cliente abre sem origem, com o menu aberto. O selftest empurra eventos SDL na fila real, como se fosse o usuário:
+1. digita SOURCE (`SDL_EVENT_TEXT_INPUT`) e aperta Enter;
+2. aperta Esc;
+3. clica em "Voltar", nas coordenadas do botão (`Menu::buttonCentre`, convertidas de pixels para pontos);
+4. aperta Space e confere que a demo ficou pausada;
+5. aperta Esc;
+6. clica em "Sair".
+
+Passa se o processo termina pelo botão Sair, depois de apresentar quadros da origem, e sem mensagens de validação. Se o fluxo travar em algum passo, o selftest falha nesse passo.

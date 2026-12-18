@@ -28,8 +28,7 @@ Erros viram `VkError` dentro do módulo e saem como `false` e texto em `err`. Ob
 Limites atuais (`ponytail:`):
 - sem backface culling;
 - céu e água desenhados como textura plana, sem animação;
-- sem mipmaps;
-- sem modelos (MDL) nem entidades de brush.
+- sem mipmaps.
 
 ## `qwnext-view`
 
@@ -98,6 +97,14 @@ Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e dese
 - **Determinismo:** a mesma entrada, renderizada duas vezes, gera bytes idênticos.
 - **Validação do comparador:** tirar a parede muda 5192 pixels, entre eles todos os 1200 do centro, e o teste falha. Com exatamente 99,5% de pixels dentro da tolerância, ele passa.
 - **CI:** roda no job `render` depois do `invalid.sh` e anexa as capturas quando falha.
+
+## Modelos MDL em cena sintética: `tests/render/golden_mdl.sh`
+
+`make_basedir.py` gera o cubo `progs/box.mdl` (IDPO v6, uma skin 8x8 e um quadro) e a demo `scene.qwd`. A demo usa o slot 0 como câmera, uma entidade de pacote e um jogador no slot 1. A entidade e o jogador usam o mesmo MDL.
+
+O script captura a demo em t=0,5 s a 160x120 com validação Vulkan. Confere com `--entities` se as duas origens projetadas caem nas regiões esperadas, perto de (40, 60) e (120, 60). Cada região deve ter pelo menos 100 pixels com diferença maior que 2 em algum canal RGB em relação à captura só do mapa, na mesma pose de câmera. A segunda captura da demo deve ser idêntica byte a byte à primeira.
+
+O teste roda depois de `golden.sh` no job `render`. Em caso de falha, o CI anexa os PPMs e os logs. Para rodar localmente, use `QWNEXT_VIEW=/caminho/para/qwnext-view sh tests/render/golden_mdl.sh`.
 
 ## A2 com dados locais: `tests/render/a2_local.sh`
 

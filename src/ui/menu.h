@@ -23,6 +23,8 @@ public:
     void hover(float x, float y);
     void typed(const std::string& utf8) { if (input.size() < 256) input += utf8; }
     void backspace();
+    // Centre of the button for an action, from the last build(); false if not shown (UI selftest clicks it).
+    bool buttonCentre(Action a, float& x, float& y) const;
 
 private:
     struct Button { std::string label; Action action; float x, y, w, h; };

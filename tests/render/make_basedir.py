@@ -1,4 +1,4 @@
-"""Generate an original palette and matching BSP29 and BSP2 render fixtures."""
+"""Generate an original palette, matching BSP29/BSP2 rooms, and an MDL demo scene."""
 
 import argparse
 from itertools import product
@@ -108,6 +108,62 @@ def room_bsp(bsp2=False):
     return (b"BSP2" if bsp2 else pack("<i", 29)) + directory + data
 
 
+def box_mdl():
+    # IDPO v6 expands the byte vertices with scale 1 and translates them to ±3.
+    corners = list(product((0, 6), repeat=3))
+    triangles = []
+    for axis in range(3):
+        s, t = (axis + 1) % 3, (axis + 2) % 3
+        for side in (0, 6):
+            face = []
+            for u, v in ((0, 0), (6, 0), (6, 6), (0, 6)):
+                corner = [0, 0, 0]
+                corner[axis], corner[s], corner[t] = side, u, v
+                face.append(corners.index(tuple(corner)))
+            if side == 0:
+                face.reverse()
+            a, b, c, d = face
+            triangles.extend(((a, b, c), (a, c, d)))
+
+    header = pack("<4si10f8if", b"IDPO", 6, 1, 1, 1, -3, -3, -3, 6, 0, 0, 0,
+                  1, 8, 8, len(corners), len(triangles), 1, 0, 0, 6)
+    # One ungrouped 8x8 skin. Fullbright indices keep it distinct from the room.
+    skin = pack("<i", 0) + bytes(253 if (x // 2 + y // 2) % 2 else 225
+                                 for y in range(8) for x in range(8))
+    texcoords = b"".join(pack("<3i", 0, 7 if y else 0, 7 if z else 0) for _, y, z in corners)
+    faces = b"".join(pack("<4i", 1, *triangle) for triangle in triangles)
+    frame = pack("<i8B16s", 0, 0, 0, 0, 0, 6, 6, 6, 0, b"box")
+    frame += b"".join(pack("<4B", *corner, 0) for corner in corners)
+    return header + skin + texcoords + faces + frame
+
+
+def scene_qwd():
+    dem_read = 1
+    svc_disconnect, svc_serverdata, svc_spawnbaseline = 2, 11, 22
+    svc_playerinfo, svc_modellist, svc_packetentities = 42, 45, 47
+    box_model, box_entity = 2, 33
+    pf_model = 1 << 5
+
+    def record(time, packet):
+        return pack("<fBi", time, dem_read, len(packet)) + packet
+
+    signon = pack("<2iB2i", 1, 0, svc_serverdata, 28, 1)
+    signon += b"qw\0\0MDL fixture\0" + bytes(40)  # Slot 0, level name, movevars.
+    signon += bytes((svc_modellist, 0)) + b"maps/render-smoke.bsp\0progs/box.mdl\0\0\0"
+    # Coordinates are transmitted in eighths of a unit, interleaved with angles.
+    signon += pack("<BH4BhBhBhB", svc_spawnbaseline, box_entity, box_model, 0, 0, 0,
+                   24 * 8, 0, 12 * 8, 0, 0, 0)
+
+    frame = pack("<2iB2H", 2, 0, svc_packetentities, box_entity, 0)  # Use the baseline unchanged.
+    # The viewer hides the tracked body. Slot 0 sets the eye to (0, 0, 0) and
+    # looks straight down +X. Slot 1 uses the cube on the other side of the view.
+    frame += pack("<BBH3hB", svc_playerinfo, 0, 0, 0, 0, -22 * 8, 0)
+    frame += pack("<BBH3h2B", svc_playerinfo, 1, pf_model, 24 * 8, -12 * 8, 0, 0, box_model)
+
+    end = pack("<iB", -1, svc_disconnect) + b"EndOfDemo\0"
+    return record(0, signon) + record(0.25, frame) + record(1, end)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("basedir", type=Path)
@@ -115,10 +171,13 @@ def main():
     id1 = args.basedir / "id1"
     (id1 / "gfx").mkdir(parents=True, exist_ok=True)
     (id1 / "maps").mkdir(parents=True, exist_ok=True)
+    (id1 / "progs").mkdir(parents=True, exist_ok=True)
     palette = bytes(value for i in range(256) for value in (i, 255 - i, i // 2))
     (id1 / "gfx/palette.lmp").write_bytes(palette)
     (id1 / "maps/render-smoke.bsp").write_bytes(room_bsp())
     (id1 / "maps/render-smoke-bsp2.bsp").write_bytes(room_bsp(bsp2=True))
+    (id1 / "progs/box.mdl").write_bytes(box_mdl())
+    (args.basedir / "scene.qwd").write_bytes(scene_qwd())
 
 
 if __name__ == "__main__":

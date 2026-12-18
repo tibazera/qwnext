@@ -53,7 +53,8 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
-    std::string captureOut;  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
+    std::string captureOut;
+    std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
@@ -69,6 +70,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
+        else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
@@ -106,7 +108,9 @@ int main(int argc, char** argv) {
     qw::Camera cam;
     qw::Scene scene;
     bool menuSeen = false, menuDrawn = false;
-    unsigned sourceFrames = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
+    unsigned sourceFrames = 0;
+    int uiStep = 0;
+    double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
@@ -205,7 +209,7 @@ int main(int argc, char** argv) {
         const double wall = (now - started) / 1e9;
 
         if (selftest > 0) {  // scripted checks
-            if (demo) {  // pause at 25% for a while, resize at 50%
+            if (demo && uiSource.empty()) {  // pause at 25% for a while, resize at 50%
                 if (!pausedOnce && wall > selftest * 0.25) { demo->setPaused(true); pausedAt = demo->time(); pausedOnce = true; }
                 if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
                     if (demo->time() != pausedAt) return fail("selftest: demo clock moved while paused");
@@ -220,9 +224,34 @@ int main(int argc, char** argv) {
                 if (selftestEof && wall <= selftest && demo->finished()) finishedBeforeDeadline = true;
             }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
-            if (!menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
+            if (uiSource.empty() && !menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
             if (menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
-            if (wall > selftest) quit = true;
+            if (!uiSource.empty()) {
+                // A5 through the real event path: type the source, Enter; Esc + click Voltar; Space pause (demo);
+                // Esc + click Sair ends the run (quit must come from the button, not the deadline).
+                auto key = [&](SDL_Keycode k) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; e.key.windowID = SDL_GetWindowID(win); SDL_PushEvent(&e); };
+                auto click = [&](qw::Menu::Action a) {
+                    float x, y;
+                    if (!menu.buttonCentre(a, x, y)) return false;
+                    SDL_Event e{}; e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; e.button.down = true;
+                    e.button.x = x / mouseScale; e.button.y = y / mouseScale; e.button.windowID = SDL_GetWindowID(win);
+                    return SDL_PushEvent(&e);
+                };
+                if (uiStep == 0 && frames > 5) {
+                    SDL_Event e{}; e.type = SDL_EVENT_TEXT_INPUT; e.text.windowID = SDL_GetWindowID(win);
+                    static std::string text; text = uiSource; e.text.text = text.c_str();
+                    SDL_PushEvent(&e); key(SDLK_RETURN); uiStep = 1;
+                } else if (uiStep == 1 && hasSource() && !menu.open && sourceFrames > 10) { key(SDLK_ESCAPE); uiStep = 2; }
+                else if (uiStep == 2 && menu.open && click(qw::Menu::Action::Resume)) uiStep = 3;
+                else if (uiStep == 3 && !menu.open) {
+                    if (demo) { key(SDLK_SPACE); uiPausedAt = wall; }
+                    uiStep = 4;
+                } else if (uiStep == 4 && wall > uiPausedAt + 0.5) {
+                    if (demo && !demo->paused()) return fail("selftest-ui: Space did not pause");
+                    key(SDLK_ESCAPE); uiStep = 5;
+                } else if (uiStep == 5 && menu.open && click(qw::Menu::Action::Quit)) uiStep = 6;
+                if (wall > selftest + 20) return fail("selftest-ui: stuck at step " + std::to_string(uiStep));
+            } else if (wall > selftest) quit = true;
         }
 
         bool ready = false;  // the protocol state describes a complete scene
@@ -334,6 +363,12 @@ int main(int argc, char** argv) {
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
+    if (selftest > 0 && !uiSource.empty()) {
+        if (uiStep != 6 || !sourceFrames) return fail("selftest-ui: flow ended at step " + std::to_string(uiStep));
+        if (opt.validation && r->validationMessages()) return fail("selftest: validation messages");
+        std::printf("CLIENT UI SELFTEST: PASS (typed source, Enter, Esc, Voltar, %sEsc, Sair)\n", demo ? "Space pause, " : "");
+        return 0;
+    }
     if (selftest > 0) {
         if (!sourceFrames || !menuDrawn || menu.open || (demo && (!pauseChecked || !resized)))
             return fail("selftest: no source frames, or the pause, resize or menu check did not run");

@@ -54,6 +54,12 @@ Menu::Action Menu::click(float x, float y) const {
     return Action::None;
 }
 
+bool Menu::buttonCentre(Action a, float& x, float& y) const {
+    for (const Button& b : buttons_)
+        if (b.action == a) { x = b.x + b.w / 2; y = b.y + b.h / 2; return true; }
+    return false;
+}
+
 void Menu::hover(float x, float y) {
     hover_ = -1;
     for (size_t i = 0; i < buttons_.size(); i++) {
