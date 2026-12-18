@@ -1,17 +1,27 @@
-// Shared by both prototypes: load SPIR-V, write the PPM.
+// Shared by the prototypes: load SPIR-V, write the PPM.
 #pragma once
-#include <cstdio>
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
 #include <vector>
-static std::vector<uint8_t> readFile(const char* p){
-  std::vector<uint8_t> b; FILE* f=fopen(p,"rb"); if(!f) return b;
-  fseek(f,0,SEEK_END); b.resize(ftell(f)); fseek(f,0,SEEK_SET);
-  if(fread(b.data(),1,b.size(),f)!=b.size()) b.clear();
-  fclose(f); return b;
+
+static inline std::vector<uint8_t> readFile(const char* path) {
+    std::ifstream file(path, std::ios::binary | std::ios::ate);
+    const auto size = file.tellg();
+    if (size <= 0 || !file.seekg(0)) return {};
+    std::vector<uint8_t> bytes(static_cast<size_t>(size));
+    if (!file.read(reinterpret_cast<char*>(bytes.data()), size)) return {};
+    file.close();
+    if (!file) return {};
+    return bytes;
 }
-static bool writePpm(const char* p,const uint8_t* rgba,int w,int h){
-  FILE* f=fopen(p,"wb"); if(!f) return false;
-  fprintf(f,"P6\n%d %d\n255\n",w,h);
-  for(int i=0;i<w*h;i++) fwrite(rgba+i*4,1,3,f);
-  return fclose(f)==0;
+
+static inline bool writePpm(const char* path, const uint8_t* rgba, int width, int height) {
+    FILE* file = std::fopen(path, "wb");
+    if (!file) return false;
+    bool ok = std::fprintf(file, "P6\n%d %d\n255\n", width, height) > 0;
+    for (int i = 0; ok && i < width * height; ++i) {
+        ok = std::fwrite(rgba + i * 4, 1, 3, file) == 3;
+    }
+    return std::fclose(file) == 0 && ok;
 }

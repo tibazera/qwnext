@@ -44,3 +44,14 @@ O QWNext usa dynamic rendering e sync2 do 1.3, então serve de modelo e não de 
 ## M2-D2: Slang
 
 `proto/m2-api/tri.slang` tem os dois estágios num arquivo só. O `slangc` 2026.24.1 (binário oficial do GitHub, Linux x86_64) gera SPIR-V que o protótipo Vulkan carrega sem mudança: a imagem sai idêntica byte a byte à versão GLSL (`slang.sh`, `M2SLANG: PASS`). O Slang chama o ponto de entrada de `main` no SPIR-V por padrão. Falta medir no SDL_GPU, que aceita o mesmo SPIR-V. Custo: o Slang não vem nos pacotes do Debian, então o build precisa baixar uma versão fixa (com checksum) ou cair no glslang.
+
+## Spike Vulkan (`spike.cpp`, `spike.sh`)
+
+A cena roda fora da tela, em 256x256:
+- geometria indexada com buffer de profundidade e dois quads sobrepostos;
+- textura xadrez e lightmap em gradiente, enviados por staging buffer, em dois combined image samplers;
+- vértices atualizados por quadro num buffer host-visible por frame-in-flight, com 2 frames, 3 quadros renderizados e uma fence por quadro;
+- leitura de volta em R8G8B8A8_UNORM com linhas compactas;
+- limpeza com escopo.
+
+`spike.sh` roda com `VK_LAYER_KHRONOS_validation` e synchronization validation e falha a qualquer mensagem. Também confere pixels de profundidade, xadrez, lightmap e pose final, e provoca uma falha de inicialização (`--fail-init`), que precisa sair com código diferente de zero e validação limpa. Resultado no WSL com lavapipe: `SPIKE: PASS`. Requer o pacote `vulkan-validationlayers`.
