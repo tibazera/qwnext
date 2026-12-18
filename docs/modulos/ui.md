@@ -84,3 +84,7 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
 - **Pasta da UI:** `--ui DIR`; senão `ui/` no diretório atual, `../ui`, ou ao lado do executável. O build copia `ui/` para junto do binário.
 - **Verificação:** o `--selftest-ui` passou com os cliques passando pelo RmlUi, em demo e ao vivo, no Linux e no Windows (com uma demo de nome UTF-8 e o servidor público do hub). O `a1_window.sh` passou, com a linha de destaque do HUD em RmlUi encontrada.
 - **Reserva:** `menu.cpp` e `hud.cpp` (o overlay desenhado à mão) continuam só para o `qwnext-view --hud/--menu`, até as capturas usarem o RmlUi.
+
+
+## Filtros da aba Servidores
+Chips acima da grade: Todos, Com jogadores, 1on1, 2on2, 4on4, FFA. O filtro é estado só da tela (\Impl::filter\, variável \ilter\ do modelo), tratado dentro do callback \ction('filter', modo)\ sem virar ação do cliente. Ele se aplica depois da ordenação e antes do limite de 60 cartões. A linha de status mostra quantos responderam e, com filtro, quantos ficaram. No selftest \servers\, um servidor público que ignora o espectador conta como tentativa válida (o answer from\).

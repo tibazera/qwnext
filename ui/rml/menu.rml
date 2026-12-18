@@ -41,6 +41,10 @@ demo .info { display: block; font-size: 13dp; color: #8a96a3; }
 scrollbarvertical { width: 8dp; }
 scrollbarvertical slidertrack { background-color: #0e1218; }
 scrollbarvertical sliderbar { background-color: #2a3442; border-radius: 4dp; }
+.chips { display: block; margin-bottom: 10dp; }
+chip { display: inline-block; margin-right: 6dp; padding: 4dp 12dp; border-radius: 12dp; background-color: #202630; color: #c8d0d8; font-size: 14dp; cursor: pointer; }
+chip:hover { background-color: #2a3442; }
+chip.on { background-color: #28aae6; color: #0a0e14; }
 card { display: block; float: left; width: 252dp; height: 92dp; margin: 0 8dp 8dp 0; padding: 10dp 12dp; background-color: #161c25;
        border-radius: 8dp; border-left: 3dp #2a3442; vertical-align: top; }
 card:hover { background-color: #1f2a38; border-left: 3dp #28aae6; }
@@ -89,6 +93,14 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
     <div class="bar">
       <span class="sub">{{ browse }}</span>
       <button id="refresh" data-event-click="action('refresh')">Atualizar</button>
+    </div>
+    <div class="chips">
+      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
+      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
+      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
+      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
+      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
+      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
     </div>
     <span id="status">{{ status }}</span>
     <div id="cards">

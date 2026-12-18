@@ -19,6 +19,7 @@ struct Card {
 
 struct Screens::Impl {
     std::vector<Card> cards;
+    Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
     std::string chosen;
@@ -100,6 +101,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<Card>>();
     mc.Bind("servers", &m.cards);
+    mc.Bind("filter", &m.filter);
     if (auto d = mc.RegisterStruct<DemoFile>()) {
         d.RegisterMember("path", &DemoFile::path);
         d.RegisterMember("name", &DemoFile::name);
@@ -110,6 +112,11 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
+        if (a == "filter") {  // a view choice, not a client action
+            ip->filter = args.size() > 1 ? args[1].Get<Rml::String>() : "all";
+            ip->menuModel.DirtyVariable("filter");
+            return;
+        }
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
                     : a == "refresh" ? Menu::Action::Refresh : a == "fullscreen" ? Menu::Action::ToggleFullscreen
                     : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "fov-down" ? Menu::Action::FovDown : a == "fov-up" ? Menu::Action::FovUp : a == "pick" ? Menu::Action::Open : Menu::Action::None;
@@ -164,6 +171,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         std::vector<const ServerInfo*> up;
         for (const ServerInfo& s : servers)
             if (s.pingMs >= 0) up.push_back(&s);
+        size_t answered = up.size();
+        std::erase_if(up, [&](const ServerInfo* s) {
+            return m.filter == "players" ? s->players == 0 : m.filter != "all" && s->mode != m.filter;
+        });
         std::stable_sort(up.begin(), up.end(), [](const ServerInfo* a, const ServerInfo* b) {
             return a->players != b->players ? a->players > b->players : a->pingMs < b->pingMs;
         });
@@ -179,9 +190,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             m.cards = std::move(cards);
             m.menuModel.DirtyVariable("servers");
         }
-        const std::string browse = browsing ? "Consultando servidores... " + std::to_string(up.size()) + " de " + std::to_string(servers.size())
+        const std::string browse = browsing ? "Consultando servidores... " + std::to_string(answered) + " de " + std::to_string(servers.size())
                                    : servers.empty() ? "Nenhum servidor: verifique a rede e clique em Atualizar."
-                                                     : std::to_string(up.size()) + " servidores responderam.";
+                                                     : std::to_string(answered) + " servidores responderam"
+                                                           + (m.filter == "all" ? "." : ", " + std::to_string(up.size()) + " no filtro.");
         sync(m.menuModel, "browse", m.browse, browse);
     }
     sync(m.menuModel, "input", m.input, menu.input);
