@@ -88,19 +88,15 @@ VKAPI_ATTR VkBool32 VKAPI_CALL onDebug(VkDebugUtilsMessageSeverityFlagBitsEXT, V
 class VkRenderer final : public Renderer {
 public:
     ~VkRenderer() override {
-        if (dev_) vkDeviceWaitIdle(dev_);
+        // A device that never went idle may still be using anything: leave every Vulkan object to process exit
+        // rather than free one under the GPU. ponytail: leak on that fatal path; a device-lost recovery would rebuild.
+        if (dev_ && (idleFailed_ || vkDeviceWaitIdle(dev_) != VK_SUCCESS)) return;
         destroyWorld();
         destroyTarget();
         // Known limit without VK_EXT_swapchain_maintenance1: vkDeviceWaitIdle does not formally cover unfenced presents,
         // so teardown right after a swapchain change relies on the driver having finished them (all tested drivers do).
         destroySwapchain();
         freeRetired(true);
-        if (dev_) {  // what a failed idle wait held back; the device is idle or lost by now
-            vkDeviceWaitIdle(dev_);
-            idleFailed_ = false;
-            for (Buffer& b : deadBuffers_) destroy(b);
-            for (Image& im : deadImages_) destroy(im);
-        }
         if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
@@ -438,6 +434,7 @@ public:
     bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err,
                          const Overlay* overlay) override {
         try {
+            if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height || width > 8192 || height > 8192) throw VkError("bad target size");
             ensureTarget(width, height);
             VK(vkResetCommandBuffer(cmd_, 0));
@@ -678,14 +675,12 @@ private:
         return im;
     }
 
-    // After a failed idle wait a copy may still read or write these: keep them until teardown instead of freeing.
+    // After a failed idle wait a copy may still read or write anything: frees become no-ops (the handles are dropped
+    // and left to process exit, no allocation on this path), and nothing reuses the command buffer.
     bool idleFailed_ = false;
-    std::vector<Buffer> deadBuffers_;
-    std::vector<Image> deadImages_;
 
     void destroy(Buffer& b) {
-        if (idleFailed_ && (b.buf || b.mem)) {
-            deadBuffers_.push_back(b);
+        if (idleFailed_) {
             b = {};
             return;
         }
@@ -694,8 +689,7 @@ private:
         b = {};
     }
     void destroy(Image& im) {
-        if (idleFailed_ && (im.img || im.mem)) {
-            deadImages_.push_back(im);
+        if (idleFailed_) {
             im = {};
             return;
         }
@@ -816,7 +810,7 @@ private:
             submitAndWait();
         } catch (...) {
             // a copy may be in flight: if even the idle wait fails, every later free (this staging, the caller's
-            // image) is parked until teardown rather than freed under the GPU
+            // image) becomes a no-op and the objects are left to process exit rather than freed under the GPU
             if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;  // from now on frees wait for teardown
             destroy(staging);
             throw;
