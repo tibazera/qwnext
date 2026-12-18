@@ -11,7 +11,13 @@ struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
     int frame = 0;
     float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
+    int colors = -1;  // players: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
 };
+
+// QW userinfo colours of a player: topcolor << 4 | bottomcolor, each clamped to 0..13 like the original client.
+int playerColors(const std::string& userinfo);
+// The 16-entry shirt (16..31) and pants (96..111) palette rows of a skin, moved to the player's colours (R_TranslatePlayerSkin).
+void translateSkin(std::vector<uint8_t>& skin, int colors);
 
 struct Scene {
     std::string map;        // models[1], empty before the modellist

@@ -51,3 +51,7 @@ Resultado com ASan:
 - **Mensagens:** toda mudança da linha de status do menu também cai no console.
 - **Tela:** `ui/rml/console.rml`, data model `console` (`lines` com as últimas 40, `input`), sempre por cima do menu (`PullToFront`).
 - **Testes:** `testConsole` (split, limite de linhas, histórico) e `--selftest-page console FILE.ppm`, que roda `name console test`, `help` e `bogus` num diretório de config próprio e exige o nome salvo e as duas respostas.
+
+
+## Cores dos jogadores
+`buildScene` marca cada jogador com `playerColors(userinfo)`: `topcolor << 4 | bottomcolor`, cada um limitado a 0..13 como no cliente original; a busca da chave só aceita posições de chave no userinfo (número par de barras antes), então um valor com nome de chave não engana. `translateSkin` move as linhas de camisa (16..31) e calça (96..111) da paleta para a linha da cor; linhas a partir da 8 correm ao contrário. `Assets::resolve` guarda um upload por modelo e par de cores (`progs/player.mdl#196`), então cada par distinto em jogo ocupa uma vaga do pool de 256 skins do renderer. ponytail: um upload completo por par; se o pool apertar, traduzir na GPU por uma tabela de cores.

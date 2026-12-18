@@ -692,9 +692,18 @@ static void testBrowserParse() {
     assert(!qw::parseStatusReply(m, sizeof m, si));
 }
 
+static void testPlayerColors() {
+    assert(qw::playerColors("\\name\\topcolor\\bottomcolor\\99\\topcolor\\12") == (12 << 4 | 13));  // a value named like a key is skipped
+    assert(qw::playerColors("\\name\\x") == 0);
+    std::vector<uint8_t> skin = {0, 16, 31, 96, 111, 200};
+    qw::translateSkin(skin, 4 << 4 | 12);
+    assert((skin == std::vector<uint8_t>{0, 64, 79, 207, 192, 200}));
+}
+
 int main() {
     testBrowserParse();
     testSettings();
+    testPlayerColors();
     testQwReadable();
     testConsole();
     testSpawn();

@@ -1,6 +1,7 @@
 #include "client/scene.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 namespace qw {
 
@@ -15,6 +16,34 @@ bool playerCurrent(const SvcParser& p, int slot) {
     const int newest = newestPlayerSequence(p);
     return newest != 0 && p.playerStates[slot].sequence == newest &&
            p.players[slot].userinfo.find("\\*spectator\\1") == std::string::npos;  // spectators have no body
+}
+
+static int infoInt(const std::string& info, const std::string& key) {
+    const std::string k = "\\" + key + "\\";
+    size_t at = 0;
+    while ((at = info.find(k, at)) != std::string::npos) {
+        // a match must start at a key: an even count of backslashes before it (key\value\key\value)
+        if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) return std::atoi(info.c_str() + at + k.size());
+        at += 1;
+    }
+    return 0;
+}
+
+int playerColors(const std::string& userinfo) {
+    const int top = std::clamp(infoInt(userinfo, "topcolor"), 0, 13), bottom = std::clamp(infoInt(userinfo, "bottomcolor"), 0, 13);
+    return top << 4 | bottom;
+}
+
+void translateSkin(std::vector<uint8_t>& skin, int colors) {
+    if (colors < 0) return;
+    uint8_t map[256];
+    for (int i = 0; i < 256; i++) map[i] = static_cast<uint8_t>(i);
+    const int top = (colors >> 4) * 16, bottom = (colors & 15) * 16;
+    for (int i = 0; i < 16; i++) {  // rows past 7 run the other way (they are drawn bright to dark)
+        map[16 + i] = static_cast<uint8_t>(top < 128 ? top + i : top + 15 - i);
+        map[96 + i] = static_cast<uint8_t>(bottom < 128 ? bottom + i : bottom + 15 - i);
+    }
+    for (uint8_t& c : skin) c = map[c];
 }
 
 void buildScene(const SvcParser& p, int track, Scene& out) {
@@ -48,7 +77,8 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
         if (j == track || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];
         // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
-        SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};
+        SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0},
+                       playerColors(p.players[j].userinfo)};
         if (!se.model.empty()) out.entities.push_back(se);
     }
 }
