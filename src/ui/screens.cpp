@@ -184,27 +184,39 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();
     if (menu.open && !m.menuDoc->IsVisible()) m.menuDoc->Show();
     if (!menu.open && m.menuDoc->IsVisible()) m.menuDoc->Hide();
+    Rml::Element* log = m.conDoc->GetElementById("log");
+    const bool opening = console.open && !m.conDoc->IsVisible();
+    const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
+    bool newLines = false;
     if (console.open) {
         sync(m.conModel, "input", m.conInput, console.input);
         // ponytail: the last 40 lines are shown, no scrollback paging yet
         const auto& all = console.lines();
         std::vector<std::string> tail(all.size() > 40 ? all.end() - 40 : all.begin(), all.end());
+        newLines = tail != m.conLines;
         sync(m.conModel, "lines", m.conLines, tail);
     }
     if (console.open && !m.conDoc->IsVisible()) m.conDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (console.open) m.conDoc->PullToFront();  // over the menu, which Show() may have raised this frame
-    if (console.open)
-        if (Rml::Element* log = m.conDoc->GetElementById("log")) {  // newest line in view
-            m.conDoc->UpdateDocument();
-            log->SetScrollTop(log->GetScrollHeight());
-        }
+    // Follow the newest line when the console opens, or when output arrives while already at the bottom; otherwise
+    // leave the user's scroll alone. The model and layout update first, so the height includes the new lines.
+    if (log && (opening || (newLines && atBottom))) {
+        m.ui->context().Update();
+        log->SetScrollTop(log->GetScrollHeight());
+    }
     if (!console.open && m.conDoc->IsVisible()) m.conDoc->Hide();
     m.ui->render(out);
 }
 
 bool Screens::consoleShown() const {
-    Rml::ElementDocument* menu = impl_->menuDoc;
-    return impl_->conDoc->IsVisible() && (!menu->IsVisible() || impl_->conDoc->GetZIndex() >= menu->GetZIndex());
+    // equal z-index: the context draws documents in order, so the console must come after the menu
+    Rml::Context& ctx = impl_->ui->context();
+    int con = -1, menu = -1;
+    for (int i = 0; i < ctx.GetNumDocuments(); ++i) {
+        if (ctx.GetDocument(i) == impl_->conDoc) con = i;
+        if (ctx.GetDocument(i) == impl_->menuDoc) menu = i;
+    }
+    return impl_->conDoc->IsVisible() && (!impl_->menuDoc->IsVisible() || con > menu);
 }
 
 const std::string& Screens::page() const { return impl_->page; }

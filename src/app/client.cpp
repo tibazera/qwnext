@@ -301,6 +301,10 @@ int main(int argc, char** argv) {
         if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
+            if (what.find_first_not_of(' ') == std::string::npos) {
+                console.print(c + ": falta o destino");
+                return;
+            }
             if (isQwd(what) != (c == "playdemo")) {  // checked before the current source is touched
                 console.print(c == "playdemo" ? "playdemo: precisa de um arquivo .qwd" : "connect: use playdemo para demos");
                 return;
@@ -369,7 +373,12 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (!ev.key.repeat) console.open = !console.open;  // the key left of 1, whatever the layout prints on it
                 swallowText = true;  // also for auto-repeat: its text never lands anywhere
-                SDL_ClearComposition(win);  // a dead-key layout leaves an accent pending: drop it
+                // A dead-key layout leaves an accent pending. Restarting text input resets the IME and, on Windows, the
+                // pending dead key in most layouts. ponytail: a layout that still composes leaks one accent into the next
+                // letter; a raw-keyboard text path would close it.
+                SDL_ClearComposition(win);
+                SDL_StopTextInput(win);
+                SDL_StartTextInput(win);
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
