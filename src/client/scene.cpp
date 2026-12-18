@@ -38,6 +38,12 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
             if (!se.model.empty()) out.entities.push_back(se);
         }
+    if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
+        for (const RdEntity& e : p.rdEntities) {
+            if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
+            SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            if (!se.model.empty()) out.entities.push_back(se);
+        }
     for (int j = 0; j < kMaxClients; j++) {
         if (j == track || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];

@@ -1,4 +1,4 @@
-"""Generate an original palette, matching BSP29/BSP2 rooms, and an MDL demo scene."""
+"""Generate an original palette, synthetic BSP rooms, and MDL demo scenes."""
 
 import argparse
 from itertools import product
@@ -14,10 +14,10 @@ def checker_texture(name, low, high):
     return pack("<16s6I", name, 16, 16, 40, 296, 360, 376) + b"".join(mips)
 
 
-def room_bsp(bsp2=False):
-    half = 64
-    bounds = (-half,) * 3 + (half,) * 3
-    corners = list(product((-half, half), repeat=3))
+def room_bsp(bsp2=False, *, half=64, center_x=0):
+    center = (center_x, 0, 0)
+    bounds = tuple(c + side for side in (-half, half) for c in center)
+    corners = list(product((center_x - half, center_x + half), (-half, half), (-half, half)))
     axes = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
     luxels = 2 * half // 16 + 1
     light = bytes(40 + 12 * s + 8 * t for t in range(luxels) for s in range(luxels))
@@ -50,8 +50,9 @@ def room_bsp(bsp2=False):
 
     for axis in range(3):
         s, t = (axis + 1) % 3, (axis + 2) % 3
-        texinfo.append(pack("<8f2i", *axes[s], 0, *axes[t], 0, 1, 0))
-        for side, dist in enumerate((-half, half)):
+        texinfo.append(pack("<8f2i", *axes[s], -center[s], *axes[t], -center[t], 1, 0))
+        for side, local_dist in enumerate((-half, half)):
+            dist = center[axis] + local_dist
             face = len(faces)
             planes.append(pack("<4fi", *axes[axis], dist, axis))
             # The interior child continues to the next plane.
@@ -66,15 +67,16 @@ def room_bsp(bsp2=False):
             winding = []
             for u, v in loop:
                 corner = [0, 0, 0]
-                corner[axis], corner[s], corner[t] = dist, u, v
+                corner[axis], corner[s], corner[t] = dist, u + center[s], v + center[t]
                 winding.append(corners.index(tuple(corner)))
             add_face(side, winding, axis)
 
     # A partition at x=32 covers the center and leaves the room visible around it.
     # Its texture sorts before the room texture, so it is drawn before the rear wall.
     face, first_corner = len(faces), len(corners)
-    corners.extend(((32, 0, -16), (32, 0, 16), (32, 32, 16), (32, 32, -16)))
-    planes.append(pack("<4fi", *axes[0], 32, 0))
+    partition_x = center_x + 32
+    corners.extend((partition_x, y, z) for y, z in ((0, -16), (0, 16), (32, 16), (32, -16)))
+    planes.append(pack("<4fi", *axes[0], partition_x, 0))
     nodes.append(pack(node_format, face, -3, -2, *bounds, face, 1))
     texinfo.append(pack("<8f2i", *axes[1], 0, *axes[2], 0, 0, 0))
     add_face(1, list(range(first_corner, first_corner + 4)), len(texinfo) - 1)
@@ -137,7 +139,7 @@ def box_mdl():
     return header + skin + texcoords + faces + frame
 
 
-def scene_qwd():
+def scene_qwd(*, far=False):
     dem_read = 1
     svc_disconnect, svc_serverdata, svc_spawnbaseline = 2, 11, 22
     svc_playerinfo, svc_modellist, svc_packetentities = 42, 45, 47
@@ -147,18 +149,33 @@ def scene_qwd():
     def record(time, packet):
         return pack("<fBi", time, dem_read, len(packet)) + packet
 
-    signon = pack("<2iB2i", 1, 0, svc_serverdata, 28, 1)
+    map_name = b"maps/render-far.bsp" if far else b"maps/render-smoke.bsp"
+    camera_x = 6000 if far else 0
+    signon = pack("<2iB", 1, 0, svc_serverdata)
+    if far:
+        signon += pack("<4sI", b"FTEX", 0x00008000)  # kFteFloatCoords
+    signon += pack("<2i", 28, 1)
     signon += b"qw\0\0MDL fixture\0" + bytes(40)  # Slot 0, level name, movevars.
-    signon += bytes((svc_modellist, 0)) + b"maps/render-smoke.bsp\0progs/box.mdl\0\0\0"
-    # Coordinates are transmitted in eighths of a unit, interleaved with angles.
-    signon += pack("<BH4BhBhBhB", svc_spawnbaseline, box_entity, box_model, 0, 0, 0,
-                   24 * 8, 0, 12 * 8, 0, 0, 0)
+    signon += bytes((svc_modellist, 0)) + map_name + b"\0progs/box.mdl\0\0\0"
 
-    frame = pack("<2iB2H", 2, 0, svc_packetentities, box_entity, 0)  # Use the baseline unchanged.
-    # The viewer hides the tracked body. Slot 0 sets the eye to (0, 0, 0) and
-    # looks straight down +X. Slot 1 uses the cube on the other side of the view.
-    frame += pack("<BBH3hB", svc_playerinfo, 0, 0, 0, 0, -22 * 8, 0)
-    frame += pack("<BBH3h2B", svc_playerinfo, 1, pf_model, 24 * 8, -12 * 8, 0, 0, box_model)
+    frame = pack("<2iB", 2, 0, svc_packetentities)
+    if far:
+        origin_bits = (1 << 9) | (1 << 10) | (1 << 11)
+        u_morebits, u_model = 1 << 15, 1 << 2
+        frame += pack("<HBB3fH", box_entity | origin_bits | u_morebits, u_model, box_model,
+                      camera_x + 24, 12, 0, 0)
+    else:
+        # Classic baseline coordinates are in eighths of a unit, interleaved with angles.
+        signon += pack("<BH4BhBhBhB", svc_spawnbaseline, box_entity, box_model, 0, 0, 0,
+                       24 * 8, 0, 12 * 8, 0, 0, 0)
+        frame += pack("<2H", box_entity, 0)
+
+    # The viewer hides slot 0 and uses its eye at (camera_x, 0, 0), looking down +X.
+    # Slot 1 uses the cube on the other side of the view.
+    for slot, origin in enumerate(((camera_x, 0, -22), (camera_x + 24, -12, 0))):
+        frame += pack("<BBH", svc_playerinfo, slot, pf_model if slot else 0)
+        frame += pack("<3f", *origin) if far else pack("<3h", *(coord * 8 for coord in origin))
+        frame += bytes((0, box_model)) if slot else bytes(1)
 
     end = pack("<iB", -1, svc_disconnect) + b"EndOfDemo\0"
     return record(0, signon) + record(0.25, frame) + record(1, end)
@@ -176,8 +193,10 @@ def main():
     (id1 / "gfx/palette.lmp").write_bytes(palette)
     (id1 / "maps/render-smoke.bsp").write_bytes(room_bsp())
     (id1 / "maps/render-smoke-bsp2.bsp").write_bytes(room_bsp(bsp2=True))
+    (id1 / "maps/render-far.bsp").write_bytes(room_bsp(bsp2=True, half=80, center_x=6000))
     (id1 / "progs/box.mdl").write_bytes(box_mdl())
     (args.basedir / "scene.qwd").write_bytes(scene_qwd())
+    (args.basedir / "scene-far.qwd").write_bytes(scene_qwd(far=True))
 
 
 if __name__ == "__main__":

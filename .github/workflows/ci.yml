@@ -63,8 +63,13 @@ jobs:
         env:
           TMPDIR: ${{ runner.temp }}
         run: sh tests/render/golden_mdl.sh
+      - name: Render extended-coordinate golden test
+        id: golden_d5
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: sh tests/render/golden_d5.sh
       - name: Upload failed golden captures
-        if: failure() && (steps.golden.outcome == 'failure' || steps.golden_mdl.outcome == 'failure')
+        if: failure() && (steps.golden.outcome == 'failure' || steps.golden_mdl.outcome == 'failure' || steps.golden_d5.outcome == 'failure')
         uses: actions/upload-artifact@v4
         with:
           name: render-golden-failure
@@ -73,6 +78,8 @@ jobs:
             ${{ runner.temp }}/qwnext-golden.*/regions.json
             ${{ runner.temp }}/qwnext-golden-mdl.*/*.ppm
             ${{ runner.temp }}/qwnext-golden-mdl.*/*.log
+            ${{ runner.temp }}/qwnext-golden-d5.*/*.ppm
+            ${{ runner.temp }}/qwnext-golden-d5.*/*.log
 
   fuzz:
     runs-on: ubuntu-24.04

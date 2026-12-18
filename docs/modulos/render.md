@@ -106,6 +106,14 @@ O script captura a demo em t=0,5 s a 160x120 com validação Vulkan. Confere com
 
 O teste roda depois de `golden.sh` no job `render`. Em caso de falha, o CI anexa os PPMs e os logs. Para rodar localmente, use `QWNEXT_VIEW=/caminho/para/qwnext-view sh tests/render/golden_mdl.sh`.
 
+## Coordenadas estendidas (M2-D5) em `tests/render/golden_d5.sh`
+
+A demo sintética `scene-far.qwd` anuncia `kFteFloatCoords` no `serverdata` e usa uma sala BSP2 de 160 unidades centrada em x=6000. A câmera segue o jogador do slot 0. A entidade de pacote clássica e o jogador do slot 1 têm origem em x=6024 e aparecem em lados opostos da tela.
+
+O script confere as origens, a profundidade e as regiões projetadas com `--entities`. Cada região deve ter ao menos 100 pixels com diferença maior que 2 em algum canal RGB em relação ao mapa renderizado na mesma pose. As capturas de 160x120 rodam com validação Vulkan e as duas capturas da demo devem ser idênticas byte a byte. O CI roda o teste depois de `golden_mdl.sh` e anexa os PPMs e os logs em caso de falha.
+
+A evidência gráfica de replacement deltas (RD) está pendente. O parser publica o estado em `rdEntities`, mas `buildScene` em `src/client/scene.cpp` popula a cena a partir dos frames de entidades clássicas e dos estados dos jogadores.
+
 ## A2 com dados locais: `tests/render/a2_local.sh`
 
 O teste usa o `pub1b.qwd` fixado (os 16 primeiros caracteres do sha256 são conferidos) e o basedir local. Não roda na CI, por causa do D7. Captura quatro quadros 320x200 com validação:
