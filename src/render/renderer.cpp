@@ -95,6 +95,12 @@ public:
         // so teardown right after a swapchain change relies on the driver having finished them (all tested drivers do).
         destroySwapchain();
         freeRetired(true);
+        if (dev_) {  // what a failed idle wait held back; the device is idle or lost by now
+            vkDeviceWaitIdle(dev_);
+            idleFailed_ = false;
+            for (Buffer& b : deadBuffers_) destroy(b);
+            for (Image& im : deadImages_) destroy(im);
+        }
         if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
@@ -340,14 +346,21 @@ public:
                 std::memcpy(v[i].st, m.poses[i].st, sizeof v[i].st);
                 v[i].lm[0] = v[i].lm[1] = 0;
             }
-            md.vbuf = createBuffer(v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            std::memcpy(md.vbuf.map, v.data(), md.vbuf.size);
+            // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
             auto rgba = paletteToRgba(m.skin, pal);
-            modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
+            modelSets_.reserve(modelSets_.size() + 1);
             modelTextures_.reserve(modelTextures_.size() + 1);
             models_.reserve(models_.size() + 1);
-            Image img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
-                                    VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            md.vbuf = createBuffer(v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            std::memcpy(md.vbuf.map, v.data(), md.vbuf.size);
+            Image img;
+            try {
+                img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
+                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+            } catch (...) {
+                destroy(md.vbuf);
+                throw;
+            }
             try {
                 upload(img, rgba.data(), rgba.size());
                 modelSets_.push_back(makeSet(img.view, texSampler_));
@@ -371,12 +384,12 @@ public:
     int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& pal, std::string& err) override {
         try {
             if (model < 0 || static_cast<size_t>(model) >= models_.size()) throw VkError("no such model");
-            const Image& own = modelTextures_[models_[model].texture];
-            if (indices.size() != static_cast<size_t>(own.w) * own.h) throw VkError("skin size differs from the model's");
+            const uint32_t w = modelTextures_[models_[model].texture].w, h = modelTextures_[models_[model].texture].h;  // copies: reserve may move
+            if (indices.size() != static_cast<size_t>(w) * h) throw VkError("skin size differs from the model's");
             auto rgba = paletteToRgba(indices, pal);
             modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
             modelTextures_.reserve(modelTextures_.size() + 1);
-            Image img = createImage(own.w, own.h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            Image img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                     VK_IMAGE_ASPECT_COLOR_BIT);
             try {
                 upload(img, rgba.data(), rgba.size());
@@ -517,6 +530,7 @@ public:
                  const Overlay* overlay) override {
         try {
             if (!surface_) throw VkError("no surface attached");
+            if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height) return true;  // minimised
             if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_) recreateSwapchain(width, height);
             if (!swapchain_) return true;  // surface reports a zero extent right now
@@ -664,12 +678,27 @@ private:
         return im;
     }
 
+    // After a failed idle wait a copy may still read or write these: keep them until teardown instead of freeing.
+    bool idleFailed_ = false;
+    std::vector<Buffer> deadBuffers_;
+    std::vector<Image> deadImages_;
+
     void destroy(Buffer& b) {
+        if (idleFailed_ && (b.buf || b.mem)) {
+            deadBuffers_.push_back(b);
+            b = {};
+            return;
+        }
         if (b.buf) vkDestroyBuffer(dev_, b.buf, nullptr);
         if (b.mem) vkFreeMemory(dev_, b.mem, nullptr);
         b = {};
     }
     void destroy(Image& im) {
+        if (idleFailed_ && (im.img || im.mem)) {
+            deadImages_.push_back(im);
+            im = {};
+            return;
+        }
         if (im.view) vkDestroyImageView(dev_, im.view, nullptr);
         if (im.img) vkDestroyImage(dev_, im.img, nullptr);
         if (im.mem) vkFreeMemory(dev_, im.mem, nullptr);
@@ -765,6 +794,7 @@ private:
 
     // Uploads tightly packed pixels into a sampled image and leaves it in SHADER_READ_ONLY_OPTIMAL.
     void upload(Image& im, const void* data, size_t bytes, bool wasSampled = false) {
+        if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
         Buffer staging = createBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(staging.map, data, bytes);
         try {
@@ -785,9 +815,10 @@ private:
             VK(vkEndCommandBuffer(cmd_));
             submitAndWait();
         } catch (...) {
-            // a copy may be in flight: free its staging only once the device is known idle; if even that fails the
-            // device is lost and the buffer is left for the renderer's teardown rather than freed under the GPU
-            if (vkDeviceWaitIdle(dev_) == VK_SUCCESS) destroy(staging);
+            // a copy may be in flight: if even the idle wait fails, every later free (this staging, the caller's
+            // image) is parked until teardown rather than freed under the GPU
+            if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;  // from now on frees wait for teardown
+            destroy(staging);
             throw;
         }
         destroy(staging);

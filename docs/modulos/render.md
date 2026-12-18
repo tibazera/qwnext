@@ -146,3 +146,5 @@ Limite conhecido (mesma causa): a contagem de presents não prova que o motor de
 
 ## Skins extras (`createSkin`/`updateSkin`)
 Uma segunda skin para um modelo carregado, do mesmo tamanho da própria (cores de jogador). `DrawEntity::skin` escolhe essa skin no lugar da do modelo. `updateSkin` espera o dispositivo ficar ocioso e reescreve a imagem no lugar; as skins vivem até o mundo ser descarregado.
+
+Se `vkDeviceWaitIdle` falhar depois de um envio de textura (`upload`), o renderer marca `idleFailed_`: daí em diante `destroy` guarda buffers e imagens em listas mortas, liberadas só no destrutor, e `upload`/`present` recusam reusar o command buffer. `loadModel` e `createSkin` fazem todas as alocações de CPU (conversão de paleta, `reserve`) antes do primeiro objeto Vulkan.
