@@ -600,6 +600,9 @@ public:
     void setVsync(bool on) override { vsync_ = on; }
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
+        if (shutdownWaited_) return !idleFailed_;
+        shutdownWaited_ = true;
+        settled_ = false;  // one real device wait at shutdown: it also gives queued presents their best chance to finish
         if (!idle()) return false;
         settled_ = true;
         return true;
@@ -687,11 +690,15 @@ private:
     bool idleFailed_ = false;
 
     // The one way to wait for the device: a failure latches idleFailed_ for good (frees become no-ops, no submits).
-    bool settled_ = false;  // the shutdown wait succeeded and nothing is submitted after it: later waits are free
+    // No submitted work pending: set by a successful fence wait or idle wait, cleared by each submit. Then idle() is free,
+    // so UI texture releases and the shutdown settle() cost nothing in the usual case.
+    bool settled_ = false;
+    bool shutdownWaited_ = false;
     bool idle() {
         if (idleFailed_) return false;
         if (settled_) return true;
         if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;
+        else settled_ = true;
         return !idleFailed_;
     }
     // Inside a frame or an upload: a failed wait stops the call before it allocates, records or submits anything more.
@@ -701,7 +708,10 @@ private:
     // A submit's fence: if the wait fails the work may still be pending, so fall back to idle() (and its latch).
     void waitFence() {
         const VkResult r = vkWaitForFences(dev_, 1, &fence_, VK_TRUE, UINT64_MAX);
-        if (r == VK_SUCCESS) return;
+        if (r == VK_SUCCESS) {
+            settled_ = true;  // every submit goes through fence_ and is waited: nothing of ours is left on the GPU
+            return;
+        }
         idle();
         check(r, "vkWaitForFences");
     }
