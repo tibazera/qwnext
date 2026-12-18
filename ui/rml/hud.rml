@@ -1,0 +1,23 @@
+<rml>
+<head>
+<title>hud</title>
+<link type="text/rcss" href="../rcss/base.rcss"/>
+<style>
+#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 40dp; padding: 0 12dp;
+       background-color: #0a0e14d0; border-top: 2dp #28aae6; display: flex; align-items: center; }
+#state { padding: 3dp 8dp; background-color: #28aae6; color: #0a0e14; border-radius: 4dp; margin-right: 12dp; }
+#source { flex: 1; color: #8a96a3; }
+#player { margin-right: 16dp; }
+#clock { margin-right: 16dp; }
+</style>
+</head>
+<body data-model="hud">
+<div id="bar">
+  <span id="state">{{ state }}</span>
+  <span id="source">{{ source }}</span>
+  <span id="player" data-if="player != ''">{{ player }}</span>
+  <span id="clock" data-if="clock != ''">{{ clock }}</span>
+  <span id="map">{{ map }}</span>
+</div>
+</body>
+</rml>

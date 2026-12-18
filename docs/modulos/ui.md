@@ -58,3 +58,18 @@ O menu, a lista de servidores, as configurações, o placar e o HUD passam a ser
 - **Verificação:** `qwnext-view --rml ui/test.rml` desenha o documento sobre o quadro. O resultado foi idêntico no Linux (lavapipe) e no Windows (RX 6800 XT): cartão com borda arredondada e texto colorido, com zero mensagens de validação.
 
 Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data model, e manter `menu.cpp`/`hud.cpp` só como reserva até a troca.
+
+### Telas do cliente em RmlUi (`src/ui/screens.{h,cpp}`, `ui/rml`, `ui/rcss`)
+
+- **Documentos:**
+  - `ui/rml/menu.rml`: painel central com o campo de origem, a linha de status e os botões `#open`, `#resume` (só aparece quando há origem, `data-if="can_resume"`) e `#quit`.
+  - `ui/rml/hud.rml`: barra inferior em flexbox com estado, origem, jogador, relógio e mapa.
+  - Tema em `ui/rcss/base.rcss`.
+- **Data models:** `menu` (`input`, `status`, `can_resume` e o evento `action('open'|'resume'|'quit')`) e `hud` (`state`, `source`, `map`, `clock`, `player`). O `Screens::frame` copia uma vez por quadro o estado de `qw::Menu` e `qw::HudState`, e marca como sujo só o que mudou. Os documentos ficam carregados e são só mostrados ou escondidos.
+- **Entrada:**
+  - O cliente repassa a posição e o clique do mouse em pixels (`hover`, `click`). O hit test é do RmlUi, e o botão clicado devolve a `Menu::Action`.
+  - A digitação continua em `qw::Menu` (`typed`, `backspace`) e aparece no campo pelo binding.
+  - O `--selftest-ui` clica no centro do elemento (`buttonCentre`, que lê a caixa do elemento no documento).
+- **Pasta da UI:** `--ui DIR`; senão `ui/` no diretório atual, `../ui`, ou ao lado do executável. O build copia `ui/` para junto do binário.
+- **Verificação:** o `--selftest-ui` passou com os cliques passando pelo RmlUi, em demo e ao vivo, no Linux e no Windows (com uma demo de nome UTF-8 e o servidor público do hub). O `a1_window.sh` passou, com a linha de destaque do HUD em RmlUi encontrada.
+- **Reserva:** `menu.cpp` e `hud.cpp` (o overlay desenhado à mão) continuam só para o `qwnext-view --hud/--menu`, até as capturas usarem o RmlUi.

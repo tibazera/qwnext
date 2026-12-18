@@ -80,7 +80,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(rmlui)
-  target_sources(qwrender PRIVATE src/ui/rml.cpp)
+  target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
@@ -94,6 +94,9 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   if(TARGET SDL3::SDL3)
     add_executable(qwnext src/app/client.cpp)
     target_link_libraries(qwnext PRIVATE qwrender SDL3::SDL3)
+    # The UI documents and the shipped font go next to the executable, where the client looks for ui/.
+    add_custom_command(TARGET qwnext POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/ui $<TARGET_FILE_DIR:qwnext>/ui VERBATIM)
   else()
     message(STATUS "SDL3 not found: the windowed client qwnext is not built")
   endif()

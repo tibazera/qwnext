@@ -26,6 +26,7 @@
 #include "ui/font.h"
 #include "ui/hud.h"
 #include "ui/menu.h"
+#include "ui/screens.h"
 
 namespace {
 
@@ -53,6 +54,7 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
+    std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string captureOut, captureFirst;  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
@@ -65,6 +67,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
         else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
         else if (!std::strcmp(argv[i], "--font") && need(1)) fontPath = argv[++i];
+        else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
@@ -99,6 +102,19 @@ int main(int argc, char** argv) {
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
     qw::Font font(*r, fontPath, 18);
     if (!font.ok()) return fail(font.error());
+    // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
+    if (uiDir.empty())
+        for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
+            if (FILE* f = std::fopen((c + "/rml/menu.rml").c_str(), "rb")) { std::fclose(f); uiDir = c; break; }
+    if (uiDir.empty()) return fail("UI documents not found (ui/rml/menu.rml); pass --ui DIR");
+    std::unique_ptr<qw::Screens> screens;
+    {
+        int iw = 0, ih = 0;
+        SDL_GetWindowSizeInPixels(win, &iw, &ih);
+        screens = qw::Screens::create(*r, uiDir, qw::uiFontPath(), iw, ih, err);
+        if (!screens) return fail(err);
+    }
+    int uiW = 0, uiH = 0;
 
     auto vfs = std::make_unique<qw::Vfs>(basedir, game);
     std::string vfsGame = game;  // live: follows the server's gamedir
@@ -209,9 +225,9 @@ int main(int argc, char** argv) {
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) menu.typed(ev.text.text);
-            if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) menu.hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && menu.open) screens->hover(ev.motion.x * mouseScale, ev.motion.y * mouseScale);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && menu.open && ev.button.button == SDL_BUTTON_LEFT)
-                act(menu.click(ev.button.x * mouseScale, ev.button.y * mouseScale));
+                act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
         }
         const Uint64 now = SDL_GetTicksNS();
         const double dt = (now - last) / 1e9;
@@ -242,7 +258,7 @@ int main(int argc, char** argv) {
                 auto key = [&](SDL_Keycode k) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; e.key.windowID = SDL_GetWindowID(win); SDL_PushEvent(&e); };
                 auto click = [&](qw::Menu::Action a) {
                     float x, y;
-                    if (!menu.buttonCentre(a, x, y)) return false;
+                    if (!screens->buttonCentre(a, x, y)) return false;
                     SDL_Event e{}; e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; e.button.down = true;
                     e.button.x = x / mouseScale; e.button.y = y / mouseScale; e.button.windowID = SDL_GetWindowID(win);
                     return SDL_PushEvent(&e);
@@ -360,8 +376,9 @@ int main(int argc, char** argv) {
         if (pw <= 0 || ph <= 0) { SDL_Delay(16); continue; }  // minimized
 
         qw::Overlay overlay;
+        if (pw != uiW || ph != uiH) { screens->resize(pw, ph); uiW = pw; uiH = ph; }
+        qw::HudState hs;
         if (hasSource()) {
-            qw::HudState hs;
             hs.map = assets ? assets->map() : "";
             hs.source = sourceLabel;
             if (demo) {
@@ -375,16 +392,13 @@ int main(int argc, char** argv) {
                 size_t n = ui.find("\\name\\");
                 if (n != std::string::npos) hs.player = ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6));
             }
-            qw::buildHud(overlay, font, hs, pw, ph);
             if (selftest > 0 && hs.state != lastHud.state)  // A3: the order of states, for the tests
                 std::printf("qwnext: state %s -> %s at %s\n", lastHud.state.empty() ? "-" : lastHud.state.c_str(), hs.state.c_str(), hs.clock.c_str());
             lastHud = hs;
         }
         menu.canResume = hasSource();
-        if (menu.open) {
-            menu.build(overlay, font, pw, ph);
-            if (menuSeen) menuDrawn = true;
-        }
+        screens->frame(menu, hasSource() ? &hs : nullptr, overlay);
+        if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.

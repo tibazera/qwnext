@@ -1,0 +1,4 @@
+/* QWNext UI theme: dark panels, cyan accent (D13: modern layout, no classic Quake menu). */
+body { font-family: "DejaVu Sans"; font-size: 18dp; color: #e8eef4; width: 100%; height: 100%; }
+.accent { color: #28aae6; }
+.muted { color: #8a96a3; }

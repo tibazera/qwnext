@@ -1,0 +1,29 @@
+<rml>
+<head>
+<title>menu</title>
+<link type="text/rcss" href="../rcss/base.rcss"/>
+<style>
+body { background-color: #0000008c; }
+#panel { position: absolute; left: 50%; top: 50%; width: 520dp; margin-left: -260dp; margin-top: -170dp;
+         padding: 28dp; background-color: #0e1218eb; border: 1dp #28aae6; border-radius: 10dp; }
+h1 { display: block; font-size: 30dp; margin-bottom: 4dp; }
+#hint { display: block; margin-bottom: 14dp; font-size: 15dp; }
+#field { display: block; padding: 10dp 12dp; background-color: #202630; border-radius: 6dp; min-height: 22dp; }
+#status { display: block; margin-top: 8dp; color: #f0b040; font-size: 15dp; min-height: 18dp; }
+button { display: block; margin-top: 10dp; padding: 10dp; text-align: center; background-color: #1c222c;
+         border-radius: 6dp; transition: background-color 0.12s linear-in-out; }
+button:hover { background-color: #28aae6; color: #0e1218; }
+</style>
+</head>
+<body data-model="menu">
+<div id="panel">
+  <h1>QW<span class="accent">Next</span></h1>
+  <span id="hint" class="muted">Servidor (host:porta) ou caminho de uma demo .qwd</span>
+  <div id="field">{{ input }}<span class="accent">|</span></div>
+  <span id="status">{{ status }}</span>
+  <button id="open" data-event-click="action('open')">Abrir / conectar</button>
+  <button id="resume" data-if="can_resume" data-event-click="action('resume')">Voltar</button>
+  <button id="quit" data-event-click="action('quit')">Sair</button>
+</div>
+</body>
+</rml>
