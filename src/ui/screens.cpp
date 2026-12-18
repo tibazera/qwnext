@@ -13,6 +13,7 @@ struct Screens::Impl {
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     std::string input, status, state, source, map, clock, player;
+    std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false;
     Menu::Action pending = Menu::Action::None;
 };
@@ -47,6 +48,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("page", &m.page);
+    mc.Bind("session", &m.session);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
@@ -77,6 +80,8 @@ void Screens::frame(Menu& menu, const HudState* hud, Overlay& out) {
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
+    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : "sem origem";
+    sync(m.menuModel, "session", m.session, session);
     if (hud) {
         sync(m.hudModel, "state", m.state, hud->state);
         sync(m.hudModel, "source", m.source, hud->source);
