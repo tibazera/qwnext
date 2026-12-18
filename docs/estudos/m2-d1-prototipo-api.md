@@ -24,3 +24,7 @@ A mesma cena (um triângulo colorido, 256x256, fundo cinza) renderizada fora da 
 ## Recomendação
 
 SDL_GPU para o M2, atrás da interface fina prevista na D3 da v1. Se um recurso futuro exigir Vulkan cru, a troca fica restrita ao backend. Os shaders continuam em SPIR-V (M2-D2 decide a linguagem de origem). Revisada pelo Codex antes de entrar em `docs/07-especificacao-m2.md`.
+
+## M2-D2: Slang
+
+`proto/m2-api/tri.slang` tem os dois estágios num arquivo só. O `slangc` 2026.24.1 (binário oficial do GitHub, Linux x86_64) gera SPIR-V que o protótipo Vulkan carrega sem mudança: a imagem sai idêntica byte a byte à versão GLSL (`slang.sh`, `M2SLANG: PASS`). O Slang chama o ponto de entrada de `main` no SPIR-V por padrão. Falta medir no SDL_GPU, que aceita o mesmo SPIR-V. Custo: o Slang não vem nos pacotes do Debian, então o build precisa baixar uma versão fixa (com checksum) ou cair no glslang.
