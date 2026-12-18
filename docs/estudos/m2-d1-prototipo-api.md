@@ -55,3 +55,9 @@ A cena roda fora da tela, em 256x256:
 - limpeza com escopo.
 
 `spike.sh` roda com `VK_LAYER_KHRONOS_validation` e synchronization validation e falha a qualquer mensagem. Também confere pixels de profundidade, xadrez, lightmap e pose final, e provoca uma falha de inicialização (`--fail-init`), que precisa sair com código diferente de zero e validação limpa. Resultado no WSL com lavapipe: `SPIKE: PASS`. Requer o pacote `vulkan-validationlayers`.
+
+## Janela no Windows (`window.cpp`, `window.ps1`)
+
+O teste usa Vulkan 1.3 nativo no Windows: SDL3 para a janela, superfície via `SDL_Vulkan_CreateSurface`, apresentação FIFO e 2 quadros em voo. A swapchain é recriada em `OUT_OF_DATE`/`SUBOPTIMAL` e em redimensionamento; a renderização para enquanto a janela está minimizada. Compila com MinGW g++ e o Vulkan SDK 1.4.350, que traz os headers e a biblioteca do SDL3.
+
+`window.ps1` roda `window --selftest` com validação e synchronization validation: 120 quadros, troca de tamanho, minimizar e restaurar. Resultado: 2 recriações de swapchain, 120 quadros apresentados, 0 mensagens de validação, `WINDOW: PASS`. A cena usa o triângulo (`tri.vert`/`tri.frag`).
