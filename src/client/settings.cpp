@@ -12,6 +12,14 @@
 
 namespace qw {
 
+bool Settings::parseFov(const std::string& text, int& out) {
+    int v = 0;
+    auto [p, ec] = std::from_chars(text.data(), text.data() + text.size(), v);
+    if (ec != std::errc() || p != text.data() + text.size() || v < kFovMin || v > kFovMax) return false;
+    out = v;
+    return true;
+}
+
 std::string Settings::cleanName(const std::string& s) {
     std::string o;
     for (unsigned char c : s)
@@ -34,11 +42,7 @@ Settings Settings::parse(const std::string& text) {
         } else if (key == "fullscreen" && (value == "0" || value == "1")) s.fullscreen = value == "1";
         else if (key == "hud" && (value == "0" || value == "1")) s.showHud = value == "1";
         else if (key == "vsync" && (value == "0" || value == "1")) s.vsync = value == "1";
-        else if (key == "fov") {
-            int v = 0;
-            auto [p, ec] = std::from_chars(value.data(), value.data() + value.size(), v);
-            if (ec == std::errc() && p == value.data() + value.size() && v >= kFovMin && v <= kFovMax) s.fov = v;
-        }
+        else if (key == "fov") parseFov(value, s.fov);
     }
     return s;
 }

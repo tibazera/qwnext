@@ -122,9 +122,9 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
     <div class="set"><span class="label">V-sync</span>
       <button id="vsync" class="toggle" data-class-on="vsync" data-event-click="action('vsync')">{{ vsync ? 'Ligado' : 'Desligado (menor latência)' }}</button></div>
     <div class="set"><span class="label">Campo de visão</span>
-      <button id="fov-down" class="step" data-event-click="action('fov-')">−</button>
+      <button id="fov-down" class="step" data-event-click="action('fov-down')">−</button>
       <span class="fov">{{ fov }}°</span>
-      <button id="fov-up" class="step" data-event-click="action('fov+')">+</button></div>
+      <button id="fov-up" class="step" data-event-click="action('fov-up')">+</button></div>
     <span class="soon">Resolução de render, skins e controles: próximas etapas.</span>
   </div>
 </div>

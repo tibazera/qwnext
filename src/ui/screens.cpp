@@ -55,8 +55,8 @@ const char* actionId(Menu::Action a) {
         case Menu::Action::ToggleFullscreen: return "fullscreen";
         case Menu::Action::ToggleHud: return "hud";
         case Menu::Action::ToggleVsync: return "vsync";
-        case Menu::Action::FovDown: return "fov-";
-        case Menu::Action::FovUp: return "fov+";
+        case Menu::Action::FovDown: return "fov-down";
+        case Menu::Action::FovUp: return "fov-up";
         default: return "";
     }
 }
@@ -112,7 +112,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
                     : a == "refresh" ? Menu::Action::Refresh : a == "fullscreen" ? Menu::Action::ToggleFullscreen
-                    : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "fov-" ? Menu::Action::FovDown : a == "fov+" ? Menu::Action::FovUp : a == "pick" ? Menu::Action::Open : Menu::Action::None;
+                    : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "fov-down" ? Menu::Action::FovDown : a == "fov-up" ? Menu::Action::FovUp : a == "pick" ? Menu::Action::Open : Menu::Action::None;
         ip->chosen = a == "pick" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
         if (a == "pick" && ip->chosen.empty()) ip->pending = Menu::Action::None;  // never fall back to the typed field
     });

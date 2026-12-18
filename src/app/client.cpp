@@ -342,9 +342,7 @@ int main(int argc, char** argv) {
         else if (c == "fov") {
             const std::string v = rest();
             if (!blank(v)) {
-                const qw::Settings parsed = qw::Settings::parse("fov " + v + "\n");
-                if (parsed.fov != 90 || v == "90") {
-                    settings.fov = parsed.fov;
+                if (qw::Settings::parseFov(v, settings.fov)) {
                     saveSettings();
                 } else console.print("fov: use um número de 60 a 130");
             }

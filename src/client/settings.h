@@ -13,6 +13,7 @@ struct Settings {
     bool vsync = true;
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 130;
+    static bool parseFov(const std::string& text, int& out);  // whole text an integer in range
 
     static Settings parse(const std::string& text);
     std::string serialize() const;
