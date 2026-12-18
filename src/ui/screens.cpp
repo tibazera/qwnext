@@ -136,7 +136,15 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
 
 Screens::~Screens() = default;
 
-void Screens::resize(int width, int height) { impl_->ui->resize(width, height); }
+void Screens::resize(int width, int height) {
+    Rml::Element* log = impl_->conDoc->GetElementById("log");
+    const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
+    impl_->ui->resize(width, height);
+    if (log && atBottom && impl_->conDoc->IsVisible()) {  // a console at the bottom stays there across the relayout
+        impl_->ui->context().Update();
+        log->SetScrollTop(log->GetScrollHeight());
+    }
+}
 
 void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                     Overlay& out) {
