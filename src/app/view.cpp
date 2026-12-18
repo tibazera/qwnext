@@ -33,11 +33,10 @@ static bool demoScene(const std::string& path, float time, int track, qw::Scene&
     qw::buildScene(demo.parser(), track, scene);
     styles.assign(demo.parser().lightstyles.begin(), demo.parser().lightstyles.end());
     if (scene.map.empty()) { err = "demo has no map"; return false; }
-    if (scene.tracked < 0) { err = "no player to track"; return false; }
     int animated = 0;
     for (const auto& p : styles) animated += p.size() > 1;
     std::printf("view: demo t=%.1f map %s, %d animated lightstyles, tracking slot %d (%s)\n", time, scene.map.c_str(), animated, scene.tracked,
-                demo.parser().players[scene.tracked].userinfo.c_str());
+                scene.tracked >= 0 ? demo.parser().players[scene.tracked].userinfo.c_str() : "nobody");
     return true;
 }
 
@@ -83,8 +82,13 @@ int main(int argc, char** argv) {
             return 1;
         }
         map = scene.map;
-        for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
-        havePos = true;
+        if (scene.tracked >= 0) {
+            for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
+            havePos = true;
+        } else if (!havePos) {  // nobody in the game (a spectator-only recording): --pos gives the camera
+            std::fprintf(stderr, "view: %s: no player to track at t=%.1f; pass --pos\n", demo.c_str(), demoTime);
+            return 1;
+        }
     }
     if (basedir.empty() || map.empty() || out.empty() || !havePos) return usage();
 

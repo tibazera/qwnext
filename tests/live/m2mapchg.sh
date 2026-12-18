@@ -1,0 +1,24 @@
+#!/bin/sh
+# M2 A4: record a live dm6 -> dm4 change with qwnext-spectate, then check the recording in the renderer:
+# before the change qwnext-view shows dm6, after it dm4, both with clean validation.
+# Needs the WSL test server (~/qwnext-srv, ezquakesv + KTX) and a render basedir with pak0 (BASE).
+set -e
+SRV=${SRV:-./ezquakesv}; PORT=${PORT:-27612}
+BASE=${BASE:-$HOME/qwnext-live-base}
+BUILD=${BUILD:-$HOME/qwnext-build}
+QWD=/tmp/m2mapchg.qwd
+cd ~/qwnext-srv
+pkill -f "$SRV -port $PORT" 2>/dev/null || true; sleep 0.5
+rm -f /tmp/srvfifo_m2; mkfifo /tmp/srvfifo_m2
+( sleep 8; echo "map dm4"; sleep 30 ) > /tmp/srvfifo_m2 &
+$SRV -port $PORT -progtype 1 -game ktx +map dm6 < /tmp/srvfifo_m2 > srv_$PORT.log 2>&1 &
+sleep 2
+timeout 60 "$BUILD/qwnext-spectate" 127.0.0.1:$PORT --duration 20 --basedir "$BASE" --record "$QWD" > /tmp/m2mapchg.log 2>&1 || { tail -5 /tmp/m2mapchg.log; exit 1; }
+pkill -f "$SRV -port $PORT" || true
+grep -q "map changes 1" /tmp/m2mapchg.log || { echo "FAIL: live map change not seen"; grep "time " /tmp/m2mapchg.log; exit 1; }
+early=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 3 --pos 0 0 0 --size 160x120 --validation --out /tmp/m2a.ppm | tail -1)
+late=$("$BUILD/qwnext-view" --basedir "$BASE" --game ktx --demo "$QWD" --time 16 --pos 0 0 0 --size 160x120 --validation --out /tmp/m2b.ppm | tail -1)
+echo "$early"; echo "$late"
+case "$early" in *maps/dm6.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm6 early"; exit 1;; esac
+case "$late" in *maps/dm4.bsp*"validation messages 0") ;; *) echo "FAIL: expected dm4 late"; exit 1;; esac
+echo "M2 MAPCHANGE: PASS"

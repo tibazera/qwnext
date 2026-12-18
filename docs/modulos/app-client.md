@@ -79,3 +79,11 @@ Com `download.cpp` portado (veja `fs.md`), o modo ao vivo também funciona no Wi
 ## Servidor público (A1 ao vivo)
 
 Com `qwnext.exe --connect 45.234.93.70:27500 --validation --selftest 20` no Windows nativo, o servidor brasileiro do hub, no mapa custom `bravado`, mandou o mapa por download. Resultado: 7149 quadros, 0 mensagens de validação, PASS.
+
+## A4 com QWD gravado: `tests/live/m2mapchg.sh`
+
+O teste sobe o ezquakesv/KTX no WSL em dm6 e troca para dm4 aos 8 s. O `qwnext-spectate --record` grava a sessão e precisa registrar `map changes 1`. Depois, o `qwnext-view` renderiza a gravação em dois momentos: em t=3 tem de aparecer dm6, e em t=16, dm4. Nas duas capturas, a validação tem de vir sem mensagens.
+
+Como só há espectador no servidor, o `qwnext-view` agora aceita `--pos` como câmera livre quando a demo não tem jogador para seguir. Sem `--pos`, ele dá um erro claro.
+
+Resultado: `M2 MAPCHANGE: PASS`.
