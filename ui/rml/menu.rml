@@ -55,6 +55,8 @@ badge.live { background-color: #3cc864; color: #0a0e14; }
 .set .label { flex: 1; color: #c8d0d8; }
 .set .value { flex: 0 0 260dp; padding: 8dp 12dp; background-color: #202630; border-radius: 6dp; height: 22dp; overflow: hidden; white-space: nowrap; }
 button.toggle { flex: 0 0 260dp; margin-right: 0; }
+button.step { flex: 0 0 44dp; margin-right: 0; }
+.set .fov { flex: 0 0 172dp; text-align: center; }
 button.toggle.on { background-color: #28aae6; color: #0a0e14; }
 .soon { display: block; margin-top: 18dp; color: #8a96a3; font-size: 15dp; }
 </style>
@@ -119,7 +121,11 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
       <button id="hud" class="toggle" data-class-on="show_hud" data-event-click="action('hud')">{{ show_hud ? 'Visível' : 'Oculto' }}</button></div>
     <div class="set"><span class="label">V-sync</span>
       <button id="vsync" class="toggle" data-class-on="vsync" data-event-click="action('vsync')">{{ vsync ? 'Ligado' : 'Desligado (menor latência)' }}</button></div>
-    <span class="soon">Resolução de render, FOV, skins e controles: próximas etapas.</span>
+    <div class="set"><span class="label">Campo de visão</span>
+      <button id="fov-down" class="step" data-event-click="action('fov-')">−</button>
+      <span class="fov">{{ fov }}°</span>
+      <button id="fov-up" class="step" data-event-click="action('fov+')">+</button></div>
+    <span class="soon">Resolução de render, skins e controles: próximas etapas.</span>
   </div>
 </div>
 </body>

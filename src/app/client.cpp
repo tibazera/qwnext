@@ -285,6 +285,10 @@ int main(int argc, char** argv) {
             const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
             if (!SDL_SetWindowFullscreen(win, !now)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
         }
+        if (a == qw::Menu::Action::FovDown || a == qw::Menu::Action::FovUp) {
+            settings.fov = std::clamp(settings.fov + (a == qw::Menu::Action::FovUp ? 5 : -5), qw::Settings::kFovMin, qw::Settings::kFovMax);
+            saveSettings();
+        }
         if (a == qw::Menu::Action::ToggleVsync) {
             settings.vsync = !settings.vsync;
             r->setVsync(settings.vsync);
@@ -309,7 +313,7 @@ int main(int argc, char** argv) {
             return r;
         };
         const std::string& c = w[0];
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -335,6 +339,17 @@ int main(int argc, char** argv) {
             console.print("name: " + settings.sendName() + " (vale na próxima conexão)");
         } else if (c == "fullscreen") act(qw::Menu::Action::ToggleFullscreen);
         else if (c == "hud") act(qw::Menu::Action::ToggleHud);
+        else if (c == "fov") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                const qw::Settings parsed = qw::Settings::parse("fov " + v + "\n");
+                if (parsed.fov != 90 || v == "90") {
+                    settings.fov = parsed.fov;
+                    saveSettings();
+                } else console.print("fov: use um número de 60 a 130");
+            }
+            console.print("fov " + std::to_string(settings.fov));
+        }
         else if (c == "vsync") {
             act(qw::Menu::Action::ToggleVsync);
             console.print(std::string("vsync ") + (settings.vsync ? "1" : "0"));
@@ -666,6 +681,7 @@ int main(int argc, char** argv) {
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
+        cam.fovX = static_cast<float>(settings.fov);
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).

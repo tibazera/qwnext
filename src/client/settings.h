@@ -11,6 +11,8 @@ struct Settings {
     bool fullscreen = false;
     bool showHud = true;
     bool vsync = true;
+    int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
+    static constexpr int kFovMin = 60, kFovMax = 130;
 
     static Settings parse(const std::string& text);
     std::string serialize() const;
