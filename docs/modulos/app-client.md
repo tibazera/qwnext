@@ -89,3 +89,9 @@ O teste sobe o ezquakesv/KTX no WSL em dm6 e troca para dm4 aos 8 s. O `qwnext-s
 Como só há espectador no servidor, o `qwnext-view` agora aceita `--pos` como câmera livre quando a demo não tem jogador para seguir. Sem `--pos`, ele dá um erro claro.
 
 Resultado: `M2 MAPCHANGE: PASS`.
+
+## `--selftest-bad SOURCE` (A7 no mesmo processo)
+
+O parâmetro pode ser repetido. Antes da origem válida, cada origem ruim passa pelo mesmo `openSource` do menu. Se ela abrir e o defeito só aparecer na reprodução, a demo avança do mesmo jeito que no laço de quadros. Cada uma tem de terminar com mensagem e sem origem aberta. Depois, a origem válida roda no mesmo processo.
+
+Testado com QWD ausente, QWD com lixo, QWD truncado e `127.0.0.1:1` (sem resposta): todos foram recusados com mensagem, e o selftest com o pub1b passou.

@@ -15,6 +15,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "client/assets.h"
 #include "client/live.h"
@@ -52,6 +53,7 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
+    std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -65,6 +67,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
+        else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
     if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
@@ -136,6 +139,19 @@ int main(int argc, char** argv) {
         return demo ? &demo->parser() : nullptr;
     };
 
+    // A7 in one process: each bad source goes through the menu path, must leave a message and no source,
+    // and the good source opened next must work in the same client.
+    for (const std::string& bad : selftestBad) {
+        menu.input = bad;
+        menu.status.clear();
+        if (openSource(bad)) {  // some damage only shows while playing: run it the way the frame loop does
+            if (!demo || demo->advance(1e6)) return fail("selftest: bad source played: " + bad);
+            menu.status = demo->error();
+            demo.reset();
+        }
+        if (menu.status.empty() || hasSource()) return fail("selftest: bad source left no message or a source: " + bad);
+        std::printf("qwnext: selftest bad source refused: %s: %s\n", bad.c_str(), menu.status.c_str());
+    }
     if (!demoPath.empty() || !server.empty()) {
         menu.input = demoPath.empty() ? server : demoPath;
         if (!openSource(menu.input)) return fail(menu.status);  // a source named on the command line must work
