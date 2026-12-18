@@ -1,0 +1,29 @@
+# Módulo `world` (src/world)
+
+Carrega o mundo do mapa para o renderizador do M2. Não depende de GPU: produz uma malha de triângulos que o backend Vulkan só precisa enviar.
+
+## `bsp.h` / `bsp.cpp`
+
+`loadBspWorld(bytes)` aceita BSP29, BSP2 e 2PSB e recusa a versão 30 (Half-Life, texturas em outro formato). Monta só o modelo 0 (o mundo); entidades de brush (portas, plataformas) ficam para depois.
+
+Saída (`BspWorld`):
+- `vertices`: posição, coordenadas de textura em texels (`st`) e coordenadas de lightmap em luxels a partir da origem do lightmap da face (`lm`, já com +0,5 para cair no centro do luxel).
+- `indices`: cada face em leque de triângulos.
+- `faces`: faixa de índices, textura, tamanho do lightmap (`lmW` x `lmH`), `lightofs`, os 4 `styles` e as flags do texinfo. Faces especiais (flag 1: céu, água) ficam sem lightmap.
+- `textures`: nome, tamanho e pixels do mip 0 em índices de paleta. Vem vazio quando a textura não está no BSP.
+- `lighting`: o lump de luz como está, 8 bits por luxel.
+
+O tamanho do lightmap segue o Quake: extents de `s` e `t` sobre os vértices, `floor(min/16)` e `ceil(max/16)`, mais 1. O cálculo usa double, como o Quake, para não deslocar luxels em mapas com coordenadas grandes.
+
+Toda leitura confere limites. Qualquer índice, offset ou tamanho fora do arquivo faz a função devolver vazio, sem ler além do buffer.
+
+## Testes
+
+`testBspWorld` em `tests/test_main.cpp`:
+- monta um BSP29 de uma face só e confere vértices, índices, extents do lightmap, coordenadas `lm` e a textura;
+- testa todo truncamento do arquivo (com ASan, prova que não há leitura fora do buffer);
+- confere que a versão 30 é recusada.
+
+Com `QWNEXT_BSP=caminho` o teste também carrega um mapa real e imprime faces, triângulos e texturas. Conferido assim:
+- dm2: 4757 faces, 14540 triângulos, 37 texturas;
+- farroom (BSP29) e farroom2 (BSP2): 42 faces e 100 triângulos cada.

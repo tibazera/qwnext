@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -16,6 +17,7 @@
 #include "proto/checksum.h"
 #include "proto/msg.h"
 #include "proto/svc.h"
+#include "world/bsp.h"
 
 using namespace qw;
 
@@ -420,7 +422,78 @@ static void testDownload() {
     fs::remove_all(base);
 }
 
+
+// A one-face BSP29: a 64x32 quad on z=0, a 16x16 texture, 5x3 luxels of light with one style.
+static std::vector<uint8_t> tinyBsp() {
+    std::vector<uint8_t> b(4 + 15 * 8, 0);
+    auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; i++) b.push_back(static_cast<uint8_t>(v >> (8 * i))); };
+    auto putf = [&](float f) { uint32_t v; std::memcpy(&v, &f, 4); put32(v); };
+    auto put16 = [&](uint16_t v) { b.push_back(static_cast<uint8_t>(v)); b.push_back(static_cast<uint8_t>(v >> 8)); };
+    auto setLump = [&](int i, size_t start) {
+        uint32_t o = static_cast<uint32_t>(start), l = static_cast<uint32_t>(b.size() - start);
+        std::memcpy(&b[4 + i * 8], &o, 4); std::memcpy(&b[8 + i * 8], &l, 4);
+    };
+    b[0] = 29;
+    size_t at = b.size();  // textures
+    put32(1); put32(8);
+    const char name[16] = "wall";
+    b.insert(b.end(), name, name + 16); put32(16); put32(16); put32(40); put32(0); put32(0); put32(0);
+    for (int i = 0; i < 256; i++) b.push_back(static_cast<uint8_t>(i));
+    setLump(2, at);
+    at = b.size();  // vertexes
+    for (float v : {0.f, 0.f, 0.f, 64.f, 0.f, 0.f, 64.f, 32.f, 0.f, 0.f, 32.f, 0.f}) putf(v);
+    setLump(3, at);
+    at = b.size();  // texinfo: s = x, t = y
+    for (float v : {1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f}) putf(v);
+    put32(0); put32(0);
+    setLump(6, at);
+    at = b.size();  // faces
+    put16(0); put16(0); put32(0); put16(4); put16(0);
+    b.push_back(0); b.push_back(255); b.push_back(255); b.push_back(255); put32(0);
+    setLump(7, at);
+    at = b.size();  // lighting: (64/16+1) x (32/16+1) = 5 x 3
+    for (int i = 0; i < 15; i++) b.push_back(static_cast<uint8_t>(i * 10));
+    setLump(8, at);
+    at = b.size();  // edges
+    for (uint16_t v : {0, 1, 1, 2, 2, 3, 3, 0}) put16(v);
+    setLump(12, at);
+    at = b.size();  // surfedges
+    for (uint32_t v : {0u, 1u, 2u, 3u}) put32(v);
+    setLump(13, at);
+    at = b.size();  // models: world uses face 0, count 1
+    for (int i = 0; i < 14; i++) put32(0);
+    put32(0); put32(1);
+    setLump(14, at);
+    return b;
+}
+
+static void testBspWorld() {
+    auto bsp = tinyBsp();
+    assert(qw::validBsp(bsp));
+    auto w = qw::loadBspWorld(bsp);
+    assert(w && w->faces.size() == 1 && w->vertices.size() == 4 && w->indices.size() == 6);
+    const auto& f = w->faces[0];
+    assert(f.lmW == 5 && f.lmH == 3 && f.lightofs == 0 && f.styles[0] == 0 && f.texture == 0);
+    assert(w->textures[0].name == "wall" && w->textures[0].pixels.size() == 256 && w->textures[0].pixels[255] == 255);
+    assert(w->vertices[2].st[0] == 64 && w->vertices[2].st[1] == 32);
+    assert(w->vertices[2].lm[0] == 4.5f && w->vertices[2].lm[1] == 2.5f && w->vertices[0].lm[0] == 0.5f);
+    for (size_t n = 0; n < bsp.size(); n++) {  // every truncation fails cleanly (ASan catches overreads)
+        std::vector<uint8_t> cut(bsp.begin(), bsp.begin() + n);
+        (void)qw::loadBspWorld(cut);
+    }
+    auto bad = bsp; bad[0] = 30;  // Half-Life BSP is refused
+    assert(!qw::loadBspWorld(bad));
+    if (const char* path = std::getenv("QWNEXT_BSP")) {  // optional: a real map
+        std::ifstream in(path, std::ios::binary);
+        std::vector<uint8_t> real((std::istreambuf_iterator<char>(in)), {});
+        auto rw = qw::loadBspWorld(real);
+        assert(rw);
+        std::printf("bsp %s: %zu faces, %zu tris, %zu textures\n", path, rw->faces.size(), rw->indices.size() / 3, rw->textures.size());
+    }
+}
+
 int main() {
+    testBspWorld();
     testDownload();
     testLimits();
     testReplacementDeltas();

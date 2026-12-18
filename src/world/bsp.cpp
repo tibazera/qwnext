@@ -1,0 +1,152 @@
+#include "world/bsp.h"
+
+#include <cmath>
+#include <cstring>
+
+namespace qw {
+namespace {
+
+enum Lump { Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
+
+struct Reader {
+    const std::vector<uint8_t>& d;
+    bool ok = true;
+    uint32_t u32(size_t o) {
+        if (o + 4 > d.size()) { ok = false; return 0; }
+        return d[o] | d[o + 1] << 8 | d[o + 2] << 16 | static_cast<uint32_t>(d[o + 3]) << 24;
+    }
+    int32_t i32(size_t o) { return static_cast<int32_t>(u32(o)); }
+    uint16_t u16(size_t o) {
+        if (o + 2 > d.size()) { ok = false; return 0; }
+        return static_cast<uint16_t>(d[o] | d[o + 1] << 8);
+    }
+    float f32(size_t o) { uint32_t v = u32(o); float f; std::memcpy(&f, &v, 4); return f; }
+};
+
+}  // namespace
+
+std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
+    Reader r{bsp};
+    if (bsp.size() < 4 + 15 * 8) return std::nullopt;
+    const bool wide = std::memcmp(bsp.data(), "BSP2", 4) == 0 || std::memcmp(bsp.data(), "2PSB", 4) == 0;
+    const uint32_t version = r.u32(0);
+    if (!wide && version != 29) return std::nullopt;  // 30 is Half-Life BSP: different textures, not in M2
+
+    struct L { size_t ofs, len; };
+    auto lump = [&](int i) -> std::optional<L> {
+        size_t ofs = r.u32(4 + i * 8), len = r.u32(8 + i * 8);
+        if (ofs > bsp.size() || len > bsp.size() - ofs) return std::nullopt;
+        return L{ofs, len};
+    };
+    auto lv = lump(Vertexes), le = lump(Edges), lse = lump(Surfedges), lf = lump(Faces), lti = lump(Texinfo),
+         lt = lump(Textures), ll = lump(Lighting), lm = lump(Models);
+    if (!lv || !le || !lse || !lf || !lti || !lt || !ll || !lm) return std::nullopt;
+
+    const size_t faceSize = wide ? 28 : 20, edgeSize = wide ? 8 : 4;
+    const size_t nVerts = lv->len / 12, nEdges = le->len / edgeSize, nSurf = lse->len / 4,
+                 nFaces = lf->len / faceSize, nTexinfo = lti->len / 40;
+    if (lm->len < 64) return std::nullopt;
+
+    BspWorld w;
+    w.lighting.assign(bsp.begin() + ll->ofs, bsp.begin() + ll->ofs + ll->len);
+
+    // Textures: miptex headers and mip 0 pixels when stored inside the BSP.
+    if (lt->len >= 4) {
+        int32_t n = r.i32(lt->ofs);
+        if (n < 0 || static_cast<size_t>(n) > (lt->len - 4) / 4) return std::nullopt;
+        w.textures.resize(n);
+        for (int32_t i = 0; i < n; i++) {
+            int32_t mo = r.i32(lt->ofs + 4 + i * 4);
+            if (mo < 0) continue;  // -1 marks a missing texture
+            size_t m = lt->ofs + mo;
+            if (static_cast<size_t>(mo) + 40 > lt->len) return std::nullopt;
+            WorldTexture& t = w.textures[i];
+            t.name.assign(reinterpret_cast<const char*>(&bsp[m]), strnlen(reinterpret_cast<const char*>(&bsp[m]), 16));
+            t.width = r.u32(m + 16); t.height = r.u32(m + 20);
+            uint32_t p0 = r.u32(m + 24);
+            if (t.width > 4096 || t.height > 4096) return std::nullopt;
+            size_t px = static_cast<size_t>(t.width) * t.height;
+            if (p0 && px && p0 <= lt->len - mo && px <= lt->len - mo - p0)
+                t.pixels.assign(bsp.begin() + m + p0, bsp.begin() + m + p0 + px);
+        }
+    }
+
+    // Model 0 is the world.
+    int32_t first = r.i32(lm->ofs + 56), count = r.i32(lm->ofs + 60);
+    if (first < 0 || count < 0 || static_cast<size_t>(first) + count > nFaces) return std::nullopt;
+
+    for (int32_t fi = first; fi < first + count; fi++) {
+        size_t f = lf->ofs + fi * faceSize;
+        int32_t firstEdge, numEdges, texinfo; size_t st;
+        if (wide) { firstEdge = r.i32(f + 8); numEdges = r.i32(f + 12); texinfo = r.i32(f + 16); st = f + 20; }
+        else { firstEdge = r.i32(f + 4); numEdges = r.u16(f + 8); texinfo = r.u16(f + 10); st = f + 12; }
+        int32_t lightofs = r.i32(st + 4);
+        if (!r.ok) return std::nullopt;
+        if (numEdges < 3 || firstEdge < 0 || static_cast<size_t>(firstEdge) + numEdges > nSurf ||
+            texinfo < 0 || static_cast<size_t>(texinfo) >= nTexinfo)
+            return std::nullopt;
+
+        size_t ti = lti->ofs + texinfo * 40;
+        float vecs[2][4];
+        for (int a = 0; a < 2; a++) for (int b = 0; b < 4; b++) vecs[a][b] = r.f32(ti + (a * 4 + b) * 4);
+        int32_t miptex = r.i32(ti + 32);
+        uint32_t flags = r.u32(ti + 36);
+
+        WorldFace face;
+        face.texture = miptex >= 0 && static_cast<size_t>(miptex) < w.textures.size() ? miptex : -1;
+        face.texFlags = flags;
+        for (int s = 0; s < 4; s++) face.styles[s] = bsp[st + s];
+        face.firstIndex = static_cast<uint32_t>(w.indices.size());
+
+        const size_t base = w.vertices.size();
+        float mins[2] = {1e30f, 1e30f}, maxs[2] = {-1e30f, -1e30f};
+        for (int32_t e = 0; e < numEdges; e++) {
+            int32_t se = r.i32(lse->ofs + (firstEdge + e) * 4);
+            size_t ei = static_cast<size_t>(se < 0 ? -static_cast<int64_t>(se) : se);
+            if (ei >= nEdges) return std::nullopt;
+            size_t eo = le->ofs + ei * edgeSize;
+            uint32_t v = wide ? r.u32(eo + (se < 0 ? 4 : 0)) : r.u16(eo + (se < 0 ? 2 : 0));
+            if (v >= nVerts) return std::nullopt;
+            WorldVertex wv{};
+            for (int k = 0; k < 3; k++) wv.pos[k] = r.f32(lv->ofs + v * 12 + k * 4);
+            for (int a = 0; a < 2; a++) {
+                // Quake computes extents in double precision; float here shifts luxels on far-out maps.
+                double s = static_cast<double>(wv.pos[0]) * vecs[a][0] + static_cast<double>(wv.pos[1]) * vecs[a][1] +
+                           static_cast<double>(wv.pos[2]) * vecs[a][2] + vecs[a][3];
+                wv.st[a] = static_cast<float>(s);
+                mins[a] = std::fmin(mins[a], wv.st[a]); maxs[a] = std::fmax(maxs[a], wv.st[a]);
+            }
+            w.vertices.push_back(wv);
+        }
+
+        if (!(flags & 1) && lightofs >= 0) {
+            int bmin[2], ext[2];
+            for (int a = 0; a < 2; a++) {
+                bmin[a] = static_cast<int>(std::floor(mins[a] / 16));
+                ext[a] = static_cast<int>(std::ceil(maxs[a] / 16)) - bmin[a] + 1;
+            }
+            size_t need = static_cast<size_t>(ext[0]) * ext[1];
+            int nstyles = 0;
+            while (nstyles < 4 && face.styles[nstyles] != 255) nstyles++;
+            if (ext[0] <= 0 || ext[1] <= 0 || ext[0] > 1024 || ext[1] > 1024 ||
+                static_cast<size_t>(lightofs) > w.lighting.size() || need * nstyles > w.lighting.size() - lightofs)
+                return std::nullopt;
+            face.lmW = static_cast<uint16_t>(ext[0]); face.lmH = static_cast<uint16_t>(ext[1]);
+            face.lightofs = lightofs;
+            for (size_t i = base; i < w.vertices.size(); i++)
+                for (int a = 0; a < 2; a++) w.vertices[i].lm[a] = w.vertices[i].st[a] / 16 - bmin[a] + 0.5f;
+        }
+
+        for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan
+            w.indices.push_back(static_cast<uint32_t>(base));
+            w.indices.push_back(static_cast<uint32_t>(base + k));
+            w.indices.push_back(static_cast<uint32_t>(base + k + 1));
+        }
+        face.indexCount = static_cast<uint32_t>(w.indices.size()) - face.firstIndex;
+        w.faces.push_back(face);
+    }
+    if (!r.ok) return std::nullopt;
+    return w;
+}
+
+}  // namespace qw
