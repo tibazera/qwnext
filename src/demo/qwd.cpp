@@ -57,3 +57,41 @@ void QwdWriter::finish(float time) {
 }
 
 }  // namespace qw
+
+namespace qw {
+
+bool QwdReader::next(QwdRecord& rec) {
+    auto rd = [&](void* p, size_t n) { return static_cast<bool>(f_.read(static_cast<char*>(p), static_cast<std::streamsize>(n))); };
+    auto i32 = [&](int32_t& v) {
+        uint8_t b[4];
+        if (!rd(b, 4)) return false;
+        v = static_cast<int32_t>(b[0] | b[1] << 8 | b[2] << 16 | static_cast<uint32_t>(b[3]) << 24);
+        return true;
+    };
+    int32_t t;
+    if (!i32(t)) return false;  // clean end of file
+    std::memcpy(&rec.time, &t, 4);
+    if (!rd(&rec.type, 1)) { err_ = "truncated record header"; return false; }
+    rec.data.clear();
+    switch (rec.type) {
+    case dem_cmd:
+        rec.data.resize(36);
+        if (!rd(rec.data.data(), 36)) { err_ = "truncated dem_cmd"; return false; }
+        return true;
+    case dem_read: {
+        int32_t len;
+        if (!i32(len) || len < 0 || len > 65536) { err_ = "bad dem_read length"; return false; }
+        rec.data.resize(static_cast<size_t>(len));
+        if (len && !rd(rec.data.data(), static_cast<size_t>(len))) { err_ = "truncated dem_read"; return false; }
+        return true;
+    }
+    case dem_set:
+        if (!i32(rec.outgoing) || !i32(rec.incoming)) { err_ = "truncated dem_set"; return false; }
+        return true;
+    default:
+        err_ = "unknown record type " + std::to_string(rec.type);
+        return false;
+    }
+}
+
+}  // namespace qw

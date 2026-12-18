@@ -27,6 +27,7 @@ struct PlayerState {
     int flags = 0, frame = 0, msec = 0, modelindex = 0, skinnum = 0, effects = 0, weaponframe = 0, alpha = 255;
     float origin[3] = {0, 0, 0};
     float velocity[3] = {0, 0, 0};
+    float viewangles[3] = {0, 0, 0};  // from the PF_COMMAND usercmd; 0 when the server did not send one
 };
 
 // Replacement-delta (FTE_PEXT2_REPLACEMENTDELTAS) entity: the fields a spectator uses.

@@ -32,11 +32,11 @@ void skipCoords(MsgReader& r, int n) {
     for (int i = 0; i < n; ++i) r.coord();
 }
 
-void skipDeltaUsercmd(MsgReader& r) {
+// Delta from a null usercmd, as ezQuake's CL_ParsePlayerinfo does; keeps only the view angles.
+void readDeltaUsercmd(MsgReader& r, float angles[3]) {
     int bits = r.u8();
-    if (bits & CM_ANGLE1) r.s16();
-    if (bits & CM_ANGLE2) r.s16();
-    if (bits & CM_ANGLE3) r.s16();
+    const int angleBits[3] = {CM_ANGLE1, CM_ANGLE2, CM_ANGLE3};  // not consecutive bits; read in this order
+    for (int i = 0; i < 3; ++i) angles[i] = (bits & angleBits[i]) ? r.s16() * (360.0f / 65536) : 0;
     if (bits & CM_FORWARD) r.s16();
     if (bits & CM_SIDE) r.s16();
     if (bits & CM_UP) r.s16();
@@ -480,7 +480,7 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     for (auto& o : st.origin) o = mfc ? r.floatCoord() : r.coord();
     st.frame = r.u8();
     st.msec = (flags & PF_MSEC) ? r.u8() : 0;
-    if (flags & PF_COMMAND) skipDeltaUsercmd(r);
+    if (flags & PF_COMMAND) readDeltaUsercmd(r, st.viewangles);
     for (int i = 0; i < 3; ++i) st.velocity[i] = (flags & (PF_VELOCITY1 << i)) ? r.s16() : 0;
     // Without PF_MODEL the player uses progs/player.mdl from the precache list (ezQuake cl_ents.c).
     if (flags & PF_MODEL) st.modelindex = r.u8();

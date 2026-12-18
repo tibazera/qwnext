@@ -36,3 +36,16 @@ Limites atuais (`ponytail:`):
 Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z --angles P Y R --size WxH --out f.ppm [--validation]`. Só é compilada quando o CMake encontra Vulkan e glslangValidator. Lê o mapa e `gfx/palette.lmp` pelo `Vfs` (paks e arquivos soltos). Com `--validation`, sai com código 1 se houver qualquer mensagem.
 
 Primeira captura: dm2 do pak1, do spawn em (2560, -192, 54) olhando para yaw 180, em 640x480. Saíram 4631 faces, atlas de 512 e 0 mensagens de validação, com texturas, lightmaps e fullbrights corretos. Um BSP de servidor (texturas zeradas) renderiza a geometria, mas com texturas lisas.
+
+### Câmera de demo
+
+`qwnext-view --demo arquivo.qwd --time S [--track SLOT]` lê a demo com `QwdReader` (`src/demo/qwd.h`). O fluxo:
+- passa cada `dem_read` pelo `SvcParser`, até `S` segundos depois do primeiro registro, pulando o cabeçalho de netchan de 8 bytes e ignorando pacotes connectionless;
+- cada `dem_cmd` avança a sequência de saída, e `dem_set` a redefine;
+- o mapa vem de `models[1]`;
+- a câmera é o olho do jogador acompanhado: origem + 22 (`DEFAULT_VIEWHEIGHT`) e os ângulos de visão;
+- sem `--track`, acompanha o primeiro jogador com posição.
+
+Os ângulos vêm do usercmd `PF_COMMAND` de `svc_playerinfo`. O parser agora guarda esse usercmd em `PlayerState::viewangles`, em vez de descartá-lo. A conversão é a do ezQuake: delta a partir de um usercmd nulo, `s16 * 360/65536`, com os bits CM_ANGLE1, CM_ANGLE2 e CM_ANGLE3 lidos nessa ordem, embora não sejam consecutivos.
+
+Conferido com `pub1b.qwd` (servidor público na França, gravado no M1): em t=60 aparece e1m2 acompanhando o slot 0, e em t=400 dm3, depois da troca de mapa. Validação limpa nos dois.

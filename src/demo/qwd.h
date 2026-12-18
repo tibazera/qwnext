@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <fstream>
 #include <string>
+#include <vector>
 
 namespace qw {
 
@@ -23,6 +24,31 @@ private:
     void header(float time, uint8_t type);
     void i32(int32_t v);
     std::ofstream f_;
+};
+
+}  // namespace qw
+
+namespace qw {
+
+// QWD reader for playback: the records QwdWriter (and ezQuake) write.
+struct QwdRecord {
+    float time = 0;
+    uint8_t type = 0;              // 0 dem_cmd, 1 dem_read, 2 dem_set
+    std::vector<uint8_t> data;     // dem_read: the packet, netchan header included
+    int32_t outgoing = 0, incoming = 0;  // dem_set
+};
+
+class QwdReader {
+public:
+    explicit QwdReader(const std::string& path) : f_(path, std::ios::binary) {}
+    bool ok() const { return static_cast<bool>(f_); }
+    // False at the end of the file or on a malformed record (then error() says which).
+    bool next(QwdRecord& rec);
+    const std::string& error() const { return err_; }
+
+private:
+    std::ifstream f_;
+    std::string err_;
 };
 
 }  // namespace qw
