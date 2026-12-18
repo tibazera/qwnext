@@ -126,3 +126,13 @@ Com a primeira versão por nome, um ator local conseguiria redirecionar a escrit
 O ntdll é ligado no WIN32. `mapDownloadName` recusa nomes de dispositivo e stems terminados em `.`. O gamedir não pode terminar em `.` nem em espaço.
 
 Teste portátil: `tests/download_check.cpp` (`qwnext-dlcheck`).
+
+### Diretórios travados durante o download (segunda revisão do Codex)
+
+- **Compartilhamento:** os handles de diretório não compartilham deleção, então nenhum nível pode ser renomeado ou substituído. Os níveis acima do destino compartilham só leitura, então ninguém consegue abri-los para escrita (o `FSCTL_SET_REPARSE_POINT` exige isso).
+- **Destino:** o diretório de destino precisa aceitar escrita, porque o rename para dentro dele abre o diretório assim (sem isso, dá `STATUS_SHARING_VIOLATION`). Mesmo assim ele não pode virar reparse point no lugar: o nosso temporário fica dentro dele da criação até a publicação, e o NTFS recusa transformar em reparse point um diretório que não está vazio.
+- **Testes:** `qwnext-dlcheck` confere isso no Windows:
+  - um helper cria um junction num diretório vazio (controle positivo);
+  - o mesmo helper falha no destino com o temporário dentro;
+  - os pais ficam travados contra escrita e os níveis contra rename;
+  - tudo é liberado quando o download termina.

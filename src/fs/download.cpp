@@ -12,6 +12,7 @@
 #endif
 
 #include <algorithm>
+#include <iterator>
 #include <cctype>
 #include <cstdio>
 #include <cerrno>
@@ -81,17 +82,22 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
 #ifdef _WIN32
     // Walk basedir -> destination by handle: each level is opened (or created) relative to its parent's handle
     // without following reparse points, and the opened handle is checked to be a plain directory. Later file
-    // operations are relative to the last handle, so no path is resolved again. Handles stay open until the end.
-    HANDLE h = CreateFileW(fs::path(basedir).c_str(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+    // operations are relative to the last handle, so no path is resolved again. Handles stay open until the end,
+    // never shared for deletion (no level can be renamed or replaced). Every level but the destination is shared
+    // for reading only, so nobody can open it for writing, which setting a reparse point needs. The destination
+    // must allow write opens (the rename into it opens it for writing), but it is never empty while it matters:
+    // our temp file sits in it from creation to publication, and a non-empty directory cannot become a reparse point.
+    HANDLE h = CreateFileW(fs::path(basedir).c_str(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     bool ok = h != INVALID_HANDLE_VALUE;
     if (ok) dirHandles_.push_back(h);
     ok = ok && plainDirectory(h);
+    const ULONG destShare = FILE_SHARE_READ | FILE_SHARE_WRITE;
     for (const auto& part : rel) {
         if (!ok) break;
         HANDLE next = nullptr;
         NTSTATUS st = openAt(static_cast<HANDLE>(dirHandles_.back()), part.wstring(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | FILE_ADD_FILE |
-                                   FILE_ADD_SUBDIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, kFileOpenIf, kDirectoryFile, &next);
+                                   FILE_ADD_SUBDIRECTORY, &part == &*std::prev(rel.end()) ? destShare : FILE_SHARE_READ, kFileOpenIf, kDirectoryFile, &next);
         ok = NT_SUCCESS(st);
         if (!ok) std::fprintf(stderr, "download: cannot open %s (NTSTATUS 0x%08lx)\n", part.string().c_str(), static_cast<unsigned long>(st));
         if (ok) dirHandles_.push_back(next);

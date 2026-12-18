@@ -1,6 +1,7 @@
 // Map download containment checks that run on Windows and POSIX alike (the unit suite is POSIX-only).
 // qwnext-dlcheck: prints DLCHECK: PASS or exits non-zero at the first failed check.
 #include <cstdio>
+#include <cstring>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -8,6 +9,10 @@
 #include <vector>
 
 #include "fs/download.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace qw;
 namespace fs = std::filesystem;
@@ -73,6 +78,60 @@ int main() {
         check(fetch(root, "ktx", n, good) == Download::State::Failed, (std::string("refused ") + n).c_str());
     check(fetch(root, "evil.", "maps/g.bsp", good) == Download::State::Done && fs::exists(root / "qw/maps/g.bsp"),
           "gamedir with a trailing dot falls back to qw");
+
+#ifdef _WIN32
+    {  // While a download lives, nobody may open its directories for writing or deleting (no in-place reparse
+       // point, no rename/replace of a level); after it ends they are free again.
+        auto canWrite = [](const fs::path& p) {
+            HANDLE h = CreateFileW(p.c_str(), FILE_WRITE_ATTRIBUTES | FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                   nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return false;
+            CloseHandle(h);
+            return true;
+        };
+        auto canDelete = [](const fs::path& p) {
+            HANDLE h = CreateFileW(p.c_str(), DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                   FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return false;
+            CloseHandle(h);
+            return true;
+        };
+        // Turn a directory into a junction to `target` in place (what an attacker with write access would try).
+        auto makeJunction = [](const fs::path& dir, const fs::path& target) {
+            HANDLE h = CreateFileW(dir.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                   FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return false;
+            std::wstring sub = L"\\??\\" + fs::absolute(target).wstring();
+            std::vector<uint8_t> buf(8 + 8 + (sub.size() + 2) * sizeof(wchar_t), 0);
+            auto u16 = [&](size_t at, size_t v) { buf[at] = static_cast<uint8_t>(v); buf[at + 1] = static_cast<uint8_t>(v >> 8); };
+            const uint32_t tag = 0xA0000003;  // IO_REPARSE_TAG_MOUNT_POINT
+            std::memcpy(buf.data(), &tag, 4);
+            u16(4, buf.size() - 8);                        // ReparseDataLength
+            u16(8, 0); u16(10, sub.size() * 2);            // SubstituteName offset, length
+            u16(12, (sub.size() + 1) * 2); u16(14, 0);     // PrintName offset, length (empty)
+            std::memcpy(buf.data() + 16, sub.data(), sub.size() * 2);
+            DWORD out = 0;
+            BOOL ok = DeviceIoControl(h, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, buf.data(), static_cast<DWORD>(buf.size()), nullptr, 0, &out, nullptr);
+            CloseHandle(h);
+            return ok != 0;
+        };
+        fs::create_directories(base / "victim");
+        check(makeJunction(base / "victim", base / "outside"), "junction helper works on an empty directory");
+        fs::remove(base / "victim", ec);
+        {
+            Download d(root.string(), "ktx", "maps/w.bsp");
+            DownloadMsg a; a.chunked = true; a.chunk = -1; a.total = 2500; a.name = "maps/w.bsp";
+            d.onMessage(a);
+            std::vector<uint8_t> b(kChunkSize, 1);
+            DownloadMsg m; m.chunked = true; m.chunk = 0; m.data = b.data(); m.len = b.size();
+            d.onMessage(m);  // the temp file now exists in the destination
+            check(!makeJunction(root / "ktx" / "maps", base / "outside"), "destination with our temp file cannot become a junction");
+            check(!canWrite(root / "ktx") && !canWrite(root), "parent directories locked against writers during a download");
+            check(!canDelete(root / "ktx" / "maps") && !canDelete(root / "ktx"), "directories locked against rename during a download");
+        }
+        check(canWrite(root / "ktx") && canDelete(root / "ktx" / "maps"), "directories released after the download");
+    }
+#endif
 
     // A gamedir that is a link (junction on Windows, symlink on POSIX) to a directory outside the basedir.
 #ifdef _WIN32
