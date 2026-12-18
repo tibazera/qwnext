@@ -110,6 +110,7 @@ int main(int argc, char** argv) {
     double selftest = 0;
     bool selftestEof = false;
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
+    std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
     std::string captureOut, captureFirst, pageName, pageOut;  // --selftest-page servers|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
@@ -122,7 +123,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
         else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
-        else if (!std::strcmp(argv[i], "--font") && need(1)) fontPath = argv[++i];
+        else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = fontPath = argv[++i];
         else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
@@ -146,9 +147,12 @@ int main(int argc, char** argv) {
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     struct SdlQuit { ~SdlQuit() { SDL_Quit(); } } sdlQuit;
-    if (pageName == "settings") {  // a fresh file of its own, next to the capture: never the user's qwnext.cfg
-        configPath = pageOut + ".cfg";
-        std::remove(configPath.c_str());
+    if (pageName == "settings") {  // a new file of its own: never deletes or reuses an existing one (the user's qwnext.cfg)
+        configPath = pageOut + ".selftest-" + std::to_string(SDL_GetTicksNS()) + ".cfg";
+        if (FILE* f = std::fopen(configPath.c_str(), "rb")) {
+            std::fclose(f);
+            return fail("selftest-page: " + configPath + " already exists");
+        }
     }
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
     const std::string settingsPath = configPath;
@@ -180,7 +184,7 @@ int main(int argc, char** argv) {
     {
         int iw = 0, ih = 0;
         SDL_GetWindowSizeInPixels(win, &iw, &ih);
-        screens = qw::Screens::create(*r, uiDir, qw::uiFontPath(), iw, ih, err);
+        screens = qw::Screens::create(*r, uiDir, uiFont, iw, ih, err);
         if (!screens) return fail(err);
     }
     int uiW = 0, uiH = 0;
@@ -269,14 +273,9 @@ int main(int argc, char** argv) {
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) quit = true;
         if (a == qw::Menu::Action::ToggleFullscreen) {
-            // the window manager may still refuse after SDL accepts: save the state the window actually ended in
-            if (!SDL_SetWindowFullscreen(win, !settings.fullscreen)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
-            SDL_SyncWindow(win);
+            // request the opposite of what the window is now; the setting follows the confirmed SDL events below
             const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
-            if (now != settings.fullscreen) {
-                settings.fullscreen = now;
-                saveSettings();
-            } else if (menu.status.empty()) menu.status = "tela cheia não mudou";
+            if (!SDL_SetWindowFullscreen(win, !now)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
         }
         if (a == qw::Menu::Action::ToggleHud) {
             settings.showHud = !settings.showHud;
@@ -314,6 +313,11 @@ int main(int argc, char** argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
+            if ((ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || ev.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) &&
+                settings.fullscreen != (ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN)) {  // the window really changed: save it
+                settings.fullscreen = ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
+                saveSettings();
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
                 else if (menu.open) {
@@ -563,6 +567,8 @@ int main(int argc, char** argv) {
                 if (settings.showHud == before || !menu.status.empty() || text != settings.serialize())
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
+                saved.close();  // Windows cannot delete an open file
+                std::remove(settingsPath.c_str());  // the test's own file
                 pageChecked = true;
                 quit = true;
             } else {

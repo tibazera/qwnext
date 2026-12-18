@@ -145,7 +145,9 @@ int main(int argc, char** argv) {
     }
     std::unique_ptr<qw::RmlUi> rml;
     if (!rmlDoc.empty()) {
-        rml = qw::RmlUi::create(*r, qw::uiFontPath(), static_cast<int>(w), static_cast<int>(h), err);
+        const std::string mainFont = qw::uiFontPath();
+        rml = qw::RmlUi::create(*r, mainFont, static_cast<int>(w), static_cast<int>(h), err,
+                                mainFont.substr(0, mainFont.find_last_of("/\\")));  // bundled faces sit next to it
         if (!rml) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
         Rml::ElementDocument* doc = rml->context().LoadDocument(rmlDoc);
         if (!doc) { std::fprintf(stderr, "view: cannot load %s\n", rmlDoc.c_str()); return 1; }

@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <utility>
 
+#include "ui/font.h"
 #include "ui/rml.h"
 
 namespace qw {
@@ -58,9 +59,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     std::unique_ptr<Screens> s(new Screens);
     s->impl_ = std::make_unique<Impl>();
     Impl& m = *s->impl_;
-    // the shipped DejaVu in the chosen UI folder wins over whatever the working directory resolved
-    std::string mainFont = font;
-    if (FILE* f = std::fopen((uiDir + "/fonts/DejaVuSans.ttf").c_str(), "rb")) {
+    // an explicit font wins; else the selected UI folder's DejaVu; else the system font (never the working directory)
+    std::string mainFont = font.empty() ? defaultFontPath() : font;
+    if (FILE* f = font.empty() ? std::fopen((uiDir + "/fonts/DejaVuSans.ttf").c_str(), "rb") : nullptr) {
         std::fclose(f);
         mainFont = uiDir + "/fonts/DejaVuSans.ttf";
     }
