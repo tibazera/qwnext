@@ -614,6 +614,17 @@ static void testLightstyle() {
     MsgReader r(w.buf.data(), w.size());
     p.parse(r, 1, 2);
     assert(p.lightstyles[1] == "mmnmmommommnonmmonqnmmo" && p.lightstyles[0].empty());
+    // A map change (new serverdata) forgets the old map's state: no stale entity, player or lightstyle (A4).
+    p.validSequence = 5;
+    p.frames[5 & kUpdateMask].entities.push_back(EntityState{});
+    p.playerStates[2].sequence = 5;
+    MsgWriter sd;
+    sd.u8(svc_serverdata); sd.s32(kProtocolVersion); sd.s32(2); sd.str("qw"); sd.u8(128); sd.str("next");
+    for (int i = 0; i < 10; ++i) sd.f32(0);
+    MsgReader r2(sd.buf.data(), sd.size());
+    p.parse(r2, 2, 3);
+    assert(p.validSequence == 0 && p.frames[5 & kUpdateMask].entities.empty() && p.playerStates[2].sequence == 0);
+    assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
 int main() {

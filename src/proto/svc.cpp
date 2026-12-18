@@ -288,6 +288,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     rdBaselines.clear();
     rdValid = false;
     stats = {};
+    lightstyles = {};  // CL_ClearState: the new map sends its own
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
