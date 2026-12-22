@@ -78,3 +78,7 @@ Com a sessão ativa, a cada pacote o `Session::lateSkins` olha as skins dos joga
 ## Binds
 
 `bind TECLA [COMANDO]` e `unbind TECLA` no console. A tecla usa os nomes do Quake (`Settings::keyName`: um caractere, ou `tab`, `enter`, `f1`..`f12`, `kp_enter` e outros); o comando pode juntar vários com `;` (`Console::statements`). Os binds ficam no arquivo de configurações (`bind TECLA COMANDO` por linha). Com console e menu fechados, uma tecla com bind roda o comando e deixa de fazer o que fazia (Espaço pausa e Tab troca de jogador só quando não têm bind); repetição de tecla não repete o comando. ponytail: sem botões do mouse nem comandos `+`/`-` (ação enquanto segura), que só fazem sentido quando o cliente jogar. O `importcfg` traz os binds do ezQuake em que todo comando é um comando do QWNext; os demais (`+attack`, `impulse`...) entram na contagem de não importados.
+
+## Pacote do piloto
+
+`tools/package-win.sh` (no MSYS2, depois de compilar `build/win`) gera `dist/qwnext-win64.zip` com `qwnext.exe` sem símbolos, `SDL3.dll`, `ui/` e `LEIAME.txt` (`docs/LEIAME-piloto.txt`). Sem `--basedir`, o cliente procura `id1/pak0.pak` na pasta atual e depois na pasta do executável; dá para rodar com dois cliques de dentro da pasta do Quake. Fora dos selftests, um erro fatal também abre uma caixa de mensagem (o terminal pode nem existir). Mensagens do servidor (chat, frags) passam por `qwReadable` e vão para o console (`LiveSession::takePrints`).

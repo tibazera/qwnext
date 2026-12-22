@@ -1,5 +1,5 @@
 // qwnext: the windowed client (M2): plays a QWD or spectates a server live, in a window.
-// Usage: qwnext --basedir DIR [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]
+// Usage: qwnext [--basedir DIR] [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]
 //               [--font FILE.ttf] [--validation] [--selftest SECONDS]
 // Without a source it opens on the menu (docs/modulos/app-client.md).
 // Keys: Esc menu, Space pause/resume (demo), Tab next player. HUD bar at the bottom: state, source, player, map, time.
@@ -95,14 +95,25 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
 }
 
 int usage() {
-    std::fprintf(stderr, "usage: qwnext --basedir DIR [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]\n"
+    std::fprintf(stderr, "usage: qwnext [--basedir DIR] [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]\n"
                          "              [--font FILE.ttf] [--validation] [--selftest SECONDS]\n");
     return 2;
 }
 
+bool gMessageBox = false;  // a person started us (no selftest): errors also go to a dialog, stderr may be invisible
+
 int fail(const std::string& what) {
     std::fprintf(stderr, "qwnext: %s\n", what.c_str());
+    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", what.c_str(), nullptr);
     return 1;
+}
+
+// Without --basedir: the folder that has id1/pak0.pak, the working directory first, then the executable's folder.
+std::string findBasedir() {
+    std::error_code ec;
+    for (std::string c : {std::string("."), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "")})
+        if (!c.empty() && std::filesystem::is_regular_file(qw::utf8Path(c) / "id1" / "pak0.pak", ec)) return c;
+    return {};
 }
 
 std::string clockText(double t) {
@@ -173,7 +184,11 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
-    if (basedir.empty() || (!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
+    if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
+    gMessageBox = selftest <= 0 && pageName.empty() && uiSource.empty();
+    if (basedir.empty()) basedir = findBasedir();
+    if (basedir.empty())
+        return fail("Não achei id1/pak0.pak. Coloque o QWNext na pasta do Quake (a que tem id1/) ou use --basedir PASTA.");
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     // A device that never went idle keeps its surface (the renderer leaves it to process exit): then the window and
@@ -696,6 +711,8 @@ int main(int argc, char** argv) {
             if (session)
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
+            if (session)
+                for (const std::string& line : session->takePrints()) console.print(line);  // chat and frags in the console
         }
         if (demo) {
             if (!demo->advance(dt * speed)) {

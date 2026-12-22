@@ -1,0 +1,22 @@
+QWNext - cliente piloto (Windows 64 bits)
+
+Instalação
+  Copie qwnext.exe, SDL3.dll e a pasta ui para a pasta do Quake, a que tem id1\pak0.pak
+  (pak1.pak também, para os mapas de deathmatch). Dê dois cliques em qwnext.exe.
+  Em outra pasta: qwnext.exe --basedir "C:\caminho\do\Quake"
+  Precisa de placa de vídeo com Vulkan 1.3 (driver atualizado).
+
+Uso
+  Menu (Esc): Servidores (lista do hub, clique para assistir), Demos (.qwd em qw\ e qw\demos\),
+  Ajustes (nome, tela cheia, HUD, v-sync, FOV, escala, cores e skins de time/inimigo).
+  O cliente entra sempre como espectador.
+  Tab troca o jogador seguido; Espaço pausa a demo; ` (crase) abre o console.
+  Console: help lista os comandos. Exemplos:
+    connect qw.servidor.com:27500     playdemo minhademo.qwd
+    importcfg C:\ezquake\ezquake\configs\config.cfg      (mostra o que dá para trazer; "apply" aplica)
+    bind f2 "hud"
+  As configurações ficam em qwnext.cfg na pasta do Quake.
+
+Problemas
+  Rode pelo terminal para ver o log: qwnext.exe --validation
+  Mande o texto do terminal e o que você fez.

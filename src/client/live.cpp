@@ -23,6 +23,7 @@
 #include "net/udp.h"
 #include "proto/checksum.h"
 #include "proto/protocol.h"
+#include "proto/qwchar.h"
 #include "proto/svc.h"
 
 namespace qw {
@@ -109,6 +110,8 @@ public:
     const std::string& error() const { return error_; }
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
+    std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<std::string> prints_;  // server prints (chat, frags), readable ASCII, not yet taken
 
 private:
     float now() const { return std::chrono::duration<float>(Clock::now() - start_).count(); }
@@ -505,10 +508,12 @@ bool Session::start() {
     SvcEvents ev;
     ev.stufftext = [this](const std::string& s) { onStufftext(s); };
     ev.print = [this](int lvl, const std::string& s) {
-        std::string t = s;
-        while (!t.empty() && t.back() == '\n') t.pop_back();
+        const std::string t = qwReadable(s);  // drops the line breaks too
         log("print", std::to_string(lvl) + " " + t);
-        if (!t.empty()) lastPrint_ = t;
+        if (!t.empty()) {
+            lastPrint_ = t;
+            if (prints_.size() < 256) prints_.push_back(t);  // ponytail: a client that never takes them keeps the first 256
+        }
     };
     ev.serverdata = [this] {
         auto& p = *parser_;
@@ -715,5 +720,6 @@ bool LiveSession::active() const { return s_->active(); }
 const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
+std::vector<std::string> LiveSession::takePrints() { return s_->takePrints(); }
 
 }  // namespace qw
