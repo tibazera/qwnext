@@ -1,4 +1,4 @@
-// One map download from the server, classic QW or FTE chunked, written atomically
+// One map or skin download from the server, classic QW or FTE chunked, written atomically
 // under basedir/<gamedir> (or basedir/qw). Protocol decoding is in SvcParser; this class
 // only keeps the transfer state and the file. Reference: ezQuake cl_parse.c
 // (CL_ParseDownload, CL_ParseChunkedDownload, CL_RequestADownloadChunk).
@@ -13,7 +13,7 @@
 
 namespace qw {
 
-// True for "maps/<name>.bsp" with a name that is safe both as a path and as a protocol argument.
+// True for "maps/<name>.bsp" or "skins/<name>.pcx" with a name that is safe both as a path and as a protocol argument.
 bool mapDownloadName(const std::string& name);
 
 class Download {

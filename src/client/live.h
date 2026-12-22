@@ -12,6 +12,7 @@ struct LiveOptions {
     std::string basedir = ".";
     std::string name = "qwnext-m1";
     std::string record;
+    std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
     double duration = 1800;
     int msec = 13;  // ~77 packets per second

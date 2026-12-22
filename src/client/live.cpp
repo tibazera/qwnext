@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "client/live.h"
+#include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
 #include "demo/stuff_filter.h"
 #include "fs/download.h"
@@ -136,6 +137,8 @@ private:
         return dl_ && (dl_->state() == Download::State::Waiting || dl_->state() == Download::State::Active);
     }
     std::string downloaded_;  // last map fetched, to avoid a download loop
+    std::vector<std::string> skinQueue_;  // "skins" stage: missing skins/NAME.pcx still to ask for, then "begin"
+    void nextSkin();
     bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
     bool newPending_ = false;        // "new" sent, its serverdata not yet received
     Clock::time_point reconnectDeadline_{};  // when a pending reconnect (not downloading) sends "new"
@@ -216,6 +219,7 @@ bool Session::handshake() {
 
             std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\1\\rate\\25000\\msg\\1\\*z_ext\\" +
                                    std::to_string(kClientZExt);
+            if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             std::string pkt = "connect " + std::to_string(kProtocolVersion) + " " + std::to_string(qport_) + " " +
                               challenge + " \"" + userinfo + "\"\n";
             if (announced_.fte) pkt += hex(kProtoFTE) + " " + hex(announced_.fte) + "\n";
@@ -286,9 +290,15 @@ void Session::onStufftext(const std::string& text) {
         } else if (c == "skins" && reconnectPending_) {
             log("stuff", "(old map, reconnect pending) " + line);
         } else if (c == "skins") {
-            begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
-            stringCmd("begin " + std::to_string(parser_->servercount));
-            log("signon", "begin sent");
+            // QW Skin_NextDownload: ask for the players' skins we lack, one at a time, then begin
+            skinQueue_.clear();
+            Vfs vfs(opt_.basedir, parser_->gamedir);
+            for (const PlayerInfo& pl : parser_->players) {
+                const std::string s = playerSkinName(pl.userinfo);
+                if (!s.empty() && std::find(skinQueue_.begin(), skinQueue_.end(), s) == skinQueue_.end() && !vfs.read("skins/" + s + ".pcx"))
+                    skinQueue_.push_back(s);
+            }
+            nextSkin();
         } else if (c == "reconnect" && downloading()) {
             // ezQuake CL_Reconnect_f: no map change while downloading. Sending "new" now makes the
             // server queue the new signon on top of pending download data and drop us (overflowed).
@@ -356,12 +366,34 @@ void Session::onModellistDone(int next) {
     stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + std::to_string(static_cast<int32_t>(cs->checksum)));
 }
 
+void Session::nextSkin() {
+    while (!skinQueue_.empty()) {
+        const std::string name = "skins/" + skinQueue_.front() + ".pcx";
+        skinQueue_.erase(skinQueue_.begin());
+        dl_ = std::make_unique<Download>(opt_.basedir, parser_->gamedir, name);
+        if (dl_->state() == Download::State::Failed) { log("download", dl_->error()); dl_.reset(); continue; }
+        log("download", "skin " + name + " missing locally, asking the server");
+        stringCmd("download " + name);
+        return;
+    }
+    begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
+    stringCmd("begin " + std::to_string(parser_->servercount));
+    log("signon", "begin sent");
+}
+
 void Session::onDownload(const DownloadMsg& m) {
     if (!dl_) return;  // not asked for: ignore, never write
     if (m.chunked && m.chunk < 0 && m.total >= 0 && dl_->state() == Download::State::Waiting) ++chunkNumber_;
     if (dl_->onMessage(m)) signonStart_ = Clock::now();  // only real progress keeps the signon alive
     if (dl_->wantsNextdl()) stringCmd("nextdl");
-    if (dl_->state() == Download::State::Failed) {
+    const bool skin = dl_->name().compare(0, 6, "skins/") == 0;
+    if (dl_->state() == Download::State::Failed && skin) {  // a missing skin is not fatal: the model's skin is used
+        log("download", dl_->error());
+        if (m.chunked) stringCmd("stopdownload");  // a transfer we refused may still be running
+        dl_.reset();
+        if (reconnectPending_) requestNew();
+        else nextSkin();
+    } else if (dl_->state() == Download::State::Failed) {
         fail("download: " + dl_->error());
         dl_.reset();
     } else if (dl_->state() == Download::State::Done) {
@@ -372,9 +404,10 @@ void Session::onDownload(const DownloadMsg& m) {
             bool q = v.find("MVDSV") != std::string::npos || v.rfind("EZQUAKE ", 0) == 0;
             stringCmd(q ? "nextdl -1 100 " + std::to_string(chunkNumber_) : std::string("stopdownload"));
         }
-        downloaded_ = dl_->name();
+        if (!skin) downloaded_ = dl_->name();
         dl_.reset();
-        if (reconnectPending_) {
+        if (skin && !reconnectPending_) nextSkin();
+        else if (reconnectPending_) {
             // The map changed while we downloaded: the old signon is stale, start the new one.
             log("signon", "download done, applying the deferred reconnect");
             requestNew();

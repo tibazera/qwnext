@@ -19,16 +19,18 @@
 #include <random>
 
 #include "fs/vfs.h"
+#include "world/mdl.h"  // loadPcxSkin
 
 namespace qw {
 namespace fs = std::filesystem;
 
 bool mapDownloadName(const std::string& name) {
-    // Only "maps/<name>.bsp", with a name that is also a safe protocol argument
+    // Only "maps/<name>.bsp" or "skins/<name>.pcx", with a name that is also a safe protocol argument
     // (no spaces, quotes, separators or control characters).
-    if (name.size() < 10 || name.compare(0, 5, "maps/") != 0 || name.compare(name.size() - 4, 4, ".bsp") != 0)
-        return false;
-    for (size_t i = 5; i < name.size() - 4; ++i) {
+    const bool map = name.compare(0, 5, "maps/") == 0, skin = name.compare(0, 6, "skins/") == 0;
+    const size_t pre = map ? 5 : 6;
+    if ((!map && !skin) || name.size() < pre + 5 || name.compare(name.size() - 4, 4, map ? ".bsp" : ".pcx") != 0) return false;
+    for (size_t i = pre; i < name.size() - 4; ++i) {
         char c = name[i];
         if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' ||
               c == '.' || c == '+'))
@@ -36,7 +38,7 @@ bool mapDownloadName(const std::string& name) {
     }
     // Windows device names (con, nul, com1, ...) and a stem ending in '.' resolve to something else there;
     // refused everywhere so a name means the same file on every platform.
-    std::string stem = name.substr(5, name.size() - 9);
+    std::string stem = name.substr(pre, name.size() - pre - 4);
     for (auto& ch : stem) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     std::string base = stem.substr(0, stem.find('.'));
     static const char* reserved[] = {"con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
@@ -75,7 +77,7 @@ constexpr NTSTATUS kNameCollision = static_cast<NTSTATUS>(0xC0000035L);  // STAT
 #endif
 
 Download::Download(const std::string& basedir, const std::string& gamedir, const std::string& name) : name_(name) {
-    if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp)"); return; }
+    if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp and skins/*.pcx)"); return; }
     bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos &&
                   gamedir.back() != '.' && gamedir.back() != ' ';  // Windows strips trailing dots and spaces
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
@@ -272,7 +274,8 @@ void Download::finish() {
     bool readOk = all.empty() || std::fread(all.data(), 1, all.size(), f_) == all.size();
     if (!readOk) { fail("write error on " + final_.string() + " (temporary)"); return; }
     // The temp stays open (and exclusive on Windows) from validation to publication.
-    if (!validBsp(all)) { fail("downloaded file is not a valid BSP: " + name_); return; }
+    const bool skin = name_.compare(0, 6, "skins/") == 0;
+    if (skin ? !loadPcxSkin(all, 296, 194) : !validBsp(all)) { fail("downloaded file is not a valid " + std::string(skin ? "PCX skin: " : "BSP: ") + name_); return; }
     if (!renameTemp()) {
         fail("cannot publish " + final_.string());
         return;

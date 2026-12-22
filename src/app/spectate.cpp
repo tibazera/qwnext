@@ -16,7 +16,7 @@ void usage() {
     std::fprintf(stderr,
                  "usage: qwnext-spectate --browse [master:port...]  (list servers from QuakeWorld masters)\n"
                  "       qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
-                 "                       [--basedir dir] [--name name] [--no-chunked]\n");
+                 "                       [--basedir dir] [--name name] [--skin name] [--no-chunked]\n");
 }
 
 std::optional<LiveOptions> parseArgs(int argc, char** argv) {
@@ -31,6 +31,7 @@ std::optional<LiveOptions> parseArgs(int argc, char** argv) {
         else if (a == "--record") { auto v = next(); if (!v) return std::nullopt; o.record = *v; }
         else if (a == "--basedir") { auto v = next(); if (!v) return std::nullopt; o.basedir = *v; }
         else if (a == "--name") { auto v = next(); if (!v) return std::nullopt; o.name = *v; }
+        else if (a == "--skin") { auto v = next(); if (!v) return std::nullopt; o.skin = *v; }
         else if (a == "--no-chunked") o.chunked = false;
         else if (!a.empty() && a[0] != '-' && o.server.empty()) o.server = a;
         else return std::nullopt;

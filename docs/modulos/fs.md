@@ -43,7 +43,7 @@ O servidor confere o checksum no `prespawn`.
 ## 5. Download de arquivos (`download.h`, `download.cpp`)
 A classe `Download` guarda o estado de uma transferência e o arquivo. Quem decodifica o fio é o `SvcParser` ([proto.md](proto.md), seção 6), e quem conversa com o servidor é a sessão ([app-spectate.md](app-spectate.md)).
 
-**O que pode ser baixado:** só mapas. `mapDownloadName` aceita apenas `maps/<nome>.bsp`, com o nome em `[A-Za-z0-9_.+-]`, porque ele também vai como argumento do comando `download`. O nome é o que **nós** pedimos; o que o servidor devolve no anúncio é ignorado.
+**O que pode ser baixado:** mapas e skins. `mapDownloadName` aceita apenas `maps/<nome>.bsp` e `skins/<nome>.pcx`, com o nome em `[A-Za-z0-9_.+-]`, porque ele também vai como argumento do comando `download`. O nome é o que **nós** pedimos; o que o servidor devolve no anúncio é ignorado.
 
 **Destino:**
 - O arquivo vai para `basedir/<gamedir>/<nome>`. Com um `gamedir` inválido, vai para `basedir/qw/<nome>`.
@@ -54,7 +54,7 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 **Escrita atômica:**
 - A gravação vai para um temporário exclusivo no diretório de destino, `<nome>.qwnext-<aleatório>.tmp`.
 - Ele é aberto com `openat(O_CREAT|O_EXCL|O_NOFOLLOW)`, então nunca segue link nem trunca um arquivo existente. O ezQuake também abre o temporário de forma exclusiva.
-- No fim, o temporário é lido de volta e precisa passar por `validBsp` (`vfs.h`): versão 29 (Quake), 30 (Half-Life) ou BSP2/2PSB, com os 15 lumps dentro do arquivo, inclusive o de entidades. Só então ocorre o `renameat`.
+- No fim, o temporário é lido de volta e precisa passar por `validBsp` (`vfs.h`) ou, para skins, por `loadPcxSkin` (PCX de 8 bits menor que 320x200): versão 29 (Quake), 30 (Half-Life) ou BSP2/2PSB, com os 15 lumps dentro do arquivo, inclusive o de entidades. Só então ocorre o `renameat`.
 - Qualquer falha remove o temporário: escrita, `fclose`, BSP inválido, `rename` ou o fim da sessão no meio. Um arquivo incompleto ou inválido nunca recebe o nome definitivo.
 
 **Progresso:** `onMessage` devolve `true` quando recebe bytes novos ou muda de estado (início, anúncio, fim, falha). Blocos chunked duplicados, fora da faixa ou antecipados devolvem `false`. Um bloco clássico vazio só conta se mudar o estado.

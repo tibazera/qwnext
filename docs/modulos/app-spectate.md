@@ -4,8 +4,10 @@
 
 ## 1. Uso
 ```
-qwnext-spectate <host[:porta]> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome] [--no-chunked]
+qwnext-spectate <host[:porta]> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome] [--skin nome] [--no-chunked]
 ```
+
+`--skin` põe `skin` no userinfo do espectador (só nomes seguros); serve para o teste de download de skins.
 
 Quando a porta é omitida, o cliente usa `27500`.
 
@@ -72,6 +74,10 @@ Os comandos são separados com `splitCommands`, por `\n` e por `;` fora de aspas
 7. **Blocos OOB:** só são aceitos com CHUNKEDDOWNLOADS efetivo, transferência ativa, número correspondente e índice de bloco não negativo. O datagrama precisa ter exatamente um bloco de dados (11 + 4 + 1 + 4 + 1024 bytes). Anúncios e cancelamentos nunca vêm por OOB. Fora disso, o bloco é descartado.
 
 Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico.
+
+## 4b. Download de skins
+
+Na etapa `skins` do signon (QW `Skin_NextDownload`), a sessão junta as skins dos jogadores (`playerSkinName`, sem repetição) que não existem em `skins/NOME.pcx` no VFS e pede uma de cada vez pelo mesmo `Download`. Depois da última, manda `begin`. Uma skin que falha (o servidor não tem, ou o arquivo não é um PCX de 8 bits válido) só é registrada no log; no modo chunked a sessão manda `stopdownload`, e a fila segue. Um `reconnect` durante o download é adiado como no download do mapa. ponytail: só no signon; skins de quem entra depois ficam com a skin do modelo até a próxima troca de mapa. Teste ao vivo: `tests/live/skindl.sh` (chunked, clássico e skin ausente, todos PASS contra ezquakesv).
 
 ## 4. Máquina de estados de ativação
 - **`active_`:** a sessão está recebendo o mundo.

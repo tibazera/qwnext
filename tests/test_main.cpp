@@ -386,6 +386,8 @@ static void testDownload() {
         assert(g.state() == Download::State::Done && fs::exists(base / "qw/maps/w.bsp"));
         assert(Download(base.string(), "ktx", "progs/player.mdl").state() == Download::State::Failed);  // maps only
         assert(Download(base.string(), "ktx", "maps/a b.bsp").state() == Download::State::Failed);      // protocol-safe name
+        assert(qw::mapDownloadName("skins/demon.pcx") && !qw::mapDownloadName("skins/demon.bsp") && !qw::mapDownloadName("skins/.pcx") &&
+               !qw::mapDownloadName("skins/con.pcx") && !qw::mapDownloadName("skins/a/b.pcx"));
     }
     {
         Download d(base.string(), "ktx", "maps/bad.bsp");  // not a BSP: refused before it gets its name
