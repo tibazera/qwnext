@@ -84,6 +84,13 @@ struct SvcEvents {
     std::function<void(const DownloadMsg&)> download;
 };
 
+// TE_LIGHTNING1..3 (QW CL_ParseBeam): drawn as progs/bolt*.mdl segments until endTime.
+struct Beam {
+    int entity = 0, type = 0;  // type 1..3 = bolt.mdl, bolt2.mdl, bolt3.mdl
+    float start[3] = {0, 0, 0}, end[3] = {0, 0, 0};
+    double endTime = -1;
+};
+
 class SvcParser {
 public:
     explicit SvcParser(SvcEvents ev) : ev_(std::move(ev)) {}
@@ -101,6 +108,8 @@ public:
     std::array<PlayerInfo, kMaxClients> players{};
     std::array<PlayerState, kMaxClients> playerStates{};
     std::array<int, 32> stats{};
+    double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)
+    std::array<Beam, 32> beams{};  // MAX_BEAMS
     std::array<Frame, kUpdateBackup> frames{};
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);

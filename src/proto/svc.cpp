@@ -311,6 +311,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     rdValid = false;
     stats = {};
     lightstyles = {};  // CL_ClearState: the new map sends its own
+    beams = {};
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
@@ -533,7 +534,22 @@ void SvcParser::parseTempEntity(MsgReader& r) {
     switch (type) {
         case TE_LIGHTNING1:
         case TE_LIGHTNING2:
-        case TE_LIGHTNING3:
+        case TE_LIGHTNING3: {
+            Beam b;
+            b.entity = readEntityRef(r);
+            b.type = type == TE_LIGHTNING1 ? 1 : type == TE_LIGHTNING2 ? 2 : 3;
+            for (float& v : b.start) v = r.coord();
+            for (float& v : b.end) v = r.coord();
+            b.endTime = now + 0.2;
+            Beam* slot = nullptr;  // the entity's own beam first (it moves with every message), else a free one
+            for (Beam& o : beams)
+                if (o.entity == b.entity && o.endTime >= 0) { slot = &o; break; }
+            if (!slot)
+                for (Beam& o : beams)
+                    if (o.endTime < now) { slot = &o; break; }
+            if (slot) *slot = b;
+            return;
+        }
         case 18:  // TEQW_BEAM
             readEntityRef(r);
             skipCoords(r, 6);

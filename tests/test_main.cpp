@@ -634,6 +634,27 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testBeams() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    auto beam = [&](int type, int ent, float x0, float x1) {
+        w.u8(svc_temp_entity); w.u8(type); w.s16(ent);
+        for (float v : {x0, 0.0f, 0.0f, x1, 0.0f, 0.0f}) w.s16(static_cast<int>(v * 8));
+    };
+    beam(6, 5, 0, 70);   // TE_LIGHTNING2 from entity 5
+    beam(6, 5, 0, 100);  // the same entity again: replaces its beam
+    MsgReader r(w.buf.data(), w.size());
+    p.now = 10;
+    p.parse(r, 1, 2);
+    assert(p.beams[0].entity == 5 && p.beams[0].type == 2 && p.beams[0].end[0] == 100 && p.beams[1].endTime < 0);
+    qw::Scene sc;
+    qw::buildScene(p, -1, sc);
+    assert(sc.entities.size() == 4 && sc.entities[0].model == "progs/bolt2.mdl" && sc.entities[3].origin[0] == 90 && sc.entities[1].angles[1] == 0);
+    p.now = 10.3;  // past endTime
+    qw::buildScene(p, -1, sc);
+    assert(sc.entities.empty());
+}
+
 static void testPlayerColorScene() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -802,6 +823,7 @@ static void testCfgImport() {
 }
 
 int main() {
+    testBeams();
     testCfgImport();
     testPcxSkin();
     testBrowserParse();

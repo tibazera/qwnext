@@ -24,6 +24,7 @@ bool DemoPlayer::feed(const QwdRecord& rec) {
         return true;
     }
     try {
+        parser_->now = rec.time - start_;  // the record's own time: advance() may feed many records at once
         parser_->parse(r, seq & 0x7fffffff, outgoing_);
     } catch (const std::exception& e) {
         error_ = std::string("demo parse error at ") + std::to_string(clock_) + " s: " + e.what();

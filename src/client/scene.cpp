@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 
 namespace qw {
@@ -123,6 +124,32 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }
+    for (size_t bi = 0; bi < p.beams.size(); bi++) {  // CL_UpdateBeams: 30-unit bolt segments from start to end
+        const Beam& b = p.beams[bi];
+        if (b.endTime < p.now || b.type < 1 || b.type > 3) continue;
+        float start[3] = {b.start[0], b.start[1], b.start[2]};
+        if (b.entity >= 1 && b.entity <= kMaxClients && b.entity - 1 == track)  // the followed player shoots from the eye
+            for (int k = 0; k < 3; k++) start[k] = out.eye[k] - (k == 2 ? 22 : 0);
+        float dist[3] = {b.end[0] - start[0], b.end[1] - start[1], b.end[2] - start[2]};
+        float yaw = 0, pitch = 0;
+        if (dist[0] == 0 && dist[1] == 0) pitch = dist[2] > 0 ? 90 : 270;
+        else {
+            yaw = std::atan2(dist[1], dist[0]) * 57.29578f;
+            if (yaw < 0) yaw += 360;
+            pitch = std::atan2(dist[2], std::sqrt(dist[0] * dist[0] + dist[1] * dist[1])) * 57.29578f;
+            if (pitch < 0) pitch += 360;
+        }
+        float d = std::sqrt(dist[0] * dist[0] + dist[1] * dist[1] + dist[2] * dist[2]);
+        if (d <= 0) continue;
+        for (float& v : dist) v /= d;
+        const std::string model = b.type == 1 ? "progs/bolt.mdl" : b.type == 2 ? "progs/bolt2.mdl" : "progs/bolt3.mdl";
+        float org[3] = {start[0], start[1], start[2]};
+        for (int seg = 0; d > 0 && seg < 128; seg++, d -= 30) {  // ponytail: 128 segments (3840 units) cap
+            // QW rolls each segment at random every frame; a fixed spread per segment keeps captures reproducible
+            out.entities.push_back({model, 0, {org[0], org[1], org[2]}, {pitch, yaw, static_cast<float>((seg * 137 + bi * 59) % 360)}});
+            for (int k = 0; k < 3; k++) org[k] += dist[k] * 30;
+        }
+    }
     for (int j = 0; j < kMaxClients; j++) {
         if (j == track || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];

@@ -92,7 +92,7 @@ int main(int argc, char** argv) {
             return 1;
         }
         map = scene.map;
-        if (scene.tracked >= 0) {
+        if (scene.tracked >= 0 && !havePos) {  // an explicit --pos wins over the followed player
             for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
             havePos = true;
         }  // else: --pos, or the map's spawn point once the map is loaded (M2-D4)

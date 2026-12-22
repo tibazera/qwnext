@@ -580,6 +580,7 @@ bool Session::step(int maxWaitMs) {
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
+            parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay).
             if (demo_ && demoStarted_) {
