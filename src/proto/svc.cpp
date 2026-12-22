@@ -40,7 +40,7 @@ constexpr int U_FTE_TRANS = 1 << 1, U_FTE_MODELDBL = 1 << 3, U_FTE_ENTITYDBL = 1
               U_FTE_YETMORE = 1 << 7, U_FTE_COLOURMOD = 1 << 10;
 // playerinfo flags
 constexpr int PF_MSEC = 1 << 0, PF_COMMAND = 1 << 1, PF_VELOCITY1 = 1 << 2, PF_MODEL = 1 << 5, PF_SKINNUM = 1 << 6,
-              PF_EFFECTS = 1 << 7, PF_WEAPONFRAME = 1 << 8, PF_EXTRA_PFS = 1 << 15, PF_TRANS_Z = 1 << 17;
+              PF_EFFECTS = 1 << 7, PF_WEAPONFRAME = 1 << 8, PF_DEAD = 1 << 9, PF_GIB = 1 << 10, PF_EXTRA_PFS = 1 << 15, PF_TRANS_Z = 1 << 17;
 // usercmd bits
 constexpr int CM_ANGLE1 = 1 << 0, CM_ANGLE3 = 1 << 1, CM_FORWARD = 1 << 2, CM_SIDE = 1 << 3, CM_UP = 1 << 4,
               CM_BUTTONS = 1 << 5, CM_IMPULSE = 1 << 6, CM_ANGLE2 = 1 << 7;
@@ -107,7 +107,10 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             }
             case svc_damage: r.u8(); r.u8(); skipCoords(r, 3); break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
-            case svc_setangle: for (int i = 0; i < 3; ++i) r.angle(); break;
+            case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
+                if (mvd || (ext.mvd1 & 0x2)) r.u8();
+                for (int i = 0; i < 3; ++i) r.angle();
+                break;
             case svc_lightstyle: {
                 const uint8_t i = r.u8();
                 std::string p = r.str();
@@ -298,9 +301,15 @@ void SvcParser::parseServerData(MsgReader& r) {
         throw ProtocolError("server enabled extensions we did not announce");
     servercount = r.s32();
     gamedir = r.str();
-    playernum = r.u8();
-    spectator = playernum & 128;
-    playernum &= 127;
+    if (mvd) {  // an MVD has the demo time here and watches as the last slot (ezQuake CL_ParseServerData)
+        r.f32();
+        playernum = kMaxClients - 1;
+        spectator = true;
+    } else {
+        playernum = r.u8();
+        spectator = playernum & 128;
+        playernum &= 127;
+    }
     if (playernum >= kMaxClients) throw ProtocolError("svc_serverdata: bad playernum");
     levelname = r.str();
     for (int i = 0; i < 10; ++i) r.f32();  // movevars
@@ -416,6 +425,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
     if (delta) {
         int from = r.u8();
         int oldpacket = nf.deltaSequence;
+        if (mvd) from = oldpacket = incomingSequence - 1, outgoingSequence = incomingSequence;
         const Frame& base = frames[oldpacket & kUpdateMask];
         if (oldpacket <= 0 || outgoingSequence - incomingSequence >= kUpdateBackup - 1 ||
             (from & kUpdateMask) != (oldpacket & kUpdateMask) || outgoingSequence - oldpacket >= kUpdateBackup - 1 ||
@@ -505,6 +515,31 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     int num = r.u8();
     if (num >= kMaxClients) throw ProtocolError("playerinfo: num >= MAX_CLIENTS");
     PlayerState& st = playerStates[num];
+    if (mvd) {  // ezQuake CL_ParsePlayerinfo, cls.mvdplayback: DF_ bits over the last state of this player
+        enum { DF_ORIGIN = 1, DF_ANGLES = 8, DF_EFFECTS = 64, DF_SKINNUM = 128, DF_DEAD = 256, DF_GIB = 512, DF_WEAPONFRAME = 1024, DF_MODEL = 2048 };
+        if (st.sequence == 0 || lastSequence - st.sequence >= kUpdateBackup - 1) st = PlayerState{};  // nothing recent to build on
+        st.sequence = lastSequence;
+        const int df = r.u16();
+        st.flags = (df & DF_DEAD ? PF_DEAD : 0) | (df & DF_GIB ? PF_GIB : 0);
+        st.frame = r.u8();
+        st.msec = 0;
+        for (int i = 0; i < 3; ++i)
+            if (df & (DF_ORIGIN << i)) st.origin[i] = rdCoord(r);
+        for (int i = 0; i < 3; ++i)
+            if (df & (DF_ANGLES << i)) st.viewangles[i] = r.angle16();
+        if (df & DF_MODEL) st.modelindex = r.u8();
+        else if (!st.modelindex) st.modelindex = playerModel;  // cl_fix_mvd: old demos never send the player model
+        if (df & DF_SKINNUM) {
+            st.skinnum = r.u8();
+            if ((st.skinnum & 128) && (df & DF_MODEL)) {
+                st.modelindex += 256;
+                st.skinnum &= 127;
+            }
+        }
+        if (df & DF_EFFECTS) st.effects = r.u8();
+        if (df & DF_WEAPONFRAME) st.weaponframe = r.u8();
+        return;
+    }
     st = PlayerState{};
     st.sequence = lastSequence;
     int flags = r.u16();

@@ -879,6 +879,23 @@ static void testPcxSkin() {
     assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
 }
 
+static void testMvdPlayerinfo() {
+    SvcParser p{SvcEvents{}};
+    p.mvd = true;
+    MsgWriter w;
+    w.u8(svc_playerinfo); w.u8(3); w.s16(1 | 2048); w.u8(5); w.s16(80); w.u8(7);  // DF_ORIGIN x, DF_MODEL: x = 10, model 7
+    w.u8(svc_setangle); w.u8(3); w.u8(0); w.u8(64); w.u8(0);                    // MVD setangle: player byte first
+    MsgReader r(w.buf.data(), w.size());
+    p.parse(r, 1, 1);
+    assert(p.playerStates[3].origin[0] == 10 && p.playerStates[3].modelindex == 7 && p.playerStates[3].frame == 5);
+    MsgWriter w2;
+    w2.u8(svc_playerinfo); w2.u8(3); w2.s16(4); w2.u8(6); w2.s16(-16);  // only z changes: x and the model stay
+    MsgReader r2(w2.buf.data(), w2.size());
+    p.parse(r2, 2, 2);
+    const PlayerState& st = p.playerStates[3];
+    assert(st.origin[0] == 10 && st.origin[2] == -2 && st.modelindex == 7 && st.frame == 6 && st.sequence == 2);
+}
+
 static void testBinds() {
     const qw::CfgImport im = qw::importEzCfg("bind F2 \"hud; fov 110\"\nbind TAB +showscores\nbind x \"hud;\"\nbind mouse1 hud\n", {"hud", "fov"});
     assert(im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\""} && im.binds == 3);
@@ -905,6 +922,7 @@ static void testCfgImport() {
 
 int main() {
     testSprite();
+    testMvdPlayerinfo();
     testBinds();
     testLights();
     testParticles();

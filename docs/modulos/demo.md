@@ -67,3 +67,9 @@ O fim é um `dem_read` com sequência -1 e `svc_disconnect "EndOfDemo"`.
   - macro `$cmd`;
   - overflow de 8 KiB.
 - **Ao vivo (A5):** a demo gravada toca até o fim no ezQuake `csqc`. Foi testado com entidades clássicas (2247 frames) e com RD numa troca de mapa, dm6→dm4 (2238 frames).
+
+## Reprodução de MVD
+
+O `DemoPlayer` escolhe o formato pela extensão: `.mvd` é lido inteiro na memória e tocado por `advanceMvd`. Cada registro tem um byte com os milissegundos desde o anterior e um byte de tipo (3 bits baixos: `dem_read`, `dem_set`, `dem_multiple` com máscara de 4 bytes, `dem_single`, `dem_stats`, `dem_all`), depois tamanho e mensagem. Um quadro novo começa quando o tempo do registro muda (como o `CL_PeekDemoTime` do ezQuake); o número do quadro vai como sequência de entrada e de saída do parser. Todas as mensagens dirigidas são lidas (quem assiste vê todo mundo), menos `dem_multiple` para ninguém, que é o formato oculto do `MVD_PEXT1_HIDDEN_MESSAGES`.
+
+Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do byte do jogador (o cliente fica no último slot, espectador); `svc_playerinfo` é um delta sobre o último estado do jogador com os bits `DF_` (origem e ângulos por eixo, modelo, skin, efeitos, quadro da arma, morto, gib); `svc_deltapacketentities` sempre parte do quadro anterior; `svc_setangle` tem o número do jogador antes dos ângulos. As extensões que o MVDSV liga em demos sem mudar nada do que é lido (`PEXT2_PRYDONCURSOR`, `MVD_PEXT1_HIGHLAGTELEPORT`, `MVD_PEXT1_HIDDEN_MESSAGES`) são aceitas. A página Demos e o `playdemo` aceitam `.mvd`. Testado com duas MVDs de FFA de um servidor QTV público (dm6 e dm2, MVDSV com FTE 0x1487008). ponytail: sem interpolação entre quadros (o ezQuake suaviza com `MVD_Interpolate`), sem QTV ao vivo e sem `.mvd.gz`.

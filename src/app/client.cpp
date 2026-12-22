@@ -43,7 +43,7 @@
 
 namespace {
 
-// The Demos page: *.qwd in basedir/<game>/ and basedir/<game>/demos/, newest first.
+// The Demos page: *.qwd and *.mvd in basedir/<game>/ and basedir/<game>/demos/, newest first.
 // ponytail: scanned once per run, a rescan button when demos get recorded from inside the client.
 bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A0)
     for (size_t p; (p = s.find("\xc2\xa0")) != std::string::npos;) s.erase(p, 2);
@@ -54,7 +54,7 @@ bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos 
     if (path.size() <= 4) return false;
     std::string ext = path.substr(path.size() - 4);
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".qwd";
+    return ext == ".qwd" || ext == ".mvd";
 }
 
 std::string utf8(const std::filesystem::path& p) {
@@ -384,7 +384,7 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -392,7 +392,7 @@ int main(int argc, char** argv) {
                 return;
             }
             if (isQwd(what) != (c == "playdemo")) {  // checked before the current source is touched
-                console.print(c == "playdemo" ? "playdemo: precisa de um arquivo .qwd" : "connect: use playdemo para demos");
+                console.print(c == "playdemo" ? "playdemo: precisa de um arquivo .qwd ou .mvd" : "connect: use playdemo para demos");
                 return;
             }
             menu.input = what;

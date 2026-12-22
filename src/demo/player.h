@@ -1,8 +1,9 @@
-// Plays a QWD in demo time: advance(dt) feeds every record up to the clock into the svc parser.
+// Plays a QWD or an MVD (by extension) in demo time: advance(dt) feeds every record up to the clock into the svc parser.
 #pragma once
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 #include "demo/qwd.h"
 #include "proto/svc.h"
 
@@ -25,6 +26,12 @@ public:
 
 private:
     bool feed(const QwdRecord& rec);
+    bool advanceMvd();  // MVD: the whole file is in mvdData_; records up to clock_
+    bool mvd_ = false;
+    std::vector<uint8_t> mvdData_;
+    size_t mvdPos_ = 0;
+    double mvdTime_ = 0;  // time of the last record read (MVD times are milliseconds since the previous record)
+    int mvdSeq_ = 0;      // frame number: a new one each time the record time moves (ezQuake CL_PeekDemoTime)
     QwdReader reader_;
     std::unique_ptr<SvcParser> parser_;
     std::optional<QwdRecord> pending_;  // next record, read ahead to know its time

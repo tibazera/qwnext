@@ -119,6 +119,9 @@ public:
     double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)
     std::array<Beam, 32> beams{};  // MAX_BEAMS
     struct Explosion { float pos[3]; double start = -1; };
+    // MVD playback (set by DemoPlayer): playerinfo is a delta on the player's last state (DF_ bits) and
+    // deltapacketentities always builds on the previous frame (ezQuake cls.mvdplayback).
+    bool mvd = false;
     std::array<Explosion, 16> explosions{};  // TE_EXPLOSION sprites (CL_AllocExplosion), 10 frames per second
     std::array<double, kMaxClients> muzzleFlash = muzzleUnset();  // per player slot: time of the last svc_muzzleflash (light 0.1 s)
     static std::array<double, kMaxClients> muzzleUnset() { std::array<double, kMaxClients> a; a.fill(-1); return a; }
