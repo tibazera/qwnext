@@ -32,6 +32,7 @@ public:
     bool active() const;       // signon done and world frames flowing
     const std::string& error() const;
     int mapChanges() const;
+    std::vector<std::string> takeArrivedSkins();  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:
     std::unique_ptr<Session> s_;

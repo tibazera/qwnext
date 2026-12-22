@@ -59,6 +59,12 @@ public:
         return it != models_.end() && it->second.second ? it->second.second->flags : 0;
     }
     // The scene's lights plus a 200-unit light on every EF_ROCKET model (CL_LinkPacketEntities); after resolve.
+    // A skin downloaded mid-map: drop the "missing" verdict so the players wearing it are rebuilt.
+    void skinArrived(const std::string& name) {
+        pcxSkins_.erase(name);
+        for (SlotSkin& s : slotSkins_)
+            if (s.name == name) s.colors = -2;  // no player has these colours: the next resolve rebuilds the slot
+    }
     std::vector<DrawLight> lights(const Scene& scene) const {
         std::vector<DrawLight> out;
         for (const SceneLight& l : scene.lights) out.push_back({{l.origin[0], l.origin[1], l.origin[2]}, l.radius});

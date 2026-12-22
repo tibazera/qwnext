@@ -10,6 +10,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "client/live.h"
@@ -107,6 +108,7 @@ public:
     bool active() const { return active_; }
     const std::string& error() const { return error_; }
     int mapChanges() const { return mapChanges_; }
+    std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
 
 private:
     float now() const { return std::chrono::duration<float>(Clock::now() - start_).count(); }
@@ -137,7 +139,22 @@ private:
         return dl_ && (dl_->state() == Download::State::Waiting || dl_->state() == Download::State::Active);
     }
     std::string downloaded_;  // last map fetched, to avoid a download loop
-    std::vector<std::string> skinQueue_;  // "skins" stage: missing skins/NAME.pcx still to ask for, then "begin"
+    std::vector<std::string> skinQueue_;
+    std::vector<std::string> skinsTried_;    // per map: names already queued (signon or later), so each is asked once
+    std::vector<std::string> skinsArrived_;  // downloaded skins not yet taken by the client (LiveSession::takeArrivedSkins)
+    // A player who joins (or changes skin) after the signon: ask for the missing skin while active, no new "begin".
+    void lateSkins() {
+        if (!active_ || dl_ || !opt_.skinDownloads) return;
+        std::optional<Vfs> vfs;
+        for (const PlayerInfo& pl : parser_->players) {
+            const std::string s = playerSkinName(pl.userinfo);
+            if (s.empty() || std::find(skinsTried_.begin(), skinsTried_.end(), s) != skinsTried_.end()) continue;
+            skinsTried_.push_back(s);
+            if (!vfs) vfs.emplace(opt_.basedir, parser_->gamedir);
+            if (!vfs->read("skins/" + s + ".pcx")) skinQueue_.push_back(s);
+        }
+        if (!skinQueue_.empty()) nextSkin();
+    }  // "skins" stage: missing skins/NAME.pcx still to ask for, then "begin"
     void nextSkin();
     bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
     bool newPending_ = false;        // "new" sent, its serverdata not yet received
@@ -292,12 +309,14 @@ void Session::onStufftext(const std::string& text) {
         } else if (c == "skins") {
             // QW Skin_NextDownload: ask for the players' skins we lack, one at a time, then begin
             skinQueue_.clear();
+            skinsTried_.clear();
             Vfs vfs(opt_.basedir, parser_->gamedir);
             for (const PlayerInfo& pl : parser_->players) {
                 if (!opt_.skinDownloads) break;
                 const std::string s = playerSkinName(pl.userinfo);
-                if (!s.empty() && std::find(skinQueue_.begin(), skinQueue_.end(), s) == skinQueue_.end() && !vfs.read("skins/" + s + ".pcx"))
-                    skinQueue_.push_back(s);
+                if (s.empty() || std::find(skinsTried_.begin(), skinsTried_.end(), s) != skinsTried_.end()) continue;
+                skinsTried_.push_back(s);
+                if (!vfs.read("skins/" + s + ".pcx")) skinQueue_.push_back(s);
             }
             nextSkin();
         } else if (c == "reconnect" && downloading()) {
@@ -377,6 +396,7 @@ void Session::nextSkin() {
         stringCmd("download " + name);
         return;
     }
+    if (active_) return;  // a late skin: the game is already running
     begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
     stringCmd("begin " + std::to_string(parser_->servercount));
     log("signon", "begin sent");
@@ -406,6 +426,7 @@ void Session::onDownload(const DownloadMsg& m) {
             stringCmd(q ? "nextdl -1 100 " + std::to_string(chunkNumber_) : std::string("stopdownload"));
         }
         if (!skin) downloaded_ = dl_->name();
+        else skinsArrived_.push_back(dl_->name().substr(6, dl_->name().size() - 10));  // skins/NAME.pcx -> NAME
         dl_.reset();
         if (skin && !reconnectPending_) nextSkin();
         else if (reconnectPending_) {
@@ -620,6 +641,7 @@ bool Session::step(int maxWaitMs) {
                 }
                 log("signon", "active: receiving world frames");
             }
+            lateSkins();
         } catch (const std::exception& e) {
             char dump[64 * 3 + 1] = {};
             size_t at = r.pos() > 16 ? r.pos() - 16 : 0;
@@ -692,5 +714,6 @@ const SvcParser& LiveSession::parser() const { return s_->parser(); }
 bool LiveSession::active() const { return s_->active(); }
 const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
+std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
 
 }  // namespace qw

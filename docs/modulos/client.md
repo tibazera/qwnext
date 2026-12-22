@@ -70,3 +70,7 @@ Aparência forçada (como `teamcolor`/`enemycolor`, `teamskin`/`enemyskin` e `no
 Skin por nome: a chave `skin` do userinfo (`playerSkinName`: só letras, dígitos, `-`, `_` e `.`, sem `..`, até 32 bytes; `base` e nomes inválidos ficam com a skin do modelo) carrega `skins/NOME.pcx` pelo VFS. `loadPcxSkin` decodifica PCX de 8 bits com RLE, recorta ou completa com 0 no tamanho da skin do modelo e recusa 320x200 ou maior, como o `Skin_Cache` do QW. Arquivo ausente ou inválido usa a skin do modelo; o resultado fica em cache por mapa. As cores são aplicadas por cima. ponytail: só skins locais; baixar skins do servidor fica para depois.
 
 `Assets` guarda uma skin traduzida por slot de jogador (estilo GLQW): `Renderer::createSkin` na primeira vez, `updateSkin` reescreve a mesma imagem quando as cores mudam. No máximo 32 skins extras por mapa; o renderer as libera com o mundo. Uma falha fica marcada para aquelas cores e o corpo usa a skin própria do modelo, sem nova tentativa a cada quadro.
+
+## Skins de quem entra depois
+
+Com a sessão ativa, a cada pacote o `Session::lateSkins` olha as skins dos jogadores que ainda não foram tentadas neste mapa (`skinsTried_`, zerada no estágio "skins" do signon) e pede as que faltam, uma por vez, sem mandar outro `begin`. Cada skin baixada entra em `LiveSession::takeArrivedSkins`; o cliente passa o nome a `Assets::skinArrived`, que esquece o "não existe" do cache e refaz os slots que usam essa skin. Teste: `tests/live/skindl.sh` (LATE SKIN). O servidor (ezquakesv) só enxerga arquivos soltos que já existiam quando subiu.

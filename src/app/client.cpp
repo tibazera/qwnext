@@ -651,6 +651,9 @@ int main(int argc, char** argv) {
                     closeSource("conexão encerrada: " + session->error());
                 }
             ready = session && session->active();
+            if (session)
+                for (const std::string& name : session->takeArrivedSkins())
+                    if (assets) assets->skinArrived(name);
         }
         if (demo) {
             if (!demo->advance(dt * speed)) {
