@@ -22,6 +22,31 @@ struct Rd {
 };
 }  // namespace
 
+std::optional<std::vector<uint8_t>> loadPcxSkin(const std::vector<uint8_t>& data, uint32_t w, uint32_t h) {
+    if (data.size() < 128 || data[0] != 0x0a || data[2] != 1 || data[3] != 8 || data[65] != 1) return std::nullopt;
+    auto u16 = [&](size_t o) { return uint32_t(data[o] | data[o + 1] << 8); };
+    const uint32_t xmin = u16(4), ymin = u16(6), xmax = u16(8), ymax = u16(10), stride = u16(66);
+    if (xmax < xmin || ymax < ymin || xmax >= 320 || ymax >= 200) return std::nullopt;
+    const uint32_t pw = xmax - xmin + 1, ph = ymax - ymin + 1;
+    if (stride < pw) return std::nullopt;
+    std::vector<uint8_t> out(size_t(w) * h, 0);
+    size_t at = 128;
+    for (uint32_t y = 0; y < ph; y++)
+        for (uint32_t x = 0; x < stride;) {  // RLE runs may cross into the padding; each row is decoded to its stride
+            if (at >= data.size()) return std::nullopt;
+            uint8_t c = data[at++];
+            uint32_t run = 1;
+            if ((c & 0xc0) == 0xc0) {
+                run = c & 0x3f;
+                if (at >= data.size()) return std::nullopt;
+                c = data[at++];
+            }
+            for (; run && x < stride; run--, x++)
+                if (x < pw && x < w && y < h) out[size_t(y) * w + x] = c;
+        }
+    return out;
+}
+
 std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
     Rd r{data};
     if (data.size() < 84 || std::memcmp(data.data(), "IDPO", 4) != 0) return std::nullopt;

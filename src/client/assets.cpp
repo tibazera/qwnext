@@ -19,6 +19,7 @@ bool Assets::loadPalette(std::string& err) {
 bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
     models_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
+    pcxSkins_.clear();
     itemBrushes_.clear();
     map_.clear();
     auto bsp = vfs_.read(map);
@@ -54,11 +55,17 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     return r_.updateLightmap(atlas_, err);
 }
 
-int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors) {
+int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {
     if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
     SlotSkin& s = slotSkins_[slot];
-    if (s.model == model && s.colors == colors) return s.ok ? s.skin : -1;  // done, or failed for these colours: no retry
+    if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
     std::vector<uint8_t> skin = md.skin;
+    if (!name.empty()) {
+        auto [it, fresh] = pcxSkins_.try_emplace(name);
+        if (fresh)
+            if (auto bytes = vfs_.read("skins/" + name + ".pcx")) it->second = loadPcxSkin(*bytes, md.skinWidth, md.skinHeight);
+        if (it->second) skin = *it->second;  // missing or bad: the model's skin, like QW falls back to base
+    }
     translateSkin(skin, colors);
     std::string err;
     if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, palette_, err);
@@ -70,6 +77,7 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors) {
     if (!s.ok) std::fprintf(stderr, "assets: player %d colours: %s\n", slot, err.c_str());
     s.model = model;
     s.colors = colors;
+    s.name = name;
     return s.ok ? s.skin : -1;  // -1: the model's own skin
 }
 
@@ -102,7 +110,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.first < 0) continue;
         de.model = it->second.first;
         de.pose = mdlPose(*it->second.second, se.frame, t);
-        if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors);
+        if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);
     }
     return draw;

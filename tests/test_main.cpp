@@ -749,7 +749,26 @@ static void testPlayerColors() {
     assert((skin == std::vector<uint8_t>{0, 64, 79, 207, 192, 200}));
 }
 
+static void testPcxSkin() {
+    // 3x2 image, stride 4: row 0 = run of 3 x 7 + pad, row 1 = 1 2 0xc5(literal via run 1) pad
+    std::vector<uint8_t> f(128, 0);
+    f[0] = 0x0a; f[2] = 1; f[3] = 8; f[8] = 2; f[10] = 1; f[65] = 1; f[66] = 4;
+    for (uint8_t b : {0xc3, 7, 0, 1, 2, 0xc1, 0xc5, 0}) f.push_back(b);
+    auto sk = qw::loadPcxSkin(f, 4, 3);
+    assert(sk && sk->size() == 12);
+    const std::vector<uint8_t> want = {7, 7, 7, 0, 1, 2, 0xc5, 0, 0, 0, 0, 0};
+    assert(*sk == want);
+    f.pop_back();
+    assert(!qw::loadPcxSkin(f, 4, 3));  // truncated
+    f.push_back(0);
+    f[3] = 4;
+    assert(!qw::loadPcxSkin(f, 4, 3));  // not 8-bit
+    assert(qw::playerSkinName("\\skin\\Demon-1.v2") == "Demon-1.v2");
+    assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
+}
+
 int main() {
+    testPcxSkin();
     testBrowserParse();
     testSettings();
     testPlayerColors();

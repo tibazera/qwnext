@@ -25,6 +25,10 @@ struct MdlModel {
 // Returns nothing on a malformed file; all reads bounds-checked.
 std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data);
 
+// Player skin from an 8-bit PCX (skins/NAME.pcx, QW Skin_Cache): decoded into w x h palette indices, cropped or
+// padded with 0. Nothing on a malformed or non-8-bit file, or one 320x200 or larger (QW's limit).
+std::optional<std::vector<uint8_t>> loadPcxSkin(const std::vector<uint8_t>& data, uint32_t w, uint32_t h);
+
 // Pose for a frame at time t (group frames animate by their intervals). Out-of-range frames use frame 0.
 uint32_t mdlPose(const MdlModel& m, int frame, double t);
 

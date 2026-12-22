@@ -13,7 +13,11 @@ struct SceneEntity {
     float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
     int colors = -1;  // progs/player.mdl bodies: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
+    std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
 };
+
+// The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.
+std::string playerSkinName(const std::string& userinfo);
 
 // QW userinfo colours of a player: topcolor << 4 | bottomcolor, each clamped to 0..13 like the original client.
 int playerColors(const std::string& userinfo);

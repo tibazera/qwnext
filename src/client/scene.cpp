@@ -1,6 +1,7 @@
 #include "client/scene.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 
 namespace qw {
@@ -48,6 +49,14 @@ static std::string infoStr(const std::string& info, const std::string& key) {
     return {};
 }
 
+std::string playerSkinName(const std::string& userinfo) {
+    std::string s = infoStr(userinfo, "skin");
+    if (s.size() > 32 || s.find("..") != std::string::npos || s == "base") return {};
+    for (char c : s)
+        if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_' && c != '.') return {};
+    return s;
+}
+
 void forceColors(const SvcParser& p, int refSlot, int teamColors, int enemyColors, Scene& s) {
     if (teamColors < 0 && enemyColors < 0) return;
     const std::string team = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
@@ -80,6 +89,7 @@ static void bodyColors(const SvcParser& p, int modelindex, int colormap, SceneEn
     if (!p.playerModel || modelindex != p.playerModel || colormap < 1 || colormap > kMaxClients) return;
     se.slot = colormap - 1;
     se.colors = playerColors(p.players[se.slot].userinfo);
+    se.skin = playerSkinName(p.players[se.slot].userinfo);
 }
 
 void buildScene(const SvcParser& p, int track, Scene& out) {
@@ -119,6 +129,7 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
         if (o.modelindex == p.playerModel && p.playerModel) {  // a PF_MODEL replacement keeps its own skin, like GLQW
             se.slot = j;
             se.colors = playerColors(p.players[j].userinfo);
+            se.skin = playerSkinName(p.players[j].userinfo);
         }
         if (!se.model.empty()) out.entities.push_back(se);
     }

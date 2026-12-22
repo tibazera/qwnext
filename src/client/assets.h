@@ -47,10 +47,12 @@ private:
     // Player colours, GLQW style: one translated skin per player slot, rewritten in place when the colours change.
     struct SlotSkin {
         int model = -1, colors = -1, skin = -1;  // renderer handles; skin -1 = none made yet
+        std::string name;                        // skins/NAME.pcx shown, empty = the model's skin
         bool ok = false;                         // the skin shows these colours
     };
     std::array<SlotSkin, 32> slotSkins_{};
-    int playerSkin(int slot, int model, const MdlModel& md, int colors);
+    int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
+    std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     std::array<float, 64> styles_{};
