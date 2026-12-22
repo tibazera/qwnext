@@ -12,6 +12,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <map>
+#include <utility>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -46,6 +49,14 @@ namespace {
 
 // The Demos page: *.qwd and *.mvd in basedir/<game>/ and basedir/<game>/demos/, newest first.
 // ponytail: scanned once per run, a rescan button when demos get recorded from inside the client.
+bool parseIntIn(const std::string& t, int lo, int hi, int& out) {  // the whole text an integer in lo..hi
+    char* end = nullptr;
+    const long v = std::strtol(t.c_str(), &end, 10);
+    if (t.empty() || *end || v < lo || v > hi) return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
 bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A0)
     for (size_t p; (p = s.find("\xc2\xa0")) != std::string::npos;) s.erase(p, 2);
     return s.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
@@ -249,6 +260,16 @@ int main(int argc, char** argv) {
     qw::Menu menu;
     qw::Camera cam;
     qw::Scene scene;
+    // Playing (spectator 0): the QW +buttons held and the look angles; the session sends them with every move.
+    struct PlayInput {
+        bool forward = false, back = false, moveleft = false, moveright = false, moveup = false, movedown = false;
+        bool jump = false, attack = false;
+        uint8_t impulse = 0;
+        float angles[3] = {0, 0, 0};
+        uint64_t setSeen = 0;  // svc_setangle messages already applied
+    } play;
+    bool grabbed = false;  // relative mouse mode is on
+    auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     qw::Particles particles;
     // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
     qw::Mixer mixer;
@@ -300,6 +321,7 @@ int main(int argc, char** argv) {
         mapKey.clear();
         scene = qw::Scene{};
         cam = qw::Camera{};
+        play = PlayInput{};
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
         const bool isDemo = isQwd(what);
         if (isDemo) {
@@ -312,6 +334,7 @@ int main(int argc, char** argv) {
         lo.server = what;
         lo.basedir = basedir;
         lo.name = settings.sendName();
+        lo.spectator = settings.spectator;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
@@ -398,8 +421,9 @@ int main(int argc, char** argv) {
 
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "name",
-        "noskins", "playdemo", "quit", "renderscale", "servers", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "+attack", "+back", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
+        "noskins", "playdemo", "quit", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -418,7 +442,36 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], servers, clear, quit");
+        auto held = [&](const std::string& n) -> bool* {  // +forward / -forward and friends
+            const std::string b = n.size() > 1 && (n[0] == '+' || n[0] == '-') ? n.substr(1) : std::string();
+            return b == "forward" ? &play.forward : b == "back" ? &play.back : b == "moveleft" ? &play.moveleft
+                 : b == "moveright" ? &play.moveright : b == "moveup" ? &play.moveup : b == "movedown" ? &play.movedown
+                 : b == "jump" ? &play.jump : b == "attack" ? &play.attack : nullptr;
+        };
+        if (bool* b = held(c)) { *b = c[0] == '+'; return; }
+        if (c == "impulse") {
+            int n = 0;
+            if (w.size() == 2 && parseIntIn(w[1], 1, 255, n)) play.impulse = static_cast<uint8_t>(n);
+            else console.print("impulse: use um número de 1 a 255");
+            return;
+        }
+        if (c == "spectator") {
+            if (toggleWanted(settings.spectator)) { settings.spectator = !settings.spectator; saveSettings(); }
+            console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
+            return;
+        }
+        if (c == "sensitivity") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (qw::Settings::parseSensitivity(v, settings.sensitivity)) saveSettings();
+                else console.print("sensitivity: use um número de 0.1 a 50");
+            }
+            char b[32];
+            std::snprintf(b, sizeof b, "sensitivity %g", settings.sensitivity);
+            console.print(b);
+            return;
+        }
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -557,6 +610,27 @@ int main(int argc, char** argv) {
         else if (c == "quit") quit = true;
         else console.print("comando desconhecido: " + c + " (help lista os comandos)");
     };
+    // The line a key runs: the user's bind, else (only while playing) the QW default keys.
+    auto bindFor = [&](const std::string& key) -> const std::string* {
+        if (key.empty()) return nullptr;
+        if (auto b = settings.binds.find(key); b != settings.binds.end()) return &b->second;
+        static const std::map<std::string, std::string> kPlayKeys = {
+            {"w", "+forward"}, {"s", "+back"}, {"a", "+moveleft"}, {"d", "+moveright"}, {"space", "+jump"}, {"mouse1", "+attack"},
+            {"1", "impulse 1"}, {"2", "impulse 2"}, {"3", "impulse 3"}, {"4", "impulse 4"}, {"5", "impulse 5"}, {"6", "impulse 6"},
+            {"7", "impulse 7"}, {"8", "impulse 8"}, {"mwheelup", "impulse 10"}, {"mwheeldown", "impulse 12"}};
+        if (!playing()) return nullptr;
+        auto d = kPlayKeys.find(key);
+        return d == kPlayKeys.end() ? nullptr : &d->second;
+    };
+    auto runBind = [&](const std::string& line, bool down) {  // a press runs the line, a release the "-" of each "+"
+        for (const std::string& st : qw::Console::statements(line)) {
+            std::vector<std::string> w = qw::Console::split(st);
+            if (w.empty()) continue;
+            if (!down && w[0][0] != '+') continue;
+            if (!down) w[0][0] = '-';
+            runCommand(w);
+        }
+    };
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
     while (!quit) {
@@ -609,6 +683,22 @@ int main(int argc, char** argv) {
                 SDL_StartTextInput(win);
                 continue;
             }
+            // A release always runs the "-" half of a "+" bind, whatever is open now, so no button stays held.
+            if (ev.type == SDL_EVENT_KEY_UP)
+                if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) runBind(*l, false);
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
+                if (const std::string* l = bindFor("mouse" + std::to_string(ev.button.button))) runBind(*l, false);
+            if (!menu.open && !console.open && playing()) {
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
+                    if (const std::string* l = bindFor("mouse" + std::to_string(ev.button.button))) runBind(*l, true);
+                if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0)
+                    if (const std::string* l = bindFor(ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")) { runBind(*l, true); runBind(*l, false); }
+                if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+                    const float k = settings.sensitivity * 0.022f;
+                    play.angles[1] = std::fmod(play.angles[1] - ev.motion.xrel * k, 360.0f);
+                    play.angles[0] = std::clamp(play.angles[0] + ev.motion.yrel * k, -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
+                }
+            }
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) {
                     console.open = false;
@@ -637,9 +727,8 @@ int main(int argc, char** argv) {
                         } else if (screens->page() == "home") menu.backspace();
                     }
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
-                } else if (auto b = settings.binds.find(quakeKeyName(ev.key.key)); b != settings.binds.end()) {
-                    if (!ev.key.repeat)
-                        for (const std::string& st : qw::Console::statements(b->second)) runCommand(qw::Console::split(st));
+                } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) {
+                    if (!ev.key.repeat) runBind(*l, true);
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
                     if (ev.key.key == SDLK_TAB && parser()) {  // next current player
@@ -757,6 +846,29 @@ int main(int argc, char** argv) {
                     if (assets) assets->skinArrived(name);
             if (session)
                 for (const std::string& line : session->takePrints()) console.print(line);  // chat and frags in the console
+            if (playing()) {  // our own player: look where the mouse says, send what the keys hold
+                const qw::SvcParser& ps = session->parser();
+                if (ps.setAngleCount != play.setSeen) {
+                    play.setSeen = ps.setAngleCount;
+                    for (int k = 0; k < 3; k++) play.angles[k] = ps.setAngles[k];
+                }
+                track = ps.playernum;
+                qw::Usercmd c;
+                for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
+                if (!menu.open && !console.open) {
+                    // ponytail: cl_forwardspeed/sidespeed/upspeed fixed at 400 (always run)
+                    c.forward = static_cast<int16_t>(400 * (play.forward - play.back));
+                    c.side = static_cast<int16_t>(400 * (play.moveright - play.moveleft));
+                    c.up = static_cast<int16_t>(400 * (play.moveup - play.movedown));
+                    c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0));
+                }
+                c.impulse = std::exchange(play.impulse, uint8_t{0});
+                session->setCmd(c);
+            }
+            if (const bool grab = playing() && !menu.open && !console.open; grab != grabbed) {
+                SDL_SetWindowRelativeMouseMode(win, grab);
+                grabbed = grab;
+            }
         }
         if (demo) {
             if (!demo->advance(dt * speed)) {
@@ -829,6 +941,13 @@ int main(int argc, char** argv) {
             if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
                 camMap = mapKey;
+                if (playing() && scene.tracked == ps.playernum) {  // our own view: local angles and the weapon in hand
+                    for (int k = 0; k < 3; k++) cam.angles[k] = play.angles[k];
+                    const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
+                    if (wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
+                        scene.entities.push_back({ps.models[wm], ps.playerStates[ps.playernum].weaponframe,
+                                                  {cam.origin[0], cam.origin[1], cam.origin[2]}, {-cam.angles[0], cam.angles[1], 0}});
+                }
             } else if (camMap != mapKey) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
                 if (const auto& sp = assets->spawn()) {
                     cam = qw::Camera{};

@@ -68,13 +68,21 @@ bool Settings::keyName(std::string& name) {
                                         "alt", "ctrl", "shift", "ins", "del", "pgdn", "pgup", "home", "end", "pause", "capslock",
                                         "kp_home", "kp_uparrow", "kp_pgup", "kp_leftarrow", "kp_5", "kp_rightarrow", "kp_end",
                                         "kp_downarrow", "kp_pgdn", "kp_enter", "kp_ins", "kp_del", "kp_slash", "kp_minus", "kp_plus",
-                                        "kp_star", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"};
+                                        "kp_star", "mouse1", "mouse2", "mouse3", "mouse4", "mouse5", "mwheelup", "mwheeldown", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"};
     std::string n;
     for (unsigned char c : name) n += static_cast<char>(std::tolower(c));
     // one printable character, except the ones the console and the settings file give a meaning (quote, ';', space, '`')
     const bool single = n.size() == 1 && n[0] > ' ' && n[0] < 127 && n[0] != '"' && n[0] != ';' && n[0] != '`';
     if (!single && std::find(std::begin(named), std::end(named), n) == std::end(named)) return false;
     name = n;
+    return true;
+}
+
+bool Settings::parseSensitivity(const std::string& text, float& out) {
+    char* end = nullptr;
+    const float v = std::strtof(text.c_str(), &end);
+    if (text.empty() || *end || !(v >= 0.1f && v <= 50)) return false;
+    out = v;
     return true;
 }
 
@@ -100,6 +108,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
         else if (key == "volume") parseVolume(value, s.volume);
+        else if (key == "spectator" && (value == "0" || value == "1")) s.spectator = value == "1";
+        else if (key == "sensitivity") parseSensitivity(value, s.sensitivity);
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -117,6 +127,10 @@ std::string Settings::serialize() const {
     return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\nvolume " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
+        return std::string(b);
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nsensitivity " + [&] {
+        char b[16];
+        std::snprintf(b, sizeof b, "%g", sensitivity);
         return std::string(b);
     }() + "\n" + [&] {
         std::string b;

@@ -111,6 +111,11 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
+    void setCmd(const Usercmd& c) {
+        const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
+        cmd_ = c;
+        cmd_.impulse = imp;
+    }
     std::vector<std::string> prints_;  // server prints (chat, frags), readable ASCII, not yet taken
 
 private:
@@ -125,6 +130,8 @@ private:
     void fail(const std::string& why) { if (error_.empty()) error_ = why; }
 
     Options opt_;
+    Usercmd cmd_;                                // what the next move carries
+    std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
     Clock::time_point start_ = Clock::now();
     UdpSocket sock_;
     Addr server_{};
@@ -237,7 +244,7 @@ bool Session::handshake() {
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
-            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\1\\rate\\25000\\msg\\1\\*z_ext\\" +
+            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (opt_.spectator ? "1" : "0") + "\\rate\\25000\\msg\\1\\*z_ext\\" +
                                    std::to_string(kClientZExt);
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             std::string pkt = "connect " + std::to_string(kProtocolVersion) + " " + std::to_string(qport_) + " " +
@@ -467,10 +474,17 @@ void Session::sendMove() {
     size_t checksumIndex = w.size();
     w.u8(0);
     w.u8(0);  // packet loss percentage; ponytail: always 0, report the real value when the HUD needs it
-    for (int i = 0; i < 3; ++i) {  // three null deltas: bits 0, then msec
-        w.u8(0);
-        w.u8(static_cast<uint8_t>(opt_.msec));
-    }
+    // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
+    sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    cmd_.impulse = 0;
+    const Usercmd null;
+    const Usercmd& c0 = sent_[(seq - 2) & kUpdateMask];
+    const Usercmd& c1 = sent_[(seq - 1) & kUpdateMask];
+    const Usercmd& c2 = sent_[seq & kUpdateMask];
+    const uint8_t ms = static_cast<uint8_t>(opt_.msec);
+    writeDeltaUsercmd(w, null, c0, ms);
+    writeDeltaUsercmd(w, c0, c1, ms);
+    writeDeltaUsercmd(w, c1, c2, ms);
     w.buf[checksumIndex] = blockSequenceCrcByte(w.buf.data() + checksumIndex + 1, w.size() - checksumIndex - 1, seq);
 
     Frame& f = parser_->frames[seq & kUpdateMask];
@@ -520,7 +534,7 @@ bool Session::start() {
         log("signon", "serverdata: gamedir '" + p.gamedir + "' level '" + p.levelname + "' servercount " +
                           std::to_string(p.servercount) + (p.spectator ? " (spectator)" : " (player!)"));
         log("ext", "effective FTEX=" + hex(p.ext.fte) + " FTE2=" + hex(p.ext.fte2) + " MVD1=" + hex(p.ext.mvd1));
-        if (!p.spectator) fail("server put us in as a player, expected spectator");
+        if (!p.spectator && opt_.spectator) fail("server put us in as a player, expected spectator");
         leaveActive();  // a new map, even without "changing" first
         haveServerdata_ = true;
         newPending_ = false;  // this serverdata answers the "new" in flight
@@ -709,6 +723,30 @@ int Session::summary() {
     return 0;
 }
 
+void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uint8_t msec) {
+    auto a16 = [](float a) { return static_cast<int16_t>(static_cast<int>(a * 65536 / 360) & 65535); };
+    uint8_t bits = 0;
+    if (to.angles[0] != from.angles[0]) bits |= 1;    // CM_ANGLE1
+    if (to.angles[2] != from.angles[2]) bits |= 2;    // CM_ANGLE3
+    if (to.forward != from.forward) bits |= 4;        // CM_FORWARD
+    if (to.side != from.side) bits |= 8;              // CM_SIDE
+    if (to.up != from.up) bits |= 16;                 // CM_UP
+    if (to.buttons != from.buttons) bits |= 32;       // CM_BUTTONS
+    if (to.impulse != from.impulse) bits |= 64;       // CM_IMPULSE
+    if (to.angles[1] != from.angles[1]) bits |= 128;  // CM_ANGLE2
+    w.u8(bits);
+    if (bits & 1) w.s16(a16(to.angles[0]));
+    if (bits & 128) w.s16(a16(to.angles[1]));
+    if (bits & 2) w.s16(a16(to.angles[2]));
+    if (bits & 4) w.s16(to.forward);
+    if (bits & 8) w.s16(to.side);
+    if (bits & 16) w.s16(to.up);
+    if (bits & 32) w.u8(to.buttons);
+    if (bits & 64) w.u8(to.impulse);
+    w.u8(msec);
+}
+
+void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
 LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move(o))) {}
 LiveSession::~LiveSession() = default;
 bool LiveSession::start() { return s_->start(); }

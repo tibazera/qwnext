@@ -963,7 +963,8 @@ private:
             vp.scissorCount = 1;
             VkPipelineRasterizationStateCreateInfo rs{VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO};
             rs.polygonMode = VK_POLYGON_MODE_FILL;
-            rs.cullMode = VK_CULL_MODE_NONE;  // ponytail: no backface culling; enable once face winding is verified on real maps
+            rs.cullMode = VK_CULL_MODE_NONE;  // dynamic (world pipeline): alias models cull their back faces, the rest none
+            rs.frontFace = VK_FRONT_FACE_CLOCKWISE;  // MDL triangles as seen through viewProjection
             rs.lineWidth = 1;
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
             ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
@@ -985,9 +986,9 @@ private:
             VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
             cb.attachmentCount = 1;
             cb.pAttachments = &cba;
-            VkDynamicState dyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+            VkDynamicState dyn[3] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
             VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-            dy.dynamicStateCount = 2;
+            dy.dynamicStateCount = ui ? 2 : 3;
             dy.pDynamicStates = dyn;
             const VkFormat colorFormat = VK_FORMAT_R8G8B8A8_UNORM;
             VkPipelineRenderingCreateInfo pr{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
@@ -1261,6 +1262,7 @@ private:
 
     void drawScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h) {
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
+        vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);  // ponytail: world unculled; cull it too once its winding is checked
         VkDeviceSize zero = 0;
         vkCmdBindVertexBuffers(cmd_, 0, 1, &vbuf_.buf, &zero);
         vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
@@ -1309,6 +1311,8 @@ private:
             pc.texSize[1] = md.texSize[1];
             pc.lit = 0;
             pc.kind = md.sprite ? 3.0f : 0.0f;
+            // Without culling the inside of a model shows where the near plane cuts it (the view weapon).
+            vkCmdSetCullMode(cmd_, md.sprite ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
             pc.ambient = e.light;
             for (size_t i = 0; i < nLights; i++) {  // R_DrawAliasModel: each dlight in reach adds (radius - distance)
                 const float dx = e.origin[0] - lights_[i].origin[0], dy = e.origin[1] - lights_[i].origin[1], dz = e.origin[2] - lights_[i].origin[2];
@@ -1322,6 +1326,7 @@ private:
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
         }
+        vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
         drawParticles(cam, m);
     }
 

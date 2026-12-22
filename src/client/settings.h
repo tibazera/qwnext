@@ -25,6 +25,9 @@ struct Settings {
     static std::string colorsText(int c);  // inverse of parseColors
     float volume = 0.7f;  // master sound volume 0..1 (ezQuake "volume")
     static bool parseVolume(const std::string& text, float& out);  // a number 0..1
+    bool spectator = true;  // connect as a spectator (1) or join as a player (0); used at the next connect
+    float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
+    static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 

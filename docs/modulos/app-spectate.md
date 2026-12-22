@@ -4,7 +4,7 @@
 
 ## 1. Uso
 ```
-qwnext-spectate <host[:porta]> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome] [--skin nome] [--no-chunked]
+qwnext-spectate <host[:porta]> [--duration s] [--record arquivo.qwd] [--basedir dir] [--name nome] [--skin nome] [--no-chunked] [--play]
 ```
 
 `--skin` põe `skin` no userinfo do espectador (só nomes seguros); serve para o teste de download de skins.
@@ -18,6 +18,7 @@ Quando a porta é omitida, o cliente usa `27500`.
 | `--basedir` | `.` | Raiz com `id1/`, `qw/` e o gamedir, para achar os mapas |
 | `--name` | `qwnext-m1` | Nome no userinfo |
 | `--no-chunked` | (desligado) | Não anuncia downloads chunked. Serve para testar o modo clássico |
+| `--play` | (desligado) | Entra como jogador, anda para frente mudando de direção e imprime `PLAY PASS/FAIL` com a distância percorrida pela própria origem |
 
 Envia um pacote a cada 13 ms (cerca de 77 por segundo).
 

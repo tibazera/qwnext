@@ -1,6 +1,7 @@
 #include "net/browser.h"
 #include "client/settings.h"
 #include "client/sound.h"
+#include "client/live.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
 #include <memory>
@@ -897,6 +898,24 @@ static void testMvdPlayerinfo() {
     assert(st.origin[0] == 10 && st.origin[2] == -2 && st.modelindex == 7 && st.frame == 6 && st.sequence == 2);
 }
 
+static void testUsercmd() {
+    qw::MsgWriter w;
+    qw::Usercmd a, b;
+    qw::writeDeltaUsercmd(w, a, b, 13);  // no change: bits 0, msec
+    assert(w.buf.size() == 2 && w.buf[0] == 0 && w.buf[1] == 13);
+    w.clear();
+    b.angles[1] = 90; b.forward = 400; b.buttons = 2;
+    qw::writeDeltaUsercmd(w, a, b, 13);
+    // CM_ANGLE2 | CM_FORWARD | CM_BUTTONS, yaw 90 = 0x4000, forward 400 = 0x0190, buttons, msec
+    const std::vector<uint8_t> want = {128 | 4 | 32, 0x00, 0x40, 0x90, 0x01, 2, 13};
+    assert(w.buf == want);
+    w.clear();
+    b.angles[0] = -10;  // negative pitch wraps to 16 bits
+    qw::writeDeltaUsercmd(w, a, b, 1);
+    assert(w.buf[0] == (1 | 128 | 4 | 32));
+    assert(qw::MsgReader(w.buf.data() + 1, 2).angle16() < -9.9f);
+}
+
 static void testSound() {
     // 8-bit mono WAV, 4 samples, with a cue point at sample 2
     std::vector<uint8_t> f = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E'};
@@ -936,7 +955,7 @@ static void testSound() {
 
 static void testBinds() {
     const qw::CfgImport im = qw::importEzCfg("bind F2 \"hud; fov 110\"\nbind TAB +showscores\nbind x \"hud;\"\nbind mouse1 hud\n", {"hud", "fov"});
-    assert(im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\""} && im.binds == 3);
+    assert((im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\"", "bind mouse1 \"hud\""}) && im.binds == 2);
     qw::Settings st;
     st.binds["f2"] = "hud; fov 110";
     const qw::Settings back = qw::Settings::parse(st.serialize() + "bind nosuchkey hud\nbind \" hud\nbind q\n");
@@ -961,6 +980,7 @@ static void testCfgImport() {
 int main() {
     testSprite();
     testSound();
+    testUsercmd();
     testMvdPlayerinfo();
     testBinds();
     testLights();
