@@ -666,6 +666,22 @@ static void testParticles() {
     assert(parts.live().size() == 10);
 }
 
+static void testSprite() {
+    std::vector<uint8_t> f;
+    auto i32 = [&](int32_t v) { for (int k = 0; k < 4; k++) f.push_back(static_cast<uint8_t>(v >> (8 * k))); };
+    f = {'I', 'D', 'S', 'P'};
+    i32(1); i32(2); i32(0); i32(4); i32(2); i32(2); i32(0); i32(0);  // version, type, radius, w, h, 2 frames, beam, sync
+    i32(0); i32(-2); i32(1); i32(4); i32(2);                           // single frame: origin (-2, 1), 4x2
+    for (uint8_t c : {1, 2, 3, 255, 4, 5, 6, 7}) f.push_back(c);
+    i32(1); i32(2); i32(0); i32(0);                                    // group of 2, intervals
+    for (int g = 0; g < 2; g++) { i32(0); i32(0); i32(1); i32(1); f.push_back(static_cast<uint8_t>(9 + g)); }
+    auto sp = qw::loadSprFrames(f);
+    assert(sp && sp->size() == 2 && (*sp)[0].skinWidth == 4 && (*sp)[0].skin[3] == 255 && (*sp)[1].skin[0] == 9);
+    assert((*sp)[0].flags == qw::kMdlSpriteFlag && (*sp)[0].poses.size() == 6 && (*sp)[0].poses[1].pos[1] == -2 && (*sp)[0].poses[2].pos[2] == -1);
+    f.pop_back();
+    assert(!qw::loadSprFrames(f));  // truncated
+}
+
 static void testBeams() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -855,6 +871,7 @@ static void testCfgImport() {
 }
 
 int main() {
+    testSprite();
     testParticles();
     testBeams();
     testCfgImport();

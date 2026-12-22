@@ -31,6 +31,13 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data);
 // padded with 0. Nothing on a malformed or non-8-bit file, or one 320x200 or larger (QW's limit).
 std::optional<std::vector<uint8_t>> loadPcxSkin(const std::vector<uint8_t>& data, uint32_t w, uint32_t h);
 
+// Not a Quake flag: marks a sprite frame built by loadSprFrames (drawn facing the camera, index 255 see-through).
+constexpr uint32_t kMdlSpriteFlag = 1u << 31;
+
+// A Quake sprite (IDSP version 1) as one single-pose quad model per frame, in the sprite's own frame order; a group
+// frame contributes its first picture. Quad in model space: y = left, z = up, so the camera's angles face it.
+std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& data);
+
 // Pose for a frame at time t (group frames animate by their intervals). Out-of-range frames use frame 0.
 uint32_t mdlPose(const MdlModel& m, int frame, double t);
 

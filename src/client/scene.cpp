@@ -126,6 +126,10 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }
+    for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
+        if (x.start < 0 || p.now < x.start || p.now - x.start >= 1) continue;
+        out.entities.push_back({"progs/s_explod.spr", static_cast<int>((p.now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
+    }
     for (size_t bi = 0; bi < p.beams.size(); bi++) {  // CL_UpdateBeams: 30-unit bolt segments from start to end
         const Beam& b = p.beams[bi];
         if (b.endTime < p.now || b.type < 1 || b.type > 3) continue;

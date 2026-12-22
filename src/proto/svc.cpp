@@ -313,6 +313,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     lightstyles = {};  // CL_ClearState: the new map sends its own
     beams = {};
     tempEvents.clear();
+    explosions = {};
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
@@ -588,6 +589,13 @@ void SvcParser::parseTempEntity(MsgReader& r) {
                 for (float& v : e.pos) v = r.coord();
                 e.time = now;
                 if (type <= 13) addTempEvent(e);  // the Quake ones get drawn
+                if (type == 3) {  // TE_EXPLOSION also shows progs/s_explod.spr: the oldest slot goes
+                    Explosion* x = &explosions[0];
+                    for (Explosion& o : explosions)
+                        if (o.start < x->start) x = &o;
+                    std::copy(e.pos, e.pos + 3, x->pos);
+                    x->start = now;
+                }
                 return;
             }
             throw ProtocolError("unknown temp entity " + std::to_string(type));

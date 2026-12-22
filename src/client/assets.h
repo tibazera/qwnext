@@ -43,6 +43,7 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
+    std::map<std::string, std::vector<int>> sprites_;  // sprite name -> renderer model per frame (empty = unusable)
     std::optional<BspWorld> world_;
     // Player colours, GLQW style: one translated skin per player slot, rewritten in place when the colours change.
     struct SlotSkin {

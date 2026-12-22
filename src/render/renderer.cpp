@@ -78,6 +78,7 @@ struct Model {
     uint32_t vertsPerPose = 0, poses = 0;
     int texture = -1;  // index into modelTextures_
     float texSize[2] = {1, 1};
+    bool sprite = false;  // kMdlSpriteFlag: faces the camera, index 255 see-through, fullbright
 };
 
 VKAPI_ATTR VkBool32 VKAPI_CALL onDebug(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT type,
@@ -366,6 +367,9 @@ public:
             }
             // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
             auto rgba = paletteToRgba(m.skin, pal);
+            md.sprite = (m.flags & kMdlSpriteFlag) != 0;
+            if (md.sprite)
+                for (size_t i = 0; i < m.skin.size(); i++) rgba[i * 4 + 3] = m.skin[i] == 255 ? 0 : 255;
             modelSets_.reserve(modelSets_.size() + 1);
             modelTextures_.reserve(modelTextures_.size() + 1);
             models_.reserve(models_.size() + 1);
@@ -1256,12 +1260,14 @@ private:
             if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
             const Model& md = models_[e.model];
             if (e.pose >= md.poses) continue;
-            const Mat4 mvp = mul(m, entityMatrix(e));
+            DrawEntity facing = e;
+            if (md.sprite) facing.angles[0] = -cam.angles[0], facing.angles[1] = cam.angles[1], facing.angles[2] = cam.angles[2];
+            const Mat4 mvp = mul(m, entityMatrix(facing));
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
             pc.lit = 0;
-            pc.kind = 0;
+            pc.kind = md.sprite ? 3.0f : 0.0f;
             pc.ambient = e.light;
             vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
             const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;

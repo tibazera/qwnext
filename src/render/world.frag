@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; } pc;
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
 layout(location = 0) in vec2 uv;
@@ -7,6 +7,12 @@ layout(location = 1) in vec2 lmuv;
 layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
 void main() {
+    if (pc.kind > 2.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
+        vec4 s = texture(tex, uv);
+        if (s.a < 0.5) discard;
+        color = vec4(s.rgb, 1.0);
+        return;
+    }
     if (pc.kind > 1.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, index 0 see-through
         vec3 dir = wpos - pc.eye;
         dir.z *= 3.0;

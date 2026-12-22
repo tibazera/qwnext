@@ -19,6 +19,7 @@ bool Assets::loadPalette(std::string& err) {
 
 bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
     models_.clear();
+    sprites_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
     pcxSkins_.clear();
     itemBrushes_.clear();
@@ -97,7 +98,27 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             draw.push_back(de);
             continue;
         }
-        if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;  // sprites: later
+        if (se.model.size() > 4 && se.model.compare(se.model.size() - 4, 4, ".spr") == 0) {  // one quad model per frame
+            auto sp = sprites_.find(se.model);
+            if (sp == sprites_.end()) {
+                std::vector<int> frames;
+                std::string err = "missing or not a valid SPR";
+                if (auto bytes = vfs_.read(se.model))
+                    if (auto quads = loadSprFrames(*bytes))
+                        for (const MdlModel& q : *quads) {
+                            const int h = r_.loadModel(q, palette_, err);
+                            if (h < 0) { frames.clear(); break; }
+                            frames.push_back(h);
+                        }
+                if (frames.empty()) std::fprintf(stderr, "assets: skipping %s: %s\n", se.model.c_str(), err.c_str());
+                sp = sprites_.emplace(se.model, std::move(frames)).first;
+            }
+            if (se.frame < 0 || static_cast<size_t>(se.frame) >= sp->second.size()) continue;
+            de.model = sp->second[static_cast<size_t>(se.frame)];
+            draw.push_back(de);
+            continue;
+        }
+        if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;
         auto it = models_.find(se.model);
         if (it == models_.end()) {
             std::optional<MdlModel> md;

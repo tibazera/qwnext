@@ -47,6 +47,54 @@ std::optional<std::vector<uint8_t>> loadPcxSkin(const std::vector<uint8_t>& data
     return out;
 }
 
+std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& data) {
+    Rd r{data};
+    if (data.size() < 36 || std::memcmp(data.data(), "IDSP", 4) != 0) return std::nullopt;
+    r.p = 4;
+    if (r.i32() != 1) return std::nullopt;
+    r.skip(4 + 4 + 8);  // type (only parallel is drawn), radius, max width and height
+    const int32_t numFrames = r.i32();
+    r.skip(8);  // beam length, synctype
+    if (!r.ok || numFrames < 1 || numFrames > 1024) return std::nullopt;
+    std::vector<MdlModel> out;
+    auto picture = [&](bool keep) -> bool {
+        const int32_t ox = r.i32(), oy = r.i32(), w = r.i32(), h = r.i32();
+        if (!r.ok || w <= 0 || h <= 0 || w > 4096 || h > 4096 || r.p + size_t(w) * h > data.size()) return false;
+        if (keep) {
+            MdlModel m;
+            m.flags = kMdlSpriteFlag;
+            m.skinWidth = static_cast<uint32_t>(w);
+            m.skinHeight = static_cast<uint32_t>(h);
+            m.skin.assign(data.begin() + static_cast<std::ptrdiff_t>(r.p), data.begin() + static_cast<std::ptrdiff_t>(r.p + size_t(w) * h));
+            const float left = static_cast<float>(ox), right = static_cast<float>(ox + w), up = static_cast<float>(oy), down = static_cast<float>(oy - h);
+            const MdlVertex c[4] = {{{0, -left, up}, {0, 0}}, {{0, -right, up}, {float(w), 0}}, {{0, -right, down}, {float(w), float(h)}},
+                                    {{0, -left, down}, {0, float(h)}}};
+            m.poses = {c[0], c[1], c[2], c[0], c[2], c[3]};
+            m.vertsPerPose = 6;
+            m.frameFirstPose = {0};
+            m.frameNumPoses = {1};
+            m.frameTimes = {{}};
+            out.push_back(std::move(m));
+        }
+        r.p += size_t(w) * h;
+        return true;
+    };
+    for (int32_t f = 0; f < numFrames; f++) {
+        const int32_t type = r.i32();
+        if (!r.ok) return std::nullopt;
+        if (type == 0) {
+            if (!picture(true)) return std::nullopt;
+        } else {
+            const int32_t n = r.i32();
+            if (!r.ok || n < 1 || n > 1024) return std::nullopt;
+            r.skip(4 * size_t(n));  // intervals
+            for (int32_t i = 0; i < n; i++)
+                if (!picture(i == 0)) return std::nullopt;
+        }
+    }
+    return out;
+}
+
 std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
     Rd r{data};
     if (data.size() < 84 || std::memcmp(data.data(), "IDPO", 4) != 0) return std::nullopt;

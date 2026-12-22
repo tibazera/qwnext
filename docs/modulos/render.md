@@ -168,3 +168,7 @@ Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de 
 ## Partículas
 
 `Renderer::setParticles` recebe a lista do próximo quadro (`DrawParticle`: posição e índice da paleta). `drawParticles`, no fim de `drawScene`, monta dois triângulos por partícula voltados para a câmera (meio lado 0,75 unidade, crescendo 0,4% por unidade de distância, como o GLQuake) num buffer visível ao host reescrito a cada quadro, e desenha com o pipeline do mundo: textura 256x1 da paleta (criada com o mundo, `paletteTex_`), sem lightmap, com teste de profundidade e sem mistura. Até 65536 partículas por quadro.
+
+## Sprites
+
+`loadSprFrames` (`world/mdl.h`) lê um `.spr` IDSP versão 1 e devolve cada quadro como um modelo de uma pose: um quad no plano y/z (y = esquerda, z = cima, com a origem do quadro do sprite), marcado com `kMdlSpriteFlag`. Um quadro de grupo entra com a primeira imagem. O renderer carrega esses quads pelo mesmo `loadModel`; para sprites, o alfa da textura vira 0 no índice 255 e 1 no resto. No desenho, o quad recebe os ângulos da câmera (pitch invertido, a convenção de entidade do Quake), então fica de frente (orientação parallel do Quake), e o `world.frag` com `kind 3` descarta o índice 255 e pinta o resto sem luz. O teste do sprite vem antes do teste do céu no shader (`kind > 2.5` antes de `> 1.5`). ponytail: só a orientação parallel; as outras (oriented, facing upright) entram quando aparecer um sprite que precise.

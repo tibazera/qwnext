@@ -118,6 +118,8 @@ public:
     std::array<int, 32> stats{};
     double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)
     std::array<Beam, 32> beams{};  // MAX_BEAMS
+    struct Explosion { float pos[3]; double start = -1; };
+    std::array<Explosion, 16> explosions{};  // TE_EXPLOSION sprites (CL_AllocExplosion), 10 frames per second
     std::deque<TempEvent> tempEvents;  // the newest kMaxTempEvents; readers keep tempEventCount to know what is new
     uint64_t tempEventCount = 0;       // every event ever added (not reset by serverdata)
     static constexpr size_t kMaxTempEvents = 256;
