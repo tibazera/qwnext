@@ -312,6 +312,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     stats = {};
     lightstyles = {};  // CL_ClearState: the new map sends its own
     beams = {};
+    tempEvents.clear();
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
@@ -557,7 +558,15 @@ void SvcParser::parseTempEntity(MsgReader& r) {
         case 17: skipCoords(r, 6); return;                  // TEQW_RAILTRAIL
         case 19: skipCoords(r, 3); r.skip(2); return;       // TEQW_EXPLOSION2: palette start, length
         case TE_GUNSHOT:
-        case TE_BLOOD: r.u8(); skipCoords(r, 3); return;    // count, position
+        case TE_BLOOD: {  // count, position
+            TempEvent e;
+            e.type = type;
+            e.count = r.u8();
+            for (float& v : e.pos) v = r.coord();
+            e.time = now;
+            addTempEvent(e);
+            return;
+        }
         case 50:
         case 51: skipCoords(r, 3); r.skip(3); r.u8(); return;  // TEDP_BLOOD/SPARK: velocity chars, count
         case 74:
@@ -574,7 +583,11 @@ void SvcParser::parseTempEntity(MsgReader& r) {
             // Position-only types: Quake 0-13, FTE 14, 15, 20, 21, DarkPlaces 57-59, 70, 72, 75, 78.
             if (type <= 15 || type == 20 || type == 21 || (type >= 57 && type <= 59) || type == 70 || type == 72 ||
                 type == 75 || type == 78) {
-                skipCoords(r, 3);
+                TempEvent e;
+                e.type = type;
+                for (float& v : e.pos) v = r.coord();
+                e.time = now;
+                if (type <= 13) addTempEvent(e);  // the Quake ones get drawn
                 return;
             }
             throw ProtocolError("unknown temp entity " + std::to_string(type));

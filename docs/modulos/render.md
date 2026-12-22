@@ -164,3 +164,7 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 - **Céu** (GLQuake `EmitSkyPolys`): direção do olho até o ponto com `z * 3`, normalizada para 378 unidades; a camada de trás (metade direita da textura) rola a 8 unidades/s e a da frente (metade esquerda) a 16; preto na frente (índice 0) deixa ver a de trás. Usa a posição do vértice no espaço do modelo, que é o do mundo para o modelo 0.
 
 Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de validação. ponytail: sem transparência de água (`r_wateralpha`) e sem céu em skybox; entram quando alguém pedir.
+
+## Partículas
+
+`Renderer::setParticles` recebe a lista do próximo quadro (`DrawParticle`: posição e índice da paleta). `drawParticles`, no fim de `drawScene`, monta dois triângulos por partícula voltados para a câmera (meio lado 0,75 unidade, crescendo 0,4% por unidade de distância, como o GLQuake) num buffer visível ao host reescrito a cada quadro, e desenha com o pipeline do mundo: textura 256x1 da paleta (criada com o mundo, `paletteTex_`), sem lightmap, com teste de profundidade e sem mistura. Até 65536 partículas por quadro.

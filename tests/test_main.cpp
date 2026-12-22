@@ -26,6 +26,7 @@
 #include "world/mdl.h"
 #include "client/scene.h"
 #include "client/cfgimport.h"
+#include "client/particles.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -634,6 +635,29 @@ static void testLightstyle() {
     assert(p.lightstyles[1].empty() && p.models.size() == 1);
 }
 
+static void testParticles() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    w.u8(svc_temp_entity); w.u8(3); for (int i = 0; i < 3; i++) w.s16(0);             // TE_EXPLOSION
+    w.u8(svc_temp_entity); w.u8(2); w.u8(2); for (int i = 0; i < 3; i++) w.s16(80);    // TE_GUNSHOT, count 2
+    w.u8(svc_temp_entity); w.u8(14); for (int i = 0; i < 3; i++) w.s16(0);            // FTE type: parsed, not drawn
+    MsgReader r(w.buf.data(), w.size());
+    p.now = 5;
+    p.parse(r, 1, 2);
+    assert(p.tempEventCount == 2 && p.tempEvents.size() == 2 && p.tempEvents[1].count == 2 && p.tempEvents[1].pos[0] == 10);
+    qw::Particles parts;
+    parts.feed(p);
+    assert(parts.live().size() == 1024 + 40);
+    parts.feed(p);  // nothing new
+    assert(parts.live().size() == 1024 + 40);
+    p.now = 5.45;   // sparks live at most 0.4 s; explosion particles fade through their ramp
+    parts.run(p.now);
+    assert(parts.live().size() < 1024 && !parts.live().empty());
+    p.now = 11;
+    parts.run(p.now);
+    assert(parts.live().empty());
+}
+
 static void testBeams() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -823,6 +847,7 @@ static void testCfgImport() {
 }
 
 int main() {
+    testParticles();
     testBeams();
     testCfgImport();
     testPcxSkin();

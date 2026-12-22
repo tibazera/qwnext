@@ -102,7 +102,7 @@ public:
         // so teardown right after a swapchain change relies on the driver having finished them (all tested drivers do).
         destroySwapchain();
         freeRetired(true);
-        if (dev_) { destroy(uiVerts_); destroy(uiIdx_); }
+        if (dev_) { destroy(uiVerts_); destroy(uiIdx_); destroy(partVerts_); }
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
     }
@@ -281,6 +281,17 @@ public:
                                     : t.name.size() >= 3 && std::tolower(static_cast<unsigned char>(t.name[0])) == 's' &&
                                               std::tolower(static_cast<unsigned char>(t.name[1])) == 'k' && std::tolower(static_cast<unsigned char>(t.name[2])) == 'y'
                                         ? 2.0f : 0.0f);
+            }
+            {  // the palette as a 256x1 texture: particles sample their colour from it
+                std::vector<uint8_t> idx(256);
+                for (int i = 0; i < 256; i++) idx[i] = static_cast<uint8_t>(i);
+                auto rgba = paletteToRgba(idx, pal);
+                textures_.push_back(createImage(256, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                                VK_IMAGE_ASPECT_COLOR_BIT));
+                upload(textures_.back(), rgba.data(), rgba.size());
+                texSizes_.push_back({256, 1});
+                texKinds_.push_back(0);
+                paletteTex_ = static_cast<int>(textures_.size() - 1);
             }
             {
                 auto rgba = missingTexture();
@@ -610,6 +621,7 @@ public:
 
     void setVsync(bool on) override { vsync_ = on; }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
+    void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -758,6 +770,7 @@ private:
         if (!dev_) return;
         for (Image& t : textures_) destroy(t);
         textures_.clear();
+        paletteTex_ = -1;
         destroy(lightmap_);
         destroy(vbuf_);
         destroy(ibuf_);
@@ -1256,6 +1269,46 @@ private:
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
         }
+        drawParticles(cam, m);
+    }
+
+    // GLQuake R_DrawParticles: a square per particle facing the camera, 1.5 units grown 0.4% per unit of distance.
+    void drawParticles(const Camera& cam, const Mat4& m) {
+        if (particles_.empty() || paletteTex_ < 0) return;
+        const size_t n = std::min<size_t>(particles_.size(), 65536);
+        const VkDeviceSize bytes = n * 6 * sizeof(WorldVertex);
+        if (!partVerts_.buf || partVerts_.size < bytes) {
+            idleOrThrow();
+            destroy(partVerts_);
+            partVerts_ = createBuffer(std::max<VkDeviceSize>(bytes, 64 * 1024), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+        }
+        float f[3], r[3], u[3];
+        angleVectors(cam.angles, f, r, u);
+        auto* v = static_cast<WorldVertex*>(partVerts_.map);
+        for (size_t i = 0; i < n; i++) {
+            const DrawParticle& p = particles_[i];
+            float d = 0;
+            for (int k = 0; k < 3; k++) d += (p.origin[k] - cam.origin[k]) * f[k];
+            const float s = 0.75f * (d < 20 ? 1 : 1 + d * 0.004f);
+            const float st[2] = {p.color + 0.5f, 0.5f};
+            const float corner[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+            for (int c = 0; c < 6; c++, v++) {
+                for (int k = 0; k < 3; k++) v->pos[k] = p.origin[k] + (r[k] * corner[c][0] + u[k] * corner[c][1]) * s;
+                v->st[0] = st[0];
+                v->st[1] = st[1];
+                v->lm[0] = v->lm[1] = 0;
+            }
+        }
+        VkDeviceSize zero = 0;
+        vkCmdBindVertexBuffers(cmd_, 0, 1, &partVerts_.buf, &zero);
+        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[paletteTex_], 0, nullptr);
+        PushConstants pc{};
+        std::memcpy(pc.mvp, m.data(), sizeof pc.mvp);
+        pc.texSize[0] = 256;
+        pc.texSize[1] = 1;
+        pc.ambient = 1;
+        vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+        vkCmdDraw(cmd_, static_cast<uint32_t>(n * 6), 1, 0, 0);
     }
 
     std::vector<std::function<void()>> cleanup_;  // device-lifetime objects, destroyed in reverse order
@@ -1281,6 +1334,9 @@ private:
     struct UiTexture { Image img; VkDescriptorSet set = VK_NULL_HANDLE; };
     std::vector<UiTexture> uiTextures_;  // index = handle; img.img null = free slot
     Buffer uiVerts_, uiIdx_;
+    Buffer partVerts_;                       // particle quads, rewritten every frame
+    std::vector<DrawParticle> particles_;
+    int paletteTex_ = -1;                    // textures_ index of the 256x1 palette (particle colours)
     // World.
     std::vector<Image> textures_;
     std::vector<std::array<float, 2>> texSizes_;

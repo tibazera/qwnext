@@ -2,6 +2,7 @@
 // It knows nothing about where the bytes came from (netchan, demo), per T19.
 #pragma once
 #include <array>
+#include <deque>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -91,6 +92,13 @@ struct Beam {
     double endTime = -1;
 };
 
+// A particle temp entity (spike and gun impacts, blood, explosions, teleport, lava splash) for the client to draw.
+struct TempEvent {
+    int type = 0, count = 1;  // QW TE_* number; count for TE_GUNSHOT / TE_BLOOD
+    float pos[3] = {0, 0, 0};
+    double time = 0;          // SvcParser::now when it arrived
+};
+
 class SvcParser {
 public:
     explicit SvcParser(SvcEvents ev) : ev_(std::move(ev)) {}
@@ -110,6 +118,14 @@ public:
     std::array<int, 32> stats{};
     double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)
     std::array<Beam, 32> beams{};  // MAX_BEAMS
+    std::deque<TempEvent> tempEvents;  // the newest kMaxTempEvents; readers keep tempEventCount to know what is new
+    uint64_t tempEventCount = 0;       // every event ever added (not reset by serverdata)
+    static constexpr size_t kMaxTempEvents = 256;
+    void addTempEvent(const TempEvent& e) {
+        tempEvents.push_back(e);
+        if (tempEvents.size() > kMaxTempEvents) tempEvents.pop_front();
+        ++tempEventCount;
+    }
     std::array<Frame, kUpdateBackup> frames{};
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);

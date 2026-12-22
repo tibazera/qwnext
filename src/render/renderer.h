@@ -24,6 +24,12 @@ struct DrawEntity {
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
 };
 
+// One particle: a small camera-facing square in a palette colour, depth tested (GLQuake gl_particles).
+struct DrawParticle {
+    float origin[3] = {0, 0, 0};
+    uint8_t color = 0;  // palette index
+};
+
 // 2D overlay drawn on top of the scene (HUD, menus; also the target of a future RmlUi backend).
 // Pixel coordinates from the top-left, premultiplied RGBA8 colours, triangles.
 struct OverlayVertex {
@@ -89,6 +95,8 @@ public:
     virtual void setVsync(bool on) = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
     virtual void setRenderScale(int percent) = 0;
+    // Particles for the next present/renderOffscreen (kept until replaced). Needs a loaded world (palette texture).
+    virtual void setParticles(std::vector<DrawParticle> particles) = 0;
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;
 };

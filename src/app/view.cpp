@@ -21,6 +21,7 @@
 #include <RmlUi/Core.h>
 #include "ui/hud.h"
 #include "ui/menu.h"
+#include "client/particles.h"
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -30,9 +31,15 @@
 #include "world/lightmap.h"
 
 // Plays the demo up to `time` and returns its scene and lightstyles. False (with err) on a bad demo or nobody to track.
-static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::vector<std::string>& precache, std::string& err) {
+static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::vector<std::string>& precache,
+                      std::vector<qw::DrawParticle>& parts, std::string& err) {
     qw::DemoPlayer demo(path);
-    if (!demo.advance(time)) { err = demo.error(); return false; }
+    qw::Particles particles;
+    while (demo.time() < time && !demo.finished()) {  // small steps: particles move with the demo clock
+        if (!demo.advance(std::min(0.02, time - demo.time()))) { err = demo.error(); return false; }
+        particles.feed(demo.parser());
+    }
+    for (const qw::Particle& p : particles.live()) parts.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
     qw::buildScene(demo.parser(), track, scene);
     styles.assign(demo.parser().lightstyles.begin(), demo.parser().lightstyles.end());
     precache = demo.parser().models;
@@ -63,6 +70,7 @@ int main(int argc, char** argv) {
     uint32_t w = 640, h = 480;
     bool havePos = false;
     int scale = 100;
+    std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -87,7 +95,7 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, err)) {
+        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, err)) {
             std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
             return 1;
         }
@@ -158,6 +166,7 @@ int main(int argc, char** argv) {
         std::printf("view: rml %s, %zu draws\n", rmlDoc.c_str(), overlay.draws.size());
     }
     r->setRenderScale(scale);
+    r->setParticles(particles);
     cam.time = demoTime;
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());

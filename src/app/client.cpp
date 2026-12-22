@@ -29,6 +29,7 @@
 #include "client/scene.h"
 #include "client/console.h"
 #include "client/cfgimport.h"
+#include "client/particles.h"
 #include "client/settings.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
@@ -210,6 +211,7 @@ int main(int argc, char** argv) {
     qw::Menu menu;
     qw::Camera cam;
     qw::Scene scene;
+    qw::Particles particles;
     bool menuSeen = false, menuDrawn = false;
     unsigned sourceFrames = 0;
     int uiStep = 0;
@@ -219,6 +221,7 @@ int main(int argc, char** argv) {
 
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
+        particles.reset();
         demo.reset();
         if (session) { session->finish(); session.reset(); }
         assets.reset();
@@ -695,6 +698,7 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
+            particles.feed(ps);
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
             if (scene.tracked >= 0) {
@@ -780,6 +784,12 @@ int main(int argc, char** argv) {
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         cam.fovX = static_cast<float>(settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
+        {
+            std::vector<qw::DrawParticle> dp;
+            if (hasSource())
+                for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
+            r->setParticles(std::move(dp));
+        }
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).
