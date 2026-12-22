@@ -1156,7 +1156,7 @@ private:
             }
             vkCmdSetScissor(cmd_, 0, 1, &sc);
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &uiTextures_[t].set, 0, nullptr);
-            float pc[20] = {2.0f / w, 2.0f / h, d.translate[0], d.translate[1]};
+            float pc[sizeof(PushConstants) / sizeof(float)] = {2.0f / w, 2.0f / h, d.translate[0], d.translate[1]};
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), pc);
             vkCmdDrawIndexed(cmd_, d.indexCount, 1, d.firstIndex, 0, 0);
         }
