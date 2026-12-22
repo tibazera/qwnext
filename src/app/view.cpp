@@ -46,7 +46,7 @@ static bool demoScene(const std::string& path, float time, int track, qw::Scene&
 
 static int usage() {
     std::fprintf(stderr, "usage: qwnext-view --basedir DIR [--game qw] --map maps/X.bsp --pos X Y Z [--angles P Y R] "
-                         "[--size WxH] [--fov DEG] --out FILE.ppm [--validation]\n");
+                         "[--size WxH] [--fov DEG] [--scale PERCENT] --out FILE.ppm [--validation]\n");
     return 2;
 }
 
@@ -62,6 +62,7 @@ int main(int argc, char** argv) {
     qw::Camera cam;
     uint32_t w = 640, h = 480;
     bool havePos = false;
+    int scale = 100;
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -74,6 +75,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fov") && need(1)) cam.fovX = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%ux%u", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
+        else if (!std::strcmp(argv[i], "--scale") && need(1)) scale = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demo = argv[++i];
         else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
@@ -155,6 +157,7 @@ int main(int argc, char** argv) {
         rml->render(overlay);
         std::printf("view: rml %s, %zu draws\n", rmlDoc.c_str(), overlay.draws.size());
     }
+    r->setRenderScale(scale);
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;

@@ -699,6 +699,9 @@ static void testSettings() {
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud && !s.vsync && s.fov == 110);
     { int f = 0; assert(qw::Settings::parseFov("090", f) && f == 90 && !qw::Settings::parseFov("131", f) && !qw::Settings::parseFov(" 90", f) && f == 90); }
     { int c = -1; assert(qw::Settings::parseColors("4 13", c) && c == (4 << 4 | 13) && !qw::Settings::parseColors("4 14", c) && !qw::Settings::parseColors("4", c) && !qw::Settings::parseColors("4 1x", c) && qw::Settings::parseColors("off", c) && c == -1); }
+    { int v = 100; assert(qw::Settings::parseScale("50", v) && v == 50 && !qw::Settings::parseScale("24", v) && !qw::Settings::parseScale("101", v) && v == 50); }
+    s.renderScale = 60;
+    assert(qw::Settings::parse(s.serialize()).renderScale == 60);
     s.teamColor = 4 << 4 | 13;
     assert(qw::Settings::parse(s.serialize()).teamColor == s.teamColor && qw::Settings::parse(s.serialize()).enemyColor == -1);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());

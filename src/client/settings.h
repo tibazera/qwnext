@@ -14,6 +14,9 @@ struct Settings {
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 130;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range
+    int renderScale = 100;  // percent of the window the 3D scene is drawn at, kScaleMin..100
+    static constexpr int kScaleMin = 25;
+    static bool parseScale(const std::string& text, int& out);
     int teamColor = -1, enemyColor = -1;  // forced top << 4 | bottom (0..13 each), -1 = off (ezQuake teamcolor/enemycolor)
     static bool parseColors(const std::string& text, int& out);  // "off" or "TOP BOTTOM", each 0..13
     static std::string colorsText(int c);  // inverse of parseColors

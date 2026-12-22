@@ -87,6 +87,8 @@ public:
     virtual unsigned validationMessages() const = 0;
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
+    // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
+    virtual void setRenderScale(int percent) = 0;
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;
 };

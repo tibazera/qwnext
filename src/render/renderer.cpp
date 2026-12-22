@@ -598,6 +598,7 @@ public:
     }
 
     void setVsync(bool on) override { vsync_ = on; }
+    void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -764,6 +765,7 @@ private:
         if (!dev_) return;
         destroy(color_);
         destroy(depth_);
+        destroy(scene_);
         destroy(readback_);
     }
 
@@ -771,7 +773,7 @@ private:
         if (color_.img && color_.w == w && color_.h == h) return;
         idleOrThrow();
         destroyTarget();
-        color_ = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+        color_ = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                              VK_IMAGE_ASPECT_COLOR_BIT);
         depth_ = createImage(w, h, depthFormat_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         readback_ = createBuffer(VkDeviceSize(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -967,7 +969,39 @@ private:
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
-        drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay);
+        const uint32_t sw = std::max(1u, width * scale_ / 100), sh = std::max(1u, height * scale_ / 100);
+        if (sw == width && sh == height) {
+            drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay);
+        } else {
+            // scene into scene_ (depth_ is full size; only its top-left sw x sh is used), nearest blit up into color_,
+            // then the overlay over it at full resolution
+            if (!scene_.img || scene_.w != sw || scene_.h != sh) {
+                idleOrThrow();
+                destroy(scene_);
+                scene_ = createImage(sw, sh, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
+                                     VK_IMAGE_ASPECT_COLOR_BIT);
+            }
+            imageBarrier(scene_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            drawWorld(cam, entities, sw, sh, scene_.view, depth_.view, nullptr);
+            imageBarrier(scene_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                         VK_ACCESS_2_TRANSFER_READ_BIT);
+            imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                         VK_ACCESS_2_TRANSFER_WRITE_BIT);
+            VkImageBlit up{};
+            up.srcSubresource = up.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            up.srcOffsets[1] = {static_cast<int32_t>(sw), static_cast<int32_t>(sh), 1};
+            up.dstOffsets[1] = {static_cast<int32_t>(width), static_cast<int32_t>(height), 1};
+            vkCmdBlitImage(cmd_, scene_.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, color_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &up,
+                           VK_FILTER_NEAREST);
+            imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay, true);
+        }
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -1134,12 +1168,13 @@ private:
         return model;
     }
 
+    // overlayOnly: keep what color holds (the scaled-up scene) and draw just the overlay over it.
     void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView,
-                   const Overlay* overlay) {
+                   const Overlay* overlay, bool overlayOnly = false) {
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = colorView;
         ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        ca.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        ca.loadOp = overlayOnly ? VK_ATTACHMENT_LOAD_OP_LOAD : VK_ATTACHMENT_LOAD_OP_CLEAR;
         ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         ca.clearValue.color = {{0, 0, 0, 1}};
         VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
@@ -1159,7 +1194,7 @@ private:
         VkRect2D sc{{0, 0}, {w, h}};
         vkCmdSetViewport(cmd_, 0, 1, &vp);
         vkCmdSetScissor(cmd_, 0, 1, &sc);
-        if (vbuf_.buf) drawScene(cam, entities, w, h);  // no world yet (menu before any map): overlay only
+        if (vbuf_.buf && !overlayOnly) drawScene(cam, entities, w, h);  // no world yet (menu before any map): overlay only
         if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
         vkCmdEndRendering(cmd_);
     }
@@ -1254,8 +1289,9 @@ private:
     std::vector<VkSemaphore> rendered_;  // per swapchain image: presentation waits on it
     uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
     bool vsync_ = true, swapVsync_ = true;
+    int scale_ = 100;  // render scale, percent
     // Offscreen target.
-    Image color_, depth_;
+    Image color_, depth_, scene_;  // scene_: the scaled-down 3D target, only while scale_ < 100
     Buffer readback_;
 };
 

@@ -184,6 +184,7 @@ int main(int argc, char** argv) {
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
     r->setVsync(settings.vsync);
+    r->setRenderScale(settings.renderScale);
     // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
     if (uiDir.empty())
         for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
@@ -293,6 +294,11 @@ int main(int argc, char** argv) {
             settings.fov = std::clamp(settings.fov + (a == qw::Menu::Action::FovUp ? 5 : -5), qw::Settings::kFovMin, qw::Settings::kFovMax);
             saveSettings();
         }
+        if (a == qw::Menu::Action::ScaleDown || a == qw::Menu::Action::ScaleUp) {
+            settings.renderScale = std::clamp(settings.renderScale + (a == qw::Menu::Action::ScaleUp ? 5 : -5), qw::Settings::kScaleMin, 100);
+            r->setRenderScale(settings.renderScale);
+            saveSettings();
+        }
         if (a == qw::Menu::Action::TeamColor || a == qw::Menu::Action::EnemyColor) {
             int& c = a == qw::Menu::Action::TeamColor ? settings.teamColor : settings.enemyColor;
             c = c < 0 ? 0 : (c & 15) >= 13 ? -1 : ((c & 15) + 1) * 17;  // off, 0 0, 1 1 .. 13 13, off
@@ -322,7 +328,7 @@ int main(int argc, char** argv) {
             return r;
         };
         const std::string& c = w[0];
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], teamcolor/enemycolor [off|T B], servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -356,6 +362,16 @@ int main(int argc, char** argv) {
                 } else console.print("fov: use um número de 60 a 130");
             }
             console.print("fov " + std::to_string(settings.fov));
+        }
+        else if (c == "renderscale") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (qw::Settings::parseScale(v, settings.renderScale)) {
+                    r->setRenderScale(settings.renderScale);
+                    saveSettings();
+                } else console.print("renderscale: use um número de 25 a 100");
+            }
+            console.print("renderscale " + std::to_string(settings.renderScale));
         }
         else if (c == "teamcolor" || c == "enemycolor") {
             int& v = c == "teamcolor" ? settings.teamColor : settings.enemyColor;

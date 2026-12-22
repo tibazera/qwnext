@@ -12,13 +12,16 @@
 
 namespace qw {
 
-bool Settings::parseFov(const std::string& text, int& out) {
+static bool parseRange(const std::string& text, int lo, int hi, int& out) {
     int v = 0;
     auto [p, ec] = std::from_chars(text.data(), text.data() + text.size(), v);
-    if (ec != std::errc() || p != text.data() + text.size() || v < kFovMin || v > kFovMax) return false;
+    if (ec != std::errc() || p != text.data() + text.size() || v < lo || v > hi) return false;
     out = v;
     return true;
 }
+
+bool Settings::parseFov(const std::string& text, int& out) { return parseRange(text, kFovMin, kFovMax, out); }
+bool Settings::parseScale(const std::string& text, int& out) { return parseRange(text, kScaleMin, 100, out); }
 
 bool Settings::parseColors(const std::string& text, int& out) {
     if (text == "off") { out = -1; return true; }
@@ -59,6 +62,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "hud" && (value == "0" || value == "1")) s.showHud = value == "1";
         else if (key == "vsync" && (value == "0" || value == "1")) s.vsync = value == "1";
         else if (key == "fov") parseFov(value, s.fov);
+        else if (key == "renderscale") parseScale(value, s.renderScale);
         else if (key == "teamcolor") parseColors(value, s.teamColor);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
     }
@@ -70,7 +74,7 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\n";
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\n";
 }
 
 Settings Settings::load(const std::string& path) {
