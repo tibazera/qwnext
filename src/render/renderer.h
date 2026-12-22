@@ -30,6 +30,12 @@ struct DrawParticle {
     uint8_t color = 0;  // palette index
 };
 
+// A dynamic light (Quake dlight): adds (radius - distance) luxels to lit surfaces and to alias models in reach.
+struct DrawLight {
+    float origin[3] = {0, 0, 0};
+    float radius = 0;
+};
+
 // 2D overlay drawn on top of the scene (HUD, menus; also the target of a future RmlUi backend).
 // Pixel coordinates from the top-left, premultiplied RGBA8 colours, triangles.
 struct OverlayVertex {
@@ -97,6 +103,8 @@ public:
     virtual void setRenderScale(int percent) = 0;
     // Particles for the next present/renderOffscreen (kept until replaced). Needs a loaded world (palette texture).
     virtual void setParticles(std::vector<DrawParticle> particles) = 0;
+    // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
+    virtual void setLights(std::vector<DrawLight> lights) = 0;
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;
 };

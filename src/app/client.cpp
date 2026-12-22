@@ -793,6 +793,7 @@ int main(int argc, char** argv) {
             if (hasSource())
                 for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
             r->setParticles(std::move(dp));
+            r->setLights(assets && hasSource() ? assets->lights(scene) : std::vector<qw::DrawLight>{});
         }
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.

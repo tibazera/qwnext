@@ -58,6 +58,14 @@ public:
         auto it = models_.find(model);
         return it != models_.end() && it->second.second ? it->second.second->flags : 0;
     }
+    // The scene's lights plus a 200-unit light on every EF_ROCKET model (CL_LinkPacketEntities); after resolve.
+    std::vector<DrawLight> lights(const Scene& scene) const {
+        std::vector<DrawLight> out;
+        for (const SceneLight& l : scene.lights) out.push_back({{l.origin[0], l.origin[1], l.origin[2]}, l.radius});
+        for (const SceneEntity& se : scene.entities)
+            if (modelFlags(se.model) & 1) out.push_back({{se.origin[0], se.origin[1], se.origin[2]}, 200});
+        return out;
+    }
 private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing

@@ -120,6 +120,8 @@ public:
     std::array<Beam, 32> beams{};  // MAX_BEAMS
     struct Explosion { float pos[3]; double start = -1; };
     std::array<Explosion, 16> explosions{};  // TE_EXPLOSION sprites (CL_AllocExplosion), 10 frames per second
+    std::array<double, kMaxClients> muzzleFlash = muzzleUnset();  // per player slot: time of the last svc_muzzleflash (light 0.1 s)
+    static std::array<double, kMaxClients> muzzleUnset() { std::array<double, kMaxClients> a; a.fill(-1); return a; }
     std::deque<TempEvent> tempEvents;  // the newest kMaxTempEvents; readers keep tempEventCount to know what is new
     uint64_t tempEventCount = 0;       // every event ever added (not reset by serverdata)
     static constexpr size_t kMaxTempEvents = 256;

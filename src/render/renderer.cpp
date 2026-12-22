@@ -73,6 +73,8 @@ struct PushConstants {
 };
 static_assert(sizeof(PushConstants) == 100, "matches the GLSL push constant block");
 
+constexpr size_t kMaxLights = 32;  // MAX_DLIGHTS; world.frag has the same array size
+
 struct Model {
     Buffer vbuf;
     uint32_t vertsPerPose = 0, poses = 0;
@@ -230,10 +232,39 @@ public:
         VK(vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &setLayout_));
         cleanup_.push_back([this] { vkDestroyDescriptorSetLayout(dev_, setLayout_, nullptr); });
 
+        VkDescriptorSetLayoutBinding lb{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+        dl.pBindings = &lb;
+        VK(vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &lightLayout_));
+        cleanup_.push_back([this] { vkDestroyDescriptorSetLayout(dev_, lightLayout_, nullptr); });
+        VkDescriptorPoolSize lps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        VkDescriptorPoolCreateInfo lpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
+        lpi.maxSets = 1;
+        lpi.poolSizeCount = 1;
+        lpi.pPoolSizes = &lps;
+        VK(vkCreateDescriptorPool(dev_, &lpi, nullptr, &lightPool_));
+        cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, lightPool_, nullptr); });
+        lightBuf_ = createBuffer(16 + 16 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        cleanup_.push_back([this] { destroy(lightBuf_); });
+        std::memset(lightBuf_.map, 0, lightBuf_.size);
+        {
+            VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+            ai.descriptorPool = lightPool_;
+            ai.descriptorSetCount = 1;
+            ai.pSetLayouts = &lightLayout_;
+            VK(vkAllocateDescriptorSets(dev_, &ai, &lightSet_));
+            VkDescriptorBufferInfo bi{lightBuf_.buf, 0, VK_WHOLE_SIZE};
+            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+            wr.dstSet = lightSet_;
+            wr.descriptorCount = 1;
+            wr.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            wr.pBufferInfo = &bi;
+            vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
+        }
+
         VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants)};
-        VkDescriptorSetLayout layouts[2] = {setLayout_, setLayout_};
+        VkDescriptorSetLayout layouts[3] = {setLayout_, setLayout_, lightLayout_};
         VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-        pli.setLayoutCount = 2;
+        pli.setLayoutCount = 3;
         pli.pSetLayouts = layouts;
         pli.pushConstantRangeCount = 1;
         pli.pPushConstantRanges = &pcr;
@@ -626,6 +657,7 @@ public:
     void setVsync(bool on) override { vsync_ = on; }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
+    void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -1233,6 +1265,15 @@ private:
         vkCmdBindVertexBuffers(cmd_, 0, 1, &vbuf_.buf, &zero);
         vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &lmSet_, 0, nullptr);
+        // The previous frame's fence has been waited on before recording, so the light buffer is free to rewrite.
+        const size_t nLights = std::min<size_t>(lights_.size(), kMaxLights);
+        float* lb = static_cast<float*>(lightBuf_.map);
+        lb[0] = static_cast<float>(nLights);
+        for (size_t i = 0; i < nLights; i++) {
+            std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
+            lb[4 + 4 * i + 3] = lights_[i].radius;
+        }
+        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 2, 1, &lightSet_, 0, nullptr);
         PushConstants pc{};
         for (int k = 0; k < 3; k++) pc.eye[k] = cam.origin[k];
         pc.time = cam.time;
@@ -1269,6 +1310,12 @@ private:
             pc.lit = 0;
             pc.kind = md.sprite ? 3.0f : 0.0f;
             pc.ambient = e.light;
+            for (size_t i = 0; i < nLights; i++) {  // R_DrawAliasModel: each dlight in reach adds (radius - distance)
+                const float dx = e.origin[0] - lights_[i].origin[0], dy = e.origin[1] - lights_[i].origin[1], dz = e.origin[2] - lights_[i].origin[2];
+                const float add = lights_[i].radius - std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (add > 0) pc.ambient += add / 127.5f;  // luxels to the lightmap scale (128 = normal light)
+            }
+            pc.ambient = std::min(pc.ambient, 1.5f);  // GLQuake caps shadelight at 192
             vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
             const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
@@ -1331,6 +1378,11 @@ private:
     VkFence fence_ = VK_NULL_HANDLE;
     VkSampler texSampler_ = VK_NULL_HANDLE, lmSampler_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
+    VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;  // set 2: the dynamic light uniform buffer
+    VkDescriptorPool lightPool_ = VK_NULL_HANDLE;
+    VkDescriptorSet lightSet_ = VK_NULL_HANDLE;
+    Buffer lightBuf_;  // std140 { vec4 count; vec4 light[32]; } (xyz origin, w radius), host coherent
+    std::vector<DrawLight> lights_;
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_ = VK_NULL_HANDLE;
     // Overlay.

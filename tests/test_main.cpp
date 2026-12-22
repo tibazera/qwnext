@@ -682,6 +682,25 @@ static void testSprite() {
     assert(!qw::loadSprFrames(f));  // truncated
 }
 
+static void testLights() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    w.u8(svc_temp_entity); w.u8(3);  // TE_EXPLOSION at (8, 0, 0)
+    for (int v : {64, 0, 0}) w.s16(v);
+    w.u8(svc_muzzleflash); w.s16(2);  // player slot 1
+    MsgReader r(w.buf.data(), w.size());
+    p.now = 10;
+    p.parse(r, 1, 2);
+    assert(p.explosions[0].start == 10 && p.muzzleFlash[1] == 10);
+    p.now = 10.25;
+    Scene sc;
+    buildScene(p, -1, sc);  // no current player: only the explosion light, 350 - 300 * 0.25
+    assert(sc.lights.size() == 1 && sc.lights[0].radius == 275 && sc.lights[0].origin[0] == 8);
+    p.now = 10.6;
+    buildScene(p, -1, sc);  // past 0.5 s: the light is gone, the sprite stays
+    assert(sc.lights.empty() && sc.entities.size() == 1);
+}
+
 static void testBeams() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -872,6 +891,7 @@ static void testCfgImport() {
 
 int main() {
     testSprite();
+    testLights();
     testParticles();
     testBeams();
     testCfgImport();

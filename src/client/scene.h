@@ -26,11 +26,18 @@ int playerColors(const std::string& userinfo);
 // The 16-entry shirt (16..31) and pants (96..111) palette rows of a skin, moved to the player's colours (R_TranslatePlayerSkin).
 void translateSkin(std::vector<uint8_t>& skin, int colors);
 
+// A dynamic light (Quake dlight): lights the world and alias models within radius units.
+struct SceneLight {
+    float origin[3] = {0, 0, 0};
+    float radius = 0;
+};
+
 struct Scene {
     std::string map;        // models[1], empty before the modellist
     int tracked = -1;       // player slot the eye follows, -1 = none
     float eye[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
     std::vector<SceneEntity> entities;
+    std::vector<SceneLight> lights;  // effects glows, muzzle flashes, explosions; Assets users add rocket lights
 };
 
 // ezQuake teamcolor/enemycolor, teamskin/enemyskin and noskins.

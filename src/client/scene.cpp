@@ -95,6 +95,15 @@ static void bodyColors(const SvcParser& p, int modelindex, int colormap, SceneEn
     se.skin = playerSkinName(p.players[se.slot].userinfo);
 }
 
+namespace {
+// CL_LinkPacketEntities / CL_LinkPlayers: EF_BRIGHTLIGHT 400, EF_DIMLIGHT, EF_BLUE and EF_RED (quad, pent) 200.
+// ponytail: QW adds rand() & 31 to the radius each frame; left out so captures are reproducible.
+void effectLight(int effects, const float* org, Scene& out) {
+    if (effects & 4) out.lights.push_back({{org[0], org[1], org[2]}, 400});
+    else if (effects & (8 | 64 | 128)) out.lights.push_back({{org[0], org[1], org[2]}, 200});
+}
+}  // namespace
+
 void buildScene(const SvcParser& p, int track, Scene& out) {
     out = Scene{};
     if (p.models.size() >= 2) out.map = p.models[1];
@@ -117,6 +126,7 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
             se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
+            effectLight(e.effects, e.origin, out);
         }
     if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
         for (const RdEntity& e : p.rdEntities) {
@@ -125,9 +135,22 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
             se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
+            effectLight(static_cast<int>(e.effects), e.origin, out);
         }
+    for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
+        if (!playerCurrent(p, j)) continue;
+        const PlayerState& o = p.playerStates[j];
+        effectLight(o.effects, o.origin, out);
+        if (p.muzzleFlash[j] >= 0 && p.now >= p.muzzleFlash[j] && p.now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
+            const float yaw = o.viewangles[1] / 57.29578f, pitch = o.viewangles[0] / 57.29578f;
+            const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
+            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200});
+        }
+    }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
         if (x.start < 0 || p.now < x.start || p.now - x.start >= 1) continue;
+        if (p.now - x.start < 0.5)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
+            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (p.now - x.start))});
         out.entities.push_back({"progs/s_explod.spr", static_cast<int>((p.now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
     for (size_t bi = 0; bi < p.beams.size(); bi++) {  // CL_UpdateBeams: 30-unit bolt segments from start to end

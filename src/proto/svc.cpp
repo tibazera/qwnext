@@ -203,7 +203,11 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_cdtrack: r.u8(); break;
             case svc_intermission: skipCoords(r, 3); for (int i = 0; i < 3; ++i) r.angle(); break;
             case svc_finale: r.str(); break;
-            case svc_muzzleflash: readEntityRef(r); break;
+            case svc_muzzleflash: {
+                const int n = readEntityRef(r);
+                if (n >= 1 && n <= kMaxClients) muzzleFlash[n - 1] = now;
+                break;
+            }
             case svc_fte_soundextended:
                 if (!(ext.fte & kFteSoundDbl) && !rd()) throw ProtocolError("soundextended without SOUNDDBL");
                 parseSoundExtended(r);
@@ -314,6 +318,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     beams = {};
     tempEvents.clear();
     explosions = {};
+    muzzleFlash = muzzleUnset();
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;

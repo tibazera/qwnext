@@ -2,6 +2,7 @@
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; } dl;  // xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec2 lmuv;
 layout(location = 2) in vec3 wpos;
@@ -28,6 +29,10 @@ void main() {
         tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
     }
     vec4 t = texture(tex, tc);
-    float light = pc.lit > 0.5 ? texture(lightmap, lmuv).r * 2.0 : pc.ambient;
+    float light = pc.ambient;
+    if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
+        light = texture(lightmap, lmuv).r * 2.0;
+        for (int i = 0; i < int(dl.count.x); i++) light += max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5;
+    }
     color = vec4(t.rgb * mix(light, 1.0, t.a), 1.0);
 }

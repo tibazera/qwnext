@@ -167,6 +167,7 @@ int main(int argc, char** argv) {
     }
     r->setRenderScale(scale);
     r->setParticles(particles);
+    r->setLights(assets.lights(scene));
     cam.time = demoTime;
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
