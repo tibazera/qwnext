@@ -18,6 +18,7 @@ struct SceneEntity {
 
 // The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.
 std::string playerSkinName(const std::string& userinfo);
+std::string safeSkinName(std::string name);  // the same rules for any name: the name, or empty
 
 // QW userinfo colours of a player: topcolor << 4 | bottomcolor, each clamped to 0..13 like the original client.
 int playerColors(const std::string& userinfo);
@@ -31,9 +32,14 @@ struct Scene {
     std::vector<SceneEntity> entities;
 };
 
-// ezQuake teamcolor/enemycolor: bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get
-// teamColors, the rest enemyColors; -1 leaves the player's own colours.
-void forceColors(const SvcParser& p, int refSlot, int teamColors, int enemyColors, Scene& s);
+// ezQuake teamcolor/enemycolor, teamskin/enemyskin and noskins.
+struct ForcedLooks {
+    int teamColors = -1, enemyColors = -1;  // -1 = the player's own
+    std::string teamSkin, enemySkin;        // safe skin names (playerSkinName rules), empty = the player's own
+    bool noSkins = false;                   // every body uses the model's skin (before team/enemy skins)
+};
+// Bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get the team looks, the rest the enemy ones.
+void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);
 
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);

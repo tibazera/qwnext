@@ -336,7 +336,7 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -392,6 +392,19 @@ int main(int argc, char** argv) {
                 } else console.print("renderscale: use um número de 25 a 100");
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
+        }
+        else if (c == "noskins") {
+            if (toggleWanted(settings.noSkins)) { settings.noSkins = !settings.noSkins; saveSettings(); }
+            console.print(std::string("noskins ") + (settings.noSkins ? "1" : "0"));
+        }
+        else if (c == "teamskin" || c == "enemyskin") {
+            std::string& v = c == "teamskin" ? settings.teamSkin : settings.enemySkin;
+            if (w.size() > 1) {
+                const std::string n = w[1] == "off" ? std::string() : qw::safeSkinName(w[1]);
+                if (n.empty() && w[1] != "off" && !w[1].empty()) console.print(c + ": nome inválido (letras, dígitos, - _ .)");
+                else { v = n; saveSettings(); }
+            }
+            console.print(c + " " + (v.empty() ? "off" : v));
         }
         else if (c == "teamcolor" || c == "enemycolor") {
             int& v = c == "teamcolor" ? settings.teamColor : settings.enemyColor;
@@ -477,8 +490,8 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
                 if (ev.key.key == SDLK_TAB)
-                    console.complete({"clear", "connect", "disconnect", "enemycolor", "fov", "fullscreen", "help", "hud", "name", "playdemo",
-                                      "quit", "renderscale", "servers", "teamcolor", "vid_framebuffer_scale", "vid_fullscreen",
+                    console.complete({"clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "name", "noskins", "playdemo",
+                                      "quit", "renderscale", "servers", "teamcolor", "teamskin", "vid_framebuffer_scale", "vid_fullscreen",
                                       "vid_vsync", "vsync"});
                 continue;
             }
@@ -656,7 +669,8 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
-            qw::forceColors(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, settings.teamColor, settings.enemyColor, scene);
+            qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
+                           {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
             if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
                 camMap = mapKey;

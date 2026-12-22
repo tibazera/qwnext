@@ -49,21 +49,23 @@ static std::string infoStr(const std::string& info, const std::string& key) {
     return {};
 }
 
-std::string playerSkinName(const std::string& userinfo) {
-    std::string s = infoStr(userinfo, "skin");
+std::string playerSkinName(const std::string& userinfo) { return safeSkinName(infoStr(userinfo, "skin")); }
+
+std::string safeSkinName(std::string s) {
     if (s.size() > 32 || s.find("..") != std::string::npos || s == "base") return {};
     for (char c : s)
         if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_' && c != '.') return {};
     return s;
 }
 
-void forceColors(const SvcParser& p, int refSlot, int teamColors, int enemyColors, Scene& s) {
-    if (teamColors < 0 && enemyColors < 0) return;
+void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s) {
     const std::string team = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
     for (SceneEntity& e : s.entities) {
         if (e.slot < 0) continue;
         const bool mate = e.slot == refSlot || (!team.empty() && infoStr(p.players[e.slot].userinfo, "team") == team);
-        if (const int c = mate ? teamColors : enemyColors; c >= 0) e.colors = c;
+        if (const int c = mate ? f.teamColors : f.enemyColors; c >= 0) e.colors = c;
+        if (f.noSkins) e.skin.clear();
+        if (const std::string& k = mate ? f.teamSkin : f.enemySkin; !k.empty()) e.skin = k;
     }
 }
 

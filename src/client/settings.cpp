@@ -8,6 +8,7 @@
 #include <random>
 #include <sstream>
 
+#include "client/scene.h"  // safeSkinName
 #include "demo/qwd.h"  // utf8Path
 
 namespace qw {
@@ -68,6 +69,9 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "fov") parseFov(value, s.fov);
         else if (key == "renderscale") parseScale(value, s.renderScale);
         else if (key == "teamcolor") parseColors(value, s.teamColor);
+        else if (key == "noskins" && (value == "0" || value == "1")) s.noSkins = value == "1";
+        else if (key == "teamskin") s.teamSkin = safeSkinName(value);
+        else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
     }
     return s;
@@ -78,7 +82,7 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\n";
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\n";
 }
 
 Settings Settings::load(const std::string& path) {

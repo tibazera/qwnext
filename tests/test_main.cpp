@@ -657,11 +657,14 @@ static void testPlayerColorScene() {
     assert(sc.entities[1].colors == -1 && sc.entities[2].colors == -1);
     p.players[0].userinfo = "\\team\\red";
     p.players[3].userinfo += "\\team\\red";
-    qw::forceColors(p, 0, 4 << 4 | 4, 13 << 4 | 13, sc);
+    qw::forceLooks(p, 0, {4 << 4 | 4, 13 << 4 | 13, "", "", false}, sc);
     assert(sc.entities[0].colors == (4 << 4 | 4) && sc.entities[1].colors == -1);
-    p.players[3].userinfo = "\\team\\blue";
-    qw::forceColors(p, 0, -1, 13 << 4 | 13, sc);
-    assert(sc.entities[0].colors == (13 << 4 | 13));
+    p.players[3].userinfo = "\\team\\blue\\skin\\demon";
+    sc.entities[0].skin = "demon";
+    qw::forceLooks(p, 0, {-1, 13 << 4 | 13, "", "", true}, sc);
+    assert(sc.entities[0].colors == (13 << 4 | 13) && sc.entities[0].skin.empty());
+    qw::forceLooks(p, 0, {-1, -1, "", "red", true}, sc);
+    assert(sc.entities[0].skin == "red");
 }
 
 static void testConsole() {
@@ -717,6 +720,10 @@ static void testSettings() {
     s.renderScale = 60;
     assert(qw::Settings::parse(s.serialize()).renderScale == 60);
     s.teamColor = 4 << 4 | 13;
+    s.noSkins = true;
+    s.enemySkin = "red";
+    assert(qw::Settings::parse(s.serialize()).noSkins && qw::Settings::parse(s.serialize()).enemySkin == "red");
+    assert(qw::Settings::parse("teamskin ../x\n").teamSkin.empty());
     assert(qw::Settings::parse(s.serialize()).teamColor == s.teamColor && qw::Settings::parse(s.serialize()).enemyColor == -1);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
     assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
