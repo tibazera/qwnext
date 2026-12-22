@@ -85,7 +85,7 @@ A troca de mapa vem do console do servidor (`map dm4`, por FIFO).
 
 - Sprites (`.spr`), rastros de partículas e efeitos de luz dinâmica. Céu e água animados, raios e partículas de temp entities entraram depois do piloto (`render.md`, `client.md`).
 - Liberar modelos por origem ao trocar de origem várias vezes. O limite atual é o pool de 256 skins.
-- O player de QWD ainda não bloqueia `packet` na reprodução.
+- ~~O player de QWD ainda não bloqueia `packet` na reprodução.~~ Conferido depois: o `DemoPlayer` não registra tratador de `stufftext` (`src/demo/player.cpp`), então nenhum comando de uma demo é executado, `packet` incluído. Quando a reprodução passar a executar comandos da demo, o `StuffFilter` entra antes.
 - O HUD de broadcast do `uq-demo-viewer` (D13) será a referência do próximo HUD.
 
 ## Commits do piloto (2026-12-17/18)
