@@ -28,9 +28,13 @@ bool Settings::parseColors(const std::string& text, int& out) {
     int t = 0, b = 0;
     const char* end = text.data() + text.size();
     auto [p, ec] = std::from_chars(text.data(), end, t);
-    if (ec != std::errc() || p == end || *p != ' ') return false;
-    auto [q, ec2] = std::from_chars(p + 1, end, b);
-    if (ec2 != std::errc() || q != end || t < 0 || t > 13 || b < 0 || b > 13) return false;
+    if (ec != std::errc() || (p != end && *p != ' ')) return false;
+    b = t;  // one number: both, like ezQuake
+    if (p != end) {
+        auto [q, ec2] = std::from_chars(p + 1, end, b);
+        if (ec2 != std::errc() || q != end) return false;
+    }
+    if (t < 0 || t > 13 || b < 0 || b > 13) return false;
     out = t << 4 | b;
     return true;
 }

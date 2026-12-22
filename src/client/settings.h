@@ -18,7 +18,7 @@ struct Settings {
     static constexpr int kScaleMin = 25;
     static bool parseScale(const std::string& text, int& out);
     int teamColor = -1, enemyColor = -1;  // forced top << 4 | bottom (0..13 each), -1 = off (ezQuake teamcolor/enemycolor)
-    static bool parseColors(const std::string& text, int& out);  // "off" or "TOP BOTTOM", each 0..13
+    static bool parseColors(const std::string& text, int& out);  // "off", "TOP BOTTOM" or "BOTH", each 0..13
     static std::string colorsText(int c);  // inverse of parseColors
 
     static Settings parse(const std::string& text);

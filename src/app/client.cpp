@@ -327,8 +327,16 @@ int main(int argc, char** argv) {
             for (size_t i = 1; i < w.size(); ++i) r += (i > 1 ? " " : "") + w[i];
             return r;
         };
-        const std::string& c = w[0];
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], servers, clear, quit");
+        // ezQuake names with a QWNext equivalent (docs/estudos/nomes-comandos.md)
+        const std::string c = w[0] == "vid_vsync" ? "vsync" : w[0] == "vid_fullscreen" ? "fullscreen" : w[0];
+        // on/off commands: no argument toggles, 0 or 1 sets; false = bad argument (already reported)
+        auto toggleWanted = [&](bool now) {
+            const std::string v = rest();
+            if (blank(v)) return true;
+            if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
+            return (v == "1") != now;
+        };
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -352,8 +360,20 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
             console.print("name: " + settings.sendName() + " (vale na próxima conexão)");
-        } else if (c == "fullscreen") act(qw::Menu::Action::ToggleFullscreen);
-        else if (c == "hud") act(qw::Menu::Action::ToggleHud);
+        } else if (c == "fullscreen") { if (toggleWanted(settings.fullscreen)) act(qw::Menu::Action::ToggleFullscreen); }
+        else if (c == "hud") { if (toggleWanted(settings.showHud)) act(qw::Menu::Action::ToggleHud); }
+        else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 100 percent
+            const std::string v = rest();
+            char* end = nullptr;
+            const double f = std::strtod(v.c_str(), &end);
+            if (blank(v) || *end || !(f > 0)) console.print("vid_framebuffer_scale: use um fator como 0.5");
+            else {
+                settings.renderScale = std::clamp(static_cast<int>(f * 100 + 0.5), qw::Settings::kScaleMin, 100);
+                r->setRenderScale(settings.renderScale);
+                saveSettings();
+                console.print("renderscale " + std::to_string(settings.renderScale));
+            }
+        }
         else if (c == "fov") {
             const std::string v = rest();
             if (!blank(v)) {
@@ -383,7 +403,7 @@ int main(int argc, char** argv) {
             console.print(c + " " + qw::Settings::colorsText(v));
         }
         else if (c == "vsync") {
-            act(qw::Menu::Action::ToggleVsync);
+            if (toggleWanted(settings.vsync)) act(qw::Menu::Action::ToggleVsync);
             console.print(std::string("vsync ") + (settings.vsync ? "1" : "0"));
         }
         else if (c == "servers") {
@@ -458,7 +478,8 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
                 if (ev.key.key == SDLK_TAB)
                     console.complete({"clear", "connect", "disconnect", "enemycolor", "fov", "fullscreen", "help", "hud", "name", "playdemo",
-                                      "quit", "renderscale", "servers", "teamcolor", "vsync"});
+                                      "quit", "renderscale", "servers", "teamcolor", "vid_framebuffer_scale", "vid_fullscreen",
+                                      "vid_vsync", "vsync"});
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
