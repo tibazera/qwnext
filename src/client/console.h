@@ -33,6 +33,8 @@ public:
     void complete(const std::vector<std::string>& names);
 
     static std::vector<std::string> split(const std::string& line);
+    // Quake Cbuf: ';' outside quotes separates commands, "//" outside quotes ends the line.
+    static std::vector<std::string> statements(const std::string& line);
 
 private:
     std::deque<std::string> lines_;

@@ -74,3 +74,7 @@ Skin por nome: a chave `skin` do userinfo (`playerSkinName`: só letras, dígito
 ## Skins de quem entra depois
 
 Com a sessão ativa, a cada pacote o `Session::lateSkins` olha as skins dos jogadores que ainda não foram tentadas neste mapa (`skinsTried_`, zerada no estágio "skins" do signon) e pede as que faltam, uma por vez, sem mandar outro `begin`. Cada skin baixada entra em `LiveSession::takeArrivedSkins`; o cliente passa o nome a `Assets::skinArrived`, que esquece o "não existe" do cache e refaz os slots que usam essa skin. Teste: `tests/live/skindl.sh` (LATE SKIN). O servidor (ezquakesv) só enxerga arquivos soltos que já existiam quando subiu.
+
+## Binds
+
+`bind TECLA [COMANDO]` e `unbind TECLA` no console. A tecla usa os nomes do Quake (`Settings::keyName`: um caractere, ou `tab`, `enter`, `f1`..`f12`, `kp_enter` e outros); o comando pode juntar vários com `;` (`Console::statements`). Os binds ficam no arquivo de configurações (`bind TECLA COMANDO` por linha). Com console e menu fechados, uma tecla com bind roda o comando e deixa de fazer o que fazia (Espaço pausa e Tab troca de jogador só quando não têm bind); repetição de tecla não repete o comando. ponytail: sem botões do mouse nem comandos `+`/`-` (ação enquanto segura), que só fazem sentido quando o cliente jogar. O `importcfg` traz os binds do ezQuake em que todo comando é um comando do QWNext; os demais (`+attack`, `impulse`...) entram na contagem de não importados.

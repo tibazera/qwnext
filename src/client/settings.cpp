@@ -1,5 +1,7 @@
 #include "client/settings.h"
 
+#include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -52,6 +54,21 @@ std::string Settings::cleanName(const std::string& s) {
     return o;
 }
 
+bool Settings::keyName(std::string& name) {
+    static const char* const named[] = {"tab", "enter", "escape", "space", "backspace", "uparrow", "downarrow", "leftarrow", "rightarrow",
+                                        "alt", "ctrl", "shift", "ins", "del", "pgdn", "pgup", "home", "end", "pause", "capslock",
+                                        "kp_home", "kp_uparrow", "kp_pgup", "kp_leftarrow", "kp_5", "kp_rightarrow", "kp_end",
+                                        "kp_downarrow", "kp_pgdn", "kp_enter", "kp_ins", "kp_del", "kp_slash", "kp_minus", "kp_plus",
+                                        "kp_star", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"};
+    std::string n;
+    for (unsigned char c : name) n += static_cast<char>(std::tolower(c));
+    // one printable character, except the ones the console and the settings file give a meaning (quote, ';', space, '`')
+    const bool single = n.size() == 1 && n[0] > ' ' && n[0] < 127 && n[0] != '"' && n[0] != ';' && n[0] != '`';
+    if (!single && std::find(std::begin(named), std::end(named), n) == std::end(named)) return false;
+    name = n;
+    return true;
+}
+
 Settings Settings::parse(const std::string& text) {
     Settings s;
     std::istringstream in(text);
@@ -73,6 +90,11 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);
         else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
+        else if (key == "bind") {  // "bind KEY LINE"
+            const size_t ks = value.find(' ');
+            std::string k = value.substr(0, ks);
+            if (ks != std::string::npos && keyName(k) && value.find_first_not_of(' ', ks) != std::string::npos) s.binds[k] = value.substr(ks + 1);
+        }
     }
     return s;
 }
@@ -82,7 +104,11 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\n";
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\n" + [&] {
+        std::string b;
+        for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
+        return b;
+    }();
 }
 
 Settings Settings::load(const std::string& path) {

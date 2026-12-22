@@ -5,27 +5,15 @@
 #include <cstdlib>
 
 #include "client/console.h"
+#include "client/settings.h"
 #include "client/scene.h"  // safeSkinName
 
 namespace qw {
 
 // One cfg line into commands: ';' outside quotes separates them, '//' outside quotes starts a comment.
-static std::vector<std::string> statements(const std::string& line) {
-    std::vector<std::string> out(1);
-    bool quoted = false;
-    for (size_t i = 0; i < line.size(); ++i) {
-        const char c = line[i];
-        if (c == '"') quoted = !quoted;
-        if (!quoted && c == '/' && i + 1 < line.size() && line[i + 1] == '/') break;
-        if (!quoted && c == ';') { out.emplace_back(); continue; }
-        out.back() += c;
-    }
-    return out;
-}
-
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
-CfgImport importEzCfg(const std::string& text) {
+CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known) {
     CfgImport r;
     int colors[4] = {-1, -1, -1, -1};  // teamtop, teambottom, enemytop, enemybottom
     bool sawColors[2] = {false, false};
@@ -36,14 +24,23 @@ CfgImport importEzCfg(const std::string& text) {
         std::string line = text.substr(at, e - at);
         at = e + 1;
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        for (const std::string& st : statements(line)) {
+        for (const std::string& st : Console::statements(line)) {
             const std::vector<std::string> w = Console::split(st);
             if (w.empty()) continue;
             std::string key = w[0];
             std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             const std::string v = w.size() > 1 ? w[1] : std::string();
             const bool on = std::atof(v.c_str()) != 0;
-            if (key == "bind" || key == "unbind" || key == "unbindall") ++r.binds;
+            if (key == "bind" && w.size() == 3) {
+                std::string k = w[1];
+                bool ok = Settings::keyName(k) && w[2].find_first_of("\r\n") == std::string::npos;
+                for (const std::string& part : Console::statements(w[2])) {
+                    const std::vector<std::string> pw = Console::split(part);
+                    ok = ok && !pw.empty() && std::find(known.begin(), known.end(), pw[0]) != known.end();
+                }
+                if (ok) r.commands.push_back("bind " + k + " " + quote(w[2]));
+                else ++r.binds;
+            } else if (key == "bind" || key == "unbind" || key == "unbindall") ++r.binds;
             else if (key == "alias") ++r.aliases;
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));

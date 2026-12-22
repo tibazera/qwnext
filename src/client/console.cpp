@@ -13,6 +13,19 @@ void Console::print(const std::string& text) {
     while (lines_.size() > kMaxLines) lines_.pop_front();
 }
 
+std::vector<std::string> Console::statements(const std::string& line) {
+    std::vector<std::string> out(1);
+    bool quoted = false;
+    for (size_t i = 0; i < line.size(); ++i) {
+        const char c = line[i];
+        if (c == '"') quoted = !quoted;
+        if (!quoted && c == '/' && i + 1 < line.size() && line[i + 1] == '/') break;
+        if (!quoted && c == ';') { out.emplace_back(); continue; }
+        out.back() += c;
+    }
+    return out;
+}
+
 std::vector<std::string> Console::split(const std::string& line) {
     std::vector<std::string> words;
     for (size_t i = 0; i < line.size();) {

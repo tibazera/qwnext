@@ -11,10 +11,11 @@ namespace qw {
 struct CfgImport {
     std::vector<std::string> commands;  // QWNext console lines, in file order (colours last)
     std::vector<std::string> notes;     // values changed on the way ("fov 150 -> 130")
-    int binds = 0, aliases = 0, execs = 0;  // not imported yet: no input system, no alias scripts
+    int binds = 0, aliases = 0, execs = 0;  // not imported: binds to commands QWNext lacks (+attack...), alias scripts
     std::vector<std::string> ignored;   // other variable names, file order, no repeats
 };
 
-CfgImport importEzCfg(const std::string& text);
+// known: the QWNext console commands; a bind whose every command starts with one of them is imported.
+CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known = {});
 
 }  // namespace qw

@@ -879,6 +879,20 @@ static void testPcxSkin() {
     assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
 }
 
+static void testBinds() {
+    const qw::CfgImport im = qw::importEzCfg("bind F2 \"hud; fov 110\"\nbind TAB +showscores\nbind x \"hud;\"\nbind mouse1 hud\n", {"hud", "fov"});
+    assert(im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\""} && im.binds == 3);
+    qw::Settings st;
+    st.binds["f2"] = "hud; fov 110";
+    const qw::Settings back = qw::Settings::parse(st.serialize() + "bind nosuchkey hud\nbind \" hud\nbind q\n");
+    assert(back.binds.size() == 1 && back.binds.at("f2") == "hud; fov 110");
+    std::string k = "KP_Enter";
+    assert(qw::Settings::keyName(k) && k == "kp_enter");
+    k = ";";
+    assert(!qw::Settings::keyName(k));
+    assert((qw::Console::statements("hud; say \"a;b\" // x") == std::vector<std::string>{"hud", " say \"a;b\" "}));
+}
+
 static void testCfgImport() {
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
@@ -891,6 +905,7 @@ static void testCfgImport() {
 
 int main() {
     testSprite();
+    testBinds();
     testLights();
     testParticles();
     testBeams();

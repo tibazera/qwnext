@@ -113,6 +113,28 @@ std::string clockText(double t) {
 
 }  // namespace
 
+// The Quake name of a key (Settings::keyName spelling), empty if it has none.
+static std::string quakeKeyName(SDL_Keycode k) {
+    switch (k) {
+        case SDLK_TAB: return "tab"; case SDLK_RETURN: return "enter"; case SDLK_ESCAPE: return "escape"; case SDLK_SPACE: return "space";
+        case SDLK_BACKSPACE: return "backspace"; case SDLK_UP: return "uparrow"; case SDLK_DOWN: return "downarrow";
+        case SDLK_LEFT: return "leftarrow"; case SDLK_RIGHT: return "rightarrow"; case SDLK_LALT: case SDLK_RALT: return "alt";
+        case SDLK_LCTRL: case SDLK_RCTRL: return "ctrl"; case SDLK_LSHIFT: case SDLK_RSHIFT: return "shift";
+        case SDLK_INSERT: return "ins"; case SDLK_DELETE: return "del"; case SDLK_PAGEDOWN: return "pgdn"; case SDLK_PAGEUP: return "pgup";
+        case SDLK_HOME: return "home"; case SDLK_END: return "end"; case SDLK_PAUSE: return "pause"; case SDLK_CAPSLOCK: return "capslock";
+        case SDLK_KP_7: return "kp_home"; case SDLK_KP_8: return "kp_uparrow"; case SDLK_KP_9: return "kp_pgup";
+        case SDLK_KP_4: return "kp_leftarrow"; case SDLK_KP_5: return "kp_5"; case SDLK_KP_6: return "kp_rightarrow";
+        case SDLK_KP_1: return "kp_end"; case SDLK_KP_2: return "kp_downarrow"; case SDLK_KP_3: return "kp_pgdn";
+        case SDLK_KP_ENTER: return "kp_enter"; case SDLK_KP_0: return "kp_ins"; case SDLK_KP_PERIOD: return "kp_del";
+        case SDLK_KP_DIVIDE: return "kp_slash"; case SDLK_KP_MINUS: return "kp_minus"; case SDLK_KP_PLUS: return "kp_plus";
+        case SDLK_KP_MULTIPLY: return "kp_star";
+        default: break;
+    }
+    if (k >= SDLK_F1 && k <= SDLK_F12) return "f" + std::to_string(k - SDLK_F1 + 1);
+    if (k > ' ' && k < 127 && k != '"' && k != ';' && k != '`') return std::string(1, static_cast<char>(std::tolower(static_cast<int>(k))));
+    return {};
+}
+
 int main(int argc, char** argv) {
     std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
@@ -326,6 +348,10 @@ int main(int argc, char** argv) {
     };
 
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
+    static const std::vector<std::string> kCommands = {
+        "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "name",
+        "noskins", "playdemo", "quit", "renderscale", "servers", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "vid_fullscreen", "vid_vsync", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -343,7 +369,7 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -408,7 +434,7 @@ int main(int argc, char** argv) {
             if (w.size() < 2 || w.size() > 3 || (w.size() == 3 && !apply)) console.print("uso: importcfg ARQUIVO [apply]");
             else if (!f || text.size() > (4u << 20)) console.print("importcfg: não consegui ler " + w[1] + " (até 4 MiB)");
             else {
-                const qw::CfgImport im = qw::importEzCfg(text);
+                const qw::CfgImport im = qw::importEzCfg(text, kCommands);
                 for (const std::string& n : im.notes) console.print("  convertido: " + n);
                 std::string ign;
                 for (size_t i = 0; i < im.ignored.size() && i < 12; ++i) ign += (i ? ", " : "") + im.ignored[i];
@@ -420,6 +446,21 @@ int main(int argc, char** argv) {
                     else console.print("  " + cmd);
                 }
                 if (!apply && !im.commands.empty()) console.print("nada mudou ainda: importcfg " + w[1] + " apply aplica");
+            }
+        }
+        else if (c == "bind" || c == "unbind") {  // bind KEY [LINE]: no line shows the bind; LINE may hold "a; b"
+            std::string k = w.size() > 1 ? w[1] : std::string();
+            if (w.size() < 2 || (c == "unbind" && w.size() > 2)) console.print("uso: bind TECLA [COMANDO] / unbind TECLA");
+            else if (!qw::Settings::keyName(k)) console.print(c + ": tecla desconhecida: " + w[1]);
+            else if (c == "unbind") { settings.binds.erase(k); saveSettings(); }
+            else if (w.size() == 2) {
+                auto it = settings.binds.find(k);
+                console.print(it == settings.binds.end() ? k + " sem bind" : "bind " + k + " \"" + it->second + "\"");
+            } else {
+                std::string line;
+                for (size_t i = 2; i < w.size(); ++i) line += (i > 2 ? " " : "") + w[i];
+                settings.binds[k] = line;
+                saveSettings();
             }
         }
         else if (c == "noskins") {
@@ -519,9 +560,7 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
                 if (ev.key.key == SDLK_TAB)
-                    console.complete({"clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "name", "noskins", "playdemo",
-                                      "quit", "renderscale", "servers", "teamcolor", "teamskin", "vid_framebuffer_scale", "vid_fullscreen",
-                                      "vid_vsync", "vsync"});
+                    console.complete(kCommands);
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
@@ -539,6 +578,9 @@ int main(int argc, char** argv) {
                         } else if (screens->page() == "home") menu.backspace();
                     }
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
+                } else if (auto b = settings.binds.find(quakeKeyName(ev.key.key)); b != settings.binds.end()) {
+                    if (!ev.key.repeat)
+                        for (const std::string& st : qw::Console::statements(b->second)) runCommand(qw::Console::split(st));
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
                     if (ev.key.key == SDLK_TAB && parser()) {  // next current player
