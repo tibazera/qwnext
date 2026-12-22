@@ -57,11 +57,14 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
     for (float& v : translate) v = r.f32();
     r.skip(4 + 12);  // radius, eye position
     const int32_t numSkins = r.i32(), sw = r.i32(), sh = r.i32(), nv = r.i32(), nt = r.i32(), nf = r.i32();
-    r.skip(12);  // synctype, flags, size
+    r.skip(4);  // synctype
+    const int32_t flags = r.i32();
+    r.skip(4);  // size
     if (!r.ok || numSkins < 1 || sw <= 0 || sh <= 0 || sw > 4096 || sh > 4096 || nv <= 0 || nv > 65536 || nt <= 0 ||
         nt > 65536 || nf <= 0 || nf > 4096)
         return std::nullopt;
     MdlModel m;
+    m.flags = static_cast<uint32_t>(flags);
     m.skinWidth = static_cast<uint32_t>(sw);
     m.skinHeight = static_cast<uint32_t>(sh);
     const size_t skinBytes = static_cast<size_t>(sw) * sh;

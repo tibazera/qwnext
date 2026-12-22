@@ -51,6 +51,13 @@ private:
         bool ok = false;                         // the skin shows these colours
     };
     std::array<SlotSkin, 32> slotSkins_{};
+public:
+    // Flags of an alias model already loaded by resolve (MdlModel::flags), 0 otherwise.
+    uint32_t modelFlags(const std::string& model) const {
+        auto it = models_.find(model);
+        return it != models_.end() && it->second.second ? it->second.second->flags : 0;
+    }
+private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition

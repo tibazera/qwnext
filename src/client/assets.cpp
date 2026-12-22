@@ -1,5 +1,6 @@
 #include "client/assets.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -110,6 +111,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.first < 0) continue;
         de.model = it->second.first;
         de.pose = mdlPose(*it->second.second, se.frame, t);
+        if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
         if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);
     }

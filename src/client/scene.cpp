@@ -114,6 +114,7 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
     if (p.validSequence)
         for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }
@@ -121,6 +122,7 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
         for (const RdEntity& e : p.rdEntities) {
             if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
             SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
             if (!se.model.empty()) out.entities.push_back(se);
         }

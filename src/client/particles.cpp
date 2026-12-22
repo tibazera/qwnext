@@ -113,9 +113,60 @@ void Particles::feed(const SvcParser& p) {
     run(p.now);
 }
 
+void Particles::trail(int number, uint32_t flags, const float org[3], double now) {
+    const int type = flags & 1 ? 0 : flags & 2 ? 1 : flags & 4 ? 2 : flags & 32 ? 4 : flags & 16 ? 3 : flags & 64 ? 5 : flags & 128 ? 6 : -1;
+    if (type < 0) return;
+    auto [it, fresh] = trails_.try_emplace(number, std::array<float, 3>{org[0], org[1], org[2]});
+    float start[3] = {it->second[0], it->second[1], it->second[2]};
+    it->second = {org[0], org[1], org[2]};
+    float vec[3] = {org[0] - start[0], org[1] - start[1], org[2] - start[2]};
+    float len = std::sqrt(vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2]);
+    if (fresh || len <= 0 || len >= 200) return;
+    for (float& v : vec) v /= len;
+    while (len > 0) {
+        len -= 3;
+        Particle* p = spawn(now);
+        if (!p) return;
+        p->die = now + 2;
+        switch (type) {
+            case 0:  // rocket
+            case 1:  // grenade smoke
+                p->ramp = static_cast<float>((rnd() & 3) + (type ? 2 : 0));
+                p->color = kRamp3[static_cast<int>(p->ramp)];
+                p->type = Particle::Fire;
+                for (int k = 0; k < 3; k++) p->org[k] = start[k] + ((rnd() % 6) - 3);
+                break;
+            case 2:  // blood
+            case 4:  // slight blood
+                p->type = Particle::Grav;
+                p->color = 67 + (rnd() & 3);
+                for (int k = 0; k < 3; k++) p->org[k] = start[k] + ((rnd() % 6) - 3);
+                if (type == 4) len -= 3;
+                break;
+            case 3:  // tracers (wizard, death knight)
+            case 5:
+                p->die = now + 0.5;
+                p->type = Particle::Static;
+                p->color = (type == 3 ? 52 : 230) + ((tracer_ & 4) << 1);
+                for (int k = 0; k < 3; k++) p->org[k] = start[k];
+                p->vel[0] = (tracer_ & 1 ? 30 : -30) * vec[1];
+                p->vel[1] = (tracer_ & 1 ? -30 : 30) * vec[0];
+                tracer_++;
+                break;
+            case 6:  // voor trail
+                p->die = now + 0.3;
+                p->type = Particle::Static;
+                p->color = 9 * 16 + 8 + (rnd() & 3);
+                for (int k = 0; k < 3; k++) p->org[k] = start[k] + ((rnd() & 15) - 8);
+                break;
+        }
+        for (int k = 0; k < 3; k++) start[k] += vec[k] * 3;
+    }
+}
+
 // R_DrawParticles' movement half, in one step from the previous clock to `now`.
 void Particles::run(double now) {
-    if (now < now_) live_.clear();  // a new demo or session: the old particles do not belong to it
+    if (now < now_) { live_.clear(); trails_.clear(); }  // a new demo or session: the old particles do not belong to it
     const float dt = now_ < 0 ? 0 : static_cast<float>(now - now_);
     now_ = now;
     const float time1 = dt * 5, time2 = dt * 10, time3 = dt * 15, grav = dt * kGravity * 0.05f, dvel = 4 * dt;

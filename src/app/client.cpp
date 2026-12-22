@@ -782,6 +782,10 @@ int main(int argc, char** argv) {
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
+        if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
+            for (const qw::SceneEntity& se : scene.entities)
+                if (se.number)
+                    if (const uint32_t f = assets->modelFlags(se.model)) particles.trail(se.number, f, se.origin, parser()->now);
         cam.fovX = static_cast<float>(settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {

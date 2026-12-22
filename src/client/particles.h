@@ -1,7 +1,9 @@
 // Quake particles (r_part.c): temp entity effects run on the protocol clock. SDL- and renderer-free.
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <map>
 #include <vector>
 
 #include "proto/svc.h"
@@ -26,7 +28,10 @@ public:
     void run(double now);
     // Spawns the parser's events not seen yet, then runs to its clock. One parser per Particles until reset().
     void feed(const SvcParser& p);
-    void reset() { live_.clear(); now_ = -1; seen_ = 0; }
+    void reset() { live_.clear(); now_ = -1; seen_ = 0; trails_.clear(); }
+    // R_RocketTrail for a moving model with trail flags (MdlModel::flags): particles every 3 units from its last
+    // position (kept per entity number) to `org`. A jump of 200+ units (teleport, respawn) starts a new trail.
+    void trail(int number, uint32_t modelFlags, const float org[3], double now);
     const std::vector<Particle>& live() const { return live_; }
 
 private:
@@ -36,6 +41,8 @@ private:
     std::vector<Particle> live_;
     double now_ = -1;
     uint64_t seen_ = 0;  // SvcParser::tempEventCount already spawned
+    std::map<int, std::array<float, 3>> trails_;  // entity number -> last position
+    int tracer_ = 0;
     uint32_t seed_ = 1;
 };
 

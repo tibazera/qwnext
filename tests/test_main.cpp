@@ -656,6 +656,14 @@ static void testParticles() {
     p.now = 11;
     parts.run(p.now);
     assert(parts.live().empty());
+    const float a[3] = {0, 0, 0}, b[3] = {30, 0, 0}, far[3] = {500, 0, 0};
+    parts.trail(7, 1, a, 11);  // first sight: nothing yet
+    assert(parts.live().empty());
+    parts.trail(7, 1, b, 11);  // 30 units of rocket trail: a particle every 3 units
+    assert(parts.live().size() == 10);
+    parts.trail(7, 1, far, 11);  // teleport-sized jump: no trail
+    parts.trail(8, 8, a, 11);    // EF_ROTATE only: no trail
+    assert(parts.live().size() == 10);
 }
 
 static void testBeams() {

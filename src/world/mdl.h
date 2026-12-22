@@ -13,6 +13,8 @@ struct MdlVertex {
 };
 
 struct MdlModel {
+    // Quake model flags: EF_ROCKET 1, EF_GRENADE 2, EF_GIB 4, EF_ROTATE 8, EF_TRACER 16, EF_ZOMGIB 32, EF_TRACER2 64, EF_TRACER3 128
+    uint32_t flags = 0;
     uint32_t skinWidth = 0, skinHeight = 0;
     std::vector<uint8_t> skin;  // first skin (first of a group), palette indices
     uint32_t vertsPerPose = 0;  // 3 * triangles
