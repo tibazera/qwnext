@@ -19,6 +19,7 @@
 #include <random>
 
 #include "fs/vfs.h"
+#include "demo/qwd.h"  // utf8Path
 #include "world/mdl.h"  // loadPcxSkin
 
 namespace qw {
@@ -89,7 +90,7 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
     // for reading only, so nobody can open it for writing, which setting a reparse point needs. The destination
     // must allow write opens (the rename into it opens it for writing), but it is never empty while it matters:
     // our temp file sits in it from creation to publication, and a non-empty directory cannot become a reparse point.
-    HANDLE h = CreateFileW(fs::path(basedir).c_str(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr,
+    HANDLE h = CreateFileW(utf8Path(basedir).c_str(), FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ, nullptr,
                            OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     bool ok = h != INVALID_HANDLE_VALUE;
     if (ok) dirHandles_.push_back(h);
@@ -124,7 +125,7 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
     dirfd_ = fd;
 #endif
     finalName_ = fs::path(name).filename().string();
-    final_ = fs::path(basedir) / rel / finalName_;
+    final_ = utf8Path(basedir) / rel / finalName_;
 }
 
 bool Download::dirOk() const {

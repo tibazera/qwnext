@@ -9,7 +9,7 @@
 namespace qw {
 
 // Paths inside QWNext are UTF-8 (SDL hands UTF-8 argv and text input on Windows too).
-// ponytail: only demo files use this so far; basedir/pak paths stay narrow, convert them when a non-ASCII basedir matters.
+// Every path the client gets as text (basedir, demos, cfg files) is UTF-8 and goes through this.
 inline std::filesystem::path utf8Path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
 
 class QwdWriter {

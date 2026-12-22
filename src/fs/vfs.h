@@ -17,15 +17,15 @@ bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& 
 
 class Vfs {
 public:
-    Vfs(std::string basedir, std::string gamedir);
+    Vfs(std::string basedir, std::string gamedir);  // basedir is UTF-8 (non-ASCII folders work on Windows too)
     std::optional<std::vector<uint8_t>> read(const std::string& path) const;
 
 private:
     struct PakEntry { std::string name; uint32_t pos, len; };
-    struct Source { std::string dir; std::string pakFile; std::vector<PakEntry> entries; };
+    struct Source { std::filesystem::path dir, pakFile; std::vector<PakEntry> entries; };
     // Search order as in Quake: per game dir, highest pak first, then loose files.
     std::vector<Source> sources_;
-    std::string base_;  // every file opened must resolve inside it (no symlink escapes)
+    std::filesystem::path base_;  // every file opened must resolve inside it (no symlink escapes); from UTF-8
 };
 
 struct MapChecksums { uint32_t checksum = 0, checksum2 = 0; };

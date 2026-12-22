@@ -1,4 +1,5 @@
 #include "fs/vfs.h"
+#include "demo/qwd.h"  // utf8Path
 
 #include <algorithm>
 #include <cstring>
@@ -13,7 +14,7 @@ namespace fs = std::filesystem;
 namespace {
 uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24; }
 
-std::optional<std::vector<uint8_t>> slurp(const std::string& file, uint32_t pos = 0, int64_t len = -1) {
+std::optional<std::vector<uint8_t>> slurp(const fs::path& file, uint32_t pos = 0, int64_t len = -1) {
     std::ifstream f(file, std::ios::binary);
     if (!f) return std::nullopt;
     if (len < 0) {
@@ -59,7 +60,7 @@ namespace {
 bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p); }
 }  // namespace
 
-Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
+Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     std::vector<std::string> games;
     // The server names the game dir: accept only a single safe component.
     if (!gamedir.empty() && gamedir != "id1" && gamedir != "qw" && safeRelativePath(gamedir) &&
@@ -68,10 +69,10 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
     games.push_back("qw");
     games.push_back("id1");
     for (auto& g : games) {
-        fs::path d = fs::path(basedir) / g;
+        fs::path d = base_ / g;
         if (!inside(base_, d)) continue;
         if (!fs::is_directory(d)) {  // may appear later (a map download creates it): loose files only
-            sources_.push_back({d.string(), "", {}});
+            sources_.push_back({d, {}, {}});
             continue;
         }
         std::vector<Source> paks;
@@ -81,13 +82,13 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
             auto fileSize = fs::file_size(pak, ec);
             if (ec) break;
             if (!inside(base_, pak)) continue;
-            auto hdr = slurp(pak.string(), 0, 12);
+            auto hdr = slurp(pak, 0, 12);
             if (!hdr || std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
             uint32_t dirofs = le32(hdr->data() + 4), dirlen = le32(hdr->data() + 8);
             if (dirofs > fileSize || dirlen > fileSize - dirofs || dirlen % 64) continue;
-            auto dir = slurp(pak.string(), dirofs, dirlen);
+            auto dir = slurp(pak, dirofs, dirlen);
             if (!dir) continue;
-            Source src{"", pak.string(), {}};
+            Source src{{}, pak, {}};
             for (size_t o = 0; o + 64 <= dir->size(); o += 64) {
                 std::string name(reinterpret_cast<const char*>(dir->data() + o), strnlen(reinterpret_cast<const char*>(dir->data() + o), 56));
                 uint32_t pos = le32(dir->data() + o + 56), len = le32(dir->data() + o + 60);
@@ -97,7 +98,7 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(basedir) {
             paks.push_back(std::move(src));
         }
         for (auto it = paks.rbegin(); it != paks.rend(); ++it) sources_.push_back(std::move(*it));
-        sources_.push_back({d.string(), "", {}});
+        sources_.push_back({d, {}, {}});
     }
 }
 
@@ -106,8 +107,8 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
     std::string want = lower(path);
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
-            fs::path f = fs::path(src.dir) / path;
-            if (fs::is_regular_file(f) && inside(base_, f)) return slurp(f.string());
+            fs::path f = src.dir / utf8Path(path);
+            if (fs::is_regular_file(f) && inside(base_, f)) return slurp(f);
             continue;
         }
         for (auto& e : src.entries)

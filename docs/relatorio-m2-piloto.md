@@ -79,7 +79,7 @@ A troca de mapa vem do console do servidor (`map dm4`, por FIFO).
 ## Desvios da especificação
 
 1. **RmlUi (M2-D3).** O download da biblioteca foi bloqueado nesta sessão. A interface foi feita sobre o overlay 2D do renderizador, que segue o modelo do `RenderInterface` do RmlUi 6.x: triângulos, cor pré-multiplicada, textura por draw e scissor. Trazer o RmlUi depois exige um backend que traduza as chamadas para `Overlay` e reescrever o menu e o HUD em RML/RCSS. Não é preciso mexer no renderizador. **Decidido pelo usuário em 2026-12-18:** RmlUi 6.3. Ele está integrado, com versão e hash fixados (`34d3e7b`); o menu e o HUD do cliente são documentos RML (`fc3bcec`, `a751cb1`).
-2. **Basedir com caracteres fora do ASCII no Windows.** Caminhos de demo já são UTF-8, mas o basedir e os paks ainda usam caminhos estreitos (`ponytail:` em `src/demo/qwd.h`).
+2. **Basedir com caracteres fora do ASCII no Windows.** Resolvido depois do piloto: o `Vfs` guarda basedir, pastas e paks como `std::filesystem::path` vindos de `utf8Path`, e o download abre o basedir do mesmo jeito. O `qwnext.exe` reproduziu uma demo com basedir `básé` no Windows (PASS, 0 mensagens de validação). O `qwnext-view` ainda recebe o argv em ANSI (não usa `SDL_main`).
 
 ## Pendências conhecidas (fora do aceite)
 

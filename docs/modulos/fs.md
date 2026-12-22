@@ -144,3 +144,7 @@ Entre a checagem do destino e a criação do temporário, o destino ainda está 
 2. Logo depois de criar o temporário, o handle do destino é conferido de novo (`plainDirectory`). Se ele tiver virado link, o temporário é apagado pelo próprio handle e o download falha.
 
 O `qwnext-dlcheck` reproduz o ataque nessa janela: abre o destino vazio, transforma-o em junction e manda o primeiro bloco. O download é recusado e nada é gravado do outro lado. No fim, o teste remove o próprio junction, para que a limpeza nunca o percorra.
+
+## Caminhos UTF-8
+
+O basedir chega como texto UTF-8 e vira `std::filesystem::path` por `utf8Path` (`demo/qwd.h`); fontes, pastas de jogo e paks ficam como `path`, sem passar por `string()` (que no Windows converteria para a página de código ANSI e perderia acentos). O download abre o basedir pelo mesmo caminho largo.
