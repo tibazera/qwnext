@@ -69,7 +69,7 @@ button:active { background-color: #334b56; }
 .nav-item.active { color: var(--accent); border-bottom-color: var(--accent); }
 .danger:hover, .danger:focus { color: #ffc5bc; background-color: #45272a; border-color: #e38e80; }
 
-#page { position: absolute; top: 84dp; bottom: 58dp; left: 28dp; right: 28dp; }
+#page { position: absolute; top: 84dp; bottom: 80dp; left: 28dp; right: 28dp; }
 .screen { height: 100%; box-sizing: border-box; }
 .home { display: flex; }
 .home-content {
@@ -299,7 +299,7 @@ demo {
   position: absolute;
   left: 28dp;
   right: 28dp;
-  bottom: 9dp;
+  bottom: 44dp;
   padding: 6dp 10dp;
   border-left: 3dp #ffd07b;
   background-color: #081117f5;

@@ -26,7 +26,7 @@ Oxanium em negrito na marca, nos títulos e nos números de leitura rápida. Dej
 | Ajustes | Identidade e cores dos jogadores em uma coluna, vídeo e interface na outra. Tela cheia, HUD e V-sync usam chaves com texto de estado. Campo de visão e resolução 3D usam trilhos preenchidos e botões de passo. |
 | Console e HUD | Continuam nos documentos atuais. A ordem entre menu e console segue o controle de `Screens`. |
 
-`#map-preview` delimita a futura prévia do mapa com quatro cantos e uma legenda. Seu interior é transparente e mostra o quadro que o cliente já desenha, quando há uma cena. A área lateral é reduzida em janelas menores e a moldura some até 640 dp. Os ajustes passam para uma coluna até 850 dp. As listas rolam dentro de seus painéis.
+`#map-preview` delimita a futura prévia do mapa com quatro cantos e uma legenda. Seu interior é transparente e mostra o quadro que o cliente já desenha, quando há uma cena. A área lateral é reduzida em janelas menores e a moldura some até 640 dp. Os ajustes passam para uma coluna até 850 dp. As listas rolam dentro de seus painéis. A faixa de mensagens fica acima da barra inferior do HUD.
 
 Sobreposição, foco e pressionamento usam mudanças de cor e borda. As transições duram 140 ms. Chaves animam o deslocamento do indicador por margem e medidores interpolam a largura. Os cabeçalhos de página têm uma entrada de opacidade de 220 ms. Para um modo de movimento reduzido futuro, o cliente pode aplicar uma classe ao documento e definir `animation: none` e `transition: none` nesses elementos.
 
