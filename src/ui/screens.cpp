@@ -36,6 +36,7 @@ struct Screens::Impl {
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90;
+    std::string teamColor = "off", enemyColor = "off";
     std::string name;
     Menu::Action pending = Menu::Action::None;
 };
@@ -58,6 +59,8 @@ const char* actionId(Menu::Action a) {
         case Menu::Action::ToggleVsync: return "vsync";
         case Menu::Action::FovDown: return "fov-down";
         case Menu::Action::FovUp: return "fov-up";
+        case Menu::Action::TeamColor: return "teamcolor";
+        case Menu::Action::EnemyColor: return "enemycolor";
         default: return "";
     }
 }
@@ -90,6 +93,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("show_hud", &m.showHud);
     mc.Bind("vsync", &m.vsync);
     mc.Bind("fov", &m.fov);
+    mc.Bind("teamcolor", &m.teamColor);
+    mc.Bind("enemycolor", &m.enemyColor);
     if (auto c = mc.RegisterStruct<Card>()) {
         c.RegisterMember("addr", &Card::addr);
         c.RegisterMember("name", &Card::name);
@@ -119,7 +124,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         }
         ip->pending = a == "open" ? Menu::Action::Open : a == "resume" ? Menu::Action::Resume : a == "quit" ? Menu::Action::Quit
                     : a == "refresh" ? Menu::Action::Refresh : a == "fullscreen" ? Menu::Action::ToggleFullscreen
-                    : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "fov-down" ? Menu::Action::FovDown : a == "fov-up" ? Menu::Action::FovUp : a == "pick" ? Menu::Action::Open : Menu::Action::None;
+                    : a == "hud" ? Menu::Action::ToggleHud : a == "vsync" ? Menu::Action::ToggleVsync : a == "fov-down" ? Menu::Action::FovDown : a == "fov-up" ? Menu::Action::FovUp : a == "teamcolor" ? Menu::Action::TeamColor : a == "enemycolor" ? Menu::Action::EnemyColor : a == "pick" ? Menu::Action::Open : Menu::Action::None;
         ip->chosen = a == "pick" && args.size() > 1 ? args[1].Get<Rml::String>() : "";
         if (a == "pick" && ip->chosen.empty()) ip->pending = Menu::Action::None;  // never fall back to the typed field
     });
@@ -167,6 +172,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "show_hud", m.showHud, settings.showHud);
     sync(m.menuModel, "vsync", m.vsync, settings.vsync);
     sync(m.menuModel, "fov", m.fov, settings.fov);
+    sync(m.menuModel, "teamcolor", m.teamColor, Settings::colorsText(settings.teamColor));
+    sync(m.menuModel, "enemycolor", m.enemyColor, Settings::colorsText(settings.enemyColor));
     if (m.page == "servers") {
         std::vector<const ServerInfo*> up;
         for (const ServerInfo& s : servers)

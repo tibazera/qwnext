@@ -293,6 +293,11 @@ int main(int argc, char** argv) {
             settings.fov = std::clamp(settings.fov + (a == qw::Menu::Action::FovUp ? 5 : -5), qw::Settings::kFovMin, qw::Settings::kFovMax);
             saveSettings();
         }
+        if (a == qw::Menu::Action::TeamColor || a == qw::Menu::Action::EnemyColor) {
+            int& c = a == qw::Menu::Action::TeamColor ? settings.teamColor : settings.enemyColor;
+            c = c < 0 ? 0 : (c & 15) >= 13 ? -1 : ((c & 15) + 1) * 17;  // off, 0 0, 1 1 .. 13 13, off
+            saveSettings();
+        }
         if (a == qw::Menu::Action::ToggleVsync) {
             settings.vsync = !settings.vsync;
             r->setVsync(settings.vsync);

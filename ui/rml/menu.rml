@@ -137,6 +137,10 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
       <button id="fov-down" class="step" data-event-click="action('fov-down')">−</button>
       <span class="fov">{{ fov }}°</span>
       <button id="fov-up" class="step" data-event-click="action('fov-up')">+</button></div>
+    <div class="set"><span class="label">Cor do time</span>
+      <button id="teamcolor" class="toggle" data-event-click="action('teamcolor')">{{ teamcolor == 'off' ? 'Própria' : teamcolor }}</button></div>
+    <div class="set"><span class="label">Cor do inimigo</span>
+      <button id="enemycolor" class="toggle" data-event-click="action('enemycolor')">{{ enemycolor == 'off' ? 'Própria' : enemycolor }}</button></div>
     <span class="soon">Resolução de render, skins e controles: próximas etapas.</span>
   </div>
 </div>
