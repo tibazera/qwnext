@@ -155,3 +155,12 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 ## Escala de renderização
 
 `Renderer::setRenderScale(percent)` (25 a 100). Abaixo de 100, `recordScene` desenha a cena 3D numa imagem menor `scene_` (o `depth_` continua do tamanho cheio; só o canto superior esquerdo é usado), amplia com `vkCmdBlitImage` NEAREST para `color_` (que por isso também tem `TRANSFER_DST`) e desenha o overlay por cima em resolução cheia, numa segunda passada com `LOAD_OP_LOAD`. Em 100 o caminho é o mesmo de antes, sem imagem extra. `scene_` é recriada quando o tamanho muda. Vale para a janela e para `renderOffscreen` (`qwnext-view --scale PERCENT`); validado em 40% sem mensagens de validação. ponytail: só reduz (supersampling acima de 100 fica para quando alguém pedir).
+
+## Céu e água animados
+
+`Camera::time` (segundos; o cliente usa o relógio de parede, o `qwnext-view` usa `--time`) vai no push constant junto com o olho da câmera e o tipo da textura (`texKinds_`, decidido pelo nome ao carregar o mundo): `*` = água, slime e lava; `sky*` = céu. O bloco de push constants tem 100 bytes (`static_assert`). No `world.frag`:
+
+- **Água** (GLQuake `EmitWaterPolys`): as coordenadas de textura ondulam 8 texels com `sin(st.yx * 0.125 + time)`; sem lightmap, como no Quake.
+- **Céu** (GLQuake `EmitSkyPolys`): direção do olho até o ponto com `z * 3`, normalizada para 378 unidades; a camada de trás (metade direita da textura) rola a 8 unidades/s e a da frente (metade esquerda) a 16; preto na frente (índice 0) deixa ver a de trás. Usa a posição do vértice no espaço do modelo, que é o do mundo para o modelo 0.
+
+Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de validação. ponytail: sem transparência de água (`r_wateralpha`) e sem céu em skybox; entram quando alguém pedir.

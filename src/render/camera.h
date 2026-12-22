@@ -12,6 +12,7 @@ struct Camera {
     float origin[3] = {0, 0, 0};
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll
     float fovX = 90;              // horizontal field of view, degrees
+    float time = 0;               // seconds, animates water and sky
 };
 
 inline Mat4 mul(const Mat4& a, const Mat4& b) {

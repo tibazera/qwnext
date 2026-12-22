@@ -83,7 +83,7 @@ A troca de mapa vem do console do servidor (`map dm4`, por FIFO).
 
 ## Pendências conhecidas (fora do aceite)
 
-- Sprites (`.spr`), partículas, efeitos de luz dinâmica e céu animado. Hoje o céu e a água são texturas estáticas.
+- Sprites (`.spr`), partículas e efeitos de luz dinâmica. Céu e água animados entraram depois do piloto (`render.md`).
 - Liberar modelos por origem ao trocar de origem várias vezes. O limite atual é o pool de 256 skins.
 - O player de QWD ainda não bloqueia `packet` na reprodução.
 - O HUD de broadcast do `uq-demo-viewer` (D13) será a referência do próximo HUD.

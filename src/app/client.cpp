@@ -779,6 +779,7 @@ int main(int argc, char** argv) {
         if (menu.open && menuSeen) menuDrawn = true;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         cam.fovX = static_cast<float>(settings.fov);
+        cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).

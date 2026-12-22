@@ -3,6 +3,7 @@
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
+#include <cctype>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -66,7 +67,11 @@ struct PushConstants {
     float texSize[2];
     float lit;
     float ambient;  // light level when lit == 0
+    float eye[3];   // camera origin (sky direction)
+    float time;     // seconds (water warp, sky scroll)
+    float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*")
 };
+static_assert(sizeof(PushConstants) == 100, "matches the GLSL push constant block");
 
 struct Model {
     Buffer vbuf;
@@ -263,6 +268,7 @@ public:
             destroyWorld();
             // Textures, plus one grey checker for missing ones (last index).
             texSizes_.clear();
+            texKinds_.clear();
             for (const WorldTexture& t : w.textures) {
                 bool ok = !t.pixels.empty() && t.width && t.height;
                 std::vector<uint8_t> rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
@@ -271,6 +277,10 @@ public:
                                                 VK_IMAGE_ASPECT_COLOR_BIT));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({static_cast<float>(ok ? t.width : 64), static_cast<float>(ok ? t.height : 64)});
+                texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
+                                    : t.name.size() >= 3 && std::tolower(static_cast<unsigned char>(t.name[0])) == 's' &&
+                                              std::tolower(static_cast<unsigned char>(t.name[1])) == 'k' && std::tolower(static_cast<unsigned char>(t.name[2])) == 'y'
+                                        ? 2.0f : 0.0f);
             }
             {
                 auto rgba = missingTexture();
@@ -278,6 +288,7 @@ public:
                                                 VK_IMAGE_ASPECT_COLOR_BIT));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({64, 64});
+                texKinds_.push_back(0);
             }
             const uint32_t lmSize = atlas.size ? atlas.size : 1;
             std::vector<uint8_t> lmPixels = atlas.size ? atlas.pixels : std::vector<uint8_t>{128};
@@ -1206,6 +1217,8 @@ private:
         vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &lmSet_, 0, nullptr);
         PushConstants pc{};
+        for (int k = 0; k < 3; k++) pc.eye[k] = cam.origin[k];
+        pc.time = cam.time;
         const Mat4 m = viewProjection(cam, float(w) / float(h));
         auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp) {
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
@@ -1216,6 +1229,7 @@ private:
                 pc.texSize[1] = texSizes_[b.texture][1];
                 pc.lit = b.lit ? 1.0f : 0.0f;
                 pc.ambient = 1.0f;
+                pc.kind = texKinds_[b.texture];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
             }
@@ -1234,6 +1248,7 @@ private:
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
             pc.lit = 0;
+            pc.kind = 0;
             pc.ambient = e.light;
             vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
             const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;
@@ -1269,6 +1284,7 @@ private:
     // World.
     std::vector<Image> textures_;
     std::vector<std::array<float, 2>> texSizes_;
+    std::vector<float> texKinds_;  // per texture: PushConstants::kind
     std::vector<VkDescriptorSet> texSets_;
     Image lightmap_;
     VkDescriptorSet lmSet_ = VK_NULL_HANDLE;

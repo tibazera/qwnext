@@ -1,12 +1,27 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; } pc;
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; } pc;
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec2 lmuv;
+layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
 void main() {
-    vec4 t = texture(tex, uv);
+    if (pc.kind > 1.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, index 0 see-through
+        vec3 dir = wpos - pc.eye;
+        dir.z *= 3.0;
+        dir *= 378.0 / length(dir);  // 6 * 63
+        vec2 back = fract((pc.time * 8.0 + dir.xy) / 128.0), front = fract((pc.time * 16.0 + dir.xy) / 128.0);
+        vec3 f = texture(tex, vec2(front.x * 0.5, front.y)).rgb;
+        color = vec4(dot(f, vec3(1.0)) > 0.0 ? f : texture(tex, vec2(0.5 + back.x * 0.5, back.y)).rgb, 1.0);
+        return;
+    }
+    vec2 tc = uv;
+    if (pc.kind > 0.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
+        vec2 st = uv * pc.texSize;
+        tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
+    }
+    vec4 t = texture(tex, tc);
     float light = pc.lit > 0.5 ? texture(lightmap, lmuv).r * 2.0 : pc.ambient;
     color = vec4(t.rgb * mix(light, 1.0, t.a), 1.0);
 }
