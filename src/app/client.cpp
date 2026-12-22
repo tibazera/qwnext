@@ -317,7 +317,7 @@ int main(int argc, char** argv) {
             return r;
         };
         const std::string& c = w[0];
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen, hud, vsync, fov [60-130], teamcolor/enemycolor [off|T B], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -351,6 +351,15 @@ int main(int argc, char** argv) {
                 } else console.print("fov: use um número de 60 a 130");
             }
             console.print("fov " + std::to_string(settings.fov));
+        }
+        else if (c == "teamcolor" || c == "enemycolor") {
+            int& v = c == "teamcolor" ? settings.teamColor : settings.enemyColor;
+            const std::string a = rest();
+            if (!blank(a)) {
+                if (qw::Settings::parseColors(a, v)) saveSettings();
+                else console.print(c + ": use off ou TOPO BAIXO (0 a 13)");
+            }
+            console.print(c + " " + qw::Settings::colorsText(v));
         }
         else if (c == "vsync") {
             act(qw::Menu::Action::ToggleVsync);
@@ -602,6 +611,7 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
+            qw::forceColors(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, settings.teamColor, settings.enemyColor, scene);
             if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
                 camMap = mapKey;

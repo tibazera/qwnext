@@ -38,6 +38,26 @@ static int infoInt(const std::string& info, const std::string& key) {
     return 0;
 }
 
+static std::string infoStr(const std::string& info, const std::string& key) {
+    const std::string k = "\\" + key + "\\";
+    for (size_t at = 0; (at = info.find(k, at)) != std::string::npos; at += 1)
+        if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) {
+            const size_t v = at + k.size();
+            return info.substr(v, info.find('\\', v) - v);
+        }
+    return {};
+}
+
+void forceColors(const SvcParser& p, int refSlot, int teamColors, int enemyColors, Scene& s) {
+    if (teamColors < 0 && enemyColors < 0) return;
+    const std::string team = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
+    for (SceneEntity& e : s.entities) {
+        if (e.slot < 0) continue;
+        const bool mate = e.slot == refSlot || (!team.empty() && infoStr(p.players[e.slot].userinfo, "team") == team);
+        if (const int c = mate ? teamColors : enemyColors; c >= 0) e.colors = c;
+    }
+}
+
 int playerColors(const std::string& userinfo) {
     const int top = std::clamp(infoInt(userinfo, "topcolor"), 0, 13), bottom = std::clamp(infoInt(userinfo, "bottomcolor"), 0, 13);
     return top << 4 | bottom;

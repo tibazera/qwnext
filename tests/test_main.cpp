@@ -655,6 +655,13 @@ static void testPlayerColorScene() {
     assert(sc.entities.size() == 3);
     assert(sc.entities[0].slot == 3 && sc.entities[0].colors == (2 << 4 | 9));
     assert(sc.entities[1].colors == -1 && sc.entities[2].colors == -1);
+    p.players[0].userinfo = "\\team\\red";
+    p.players[3].userinfo += "\\team\\red";
+    qw::forceColors(p, 0, 4 << 4 | 4, 13 << 4 | 13, sc);
+    assert(sc.entities[0].colors == (4 << 4 | 4) && sc.entities[1].colors == -1);
+    p.players[3].userinfo = "\\team\\blue";
+    qw::forceColors(p, 0, -1, 13 << 4 | 13, sc);
+    assert(sc.entities[0].colors == (13 << 4 | 13));
 }
 
 static void testConsole() {
@@ -691,6 +698,9 @@ static void testSettings() {
     qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\nvsync 0\nfov 110\nfov 20\nfov 9x\n");
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud && !s.vsync && s.fov == 110);
     { int f = 0; assert(qw::Settings::parseFov("090", f) && f == 90 && !qw::Settings::parseFov("131", f) && !qw::Settings::parseFov(" 90", f) && f == 90); }
+    { int c = -1; assert(qw::Settings::parseColors("4 13", c) && c == (4 << 4 | 13) && !qw::Settings::parseColors("4 14", c) && !qw::Settings::parseColors("4", c) && !qw::Settings::parseColors("4 1x", c) && qw::Settings::parseColors("off", c) && c == -1); }
+    s.teamColor = 4 << 4 | 13;
+    assert(qw::Settings::parse(s.serialize()).teamColor == s.teamColor && qw::Settings::parse(s.serialize()).enemyColor == -1);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
     assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
     assert(qw::Settings::cleanName("a$b;c#d") == "abcd");

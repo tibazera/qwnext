@@ -20,6 +20,22 @@ bool Settings::parseFov(const std::string& text, int& out) {
     return true;
 }
 
+bool Settings::parseColors(const std::string& text, int& out) {
+    if (text == "off") { out = -1; return true; }
+    int t = 0, b = 0;
+    const char* end = text.data() + text.size();
+    auto [p, ec] = std::from_chars(text.data(), end, t);
+    if (ec != std::errc() || p == end || *p != ' ') return false;
+    auto [q, ec2] = std::from_chars(p + 1, end, b);
+    if (ec2 != std::errc() || q != end || t < 0 || t > 13 || b < 0 || b > 13) return false;
+    out = t << 4 | b;
+    return true;
+}
+
+std::string Settings::colorsText(int c) {
+    return c < 0 ? "off" : std::to_string(c >> 4) + " " + std::to_string(c & 15);
+}
+
 std::string Settings::cleanName(const std::string& s) {
     std::string o;
     for (unsigned char c : s)
@@ -43,6 +59,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "hud" && (value == "0" || value == "1")) s.showHud = value == "1";
         else if (key == "vsync" && (value == "0" || value == "1")) s.vsync = value == "1";
         else if (key == "fov") parseFov(value, s.fov);
+        else if (key == "teamcolor") parseColors(value, s.teamColor);
+        else if (key == "enemycolor") parseColors(value, s.enemyColor);
     }
     return s;
 }
@@ -52,7 +70,7 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\n";
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\n";
 }
 
 Settings Settings::load(const std::string& path) {

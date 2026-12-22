@@ -27,6 +27,10 @@ struct Scene {
     std::vector<SceneEntity> entities;
 };
 
+// ezQuake teamcolor/enemycolor: bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get
+// teamColors, the rest enemyColors; -1 leaves the player's own colours.
+void forceColors(const SvcParser& p, int refSlot, int teamColors, int enemyColors, Scene& s);
+
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);
 
