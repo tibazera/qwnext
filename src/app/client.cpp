@@ -1046,6 +1046,20 @@ int main(int argc, char** argv) {
         if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
+        {  // FPS counter, always on: frames and the mean frame time over the last half second
+            static Uint64 fpsSince = SDL_GetTicksNS();
+            static unsigned fpsFrames = 0;
+            ++fpsFrames;
+            const Uint64 t = SDL_GetTicksNS();
+            if (t - fpsSince >= 500000000ull) {
+                const double secs = (t - fpsSince) / 1e9;
+                char b[64];
+                std::snprintf(b, sizeof b, "%.0f fps  %.2f ms", fpsFrames / secs, secs * 1000 / fpsFrames);
+                screens->setFps(b);
+                fpsSince = t;
+                fpsFrames = 0;
+            }
+        }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;

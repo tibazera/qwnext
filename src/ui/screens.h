@@ -32,6 +32,7 @@ public:
     void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                Overlay& out);
     const std::string& page() const;
+    void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     bool consoleShown() const;  // the console document is visible and in front (selftest)

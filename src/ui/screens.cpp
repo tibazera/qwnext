@@ -32,7 +32,8 @@ struct Screens::Impl {
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    std::string input, status, state, source, map, clock, player;
+    std::string input, status, state, source, map, clock, player, fps;
+    bool bar = false;  // a source is open: the status bar shows
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
@@ -134,8 +135,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}})
         hc.Bind(name, ptr);
+    hc.Bind("bar", &m.bar);
     m.hudModel = hc.GetModelHandle();
 
     Rml::DataModelConstructor cc = ctx.CreateDataModel("console");
@@ -219,7 +221,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "clock", m.clock, hud->clock);
         sync(m.hudModel, "player", m.player, hud->player);
     }
-    const bool hudOn = hud && settings.showHud;
+    sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud);
+    const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"
     if (hudOn && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();
     if (menu.open && !m.menuDoc->IsVisible()) m.menuDoc->Show();
@@ -278,6 +281,8 @@ bool Screens::consoleShown() const {
     }
     return impl_->conDoc->IsVisible() && (!impl_->menuDoc->IsVisible() || con > menu);
 }
+
+void Screens::setFps(const std::string& text) { sync(impl_->hudModel, "fps", impl_->fps, text); }
 
 const std::string& Screens::page() const { return impl_->page; }
 

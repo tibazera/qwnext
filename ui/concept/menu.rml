@@ -1,0 +1,212 @@
+<rml>
+<head>
+  <title>QWNext</title>
+  <link type="text/rcss" href="menu.rcss"/>
+</head>
+<body data-model="menu">
+  <div id="topbar">
+    <div id="logo">QW<span class="accent">NEXT</span></div>
+    <div id="session">{{ session == 'sem origem' ? '' : session }}</div>
+    <nav class="main-nav">
+      <button class="nav-item" data-class-active="page == 'home'" data-event-click="page = 'home'">Início</button>
+      <button class="nav-item" data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servidores</button>
+      <button class="nav-item" data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</button>
+      <button class="nav-item" data-class-active="page == 'settings'" data-event-click="page = 'settings'">Ajustes</button>
+      <button id="quit" class="nav-item danger" data-event-click="action('quit')">Sair</button>
+    </nav>
+  </div>
+
+  <div id="page">
+    <div class="screen home" data-if="page == 'home'">
+      <div class="home-content">
+        <div class="hero panel">
+          <h1>Quake<span class="accent">World</span></h1>
+          <button class="hero-action" data-event-click="page = 'servers'">
+            <span class="action-title">Jogar / Assistir</span>
+            <span class="action-note">Explorar servidores</span>
+          </button>
+          <div class="quick-links">
+            <button class="quick-link" data-event-click="page = 'demos'">Demos</button>
+            <button class="quick-link" data-event-click="page = 'settings'">Ajustes</button>
+          </div>
+        </div>
+        <div class="direct panel">
+          <h2>Acesso direto</h2>
+          <div class="field-hint">Servidor (host:porta) ou caminho de uma demo</div>
+          <div id="field">{{ input }}<span class="accent">|</span></div>
+          <div class="direct-actions">
+            <button id="open" class="control confirm" data-event-click="action('open')">Abrir / conectar</button>
+            <button id="resume" class="control" data-if="can_resume" data-event-click="action('resume')">Voltar à sessão</button>
+          </div>
+        </div>
+      </div>
+      <div id="map-preview">
+        <div class="frame-corner corner-tl"></div>
+        <div class="frame-corner corner-tr"></div>
+        <div class="frame-corner corner-bl"></div>
+        <div class="frame-corner corner-br"></div>
+        <div class="preview-label">Prévia do mapa</div>
+      </div>
+    </div>
+
+    <div class="screen workspace panel" data-if="page == 'servers'">
+      <div class="page-heading">
+        <div class="heading-copy">
+          <h1>Servidores</h1>
+          <div class="page-note">{{ browse }}</div>
+        </div>
+        <button id="refresh" class="control confirm" data-event-click="action('refresh')">Atualizar</button>
+      </div>
+      <div class="filters">
+        <button id="f-all" class="filter" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</button>
+        <button id="f-players" class="filter" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</button>
+        <button id="f-1on1" class="filter" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1×1</button>
+        <button id="f-2on2" class="filter" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2×2</button>
+        <button id="f-4on4" class="filter" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4×4</button>
+        <button id="f-ffa" class="filter" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</button>
+      </div>
+      <div id="cards" class="list-scroll">
+        <table class="server-table">
+          <thead>
+            <tr>
+              <th class="col-server">Servidor</th>
+              <th class="col-map">Mapa</th>
+              <th class="col-mode">Modo</th>
+              <th class="col-players">Jogadores</th>
+              <th class="col-ping">Ping</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="server-row" data-for="s : servers" data-event-click="action('pick', s.addr)">
+              <td>
+                <!-- The page self-test queries the first card by tag. -->
+                <card>
+                  <span class="server-name">{{ s.name }}</span>
+                  <span class="live-flag" data-if="s.live">Em partida</span>
+                </card>
+              </td>
+              <td><span class="map-name">{{ s.map == '' ? '—' : s.map }}</span></td>
+              <td><span class="server-mode">{{ s.mode == '' ? '—' : s.mode }}</span></td>
+              <td class="number">{{ s.players }}</td>
+              <td>
+                <!-- RmlUi 6.3 compares the numeric prefix of Card::ping with these thresholds. -->
+                <span class="signal" data-class-good="s.ping &lt;= 50" data-class-fair="s.ping &gt; 50 &amp;&amp; s.ping &lt;= 100"
+                      data-class-poor="s.ping &gt; 100">
+                  <span class="signal-bar signal-1"></span><span class="signal-bar signal-2"></span><span class="signal-bar signal-3"></span>
+                </span>
+                <span class="number ping-value">{{ s.ping }}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="empty-state" data-if="servers.size == 0">
+          Nenhum servidor para exibir neste filtro.
+        </div>
+      </div>
+    </div>
+
+    <div class="screen workspace panel" data-if="page == 'demos'">
+      <div class="page-heading">
+        <div class="heading-copy">
+          <h1>Demos</h1>
+          <div class="page-note">Gravações locais · {{ demos.size }}</div>
+        </div>
+      </div>
+      <div id="demos" class="list-scroll">
+        <div class="empty-state" data-if="demos.size == 0">Nenhuma demo encontrada. Adicione uma gravação à pasta do jogo ou à subpasta demos.</div>
+        <demo data-for="d : demos" data-event-click="action('pick', d.path)">
+          <div class="demo-copy">
+            <div class="demo-name">{{ d.name }}</div>
+            <div class="demo-info">{{ d.info }}</div>
+          </div>
+          <span class="demo-play">Reproduzir</span>
+        </demo>
+      </div>
+    </div>
+
+    <div class="screen workspace panel" data-if="page == 'settings'">
+      <div class="page-heading">
+        <div class="heading-copy">
+          <h1>Ajustes</h1>
+          <div class="page-note">Salvos automaticamente em qwnext.cfg</div>
+        </div>
+      </div>
+      <div class="settings-scroll">
+        <div class="settings-grid">
+          <div class="settings-column">
+            <div class="settings-group">
+              <h2>Vídeo e interface</h2>
+              <div class="setting">
+                <span class="label">Tela cheia</span>
+                <button id="fullscreen" class="switch" data-class-on="fullscreen" data-event-click="action('fullscreen')">
+                  <span class="switch-state">{{ fullscreen ? 'Ligada' : 'Desligada' }}</span>
+                  <span class="switch-track"><span class="switch-knob"></span></span>
+                </button>
+              </div>
+              <div class="setting">
+                <span class="label">HUD</span>
+                <button id="hud" class="switch" data-class-on="show_hud" data-event-click="action('hud')">
+                  <span class="switch-state">{{ show_hud ? 'Visível' : 'Oculto' }}</span>
+                  <span class="switch-track"><span class="switch-knob"></span></span>
+                </button>
+              </div>
+              <div class="setting">
+                <span class="label">V-sync</span>
+                <button id="vsync" class="switch" data-class-on="vsync" data-event-click="action('vsync')">
+                  <span class="switch-state">{{ vsync ? 'Ligado' : 'Desligado' }}</span>
+                  <span class="switch-track"><span class="switch-knob"></span></span>
+                </button>
+              </div>
+              <div class="setting">
+                <span class="label">Campo de visão</span>
+                <div class="stepper">
+                  <button id="fov-down" class="control step" data-event-click="action('fov-down')">−</button>
+                  <div class="meter">
+                    <div class="meter-value">{{ fov }}°</div>
+                    <div class="meter-track"><div class="meter-fill" data-style-width="((fov - 60) * 100 / 70) + '%'"></div></div>
+                  </div>
+                  <button id="fov-up" class="control step" data-event-click="action('fov-up')">+</button>
+                </div>
+              </div>
+              <div class="setting">
+                <span class="label">Resolução 3D</span>
+                <div class="stepper">
+                  <button id="scale-down" class="control step" data-event-click="action('scale-down')">−</button>
+                  <div class="meter">
+                    <div class="meter-value">{{ scale }}%</div>
+                    <div class="meter-track"><div class="meter-fill" data-style-width="((scale - 25) * 100 / 75) + '%'"></div></div>
+                  </div>
+                  <button id="scale-up" class="control step" data-event-click="action('scale-up')">+</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="settings-column profile-column">
+            <div class="settings-group">
+              <h2>Identidade</h2>
+              <div class="setting">
+                <span class="label">Nome do jogador</span>
+                <div id="name">{{ name }}<span class="accent">|</span></div>
+              </div>
+              <div class="settings-hint">Digite para editar o nome (até 15 caracteres ASCII).</div>
+            </div>
+            <div class="settings-group">
+              <h2>Cores dos jogadores</h2>
+              <div class="setting">
+                <span class="label">Cor do time</span>
+                <button id="teamcolor" class="control choice" data-event-click="action('teamcolor')">{{ teamcolor == 'off' ? 'Original' : teamcolor }}</button>
+              </div>
+              <div class="setting">
+                <span class="label">Cor do inimigo</span>
+                <button id="enemycolor" class="control choice" data-event-click="action('enemycolor')">{{ enemycolor == 'off' ? 'Original' : enemycolor }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="status" data-if="status != ''">{{ status }}</div>
+</body>
+</rml>

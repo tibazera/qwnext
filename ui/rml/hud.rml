@@ -9,10 +9,13 @@
 #source { flex: 1; color: #8a96a3; }
 #player { margin-right: 16dp; }
 #clock { margin-right: 16dp; }
+#fps { position: absolute; top: 6dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
+       border-radius: 4dp; font-size: 14dp; }
 </style>
 </head>
 <body data-model="hud">
-<div id="bar">
+<div id="fps">{{ fps }}</div>
+<div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>
   <span id="source">{{ source }}</span>
   <span id="player" data-if="player != ''">{{ player }}</span>
