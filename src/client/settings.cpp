@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <charconv>
 #include <filesystem>
 #include <fstream>
@@ -54,6 +55,14 @@ std::string Settings::cleanName(const std::string& s) {
     return o;
 }
 
+bool Settings::parseVolume(const std::string& text, float& out) {
+    char* end = nullptr;
+    const float v = std::strtof(text.c_str(), &end);
+    if (text.empty() || *end || !(v >= 0 && v <= 1)) return false;
+    out = v;
+    return true;
+}
+
 bool Settings::keyName(std::string& name) {
     static const char* const named[] = {"tab", "enter", "escape", "space", "backspace", "uparrow", "downarrow", "leftarrow", "rightarrow",
                                         "alt", "ctrl", "shift", "ins", "del", "pgdn", "pgup", "home", "end", "pause", "capslock",
@@ -90,6 +99,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);
         else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
+        else if (key == "volume") parseVolume(value, s.volume);
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -104,7 +114,11 @@ std::string Settings::sendName() const {
 }
 
 std::string Settings::serialize() const {
-    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\n" + [&] {
+    return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\nvolume " + [&] {
+        char b[16];
+        std::snprintf(b, sizeof b, "%.2f", volume);
+        return std::string(b);
+    }() + "\n" + [&] {
         std::string b;
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         return b;

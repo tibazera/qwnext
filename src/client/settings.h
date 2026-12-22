@@ -23,6 +23,8 @@ struct Settings {
     int teamColor = -1, enemyColor = -1;  // forced top << 4 | bottom (0..13 each), -1 = off (ezQuake teamcolor/enemycolor)
     static bool parseColors(const std::string& text, int& out);  // "off", "TOP BOTTOM" or "BOTH", each 0..13
     static std::string colorsText(int c);  // inverse of parseColors
+    float volume = 0.7f;  // master sound volume 0..1 (ezQuake "volume")
+    static bool parseVolume(const std::string& text, float& out);  // a number 0..1
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 

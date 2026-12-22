@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 
 #include "client/console.h"
@@ -50,7 +51,12 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 r.commands.push_back("fov " + std::to_string(c));
             } else if (key == "vid_vsync" && w.size() > 1) r.commands.push_back(std::string("vsync ") + (on ? "1" : "0"));
             else if (key == "vid_fullscreen" && w.size() > 1) r.commands.push_back(std::string("fullscreen ") + (on ? "1" : "0"));
-            else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
+            else if ((key == "volume" || key == "s_volume") && w.size() > 1) {
+                const float f = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1.0f);
+                char b[16];
+                std::snprintf(b, sizeof b, "%.2f", f);
+                r.commands.push_back(std::string("volume ") + b);
+            } else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
             else if (key == "noskins" && w.size() > 1) {
                 if (v == "2") r.notes.push_back("noskins 2 -> 0 (o QWNext não separa \"mostrar\" de \"baixar\")");
                 r.commands.push_back(std::string("noskins ") + (v == "1" ? "1" : "0"));

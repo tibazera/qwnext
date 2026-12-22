@@ -133,6 +133,22 @@ public:
         if (tempEvents.size() > kMaxTempEvents) tempEvents.pop_front();
         ++tempEventCount;
     }
+    // svc_sound / svc_stopsound, newest kMaxSoundEvents (readers keep soundEventCount), and the map's looping sounds.
+    struct SoundEvent {
+        int entity = 0, channel = 0;
+        int sound = 0;  // index into sounds; -1 = svc_stopsound for entity/channel
+        float volume = 1, attenuation = 1, pos[3] = {0, 0, 0};
+    };
+    struct StaticSound { int sound = 0; float volume = 1, attenuation = 1, pos[3] = {0, 0, 0}; };
+    std::deque<SoundEvent> soundEvents;
+    uint64_t soundEventCount = 0;
+    static constexpr size_t kMaxSoundEvents = 256;
+    std::vector<StaticSound> staticSounds;  // svc_spawnstaticsound, cleared by serverdata
+    void addSoundEvent(const SoundEvent& e) {
+        soundEvents.push_back(e);
+        if (soundEvents.size() > kMaxSoundEvents) soundEvents.pop_front();
+        ++soundEventCount;
+    }
     std::array<Frame, kUpdateBackup> frames{};
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);

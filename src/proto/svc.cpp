@@ -118,7 +118,15 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             }
             case svc_sound: parseSound(r); break;
-            case svc_stopsound: r.s16(); break;
+            case svc_stopsound: {
+                const int v = r.s16();
+                SoundEvent e;
+                e.entity = v >> 3;
+                e.channel = v & 7;
+                e.sound = -1;
+                addSoundEvent(e);
+                break;
+            }
             case svc_updatefrags: {
                 int i = r.u8();
                 if (i >= kMaxClients) throw ProtocolError("svc_updatefrags > MAX_CLIENTS");
@@ -202,7 +210,15 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 if (i < static_cast<int>(stats.size())) stats[i] = v;
                 break;
             }
-            case svc_spawnstaticsound: skipCoords(r, 3); r.u8(); r.u8(); r.u8(); break;
+            case svc_spawnstaticsound: {
+                StaticSound s;
+                for (float& v : s.pos) v = r.coord();
+                s.sound = r.u8();
+                s.volume = r.u8() / 255.0f;
+                s.attenuation = r.u8() / 64.0f;
+                if (staticSounds.size() < 1024) staticSounds.push_back(s);  // ponytail: a cap far above any real map
+                break;
+            }
             case svc_cdtrack: r.u8(); break;
             case svc_intermission: skipCoords(r, 3); for (int i = 0; i < 3; ++i) r.angle(); break;
             case svc_finale: r.str(); break;
@@ -314,6 +330,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     levelname = r.str();
     for (int i = 0; i < 10; ++i) r.f32();  // movevars
     models.assign(1, "");
+    staticSounds.clear();
     sounds.assign(1, "");
     for (auto& b : baselines) b = EntityState{};
     players = {};
@@ -828,12 +845,16 @@ int SvcParser::rdLive() const {
     return n;
 }
 
-void SvcParser::parseSound(MsgReader& r) {
+void SvcParser::parseSound(MsgReader& r) {  // CL_ParseStartSoundPacket
     int channel = r.u16();
-    if (channel & SND_VOLUME) r.u8();
-    if (channel & SND_ATTENUATION) r.u8();
-    r.u8();  // sound number
-    skipCoords(r, 3);
+    SoundEvent e;
+    if (channel & SND_VOLUME) e.volume = r.u8() / 255.0f;
+    if (channel & SND_ATTENUATION) e.attenuation = r.u8() / 64.0f;
+    e.sound = r.u8();
+    for (float& v : e.pos) v = r.coord();
+    e.entity = (channel >> 3) & 1023;
+    e.channel = channel & 7;
+    addSoundEvent(e);
 }
 
 }  // namespace qw

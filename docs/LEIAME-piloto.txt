@@ -15,6 +15,7 @@ Uso
     connect qw.servidor.com:27500     playdemo minhademo.mvd
     importcfg C:\ezquake\ezquake\configs\config.cfg      (mostra o que dá para trazer; "apply" aplica)
     bind f2 "hud"
+    volume 0.5
   As configurações ficam em qwnext.cfg na pasta do Quake.
 
 Problemas

@@ -31,6 +31,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/settings.h"
+#include "client/sound.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
@@ -249,6 +250,37 @@ int main(int argc, char** argv) {
     qw::Camera cam;
     qw::Scene scene;
     qw::Particles particles;
+    // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
+    qw::Mixer mixer;
+    mixer.setVolume(settings.volume);
+    std::map<std::string, std::optional<qw::Wav>> wavs;
+    uint64_t soundSeen = 0;
+    unsigned soundsStarted = 0, soundsMissing = 0;  // reported at exit (the selftest cannot listen)
+    std::string staticsKey;
+    auto wav = [&](const std::string& name) -> const qw::Wav* {
+        if (name.empty()) return nullptr;
+        auto [it, fresh] = wavs.try_emplace(name);
+        if (fresh)
+            if (auto bytes = vfs->read("sound/" + name)) it->second = qw::loadWav(*bytes);
+        return it->second ? &*it->second : nullptr;
+    };
+    auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = 0; staticsKey.clear(); };
+    SDL_AudioStream* audio = nullptr;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 44100};
+        audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
+            [](void* user, SDL_AudioStream* s, int additional, int) {
+                static thread_local std::vector<float> buf;
+                const int frames = additional / 8;
+                if (frames <= 0) return;
+                buf.assign(static_cast<size_t>(frames) * 2, 0.0f);
+                static_cast<qw::Mixer*>(user)->mix(buf.data(), frames, 44100);
+                SDL_PutAudioStreamData(s, buf.data(), frames * 8);
+            }, &mixer);
+        if (audio) SDL_ResumeAudioStreamDevice(audio);
+    }
+    if (!audio) std::fprintf(stderr, "qwnext: no sound: %s\n", SDL_GetError());
+    struct AudioClose { SDL_AudioStream*& a; ~AudioClose() { if (a) SDL_DestroyAudioStream(a); } } audioClose{audio};  // stops the callback before mixer goes
     bool menuSeen = false, menuDrawn = false;
     unsigned sourceFrames = 0;
     int uiStep = 0;
@@ -259,6 +291,7 @@ int main(int argc, char** argv) {
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         particles.reset();
+        resetSound();
         demo.reset();
         if (session) { session->finish(); session.reset(); }
         assets.reset();
@@ -303,6 +336,7 @@ int main(int argc, char** argv) {
         menu.status = why;
         if (session) { session->finish(); session.reset(); }
         demo.reset();
+        resetSound();
         menu.open = true;
     };
     SDL_StartTextInput(win);
@@ -366,7 +400,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "name",
         "noskins", "playdemo", "quit", "renderscale", "servers", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
-        "vid_fullscreen", "vid_vsync", "vsync"};
+        "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -384,7 +418,7 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -462,6 +496,16 @@ int main(int argc, char** argv) {
                 }
                 if (!apply && !im.commands.empty()) console.print("nada mudou ainda: importcfg " + w[1] + " apply aplica");
             }
+        }
+        else if (c == "volume" || c == "s_volume") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (qw::Settings::parseVolume(v, settings.volume)) { mixer.setVolume(settings.volume); saveSettings(); }
+                else console.print("volume: use um número de 0 a 1");
+            }
+            char b[32];
+            std::snprintf(b, sizeof b, "volume %.2f", settings.volume);
+            console.print(b);
         }
         else if (c == "bind" || c == "unbind") {  // bind KEY [LINE]: no line shows the bind; LINE may hold "a; b"
             std::string k = w.size() > 1 ? w[1] : std::string();
@@ -742,6 +786,7 @@ int main(int argc, char** argv) {
                     mapKey = key;
                     if (!ps.gamedir.empty() && ps.gamedir != vfsGame) {  // the files live in the gamedir the server (or the recording) names
                         vfsGame = ps.gamedir;
+                        resetSound();  // the cached sounds came from the old gamedir
                         assets.reset();
                         vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
                         assets = std::make_unique<qw::Assets>(*vfs, *r);
@@ -761,6 +806,24 @@ int main(int argc, char** argv) {
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
             qw::buildScene(ps, track, scene);
             particles.feed(ps);
+            {  // sounds: the map's loops once per map, then every event since the last frame
+                auto name = [&](int i) { return i > 0 && static_cast<size_t>(i) < ps.sounds.size() ? ps.sounds[i] : std::string(); };
+                if (staticsKey != mapKey) {
+                    staticsKey = mapKey;
+                    std::vector<qw::Mixer::Static> st;
+                    for (const auto& s : ps.staticSounds) st.push_back({wav(name(s.sound)), s.volume, s.attenuation, {s.pos[0], s.pos[1], s.pos[2]}});
+                    mixer.setStatics(std::move(st));
+                }
+                if (ps.soundEventCount < soundSeen) soundSeen = 0;
+                const size_t fresh = static_cast<size_t>(std::min<uint64_t>(ps.soundEventCount - soundSeen, ps.soundEvents.size()));
+                for (size_t i = ps.soundEvents.size() - fresh; i < ps.soundEvents.size(); ++i) {
+                    const auto& e = ps.soundEvents[i];
+                    if (e.sound < 0) mixer.stop(e.entity, e.channel);
+                    else if (const qw::Wav* w = wav(name(e.sound))) { mixer.start(e.entity, e.channel, w, e.volume, e.attenuation, e.pos); ++soundsStarted; }
+                    else ++soundsMissing;
+                }
+                soundSeen = ps.soundEventCount;
+            }
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
             if (scene.tracked >= 0) {
@@ -857,6 +920,11 @@ int main(int argc, char** argv) {
             r->setParticles(std::move(dp));
             r->setLights(assets && hasSource() ? assets->lights(scene) : std::vector<qw::DrawLight>{});
         }
+        {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
+            const float yaw = cam.angles[1] * 3.14159265f / 180;
+            const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
+            mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
+        }
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).
@@ -937,6 +1005,7 @@ int main(int argc, char** argv) {
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
+    std::printf("qwnext: sound %s, %u started, %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {
         if (!pageChecked) return fail("selftest-page: quit before the capture and the click");

@@ -1,5 +1,6 @@
 #include "net/browser.h"
 #include "client/settings.h"
+#include "client/sound.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
 #include <memory>
@@ -896,6 +897,43 @@ static void testMvdPlayerinfo() {
     assert(st.origin[0] == 10 && st.origin[2] == -2 && st.modelindex == 7 && st.frame == 6 && st.sequence == 2);
 }
 
+static void testSound() {
+    // 8-bit mono WAV, 4 samples, with a cue point at sample 2
+    std::vector<uint8_t> f = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E'};
+    auto u32 = [&](uint32_t v) { for (int k = 0; k < 4; k++) f.push_back(static_cast<uint8_t>(v >> (8 * k))); };
+    auto u16 = [&](uint16_t v) { f.push_back(static_cast<uint8_t>(v)); f.push_back(static_cast<uint8_t>(v >> 8)); };
+    f.insert(f.end(), {'f', 'm', 't', ' '}); u32(16); u16(1); u16(1); u32(11025); u32(11025); u16(1); u16(8);
+    f.insert(f.end(), {'d', 'a', 't', 'a'}); u32(4); f.insert(f.end(), {128, 255, 0, 192});
+    f.insert(f.end(), {'c', 'u', 'e', ' '}); u32(28); u32(1); for (uint32_t v : {0u, 0u, 0u, 0u, 0u, 2u}) u32(v);
+    auto w = qw::loadWav(f);
+    assert(w && w->rate == 11025 && w->samples.size() == 4 && w->samples[0] == 0 && w->samples[2] == -1 && w->loopStart == 2);
+    f[20] = 3;  // format 3 (float): refused
+    assert(!qw::loadWav(f));
+
+    qw::Wav tone;
+    tone.rate = 44100;
+    tone.samples.assign(100, 0.5f);
+    qw::Mixer m;
+    m.setVolume(1);
+    const float at[3] = {0, 0, 0}, right[3] = {0, 1, 0}, onRight[3] = {0, 100, 0}, far[3] = {0, 2000, 0};
+    m.setListener(at, right, 1);
+    m.start(5, 1, &tone, 1, 1, onRight);
+    float out[8] = {};
+    m.mix(out, 4, 44100);
+    assert(out[1] > 0.4f && out[0] < 0.01f);  // on the listener's right: right channel only, 10% quieter at 100 units
+    m.start(5, 1, &tone, 1, 1, far);          // same entity and channel: replaces the voice; 2000 units: silent
+    float out2[8] = {};
+    m.mix(out2, 4, 44100);
+    assert(m.voices() == 1 && out2[0] == 0 && out2[1] == 0);
+    m.start(1, 2, &tone, 1, 1, far);          // the followed player (entity 1): full volume both sides
+    float out3[2] = {};
+    m.mix(out3, 1, 44100);
+    assert(out3[0] == 0.5f && out3[1] == 0.5f);
+    float rest[400] = {};
+    m.mix(rest, 200, 44100);  // past the 100 samples: one-shot voices end
+    assert(m.voices() == 0);
+}
+
 static void testBinds() {
     const qw::CfgImport im = qw::importEzCfg("bind F2 \"hud; fov 110\"\nbind TAB +showscores\nbind x \"hud;\"\nbind mouse1 hud\n", {"hud", "fov"});
     assert(im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\""} && im.binds == 3);
@@ -922,6 +960,7 @@ static void testCfgImport() {
 
 int main() {
     testSprite();
+    testSound();
     testMvdPlayerinfo();
     testBinds();
     testLights();
