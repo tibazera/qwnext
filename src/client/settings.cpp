@@ -78,6 +78,14 @@ bool Settings::keyName(std::string& name) {
     return true;
 }
 
+bool Settings::parseGamma(const std::string& text, float& out) {
+    char* end = nullptr;
+    const float v = std::strtof(text.c_str(), &end);
+    if (text.empty() || *end || !(v >= 0.3f && v <= 1)) return false;
+    out = v;
+    return true;
+}
+
 bool Settings::parseSensitivity(const std::string& text, float& out) {
     char* end = nullptr;
     const float v = std::strtof(text.c_str(), &end);
@@ -110,6 +118,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "volume") parseVolume(value, s.volume);
         else if (key == "spectator" && (value == "0" || value == "1")) s.spectator = value == "1";
         else if (key == "sensitivity") parseSensitivity(value, s.sensitivity);
+        else if (key == "gamma") parseGamma(value, s.gamma);
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -128,7 +137,11 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nsensitivity " + [&] {
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\ngamma " + [&] {
+        char b[16];
+        std::snprintf(b, sizeof b, "%g", gamma);
+        return std::string(b);
+    }() + "\nsensitivity " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", sensitivity);
         return std::string(b);

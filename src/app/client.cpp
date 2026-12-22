@@ -239,6 +239,7 @@ int main(int argc, char** argv) {
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
     r->setVsync(settings.vsync);
     r->setRenderScale(settings.renderScale);
+    r->setGamma(settings.gamma);
     // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
     if (uiDir.empty())
         for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
@@ -427,7 +428,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -464,6 +465,17 @@ int main(int argc, char** argv) {
             console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
             return;
         }
+        if (c == "gamma") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (qw::Settings::parseGamma(v, settings.gamma)) { r->setGamma(settings.gamma); saveSettings(); }
+                else console.print("gamma: use um número de 0.3 (claro) a 1 (original)");
+            }
+            char b[32];
+            std::snprintf(b, sizeof b, "gamma %g", settings.gamma);
+            console.print(b);
+            return;
+        }
         if (c == "sensitivity") {
             const std::string v = rest();
             if (!blank(v)) {
@@ -475,7 +487,7 @@ int main(int argc, char** argv) {
             console.print(b);
             return;
         }
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {

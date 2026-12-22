@@ -75,6 +75,8 @@ public:
 private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
+    struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; };
+    std::map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     std::array<float, 64> styles_{};

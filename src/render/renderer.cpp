@@ -54,6 +54,7 @@ struct Image {
     VkDeviceMemory mem = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
     uint32_t w = 0, h = 0;
+    uint32_t mips = 1;  // mip levels; upload() fills levels past 0 by blitting
 };
 
 struct Batch {
@@ -70,8 +71,9 @@ struct PushConstants {
     float eye[3];   // camera origin (sky direction)
     float time;     // seconds (water warp, sky scroll)
     float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*")
+    float lerp;     // alias models: 0 = previous pose (binding 1), 1 = current pose
 };
-static_assert(sizeof(PushConstants) == 100, "matches the GLSL push constant block");
+static_assert(sizeof(PushConstants) == 104, "matches the GLSL push constant block");
 
 constexpr size_t kMaxLights = 32;  // MAX_DLIGHTS; world.frag has the same array size
 
@@ -213,14 +215,16 @@ public:
         VK(vkCreateFence(dev_, &fci, nullptr, &fence_));
         cleanup_.push_back([this] { vkDestroyFence(dev_, fence_, nullptr); });
 
-        // Textures: nearest and repeat (the classic look); lightmap: linear and clamp.
+        // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        si.magFilter = si.minFilter = VK_FILTER_NEAREST;
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        si.maxLod = 0;
+        si.maxLod = VK_LOD_CLAMP_NONE;
         VK(vkCreateSampler(dev_, &si, nullptr, &texSampler_));
         cleanup_.push_back([this] { vkDestroySampler(dev_, texSampler_, nullptr); });
-        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.maxLod = 0;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
         VK(vkCreateSampler(dev_, &si, nullptr, &lmSampler_));
         cleanup_.push_back([this] { vkDestroySampler(dev_, lmSampler_, nullptr); });
@@ -306,7 +310,7 @@ public:
                 std::vector<uint8_t> rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
                 uint32_t tw = ok ? t.width : 8, th = ok ? t.height : 8;
                 textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                VK_IMAGE_ASPECT_COLOR_BIT));
+                                                VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({static_cast<float>(ok ? t.width : 64), static_cast<float>(ok ? t.height : 64)});
                 texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
@@ -409,7 +413,8 @@ public:
             Image img;
             try {
                 img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
-                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
+                                  mipCount(m.skinWidth, m.skinHeight));
             } catch (...) {
                 destroy(md.vbuf);
                 throw;
@@ -443,7 +448,7 @@ public:
             modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
             modelTextures_.reserve(modelTextures_.size() + 1);
             Image img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                    VK_IMAGE_ASPECT_COLOR_BIT);
+                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
             try {
                 upload(img, rgba.data(), rgba.size());
                 modelSets_.push_back(makeSet(img.view, texSampler_));
@@ -658,6 +663,8 @@ public:
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
     void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
+    void setGamma(float g) override { gamma_ = g; }
+    float gamma_ = 1;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -710,15 +717,22 @@ private:
         return b;
     }
 
-    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect) {
+    static uint32_t mipCount(uint32_t w, uint32_t h) {
+        uint32_t n = 1;
+        for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) n++;
+        return n;
+    }
+    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1) {
         Image im;
         im.w = w;
         im.h = h;
+        im.mips = mips;
+        if (mips > 1) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
         ici.imageType = VK_IMAGE_TYPE_2D;
         ici.format = fmt;
         ici.extent = {w, h, 1};
-        ici.mipLevels = 1;
+        ici.mipLevels = mips;
         ici.arrayLayers = 1;
         ici.samples = VK_SAMPLE_COUNT_1_BIT;
         ici.tiling = VK_IMAGE_TILING_OPTIMAL;
@@ -737,7 +751,7 @@ private:
         vci.image = im.img;
         vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
         vci.format = fmt;
-        vci.subresourceRange = {aspect, 0, 1, 0, 1};
+        vci.subresourceRange = {aspect, 0, mips, 0, 1};
         if (vkCreateImageView(dev_, &vci, nullptr, &im.view) != VK_SUCCESS) {
             destroy(im);
             throw VkError("image view failed");
@@ -857,7 +871,8 @@ private:
     }
 
     void imageBarrier(VkImage img, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 s0,
-                      VkAccessFlags2 a0, VkPipelineStageFlags2 s1, VkAccessFlags2 a1) {
+                      VkAccessFlags2 a0, VkPipelineStageFlags2 s1, VkAccessFlags2 a1, uint32_t mip = 0,
+                      uint32_t mipCount = VK_REMAINING_MIP_LEVELS) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
         b.srcStageMask = s0;
         b.srcAccessMask = a0;
@@ -867,7 +882,7 @@ private:
         b.newLayout = to;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = img;
-        b.subresourceRange = {aspect, 0, 1, 0, 1};
+        b.subresourceRange = {aspect, mip, mipCount, 0, 1};
         VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         di.imageMemoryBarrierCount = 1;
         di.pImageMemoryBarriers = &b;
@@ -898,14 +913,33 @@ private:
             VK(vkBeginCommandBuffer(cmd_, &bi));
             imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, wasSampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
-                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+                         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);  // the copy and the mip blits
             VkBufferImageCopy reg{};
             reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
             reg.imageExtent = {im.w, im.h, 1};
             vkCmdCopyBufferToImage(cmd_, staging.buf, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
+            // Mip chain: each level a linear blit of the one above, which then goes to shader reads.
+            int32_t mw = static_cast<int32_t>(im.w), mh = static_cast<int32_t>(im.h);
+            for (uint32_t i = 1; i < im.mips; i++) {
+                imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                             VK_ACCESS_2_TRANSFER_READ_BIT, i - 1, 1);
+                VkImageBlit blit{};
+                blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
+                blit.srcOffsets[1] = {mw, mh, 1};
+                mw = mw > 1 ? mw / 2 : 1;
+                mh = mh > 1 ? mh / 2 : 1;
+                blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+                blit.dstOffsets[1] = {mw, mh, 1};
+                vkCmdBlitImage(cmd_, im.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                               VK_FILTER_LINEAR);
+                imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                             VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, i - 1, 1);
+            }
             imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, im.mips - 1, 1);
             VK(vkEndCommandBuffer(cmd_));
             submitAndWait();
         } catch (...) {
@@ -941,20 +975,24 @@ private:
             st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             st[1].module = fs;
             st[1].pName = "main";
-            VkVertexInputBindingDescription bind{0, static_cast<uint32_t>(ui ? sizeof(OverlayVertex) : sizeof(WorldVertex)), VK_VERTEX_INPUT_RATE_VERTEX};
-            VkVertexInputAttributeDescription attr[3] = {
+            // World pipeline binding 1: the same vertices of the previous animation pose (alias models blend the two).
+            VkVertexInputBindingDescription bind[2] = {
+                {0, static_cast<uint32_t>(ui ? sizeof(OverlayVertex) : sizeof(WorldVertex)), VK_VERTEX_INPUT_RATE_VERTEX},
+                {1, static_cast<uint32_t>(sizeof(WorldVertex)), VK_VERTEX_INPUT_RATE_VERTEX}};
+            VkVertexInputAttributeDescription attr[4] = {
                 {0, 0, VK_FORMAT_R32G32B32_SFLOAT, offsetof(WorldVertex, pos)},
                 {1, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(WorldVertex, st)},
-                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(WorldVertex, lm)}};
+                {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(WorldVertex, lm)},
+                {3, 1, VK_FORMAT_R32G32B32_SFLOAT, offsetof(WorldVertex, pos)}};
             if (ui) {
                 attr[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, pos)};
                 attr[1] = {1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(OverlayVertex, color)};
                 attr[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, uv)};
             }
             VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-            vin.vertexBindingDescriptionCount = 1;
-            vin.pVertexBindingDescriptions = &bind;
-            vin.vertexAttributeDescriptionCount = 3;
+            vin.vertexBindingDescriptionCount = ui ? 1 : 2;
+            vin.pVertexBindingDescriptions = bind;
+            vin.vertexAttributeDescriptionCount = ui ? 3 : 4;
             vin.pVertexAttributeDescriptions = attr;
             VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
             ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1264,13 +1302,16 @@ private:
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_);
         vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);  // ponytail: world unculled; cull it too once its winding is checked
         VkDeviceSize zero = 0;
-        vkCmdBindVertexBuffers(cmd_, 0, 1, &vbuf_.buf, &zero);
+        const VkBuffer worldBufs[2] = {vbuf_.buf, vbuf_.buf};
+        const VkDeviceSize zeros[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
         vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &lmSet_, 0, nullptr);
         // The previous frame's fence has been waited on before recording, so the light buffer is free to rewrite.
         const size_t nLights = std::min<size_t>(lights_.size(), kMaxLights);
         float* lb = static_cast<float*>(lightBuf_.map);
         lb[0] = static_cast<float>(nLights);
+        lb[1] = gamma_;
         for (size_t i = 0; i < nLights; i++) {
             std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
             lb[4 + 4 * i + 3] = lights_[i].radius;
@@ -1311,6 +1352,7 @@ private:
             pc.texSize[1] = md.texSize[1];
             pc.lit = 0;
             pc.kind = md.sprite ? 3.0f : 0.0f;
+            pc.lerp = e.lerp;
             // Without culling the inside of a model shows where the near plane cuts it (the view weapon).
             vkCmdSetCullMode(cmd_, md.sprite ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
             pc.ambient = e.light;
@@ -1320,11 +1362,15 @@ private:
                 if (add > 0) pc.ambient += add / 127.5f;  // luxels to the lightmap scale (128 = normal light)
             }
             pc.ambient = std::min(pc.ambient, 1.5f);  // GLQuake caps shadelight at 192
-            vkCmdBindVertexBuffers(cmd_, 0, 1, &md.vbuf.buf, &zero);
+            const VkBuffer bufs[2] = {md.vbuf.buf, md.vbuf.buf};
+            const uint32_t prev = e.pose2 < md.poses ? e.pose2 : e.pose;
+            const VkDeviceSize offs[2] = {VkDeviceSize(e.pose) * md.vertsPerPose * sizeof(WorldVertex),
+                                          VkDeviceSize(prev) * md.vertsPerPose * sizeof(WorldVertex)};
+            vkCmdBindVertexBuffers(cmd_, 0, 2, bufs, offs);
             const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-            vkCmdDraw(cmd_, md.vertsPerPose, 1, e.pose * md.vertsPerPose, 0);
+            vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
         }
         vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
         drawParticles(cam, m);
@@ -1358,7 +1404,9 @@ private:
             }
         }
         VkDeviceSize zero = 0;
-        vkCmdBindVertexBuffers(cmd_, 0, 1, &partVerts_.buf, &zero);
+        const VkBuffer pb[2] = {partVerts_.buf, partVerts_.buf};
+        const VkDeviceSize pz[2] = {0, 0};
+        vkCmdBindVertexBuffers(cmd_, 0, 2, pb, pz);
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[paletteTex_], 0, nullptr);
         PushConstants pc{};
         std::memcpy(pc.mvp, m.data(), sizeof pc.mvp);

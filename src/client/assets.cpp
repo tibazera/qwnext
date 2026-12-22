@@ -1,6 +1,8 @@
 #include "client/assets.h"
 
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -132,6 +134,15 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.first < 0) continue;
         de.model = it->second.first;
         de.pose = mdlPose(*it->second.second, se.frame, t);
+        {  // R_SetupAliasFrame lerping: a pose change blends from the old pose over 0.1 s (Quake animates at 10 Hz)
+            const int64_t key = se.number > 0 ? se.number : se.slot >= 0 ? -1 - se.slot
+                                : static_cast<int64_t>(std::hash<std::string>{}(se.model) | (int64_t{1} << 40));
+            Lerp& l = lerps_[key];
+            if (l.model != de.model || t < l.since) l = {de.model, de.pose, de.pose, t};
+            else if (de.pose != l.cur) l = {de.model, de.pose, l.cur, t};
+            de.pose2 = l.prev;
+            de.lerp = static_cast<float>(std::min(1.0, (t - l.since) / 0.1));
+        }
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
         if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);

@@ -1,8 +1,8 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; } dl;  // xyz origin, w radius (MAX_DLIGHTS)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; } dl;  // count: x lights, y gamma; light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec2 lmuv;
 layout(location = 2) in vec3 wpos;
@@ -11,7 +11,7 @@ void main() {
     if (pc.kind > 2.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
         vec4 s = texture(tex, uv);
         if (s.a < 0.5) discard;
-        color = vec4(s.rgb, 1.0);
+        color = vec4(pow(s.rgb, vec3(dl.count.y)), 1.0);
         return;
     }
     if (pc.kind > 1.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, index 0 see-through
@@ -20,7 +20,7 @@ void main() {
         dir *= 378.0 / length(dir);  // 6 * 63
         vec2 back = fract((pc.time * 8.0 + dir.xy) / 128.0), front = fract((pc.time * 16.0 + dir.xy) / 128.0);
         vec3 f = texture(tex, vec2(front.x * 0.5, front.y)).rgb;
-        color = vec4(dot(f, vec3(1.0)) > 0.0 ? f : texture(tex, vec2(0.5 + back.x * 0.5, back.y)).rgb, 1.0);
+        color = vec4(pow(dot(f, vec3(1.0)) > 0.0 ? f : texture(tex, vec2(0.5 + back.x * 0.5, back.y)).rgb, vec3(dl.count.y)), 1.0);
         return;
     }
     vec2 tc = uv;
@@ -34,5 +34,5 @@ void main() {
         light = texture(lightmap, lmuv).r * 2.0;
         for (int i = 0; i < int(dl.count.x); i++) light += max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5;
     }
-    color = vec4(t.rgb * mix(light, 1.0, t.a), 1.0);
+    color = vec4(pow(t.rgb * mix(light, 1.0, t.a), vec3(dl.count.y)), 1.0);
 }

@@ -111,3 +111,9 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 - **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::unacknowledged`: o respondido primeiro, só para saber se o pulo estava apertado). Sem interpolação entre comandos: a visão anda em passos de `msec` (13 ms).
 - **Resultado medido:** com 80 ms de ida e volta, 1036 respostas comparadas, erro médio 0,36 unidade, máximo 7,6 (pulos e paredes, corrigido no quadro seguinte).
 
+
+## Visual: filtro, mipmaps, interpolação e gama
+
+- **Texturas:** filtro linear com mipmaps trilineares (`upload` gera a cadeia por `vkCmdBlitImage`) no mundo e nas skins; antes era nearest sem mip, o visual de 1996. Lightmap e paleta seguem com um nível só.
+- **Interpolação de quadros:** o Quake anima a 10 Hz. `Assets::resolve` guarda por entidade (número, slot do jogador ou, para a arma na mão, o nome do modelo) a última troca de pose; `DrawEntity::pose2/lerp` mistura a pose anterior com a atual em 0,1 s. O pipeline do mundo tem um segundo binding de vértices (a pose anterior) e `world.vert` faz `mix`.
+- **Gama:** `gamma` (0,3 claro .. 1 original, padrão 0,7), salvo nas configurações, aplicado como potência na saída da cena 3D (`Lights.count.y`). A interface não muda.
