@@ -77,7 +77,7 @@ Medido contra ezquakesv, dm6 com 659 KB: 5 s no modo chunked e 23 s no clássico
 
 ## 4b. Download de skins
 
-Na etapa `skins` do signon (QW `Skin_NextDownload`), a sessão junta as skins dos jogadores (`playerSkinName`, sem repetição) que não existem em `skins/NOME.pcx` no VFS e pede uma de cada vez pelo mesmo `Download`. Depois da última, manda `begin`. Uma skin que falha (o servidor não tem, ou o arquivo não é um PCX de 8 bits válido) só é registrada no log; no modo chunked a sessão manda `stopdownload`, e a fila segue. Um `reconnect` durante o download é adiado como no download do mapa. ponytail: só no signon; skins de quem entra depois ficam com a skin do modelo até a próxima troca de mapa. Teste ao vivo: `tests/live/skindl.sh` (chunked, clássico e skin ausente, todos PASS contra ezquakesv).
+Na etapa `skins` do signon (QW `Skin_NextDownload`), salvo com `LiveOptions::skinDownloads` desligado (o cliente desliga com `noskins 1`), a sessão junta as skins dos jogadores (`playerSkinName`, sem repetição) que não existem em `skins/NOME.pcx` no VFS e pede uma de cada vez pelo mesmo `Download`. Depois da última, manda `begin`. Uma skin que falha (o servidor não tem, ou o arquivo não é um PCX de 8 bits válido) só é registrada no log; no modo chunked a sessão manda `stopdownload`, e a fila segue. Um `reconnect` durante o download é adiado como no download do mapa. ponytail: só no signon; skins de quem entra depois ficam com a skin do modelo até a próxima troca de mapa. Teste ao vivo: `tests/live/skindl.sh` (chunked, clássico e skin ausente, todos PASS contra ezquakesv).
 
 ## 4. Máquina de estados de ativação
 - **`active_`:** a sessão está recebendo o mundo.

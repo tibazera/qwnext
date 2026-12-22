@@ -55,7 +55,7 @@ CfgImport importEzCfg(const std::string& text) {
             else if (key == "vid_fullscreen" && w.size() > 1) r.commands.push_back(std::string("fullscreen ") + (on ? "1" : "0"));
             else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
             else if (key == "noskins" && w.size() > 1) {
-                if (v == "2") r.notes.push_back("noskins 2 -> 0 (o QWNext não baixa skins)");
+                if (v == "2") r.notes.push_back("noskins 2 -> 0 (o QWNext não separa \"mostrar\" de \"baixar\")");
                 r.commands.push_back(std::string("noskins ") + (v == "1" ? "1" : "0"));
             } else if (key == "teamskin" || key == "enemyskin") {
                 const std::string n = safeSkinName(v);

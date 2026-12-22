@@ -20,7 +20,7 @@ Pedido do usuário (2026-12-18, `docs/decisoes-pendentes.md`, item 3): antes de 
 | `teamcolor`, `enemycolor` | iguais | `off`, `N` (ambas) ou `TOPO BAIXO`, 0..16 | iguais; QWNext limita a 0..13, as cores válidas da paleta de jogador |
 | `hud [0\|1]` | `scr_newhud`, `cl_hud` | escolhem entre HUDs antigos | sem apelido: o HUD do QWNext é outro (D13) |
 | `name` | `name` | userinfo | igual |
-| `noskins [0\|1]` | `noskins` | 0, 1 (sem skins) ou 2 (sem download) | igual; o 2 não existe (o QWNext não baixa skins) |
+| `noskins [0\|1]` | `noskins` | 0, 1 (sem skins) ou 2 (sem download) | igual; `1` também não baixa skins; o 2 não existe (vira 0 na importação) |
 | `teamskin`, `enemyskin` | iguais | nome da skin | iguais; só nomes seguros |
 
 ## Próximos nomes (quando o recurso existir)

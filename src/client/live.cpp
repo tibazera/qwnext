@@ -294,6 +294,7 @@ void Session::onStufftext(const std::string& text) {
             skinQueue_.clear();
             Vfs vfs(opt_.basedir, parser_->gamedir);
             for (const PlayerInfo& pl : parser_->players) {
+                if (!opt_.skinDownloads) break;
                 const std::string s = playerSkinName(pl.userinfo);
                 if (!s.empty() && std::find(skinQueue_.begin(), skinQueue_.end(), s) == skinQueue_.end() && !vfs.read("skins/" + s + ".pcx"))
                     skinQueue_.push_back(s);

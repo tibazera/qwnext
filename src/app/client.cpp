@@ -239,6 +239,7 @@ int main(int argc, char** argv) {
         lo.server = what;
         lo.basedir = basedir;
         lo.name = settings.sendName();
+        lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
