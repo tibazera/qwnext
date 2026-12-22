@@ -46,11 +46,11 @@ Resultado com ASan:
 
 ## `console.{h,cpp}`: console do cliente
 - **Abrir:** a tecla à esquerda do 1 (scancode `SDL_SCANCODE_GRAVE`, qualquer layout). O caractere que ela imprime é descartado; em layouts com tecla morta o descarte acaba na próxima tecla. Esc também fecha.
-- **Estado:** até 200 linhas (`kMaxLines`), linha de entrada, histórico de 64 comandos (setas para cima e para baixo). `submit()` ecoa `] linha` e devolve as palavras; `split` respeita aspas.
+- **Estado:** até 200 linhas (`kMaxLines`), linha de entrada, histórico de 64 comandos (setas para cima e para baixo). Tab completa a primeira palavra (`complete`): estende até o maior prefixo comum entre os comandos que casam, põe espaço depois de um único resultado e, sem nada a estender, lista os candidatos. A lista de nomes fica junto da tabela de comandos em `client.cpp`. `submit()` ecoa `] linha` e devolve as palavras; `split` respeita aspas.
 - **Comandos** (tabela fixa em `client.cpp`, `runCommand`): `help`, `connect HOST:PORTA`, `playdemo ARQUIVO.qwd`, `disconnect`, `name NOME` (salva em `qwnext.cfg`, vale na próxima conexão), `fullscreen`, `hud`, `vsync`, `fov [60-130]`, `renderscale [25-100]`, `teamcolor`/`enemycolor [off|T B]`, `servers` (abre a aba), `clear`, `quit`. Comando desconhecido avisa. ponytail: tabela fixa; vira registro de comandos e cvars quando o estudo de nomes de comandos for feito (`docs/decisoes-pendentes.md`).
 - **Mensagens:** toda mudança da linha de status do menu também cai no console.
 - **Tela:** `ui/rml/console.rml`, data model `console` (`lines` com as últimas 40, `input`), sempre por cima do menu (`PullToFront`).
-- **Testes:** `testConsole` (split, limite de linhas, histórico) e `--selftest-page console FILE.ppm`, que roda `name console test`, `help` e `bogus` num diretório de config próprio e exige o nome salvo e as duas respostas.
+- **Testes:** `testConsole` (split, limite de linhas, histórico, Tab) e `--selftest-page console FILE.ppm`, que roda `name console test`, `help` e `bogus` num diretório de config próprio e exige o nome salvo e as duas respostas.
 
 
 ## Cores dos jogadores

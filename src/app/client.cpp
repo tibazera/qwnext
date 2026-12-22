@@ -456,6 +456,9 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runCommand(console.submit());
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
+                if (ev.key.key == SDLK_TAB)
+                    console.complete({"clear", "connect", "disconnect", "enemycolor", "fov", "fullscreen", "help", "hud", "name", "playdemo",
+                                      "quit", "renderscale", "servers", "teamcolor", "vsync"});
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {

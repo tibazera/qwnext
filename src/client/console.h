@@ -28,6 +28,9 @@ public:
     std::vector<std::string> submit();
     void historyUp();
     void historyDown();
+    // Tab on the first word: extends it to the longest common prefix of the matching names (a space after a single
+    // match); when that adds nothing and several match, prints them.
+    void complete(const std::vector<std::string>& names);
 
     static std::vector<std::string> split(const std::string& line);
 
