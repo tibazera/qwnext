@@ -25,6 +25,7 @@
 #include "world/lightmap.h"
 #include "world/mdl.h"
 #include "client/scene.h"
+#include "client/cfgimport.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -788,7 +789,18 @@ static void testPcxSkin() {
     assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
 }
 
+static void testCfgImport() {
+    const qw::CfgImport im = qw::importEzCfg(
+        "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
+        "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
+        "teamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
+    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
+    assert(im.commands == want);
+    assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
+}
+
 int main() {
+    testCfgImport();
     testPcxSkin();
     testBrowserParse();
     testSettings();

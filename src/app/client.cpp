@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <deque>
@@ -27,6 +28,7 @@
 #include "client/live.h"
 #include "client/scene.h"
 #include "client/console.h"
+#include "client/cfgimport.h"
 #include "client/settings.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
@@ -320,7 +322,8 @@ int main(int argc, char** argv) {
     };
 
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
-    auto runCommand = [&](const std::vector<std::string>& w) {
+    std::function<void(const std::vector<std::string>&)> runCommand;
+    runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
         auto rest = [&] {
             std::string r;
@@ -336,7 +339,7 @@ int main(int argc, char** argv) {
             if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
             return (v == "1") != now;
         };
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], servers, clear, quit");
+        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], servers, clear, quit");
         else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
@@ -392,6 +395,28 @@ int main(int argc, char** argv) {
                 } else console.print("renderscale: use um número de 25 a 100");
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
+        }
+        else if (c == "importcfg") {  // ezQuake config.cfg: report first, "apply" runs the translated lines
+            const bool apply = w.size() > 2 && w[2] == "apply";
+            std::ifstream f(qw::utf8Path(w.size() > 1 ? w[1] : std::string()), std::ios::binary);
+            std::string text;
+            if (f) text.assign(std::istreambuf_iterator<char>(f), {});
+            if (w.size() < 2 || w.size() > 3 || (w.size() == 3 && !apply)) console.print("uso: importcfg ARQUIVO [apply]");
+            else if (!f || text.size() > (4u << 20)) console.print("importcfg: não consegui ler " + w[1] + " (até 4 MiB)");
+            else {
+                const qw::CfgImport im = qw::importEzCfg(text);
+                for (const std::string& n : im.notes) console.print("  convertido: " + n);
+                std::string ign;
+                for (size_t i = 0; i < im.ignored.size() && i < 12; ++i) ign += (i ? ", " : "") + im.ignored[i];
+                console.print(std::to_string(im.commands.size()) + (apply ? " aplicados" : " a aplicar") + ", " + std::to_string(im.binds) + " binds, " +
+                              std::to_string(im.aliases) + " aliases e " + std::to_string(im.execs) + " exec ainda sem equivalente, " +
+                              std::to_string(im.ignored.size()) + " variáveis ignoradas" + (ign.empty() ? "" : " (" + ign + (im.ignored.size() > 12 ? "...)" : ")")));
+                for (const std::string& cmd : im.commands) {
+                    if (apply) runCommand(qw::Console::split(cmd));
+                    else console.print("  " + cmd);
+                }
+                if (!apply && !im.commands.empty()) console.print("nada mudou ainda: importcfg " + w[1] + " apply aplica");
+            }
         }
         else if (c == "noskins") {
             if (toggleWanted(settings.noSkins)) { settings.noSkins = !settings.noSkins; saveSettings(); }
@@ -490,7 +515,7 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
                 if (ev.key.key == SDLK_TAB)
-                    console.complete({"clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "name", "noskins", "playdemo",
+                    console.complete({"clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "name", "noskins", "playdemo",
                                       "quit", "renderscale", "servers", "teamcolor", "teamskin", "vid_framebuffer_scale", "vid_fullscreen",
                                       "vid_vsync", "vsync"});
                 continue;

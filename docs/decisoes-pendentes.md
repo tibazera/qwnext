@@ -25,7 +25,7 @@ Fica para o fim, depois do M2/M3 da interface. Antes da implementação vem um e
 1. **Console:** console do cliente com comandos e variáveis, histórico, autocompletar e ajuda inline.
 2. **Opções completas:** a aba Ajustes em RmlUi com todas as opções de vídeo, skins e modelos, HUD, entrada, som e rede.
 3. **Estudo de nomes** (primeira versão em `docs/estudos/nomes-comandos.md`, só com o ezQuake): antes de fixar a API pública de comandos e variáveis, comparar ezQuake, FTE e outros clientes e escolher os melhores nomes. Sem copiar a sujeira histórica.
-4. **Compatibilidade com cfg do ezQuake:**
+4. **Compatibilidade com cfg do ezQuake** (primeiro passo feito: `importcfg ARQUIVO [apply]` com relatório, para as variáveis que o QWNext já tem; binds e aliases esperam o sistema de entrada):
    - um importador lê o `config.cfg` e os `exec` do ezQuake;
    - traduz o que tem equivalente (binds, sensibilidade, FOV, nomes, cores, skins, aliases);
    - mostra num relatório o que foi aplicado, o que foi convertido e o que foi ignorado, com o motivo;
