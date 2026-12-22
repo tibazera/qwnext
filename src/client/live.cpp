@@ -4,6 +4,7 @@
 #include <cctype>
 #include <charconv>
 #include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -111,6 +112,15 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<Usercmd> unacknowledged() const {
+        std::vector<Usercmd> v;
+        if (!chan_) return v;
+        const int last = chan_->outgoingSequence() - 1, ack = chan_->incomingAcknowledged();
+        for (int q = std::max(ack, last - (kUpdateBackup - 2)); q <= last; ++q) v.push_back(sent_[q & kUpdateMask]);
+        return v;
+    }
+    int msec() const { return opt_.msec; }
+    int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
         cmd_ = c;
@@ -747,6 +757,32 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+std::vector<Usercmd> LiveSession::unacknowledged() const { return s_->unacknowledged(); }
+int LiveSession::msec() const { return s_->msec(); }
+int LiveSession::acknowledged() const { return s_->acknowledged(); }
+
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const std::vector<Usercmd>& cmds, int msec) {
+    const PlayerState& me = p.playerStates[p.playernum];
+    PmoveState st;
+    for (int k = 0; k < 3; k++) { st.origin[k] = me.origin[k]; st.velocity[k] = me.velocity[k]; }
+    std::vector<Collision::Physent> ents(1);  // the world, then brush models (CL_SetSolidEntities)
+    if (p.validSequence)
+        for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
+            if (e.modelindex <= 0 || static_cast<size_t>(e.modelindex) >= p.models.size()) continue;
+            const std::string& m = p.models[e.modelindex];
+            if (m.size() > 1 && m[0] == '*') ents.push_back({std::atoi(m.c_str() + 1), {e.origin[0], e.origin[1], e.origin[2]}});
+        }
+    const auto& v = p.movevars;
+    const Movevars mv{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+    for (size_t i = 0; i < cmds.size(); i++) {
+        const Usercmd& u = cmds[i];
+        if (i == 0) { st.jumpHeld = u.buttons & 2; continue; }  // the answered one: only whether jump was held
+        const PmoveCmd pc{{u.angles[0], u.angles[1], u.angles[2]}, static_cast<float>(u.forward), static_cast<float>(u.side),
+                          static_cast<float>(u.up), u.buttons, msec};
+        playerMove(c, ents, mv, false, pc, st);
+    }
+    return st;
+}
 LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move(o))) {}
 LiveSession::~LiveSession() = default;
 bool LiveSession::start() { return s_->start(); }

@@ -898,6 +898,15 @@ static void testMvdPlayerinfo() {
     assert(st.origin[0] == 10 && st.origin[2] == -2 && st.modelindex == 7 && st.frame == 6 && st.sequence == 2);
 }
 
+static void testCollisionRejects() {
+    assert(!qw::Collision::load({}));
+    std::vector<uint8_t> b(4 + 15 * 8, 0);
+    b[0] = 29;  // BSP29 header with every lump empty: no models, no nodes
+    assert(!qw::Collision::load(b));
+    b[0] = 30;
+    assert(!qw::Collision::load(b));
+}
+
 static void testUsercmd() {
     qw::MsgWriter w;
     qw::Usercmd a, b;
@@ -981,6 +990,7 @@ int main() {
     testSprite();
     testSound();
     testUsercmd();
+    testCollisionRejects();
     testMvdPlayerinfo();
     testBinds();
     testLights();

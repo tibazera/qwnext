@@ -5,6 +5,7 @@
 #include <string>
 #include "proto/msg.h"
 #include "proto/svc.h"
+#include "world/pmove.h"
 
 namespace qw {
 
@@ -16,6 +17,10 @@ struct Usercmd {
     uint8_t impulse = 0;
 };
 void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uint8_t msec);  // MSG_WriteDeltaUsercmd
+
+// CL_PredictMove: our own player from the newest server state, moved by the commands it has not answered
+// (cmds as LiveSession::unacknowledged gives them: the answered one first). Brush entities block like the world.
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const std::vector<Usercmd>& cmds, int msec);
 
 struct LiveOptions {
     std::string server;
@@ -44,7 +49,11 @@ public:
     const std::string& error() const;
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
-    void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse goes out once
+    void setCmd(const Usercmd& c);
+    // Prediction: the command the newest server frame answers, then every one sent after it (msec() each).
+    std::vector<Usercmd> unacknowledged() const;
+    int msec() const;
+    int acknowledged() const;  // the newest outgoing sequence the server answered  // the command sent with every move from now on; an impulse goes out once
     std::vector<std::string> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:

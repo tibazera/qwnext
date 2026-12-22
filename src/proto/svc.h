@@ -116,6 +116,7 @@ public:
     std::array<PlayerInfo, kMaxClients> players{};
     std::array<PlayerState, kMaxClients> playerStates{};
     std::array<int, 32> stats{};
+    std::array<float, 10> movevars{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};  // svc_serverdata: gravity .. entgravity
     float setAngles[3] = {0, 0, 0};  // the last svc_setangle (spawn, teleport): a player's own view snaps to it
     uint64_t setAngleCount = 0;      // svc_setangle messages seen
     double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)

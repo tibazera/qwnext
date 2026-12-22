@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,7 @@
 #include "client/particles.h"
 #include "client/settings.h"
 #include "client/sound.h"
+#include "world/pmove.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
@@ -269,6 +271,7 @@ int main(int argc, char** argv) {
         uint64_t setSeen = 0;  // svc_setangle messages already applied
     } play;
     bool grabbed = false;  // relative mouse mode is on
+    std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     qw::Particles particles;
     // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
@@ -322,6 +325,7 @@ int main(int argc, char** argv) {
         scene = qw::Scene{};
         cam = qw::Camera{};
         play = PlayInput{};
+        collision.reset();
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
         const bool isDemo = isQwd(what);
         if (isDemo) {
@@ -905,6 +909,9 @@ int main(int argc, char** argv) {
                         if (!assets->loadPalette(err)) return fail(err);
                     }
                     firstFrameOfMap = true;
+                    collision.reset();
+                    if (session)
+                        if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);
                     if (!assets->loadMap(ps.models[1], err, ps.models)) {  // the source is unusable without its map
                         if (selftest > 0 && badCurrent.empty()) return fail(err);
                         closeSource(err);
@@ -943,6 +950,11 @@ int main(int argc, char** argv) {
                 camMap = mapKey;
                 if (playing() && scene.tracked == ps.playernum) {  // our own view: local angles and the weapon in hand
                     for (int k = 0; k < 3; k++) cam.angles[k] = play.angles[k];
+                    if (collision && ps.stats[0] > 0) {  // CL_PredictMove: replay what the server has not answered yet
+                        const qw::PmoveState st = qw::predictOwn(ps, *collision, session->unacknowledged(), session->msec());
+                        for (int k = 0; k < 3; k++) cam.origin[k] = st.origin[k];
+                        cam.origin[2] += 22;
+                    }
                     const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
                     if (wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
                         scene.entities.push_back({ps.models[wm], ps.playerStates[ps.playernum].weaponframe,

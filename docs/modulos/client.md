@@ -95,8 +95,19 @@ No cliente, o dispositivo é um `SDL_AudioStream` de 44,1 kHz em float estéreo,
 
 - **Comando de movimento:** `LiveSession::setCmd` guarda o `Usercmd` (ângulos, forward/side/up, botões, impulse) que vai em cada `clc_move`. Cada pacote leva os três últimos comandos, cada um em delta sobre o anterior (`writeDeltaUsercmd`, como `MSG_WriteDeltaUsercmd`); o impulse sai uma vez só. Antes do `begin` vão comandos nulos.
 - **Entrada:** enquanto jogamos, com menu e console fechados, o mouse fica preso (modo relativo do SDL) e gira a visão (`sensitivity`, padrão 3, graus = pixels × sensitivity × 0,022; pitch entre -70 e 80). Teclas sem bind do usuário usam o padrão: W/S/A/D andam, Espaço pula, `mouse1` atira, 1..8 trocam a arma (`impulse`), roda do mouse `impulse 10`/`12`. Velocidades fixas em 400 (correr sempre). `svc_setangle` (nascer, teleporte) coloca a visão no ângulo do servidor.
-- **Visão:** a câmera segue nosso próprio slot (`playernum`): posição do servidor, ângulos locais. Sem predição ainda: a posição chega com o atraso do ping.
+- **Visão:** a câmera segue nosso próprio slot (`playernum`) com ângulos locais e a posição prevista (abaixo). Morto (vida 0), usa a posição do servidor.
 - **Arma na mão:** o modelo de `STAT_WEAPON` no olho, quadro `weaponframe` do nosso playerinfo, some com vida 0. Modelos alias passaram a descartar as faces de trás (`vkCmdSetCullMode`), senão o interior da arma cortada pelo plano próximo aparece; mundo e sprites seguem sem culling.
-- **Teste:** `qwnext-spectate HOST --play` entra como jogador, anda mudando de direção e confere que a própria origem se moveu; `tests/live/join.sh` faz isso num servidor KTX local.
+- **Teste:** `qwnext-spectate HOST --play` entra como jogador, anda mudando de direção e pulando, confere que a própria origem se moveu e compara a predição com o servidor; `tests/live/join.sh` faz isso num servidor KTX local com 40 ms de atraso em cada sentido no loopback (`tc netem`), para haver comandos pendentes.
 
-ponytail: sem predição (pmove), sem balanço da arma, sem cl_forwardspeed configurável; entram com a predição.
+ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
+
+## Predição
+
+`src/world/pmove.{h,cpp}` porta o `pmove.c`/`pmovetst.c` do QuakeWorld.
+
+- **`Collision::load`:** lê do BSP29 os planos, os nós e folhas (hull 0, montado como no `Mod_MakeHull0`, só para saber se um ponto está na água) e os clipnodes com o `headnode[1]` de cada modelo (hull 1, a caixa do jogador -16..16 × -24..32). Todo índice é conferido na carga; BSP2 não tem predição (ponytail).
+- **`trace`:** `SV_RecursiveHullCheck` no hull 1 de cada physent, a parada mais próxima vence (`PM_PlayerMove`). Physents: o mundo e as entidades com modelo `*N` (portas, elevadores) na posição do último quadro, como `CL_SetSolidEntities`. Outros jogadores não bloqueiam (ponytail: o servidor corrige).
+- **`playerMove`:** o `PM_PlayerMove` inteiro: nudge, categorize (chão, nível de água), pulo sem pogo, saída da água, atrito (dobrado na beirada), aceleração no chão e no ar (limite 30), nado, deslize em até 4 planos e degraus de 18. Comandos acima de 50 ms são divididos em dois. Os movevars vêm do `svc_serverdata` (`SvcParser::movevars`).
+- **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::unacknowledged`: o respondido primeiro, só para saber se o pulo estava apertado). Sem interpolação entre comandos: a visão anda em passos de `msec` (13 ms).
+- **Resultado medido:** com 80 ms de ida e volta, 1036 respostas comparadas, erro médio 0,36 unidade, máximo 7,6 (pulos e paredes, corrigido no quadro seguinte).
+

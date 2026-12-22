@@ -1,13 +1,16 @@
 // qwnext-spectate: M1 headless spectator (docs/05-especificacao-m1.md). The session lives in src/client/live.cpp.
 #include <array>
 #include <chrono>
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <cstdio>
 #include <optional>
 #include <string>
 #include <vector>
 
 #include "client/live.h"
+#include "fs/vfs.h"
 #include "net/browser.h"
 
 using qw::LiveOptions;
@@ -81,25 +84,58 @@ int main(int argc, char** argv) {
     // --play: walk forward while turning, and measure our own origin (playerinfo of our slot) from the first frame.
     std::optional<std::array<float, 3>> first;
     std::array<float, 3> last{};
-    int turns = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    float farthest = 0;  // the path turns, so it may end near where it started
+    // Prediction check: what we predicted for each sent sequence, against the server state that answers it.
+    std::optional<qw::Collision> col;
+    std::map<int, std::array<float, 3>> predicted;
+    double errSum = 0, errMax = 0;
+    int compared = 0, lastAck = -1;
     while (std::chrono::steady_clock::now() < deadline && s.step(o->spectator ? 1000 : 10)) {
         if (o->spectator || !s.active() || s.parser().spectator) continue;
         const qw::PlayerState& me = s.parser().playerStates[s.parser().playernum];
         if (!me.sequence) continue;
         last = {me.origin[0], me.origin[1], me.origin[2]};
         if (!first) first = last;
+        farthest = std::max(farthest, std::hypot(last[0] - (*first)[0], last[1] - (*first)[1]));
+        if (!col) {
+            qw::Vfs vfs(o->basedir, s.parser().gamedir);
+            if (auto b = vfs.read(s.parser().models.size() > 1 ? s.parser().models[1] : std::string())) col = qw::Collision::load(*b);
+            if (!col) { std::printf("PREDICT FAIL: cannot load the map hulls\n"); return 1; }
+        }
+        const int ack = s.acknowledged();
+        if (ack != lastAck) {  // a new server answer: compare it with what we predicted for that sequence
+            lastAck = ack;
+            if (auto it = predicted.find(ack); it != predicted.end()) {
+                const float e = std::hypot(it->second[0] - me.origin[0], it->second[1] - me.origin[1], it->second[2] - me.origin[2]);
+                errSum += e;
+                errMax = std::max<double>(errMax, e);
+                ++compared;
+            }
+            predicted.erase(predicted.begin(), predicted.upper_bound(ack));
+        }
+        const std::vector<qw::Usercmd> cmds = s.unacknowledged();
+        if (cmds.size() > 1) {  // the newest prediction of the last sent sequence, before its answer comes
+            const qw::PmoveState st = qw::predictOwn(s.parser(), *col, cmds, s.msec());
+            predicted[ack + static_cast<int>(cmds.size()) - 1] = {st.origin[0], st.origin[1], st.origin[2]};
+        }
         qw::Usercmd c;
-        c.angles[1] = static_cast<float>((++turns / 50) * 90 % 360);  // a new direction now and then: walls do not stop the test
+        const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        c.angles[1] = static_cast<float>(static_cast<int>(t / 1.5) * 90 % 360);  // a new direction now and then: walls do not stop the test
         c.forward = 400;
+        if (std::fmod(t, 2.0) < 0.1) c.buttons = 2;  // jump now and then
         s.setCmd(c);
     }
     s.finish();
     int rc = s.summary();
     if (!o->spectator) {
-        float d = 0;
-        if (first) d = std::hypot(last[0] - (*first)[0], last[1] - (*first)[1]);
+        const float d = farthest;
         std::printf("PLAY %s: moved %.0f units (%s)\n", d > 64 ? "PASS" : "FAIL", d, first ? "own playerinfo seen" : "no own playerinfo");
         if (d <= 64 && rc == 0) rc = 1;
+        const double mean = compared ? errSum / compared : 1e9;
+        std::printf("PREDICT %s: %d answers compared, mean error %.2f, max %.2f units\n", compared > 50 && mean < 2 ? "PASS" : "FAIL",
+                    compared, compared ? mean : 0.0, errMax);
+        if (!(compared > 50 && mean < 2) && rc == 0) rc = 1;
     }
     return rc;
 }

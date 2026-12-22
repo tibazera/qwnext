@@ -329,7 +329,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     }
     if (playernum >= kMaxClients) throw ProtocolError("svc_serverdata: bad playernum");
     levelname = r.str();
-    for (int i = 0; i < 10; ++i) r.f32();  // movevars
+    for (float& v : movevars) v = r.f32();
     models.assign(1, "");
     staticSounds.clear();
     sounds.assign(1, "");
