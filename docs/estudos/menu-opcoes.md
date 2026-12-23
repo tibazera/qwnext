@@ -19,11 +19,11 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Teamchat Name (`cl_fakename`)
 - [ ] Teamchat Name Suffix (`cl_fakename_suffix`)
 - [ ] Gender (`gender`)
-- [ ] Team (`team`)
-- [ ] Skin (`skin`)
+- [x] Team (`team`)
+- [x] Skin (`skin`)
 - [x] Shirt Color (`topcolor`)
 - [x] Pants Color (`bottomcolor`)
-- [ ] Fullbright Skins (`r_fullbright`)
+- [x] Fullbright Skins (`r_fullbright`)
 
 **Weapon Handling**
 
@@ -33,7 +33,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 
 **Movement**
 
-- [ ] Always Run =
+- [x] Always Run = (`cl_run`)
 - [ ] Smart Jump (`cl_smartjump`)
 - [ ] Smart Spawn (`cl_smartspawn`)
 - [ ] Movement Scripts (`allow_scripts`)
@@ -96,7 +96,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 
 **Environment**
 
-- [ ] Fullbright World (`r_fullbright`)
+- [x] Fullbright World (`r_fullbright`)
 - [ ] Simple Sky (`r_fastsky`)
 - [ ] Simple Walls (`r_drawflat`)
 - [ ] Simple Turbs (`r_fastturb`)
@@ -126,7 +126,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Pickup Flash (`v_bonusflash`)
 - [ ] Colored Lights (`gl_colorlights`)
 - [ ] Fast Lights (`gl_flashblend`)
-- [ ] Dynamic Lights (`r_dynamic`)
+- [x] Dynamic Lights (`r_dynamic`)
 - [ ] Darken Map (`gl_lightmode`)
 - [ ] Particle Shaft (`amf_lightning`)
 
@@ -136,10 +136,10 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 **Head Up Display**
 
 - [ ] HUD Type (`scr_new`)
-- [ ] Crosshair (`crosshair`)
+- [x] Crosshair (`crosshair`)
 - [ ] Crosshair Size (`crosshairsize`)
 - [ ] Crosshair Alpha (`crosshairalpha`)
-- [ ] Overhead Name (`scr_autoid`)
+- [x] Overhead Name (`scr_autoid`)
 
 **New HUD**
 
@@ -158,7 +158,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Status Bar (`cl_sbar`)
 - [ ] HUD Left (`cl_hudswap`)
 - [x] Show FPS (`show_fps`)
-- [ ] Show Clock (`scr_clock`)
+- [x] Show Clock (`scr_clock`)
 - [ ] Show Gameclock (`scr_gameclock`)
 
 **Tracker Messages**
@@ -191,9 +191,9 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Timestamps (`con_timestamps`)
 - [ ] Chat Mode (`cl_chatmode`)
 - [ ] Completion Format (`con_completion_format`)
-- [ ] Size (`scr_consize`)
+- [x] Size (`scr_consize`)
 - [ ] Speed (`scr_conspeed`)
-- [ ] Alpha (`scr_conalpha`)
+- [x] Alpha (`scr_conalpha`)
 - [ ] Map Preview (`scr_conback`)
 - [ ] Fun Chars Mode (`con_funchars_mode`)
 - [ ] Colored Text (`scr_colored`)
@@ -235,7 +235,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Acceleration (`m_accel`)
 - [ ] Invert Mouse =
 - [ ] X-axis Sensitivity (`m_yaw`)
-- [ ] Y-axis Sensitivity (`m_pitch`)
+- [x] Y-axis Sensitivity (`m_pitch`)
 - [ ] Raw Mouse Input (`in_raw`)
 
 **Movement**
@@ -385,7 +385,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Spectator Volume (`con_sound_spec_volume`)
 - [ ] Other Volume (`con_sound_other_volume`)
 - [ ] Static Sounds (`cl_staticsounds`)
-- [ ] Sounds When Minimized (`sys_inactivesound`)
+- [x] Sounds When Minimized (`sys_inactivesound`)
 - [ ] Quality (`s_khz`)
 - [ ] Buffer size (`s_desiredsamples`)
 
@@ -441,7 +441,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] FOV Mode (`scr_fov_mode`)
 - [x] Field of View (`scr_fov`)
 - [x] Mouse Speed (`sensitivity`)
-- [ ] Crosshair (`crosshair`)
+- [x] Crosshair (`crosshair`)
 - [ ] Lookspring (`lookspring`)
 - [ ] Lookstrafe (`lookstrafe`)
 - [ ] Windowed Mouse (`in_windowed_mouse`)
@@ -510,7 +510,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 
 - [ ] Apply
 - [x] Show FPS (`show_fps`)
-- [ ] Framerate Limiter (`cl_maxfps`)
+- [x] Framerate Limiter (`cl_maxfps`)
 - [ ] Yield CPU (`cl_yieldcpu`)
 - [ ] Half-Rate Shading (`r_halfrate`)
 - [ ] Player lerping (`cl_lerp_players`)
@@ -534,7 +534,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Scene Cache (`r_temporalscenecache`)
 - [ ] Water Warp (`r_waterwarp`)
 - [ ] Water Alpha (`r_wateralpha`)
-- [ ] Viewmodel Alpha (`r_drawviewmodel`)
+- [x] Viewmodel Alpha (`r_drawviewmodel`)
 - [ ] Screen Tints (`gl_cshiftenabled`)
 - [ ] Ignore Player Colors (`gl_nocolors`)
 - [ ] Log Centerprints (`scr_logcenterprint`)
@@ -601,5 +601,5 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [ ] Brightness (`v_brightness`)
 - [ ] View Size (`scr_viewsize`)
 - [x] VSync (`vid_vsync`)
-- [ ] Framerate Limiter (`cl_maxfps`)
+- [x] Framerate Limiter (`cl_maxfps`)
 - [ ] Yield CPU (`cl_yieldcpu`)
