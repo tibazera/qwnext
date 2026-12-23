@@ -319,7 +319,8 @@ int main(int argc, char** argv) {
     qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
-    std::string recordNext, liveServer;  // record: the QWD the next connect writes; the server of the live session
+    std::string recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
+    double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         particles.reset();
@@ -340,6 +341,8 @@ int main(int argc, char** argv) {
             demo = std::make_unique<qw::DemoPlayer>(what);
             if (!demo->ok()) { menu.status = demo->error(); demo.reset(); return false; }
             sourceLabel = "demo " + what.substr(what.find_last_of("/\\") == std::string::npos ? 0 : what.find_last_of("/\\") + 1);
+            demoFile = what;
+            demoSpeed = 1;
             return true;
         }
         qw::LiveOptions lo;
@@ -443,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -611,6 +614,30 @@ int main(int argc, char** argv) {
         } else if (c == "stop") {
             if (session && session->recording()) console.print(session->stopRecord() ? "demo gravada" : "stop: erro ao gravar a demo");
             else console.print("stop: nada sendo gravado");
+        } else if (c == "cl_demospeed") {
+            if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
+            char b[40];
+            std::snprintf(b, sizeof b, "cl_demospeed %g", demoSpeed);
+            console.print(b);
+        } else if (c == "demo_jump") {  // demo_jump +S / -S (relative) or S (absolute seconds)
+            if (!demo || w.size() != 2) { console.print("uso: demo_jump [+|-]SEGUNDOS (durante uma demo)"); return; }
+            const double v = std::atof(w[1].c_str());
+            double target = w[1][0] == '+' || w[1][0] == '-' ? demo->time() + v : v;
+            if (target < 0) target = 0;
+            if (target < demo->time()) {  // back: reopen and run forward
+                const double keep = demoSpeed;
+                const bool paused = demo->paused();
+                if (!openSource(demoFile)) return;
+                demoSpeed = keep;
+                demo->setPaused(paused);
+            }
+            const bool paused = demo->paused();
+            demo->setPaused(false);
+            while (demo->time() < target - 1e-3 && !demo->finished())
+                if (!demo->advance(std::min(1.0, target - demo->time()))) break;
+            demo->setPaused(paused);
+            particles.reset();
+            soundSeen = demo->parser().soundEventCount;  // no burst of the skipped sounds
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
@@ -933,6 +960,13 @@ int main(int argc, char** argv) {
                     if (!ev.key.repeat) runBind(*l, true);
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
+                    if (demo && (ev.key.key == SDLK_RIGHT || ev.key.key == SDLK_LEFT))  // unbound arrows: 10 s jumps, x2 / /2 speed
+                        runBind(ev.key.key == SDLK_RIGHT ? "demo_jump +10" : "demo_jump -10", true);
+                    if (demo && (ev.key.key == SDLK_UP || ev.key.key == SDLK_DOWN)) {
+                        char b[40];
+                        std::snprintf(b, sizeof b, "cl_demospeed %g", std::clamp(ev.key.key == SDLK_UP ? demoSpeed * 2 : demoSpeed / 2, 0.125, 16.0));
+                        runBind(b, true);
+                    }
                     if (ev.key.key == SDLK_TAB) showScores = true;  // held: the scoreboard (QW +showscores)
                 }
             }
@@ -1073,7 +1107,7 @@ int main(int argc, char** argv) {
             }
         }
         if (demo) {
-            if (!demo->advance(dt * speed)) {
+            if (!demo->advance(dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
                 if (selftest > 0 && badCurrent.empty()) return fail(why);
                 closeSource(why);

@@ -158,3 +158,14 @@ Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou 
 - **Jogador:** a gravação fica armada e começa na próxima troca de mapa, para não tirar ninguém da partida.
 
 Testado no KTX local com espectador: deu 80 KB e a demo tocou até o fim no próprio cliente.
+
+### Controle de demo: velocidade e pulos
+
+- **`cl_demospeed N`** (0.1 a 16) multiplica o relógio da demo e volta a 1 a cada demo aberta.
+- **`demo_jump +S`, `-S` ou `S`:** pula relativo ou para um tempo absoluto.
+  - Para frente, roda o parser até o alvo em passos de 1 s.
+  - Para trás, reabre o arquivo e corre até o alvo.
+  - Depois do pulo, as partículas são zeradas e os sons pulados não tocam de uma vez (`soundSeen`).
+- **Teclas durante a demo, se não tiverem bind:** setas direita e esquerda pulam 10 s; setas cima e baixo dobram ou dividem a velocidade; espaço continua pausando.
+
+Testado em pub1b.qwd: +20 s levou de 0,4 a 20,4 s, e -15 s voltou para 6,1 s.
