@@ -55,6 +55,6 @@ bool playerCurrent(const SvcParser& p, int slot);
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.
-void buildScene(const SvcParser& p, int track, Scene& out);
+void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody = false);  // trackedBody: chase camera
 
 }  // namespace qw

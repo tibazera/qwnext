@@ -38,7 +38,8 @@ struct Settings {
     bool showFps = true;
     bool showClock = false;
     bool viewBob = true;
-    bool autoId = true;                    // ezQuake scr_autoid: names over visible players
+    bool autoId = true;
+    bool chaseCam = false;                 // ezQuake cl_chasecam: spectator camera behind the followed player                    // ezQuake scr_autoid: names over visible players
     bool inactiveSound = true;             // ezQuake sys_inactivesound: keep playing sound without focus
     bool alwaysRun = true;                 // QWNext cl_run: 400 movement speed (ezQuake "always run"), else 200
     bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights

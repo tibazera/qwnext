@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -749,11 +749,12 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_particles" ? settings.particles : c == "sys_inactivesound" ? settings.inactiveSound
-                    : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId : settings.drawViewModel;
+                    : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
+                    : c == "cl_chasecam" ? settings.chaseCam : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -1154,7 +1155,7 @@ int main(int argc, char** argv) {
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright, err)) return fail(err);
-            qw::buildScene(ps, track, scene);
+            qw::buildScene(ps, track, scene, settings.chaseCam && !playing());
             particles.feed(ps);
             {  // sounds: the map's loops once per map, then every event since the last frame
                 auto name = [&](int i) { return i > 0 && static_cast<size_t>(i) < ps.sounds.size() ? ps.sounds[i] : std::string(); };
@@ -1198,10 +1199,21 @@ int main(int argc, char** argv) {
                     bob = static_cast<float>(std::clamp(b * 0.3 + b * 0.7 * std::sin(c), -7.0, 4.0));
                     cam.origin[2] += bob;
                 }
+                if (settings.chaseCam && !playing()) {  // cl_chasecam: 100 units behind and 16 above, pulled in by walls
+                    const float y = cam.angles[1] * 3.14159265f / 180, pi = cam.angles[0] * 3.14159265f / 180;
+                    const float back[3] = {cam.origin[0] - std::cos(pi) * std::cos(y) * 100, cam.origin[1] - std::cos(pi) * std::sin(y) * 100,
+                                           cam.origin[2] + std::sin(pi) * 100 + 16};
+                    float end[3] = {back[0], back[1], back[2]};
+                    if (collision) {
+                        const qw::Collision::Trace t = collision->trace({qw::Collision::Physent{}}, cam.origin, back);
+                        for (int k = 0; k < 3; k++) end[k] = cam.origin[k] + (back[k] - cam.origin[k]) * std::max(0.f, t.fraction - 0.05f);
+                    }
+                    for (int k = 0; k < 3; k++) cam.origin[k] = end[k];
+                }
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
                 const bool ownStats = scene.tracked == ps.playernum || (session && session->active() && ps.spectator);
                 const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
-                if (settings.drawViewModel && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
+                if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
                     scene.entities.push_back({ps.models[wm], ps.playerStates[scene.tracked].weaponframe,

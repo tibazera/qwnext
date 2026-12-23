@@ -104,7 +104,7 @@ void effectLight(int effects, const float* org, Scene& out) {
 }
 }  // namespace
 
-void buildScene(const SvcParser& p, int track, Scene& out) {
+void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
     out = Scene{};
     if (p.models.size() >= 2) out.map = p.models[1];
     auto modelName = [&](int idx) { return idx > 0 && static_cast<size_t>(idx) < p.models.size() ? p.models[idx] : std::string(); };
@@ -180,7 +180,7 @@ void buildScene(const SvcParser& p, int track, Scene& out) {
         }
     }
     for (int j = 0; j < kMaxClients; j++) {
-        if (j == track || !playerCurrent(p, j)) continue;
+        if ((j == track && !trackedBody) || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];
         // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
         SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};

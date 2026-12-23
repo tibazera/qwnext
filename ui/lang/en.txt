@@ -116,3 +116,6 @@ Mudo = Muted
 Nomes sobre os jogadores = Names over players
 Visíveis = Shown
 Ocultos = Hidden
+Câmera de espectador = Spectator camera
+Atrás do jogador = Behind the player
+Primeira pessoa = First person

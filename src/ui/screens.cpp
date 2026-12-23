@@ -432,6 +432,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
             toggle("video", "Partículas", "r_particles", settings.particles, "Ligadas", "Desligadas"),
             toggle("video", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
+            toggle("jogador", "Câmera de espectador", "cl_chasecam", settings.chaseCam, "Atrás do jogador", "Primeira pessoa"),
             toggle("video", "Nomes sobre os jogadores", "scr_autoid", settings.autoId, "Visíveis", "Ocultos"),
             toggle("video", "Relógio", "scr_clock", settings.showClock, "Visível", "Oculto"),
             step("interface", "Altura do console", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),

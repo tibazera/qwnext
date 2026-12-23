@@ -169,3 +169,13 @@ Testado no KTX local com espectador: deu 80 KB e a demo tocou até o fim no pró
 - **Teclas durante a demo, se não tiverem bind:** setas direita e esquerda pulam 10 s; setas cima e baixo dobram ou dividem a velocidade; espaço continua pausando.
 
 Testado em pub1b.qwd: +20 s levou de 0,4 a 20,4 s, e -15 s voltou para 6,1 s.
+
+### Câmera de espectador (`cl_chasecam`)
+
+Desligada por padrão. Na aba Jogador aparece como "Câmera de espectador".
+
+- **Posição:** ao seguir alguém sem estar jogando, a câmera fica 100 unidades atrás do olhar e 16 acima.
+- **Paredes:** um trace do hull 1 puxa a câmera para dentro quando ela bateria numa parede.
+- **O que muda na cena:** o `buildScene(..., trackedBody)` passa a incluir o corpo de quem é seguido, e a arma na mão some.
+
+Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e calça dele.
