@@ -107,7 +107,8 @@ public:
         // so teardown right after a swapchain change relies on the driver having finished them (all tested drivers do).
         destroySwapchain();
         freeRetired(true);
-        if (dev_) { destroy(uiVerts_); destroy(uiIdx_); destroy(partVerts_); }
+        if (dev_)
+            for (Frame& f : frames_) { destroy(f.uiVerts); destroy(f.uiIdx); destroy(f.partVerts); }  // the members only alias these
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
     }
@@ -210,10 +211,15 @@ public:
         cai.commandPool = cmdPool_;
         cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         cai.commandBufferCount = 1;
-        VK(vkAllocateCommandBuffers(dev_, &cai, &cmd_));
         VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VK(vkCreateFence(dev_, &fci, nullptr, &fence_));
-        cleanup_.push_back([this] { vkDestroyFence(dev_, fence_, nullptr); });
+        fci.flags = VK_FENCE_CREATE_SIGNALED_BIT;  // a slot not used yet must not block its first wait
+        for (Frame& f : frames_) {
+            VK(vkAllocateCommandBuffers(dev_, &cai, &f.cmd));
+            VK(vkCreateFence(dev_, &fci, nullptr, &f.fence));
+        }
+        cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
+        cmd_ = frames_[0].cmd;
+        fence_ = frames_[0].fence;
 
         // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -240,30 +246,32 @@ public:
         dl.pBindings = &lb;
         VK(vkCreateDescriptorSetLayout(dev_, &dl, nullptr, &lightLayout_));
         cleanup_.push_back([this] { vkDestroyDescriptorSetLayout(dev_, lightLayout_, nullptr); });
-        VkDescriptorPoolSize lps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};
+        VkDescriptorPoolSize lps{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, kFrames};
         VkDescriptorPoolCreateInfo lpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-        lpi.maxSets = 1;
+        lpi.maxSets = kFrames;
         lpi.poolSizeCount = 1;
         lpi.pPoolSizes = &lps;
         VK(vkCreateDescriptorPool(dev_, &lpi, nullptr, &lightPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, lightPool_, nullptr); });
-        lightBuf_ = createBuffer(16 + 16 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
-        cleanup_.push_back([this] { destroy(lightBuf_); });
-        std::memset(lightBuf_.map, 0, lightBuf_.size);
-        {
+        for (Frame& f : frames_) {  // one light buffer per frame slot: the CPU rewrites it while the other frame draws
+            f.light = createBuffer(16 + 16 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            std::memset(f.light.map, 0, f.light.size);
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = lightPool_;
             ai.descriptorSetCount = 1;
             ai.pSetLayouts = &lightLayout_;
-            VK(vkAllocateDescriptorSets(dev_, &ai, &lightSet_));
-            VkDescriptorBufferInfo bi{lightBuf_.buf, 0, VK_WHOLE_SIZE};
+            VK(vkAllocateDescriptorSets(dev_, &ai, &f.lightSet));
+            VkDescriptorBufferInfo bi{f.light.buf, 0, VK_WHOLE_SIZE};
             VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            wr.dstSet = lightSet_;
+            wr.dstSet = f.lightSet;
             wr.descriptorCount = 1;
             wr.descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
             wr.pBufferInfo = &bi;
             vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
         }
+        cleanup_.push_back([this] { for (Frame& f : frames_) destroy(f.light); });
+        lightBuf_ = frames_[0].light;
+        lightSet_ = frames_[0].lightSet;
 
         VkPushConstantRange pcr{VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants)};
         VkDescriptorSetLayout layouts[3] = {setLayout_, setLayout_, lightLayout_};
@@ -498,7 +506,9 @@ public:
         try {
             if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height || width > 8192 || height > 8192) throw VkError("bad target size");
+            idleOrThrow();  // frames may be in flight on any slot
             ensureTarget(width, height);
+            beginFrame();
             VK(vkResetCommandBuffer(cmd_, 0));
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -522,6 +532,7 @@ public:
             vkCmdPipelineBarrier2(cmd_, &di);
             VK(vkEndCommandBuffer(cmd_));
             submitAndWait();
+            endFrame();
             rgba.assign(static_cast<const uint8_t*>(readback_.map), static_cast<const uint8_t*>(readback_.map) + size_t(width) * height * 4);
             return true;
         } catch (const std::exception& e) {
@@ -596,6 +607,7 @@ public:
             width = swapW_;  // draw at the swapchain's real extent
             height = swapH_;
             ensureTarget(width, height);
+            beginFrame();
             uint32_t idx = 0;
             VkResult ar = vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx);
             if (ar == VK_ERROR_OUT_OF_DATE_KHR) { destroySwapchain(); return true; }
@@ -634,8 +646,7 @@ public:
             VK(vkResetFences(dev_, 1, &fence_));
             settled_ = false;  // work in flight again
             VK(vkQueueSubmit2(queue_, 1, &si, fence_));
-            // ponytail: one frame in flight (CPU waits for the GPU each frame); add a second frame if CPU time matters.
-            waitFence();
+            endFrame();  // kFrames in flight: the next present waits only for the frame that used its slot
             VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
             pi.waitSemaphoreCount = 1;
             pi.pWaitSemaphores = &rendered_[idx];
@@ -904,6 +915,7 @@ private:
     // Uploads tightly packed pixels into a sampled image and leaves it in SHADER_READ_ONLY_OPTIMAL.
     void upload(Image& im, const void* data, size_t bytes, bool wasSampled = false) {
         if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
+        idleOrThrow();  // cmd_ may belong to a frame still in flight
         Buffer staging = createBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         std::memcpy(staging.map, data, bytes);
         try {
@@ -1125,7 +1137,10 @@ private:
         Retired r;
         r.swapchain = swapchain_;
         r.semaphores = std::move(rendered_);
-        if (acquired_) r.semaphores.push_back(acquired_);
+        for (Frame& f : frames_) {
+            if (f.acquired) r.semaphores.push_back(f.acquired);
+            f.acquired = VK_NULL_HANDLE;
+        }
         rendered_.clear();
         acquired_ = VK_NULL_HANDLE;
         swapchain_ = VK_NULL_HANDLE;
@@ -1199,7 +1214,7 @@ private:
         swapImages_.resize(n);
         VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, swapImages_.data()));
         VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
-        VK(vkCreateSemaphore(dev_, &sem, nullptr, &acquired_));
+        for (Frame& f : frames_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &f.acquired));
         rendered_.resize(n, VK_NULL_HANDLE);
         for (VkSemaphore& s : rendered_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &s));
         reqW_ = w;
@@ -1448,6 +1463,30 @@ private:
     std::vector<UiTexture> uiTextures_;  // index = handle; img.img null = free slot
     Buffer uiVerts_, uiIdx_;
     Buffer partVerts_;                       // particle quads, rewritten every frame
+    // Frames in flight. Each slot owns what the CPU rewrites per frame; beginFrame waits for the slot's last use and
+    // points the working members (cmd_, fence_, acquired_, lightBuf_, lightSet_, uiVerts_, uiIdx_, partVerts_) at it.
+    static constexpr uint32_t kFrames = 2;
+    struct Frame {
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        VkSemaphore acquired = VK_NULL_HANDLE;
+        Buffer light, uiVerts, uiIdx, partVerts;
+        VkDescriptorSet lightSet = VK_NULL_HANDLE;
+    };
+    Frame frames_[kFrames];
+    uint32_t frameIndex_ = 0;
+    void beginFrame() {
+        Frame& f = frames_[frameIndex_];
+        const VkResult r = vkWaitForFences(dev_, 1, &f.fence, VK_TRUE, UINT64_MAX);
+        if (r != VK_SUCCESS) { idle(); check(r, "vkWaitForFences"); }
+        cmd_ = f.cmd; fence_ = f.fence; acquired_ = f.acquired; lightBuf_ = f.light; lightSet_ = f.lightSet;
+        uiVerts_ = f.uiVerts; uiIdx_ = f.uiIdx; partVerts_ = f.partVerts;
+    }
+    void endFrame() {  // the slot keeps any buffer this frame grew
+        Frame& f = frames_[frameIndex_];
+        f.uiVerts = uiVerts_; f.uiIdx = uiIdx_; f.partVerts = partVerts_;
+        frameIndex_ = (frameIndex_ + 1) % kFrames;
+    }
     std::vector<DrawParticle> particles_;
     int paletteTex_ = -1;                    // textures_ index of the 256x1 palette (particle colours)
     // World.

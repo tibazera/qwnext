@@ -176,3 +176,13 @@ Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de 
 ## Luzes dinâmicas
 
 `Renderer::setLights` recebe até 32 `DrawLight` (origem, raio; o `MAX_DLIGHTS` do Quake) que vão para um uniform buffer no conjunto 2 (`std140 { vec4 count; vec4 light[32]; }`), reescrito a cada quadro depois da espera da fence. Em superfície com lightmap, o `world.frag` soma `(raio - distância) / 127,5` por luz (R_AddDynamicLights, em luxels na escala do lightmap, onde 128 é a luz normal). Num modelo alias, a mesma soma entra no ambiente, calculada na CPU pela origem da entidade e limitada a 1,5 (o teto de 192 do GLQuake). ponytail: a distância usa a posição em espaço de modelo, então uma porta ou plataforma deslocada recebe a luz no lugar errado; corrigir passando a origem do submodelo quando incomodar.
+
+### Quadros em voo (2)
+
+`present()` não espera mais a GPU a cada quadro. Há `kFrames = 2` slots (`struct Frame`). Cada slot tem o que a CPU reescreve por quadro: command buffer, fence, semáforo de acquire, buffer de luzes e o descriptor dele, buffers do overlay e das partículas.
+
+- `beginFrame()` espera só a fence do slot que vai ser reusado e aponta os membros de trabalho (`cmd_`, `fence_`, `acquired_`, `lightBuf_`, `lightSet_`, `uiVerts_`, `uiIdx_`, `partVerts_`) para ele. `endFrame()` guarda no slot os buffers que cresceram e passa para o próximo.
+- `color_`, `depth_` e `scene_` continuam únicos: a fila é uma só e as barreiras do início do quadro cobrem a leitura (blit) do quadro anterior.
+- Uploads e `renderOffscreen` chamam `idleOrThrow()` antes de usar `cmd_`, porque ele pode pertencer a um quadro ainda em voo. São raros (texturas novas, capturas).
+- **Medida** (Windows, RX 6800 XT, `vsync 0`, demo pub1b.qwd em e1m2, 1280×720, 10 s): 22676 quadros (cerca de 2270 fps) com 1 quadro em voo e 38113 quadros (cerca de 3800 fps) com 2. A meta continua acima de 5-6 mil fps (ezQuake no mesmo hardware); os próximos gargalos a medir são o trabalho de UI e de entidades por quadro na CPU.
+- A validação (inclusive a de sincronização) segue com zero mensagens nos testes do WSL.
