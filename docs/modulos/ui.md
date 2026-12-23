@@ -230,3 +230,7 @@ Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em 
 ### Cor da mira (`crosshaircolor`)
 
 `crosshaircolor 0-5` escolhe entre branca, vermelha, verde, amarela, ciano e rosa. A opção fica na aba HUD como "Cor da mira" e é gravada no `qwnext.cfg`. A cor vai por `data-style-color` num `span` dentro de `#cross`.
+
+### Tamanho da mira (`crosshairsize`)
+
+`crosshairsize 1-4` deixa a mira com 50%, 100%, 150% ou 200% do tamanho; o padrão é 2. No menu fica na aba HUD. A posição de `#cross` agora usa `transform: translate(-50%, -50%)`, então a mira fica no centro da tela em qualquer tamanho.

@@ -72,7 +72,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 #speed { position: absolute; left: 50%; top: 58%; width: 120dp; margin-left: -60dp; text-align: center; color: #f4f6fa;
          font-family: Oxanium; font-weight: bold; font-size: 22dp; font-effect: outline(1dp #000000d0); }
 #speed span { font-size: 13dp; color: #c8d0d8; }
-#cross { position: absolute; left: 50%; top: 50%; width: 40dp; margin-left: -20dp; margin-top: -14dp; text-align: center;
+#cross { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; line-height: 1;
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
 </head>
@@ -83,7 +83,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 <div data-for="a : labels"><div class="aid" data-style-left="a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="center"><div class="cl" data-for="l : center">{{ l }}</div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
-<div id="cross" data-if="cross != ''"><span data-style-color="crosscolor">{{ cross }}</span></div>
+<div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
 <div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>
   <span id="source">{{ source }}</span>

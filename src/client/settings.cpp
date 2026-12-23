@@ -165,6 +165,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
+        else if (key == "crosshairsize" && value.size() == 1 && value[0] >= '1' && value[0] <= '4') s.crossSize = value[0] - '0';
         else if (key == "crosshaircolor" && value.size() == 1 && value[0] >= '0' && value[0] <= '5') s.crossColor = value[0] - '0';
         else if (key == "crosshair" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') s.crosshair = value[0] - '0';
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);
@@ -198,7 +199,7 @@ std::string Settings::serialize() const {
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
            "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + (particles ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
-           "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\nlanguage " + language + "\ngamma " + [&] {
+           "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
         return std::string(b);

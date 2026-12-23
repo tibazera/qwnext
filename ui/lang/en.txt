@@ -143,3 +143,4 @@ Verde = Green
 Amarela = Yellow
 Ciano = Cyan
 Rosa = Pink
+Tamanho da mira = Crosshair size
