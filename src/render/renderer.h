@@ -114,7 +114,8 @@ public:
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;
     virtual void setFastSky(bool on) = 0;
-    virtual void setDrawFlat(bool on) = 0;  // r_drawflat: plain world surfaces in their texture's average colour  // r_fastsky: sky surfaces in one flat colour  // 3D scene output ^ g (1 = as is, lower = brighter)
+    virtual void setDrawFlat(bool on) = 0;
+    virtual void setFastTurb(bool on) = 0;  // r_fastturb: liquids without the warp, one colour  // r_drawflat: plain world surfaces in their texture's average colour  // r_fastsky: sky surfaces in one flat colour  // 3D scene output ^ g (1 = as is, lower = brighter)
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;
 };

@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "r_fastturb", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -627,6 +627,17 @@ int main(int argc, char** argv) {
             if (c == "m_yaw") std::snprintf(b, sizeof b, "m_yaw %g", settings.mYaw);
             else std::snprintf(b, sizeof b, "%s %d", c.c_str(), c == "con_notifytime" ? settings.notifyTime : settings.notifyLines);
             console.print(b);
+        } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
+            static const std::map<std::string, const char*> presets = {
+                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+            const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
+            if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
+            for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
+            settings.gfxPreset = it->first;
+            saveSettings();
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
@@ -762,14 +773,15 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_particles" ? settings.particles : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
                     : c == "cl_chasecam" ? settings.chaseCam
                     : c == "r_fastsky" ? settings.fastSky
-                    : c == "r_drawflat" ? settings.drawFlat : settings.drawViewModel;
+                    : c == "r_drawflat" ? settings.drawFlat
+                    : c == "r_fastturb" ? settings.fastTurb : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -1427,6 +1439,7 @@ int main(int argc, char** argv) {
             r->setParticles(std::move(dp));
             r->setFastSky(settings.fastSky);
             r->setDrawFlat(settings.drawFlat);
+            r->setFastTurb(settings.fastTurb);
             r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)

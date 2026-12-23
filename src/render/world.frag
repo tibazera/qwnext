@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
 layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; } dl;  // count: x lights, y gamma; light: xyz origin, w radius (MAX_DLIGHTS)
@@ -28,11 +28,15 @@ void main() {
         return;
     }
     vec2 tc = uv;
+    if (pc.kind > 5.5) {  // r_fastturb: liquids in one colour, fullbright
+        color = vec4(pow(textureLod(tex, vec2(0.5), 16.0).rgb, vec3(dl.count.y)), 1.0);
+        return;
+    }
     if (pc.kind > 0.5 && pc.kind < 1.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
         vec2 st = uv * pc.texSize;
         tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
     }
-    vec4 t = pc.kind > 4.5 ? textureLod(tex, vec2(0.5), 16.0) : texture(tex, tc);  // 5: r_drawflat, one colour per texture
+    vec4 t = pc.kind > 4.5 && pc.kind < 5.5 ? textureLod(tex, vec2(0.5), 16.0) : texture(tex, tc);  // 5: r_drawflat, one colour per texture
     float light = pc.ambient;
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
         light = texture(lightmap, lmuv).r * 2.0;

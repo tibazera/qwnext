@@ -208,3 +208,12 @@ Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao f
 ### Paredes simples (`r_drawflat`)
 
 Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média da textura (menor mip) multiplicada pelo lightmap e pelas luzes dinâmicas, como no GLQuake. Água e céu continuam como antes. O `world.frag` agora testa cada kind por faixa, para que os novos números não caiam no ramo errado.
+
+### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
+
+- **`r_fastturb`:** água, lava e slime (kind 1) viram kind 6, sem a ondulação, numa cor só e sem luz, como já eram antes.
+- **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu é a primeira linha da aba Vídeo, "Predefinição visual".
+  - **competitivo:** céu e líquidos simples, sem luzes dinâmicas, sem balanço.
+  - **classico:** tudo como no Quake.
+  - **qwnext:** por enquanto igual ao clássico; vai receber os efeitos próprios quando eles existirem.
+  - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.

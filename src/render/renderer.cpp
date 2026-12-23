@@ -674,8 +674,9 @@ public:
     void setGamma(float g) override { gamma_ = g; }
     void setFastSky(bool on) override { fastSky_ = on; }
     void setDrawFlat(bool on) override { drawFlat_ = on; }
+    void setFastTurb(bool on) override { fastTurb_ = on; }
     float gamma_ = 1;
-    bool fastSky_ = false, drawFlat_ = false;
+    bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -1397,7 +1398,8 @@ private:
                 pc.texSize[1] = texSizes_[b.texture][1];
                 pc.lit = b.lit ? 1.0f : 0.0f;
                 pc.ambient = 1.0f;
-                pc.kind = fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f : texKinds_[b.texture];
+                pc.kind = fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
+                        : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
             }

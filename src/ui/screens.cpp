@@ -83,6 +83,16 @@ struct Screens::Impl {
 };
 
 namespace {
+const char* const kPresets[] = {"competitivo", "classico", "qwnext", "minimo"};
+const char* presetName(const std::string& p) {
+    return p == "competitivo" ? "Competitivo" : p == "classico" ? "Clássico" : p == "minimo" ? "Mínimo (máximo fps)" : "QWNext";
+}
+std::string presetAfter(const std::string& cur, int d) {
+    int i = 2;
+    for (int k = 0; k < 4; k++)
+        if (cur == kPresets[k]) i = k;
+    return kPresets[(i + 4 + d) % 4];
+}
 const char* const kCrossName[] = {"Desligada", "Cruz", "Ponto", "Círculo"};
 // cl_maxfps steps in the settings row: 0 (no cap) and the usual caps
 int fpsStep(int cur, int d) {
@@ -429,6 +439,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("jogador", "Cor do inimigo", Settings::colorsText(settings.enemyColor), "enemycolor " + nextColor(settings.enemyColor, -1),
                  "enemycolor " + nextColor(settings.enemyColor, 1)),
             toggle("jogador", "Skins dos jogadores", "noskins", settings.noSkins, "Desligadas (noskins)", "Ligadas"),
+            step("video", "Predefinição visual", m.t(presetName(settings.gfxPreset)), "gfx_preset " + presetAfter(settings.gfxPreset, -1),
+                 "gfx_preset " + presetAfter(settings.gfxPreset, 1)),
             toggle("video", "Tela cheia", "fullscreen", settings.fullscreen, "Ligada", "Desligada"),
             toggle("video", "V-sync", "vsync", settings.vsync, "Ligado", "Desligado (menor latência)"),
             step("video", "Campo de visão", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
@@ -439,6 +451,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
             toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("video", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
+            toggle("video", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
             toggle("video", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
             toggle("video", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
             toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
