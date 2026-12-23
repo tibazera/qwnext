@@ -144,3 +144,7 @@ As impressões do servidor (chat e frags) também vão para `HudState::notify`. 
 - **`cmd ARGS`** manda os argumentos direto ao servidor.
 
 Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou "qwnext is ready".
+
+### exec e autoexec.cfg
+
+`exec ARQUIVO` roda um `.cfg` na sintaxe do QWNext, linha por linha, com `;` separando comandos. O arquivo é procurado como foi dado, depois em `qw/`, `id1/` e na pasta base, com até 1 MiB e o mesmo limite de aninhamento dos aliases. Na inicialização, antes do laço principal, o `autoexec.cfg` de `qw/` ou da pasta base roda sozinho. Configs do ezQuake continuam entrando pelo `importcfg`, que traduz os nomes.

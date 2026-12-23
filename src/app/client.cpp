@@ -14,6 +14,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <sstream>
 #include <utility>
 #include <cstdio>
 #include <filesystem>
@@ -439,7 +440,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -632,7 +633,23 @@ int main(int argc, char** argv) {
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
         }
-        else if (c == "importcfg") {  // ezQuake config.cfg: report first, "apply" runs the translated lines
+        else if (c == "exec") {  // a QWNext-syntax .cfg: each line runs as typed (qw/, id1/ or the base folder)
+            std::string text;
+            bool found = false;
+            if (w.size() == 2)
+                for (const std::string& dir : {std::string(), basedir + "/qw/", basedir + "/id1/", basedir + "/"}) {
+                    std::ifstream f(qw::utf8Path(dir + w[1]), std::ios::binary);
+                    if (f) { text.assign(std::istreambuf_iterator<char>(f), {}); found = text.size() <= (1u << 20); break; }
+                }
+            if (!found) console.print("exec: não consegui ler " + (w.size() > 1 ? w[1] : std::string("(arquivo)")));
+            else if (aliasDepth < 16) {
+                ++aliasDepth;
+                std::istringstream lines(text);
+                for (std::string l; std::getline(lines, l);)
+                    for (const std::string& st : qw::Console::statements(l)) runCommand(qw::Console::split(st));
+                --aliasDepth;
+            }
+        } else if (c == "importcfg") {  // ezQuake config.cfg: report first, "apply" runs the translated lines
             const bool apply = w.size() > 2 && w[2] == "apply";
             std::ifstream f(qw::utf8Path(w.size() > 1 ? w[1] : std::string()), std::ios::binary);
             std::string text;
@@ -771,6 +788,8 @@ int main(int argc, char** argv) {
     // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
     using Clock = std::chrono::steady_clock;
     double tLoop = 0, tUi = 0, tPresent = 0;
+    for (const std::string& dir : {basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
+        if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runCommand({"exec", dir + "autoexec.cfg"}); break; }
     while (!quit) {
         const auto f0 = Clock::now();
         if (menu.status != lastStatus) {  // messages for the user also land in the console
