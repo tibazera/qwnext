@@ -90,3 +90,12 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
 
 ## Filtros da aba Servidores
 Chips acima da grade: Todos, Com jogadores, 1on1, 2on2, 4on4, FFA. O filtro é estado só da tela (`Impl::filter`, variável `filter` do modelo), tratado dentro do callback `action('filter', modo)` sem virar ação do cliente. Ele se aplica depois da ordenação e antes do limite de 60 cartões. A linha de status mostra quantos responderam e, com filtro, quantos ficaram. No selftest `servers`, um servidor público que ignora o espectador conta como tentativa válida (`no answer from`).
+
+### Temas do menu (`ui/themes/NOME/menu.rml`)
+
+O menu tem temas trocáveis. Cada tema é um `menu.rml` completo, com o mesmo data model `menu` e os mesmos ids do menu clássico (`ui/rml/menu.rml`), então o cliente e os selftests funcionam igual em qualquer tema.
+
+- `Screens::setTheme(nome)` carrega o documento do tema, fecha o anterior e mantém a visibilidade. `classico` aponta para `ui/rml/menu.rml`. Tema inexistente mantém o atual e retorna false.
+- Configuração `menu_theme` em `qwnext.cfg` (padrão `cinematica`), aplicada ao abrir o cliente, e comando de console `menu_theme NOME`. O nome aceita só letras minúsculas (vira nome de pasta).
+- **Cinemática (A):** fundo `bg.jpg` (captura do dm2 desfocada e clareada na preparação, já que o backend ainda não tem filtro de blur), brilho radial laranja, navegação grande em Oxanium à esquerda e painel de conteúdo à direita.
+- Próximos: Esports neon (B), Industrial Quake (C), idioma EN/PT-BR e as opções que faltam em relação a ezQuake, unezQuake e FTE.

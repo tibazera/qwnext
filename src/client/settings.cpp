@@ -119,6 +119,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "spectator" && (value == "0" || value == "1")) s.spectator = value == "1";
         else if (key == "sensitivity") parseSensitivity(value, s.sensitivity);
         else if (key == "gamma") parseGamma(value, s.gamma);
+        else if (key == "menu_theme") parseTheme(value, s.menuTheme);
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -137,7 +138,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\ngamma " + [&] {
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
         return std::string(b);
@@ -183,3 +184,14 @@ bool Settings::save(const std::string& path) const {
 }
 
 }  // namespace qw
+
+bool qw::Settings::parseTheme(const std::string& text, std::string& out) {
+    std::string t = text;
+    while (!t.empty() && (t.back() == ' ' || t.back() == '\r' || t.back() == '\t')) t.pop_back();
+    while (!t.empty() && (t.front() == ' ' || t.front() == '\t')) t.erase(0, 1);
+    if (t.empty() || t.size() > 24) return false;
+    for (char c : t)
+        if (c < 'a' || c > 'z') return false;  // a folder name: no paths, no dots
+    out = t;
+    return true;
+}

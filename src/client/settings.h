@@ -30,6 +30,8 @@ struct Settings {
     static bool parseGamma(const std::string& text, float& out);
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
     static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
+    std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
+    static bool parseTheme(const std::string& text, std::string& out);  // lower-case letters only, 1..24
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 

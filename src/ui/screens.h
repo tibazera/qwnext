@@ -34,6 +34,8 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    // Swaps the menu document for ui/themes/NAME/menu.rml ("classico": ui/rml/menu.rml). False (old menu kept) if missing.
+    bool setTheme(const std::string& name);
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first

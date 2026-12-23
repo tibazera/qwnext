@@ -25,6 +25,7 @@ struct Screens::Impl {
     std::string chosen;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
+    std::string uiDir, theme = "classico";
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
@@ -147,6 +148,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.conModel = cc.GetModelHandle();
 
     ctx.SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.f);  // the console's at-bottom check sees the whole step
+    m.uiDir = uiDir;
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
@@ -158,6 +160,21 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
 }
 
 Screens::~Screens() = default;
+
+bool Screens::setTheme(const std::string& name) {
+    Impl& m = *impl_;
+    if (name == m.theme) return true;
+    const std::string path = name == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + name + "/menu.rml";
+    if (FILE* f = std::fopen(path.c_str(), "rb")) std::fclose(f);
+    else return false;  // RmlUi would log an error; a missing theme just keeps the current one
+    Rml::ElementDocument* doc = m.ui->context().LoadDocument(path);
+    if (!doc) return false;
+    if (m.menuDoc->IsVisible()) doc->Show();
+    m.menuDoc->Close();
+    m.menuDoc = doc;
+    m.theme = name;
+    return true;
+}
 
 void Screens::resize(int width, int height) {
     Rml::Element* log = impl_->conDoc->GetElementById("log");
