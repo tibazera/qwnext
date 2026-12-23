@@ -319,6 +319,7 @@ int main(int argc, char** argv) {
     qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
+    std::string recordNext, liveServer;  // record: the QWD the next connect writes; the server of the live session
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         particles.reset();
@@ -351,9 +352,11 @@ int main(int argc, char** argv) {
         lo.topColor = settings.topColor;
         lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
+        lo.record = std::exchange(recordNext, {});
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
+        liveServer = what;
         return true;
     };
     auto hasSource = [&] { return session || demo; };
@@ -440,7 +443,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -591,6 +594,23 @@ int main(int argc, char** argv) {
                 for (const std::string& st : qw::Console::statements(body)) runCommand(qw::Console::split(st));
                 --aliasDepth;
             }
+        } else if (c == "record") {  // record NAME: qw/NAME.qwd from the server's next signon
+            if (!session) console.print("record: só durante uma conexão ao vivo");
+            else if (w.size() != 2 || w[1].find_first_of("/\\:.") != std::string::npos) console.print("uso: record NOME (sem extensão nem pasta)");
+            else {
+                std::filesystem::create_directories(qw::utf8Path(basedir + "/qw"));
+                const std::string path = basedir + "/qw/" + w[1] + ".qwd";
+                if (session->recording()) console.print("record: já gravando (stop encerra)");
+                else if (session->parser().spectator) {  // a spectator loses nothing: reconnect, recording from the signon
+                    recordNext = path;
+                    console.print(openSource(liveServer) ? "gravando " + path + " (reconectado)" : "record: falhou ao reconectar");
+                } else
+                    console.print(session->startRecord(path) ? "gravação de " + path + " começa na próxima troca de mapa"
+                                                             : "record: não deu para criar " + path);
+            }
+        } else if (c == "stop") {
+            if (session && session->recording()) console.print(session->stopRecord() ? "demo gravada" : "stop: erro ao gravar a demo");
+            else console.print("stop: nada sendo gravado");
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed

@@ -131,6 +131,26 @@ public:
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
+    // record: a QWD from the next serverdata on (the next map). A spawned client cannot ask for the signon again
+    // (the server ignores "new"); ezQuake writes a fake signon from its state instead.
+    // ponytail: no fake signon; the window reconnects a spectator with LiveOptions::record for an immediate start.
+    bool startRecord(const std::string& path) {
+        if (demo_) return false;
+        demo_ = std::make_unique<QwdWriter>(path);
+        if (!demo_->ok()) { demo_.reset(); return false; }
+        opt_.record = path;
+        demoStarted_ = false;
+        return true;
+    }
+    bool stopRecord() {
+        if (!demo_) return false;
+        demo_->finish(now());
+        const bool ok = demo_->ok();
+        demo_.reset();
+        demoStarted_ = false;
+        return ok;
+    }
+    bool recording() const { return demo_ != nullptr; }
 
 private:
     float now() const { return std::chrono::duration<float>(Clock::now() - start_).count(); }
@@ -769,6 +789,9 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
+bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
+bool LiveSession::stopRecord() { return s_->stopRecord(); }
+bool LiveSession::recording() const { return s_->recording(); }
 std::vector<Usercmd> LiveSession::unacknowledged() const { return s_->unacknowledged(); }
 int LiveSession::msec() const { return s_->msec(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }

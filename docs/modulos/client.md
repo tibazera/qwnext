@@ -148,3 +148,13 @@ Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou 
 ### exec e autoexec.cfg
 
 `exec ARQUIVO` roda um `.cfg` na sintaxe do QWNext, linha por linha, com `;` separando comandos. O arquivo é procurado como foi dado, depois em `qw/`, `id1/` e na pasta base, com até 1 MiB e o mesmo limite de aninhamento dos aliases. Na inicialização, antes do laço principal, o `autoexec.cfg` de `qw/` ou da pasta base roda sozinho. Configs do ezQuake continuam entrando pelo `importcfg`, que traduz os nomes.
+
+### Gravar demo (record / stop)
+
+`record NOME` grava `qw/NOME.qwd`; o nome vai sem pasta e sem extensão. `stop` fecha o arquivo.
+
+- **Por que não começa na hora:** a demo precisa começar no `svc_serverdata`, e um cliente já em jogo não consegue pedir o signon de novo, porque o servidor ignora o `new`. O ezQuake contorna isso escrevendo um signon falso a partir do próprio estado, o que ainda não temos.
+- **Espectador:** reconecta na hora com `LiveOptions::record`, e a gravação começa no signon. Não se perde nada.
+- **Jogador:** a gravação fica armada e começa na próxima troca de mapa, para não tirar ninguém da partida.
+
+Testado no KTX local com espectador: deu 80 KB e a demo tocou até o fim no próprio cliente.

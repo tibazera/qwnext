@@ -54,6 +54,9 @@ public:
     void setCmd(const Usercmd& c);
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
+    bool startRecord(const std::string& path);  // false if already recording or the file cannot be created
+    bool stopRecord();                          // false if not recording or the write failed
+    bool recording() const;
     // Prediction: the command the newest server frame answers, then every one sent after it (msec() each).
     std::vector<Usercmd> unacknowledged() const;
     int msec() const;
