@@ -52,8 +52,10 @@ O menu, a lista de servidores, as configurações, o placar e o HUD passam a ser
   - `CompileGeometry` guarda vértices e índices e `RenderGeometry` os copia para o `qw::Overlay` do quadro, com translate e scissor. O renderizador não muda.
   - As cores chegam pré-multiplicadas, como o pipeline do overlay espera.
   - `GenerateTexture` usa `createOverlayTexture`. O handle 0 do RmlUi significa "sem textura", então guardamos handle+1.
-  - `LoadTexture` (imagens de arquivo) ainda não é suportado e gera um aviso. Quando a arte precisar, entra um decodificador.
-  - Não há transformações 3D, máscaras nem filtros. O RmlUi segue funcionando sem eles.
+  - `LoadTexture` decodifica PNG, JPG, TGA e BMP com o stb_image (domínio público, só cabeçalho, fixado por commit no `CMakeLists.txt`; compilado em `src/ui/stb_image.cpp`) e pré-multiplica antes de enviar.
+  - `SetTransform` (rotate, scale, perspectiva) é aplicado na CPU: os vértices são projetados ao entrar no overlay, e o pipeline continua 2D. Gradientes sob transformação ainda usam as coordenadas sem transformar.
+  - `CompileShader`/`RenderShader` fazem `linear-gradient`, `radial-gradient` e `conic-gradient`, inclusive as formas `repeating-`. As paradas de cor viram uma rampa de 256×1 texels, e `ui.frag` calcula a posição na rampa por pixel (modo e geometria vão em `OverlayDraw::mode`/`geo` pelos push constants). As formas chegam em coordenadas locais da geometria, por isso `ui.vert` passa `pos` sem a translação.
+  - Ainda não há máscaras, camadas nem filtros (box-shadow, blur, glow). O RmlUi segue funcionando sem eles.
 - **Fonte:** `ui/fonts/DejaVuSans.ttf` vai junto com o projeto (licença em `ui/fonts/DejaVu-LICENSE.txt`). `uiFontPath()` prefere essa fonte e cai para a do sistema. A Segoe UI do Windows não desenhou texto no RmlUi.
 - **Verificação:** `qwnext-view --rml ui/test.rml` desenha o documento sobre o quadro. O resultado foi idêntico no Linux (lavapipe) e no Windows (RX 6800 XT): cartão com borda arredondada e texto colorido, com zero mensagens de validação.
 

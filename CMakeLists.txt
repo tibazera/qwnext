@@ -80,7 +80,11 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(rmlui)
-  target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
+  # stb_image (public domain, header only) decodes the UI's PNG/JPG art. Pinned to one commit.
+  FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+  FetchContent_MakeAvailable(stb)
+  target_include_directories(qwrender PRIVATE ${stb_SOURCE_DIR})
+  target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp src/ui/stb_image.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)

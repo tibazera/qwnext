@@ -51,6 +51,11 @@ struct OverlayDraw {
     float translate[2] = {0, 0};
     bool scissor = false;
     int clip[4] = {0, 0, 0, 0};  // x, y, width, height in pixels when scissor is set
+    // Gradient (RmlUi shaders): mode[0] 0 = textured, 1 = linear, 2 = radial, 3 = conic; mode[1] repeating;
+    // mode[2..3] first stop and stop span. geo: linear p0, p1-p0; radial centre, radii; conic centre, angle.
+    // The texture is then the 256x1 colour ramp, looked up per pixel.
+    float mode[4] = {0, 0, 0, 1};
+    float geo[4] = {0, 0, 0, 0};
 };
 struct Overlay {
     std::vector<OverlayVertex> vertices;

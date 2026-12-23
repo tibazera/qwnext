@@ -1,8 +1,13 @@
 #include "ui/rml.h"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/DecorationTypes.h>
 
+#include <stb_image.h>
+
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <unordered_map>
 #include <vector>
@@ -14,6 +19,13 @@ namespace {
 struct Geometry {
     std::vector<OverlayVertex> vertices;
     std::vector<uint32_t> indices;
+};
+
+// A compiled gradient: the shape for the fragment shader plus its colour ramp texture (overlay handle).
+struct Shader {
+    float mode[4] = {0, 0, 0, 1};
+    float geo[4] = {0, 0, 0, 0};
+    int ramp = -1;
 };
 
 class RenderBackend final : public Rml::RenderInterface {
@@ -31,27 +43,26 @@ public:
         return reinterpret_cast<Rml::CompiledGeometryHandle>(g);
     }
     void RenderGeometry(Rml::CompiledGeometryHandle h, Rml::Vector2f t, Rml::TextureHandle tex) override {
-        if (!out) return;
-        const auto* g = reinterpret_cast<const Geometry*>(h);
-        const auto base = static_cast<uint32_t>(out->vertices.size());
         OverlayDraw d;
-        d.firstIndex = static_cast<uint32_t>(out->indices.size());
-        d.indexCount = static_cast<uint32_t>(g->indices.size());
         d.texture = tex ? static_cast<int>(tex) - 1 : -1;
-        d.translate[0] = t.x;
-        d.translate[1] = t.y;
-        d.scissor = scissor_;
-        for (int k = 0; k < 4; k++) d.clip[k] = clip_[k];
-        out->vertices.insert(out->vertices.end(), g->vertices.begin(), g->vertices.end());
-        for (uint32_t i : g->indices) out->indices.push_back(base + i);
-        out->draws.push_back(d);
+        emit(reinterpret_cast<const Geometry*>(h), t, d);
     }
     void ReleaseGeometry(Rml::CompiledGeometryHandle h) override { delete reinterpret_cast<Geometry*>(h); }
 
-    // ponytail: no image decoder yet; documents use colours, borders, gradients and text. Add stb_image when art needs it.
-    Rml::TextureHandle LoadTexture(Rml::Vector2i&, const Rml::String& source) override {
-        Rml::Log::Message(Rml::Log::LT_WARNING, "image textures are not supported yet: %s", source.c_str());
-        return 0;
+    // PNG/JPG/TGA/BMP through stb_image, premultiplied for the overlay's blend.
+    Rml::TextureHandle LoadTexture(Rml::Vector2i& dim, const Rml::String& source) override {
+        int w = 0, h = 0, n = 0;
+        stbi_uc* px = stbi_load(source.c_str(), &w, &h, &n, 4);
+        if (!px) {
+            Rml::Log::Message(Rml::Log::LT_WARNING, "image %s: %s", source.c_str(), stbi_failure_reason());
+            return 0;
+        }
+        for (size_t i = 0; i < size_t(w) * h * 4; i += 4)
+            for (int c = 0; c < 3; c++) px[i + c] = static_cast<stbi_uc>((px[i + c] * px[i + 3] + 127) / 255);
+        dim = {w, h};
+        const Rml::TextureHandle t = GenerateTexture({px, size_t(w) * h * 4}, dim);
+        stbi_image_free(px);
+        return t;
     }
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> src, Rml::Vector2i dim) override {
         std::string err;
@@ -73,8 +84,110 @@ public:
         clip_[3] = r.Height();
     }
 
+    void SetTransform(const Rml::Matrix4f* m) override {
+        hasTransform_ = m != nullptr;
+        if (m) transform_ = *m;
+    }
+
+    // linear-gradient, radial-gradient, conic-gradient (and their repeating forms), evaluated per pixel in ui.frag.
+    Rml::CompiledShaderHandle CompileShader(const Rml::String& name, const Rml::Dictionary& p) override {
+        auto get = [&](const char* k) -> const Rml::Variant* {
+            auto it = p.find(k);
+            return it == p.end() ? nullptr : &it->second;
+        };
+        const Rml::Variant* stopsV = get("color_stop_list");
+        if (!stopsV) return 0;
+        const auto& stops = stopsV->GetReference<Rml::ColorStopList>();
+        if (stops.empty()) return 0;
+        auto* sh = new Shader;
+        if (name == "linear-gradient") {
+            const auto p0 = get("p0")->Get<Rml::Vector2f>(), p1 = get("p1")->Get<Rml::Vector2f>();
+            sh->mode[0] = 1;
+            sh->geo[0] = p0.x; sh->geo[1] = p0.y; sh->geo[2] = p1.x - p0.x; sh->geo[3] = p1.y - p0.y;
+        } else if (name == "radial-gradient") {
+            const auto c = get("center")->Get<Rml::Vector2f>(), r = get("radius")->Get<Rml::Vector2f>();
+            sh->mode[0] = 2;
+            sh->geo[0] = c.x; sh->geo[1] = c.y; sh->geo[2] = r.x; sh->geo[3] = r.y;
+        } else if (name == "conic-gradient") {
+            const auto c = get("center")->Get<Rml::Vector2f>();
+            sh->mode[0] = 3;
+            sh->geo[0] = c.x; sh->geo[1] = c.y; sh->geo[2] = get("angle")->Get<float>();
+        } else {
+            delete sh;
+            return 0;
+        }
+        if (const auto* rep = get("repeating")) sh->mode[1] = rep->Get<bool>() ? 1.f : 0.f;
+        // Ramp over [first stop, last stop]; the shader maps t into it.
+        const float s0 = stops.front().position.number, s1 = stops.back().position.number;
+        sh->mode[2] = s0;
+        sh->mode[3] = std::max(s1 - s0, 1e-4f);
+        uint8_t ramp[256 * 4];
+        for (int i = 0; i < 256; i++) {
+            const float t = s0 + (s1 - s0) * (i / 255.f);
+            size_t k = 0;
+            while (k + 1 < stops.size() && stops[k + 1].position.number < t) k++;
+            const auto& a = stops[k];
+            const auto& b = stops[std::min(k + 1, stops.size() - 1)];
+            const float span = b.position.number - a.position.number;
+            const float f = span > 1e-6f ? std::clamp((t - a.position.number) / span, 0.f, 1.f) : (t >= b.position.number ? 1.f : 0.f);
+            ramp[i * 4 + 0] = uint8_t(a.color.red + (b.color.red - a.color.red) * f + 0.5f);
+            ramp[i * 4 + 1] = uint8_t(a.color.green + (b.color.green - a.color.green) * f + 0.5f);
+            ramp[i * 4 + 2] = uint8_t(a.color.blue + (b.color.blue - a.color.blue) * f + 0.5f);
+            ramp[i * 4 + 3] = uint8_t(a.color.alpha + (b.color.alpha - a.color.alpha) * f + 0.5f);
+        }
+        std::string err;
+        sh->ramp = r_.createOverlayTexture(ramp, 256, 1, err);
+        if (sh->ramp < 0) {
+            Rml::Log::Message(Rml::Log::LT_ERROR, "gradient: %s", err.c_str());
+            delete sh;
+            return 0;
+        }
+        return reinterpret_cast<Rml::CompiledShaderHandle>(sh);
+    }
+    void RenderShader(Rml::CompiledShaderHandle s, Rml::CompiledGeometryHandle h, Rml::Vector2f t, Rml::TextureHandle) override {
+        const auto* sh = reinterpret_cast<const Shader*>(s);
+        OverlayDraw d;
+        d.texture = sh->ramp;
+        for (int k = 0; k < 4; k++) d.mode[k] = sh->mode[k], d.geo[k] = sh->geo[k];
+        emit(reinterpret_cast<const Geometry*>(h), t, d);
+    }
+    void ReleaseShader(Rml::CompiledShaderHandle s) override {
+        auto* sh = reinterpret_cast<Shader*>(s);
+        r_.releaseOverlayTexture(sh->ramp);
+        delete sh;
+    }
+
 private:
+    // Appends geometry to the frame's overlay. Under a transform the vertices are projected here on the CPU
+    // (translation folded in), so the overlay pipeline stays 2D.
+    // ponytail: gradients keep untransformed coordinates; a rotated gradient box shades as if unrotated.
+    void emit(const Geometry* g, Rml::Vector2f t, OverlayDraw d) {
+        if (!out) return;
+        const auto base = static_cast<uint32_t>(out->vertices.size());
+        d.firstIndex = static_cast<uint32_t>(out->indices.size());
+        d.indexCount = static_cast<uint32_t>(g->indices.size());
+        d.scissor = scissor_;
+        for (int k = 0; k < 4; k++) d.clip[k] = clip_[k];
+        if (hasTransform_ && d.mode[0] == 0) {
+            for (OverlayVertex v : g->vertices) {
+                const Rml::Vector4f q = transform_ * Rml::Vector4f(v.pos[0] + t.x, v.pos[1] + t.y, 0, 1);
+                const float w = std::abs(q.w) > 1e-6f ? q.w : 1e-6f;
+                v.pos[0] = q.x / w;
+                v.pos[1] = q.y / w;
+                out->vertices.push_back(v);
+            }
+        } else {
+            d.translate[0] = t.x;
+            d.translate[1] = t.y;
+            out->vertices.insert(out->vertices.end(), g->vertices.begin(), g->vertices.end());
+        }
+        for (uint32_t i : g->indices) out->indices.push_back(base + i);
+        out->draws.push_back(d);
+    }
+
     Renderer& r_;
+    bool hasTransform_ = false;
+    Rml::Matrix4f transform_;
     bool scissor_ = false;
     int clip_[4] = {0, 0, 0, 0};
 };
