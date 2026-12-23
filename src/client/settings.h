@@ -42,7 +42,8 @@ struct Settings {
     int notifyTime = 4, notifyLines = 4;   // ezQuake con_notifytime (1..20 s) / _con_notifylines (0..16) for on-screen prints
     float mYaw = 0.022f;                   // Quake m_yaw: degrees per pixel per sensitivity unit, sideways (negative inverts)
     bool chaseCam = false;
-    bool fastSky = false;                  // ezQuake r_fastsky: flat sky                 // ezQuake cl_chasecam: spectator camera behind the followed player                    // ezQuake scr_autoid: names over visible players
+    bool fastSky = false;
+    bool drawFlat = false;                 // ezQuake r_drawflat: plain-colour walls                  // ezQuake r_fastsky: flat sky                 // ezQuake cl_chasecam: spectator camera behind the followed player                    // ezQuake scr_autoid: names over visible players
     bool inactiveSound = true;             // ezQuake sys_inactivesound: keep playing sound without focus
     bool alwaysRun = true;                 // QWNext cl_run: 400 movement speed (ezQuake "always run"), else 200
     bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights

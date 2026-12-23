@@ -204,3 +204,7 @@ Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao f
 ### Céu simples (`r_fastsky`)
 
 `Renderer::setFastSky(true)` faz as superfícies de céu (kind 2) serem desenhadas como kind 4. O `world.frag` pinta essas superfícies com a cor média da textura do céu, lida da menor mip (`textureLod` em 16), com a gama aplicada e sem as duas camadas rolando. O cliente repassa a opção a cada quadro, e ela aparece na aba Vídeo como "Céu simples".
+
+### Paredes simples (`r_drawflat`)
+
+Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média da textura (menor mip) multiplicada pelo lightmap e pelas luzes dinâmicas, como no GLQuake. Água e céu continuam como antes. O `world.frag` agora testa cada kind por faixa, para que os novos números não caiam no ramo errado.

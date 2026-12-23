@@ -439,6 +439,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
             toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("video", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
+            toggle("video", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
             toggle("video", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
             toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
             toggle("video", "Partículas", "r_particles", settings.particles, "Ligadas", "Desligadas"),
