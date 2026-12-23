@@ -21,6 +21,11 @@ struct HudState {
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
     int shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;  // Tab held: the scoreboard
+    struct Label {  // scr_autoid: a player's name over their head, in window pixels
+        std::string name, left, top;  // left/top as "123px"
+        bool operator==(const Label&) const = default;
+    };
+    std::vector<Label> labels;
     struct Row {
         std::string name, team, frags, ping, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
         bool me = false;                                  // the tracked or own player

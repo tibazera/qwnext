@@ -60,6 +60,7 @@ struct Screens::Impl {
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
     std::vector<std::string> conLines, notify, center;
+    std::vector<HudState::Label> labels;
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
@@ -230,6 +231,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.RegisterArray<std::vector<std::string>>();
     hc.Bind("notify", &m.notify);
     hc.Bind("center", &m.center);
+    if (auto l = hc.RegisterStruct<HudState::Label>()) {
+        l.RegisterMember("name", &HudState::Label::name);
+        l.RegisterMember("left", &HudState::Label::left);
+        l.RegisterMember("top", &HudState::Label::top);
+    }
+    hc.RegisterArray<std::vector<HudState::Label>>();
+    hc.Bind("labels", &m.labels);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
         r.RegisterMember("name", &HudState::Row::name);
         r.RegisterMember("team", &HudState::Row::team);
@@ -424,6 +432,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
             toggle("video", "Partículas", "r_particles", settings.particles, "Ligadas", "Desligadas"),
             toggle("video", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
+            toggle("video", "Nomes sobre os jogadores", "scr_autoid", settings.autoId, "Visíveis", "Ocultos"),
             toggle("video", "Relógio", "scr_clock", settings.showClock, "Visível", "Oculto"),
             step("interface", "Altura do console", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
@@ -535,6 +544,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }
             sync(m.hudModel, "center", m.center, lines);
         }
+        sync(m.hudModel, "labels", m.labels, hud->labels);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::string>{} : hud->notify);
         sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);

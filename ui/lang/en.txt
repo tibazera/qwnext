@@ -113,3 +113,6 @@ Desligado = Off
 Sempre correr = Always run
 Som com a janela sem foco = Sound when unfocused
 Mudo = Muted
+Nomes sobre os jogadores = Names over players
+Visíveis = Shown
+Ocultos = Hidden

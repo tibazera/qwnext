@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -749,11 +749,11 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_particles" ? settings.particles : c == "sys_inactivesound" ? settings.inactiveSound
-                    : c == "cl_run" ? settings.alwaysRun : settings.drawViewModel;
+                    : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -1142,8 +1142,7 @@ int main(int argc, char** argv) {
                     }
                     firstFrameOfMap = true;
                     collision.reset();
-                    if (session)
-                        if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);
+                    if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);  // prediction, autoid sight
                     if (!assets->loadMap(ps.models[1], err, ps.models)) {  // the source is unusable without its map
                         if (selftest > 0 && badCurrent.empty()) return fail(err);
                         closeSource(err);
@@ -1346,6 +1345,32 @@ int main(int argc, char** argv) {
             next = std::max(next, now) + slice;
         }
         const auto f1 = Clock::now();
+        if (settings.autoId && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
+            const float d2r = 3.14159265f / 180, p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
+            const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
+            const float rt[3] = {std::sin(y), -std::cos(y), 0};
+            const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
+            const float focal = (pw / 2.f) / std::tan(settings.fov * d2r / 2);
+            for (const qw::SceneEntity& e : scene.entities) {
+                // live players only: their bodies come from player states (number 0); corpses are packet entities
+                if (e.slot < 0 || e.number || e.model != "progs/player.mdl" || e.slot == scene.tracked ||
+                    e.slot >= static_cast<int>(parser()->players.size())) continue;
+                const float head[3] = {e.origin[0], e.origin[1], e.origin[2] + 36};
+                const float d[3] = {head[0] - cam.origin[0], head[1] - cam.origin[1], head[2] - cam.origin[2]};
+                const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+                if (z < 16 || z > 2000) continue;
+                if (collision) {  // ponytail: hull 1 (player box) as the sight line; thin gaps hide a name
+                    const qw::Collision::Trace t = collision->trace({qw::Collision::Physent{}}, cam.origin, head);
+                    if (t.fraction < 1) continue;
+                }
+                const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
+                const float sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
+                const std::string& ui = parser()->players[e.slot].userinfo;
+                std::string name = qw::qwReadable(qw::infoStr(ui, "name"));
+                if (name.empty()) continue;
+                hs.labels.push_back({name, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
+            }
+        }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
@@ -1500,3 +1525,4 @@ int main(int argc, char** argv) {
     }
     return 0;
 }
+

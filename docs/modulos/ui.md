@@ -194,3 +194,13 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 
 - **`sys_inactivesound 0|1`** (Som): com 0, o mixer fica em volume 0 enquanto a janela não tem o foco do teclado e volta ao `volume` quando o foco retorna.
 - **`cl_run 0|1`** (Controles, "Sempre correr"): velocidade de 400 para frente, para os lados e para cima com 1, e 200 com 0. Ainda não há o `+speed` para correr só enquanto uma tecla está apertada.
+
+### Nomes sobre os jogadores (`scr_autoid`)
+
+Ligado por padrão (Vídeo, "Nomes sobre os jogadores").
+
+- **Quem ganha nome:** só jogadores vivos, ou seja, corpos que vêm dos player states (`number == 0`, `progs/player.mdl`), sem contar quem está sendo seguido, entre 16 e 2000 unidades à frente da câmera.
+- **Linha de visão:** um trace do hull 1 do mundo, a caixa do jogador. Frestas finas escondem o nome.
+- **Desenho:** a posição na tela usa a mesma projeção da câmera (fov horizontal). O nome vai em pixels do contexto da UI por `data-style-left`/`top`, num elemento filho do `data-for`; no próprio elemento do `data-for` o RmlUi avaliava o estilo fora do item.
+- **Colisão:** agora é carregada também para demos, porque a linha de visão precisa dela.
+- **O que foi testado:** um rótulo de teste apareceu na posição certa. Em pub1b.qwd, os quadros capturados não tinham jogador visível, então nenhum nome apareceu, o que está correto.

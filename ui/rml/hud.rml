@@ -63,6 +63,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 #notify .nl { display: block; color: #e8edf4; font-size: 15dp; font-effect: outline(1dp #000000d0); white-space: pre; }
 #center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
 #center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }
+.aid { position: absolute; width: 200px; text-align: center; font-size: 14dp; color: #f0f3f8; font-effect: outline(1dp #000000d0); }
 #cross { position: absolute; left: 50%; top: 50%; width: 40dp; margin-left: -20dp; margin-top: -14dp; text-align: center;
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
@@ -71,6 +72,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 <div id="fps" data-if="fps != ''">{{ fps }}</div>
 <div id="rtc" data-if="rtc != ''">{{ rtc }}</div>
 <div id="notify"><div class="nl" data-for="l : notify">{{ l }}</div></div>
+<div data-for="a : labels"><div class="aid" data-style-left="a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="center"><div class="cl" data-for="l : center">{{ l }}</div></div>
 <div id="cross" data-if="cross != ''">{{ cross }}</div>
 <div id="bar" data-if="bar">
