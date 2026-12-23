@@ -1141,7 +1141,8 @@ int main(int argc, char** argv) {
             }
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
-                const bool own = playing() || scene.tracked >= 0;
+                // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then
+                const bool own = playing() || (scene.tracked >= 0 && (st[0] != 0 || st[15] != 0));
                 if (own) {
                     hs.health = st[0]; hs.ammo = st[3]; hs.armor = st[4]; hs.shells = st[6]; hs.nails = st[7];
                     hs.rockets = st[8]; hs.cells = st[9]; hs.active = st[10]; hs.items = st[15];
