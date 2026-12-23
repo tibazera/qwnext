@@ -44,7 +44,8 @@ public:
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
-    std::string takeCommand();  // a console line an Ajustes row asked for, once ("" if none)
+    std::string takeCommand();
+    void setCapture(const std::string& command);  // Controles: the action waiting for a key ("" = none)  // a console line an Ajustes row asked for, once ("" if none)
     void hover(float x, float y);
     void button(float x, float y, bool down);  // raw left button, for dragging (console scrollbar)
     void wheel(float dy);  // SDL wheel units, positive = away from the user

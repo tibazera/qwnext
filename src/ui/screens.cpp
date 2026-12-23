@@ -32,7 +32,7 @@ struct Screens::Impl {
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
-    std::string chosen, command, stab = "jogador";
+    std::string chosen, command, stab = "jogador", capture;
     std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
@@ -317,7 +317,35 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
             step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
-        for (const auto& [key, line] : settings.binds) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
+        // Action rows: the keys that run each command now (own binds, else play defaults); clicking waits for a key.
+        static const std::pair<const char*, const char*> kActions[] = {
+            {"Atacar", "+attack"}, {"Pular", "+jump"}, {"Andar para frente", "+forward"}, {"Andar para trás", "+back"},
+            {"Mover à esquerda", "+moveleft"}, {"Mover à direita", "+moveright"}, {"Machado", "impulse 1"}, {"Espingarda", "impulse 2"},
+            {"Espingarda dupla", "impulse 3"}, {"Pregadora", "impulse 4"}, {"Super pregadora", "impulse 5"}, {"Lança-granadas", "impulse 6"},
+            {"Lança-foguetes", "impulse 7"}, {"Raio", "impulse 8"}, {"Próxima arma", "impulse 10"}, {"Arma anterior", "impulse 12"}};
+        auto keysFor = [&](const std::string& cmd) {
+            std::string keys;
+            auto add = [&](const std::string& k) { keys += (keys.empty() ? "" : ", ") + k; };
+            for (const auto& [k, line] : settings.binds)
+                if (line == cmd) add(k);
+            if (keys.empty())  // defaults count only while no own bind runs the command (the client's bindFor rule)
+                for (const auto& [k, line] : Settings::defaultBinds())
+                    if (line == cmd && !settings.binds.count(k)) add(k);
+            return keys.empty() ? std::string("—") : keys;
+        };
+        for (const auto& [label, cmd] : kActions) {
+            std::string id = std::string("bind-") + cmd;
+            for (char& c : id)
+                if (c == ' ' || c == '+') c = c == ' ' ? '-' : 'x';
+            const bool waiting = m.capture == cmd;
+            o.push_back({"controles", m.t(label), waiting ? m.t("Pressione uma tecla (Esc cancela)") : keysFor(cmd), "",
+                         std::string("capture ") + cmd, id, waiting});
+        }
+        for (const auto& [key, line] : settings.binds) {
+            bool listed = false;
+            for (const auto& a : kActions) listed |= line == a.second;
+            if (!listed) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
+        }
         if (o != m.opts) {
             m.opts = std::move(o);
             m.menuModel.DirtyVariable("opts");
@@ -439,6 +467,7 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
 
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 std::string Screens::takeCommand() { return std::exchange(impl_->command, {}); }
+void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
 

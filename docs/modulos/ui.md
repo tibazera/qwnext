@@ -121,3 +121,13 @@ O texto é escrito em português nos documentos e no código. `ui/lang/en.txt` m
 - Como o RmlUi aplica a tabela: `SystemInterface::TranslateString` (em `rml.cpp`) troca um nó de texto inteiro quando ele bate com uma chave. Por isso, texto traduzível fica num nó próprio (`<span>`), sem espaços ou outros textos grudados.
 - Como `screens.cpp` aplica a tabela: os rótulos que ele monta passam por `Impl::t()`, que usa a mesma tabela.
 - `Screens::setLanguage(en|pt-BR)` carrega a tabela e recarrega os três documentos, porque o texto é traduzido quando o documento carrega. Configuração `language` (padrão `pt-BR`), comando de console `language` e linha "Idioma" na aba Interface.
+
+### Trocar tecla pelo menu (aba Controles)
+
+A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, próxima arma e arma anterior. Cada linha mostra as teclas que rodam aquele comando: os binds do usuário ou, se não houver nenhum, os padrões de `Settings::defaultBinds()`.
+
+- **Fluxo da troca:**
+  - O clique na linha roda `capture COMANDO`. O cliente guarda `captureCmd` e a linha passa a mostrar "Pressione uma tecla".
+  - A próxima tecla, botão do mouse ou roda é ligada ao comando, e os outros binds do mesmo comando são removidos (uma tecla por ação, como no menu do ezQuake). Esc cancela.
+- **Padrões:** um padrão deixa de valer quando o comando dele já está ligado a outra tecla. Essa regra é a mesma no `bindFor` do cliente e na lista do menu.
+- **Selftest de Ajustes:** depois do toggle do HUD, roda `capture +jump`, injeta a tecla J e confere que `j -> +jump` foi salvo.

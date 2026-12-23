@@ -426,10 +426,11 @@ int main(int argc, char** argv) {
         if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
     };
 
+    std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
-        "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
+        "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
@@ -465,6 +466,11 @@ int main(int argc, char** argv) {
         if (c == "spectator") {
             if (toggleWanted(settings.spectator)) { settings.spectator = !settings.spectator; saveSettings(); }
             console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
+            return;
+        }
+        if (c == "capture") {  // menu only: the next key or mouse button gets bound to the rest of the line
+            captureCmd = rest();
+            screens->setCapture(captureCmd);
             return;
         }
         if (c == "language") {
@@ -651,13 +657,13 @@ int main(int argc, char** argv) {
     auto bindFor = [&](const std::string& key) -> const std::string* {
         if (key.empty()) return nullptr;
         if (auto b = settings.binds.find(key); b != settings.binds.end()) return &b->second;
-        static const std::map<std::string, std::string> kPlayKeys = {
-            {"w", "+forward"}, {"s", "+back"}, {"a", "+moveleft"}, {"d", "+moveright"}, {"space", "+jump"}, {"mouse1", "+attack"},
-            {"1", "impulse 1"}, {"2", "impulse 2"}, {"3", "impulse 3"}, {"4", "impulse 4"}, {"5", "impulse 5"}, {"6", "impulse 6"},
-            {"7", "impulse 7"}, {"8", "impulse 8"}, {"mwheelup", "impulse 10"}, {"mwheeldown", "impulse 12"}};
+        const auto& kPlayKeys = qw::Settings::defaultBinds();
         if (!playing()) return nullptr;
         auto d = kPlayKeys.find(key);
-        return d == kPlayKeys.end() ? nullptr : &d->second;
+        if (d == kPlayKeys.end()) return nullptr;
+        for (const auto& [k, line] : settings.binds)  // a command the user moved to another key leaves its default key
+            if (line == d->second) return nullptr;
+        return &d->second;
     };
     auto runBind = [&](const std::string& line, bool down) {  // a press runs the line, a release the "-" of each "+"
         for (const std::string& st : qw::Console::statements(line)) {
@@ -668,7 +674,8 @@ int main(int argc, char** argv) {
             runCommand(w);
         }
     };
-    bool settingsTabbed = false;  // page selftest: the Vídeo tab was clicked
+    bool settingsTabbed = false, settingsRebind = false;  // page selftest steps
+    int settingsRebindWait = 0;  // page selftest: the Vídeo tab was clicked
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
     while (!quit) {
@@ -756,6 +763,23 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && swallowText) { swallowText = false; continue; }
+            if (!captureCmd.empty() && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL)) {
+                std::string key = ev.type == SDL_EVENT_KEY_DOWN ? quakeKeyName(ev.key.key)
+                                : ev.type == SDL_EVENT_MOUSE_WHEEL ? (ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")
+                                : ev.button.button <= 5 ? "mouse" + std::to_string(ev.button.button) : "";
+                if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) key.clear();  // cancel
+                else if (key.empty()) continue;  // a key with no Quake name: keep waiting
+                if (!key.empty()) {
+                    for (auto it = settings.binds.begin(); it != settings.binds.end();)  // one key per action, like ezQuake's menu
+                        it = it->second == captureCmd ? settings.binds.erase(it) : std::next(it);
+                    settings.binds[key] = captureCmd;
+                    saveSettings();
+                }
+                captureCmd.clear();
+                screens->setCapture("");
+                swallowText = ev.type == SDL_EVENT_KEY_DOWN;
+                continue;
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
                 else if (menu.open) {
@@ -1149,6 +1173,12 @@ int main(int argc, char** argv) {
                 std::printf("qwnext: page console ran name/help/bogus, name saved as '%s'\n", settings.name.c_str());
                 pageChecked = true;
                 quit = true;
+            } else if (pageName == "settings" && settingsRebind) {
+                if (settings.binds.count("j") && settings.binds["j"] == "+jump" && captureCmd.empty() && qw::Settings::load(settingsPath).binds.count("j")) {
+                    std::printf("qwnext: page settings rebind: j -> +jump saved\n");
+                    pageChecked = true;
+                    quit = true;
+                } else if (++settingsRebindWait > 30) return fail("selftest-page: the Controles capture did not bind j to +jump");
             } else if (pageName == "settings" && !settingsTabbed && screens->firstCentre("#tab-video", cx, cy)) {
                 act(screens->click(cx, cy));  // themed menus: the HUD toggle sits on the Vídeo tab
                 settingsTabbed = true;
@@ -1163,8 +1193,12 @@ int main(int argc, char** argv) {
                     return fail("selftest-page: the HUD toggle did not change and save the setting");
                 std::printf("qwnext: page settings HUD toggle clicked, saved hud %d to %s\n", settings.showHud, settingsPath.c_str());
                 saved.close();  // Windows cannot delete an open file
-                pageChecked = true;
-                quit = true;
+                // Rebinding through the real event path: the capture line, then a key press, binds J to +jump.
+                runCommand({"capture", "+jump"});
+                SDL_Event e{};
+                e.type = SDL_EVENT_KEY_DOWN; e.key.key = SDLK_J; e.key.down = true; e.key.windowID = SDL_GetWindowID(win);
+                SDL_PushEvent(&e);
+                settingsRebind = true;
             } else {
             if (!screens->firstCentre(pageName == "servers" ? "card" : "demo", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome

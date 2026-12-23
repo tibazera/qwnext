@@ -33,6 +33,8 @@ struct Settings {
     std::string language = "pt-BR";  // UI language: pt-BR (as written) or en (ui/lang/en.txt)
     std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
     static bool parseTheme(const std::string& text, std::string& out);  // lower-case letters only, 1..24
+    // Play defaults used when a key has no bind of its own (WASD, space, mouse1, 1-8, wheel).
+    static const std::map<std::string, std::string>& defaultBinds();
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 
