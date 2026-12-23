@@ -83,7 +83,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 <div data-for="a : labels"><div class="aid" data-style-left="a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="center"><div class="cl" data-for="l : center">{{ l }}</div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
-<div id="cross" data-if="cross != ''">{{ cross }}</div>
+<div id="cross" data-if="cross != ''"><span data-style-color="crosscolor">{{ cross }}</span></div>
 <div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>
   <span id="source">{{ source }}</span>

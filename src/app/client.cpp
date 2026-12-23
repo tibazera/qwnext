@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "r_fastturb", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "r_fastturb", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -791,6 +791,11 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
             console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+        } else if (c == "crosshaircolor") {  // 0 white, 1 red, 2 green, 3 yellow, 4 cyan, 5 pink
+            const std::string v = rest();
+            if (v.size() == 1 && v[0] >= '0' && v[0] <= '5') { settings.crossColor = v[0] - '0'; saveSettings(); }
+            else if (!blank(v)) console.print("crosshaircolor: 0-5");
+            console.print("crosshaircolor " + std::to_string(settings.crossColor));
         } else if (c == "cl_maxfps" || c == "crosshair") {
             const std::string v = rest();
             int& n = c == "cl_maxfps" ? settings.maxFps : settings.crosshair;

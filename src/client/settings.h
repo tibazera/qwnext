@@ -56,6 +56,7 @@ struct Settings {
     bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
     bool invertMouse = false;              // ezQuake negative m_pitch
+    int crossColor = 0;                    // crosshaircolor: index into the HUD palette (0 white .. 5 pink)
     int crosshair = 1;                     // ezQuake crosshair: 0 off, 1 cross, 2 dot, 3 circle
     static bool parseConsole(const std::string& key, const std::string& text, Settings& s);  // scr_consize 0.1..1, scr_conalpha 0..1
     static bool parseMaxFps(const std::string& text, int& out);  // 0, or 30..10000

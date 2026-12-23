@@ -226,3 +226,7 @@ Em pub1b.qwd aparecem 10 jogadores e 1 espectador. Essa demo tem um time só, en
 ### Velocímetro (`show_speed`)
 
 Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em unidades por segundo, logo abaixo da mira. Demos `.qwd` não guardam a velocidade dos outros jogadores, então ali o valor fica em 0.
+
+### Cor da mira (`crosshaircolor`)
+
+`crosshaircolor 0-5` escolhe entre branca, vermelha, verde, amarela, ciano e rosa. A opção fica na aba HUD como "Cor da mira" e é gravada no `qwnext.cfg`. A cor vai por `data-style-color` num `span` dentro de `#cross`.

@@ -62,7 +62,7 @@ struct Screens::Impl {
     std::vector<std::string> conLines, notify, center;
     std::vector<HudState::Label> labels;
     std::vector<HudState::Team> teams;
-    std::string spectators, speed;
+    std::string spectators, speed, crossColor = "#ffffffd0";
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
@@ -93,6 +93,8 @@ std::string presetAfter(const std::string& cur, int d) {
         if (cur == kPresets[k]) i = k;
     return kPresets[(i + 4 + d) % 4];
 }
+const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
+const char* const kCrossColorName[] = {"Branca", "Vermelha", "Verde", "Amarela", "Ciano", "Rosa"};
 const char* const kCrossName[] = {"Desligada", "Cruz", "Ponto", "Círculo"};
 // cl_maxfps steps in the settings row: 0 (no cap) and the usual caps
 int fpsStep(int cur, int d) {
@@ -233,7 +235,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}, {"crosscolor", &m.crossColor}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
     for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
@@ -475,6 +477,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
             step("hud", "Mira", m.t(kCrossName[std::clamp(settings.crosshair, 0, 3)]), "crosshair " + std::to_string((settings.crosshair + 3) % 4),
                  "crosshair " + std::to_string((settings.crosshair + 1) % 4)),
+            step("hud", "Cor da mira", m.t(kCrossColorName[std::clamp(settings.crossColor, 0, 5)]),
+                 "crosshaircolor " + std::to_string((settings.crossColor + 5) % 6), "crosshaircolor " + std::to_string((settings.crossColor + 1) % 6)),
             toggle("controles", "Sempre correr", "cl_run", settings.alwaysRun, "Ligado", "Desligado"),
             toggle("controles", "Inverter mouse", "invertmouse", settings.invertMouse, "Invertido", "Normal"),
             step("controles", "Sensibilidade do mouse", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
@@ -567,6 +571,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
+        sync(m.hudModel, "crosscolor", m.crossColor, std::string(kCrossColor[std::clamp(settings.crossColor, 0, 5)]));
         sync(m.hudModel, "cross", m.cross, std::string(menu.open ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
         {
