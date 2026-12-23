@@ -492,7 +492,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Atacar", "+attack"}, {"Pular", "+jump"}, {"Andar para frente", "+forward"}, {"Andar para trás", "+back"},
             {"Mover à esquerda", "+moveleft"}, {"Mover à direita", "+moveright"}, {"Machado", "impulse 1"}, {"Espingarda", "impulse 2"},
             {"Espingarda dupla", "impulse 3"}, {"Pregadora", "impulse 4"}, {"Super pregadora", "impulse 5"}, {"Lança-granadas", "impulse 6"},
-            {"Lança-foguetes", "impulse 7"}, {"Raio", "impulse 8"}, {"Próxima arma", "impulse 10"}, {"Arma anterior", "impulse 12"}};
+            {"Lança-foguetes", "impulse 7"}, {"Raio", "impulse 8"}, {"Próxima arma", "impulse 10"}, {"Arma anterior", "impulse 12"},
+            {"Zoom (segurar)", "+zoom"}, {"Placar (segurar)", "+showscores"}, {"Chat", "messagemode"}, {"Chat do time", "messagemode2"},
+            {"Pular / nadar para cima", "+moveup"}, {"Nadar para baixo", "+movedown"}};
         auto keysFor = [&](const std::string& cmd) {
             std::string keys;
             auto add = [&](const std::string& k) { keys += (keys.empty() ? "" : ", ") + k; };

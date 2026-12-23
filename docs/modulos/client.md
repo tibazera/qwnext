@@ -179,3 +179,9 @@ Desligada por padrão. Na aba Jogador aparece como "Câmera de espectador".
 - **O que muda na cena:** o `buildScene(..., trackedBody)` passa a incluir o corpo de quem é seguido, e a arma na mão some.
 
 Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e calça dele.
+
+### +zoom e ações novas nos Controles
+
+- **`+zoom`:** enquanto a tecla está apertada, o fov vai para 50, e os nomes sobre os jogadores usam o mesmo fov.
+- **Ações novas que dá para trocar de tecla em Controles:** zoom, placar, chat (T), chat do time (Y), nadar para cima e nadar para baixo.
+- **Tab:** agora é um bind padrão (`+showscores`), então aparece na lista e pode ser trocado.

@@ -260,6 +260,6 @@ const std::map<std::string, std::string>& qw::Settings::defaultBinds() {
         {"w", "+forward"}, {"s", "+back"}, {"a", "+moveleft"}, {"d", "+moveright"}, {"space", "+jump"}, {"mouse1", "+attack"},
         {"1", "impulse 1"}, {"2", "impulse 2"}, {"3", "impulse 3"}, {"4", "impulse 4"}, {"5", "impulse 5"}, {"6", "impulse 6"},
         {"7", "impulse 7"}, {"8", "impulse 8"}, {"mwheelup", "impulse 10"}, {"mwheeldown", "impulse 12"},
-        {"t", "messagemode"}, {"y", "messagemode2"}};
+        {"t", "messagemode"}, {"y", "messagemode2"}, {"tab", "+showscores"}};
     return k;
 }

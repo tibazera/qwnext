@@ -444,7 +444,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+attack", "+back", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "r_fastturb", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -453,6 +453,7 @@ int main(int argc, char** argv) {
     uint64_t centerSeen = 0;
     std::string centerText;
     double centerUntil = 0;  // con_notifytime: server prints shown 4 s, at most 4
+    bool zoomed = false;
     std::map<std::string, std::string> aliases;  // alias NAME COMMANDS, from the user or the server's stufftext
     int aliasDepth = 0;                          // recursion guard
     std::function<void(const std::vector<std::string>&)> runCommand;
@@ -491,6 +492,7 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "+showscores" || c == "-showscores") { showScores = c[0] == '+'; return; }
+        if (c == "+zoom" || c == "-zoom") { zoomed = c[0] == '+'; return; }  // held: fov 50 (common QW zoom script)
         if (c == "capture") {  // menu only: the next key or mouse button gets bound to the rest of the line
             captureCmd = rest();
             screens->setCapture(captureCmd);
@@ -1406,7 +1408,7 @@ int main(int argc, char** argv) {
             const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
             const float rt[3] = {std::sin(y), -std::cos(y), 0};
             const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
-            const float focal = (pw / 2.f) / std::tan(settings.fov * d2r / 2);
+            const float focal = (pw / 2.f) / std::tan((zoomed ? 50 : settings.fov) * d2r / 2);
             for (const qw::SceneEntity& e : scene.entities) {
                 // live players only: their bodies come from player states (number 0); corpses are packet entities
                 if (e.slot < 0 || e.number || e.model != "progs/player.mdl" || e.slot == scene.tracked ||
@@ -1435,7 +1437,7 @@ int main(int argc, char** argv) {
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
                     if (const uint32_t f = assets->modelFlags(se.model)) particles.trail(se.number, f, se.origin, parser()->now);
-        cam.fovX = static_cast<float>(settings.fov);
+        cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {
             std::vector<qw::DrawParticle> dp;
