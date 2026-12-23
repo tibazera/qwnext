@@ -57,12 +57,15 @@ srow .frags { width: 70dp; font-family: Oxanium; font-weight: bold; font-size: 2
 srow .name { flex: 1; overflow: hidden; white-space: nowrap; }
 srow .team { width: 110dp; color: #9aa3b1; }
 srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
+#rtc { position: absolute; top: 36dp; left: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #e8edf4;
+       font-family: Oxanium; font-size: 15dp; }
 #cross { position: absolute; left: 50%; top: 50%; width: 40dp; margin-left: -20dp; margin-top: -14dp; text-align: center;
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
 </head>
 <body data-model="hud">
 <div id="fps" data-if="fps != ''">{{ fps }}</div>
+<div id="rtc" data-if="rtc != ''">{{ rtc }}</div>
 <div id="cross" data-if="cross != ''">{{ cross }}</div>
 <div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>

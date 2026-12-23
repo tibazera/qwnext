@@ -102,3 +102,6 @@ Cor da camisa = Shirt color
 Cor da calça = Pants color
 Arma na mão = Weapon in hand
 Oculta = Hidden
+Relógio = Clock
+Altura do console = Console height
+Opacidade do console = Console opacity

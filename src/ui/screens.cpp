@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <unordered_map>
@@ -62,7 +63,8 @@ struct Screens::Impl {
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    std::string input, status, state, source, map, clock, player, fps, cross;
+    std::string input, status, state, source, map, clock, player, fps, cross, rtc;
+    int conSize = -1, conAlpha = -1;
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;
@@ -218,7 +220,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
     for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
@@ -319,6 +321,7 @@ bool Screens::setLanguage(const std::string& lang) {
     };
     reload(m.menuDoc, m.theme == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + m.theme + "/menu.rml");
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
+    m.conSize = -1;
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
     m.applyFont();
     return true;
@@ -353,6 +356,16 @@ void Screens::resize(int width, int height) {
 void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                     Overlay& out) {
     Impl& m = *impl_;
+    if (settings.conSize != m.conSize || settings.conAlpha != m.conAlpha) {  // scr_consize / scr_conalpha
+        if (Rml::Element* con = m.conDoc->GetElementById("con")) {
+            con->SetProperty("height", std::to_string(settings.conSize) + "%");
+            char b[16];
+            std::snprintf(b, sizeof b, "#070a0e%02x", settings.conAlpha * 255 / 100);
+            con->SetProperty("background-color", b);
+        }
+        m.conSize = settings.conSize;
+        m.conAlpha = settings.conAlpha;
+    }
     sync(m.menuModel, "name", m.name, settings.name);
     sync(m.menuModel, "fullscreen", m.fullscreen, settings.fullscreen);
     sync(m.menuModel, "show_hud", m.showHud, settings.showHud);
@@ -404,6 +417,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("video", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
             toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
+            toggle("video", "Relógio", "scr_clock", settings.showClock, "Visível", "Oculto"),
+            step("interface", "Altura do console", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
+                 "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
+            step("interface", "Opacidade do console", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
+                 "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
             toggle("video", "Contador de fps", "show_fps", settings.showFps, "Visível", "Oculto"),
             step("video", "Limite de fps", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Sem limite"),
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
@@ -488,6 +506,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("sem origem");
     sync(m.menuModel, "session", m.session, session);
     if (hud) {
+        std::string rtc;
+        if (settings.showClock) {
+            const std::time_t now = std::time(nullptr);
+            char b[16];
+            std::strftime(b, sizeof b, "%H:%M", std::localtime(&now));
+            rtc = b;
+        }
+        sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
         sync(m.hudModel, "cross", m.cross, std::string(menu.open ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);

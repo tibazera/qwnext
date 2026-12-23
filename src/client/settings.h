@@ -36,10 +36,13 @@ struct Settings {
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..13 (Quake "color TOP BOTTOM")
     bool showFps = true;
+    bool showClock = false;                // ezQuake scr_clock: local time on the HUD
+    int conSize = 45, conAlpha = 95;       // ezQuake scr_consize / scr_conalpha as percents (10..100, 0..100)
     bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
     bool invertMouse = false;              // ezQuake negative m_pitch
     int crosshair = 1;                     // ezQuake crosshair: 0 off, 1 cross, 2 dot, 3 circle
+    static bool parseConsole(const std::string& key, const std::string& text, Settings& s);  // scr_consize 0.1..1, scr_conalpha 0..1
     static bool parseMaxFps(const std::string& text, int& out);  // 0, or 30..10000
     static bool parseTheme(const std::string& text, std::string& out);  // lower-case letters only, 1..24
     // Play defaults used when a key has no bind of its own (WASD, space, mouse1, 1-8, wheel).

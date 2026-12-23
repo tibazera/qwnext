@@ -174,3 +174,8 @@ Vão no userinfo da conexão seguinte (`\team`, `\skin`, `\topcolor`, `\bottomco
 ### Arma na mão (`r_drawviewmodel`)
 
 A arma em primeira pessoa aparece quando jogamos e também como espectador ao vivo seguindo alguém, porque o servidor manda os stats de quem está sendo seguido. Em demo `.qwd` ela só aparece no ponto de vista de quem gravou. `r_drawviewmodel 0|1` ou a linha "Arma na mão" na aba Vídeo. O contador de fps desceu para baixo da faixa superior, para não cobrir o nome do mapa.
+
+### Relógio e console
+
+- **`scr_clock 0|1`** (Vídeo, "Relógio"): hora local (HH:MM) no canto superior esquerdo do HUD.
+- **`scr_consize 0.1-1`** e **`scr_conalpha 0-1`** (Interface, "Altura do console" e "Opacidade do console"): mesmas frações do ezQuake, guardadas como porcentagem. `Screens::frame` aplica `height` e `background-color` em `#con` quando mudam, e de novo depois de recarregar o documento.

@@ -78,6 +78,19 @@ bool Settings::keyName(std::string& name) {
     return true;
 }
 
+// ezQuake writes these as fractions (scr_consize 0.45); kept as whole percents here
+static std::string pct(int p) { char b[16]; std::snprintf(b, sizeof b, "%.2f", p / 100.0); return b; }
+
+bool Settings::parseConsole(const std::string& key, const std::string& text, Settings& s) {
+    char* end = nullptr;
+    const double v = std::strtod(text.c_str(), &end);
+    if (text.empty() || *end || !(v >= 0 && v <= 1)) return false;
+    const int p = static_cast<int>(v * 100 + 0.5);
+    if (key == "scr_consize") { if (p < 10) return false; s.conSize = p; }
+    else s.conAlpha = p;
+    return true;
+}
+
 bool Settings::parseMaxFps(const std::string& text, int& out) {
     char* end = nullptr;
     const long v = std::strtol(text.c_str(), &end, 10);
@@ -124,6 +137,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "skin") s.skin = safeSkinName(value);
         else if (key == "color") { int c; if (parseColors(value, c) && c >= 0) { s.topColor = c >> 4; s.bottomColor = c & 15; } }
         else if (key == "show_fps" && (value == "0" || value == "1")) s.showFps = value == "1";
+        else if (key == "scr_clock" && (value == "0" || value == "1")) s.showClock = value == "1";
+        else if (key == "scr_consize" || key == "scr_conalpha") parseConsole(key, value, s);
         else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
@@ -156,7 +171,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
