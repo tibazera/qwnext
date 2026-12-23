@@ -17,12 +17,21 @@ struct Card {
     bool operator==(const Card&) const = default;
 };
 
+// One row of the Ajustes page: a label, the current value and the console lines the - and + (or toggle) buttons run.
+struct Opt {
+    std::string tab, label, value, dec, inc;
+    std::string id;    // element id of the toggle button (the command word; selftests click it)
+    bool on = false;   // toggles: highlighted when on
+    bool operator==(const Opt&) const = default;
+};
+
 struct Screens::Impl {
     std::vector<Card> cards;
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
-    std::string chosen;
+    std::string chosen, command, stab = "jogador";
+    std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico";
@@ -119,9 +128,30 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
+    if (auto o = mc.RegisterStruct<Opt>()) {
+        o.RegisterMember("tab", &Opt::tab);
+        o.RegisterMember("label", &Opt::label);
+        o.RegisterMember("value", &Opt::value);
+        o.RegisterMember("dec", &Opt::dec);
+        o.RegisterMember("inc", &Opt::inc);
+        o.RegisterMember("on", &Opt::on);
+        o.RegisterMember("id", &Opt::id);
+    }
+    mc.RegisterArray<std::vector<Opt>>();
+    mc.Bind("opts", &m.opts);
+    mc.Bind("stab", &m.stab);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
+        if (a == "cmd") {  // an Ajustes row: the client runs the line like a console command
+            ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            return;
+        }
+        if (a == "stab") {
+            ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
+            ip->menuModel.DirtyVariable("stab");
+            return;
+        }
         if (a == "filter") {  // a view choice, not a client action
             ip->filter = args.size() > 1 ? args[1].Get<Rml::String>() : "all";
             ip->menuModel.DirtyVariable("filter");
@@ -197,6 +227,54 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "scale", m.scale, settings.renderScale);
     sync(m.menuModel, "teamcolor", m.teamColor, Settings::colorsText(settings.teamColor));
     sync(m.menuModel, "enemycolor", m.enemyColor, Settings::colorsText(settings.enemyColor));
+    if (m.page == "settings") {
+        auto num = [](float v, const char* fmt) {
+            char b[32];
+            std::snprintf(b, sizeof b, fmt, v);
+            return std::string(b);
+        };
+        auto toggle = [](const char* tab, const char* label, const char* cmd, bool v, const char* onText, const char* offText) {
+            return Opt{tab, label, v ? onText : offText, "", std::string(cmd) + (v ? " 0" : " 1"), cmd, v};
+        };
+        auto step = [](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
+            return Opt{tab, label, std::move(value), dec, inc, "", false};
+        };
+        auto nextColor = [](int c, int d) {  // off, then 0..13 for both halves, wrapping
+            int i = c < 0 ? -1 : (c & 15);
+            i += d;
+            if (i < -1) i = 13;
+            if (i > 13) i = -1;
+            return i < 0 ? std::string("off") : std::to_string(i);
+        };
+        const float sens = settings.sensitivity, gam = settings.gamma, vol = settings.volume;
+        std::vector<Opt> o = {
+            toggle("jogador", "Entrar nos servidores como", "spectator", settings.spectator, "Espectador", "Jogador"),
+            step("jogador", "Cor do time", Settings::colorsText(settings.teamColor), "teamcolor " + nextColor(settings.teamColor, -1),
+                 "teamcolor " + nextColor(settings.teamColor, 1)),
+            step("jogador", "Cor do inimigo", Settings::colorsText(settings.enemyColor), "enemycolor " + nextColor(settings.enemyColor, -1),
+                 "enemycolor " + nextColor(settings.enemyColor, 1)),
+            toggle("jogador", "Skins dos jogadores", "noskins", settings.noSkins, "Desligadas (noskins)", "Ligadas"),
+            toggle("video", "Tela cheia", "fullscreen", settings.fullscreen, "Ligada", "Desligada"),
+            toggle("video", "V-sync", "vsync", settings.vsync, "Ligado", "Desligado (menor latência)"),
+            step("video", "Campo de visão", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
+            step("video", "Resolução 3D", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
+                 "renderscale " + std::to_string(settings.renderScale + 5)),
+            step("video", "Gama (menor = mais claro)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
+                 "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
+            toggle("video", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
+            step("controles", "Sensibilidade do mouse", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
+                 "sensitivity " + num(std::min(50.f, sens + 0.5f), "%.1f")),
+            step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
+                 "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
+            step("interface", "Tema do menu", m.theme, "menu_theme " + std::string(m.theme == "classico" ? "cinematica" : "classico"),
+                 "menu_theme " + std::string(m.theme == "classico" ? "cinematica" : "classico")),
+        };
+        for (const auto& [key, line] : settings.binds) o.push_back({"controles", "Tecla " + key, line, "unbind " + key, "", "", false});
+        if (o != m.opts) {
+            m.opts = std::move(o);
+            m.menuModel.DirtyVariable("opts");
+        }
+    }
     if (m.page == "servers") {
         std::vector<const ServerInfo*> up;
         for (const ServerInfo& s : servers)
@@ -312,6 +390,7 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
 }
 
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
+std::string Screens::takeCommand() { return std::exchange(impl_->command, {}); }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
 

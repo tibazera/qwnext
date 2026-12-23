@@ -99,3 +99,17 @@ O menu tem temas trocáveis. Cada tema é um `menu.rml` completo, com o mesmo da
 - Configuração `menu_theme` em `qwnext.cfg` (padrão `cinematica`), aplicada ao abrir o cliente, e comando de console `menu_theme NOME`. O nome aceita só letras minúsculas (vira nome de pasta).
 - **Cinemática (A):** fundo `bg.jpg` (captura do dm2 desfocada e clareada na preparação, já que o backend ainda não tem filtro de blur), brilho radial laranja, navegação grande em Oxanium à esquerda e painel de conteúdo à direita.
 - Próximos: Esports neon (B), Industrial Quake (C), idioma EN/PT-BR e as opções que faltam em relação a ezQuake, unezQuake e FTE.
+
+### Ajustes em abas (temas)
+
+Nos temas, Ajustes é uma tabela de opções montada em `Screens::frame` (struct `Opt`: aba, rótulo, valor, linha de console do − e do +, id e estado ligado). As abas são Jogador, Vídeo, Controles, Som e Interface, guardadas na variável `stab`.
+
+- Cada botão chama `action('cmd', linha)`. O cliente pega a linha com `Screens::takeCommand()` e a executa como um bind (`runBind`), ou seja, pelos mesmos comandos do console. Assim, opção nova é uma linha na tabela, sem ação nova no `Menu`.
+- Hoje a tabela tem:
+  - **Jogador:** espectador/jogador, cor do time e do inimigo, noskins;
+  - **Vídeo:** tela cheia, v-sync, fov, resolução 3D, gama, HUD;
+  - **Controles:** sensibilidade e os binds do usuário (× desfaz);
+  - **Som:** volume;
+  - **Interface:** tema do menu.
+- O que falta em relação a ezQuake, unezQuake e FTE está em `docs/estudos/menu-opcoes.md`.
+- O selftest de Ajustes clica primeiro em `#tab-video`, se existir, e depois no toggle `#hud`.

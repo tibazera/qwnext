@@ -59,6 +59,8 @@ chip.on { background-color: #ff8c1a; color: #140800; }
 #cards, #demos { display: block; overflow-y: auto; }
 #cards { height: 400dp; }
 #demos { height: 440dp; }
+#opts { display: block; max-height: 400dp; overflow-y: auto; }
+.set .value { flex: 0 0 216dp; margin-right: 8dp; }
 #home-list { display: block; height: 230dp; overflow-y: auto; margin-top: 18dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
@@ -165,30 +167,30 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
     </div>
   </div>
   <div class="panel" data-if="page == 'settings'">
-    <span class="kicker">VÍDEO · JOGADOR</span>
+    <span class="kicker">CONFIGURAÇÕES</span>
     <h2>Ajustes</h2>
+    <div class="chips">
+      <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
+      <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
+      <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
+      <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
+      <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>
+    </div>
     <span id="status">{{ status }}</span>
-    <span class="sub">Salvos em qwnext.cfg na pasta base. Digite para mudar o nome (até 15 caracteres).</span>
-    <div class="set"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
-    <div class="set"><span class="label">Tela cheia</span>
-      <button id="fullscreen" class="toggle" data-class-on="fullscreen" data-event-click="action('fullscreen')">{{ fullscreen ? 'Ligada' : 'Desligada' }}</button></div>
-    <div class="set"><span class="label">HUD</span>
-      <button id="hud" class="toggle" data-class-on="show_hud" data-event-click="action('hud')">{{ show_hud ? 'Visível' : 'Oculto' }}</button></div>
-    <div class="set"><span class="label">V-sync</span>
-      <button id="vsync" class="toggle" data-class-on="vsync" data-event-click="action('vsync')">{{ vsync ? 'Ligado' : 'Desligado (menor latência)' }}</button></div>
-    <div class="set"><span class="label">Campo de visão</span>
-      <button id="fov-down" class="step" data-event-click="action('fov-down')">−</button>
-      <span class="fov">{{ fov }}°</span>
-      <button id="fov-up" class="step" data-event-click="action('fov-up')">+</button></div>
-    <div class="set"><span class="label">Resolução 3D</span>
-      <button id="scale-down" class="step" data-event-click="action('scale-down')">−</button>
-      <span class="fov">{{ scale }}%</span>
-      <button id="scale-up" class="step" data-event-click="action('scale-up')">+</button></div>
-    <div class="set"><span class="label">Cor do time</span>
-      <button id="teamcolor" class="toggle" data-event-click="action('teamcolor')">{{ teamcolor == 'off' ? 'Própria' : teamcolor }}</button></div>
-    <div class="set"><span class="label">Cor do inimigo</span>
-      <button id="enemycolor" class="toggle" data-event-click="action('enemycolor')">{{ enemycolor == 'off' ? 'Própria' : enemycolor }}</button></div>
-    <span class="soon">Tema do menu: console, menu_theme classico|cinematica.</span>
+    <div class="set" data-if="stab == 'jogador'"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
+    <div id="opts">
+      <div class="set" data-for="o : opts" data-if="o.tab == stab">
+        <span class="label">{{ o.label }}</span>
+        <button class="toggle" data-if="o.dec == '' &amp;&amp; o.inc != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
+        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
+        <span class="fov" data-if="o.dec != '' &amp;&amp; o.inc != ''">{{ o.value }}</span>
+        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
+        <span class="value" data-if="o.inc == ''">{{ o.value }}</span>
+        <button class="step" data-if="o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
+      </div>
+    </div>
+    <span class="soon" data-if="stab == 'controles'">Binds: no console, bind TECLA COMANDO (ex.: bind f rocket). Padrões de jogo: WASD, espaço pula, mouse1 atira, 1-8 armas.</span>
+    <span class="soon">Salvos em qwnext.cfg. Mais opções (efeitos, HUD, demos, multiview) chegam com cada recurso: docs/estudos/menu-opcoes.md.</span>
   </div>
 </div>
 </body>

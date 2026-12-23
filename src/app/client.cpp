@@ -658,6 +658,7 @@ int main(int argc, char** argv) {
             runCommand(w);
         }
     };
+    bool settingsTabbed = false;  // page selftest: the Vídeo tab was clicked
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
     while (!quit) {
@@ -1071,6 +1072,7 @@ int main(int argc, char** argv) {
                 fpsFrames = 0;
             }
         }
+        if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
@@ -1137,10 +1139,14 @@ int main(int argc, char** argv) {
                 std::printf("qwnext: page console ran name/help/bogus, name saved as '%s'\n", settings.name.c_str());
                 pageChecked = true;
                 quit = true;
+            } else if (pageName == "settings" && !settingsTabbed && screens->firstCentre("#tab-video", cx, cy)) {
+                act(screens->click(cx, cy));  // themed menus: the HUD toggle sits on the Vídeo tab
+                settingsTabbed = true;
             } else if (pageName == "settings") {  // the HUD toggle: flips the setting and writes qwnext.cfg
                 const bool before = settings.showHud;
                 if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
                 act(screens->click(cx, cy));
+                if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);  // option rows run console lines
                 std::ifstream saved(qw::utf8Path(settingsPath), std::ios::binary);
                 const std::string text((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
                 if (settings.showHud == before || !menu.status.empty() || text != settings.serialize())
