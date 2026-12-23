@@ -439,13 +439,15 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
     uint64_t centerSeen = 0;
     std::string centerText;
     double centerUntil = 0;  // con_notifytime: server prints shown 4 s, at most 4
+    std::map<std::string, std::string> aliases;  // alias NAME COMMANDS, from the user or the server's stufftext
+    int aliasDepth = 0;                          // recursion guard
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -577,6 +579,19 @@ int main(int argc, char** argv) {
             int col;
             if (w.size() >= 2 && qw::Settings::parseColors(rest(), col) && col >= 0) { settings.topColor = col >> 4; settings.bottomColor = col & 15; saveSettings(); }
             console.print("color " + std::to_string(settings.topColor) + " " + std::to_string(settings.bottomColor) + " (vale na próxima conexão)");
+        } else if (c == "alias") {
+            if (w.size() == 1) for (const auto& [n, b] : aliases) console.print(n + " : " + b);
+            else if (w.size() == 2) aliases.erase(w[1]);
+            else { std::string b; for (size_t i = 2; i < w.size(); ++i) b += (i > 2 ? " " : "") + w[i]; aliases[w[1]] = b; }
+        } else if (auto al = aliases.find(c); al != aliases.end()) {
+            if (aliasDepth < 16) {
+                ++aliasDepth;
+                const std::string body = al->second;
+                for (const std::string& st : qw::Console::statements(body)) runCommand(qw::Console::split(st));
+                --aliasDepth;
+            }
+        } else if (c == "cmd") {  // cmd ARGS: straight to the server
+            if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
             console.open = true;
             console.input = c == "messagemode" ? "say " : "say_team ";
@@ -988,6 +1003,7 @@ int main(int argc, char** argv) {
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
             if (session)
+                for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
                 for (const std::string& line : session->takePrints()) {  // chat and frags: the console, and a few seconds on screen
                     console.print(line);
                     notifyLines.push_back({wall, line});

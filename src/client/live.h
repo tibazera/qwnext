@@ -58,6 +58,7 @@ public:
     std::vector<Usercmd> unacknowledged() const;
     int msec() const;
     int acknowledged() const;  // the newest outgoing sequence the server answered  // the command sent with every move from now on; an impulse goes out once
+    std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
     std::vector<std::string> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:

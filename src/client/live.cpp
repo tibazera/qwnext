@@ -112,6 +112,7 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
     std::vector<Usercmd> unacknowledged() const {
         std::vector<Usercmd> v;
         if (!chan_) return v;
@@ -126,7 +127,8 @@ public:
         cmd_ = c;
         cmd_.impulse = imp;
     }
-    std::vector<std::string> prints_;  // server prints (chat, frags), readable ASCII, not yet taken
+    std::vector<std::string> prints_;
+    std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
 
@@ -379,6 +381,11 @@ void Session::onStufftext(const std::string& text) {
                 p = v == std::string::npos ? info.size() : v;
             }
             log("stuff", line);
+        } else if (c == "alias" && !rest.empty()) {  // KTX: alias ready "cmd 012"... the client runs them by name
+            const size_t sp = rest.find(' ');
+            std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
+            if (body.size() >= 2 && body.front() == '"' && body.back() == '"') body = body.substr(1, body.size() - 2);
+            aliases_.push_back({rest.substr(0, sp), body});
         } else if (!c.empty()) {
             log("stuff", "(ignored) " + line);
         }
@@ -800,5 +807,6 @@ const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
 std::vector<std::string> LiveSession::takePrints() { return s_->takePrints(); }
+std::vector<std::pair<std::string, std::string>> LiveSession::takeAliases() { return s_->takeAliases(); }
 
 }  // namespace qw

@@ -136,3 +136,11 @@ As impressões do servidor (chat e frags) também vão para `HudState::notify`. 
 ### Centerprint (scr_centertime)
 
 `svc_centerprint` agora é guardado em `SvcParser::centerprint`, com `centerprintCount` subindo a cada mensagem para que a mesma frase repetida também apareça. O cliente mostra o texto por 2 segundos no centro do HUD (`#center`), uma linha por quebra; o `qwReadable` é aplicado linha a linha porque descarta as quebras. Vale para ao vivo e para demos. O parse tem teste de unidade. Ainda não vi um centerprint real na tela: no servidor local com um só jogador o KTX não começa a contagem.
+
+### alias e cmd
+
+- **`alias NOME COMANDOS`** define um alias; `alias NOME` apaga e `alias` sozinho lista. Digitar o nome roda os comandos, separados por `;`, com até 16 níveis de aninhamento.
+- **Aliases do servidor:** o stufftext `alias ...` do servidor também vira alias. O KTX manda `ready` = `cmd 012`, `notready` = `break` e outros.
+- **`cmd ARGS`** manda os argumentos direto ao servidor.
+
+Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou "qwnext is ready".
