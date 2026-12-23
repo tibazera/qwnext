@@ -403,6 +403,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gama (menor = mais claro)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("video", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
+            toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("video", "Contador de fps", "show_fps", settings.showFps, "Visível", "Oculto"),
             step("video", "Limite de fps", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Sem limite"),
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),

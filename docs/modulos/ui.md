@@ -170,3 +170,7 @@ Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e apar
 - **`color TOPO [BAIXO]`**: cores de 0 a 13.
 
 Vão no userinfo da conexão seguinte (`\team`, `\skin`, `\topcolor`, `\bottomcolor`). Nas linhas de texto (Nome, Time, Skin), clicar roda `edit COMANDO VALOR`, que abre o console com a linha já digitada: basta editar e dar Enter. As cores da camisa e da calça andam de 0 a 13 pelas setas.
+
+### Arma na mão (`r_drawviewmodel`)
+
+A arma em primeira pessoa aparece quando jogamos e também como espectador ao vivo seguindo alguém, porque o servidor manda os stats de quem está sendo seguido. Em demo `.qwd` ela só aparece no ponto de vista de quem gravou. `r_drawviewmodel 0|1` ou a linha "Arma na mão" na aba Vídeo. O contador de fps desceu para baixo da faixa superior, para não cobrir o nome do mapa.

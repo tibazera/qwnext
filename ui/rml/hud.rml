@@ -12,7 +12,7 @@
 #player { margin-right: 16dp; }
 #clock { margin-right: 16dp; font-family: Oxanium; }
 #map { margin-right: 120dp; color: #9aa3b1; }
-#fps { position: absolute; top: 6dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
+#fps { position: absolute; top: 36dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
        border-radius: 4dp; font-size: 14dp; }
 
 #status { position: absolute; left: 0; right: 0; bottom: 0; height: 96dp;

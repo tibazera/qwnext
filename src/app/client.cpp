@@ -439,7 +439,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -655,8 +655,8 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
         }
-        else if (c == "show_fps" || c == "invertmouse") {
-            bool& b = c == "show_fps" ? settings.showFps : settings.invertMouse;
+        else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel") {
+            bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -1074,11 +1074,13 @@ int main(int argc, char** argv) {
                         for (int k = 0; k < 3; k++) cam.origin[k] = st.origin[k];
                         cam.origin[2] += 22;
                     }
-                    const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
-                    if (wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
-                        scene.entities.push_back({ps.models[wm], ps.playerStates[ps.playernum].weaponframe,
-                                                  {cam.origin[0], cam.origin[1], cam.origin[2]}, {-cam.angles[0], cam.angles[1], 0}});
                 }
+                // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
+                const bool ownStats = scene.tracked == ps.playernum || (session && session->active() && ps.spectator);
+                const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
+                if (settings.drawViewModel && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
+                    scene.entities.push_back({ps.models[wm], ps.playerStates[scene.tracked].weaponframe,
+                                              {cam.origin[0], cam.origin[1], cam.origin[2]}, {-cam.angles[0], cam.angles[1], 0}});
             } else if (camMap != mapKey) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
                 if (const auto& sp = assets->spawn()) {
                     cam = qw::Camera{};

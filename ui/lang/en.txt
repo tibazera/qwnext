@@ -100,3 +100,5 @@ Nenhum = None
 Padrão = Default
 Cor da camisa = Shirt color
 Cor da calça = Pants color
+Arma na mão = Weapon in hand
+Oculta = Hidden

@@ -35,7 +35,8 @@ struct Settings {
     std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..13 (Quake "color TOP BOTTOM")
-    bool showFps = true;                   // ezQuake show_fps
+    bool showFps = true;
+    bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
     bool invertMouse = false;              // ezQuake negative m_pitch
     int crosshair = 1;                     // ezQuake crosshair: 0 off, 1 cross, 2 dot, 3 circle
