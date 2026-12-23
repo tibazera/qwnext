@@ -64,6 +64,11 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 #center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
 #center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }
 .aid { position: absolute; width: 200px; text-align: center; font-size: 14dp; color: #f0f3f8; font-effect: outline(1dp #000000d0); }
+#teams { display: flex; margin-bottom: 8dp; }
+#teams tm { display: block; flex: 1; padding: 6dp 10dp; margin-right: 6dp; background-color: #ffffff12; font-size: 17dp; }
+#teams tm b { font-family: Oxanium; font-weight: bold; font-size: 22dp; }
+#teams tm i { color: #9aa3b1; }
+#specs { margin-top: 8dp; color: #9aa3b1; font-size: 14dp; }
 #cross { position: absolute; left: 50%; top: 50%; width: 40dp; margin-left: -20dp; margin-top: -14dp; text-align: center;
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
@@ -98,11 +103,13 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 </div>
 <div id="scores" data-if="scores">
   <h3>Placar<span>{{ map }}</span></h3>
+  <div id="teams" data-if="teams.size > 0"><tm data-for="t : teams"><b>{{ t.frags }}</b> {{ t.name }} <i>({{ t.players }})</i></tm></div>
   <srow class="head"><div class="col"></div><span class="frags">FRAGS</span><span class="name">JOGADOR</span><span class="team">TIME</span><span class="ping">PING</span></srow>
   <srow data-for="r : rows" data-class-me="r.me">
     <div class="col"><sw data-style-background-color="r.top"></sw><sw data-style-background-color="r.bottom"></sw></div>
     <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span><span class="team">{{ r.team }}</span><span class="ping">{{ r.ping }}</span>
   </srow>
+  <div id="specs" data-if="spectators != ''"><span>Espectadores:</span> {{ spectators }}</div>
 </div>
 </body>
 </rml>

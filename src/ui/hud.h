@@ -21,6 +21,12 @@ struct HudState {
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
     int shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;  // Tab held: the scoreboard
+    struct Team {  // team games: frags summed per team, best first
+        std::string name, frags, players;
+        bool operator==(const Team&) const = default;
+    };
+    std::vector<Team> teams;  // empty unless two or more teams are playing
+    std::string spectators;   // how many spectators, "" when none
     struct Label {  // scr_autoid: a player's name over their head, in window pixels
         std::string name, left, top;  // left/top as "123px"
         bool operator==(const Label&) const = default;

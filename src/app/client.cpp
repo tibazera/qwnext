@@ -1306,6 +1306,17 @@ int main(int argc, char** argv) {
                                                    std::to_string(pi.ping), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me}});
                     }
                     std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    std::map<std::string, std::pair<int, int>> teams;  // team: frags, players
+                    for (const auto& [f, r] : rows) if (!r.team.empty()) { teams[r.team].first += f; teams[r.team].second++; }
+                    if (teams.size() >= 2) {
+                        std::vector<std::pair<std::string, std::pair<int, int>>> t(teams.begin(), teams.end());
+                        std::stable_sort(t.begin(), t.end(), [](const auto& a, const auto& b) { return a.second.first > b.second.first; });
+                        for (const auto& [n, fp] : t) hs.teams.push_back({n, std::to_string(fp.first), std::to_string(fp.second)});
+                    }
+                    int specs = 0;
+                    for (int k = 0; k < qw::kMaxClients; k++)
+                        if (parser()->players[k].userinfo.find("\\*spectator\\1") != std::string::npos) specs++;
+                    if (specs) hs.spectators = std::to_string(specs);
                     for (auto& r : rows) hs.rows.push_back(std::move(r.second));
                 }
             }

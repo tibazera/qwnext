@@ -215,3 +215,10 @@ Um teste de unidade cobre todas as opções novas do menu: cada uma precisa sobr
 ### Aba HUD
 
 Os Ajustes ganharam a aba "HUD", entre Vídeo e Controles, nos três temas. Ela reúne HUD, nomes sobre os jogadores, relógio, contador de fps e mira, e a aba Vídeo fica só com imagem e efeitos. O selftest da página clica em `#tab-hud` para achar a linha do HUD.
+
+### Placar: times e espectadores
+
+- **Times:** quando há dois times ou mais com nome, aparece uma faixa acima da lista com o total de frags e o número de jogadores de cada um, do maior para o menor.
+- **Espectadores:** embaixo aparece "Espectadores: N" (`*spectator 1` no userinfo).
+
+Em pub1b.qwd aparecem 10 jogadores e 1 espectador. Essa demo tem um time só, então a faixa de times não aparece, como deveria.
