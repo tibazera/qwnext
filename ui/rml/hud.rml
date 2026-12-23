@@ -3,14 +3,60 @@
 <title>hud</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
 <style>
-#bar { position: absolute; left: 0; right: 0; bottom: 0; height: 40dp; padding: 0 12dp;
-       background-color: #0a0e14d0; border-top: 2dp #28aae6; display: flex; align-items: center; }
-#state { padding: 3dp 8dp; background-color: #28aae6; color: #0a0e14; border-radius: 4dp; margin-right: 12dp; }
-#source { flex: 1; color: #8a96a3; }
+/* In-game HUD: status strip (source, state, clock), the player's status bar (health, armour, ammo, weapons,
+   powerups) when there is one, the scoreboard while Tab is held, and the frame counter. */
+#bar { position: absolute; left: 0; right: 0; top: 0; height: 30dp; padding: 0 12dp;
+       decorator: linear-gradient(to bottom, #05070be0, #05070b00); display: flex; align-items: center; font-size: 14dp; }
+#state { padding: 2dp 8dp; background-color: #ff8c1a; color: #140800; border-radius: 3dp; margin-right: 12dp; font-size: 13dp; }
+#source { flex: 1; color: #9aa3b1; }
 #player { margin-right: 16dp; }
-#clock { margin-right: 16dp; }
+#clock { margin-right: 16dp; font-family: Oxanium; }
+#map { margin-right: 120dp; color: #9aa3b1; }
 #fps { position: absolute; top: 6dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
        border-radius: 4dp; font-size: 14dp; }
+
+#status { position: absolute; left: 0; right: 0; bottom: 0; height: 96dp;
+          decorator: linear-gradient(to top, #05070bd8 0%, #05070b00 100%); }
+.stat { position: absolute; bottom: 18dp; height: 56dp; display: block; }
+.stat .num { font-family: Oxanium; font-weight: bold; font-size: 48dp; line-height: 52dp; }
+.stat .lbl { position: absolute; left: 2dp; top: -12dp; font-size: 11dp; letter-spacing: 2dp; color: #9aa3b1; }
+#health { left: 36dp; width: 180dp; }
+#health .num { color: #ffffff; }
+#health.low .num { color: #ff4a3a; }
+#health .meter { position: absolute; left: 0; bottom: -6dp; height: 4dp; background-color: #ff8c1a; border-radius: 2dp; }
+#armor { left: 230dp; width: 150dp; }
+#armor .num { color: #c8ced8; }
+#armor.green .num { color: #5fd36f; }
+#armor.yellow .num { color: #f2c94c; }
+#armor.red .num { color: #ff5a4a; }
+#ammo { right: 36dp; width: 150dp; text-align: right; }
+#ammo .num { color: #ffb36b; }
+#ammo .lbl { left: auto; right: 2dp; }
+#powerups { position: absolute; left: 400dp; bottom: 34dp; font-family: Oxanium; font-weight: bold; font-size: 20dp; color: #b27cff; letter-spacing: 2dp; }
+
+#weapons { position: absolute; left: 50%; margin-left: -232dp; width: 464dp; bottom: 20dp; display: flex; }
+wpn { display: block; width: 54dp; height: 44dp; margin: 0 2dp; border-radius: 6dp; text-align: center;
+      background-color: #ffffff0a; border: 1dp #ffffff12; color: #ffffff30; }
+wpn.owned { color: #d7dce4; background-color: #ffffff14; }
+wpn.active { color: #140800; border-width: 0; decorator: linear-gradient(to bottom, #ffb04a, #ff6a1a); }
+wpn .k { display: block; font-size: 10dp; line-height: 12dp; margin-top: 3dp; opacity: 0.7; }
+wpn .n { display: block; font-family: Oxanium; font-weight: bold; font-size: 15dp; line-height: 16dp; }
+wpn .a { display: block; font-size: 11dp; line-height: 12dp; }
+
+#scores { position: absolute; left: 50%; top: 90dp; width: 640dp; margin-left: -320dp; padding: 20dp 24dp; border-radius: 12dp;
+          background-color: #0a0d13e8; border: 1dp #ffffff18; }
+#scores h3 { display: block; font-family: Oxanium; font-weight: bold; font-size: 24dp; margin-bottom: 10dp; }
+#scores h3 span { color: #9aa3b1; font-family: "DejaVu Sans"; font-weight: normal; font-size: 14dp; margin-left: 12dp; }
+srow { display: flex; align-items: center; height: 30dp; padding: 0 8dp; border-radius: 5dp; font-size: 16dp; }
+srow.head { color: #8d97a6; font-size: 12dp; letter-spacing: 2dp; height: 22dp; }
+srow.head .frags { font-family: "DejaVu Sans"; font-weight: normal; font-size: 12dp; }
+srow.me { background-color: #ff8c1a26; }
+srow .col { flex: 0 0 22dp; height: 20dp; margin-right: 12dp; display: block; }
+srow .col sw { display: block; width: 22dp; height: 10dp; }
+srow .frags { width: 70dp; font-family: Oxanium; font-weight: bold; font-size: 20dp; }
+srow .name { flex: 1; overflow: hidden; white-space: nowrap; }
+srow .team { width: 110dp; color: #9aa3b1; }
+srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 </style>
 </head>
 <body data-model="hud">
@@ -21,6 +67,28 @@
   <span id="player" data-if="player != ''">{{ player }}</span>
   <span id="clock" data-if="clock != ''">{{ clock }}</span>
   <span id="map">{{ map }}</span>
+</div>
+<div id="status" data-if="bar &amp;&amp; health > -1">
+  <div id="health" class="stat" data-class-low="health &lt; 26">
+    <span class="lbl">VIDA</span><div class="num">{{ health }}</div>
+    <div class="meter" data-style-width="(health > 100 ? 100 : (health &lt; 0 ? 0 : health)) * 1.6 + 'dp'"></div>
+  </div>
+  <div id="armor" class="stat" data-attr-class="'stat ' + armor_class"><span class="lbl">ARMADURA</span><div class="num">{{ armor }}</div></div>
+  <div id="powerups">{{ powerups }}</div>
+  <div id="weapons">
+    <wpn data-for="w : weapons" data-class-owned="w.owned" data-class-active="w.active">
+      <span class="k">{{ w.key }}</span><span class="n">{{ w.name }}</span><span class="a">{{ w.ammo }}</span>
+    </wpn>
+  </div>
+  <div id="ammo" class="stat"><span class="lbl">MUNIÇÃO</span><div class="num">{{ ammo }}</div></div>
+</div>
+<div id="scores" data-if="scores">
+  <h3>Placar<span>{{ map }}</span></h3>
+  <srow class="head"><div class="col"></div><span class="frags">FRAGS</span><span class="name">JOGADOR</span><span class="team">TIME</span><span class="ping">PING</span></srow>
+  <srow data-for="r : rows" data-class-me="r.me">
+    <div class="col"><sw data-style-background-color="r.top"></sw><sw data-style-background-color="r.bottom"></sw></div>
+    <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span><span class="team">{{ r.team }}</span><span class="ping">{{ r.ping }}</span>
+  </srow>
 </div>
 </body>
 </rml>

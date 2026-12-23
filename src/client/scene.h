@@ -19,6 +19,7 @@ struct SceneEntity {
 
 // The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.
 std::string playerSkinName(const std::string& userinfo);
+std::string infoStr(const std::string& info, const std::string& key);  // a \\key\\value userinfo field, "" if absent
 std::string safeSkinName(std::string name);  // the same rules for any name: the name, or empty
 
 // QW userinfo colours of a player: topcolor << 4 | bottomcolor, each clamped to 0..13 like the original client.

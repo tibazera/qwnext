@@ -2,6 +2,7 @@
 // Builds overlay geometry only; the renderer draws it over the scene.
 #pragma once
 #include <string>
+#include <vector>
 
 #include "render/renderer.h"
 #include "ui/font.h"
@@ -14,6 +15,16 @@ struct HudState {
     std::string state;   // "playing", "paused", "end", "connecting", "spectating"
     std::string clock;   // "m:ss.s", empty for live
     std::string player;  // tracked player name, empty for the free camera
+    // The tracked or own player's QW stats; health < 0 = none (free camera, not connected).
+    int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
+    int shells = 0, nails = 0, rockets = 0, cells = 0;
+    bool scores = false;  // Tab held: the scoreboard
+    struct Row {
+        std::string name, team, frags, ping, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
+        bool me = false;                                  // the tracked or own player
+        bool operator==(const Row&) const = default;
+    };
+    std::vector<Row> rows;  // players by frags, highest first
 };
 
 // Appends a filled rectangle with a premultiplied colour (texture 0 = white).

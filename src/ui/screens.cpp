@@ -27,6 +27,13 @@ struct Opt {
     bool operator==(const Opt&) const = default;
 };
 
+// The status bar's weapon strip: QW IT_ bits of stats[15], highlighted on stats[10] (STAT_ACTIVEWEAPON).
+struct Weapon {
+    std::string key, name, ammo;
+    bool owned = false, active = false;
+    bool operator==(const Weapon&) const = default;
+};
+
 struct Screens::Impl {
     std::vector<Card> cards;
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
@@ -51,6 +58,11 @@ struct Screens::Impl {
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     std::string input, status, state, source, map, clock, player, fps;
     bool bar = false;  // a source is open: the status bar shows
+    int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
+    bool scores = false;
+    std::vector<HudState::Row> rows;
+    std::vector<Weapon> weapons;
+    std::string armorClass, powerups;  // armorClass: green/yellow/red/""; powerups: "QUAD PENT RING" text
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
@@ -185,6 +197,32 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
+    for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
+                             {"shells", &m.shells}, {"nails", &m.nails}, {"rockets", &m.rockets}, {"cells", &m.cells}})
+        hc.Bind(name, ptr);
+    hc.Bind("scores", &m.scores);
+    if (auto r = hc.RegisterStruct<HudState::Row>()) {
+        r.RegisterMember("name", &HudState::Row::name);
+        r.RegisterMember("team", &HudState::Row::team);
+        r.RegisterMember("frags", &HudState::Row::frags);
+        r.RegisterMember("ping", &HudState::Row::ping);
+        r.RegisterMember("top", &HudState::Row::top);
+        r.RegisterMember("bottom", &HudState::Row::bottom);
+        r.RegisterMember("me", &HudState::Row::me);
+    }
+    hc.RegisterArray<std::vector<HudState::Row>>();
+    hc.Bind("rows", &m.rows);
+    if (auto w = hc.RegisterStruct<Weapon>()) {
+        w.RegisterMember("key", &Weapon::key);
+        w.RegisterMember("name", &Weapon::name);
+        w.RegisterMember("ammo", &Weapon::ammo);
+        w.RegisterMember("owned", &Weapon::owned);
+        w.RegisterMember("active", &Weapon::active);
+    }
+    hc.RegisterArray<std::vector<Weapon>>();
+    hc.Bind("weapons", &m.weapons);
+    hc.Bind("armor_class", &m.armorClass);
+    hc.Bind("powerups", &m.powerups);
     m.hudModel = hc.GetModelHandle();
 
     Rml::DataModelConstructor cc = ctx.CreateDataModel("console");
@@ -391,6 +429,35 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "map", m.map, hud->map);
         sync(m.hudModel, "clock", m.clock, hud->clock);
         sync(m.hudModel, "player", m.player, hud->player);
+        sync(m.hudModel, "health", m.health, hud->health);
+        sync(m.hudModel, "armor", m.armor, hud->armor);
+        sync(m.hudModel, "ammo", m.ammo, hud->ammo);
+        sync(m.hudModel, "items", m.items, hud->items);
+        sync(m.hudModel, "active", m.active, hud->active);
+        sync(m.hudModel, "shells", m.shells, hud->shells);
+        sync(m.hudModel, "nails", m.nails, hud->nails);
+        sync(m.hudModel, "rockets", m.rockets, hud->rockets);
+        sync(m.hudModel, "cells", m.cells, hud->cells);
+        sync(m.hudModel, "scores", m.scores, hud->scores);
+        sync(m.hudModel, "rows", m.rows, hud->rows);
+        static const struct { int bit; const char* name; int ammo; } kWeapons[] = {
+            {4096, "AXE", -1}, {1, "SG", 0}, {2, "SSG", 0}, {4, "NG", 1}, {8, "SNG", 1}, {16, "GL", 2}, {32, "RL", 2}, {64, "LG", 3}};
+        const int ammoOf[4] = {hud->shells, hud->nails, hud->rockets, hud->cells};
+        std::vector<Weapon> ws;
+        for (int k = 0; k < 8; k++) {
+            const auto& w = kWeapons[k];
+            ws.push_back({std::to_string(k + 1), w.name, w.ammo < 0 ? "" : std::to_string(ammoOf[w.ammo]), k == 0 || (hud->items & w.bit) != 0,
+                          hud->active == w.bit});
+        }
+        sync(m.hudModel, "weapons", m.weapons, ws);
+        const int it = hud->items;
+        sync(m.hudModel, "armor_class", m.armorClass, std::string(it & 32768 ? "red" : it & 16384 ? "yellow" : it & 8192 ? "green" : ""));
+        std::string pw;
+        if (it & 4194304) pw += "QUAD ";
+        if (it & 1048576) pw += "PENT ";
+        if (it & 524288) pw += "RING ";
+        if (it & 2097152) pw += "SUIT ";
+        sync(m.hudModel, "powerups", m.powerups, pw);
     }
     sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud);
     const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"

@@ -11,7 +11,7 @@ Uso
   Ajustes (nome, tela cheia, HUD, v-sync, FOV, escala, cores e skins de time/inimigo).
   O cliente entra como espectador. Para jogar: spectator 0 no console e conecte de novo
   (W/S/A/D, Espaço pula, mouse mira e atira, 1-8 armas, sensitivity 3).
-  Tab troca o jogador seguido; Espaço pausa a demo; ` (crase) abre o console.
+  Clique esquerdo troca o jogador seguido; Tab segurado mostra o placar; Espaço pausa a demo; ` (crase) abre o console.
   Console: help lista os comandos. Exemplos:
     connect qw.servidor.com:27500     playdemo minhademo.mvd
     importcfg C:\ezquake\ezquake\configs\config.cfg      (mostra o que dá para trazer; "apply" aplica)

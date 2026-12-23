@@ -131,3 +131,15 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
   - A próxima tecla, botão do mouse ou roda é ligada ao comando, e os outros binds do mesmo comando são removidos (uma tecla por ação, como no menu do ezQuake). Esc cancela.
 - **Padrões:** um padrão deixa de valer quando o comando dele já está ligado a outra tecla. Essa regra é a mesma no `bindFor` do cliente e na lista do menu.
 - **Selftest de Ajustes:** depois do toggle do HUD, roda `capture +jump`, injeta a tecla J e confere que `j -> +jump` foi salvo.
+
+### HUD do jogo e placar (`ui/rml/hud.rml`)
+
+- **Barra de status:** aparece quando há um jogador (o próprio, ou o acompanhado como espectador) e o HUD está ligado. Mostra:
+  - vida, com cor de alerta abaixo de 26 e uma barra;
+  - armadura, com a cor do tipo (verde, amarela ou vermelha, pelos bits IT_ARMOR);
+  - powerups (QUAD, PENT, RING, SUIT);
+  - a faixa das 8 armas, com as que o jogador tem acesas, a atual em destaque e a munição de cada uma;
+  - a munição da arma atual.
+- **Origem dos números:** os stats QW (`stats[0,3,4,6..10,15]`). A faixa de armas é montada em `Screens::frame` (struct `Weapon`).
+- **Placar:** aparece com Tab segurado (`+showscores`/`-showscores` também existem como comandos). Mostra os jogadores por frags, com as cores de camisa e calça, o time e o ping, e destaca o próprio jogador ou o acompanhado. `--selftest-scores` abre o placar desde o início, para captura.
+- Com isso, Tab deixou de trocar o jogador acompanhado. Agora isso é feito com o clique esquerdo, como no espectador do ezQuake.

@@ -40,7 +40,7 @@ static int infoInt(const std::string& info, const std::string& key) {
     return 0;
 }
 
-static std::string infoStr(const std::string& info, const std::string& key) {
+std::string infoStr(const std::string& info, const std::string& key) {
     const std::string k = "\\" + key + "\\";
     for (size_t at = 0; (at = info.find(k, at)) != std::string::npos; at += 1)
         if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) {

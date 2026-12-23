@@ -165,6 +165,7 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool selftestEof = false;
+    bool selftestScores = false;  // --selftest-scores: scoreboard held from the start (capture it)
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
@@ -195,6 +196,7 @@ int main(int argc, char** argv) {
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
+        else if (!std::strcmp(argv[i], "--selftest-scores")) selftestScores = true;
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
@@ -426,10 +428,11 @@ int main(int argc, char** argv) {
         if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
     };
 
+    bool showScores = selftestScores;  // Tab held (+showscores)
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+attack", "+back", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -468,6 +471,7 @@ int main(int argc, char** argv) {
             console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
             return;
         }
+        if (c == "+showscores" || c == "-showscores") { showScores = c[0] == '+'; return; }
         if (c == "capture") {  // menu only: the next key or mouse button gets bound to the rest of the line
             captureCmd = rest();
             screens->setCapture(captureCmd);
@@ -728,6 +732,13 @@ int main(int argc, char** argv) {
                 SDL_StartTextInput(win);
                 continue;
             }
+            if (ev.type == SDL_EVENT_KEY_UP && ev.key.key == SDLK_TAB) showScores = false;
+            // Spectating: a left click follows the next player (ezQuake's spectator +attack).
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && !menu.open && !console.open && !playing() && parser())
+                for (int k = 1; k <= qw::kMaxClients; k++) {
+                    int s = (scene.tracked + k + qw::kMaxClients) % qw::kMaxClients;
+                    if (qw::playerCurrent(*parser(), s)) { track = s; break; }
+                }
             // A release always runs the "-" half of a "+" bind, whatever is open now, so no button stays held.
             if (ev.type == SDL_EVENT_KEY_UP)
                 if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) runBind(*l, false);
@@ -793,12 +804,7 @@ int main(int argc, char** argv) {
                     if (!ev.key.repeat) runBind(*l, true);
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
-                    if (ev.key.key == SDLK_TAB && parser()) {  // next current player
-                        for (int k = 1; k <= qw::kMaxClients; k++) {
-                            int s = (scene.tracked + k + qw::kMaxClients) % qw::kMaxClients;
-                            if (qw::playerCurrent(*parser(), s)) { track = s; break; }
-                        }
-                    }
+                    if (ev.key.key == SDLK_TAB) showScores = true;  // held: the scoreboard (QW +showscores)
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
@@ -1051,6 +1057,31 @@ int main(int argc, char** argv) {
                 const std::string& ui = parser()->players[scene.tracked].userinfo;
                 size_t n = ui.find("\\name\\");
                 if (n != std::string::npos) hs.player = qw::qwReadable(ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6)));
+            }
+            if (ready) {  // the status bar and the scoreboard
+                const auto& st = parser()->stats;
+                const bool own = playing() || scene.tracked >= 0;
+                if (own) {
+                    hs.health = st[0]; hs.ammo = st[3]; hs.armor = st[4]; hs.shells = st[6]; hs.nails = st[7];
+                    hs.rockets = st[8]; hs.cells = st[9]; hs.active = st[10]; hs.items = st[15];
+                }
+                hs.scores = showScores;
+                if (showScores) {
+                    static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
+                                                     "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+                    const int me = playing() ? parser()->playernum : scene.tracked;
+                    std::vector<std::pair<int, qw::HudState::Row>> rows;
+                    for (int k = 0; k < qw::kMaxClients; k++) {
+                        const qw::PlayerInfo& pi = parser()->players[k];
+                        const std::string name = qw::infoStr(pi.userinfo, "name");
+                        if (name.empty() || pi.userinfo.find("\\*spectator\\1") != std::string::npos) continue;
+                        const int c = qw::playerColors(pi.userinfo);
+                        rows.push_back({pi.frags, {qw::qwReadable(name), qw::qwReadable(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags),
+                                                   std::to_string(pi.ping), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me}});
+                    }
+                    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    for (auto& r : rows) hs.rows.push_back(std::move(r.second));
+                }
             }
             if (selftest > 0 && hs.state != lastHud.state)  // A3: the order of states, for the tests
                 std::printf("qwnext: state %s -> %s at %s\n", lastHud.state.empty() ? "-" : lastHud.state.c_str(), hs.state.c_str(), hs.clock.c_str());
