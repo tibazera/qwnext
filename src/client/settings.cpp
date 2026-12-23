@@ -155,6 +155,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_fastsky" && (value == "0" || value == "1")) s.fastSky = value == "1";
         else if (key == "r_drawflat" && (value == "0" || value == "1")) s.drawFlat = value == "1";
         else if (key == "r_fastturb" && (value == "0" || value == "1")) s.fastTurb = value == "1";
+        else if (key == "show_ping" && (value == "0" || value == "1")) s.showPing = value == "1";
         else if (key == "show_speed" && (value == "0" || value == "1")) s.showSpeed = value == "1";
         else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "minimo")) s.gfxPreset = value;
         else if ((key == "sys_inactivesound" || key == "cl_run") && (value == "0" || value == "1"))
@@ -197,7 +198,7 @@ std::string Settings::serialize() const {
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
-           "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
+           "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
            "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + (particles ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];

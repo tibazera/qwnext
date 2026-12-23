@@ -234,3 +234,7 @@ Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em 
 ### Tamanho da mira (`crosshairsize`)
 
 `crosshairsize 1-4` deixa a mira com 50%, 100%, 150% ou 200% do tamanho; o padrão é 2. No menu fica na aba HUD. A posição de `#cross` agora usa `transform: translate(-50%, -50%)`, então a mira fica no centro da tela em qualquer tamanho.
+
+### Ping (`show_ping`)
+
+Quando você está jogando, o ping aparece ao lado do contador de fps, na mesma caixa. O valor vem das atualizações do placar que o servidor manda (`players[playernum].ping`). Testado como jogador no KTX local: a caixa mostrou "155 ms ping".

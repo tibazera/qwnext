@@ -472,6 +472,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
             step("interface", "Opacidade do console", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
                  "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
+            toggle("hud", "Ping", "show_ping", settings.showPing, "Visível", "Oculto"),
             toggle("hud", "Contador de fps", "show_fps", settings.showFps, "Visível", "Oculto"),
             step("video", "Limite de fps", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Sem limite"),
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
