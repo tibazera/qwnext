@@ -189,3 +189,8 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_dynamic 0|1`** (Vídeo, "Luzes dinâmicas"): desligado, o renderer recebe a lista de luzes vazia.
 - **`r_fullbright 0|1`** (Vídeo, "Mundo sem sombras"): `Assets::animateLights` manda ao renderer uma cópia do atlas com todos os luxels em 128 (luz normal) e para de animar os lightstyles. Ao desligar, o atlas é refeito a partir dos estilos do momento.
 - **`r_particles 0|1`** (Vídeo, "Partículas"): rastros, explosões e sangue. Desligado, a simulação continua, mas nada é desenhado.
+
+### Som sem foco e sempre correr
+
+- **`sys_inactivesound 0|1`** (Som): com 0, o mixer fica em volume 0 enquanto a janela não tem o foco do teclado e volta ao `volume` quando o foco retorna.
+- **`cl_run 0|1`** (Controles, "Sempre correr"): velocidade de 400 para frente, para os lados e para cima com 1, e 200 com 0. Ainda não há o `+speed` para correr só enquanto uma tecla está apertada.

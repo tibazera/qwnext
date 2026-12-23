@@ -110,3 +110,6 @@ Mundo sem sombras = Fullbright world
 Partículas = Particles
 Desligadas = Off
 Desligado = Off
+Sempre correr = Always run
+Som com a janela sem foco = Sound when unfocused
+Mudo = Muted

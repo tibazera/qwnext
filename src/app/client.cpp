@@ -439,7 +439,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -661,10 +661,11 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
-                    : c == "r_particles" ? settings.particles : settings.drawViewModel;
+                    : c == "r_particles" ? settings.particles : c == "sys_inactivesound" ? settings.inactiveSound
+                    : c == "cl_run" ? settings.alwaysRun : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -987,10 +988,11 @@ int main(int argc, char** argv) {
                 qw::Usercmd c;
                 for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
                 if (!menu.open && !console.open) {
-                    // ponytail: cl_forwardspeed/sidespeed/upspeed fixed at 400 (always run)
-                    c.forward = static_cast<int16_t>(400 * (play.forward - play.back));
-                    c.side = static_cast<int16_t>(400 * (play.moveright - play.moveleft));
-                    c.up = static_cast<int16_t>(400 * (play.moveup - play.movedown));
+                    // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
+                    const int sp = settings.alwaysRun ? 400 : 200;
+                    c.forward = static_cast<int16_t>(sp * (play.forward - play.back));
+                    c.side = static_cast<int16_t>(sp * (play.moveright - play.moveleft));
+                    c.up = static_cast<int16_t>(sp * (play.moveup - play.movedown));
                     c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0));
                 }
                 c.impulse = std::exchange(play.impulse, uint8_t{0});
@@ -1247,6 +1249,11 @@ int main(int argc, char** argv) {
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;
             const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
+            {  // sys_inactivesound 0: silent while the window is not focused
+                static float applied = -1;
+                const float want = !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS) ? 0.f : settings.volume;
+                if (want != applied) { mixer.setVolume(want); applied = want; }
+            }
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
         }
         const auto f2 = Clock::now();

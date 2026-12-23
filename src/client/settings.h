@@ -38,6 +38,8 @@ struct Settings {
     bool showFps = true;
     bool showClock = false;
     bool viewBob = true;
+    bool inactiveSound = true;             // ezQuake sys_inactivesound: keep playing sound without focus
+    bool alwaysRun = true;                 // QWNext cl_run: 400 movement speed (ezQuake "always run"), else 200
     bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights
     bool fullbright = false;               // ezQuake r_fullbright: the world without lightmaps
     bool particles = true;                 // trails, explosions and blood (QWNext r_particles)                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
