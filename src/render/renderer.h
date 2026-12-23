@@ -112,7 +112,8 @@ public:
     virtual void setParticles(std::vector<DrawParticle> particles) = 0;
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
     virtual void setLights(std::vector<DrawLight> lights) = 0;
-    virtual void setGamma(float g) = 0;  // 3D scene output ^ g (1 = as is, lower = brighter)
+    virtual void setGamma(float g) = 0;
+    virtual void setFastSky(bool on) = 0;  // r_fastsky: sky surfaces in one flat colour  // 3D scene output ^ g (1 = as is, lower = brighter)
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;
 };

@@ -200,3 +200,7 @@ Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao f
   - `minImageCount + 2`;
   - geometria estática (mundo e poses de modelos) em memória do dispositivo via staging (`createStaticBuffer`).
 - **Próximo:** tela cheia exclusiva ou flip independente (`VK_EXT_full_screen_exclusive`, janela sem bordas do tamanho exato da tela) para tirar o DWM do caminho, e reduzir as chamadas de driver por quadro (gravar menos, reaproveitar command buffers).
+
+### Céu simples (`r_fastsky`)
+
+`Renderer::setFastSky(true)` faz as superfícies de céu (kind 2) serem desenhadas como kind 4. O `world.frag` pinta essas superfícies com a cor média da textura do céu, lida da menor mip (`textureLod` em 16), com a gama aplicada e sem as duas camadas rolando. O cliente repassa a opção a cada quadro, e ela aparece na aba Vídeo como "Céu simples".

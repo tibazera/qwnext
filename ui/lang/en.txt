@@ -122,3 +122,4 @@ Primeira pessoa = First person
 Mensagens na tela (segundos) = On-screen messages (seconds)
 Mensagens na tela (linhas) = On-screen messages (lines)
 Espectadores: = Spectators:
+Céu simples = Simple sky
