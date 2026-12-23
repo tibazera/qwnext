@@ -37,7 +37,10 @@ struct Settings {
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..13 (Quake "color TOP BOTTOM")
     bool showFps = true;
     bool showClock = false;
-    bool viewBob = true;                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
+    bool viewBob = true;
+    bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights
+    bool fullbright = false;               // ezQuake r_fullbright: the world without lightmaps
+    bool particles = true;                 // trails, explosions and blood (QWNext r_particles)                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
     int conSize = 45, conAlpha = 95;       // ezQuake scr_consize / scr_conalpha as percents (10..100, 0..100)
     bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000

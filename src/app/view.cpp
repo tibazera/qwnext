@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
     }
     std::array<std::string, 64> styleArr;
     for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
-    if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, false, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     if (listEntities) {
         const qw::Mat4 m = qw::viewProjection(cam, float(w) / float(h));

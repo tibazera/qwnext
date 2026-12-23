@@ -33,7 +33,8 @@ public:
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.
-    bool animateLights(const std::array<std::string, 64>& patterns, double t, std::string& err);
+    // fullbright (ezQuake r_fullbright): every luxel at normal light, no styles, until turned off
+    bool animateLights(const std::array<std::string, 64>& patterns, double t, bool fullbright, std::string& err);
 
 private:
     const Vfs& vfs_;
@@ -79,6 +80,7 @@ private:
     std::map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
+    bool fullbright_ = false;
     std::array<float, 64> styles_{};
 };
 

@@ -39,6 +39,7 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
         itemBrushes_[name] = static_cast<int>(appendBspModel(*world, *item));
     }
     styles_.fill(1.0f);  // until animateLights sees the server's patterns
+    fullbright_ = false;
     atlas_ = buildLightmapAtlas(*world, styles_);
     LightmapAtlas& atlas = atlas_;
     if (!atlas.size) { err = map + ": lightmaps do not fit a 4096 atlas"; return false; }
@@ -49,8 +50,18 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
     return true;
 }
 
-bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t, std::string& err) {
+bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t, bool fullbright, std::string& err) {
     if (!world_ || !atlas_.size) return true;
+    if (fullbright != fullbright_) {
+        fullbright_ = fullbright;
+        styles_.fill(-1);  // forces a rebuild when it turns off
+        if (fullbright) {
+            LightmapAtlas flat = atlas_;
+            std::fill(flat.pixels.begin(), flat.pixels.end(), uint8_t(128));
+            return r_.updateLightmap(flat, err);
+        }
+    }
+    if (fullbright_) return true;
     std::array<float, 64> now;
     for (size_t i = 0; i < now.size(); i++) now[i] = lightstyleScale(patterns[i], t);
     if (now == styles_) return true;

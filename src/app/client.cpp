@@ -439,7 +439,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -661,9 +661,10 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
-                    : c == "cl_bob" ? settings.viewBob : settings.drawViewModel;
+                    : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
+                    : c == "r_particles" ? settings.particles : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
@@ -1048,7 +1049,7 @@ int main(int argc, char** argv) {
         }
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
-            if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, err)) return fail(err);
+            if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright, err)) return fail(err);
             qw::buildScene(ps, track, scene);
             particles.feed(ps);
             {  // sounds: the map's loops once per map, then every event since the last frame
@@ -1237,10 +1238,10 @@ int main(int argc, char** argv) {
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {
             std::vector<qw::DrawParticle> dp;
-            if (hasSource())
+            if (hasSource() && settings.particles)
                 for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
             r->setParticles(std::move(dp));
-            r->setLights(assets && hasSource() ? assets->lights(scene) : std::vector<qw::DrawLight>{});
+            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;

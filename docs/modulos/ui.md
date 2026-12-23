@@ -183,3 +183,9 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 ### Balanço ao andar (`cl_bob`)
 
 É o V_CalcBob do Quake, com cl_bob 0.02, cl_bobcycle 0.6 e cl_bobup 0.5 fixos. A câmera sobe e desce com a velocidade horizontal de quem está sendo seguido, e a arma acompanha avançando `bob * 0.4` na direção do olhar. Em MVD o servidor não manda velocidade, então lá não há balanço. `cl_bob 0` desliga, e na configuração qualquer valor diferente de zero liga.
+
+### Luzes e partículas
+
+- **`r_dynamic 0|1`** (Vídeo, "Luzes dinâmicas"): desligado, o renderer recebe a lista de luzes vazia.
+- **`r_fullbright 0|1`** (Vídeo, "Mundo sem sombras"): `Assets::animateLights` manda ao renderer uma cópia do atlas com todos os luxels em 128 (luz normal) e para de animar os lightstyles. Ao desligar, o atlas é refeito a partir dos estilos do momento.
+- **`r_particles 0|1`** (Vídeo, "Partículas"): rastros, explosões e sangue. Desligado, a simulação continua, mas nada é desenhado.
