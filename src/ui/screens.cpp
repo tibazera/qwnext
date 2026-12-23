@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <fstream>
+#include <unordered_map>
 #include <utility>
 
 #include "ui/font.h"
@@ -34,7 +36,12 @@ struct Screens::Impl {
     std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
-    std::string uiDir, theme = "classico";
+    std::string uiDir, theme = "classico", lang = "pt-BR";
+    std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
+    const std::string& t(const std::string& s) const {
+        const auto it = tr.find(s);
+        return it == tr.end() ? s : it->second;
+    }
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
@@ -53,6 +60,15 @@ struct Screens::Impl {
 };
 
 namespace {
+// Menu themes in the Interface tab's cycle; ones missing on disk are refused by setTheme.
+std::string themeAfter(const std::string& cur, int d) {
+    static const char* kThemes[] = {"cinematica", "esports", "industrial", "classico"};
+    int i = 0;
+    for (int k = 0; k < 4; k++)
+        if (cur == kThemes[k]) i = k;
+    return kThemes[(i + d + 4) % 4];
+}
+
 template <class T>
 void sync(Rml::DataModelHandle& m, const char* name, T& bound, const T& value) {
     if (bound == value) return;
@@ -191,6 +207,37 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
 
 Screens::~Screens() = default;
 
+bool Screens::setLanguage(const std::string& lang) {
+    Impl& m = *impl_;
+    if (lang == m.lang) return true;
+    std::unordered_map<std::string, std::string> table;
+    if (lang != "pt-BR") {
+        std::ifstream f(m.uiDir + "/lang/" + lang + ".txt");
+        if (!f) return false;
+        for (std::string line; std::getline(f, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t eq = line.find(" = ");
+            if (line.empty() || line[0] == '#' || eq == std::string::npos) continue;
+            table[line.substr(0, eq)] = line.substr(eq + 3);
+        }
+    }
+    m.tr = table;
+    m.ui->setTranslations(std::move(table));
+    m.lang = lang;
+    // Text is translated as documents load: reload all three, keeping what was visible.
+    auto reload = [&](Rml::ElementDocument*& doc, const std::string& path) {
+        Rml::ElementDocument* d = m.ui->context().LoadDocument(path);
+        if (!d) return;
+        if (doc->IsVisible()) d->Show();
+        doc->Close();
+        doc = d;
+    };
+    reload(m.menuDoc, m.theme == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + m.theme + "/menu.rml");
+    reload(m.conDoc, m.uiDir + "/rml/console.rml");
+    reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    return true;
+}
+
 bool Screens::setTheme(const std::string& name) {
     Impl& m = *impl_;
     if (name == m.theme) return true;
@@ -233,11 +280,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             std::snprintf(b, sizeof b, fmt, v);
             return std::string(b);
         };
-        auto toggle = [](const char* tab, const char* label, const char* cmd, bool v, const char* onText, const char* offText) {
-            return Opt{tab, label, v ? onText : offText, "", std::string(cmd) + (v ? " 0" : " 1"), cmd, v};
+        auto toggle = [&m](const char* tab, const char* label, const char* cmd, bool v, const char* onText, const char* offText) {
+            return Opt{tab, m.t(label), m.t(v ? onText : offText), "", std::string(cmd) + (v ? " 0" : " 1"), cmd, v};
         };
-        auto step = [](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
-            return Opt{tab, label, std::move(value), dec, inc, "", false};
+        auto step = [&m](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
+            return Opt{tab, m.t(label), std::move(value), dec, inc, "", false};
         };
         auto nextColor = [](int c, int d) {  // off, then 0..13 for both halves, wrapping
             int i = c < 0 ? -1 : (c & 15);
@@ -266,10 +313,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "sensitivity " + num(std::min(50.f, sens + 0.5f), "%.1f")),
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
-            step("interface", "Tema do menu", m.theme, "menu_theme " + std::string(m.theme == "classico" ? "cinematica" : "classico"),
-                 "menu_theme " + std::string(m.theme == "classico" ? "cinematica" : "classico")),
+            step("interface", "Idioma", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
+                 std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
+            step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
-        for (const auto& [key, line] : settings.binds) o.push_back({"controles", "Tecla " + key, line, "unbind " + key, "", "", false});
+        for (const auto& [key, line] : settings.binds) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
         if (o != m.opts) {
             m.opts = std::move(o);
             m.menuModel.DirtyVariable("opts");
@@ -298,16 +346,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             m.cards = std::move(cards);
             m.menuModel.DirtyVariable("servers");
         }
-        const std::string browse = browsing ? "Consultando servidores... " + std::to_string(answered) + " de " + std::to_string(servers.size())
-                                   : servers.empty() ? "Nenhum servidor: verifique a rede e clique em Atualizar."
-                                                     : std::to_string(answered) + " servidores responderam"
-                                                           + (m.filter == "all" ? "." : ", " + std::to_string(up.size()) + " no filtro.");
+        const std::string browse = browsing ? m.t("Consultando servidores...") + " " + std::to_string(answered) + " / " + std::to_string(servers.size())
+                                   : servers.empty() ? m.t("Nenhum servidor: verifique a rede e clique em Atualizar.")
+                                                     : std::to_string(answered) + " " + m.t("servidores responderam")
+                                                           + (m.filter == "all" ? "." : ", " + std::to_string(up.size()) + " " + m.t("no filtro") + ".");
         sync(m.menuModel, "browse", m.browse, browse);
     }
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
-    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : "sem origem";
+    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("sem origem");
     sync(m.menuModel, "session", m.session, session);
     if (hud) {
         sync(m.hudModel, "state", m.state, hud->state);

@@ -251,6 +251,7 @@ int main(int argc, char** argv) {
         SDL_GetWindowSizeInPixels(win, &iw, &ih);
         screens = qw::Screens::create(*r, uiDir, uiFont, iw, ih, err);
         if (!screens) return fail(err);
+        if (!screens->setLanguage(settings.language)) std::fprintf(stderr, "qwnext: language '%s' not found\n", settings.language.c_str());
         if (!screens->setTheme(settings.menuTheme)) std::fprintf(stderr, "qwnext: menu theme '%s' not found, using classico\n", settings.menuTheme.c_str());
     }
     int uiW = 0, uiH = 0;
@@ -429,7 +430,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "menu_theme", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -466,12 +467,21 @@ int main(int argc, char** argv) {
             console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
             return;
         }
+        if (c == "language") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if ((v == "en" || v == "pt-BR") && screens->setLanguage(v)) { settings.language = v; saveSettings(); }
+                else console.print("language: en ou pt-BR");
+            }
+            console.print("language " + settings.language);
+            return;
+        }
         if (c == "menu_theme") {
             const std::string v = rest();
             if (!blank(v)) {
                 std::string t;
                 if (qw::Settings::parseTheme(v, t) && screens->setTheme(t)) { settings.menuTheme = t; saveSettings(); }
-                else console.print("menu_theme: tema não encontrado (classico, cinematica)");
+                else console.print("menu_theme: tema não encontrado (cinematica, esports, industrial, classico)");
             }
             console.print("menu_theme " + settings.menuTheme);
             return;

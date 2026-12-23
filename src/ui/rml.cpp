@@ -201,6 +201,16 @@ public:
         if (type <= Rml::Log::LT_WARNING) std::fprintf(stderr, "rmlui: %s\n", message.c_str());
         return true;
     }
+    int TranslateString(Rml::String& out, const Rml::String& in) override {
+        const auto it = translations.find(in);
+        if (it == translations.end()) {
+            out = in;
+            return 0;
+        }
+        out = it->second;
+        return 1;
+    }
+    std::unordered_map<std::string, std::string> translations;
 
 private:
     std::chrono::steady_clock::time_point start_ = std::chrono::steady_clock::now();
@@ -253,6 +263,8 @@ RmlUi::~RmlUi() {
 }
 
 Rml::Context& RmlUi::context() { return *impl_->context; }
+
+void RmlUi::setTranslations(std::unordered_map<std::string, std::string> table) { impl_->system.translations = std::move(table); }
 
 void RmlUi::resize(int width, int height) { impl_->context->SetDimensions({width, height}); }
 

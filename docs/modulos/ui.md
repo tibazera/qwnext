@@ -113,3 +113,11 @@ Nos temas, Ajustes é uma tabela de opções montada em `Screens::frame` (struct
   - **Interface:** tema do menu.
 - O que falta em relação a ezQuake, unezQuake e FTE está em `docs/estudos/menu-opcoes.md`.
 - O selftest de Ajustes clica primeiro em `#tab-video`, se existir, e depois no toggle `#hud`.
+
+### Idioma (EN / PT-BR)
+
+O texto é escrito em português nos documentos e no código. `ui/lang/en.txt` mapeia cada texto (`Português = English`, um por linha) para o inglês.
+
+- Como o RmlUi aplica a tabela: `SystemInterface::TranslateString` (em `rml.cpp`) troca um nó de texto inteiro quando ele bate com uma chave. Por isso, texto traduzível fica num nó próprio (`<span>`), sem espaços ou outros textos grudados.
+- Como `screens.cpp` aplica a tabela: os rótulos que ele monta passam por `Impl::t()`, que usa a mesma tabela.
+- `Screens::setLanguage(en|pt-BR)` carrega a tabela e recarrega os três documentos, porque o texto é traduzido quando o documento carrega. Configuração `language` (padrão `pt-BR`), comando de console `language` e linha "Idioma" na aba Interface.

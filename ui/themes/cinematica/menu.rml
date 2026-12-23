@@ -109,7 +109,7 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
   <tab id="quit" class="danger" data-event-click="action('quit')"><div class="bar"></div>Sair<span class="hint"> </span></tab>
 </nav>
 
-<div id="keys"><b>ESC</b> voltar &nbsp; <b>'</b> console &nbsp; <b>F11</b> tela cheia</div>
+<div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
 
 <div id="page">
   <div class="panel" data-if="page == 'home'">

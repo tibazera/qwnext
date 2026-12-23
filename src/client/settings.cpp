@@ -120,6 +120,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "sensitivity") parseSensitivity(value, s.sensitivity);
         else if (key == "gamma") parseGamma(value, s.gamma);
         else if (key == "menu_theme") parseTheme(value, s.menuTheme);
+        else if (key == "language" && (value == "en" || value == "pt-BR")) s.language = value;
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -138,7 +139,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\ngamma " + [&] {
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
         return std::string(b);

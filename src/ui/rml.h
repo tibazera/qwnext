@@ -3,6 +3,7 @@
 
 #include <memory>
 #include <string>
+#include <unordered_map>
 
 #include "render/renderer.h"
 
@@ -22,6 +23,9 @@ public:
     void resize(int width, int height);
     // Lays out and draws the visible documents into `out` (appended), for this frame.
     void render(Overlay& out);
+    // Source text (Portuguese) -> shown text, applied by RmlUi to document text as it loads; empty = as written.
+    // Documents loaded before a change keep their text: reload them.
+    void setTranslations(std::unordered_map<std::string, std::string> table);
 
 private:
     RmlUi() = default;
