@@ -132,3 +132,7 @@ Testado contra o servidor KTX local no WSL: o log do servidor mostrou `qwnext: q
 ### Mensagens na tela (con_notifytime)
 
 As impressões do servidor (chat e frags) também vão para `HudState::notify`. Ficam as últimas 4, cada uma por 4 segundos, no canto superior esquerdo do HUD (`#notify` em `hud.rml`), e somem com o menu aberto.
+
+### Centerprint (scr_centertime)
+
+`svc_centerprint` agora é guardado em `SvcParser::centerprint`, com `centerprintCount` subindo a cada mensagem para que a mesma frase repetida também apareça. O cliente mostra o texto por 2 segundos no centro do HUD (`#center`), uma linha por quebra; o `qwReadable` é aplicado linha a linha porque descarta as quebras. Vale para ao vivo e para demos. O parse tem teste de unidade. Ainda não vi um centerprint real na tela: no servidor local com um só jogador o KTX não começa a contagem.

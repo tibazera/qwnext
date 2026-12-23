@@ -621,9 +621,11 @@ static void testLightstyle() {
     MsgWriter w;
     w.u8(svc_lightstyle); w.u8(1); w.str("mmnmmommommnonmmonqnmmo");
     w.u8(svc_lightstyle); w.u8(200); w.str("a");  // out of range: read and ignored
+    w.u8(svc_centerprint); w.str("Countdown: 3\nduel");
     MsgReader r(w.buf.data(), w.size());
     p.parse(r, 1, 2);
     assert(p.lightstyles[1] == "mmnmmommommnonmmonqnmmo" && p.lightstyles[0].empty());
+    assert(p.centerprint == "Countdown: 3\nduel" && p.centerprintCount == 1);
     // A map change (new serverdata) forgets the old map's state: no stale entity, player or lightstyle (A4).
     p.validSequence = 5;
     p.frames[5 & kUpdateMask].entities.push_back(EntityState{});

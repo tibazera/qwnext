@@ -98,7 +98,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 if (ev_.print) ev_.print(level, s);
                 break;
             }
-            case svc_centerprint: r.str(); break;
+            case svc_centerprint: centerprint = r.str(); ++centerprintCount; break;
             case svc_stufftext: {
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});

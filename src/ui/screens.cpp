@@ -59,7 +59,7 @@ struct Screens::Impl {
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
-    std::vector<std::string> conLines, notify;
+    std::vector<std::string> conLines, notify, center;
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
@@ -229,6 +229,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("scores", &m.scores);
     hc.RegisterArray<std::vector<std::string>>();
     hc.Bind("notify", &m.notify);
+    hc.Bind("center", &m.center);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
         r.RegisterMember("name", &HudState::Row::name);
         r.RegisterMember("team", &HudState::Row::team);
@@ -525,6 +526,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
         sync(m.hudModel, "cross", m.cross, std::string(menu.open ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
+        {
+            std::vector<std::string> lines;
+            for (size_t a = 0, b; !menu.open && a < hud->center.size(); a = b + 1) {
+                b = hud->center.find('\n', a);
+                if (b == std::string::npos) b = hud->center.size();
+                lines.push_back(hud->center.substr(a, b - a));
+            }
+            sync(m.hudModel, "center", m.center, lines);
+        }
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::string>{} : hud->notify);
         sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);

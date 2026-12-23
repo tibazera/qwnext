@@ -442,7 +442,10 @@ int main(int argc, char** argv) {
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
-    std::deque<std::pair<double, std::string>> notifyLines;  // con_notifytime: server prints shown 4 s, at most 4
+    std::deque<std::pair<double, std::string>> notifyLines;
+    uint64_t centerSeen = 0;
+    std::string centerText;
+    double centerUntil = 0;  // con_notifytime: server prints shown 4 s, at most 4
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -1152,6 +1155,18 @@ int main(int argc, char** argv) {
                 size_t n = ui.find("\\name\\");
                 if (n != std::string::npos) hs.player = qw::qwReadable(ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6)));
             }
+            if (parser() && parser()->centerprintCount != centerSeen) {  // scr_centertime 2: shown from now for 2 s
+                centerSeen = parser()->centerprintCount;
+                centerText.clear();  // readable per line: qwReadable drops the line breaks
+                const std::string& raw = parser()->centerprint;
+                for (size_t a = 0, e; a <= raw.size(); a = e + 1) {
+                    e = raw.find('\n', a);
+                    if (e == std::string::npos) e = raw.size();
+                    centerText += (a ? "\n" : "") + qw::qwReadable(std::string_view(raw).substr(a, e - a));
+                }
+                centerUntil = wall + 2;
+            }
+            if (wall < centerUntil) hs.center = centerText;
             while (!notifyLines.empty() && (notifyLines.size() > 4 || wall - notifyLines.front().first > 4)) notifyLines.pop_front();
             for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
             if (ready) {  // the status bar and the scoreboard
