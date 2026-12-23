@@ -82,7 +82,9 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     const int teamplay = number(value(info, "teamplay"), 0, 1 << 20);
     out.mode = out.maxPlayers == 2 ? "1on1" : !teamplay ? "ffa" : out.maxPlayers == 4 ? "2on2" : out.maxPlayers == 8 ? "4on4" : "team";
     out.players = 0;
+    out.roster.clear();
     if (nl == std::string_view::npos) return true;
+    std::vector<std::pair<int, std::string>> roster;
     // Player lines: id frags time ping "name" "skin" top bottom. Spectators carry a "\s\" name prefix.
     for (size_t i = nl + 1; i < s.size();) {
         size_t e = s.find('\n', i);
@@ -91,10 +93,19 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         const size_t q = line.find('"');
         // well-formed rows only: a quoted name after the numbers
         if (q != std::string_view::npos && q > 0 && line.find('"', q + 1) != std::string_view::npos && line.substr(q + 1, 3) != "\\s\\")
+        {
             ++out.players;
+            const size_t q2 = line.find('"', q + 1);
+            int frags = 0;
+            const std::string head(line.substr(0, q));
+            std::sscanf(head.c_str(), "%*d %d", &frags);
+            roster.push_back({frags, printable(std::string(line.substr(q + 1, q2 - q - 1)))});
+        }
         if (out.players > out.maxPlayers) return false;  // more rows than slots: not a real server
         i = e + 1;
     }
+    std::stable_sort(roster.begin(), roster.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (const auto& [f, n] : roster) out.roster += (out.roster.empty() ? "" : " \u00b7 ") + n + " " + std::to_string(f);
     return true;
 }
 

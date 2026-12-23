@@ -16,7 +16,7 @@
 namespace qw {
 
 struct Card {
-    std::string addr, name, map, mode, players, ping;
+    std::string addr, name, map, mode, players, ping, roster;
     bool live = false;
     bool operator==(const Card&) const = default;
 };
@@ -186,6 +186,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("players", &Card::players);
         c.RegisterMember("ping", &Card::ping);
         c.RegisterMember("live", &Card::live);
+        c.RegisterMember("roster", &Card::roster);
     }
     mc.RegisterArray<std::vector<Card>>();
     mc.Bind("servers", &m.cards);
@@ -547,7 +548,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             const std::string addr = s->addr.str();
             cards.push_back({addr, s->name.empty() ? addr : s->name, s->map, s->mode,
                              std::to_string(s->players) + "/" + std::to_string(s->maxPlayers), std::to_string(s->pingMs) + " ms",
-                             s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos});
+                             s->roster, s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos});
         }
         if (cards != m.cards) {
             m.cards = std::move(cards);

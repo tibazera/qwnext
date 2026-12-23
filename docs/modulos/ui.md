@@ -238,3 +238,9 @@ Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em 
 ### Ping (`show_ping`)
 
 Quando você está jogando, o ping aparece ao lado do contador de fps, na mesma caixa. O valor vem das atualizações do placar que o servidor manda (`players[playernum].ping`). Testado como jogador no KTX local: a caixa mostrou "155 ms ping".
+
+### Jogadores em cada servidor
+
+Cada card do navegador mostra, numa linha, os jogadores e seus frags em ordem de frags: "nome 12 · outro 7". A ideia veio da página de jogadores do navegador do SoftWorld (GPL; só a ideia, nenhum código copiado). Os dados vêm das linhas de jogador da resposta "status" que o navegador já recebia, então não há nenhuma consulta a mais. Espectadores (`\s\`) ficam de fora. Os três temas foram conferidos com 577 servidores; o teste unitário está em `testBrowserParse`.
+
+A página de partidas do hub.quakeworld.nu ainda não existe: a API do hub é só HTTPS, e o cliente ainda não tem um cliente HTTP.

@@ -84,6 +84,8 @@ card .map { position: absolute; left: 13dp; right: 12dp; bottom: 56dp; overflow:
             font: bold 22dp Oxanium; color: #ecfaff; }
 card .name { position: absolute; left: 13dp; right: 12dp; bottom: 36dp; height: 18dp; overflow: hidden;
              white-space: nowrap; font-size: 13dp; color: #c6deef; }
+card .roster { position: absolute; top: 8dp; left: 8dp; right: 8dp; padding: 3dp 8dp; border-radius: 6dp; background-color: #05080cc8;
+               font-size: 12dp; color: #d6dee8; white-space: nowrap; overflow: hidden; height: 16dp; }
 card .meta { display: flex; position: absolute; left: 13dp; right: 12dp; bottom: 12dp; height: 16dp;
              overflow: hidden; white-space: nowrap; font-size: 11dp; color: #b1cce0; }
 card .meta span { margin-left: 7dp; }
@@ -164,6 +166,7 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
         <span class="name">{{ s.name }}</span>
         <span class="map">{{ s.map }}</span>
         <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
       </card>
     </div>
     <div class="side">
@@ -182,6 +185,7 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
         <span class="name">{{ s.name }}</span>
         <span class="map">{{ s.map }}</span>
         <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
       </card>
       <div class="home-empty"><div>Abra Jogar para atualizar a lista de servidores.</div></div>
     </div>

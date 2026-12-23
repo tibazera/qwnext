@@ -19,7 +19,8 @@ inline const std::vector<std::string> kDefaultMasters = {"master.quakeworld.nu:2
 
 struct ServerInfo {
     Addr addr;
-    std::string name, map, mode, matchStatus;  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
+    std::string name, map, mode, matchStatus;
+    std::string roster;  // players by frags, "name 12 · other 7" (status reply rows, spectators left out)  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
     int players = 0, maxPlayers = 0;
     int pingMs = -1;  // -1 until the status reply arrives
 };

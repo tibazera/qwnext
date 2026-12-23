@@ -873,10 +873,11 @@ static void testBrowserParse() {
     assert(!qw::parseStatusReply(reinterpret_cast<const uint8_t*>(print.data()), print.size(), bad));
     assert(!qw::parseStatusReply(reinterpret_cast<const uint8_t*>(huge.data()), huge.size(), bad));
     const std::string st = std::string("\xff\xff\xff\xffn\\maxclients\\8\\teamplay\\2\\map\\dm3\\hostname\\Q\xc1 srv\\status\\Standby\n")
-        + "1 0 5 30 \"alice\" \"\" 4 4\n2 0 5 40 \"\\s\\bob\" \"\" 0 0\n3 0 5 50 \"carl\" \"\" 1 1\n";
+        + "1 0 5 30 \"alice\" \"\" 4 4\n2 0 5 40 \"\\s\\bob\" \"\" 0 0\n3 7 5 50 \"carl\" \"\" 1 1\n";
     qw::ServerInfo si;
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st.data()), st.size(), si));
     assert(si.map == "dm3" && si.name == "QA srv" && si.mode == "4on4" && si.players == 2 && si.maxPlayers == 8 && si.matchStatus == "Standby");
+    assert(si.roster == "carl 7 \u00b7 alice 0");  // by frags, spectator left out
     assert(!qw::parseStatusReply(m, sizeof m, si));
 }
 

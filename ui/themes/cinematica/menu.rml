@@ -66,11 +66,12 @@ scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
 scrollbarvertical sliderbar { background-color: #ff8c1a80; border-radius: 3dp; }
 
-card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-bottom: 8dp; height: 52dp; border-radius: 10dp;
+card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-bottom: 8dp; min-height: 52dp; border-radius: 10dp;
        background-color: #ffffff0c; border: 1dp #ffffff10; transition: background-color 0.12s linear-in-out; }
 card:hover { background-color: #ff8c1a1c; border-color: #ff8c1a70; }
 card .map { position: absolute; right: 18dp; top: 10dp; font-family: Oxanium; font-weight: bold; font-size: 26dp; color: #ffb36b; }
 card .name { display: block; width: 440dp; height: 22dp; overflow: hidden; white-space: nowrap; font-size: 16dp; }
+card .roster { display: block; margin-top: 6dp; font-size: 12dp; color: #b9c2cf; white-space: nowrap; overflow: hidden; height: 16dp; }
 card .meta { display: flex; margin-top: 8dp; font-size: 13dp; color: #8d97a6; }
 card .meta span { margin-right: 14dp; }
 badge { display: inline; margin-right: 10dp; padding: 0 7dp; border-radius: 3dp; background-color: #ffffff1c; color: #d0d5dd; }
@@ -127,6 +128,7 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
         <span class="name">{{ s.name }}</span>
         <span class="map">{{ s.map }}</span>
         <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
       </card>
     </div>
   </div>
@@ -151,6 +153,7 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
         <span class="name">{{ s.name }}</span>
         <span class="map">{{ s.map }}</span>
         <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
       </card>
     </div>
   </div>

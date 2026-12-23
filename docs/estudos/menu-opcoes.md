@@ -603,3 +603,12 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 - [x] VSync (`vid_vsync`)
 - [x] Framerate Limiter (`cl_maxfps`)
 - [ ] Yield CPU (`cl_yieldcpu`)
+
+## Referência: SoftWorld (dsvensson/softworld)
+
+Cliente QuakeWorld com renderizador por software, com menu em MenuQC (`menu-qc/`) e licença GPL v2. Serve só de referência de funções; não copiar código.
+
+- [x] Jogadores de cada servidor na lista (`sb_players`)
+- [ ] Partidas do hub.quakeworld.nu com filtros (`hub.qc`); precisa de cliente HTTPS (WinHTTP no Windows, libcurl no Linux)
+- [ ] Fontes editáveis no navegador: lista de masters e servidores adicionados à mão (`sb_sources`)
+- [ ] Atalhos de teclado no navegador: entrar, assistir, copiar endereço
