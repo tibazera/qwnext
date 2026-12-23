@@ -383,10 +383,8 @@ public:
                 modelBatches_.push_back({start, static_cast<uint32_t>(batches_.size())});
             }
             if (w.vertices.empty() || indices.empty()) throw VkError("world has no geometry");
-            vbuf_ = createBuffer(w.vertices.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            std::memcpy(vbuf_.map, w.vertices.data(), vbuf_.size);
-            ibuf_ = createBuffer(indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-            std::memcpy(ibuf_.map, indices.data(), ibuf_.size);
+            vbuf_ = createStaticBuffer(w.vertices.data(), w.vertices.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            ibuf_ = createStaticBuffer(indices.data(), indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             return true;
         } catch (const std::exception& e) {
             destroyWorld();
@@ -416,8 +414,7 @@ public:
             modelSets_.reserve(modelSets_.size() + 1);
             modelTextures_.reserve(modelTextures_.size() + 1);
             models_.reserve(models_.size() + 1);
-            md.vbuf = createBuffer(v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            std::memcpy(md.vbuf.map, v.data(), md.vbuf.size);
+            md.vbuf = createStaticBuffer(v.data(), v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             Image img;
             try {
                 img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
@@ -725,6 +722,55 @@ private:
             destroy(b);
             throw VkError("buffer bind/map failed");
         }
+        return b;
+    }
+
+    // Geometry that never changes after loading (world, model poses): device-local, filled through a staging copy, so
+    // the GPU does not read it over the bus every frame. Not mapped (map stays null).
+    Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
+        idleOrThrow();  // cmd_ may belong to a frame still in flight
+        Buffer staging = createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        std::memcpy(staging.map, data, size);
+        Buffer b;
+        b.size = size;
+        try {
+            VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+            bci.size = size;
+            bci.usage = usage | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+            VK(vkCreateBuffer(dev_, &bci, nullptr, &b.buf));
+            VkMemoryRequirements mr;
+            vkGetBufferMemoryRequirements(dev_, b.buf, &mr);
+            VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            mai.allocationSize = mr.size;
+            mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+            VK(vkAllocateMemory(dev_, &mai, nullptr, &b.mem));
+            VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
+            VK(vkResetCommandBuffer(cmd_, 0));
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            VK(vkBeginCommandBuffer(cmd_, &bi));
+            const VkBufferCopy region{0, 0, size};
+            vkCmdCopyBuffer(cmd_, staging.buf, b.buf, 1, &region);
+            VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
+            hb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+            hb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+            hb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+            hb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
+            hb.srcQueueFamilyIndex = hb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            hb.buffer = b.buf;
+            hb.size = VK_WHOLE_SIZE;
+            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+            di.bufferMemoryBarrierCount = 1;
+            di.pBufferMemoryBarriers = &hb;
+            vkCmdPipelineBarrier2(cmd_, &di);
+            VK(vkEndCommandBuffer(cmd_));
+            submitAndWait();
+        } catch (...) {
+            destroy(staging);
+            destroy(b);
+            throw;
+        }
+        destroy(staging);
         return b;
     }
 
@@ -1177,7 +1223,7 @@ private:
             if ((f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) fmt = f;
         VkSwapchainCreateInfoKHR sci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         sci.surface = surface_;
-        sci.minImageCount = caps.maxImageCount ? std::min(caps.minImageCount + 1, caps.maxImageCount) : caps.minImageCount + 1;
+        sci.minImageCount = caps.maxImageCount ? std::min(caps.minImageCount + 2, caps.maxImageCount) : caps.minImageCount + 2;  // room for kFrames
         sci.imageFormat = fmt.format;
         sci.imageColorSpace = fmt.colorSpace;
         sci.imageExtent = ext;
@@ -1197,8 +1243,9 @@ private:
             }
             modes.resize(n);
             auto has = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
-            sci.presentMode = has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR
-                            : has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
+            // V-sync off means uncapped: IMMEDIATE (may tear) first, MAILBOX only when the surface lacks it.
+            sci.presentMode = has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
+                            : has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
         }
         swapVsync_ = vsync_;
         sci.clipped = VK_TRUE;
@@ -1465,7 +1512,7 @@ private:
     Buffer partVerts_;                       // particle quads, rewritten every frame
     // Frames in flight. Each slot owns what the CPU rewrites per frame; beginFrame waits for the slot's last use and
     // points the working members (cmd_, fence_, acquired_, lightBuf_, lightSet_, uiVerts_, uiIdx_, partVerts_) at it.
-    static constexpr uint32_t kFrames = 2;
+    static constexpr uint32_t kFrames = 3;
     struct Frame {
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;

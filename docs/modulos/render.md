@@ -186,3 +186,17 @@ Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de 
 - Uploads e `renderOffscreen` chamam `idleOrThrow()` antes de usar `cmd_`, porque ele pode pertencer a um quadro ainda em voo. São raros (texturas novas, capturas).
 - **Medida** (Windows, RX 6800 XT, `vsync 0`, demo pub1b.qwd em e1m2, 1280×720, 10 s): 22676 quadros (cerca de 2270 fps) com 1 quadro em voo e 38113 quadros (cerca de 3800 fps) com 2. A meta continua acima de 5-6 mil fps (ezQuake no mesmo hardware); os próximos gargalos a medir são o trabalho de UI e de entidades por quadro na CPU.
 - A validação (inclusive a de sincronização) segue com zero mensagens nos testes do WSL.
+
+### O que limita o fps hoje (medido em 2026-12-23)
+
+Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao final, mais timestamps de GPU usados só no diagnóstico (não ficaram no código). Configuração: Windows, RX 6800 XT, pub1b.qwd, cerca de 250 µs por quadro.
+
+- **CPU:** cerca de 20 µs no laço do jogo e 20 µs na UI (RmlUi). Dentro de `present`, cerca de 45 µs para gravar e submeter, 20 µs no acquire e 35 µs no `vkQueuePresentKHR`.
+- **GPU:** executa o quadro em cerca de 85 µs. O tempo não muda com a resolução, com a escala 3D (25%) nem com o HUD.
+- **O resto é espera:** cerca de 120 µs aguardando a fence do slot. A GPU fica parada esperando a imagem da swapchain voltar do apresentador do Windows (DWM). Isso vale em janela e na tela cheia atual, e também com 3 quadros em voo e +2 imagens na swapchain.
+- **Já aplicado:**
+  - `IMMEDIATE` preferido a `MAILBOX` com v-sync desligado;
+  - 3 quadros em voo;
+  - `minImageCount + 2`;
+  - geometria estática (mundo e poses de modelos) em memória do dispositivo via staging (`createStaticBuffer`).
+- **Próximo:** tela cheia exclusiva ou flip independente (`VK_EXT_full_screen_exclusive`, janela sem bordas do tamanho exato da tela) para tirar o DWM do caminho, e reduzir as chamadas de driver por quadro (gravar menos, reaproveitar command buffers).

@@ -682,7 +682,11 @@ int main(int argc, char** argv) {
     int settingsRebindWait = 0;  // page selftest: the Vídeo tab was clicked
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
+    // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
+    using Clock = std::chrono::steady_clock;
+    double tLoop = 0, tUi = 0, tPresent = 0;
     while (!quit) {
+        const auto f0 = Clock::now();
         if (menu.status != lastStatus) {  // messages for the user also land in the console
             if (!menu.status.empty()) console.print(menu.status);
             lastStatus = menu.status;
@@ -1138,6 +1142,7 @@ int main(int argc, char** argv) {
             }
         }
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
+        const auto f1 = Clock::now();
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
@@ -1160,7 +1165,12 @@ int main(int argc, char** argv) {
             const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
         }
+        const auto f2 = Clock::now();
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
+        const auto f3 = Clock::now();
+        tLoop += std::chrono::duration<double>(f1 - f0).count();
+        tUi += std::chrono::duration<double>(f2 - f1).count();
+        tPresent += std::chrono::duration<double>(f3 - f2).count();
         // Capture: the frame we are leaving on, or with --selftest-capture-first MAP the first frame of that map.
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).
         const bool worldUp = assets && !assets->map().empty();
@@ -1251,6 +1261,7 @@ int main(int argc, char** argv) {
     }
     if (session) session->finish();
 
+    if (frames) std::printf("qwnext: frame time us: loop %.1f, ui %.1f, present %.1f\n", tLoop * 1e6 / frames, tUi * 1e6 / frames, tPresent * 1e6 / frames);
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
