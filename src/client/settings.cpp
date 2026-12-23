@@ -137,6 +137,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "skin") s.skin = safeSkinName(value);
         else if (key == "color") { int c; if (parseColors(value, c) && c >= 0) { s.topColor = c >> 4; s.bottomColor = c & 15; } }
         else if (key == "show_fps" && (value == "0" || value == "1")) s.showFps = value == "1";
+        else if (key == "cl_bob") s.viewBob = std::strtod(value.c_str(), nullptr) != 0;
         else if (key == "scr_clock" && (value == "0" || value == "1")) s.showClock = value == "1";
         else if (key == "scr_consize" || key == "scr_conalpha") parseConsole(key, value, s);
         else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
@@ -171,7 +172,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);

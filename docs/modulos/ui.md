@@ -179,3 +179,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 
 - **`scr_clock 0|1`** (Vídeo, "Relógio"): hora local (HH:MM) no canto superior esquerdo do HUD.
 - **`scr_consize 0.1-1`** e **`scr_conalpha 0-1`** (Interface, "Altura do console" e "Opacidade do console"): mesmas frações do ezQuake, guardadas como porcentagem. `Screens::frame` aplica `height` e `background-color` em `#con` quando mudam, e de novo depois de recarregar o documento.
+
+### Balanço ao andar (`cl_bob`)
+
+É o V_CalcBob do Quake, com cl_bob 0.02, cl_bobcycle 0.6 e cl_bobup 0.5 fixos. A câmera sobe e desce com a velocidade horizontal de quem está sendo seguido, e a arma acompanha avançando `bob * 0.4` na direção do olhar. Em MVD o servidor não manda velocidade, então lá não há balanço. `cl_bob 0` desliga, e na configuração qualquer valor diferente de zero liga.

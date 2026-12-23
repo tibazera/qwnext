@@ -105,3 +105,4 @@ Oculta = Hidden
 Relógio = Clock
 Altura do console = Console height
 Opacidade do console = Console opacity
+Balanço ao andar = View bob

@@ -36,7 +36,8 @@ struct Settings {
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..13 (Quake "color TOP BOTTOM")
     bool showFps = true;
-    bool showClock = false;                // ezQuake scr_clock: local time on the HUD
+    bool showClock = false;
+    bool viewBob = true;                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
     int conSize = 45, conAlpha = 95;       // ezQuake scr_consize / scr_conalpha as percents (10..100, 0..100)
     bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
