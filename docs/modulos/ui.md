@@ -145,3 +145,11 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 - **Origem dos números:** os stats QW (`stats[0,3,4,6..10,15]`). A faixa de armas é montada em `Screens::frame` (struct `Weapon`).
 - **Placar:** aparece com Tab segurado (`+showscores`/`-showscores` também existem como comandos). Mostra os jogadores por frags, com as cores de camisa e calça, o time e o ping, e destaca o próprio jogador ou o acompanhado. `--selftest-scores` abre o placar desde o início, para captura.
 - Com isso, Tab deixou de trocar o jogador acompanhado. Agora isso é feito com o clique esquerdo, como no espectador do ezQuake.
+
+### Fonte do texto (como no unezQuake)
+
+Configuração `ui_font` (padrão `DejaVu Sans`), comando de console `ui_font FAMÍLIA` (sem argumento válido, lista as fontes) e linha "Fonte do texto" na aba Interface.
+
+- **Famílias disponíveis:** DejaVu Sans, Oxanium e uma por prefixo de arquivo em `ui/fonts/text`. O nome da família é o que vem antes do "-", e "Bold" no nome registra o peso negrito.
+- **Fontes incluídas:** Rajdhani, Chakra Petch, Titillium Web e Share Tech Mono, todas com licença OFL (os textos estão ao lado).
+- **Como é aplicada:** `Screens::setFont` põe `font-family` no body de cada documento, e isso é reaplicado depois de trocar tema ou idioma. Regras que pedem uma família explícita (títulos em Oxanium) continuam com ela. Glifos que faltam caem nas faces de fallback (DejaVu, CJK).

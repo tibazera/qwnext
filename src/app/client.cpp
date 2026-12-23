@@ -254,6 +254,7 @@ int main(int argc, char** argv) {
         screens = qw::Screens::create(*r, uiDir, uiFont, iw, ih, err);
         if (!screens) return fail(err);
         if (!screens->setLanguage(settings.language)) std::fprintf(stderr, "qwnext: language '%s' not found\n", settings.language.c_str());
+        if (!screens->setFont(settings.uiFont)) std::fprintf(stderr, "qwnext: font '%s' not found\n", settings.uiFont.c_str());
         if (!screens->setTheme(settings.menuTheme)) std::fprintf(stderr, "qwnext: menu theme '%s' not found, using classico\n", settings.menuTheme.c_str());
     }
     int uiW = 0, uiH = 0;
@@ -434,7 +435,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -475,6 +476,19 @@ int main(int argc, char** argv) {
         if (c == "capture") {  // menu only: the next key or mouse button gets bound to the rest of the line
             captureCmd = rest();
             screens->setCapture(captureCmd);
+            return;
+        }
+        if (c == "ui_font") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (screens->setFont(v)) { settings.uiFont = v; saveSettings(); }
+                else {
+                    std::string list;
+                    for (const std::string& f : screens->fonts()) list += (list.empty() ? "" : ", ") + f;
+                    console.print("ui_font: fontes disponíveis: " + list);
+                }
+            }
+            console.print("ui_font " + settings.uiFont);
             return;
         }
         if (c == "language") {

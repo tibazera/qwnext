@@ -82,3 +82,4 @@ MUNIÇÃO = AMMO
 Placar = Scoreboard
 JOGADOR = PLAYER
 TIME = TEAM
+Fonte do texto = Text font

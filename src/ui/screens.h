@@ -39,6 +39,10 @@ public:
     // "en" loads ui/lang/en.txt ("Português = English" lines) and reloads the documents; "pt-BR" shows the text as
     // written. False if the language file is missing.
     bool setLanguage(const std::string& lang);
+    // Text font for every document (font-family on each body). Families: "DejaVu Sans", "Oxanium" and one per file stem
+    // in ui/fonts/text ("Rajdhani-Bold.ttf" -> "Rajdhani"). False if unknown.
+    bool setFont(const std::string& family);
+    const std::vector<std::string>& fonts() const;
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first

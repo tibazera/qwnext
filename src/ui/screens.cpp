@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <unordered_map>
 #include <utility>
@@ -43,7 +44,12 @@ struct Screens::Impl {
     std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
-    std::string uiDir, theme = "classico", lang = "pt-BR";
+    std::string uiDir, theme = "classico", lang = "pt-BR", font = "DejaVu Sans";
+    std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
+    void applyFont() {
+        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
+            if (d) d->SetProperty("font-family", font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+    }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
         const auto it = tr.find(s);
@@ -72,6 +78,14 @@ struct Screens::Impl {
 };
 
 namespace {
+std::string cycle(const std::vector<std::string>& list, const std::string& cur, int d) {
+    if (list.empty()) return cur;
+    size_t i = 0;
+    for (size_t k = 0; k < list.size(); k++)
+        if (list[k] == cur) i = k;
+    return list[(i + list.size() + d) % list.size()];
+}
+
 // Menu themes in the Interface tab's cycle; ones missing on disk are refused by setTheme.
 std::string themeAfter(const std::string& cur, int d) {
     static const char* kThemes[] = {"cinematica", "esports", "industrial", "classico"};
@@ -233,6 +247,20 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
 
     ctx.SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.f);  // the console's at-bottom check sees the whole step
     m.uiDir = uiDir;
+    {  // text fonts: each file under its stem's family, bold by name
+        std::error_code ec;
+        std::vector<std::filesystem::path> files;
+        for (const auto& e : std::filesystem::directory_iterator(uiDir + "/fonts/text", ec))
+            if (e.path().extension() == ".ttf" || e.path().extension() == ".otf") files.push_back(e.path());
+        std::sort(files.begin(), files.end());
+        for (const auto& f : files) {
+            const std::string stem = f.stem().string(), family = stem.substr(0, stem.find('-'));
+            const bool bold = stem.find("Bold") != std::string::npos;
+            if (Rml::LoadFontFace(f.string(), family, Rml::Style::FontStyle::Normal, bold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal) &&
+                std::find(m.fonts.begin(), m.fonts.end(), family) == m.fonts.end())
+                m.fonts.push_back(family);
+        }
+    }
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
@@ -244,6 +272,15 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
 }
 
 Screens::~Screens() = default;
+
+bool Screens::setFont(const std::string& family) {
+    Impl& m = *impl_;
+    if (std::find(m.fonts.begin(), m.fonts.end(), family) == m.fonts.end()) return false;
+    m.font = family;
+    m.applyFont();
+    return true;
+}
+const std::vector<std::string>& Screens::fonts() const { return impl_->fonts; }
 
 bool Screens::setLanguage(const std::string& lang) {
     Impl& m = *impl_;
@@ -273,6 +310,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.menuDoc, m.theme == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + m.theme + "/menu.rml");
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    m.applyFont();
     return true;
 }
 
@@ -288,6 +326,7 @@ bool Screens::setTheme(const std::string& name) {
     m.menuDoc->Close();
     m.menuDoc = doc;
     m.theme = name;
+    m.applyFont();
     return true;
 }
 
@@ -353,6 +392,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
             step("interface", "Idioma", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
                  std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
+            step("interface", "Fonte do texto", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
             step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
         // Action rows: the keys that run each command now (own binds, else play defaults); clicking waits for a key.
