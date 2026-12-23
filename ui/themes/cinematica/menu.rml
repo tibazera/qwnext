@@ -172,6 +172,7 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
     <div class="chips">
       <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
       <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
+      <chip id="tab-hud" data-class-on="stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</chip>
       <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
       <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
       <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>

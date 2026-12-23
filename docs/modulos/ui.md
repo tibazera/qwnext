@@ -211,3 +211,7 @@ Ligado por padrão (Vídeo, "Nomes sobre os jogadores").
 - **`m_yaw`**: graus por pixel no eixo horizontal, por unidade de sensibilidade; o padrão é 0.022 e negativo inverte.
 
 Um teste de unidade cobre todas as opções novas do menu: cada uma precisa sobreviver a parse e serialize, e valores fora da faixa mantêm o padrão.
+
+### Aba HUD
+
+Os Ajustes ganharam a aba "HUD", entre Vídeo e Controles, nos três temas. Ela reúne HUD, nomes sobre os jogadores, relógio, contador de fps e mira, e a aba Vídeo fica só com imagem e efeitos. O selftest da página clica em `#tab-hud` para achar a linha do HUD.

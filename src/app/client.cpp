@@ -1479,8 +1479,8 @@ int main(int argc, char** argv) {
                     pageChecked = true;
                     quit = true;
                 } else if (++settingsRebindWait > 30) return fail("selftest-page: the Controles capture did not bind j to +jump");
-            } else if (pageName == "settings" && !settingsTabbed && screens->firstCentre("#tab-video", cx, cy)) {
-                act(screens->click(cx, cy));  // themed menus: the HUD toggle sits on the Vídeo tab
+            } else if (pageName == "settings" && !settingsTabbed && screens->firstCentre("#tab-hud", cx, cy)) {
+                act(screens->click(cx, cy));  // themed menus: the HUD toggle sits on the HUD tab
                 settingsTabbed = true;
             } else if (pageName == "settings") {  // the HUD toggle: flips the setting and writes qwnext.cfg
                 const bool before = settings.showHud;
