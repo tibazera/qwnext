@@ -117,3 +117,14 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 - **Texturas:** filtro linear com mipmaps trilineares (`upload` gera a cadeia por `vkCmdBlitImage`) no mundo e nas skins; antes era nearest sem mip, o visual de 1996. Lightmap e paleta seguem com um nível só.
 - **Interpolação de quadros:** o Quake anima a 10 Hz. `Assets::resolve` guarda por entidade (número, slot do jogador ou, para a arma na mão, o nome do modelo) a última troca de pose; `DrawEntity::pose2/lerp` mistura a pose anterior com a atual em 0,1 s. O pipeline do mundo tem um segundo binding de vértices (a pose anterior) e `world.vert` faz `mix`.
 - **Gama:** `gamma` (0,3 claro .. 1 original, padrão 0,7), salvo nas configurações, aplicado como potência na saída da cena 3D (`Lights.count.y`). A interface não muda.
+
+## Chat e comandos para o servidor (Cmd_ForwardToServer)
+
+Com uma sessão ao vivo ativa, todo comando que o cliente não conhece vai para o servidor como `clc_stringcmd`, por `LiveSession::forward`, ou seja, pelo canal confiável e só depois do signon. Isso cobre `say`, `say_team` e os comandos do KTX (`ready`, `break`, `join`, `observe`...). `say` e `say_team` vão com o texto entre aspas, como o ezQuake manda. Sem sessão ativa continua aparecendo "comando desconhecido".
+
+- **T** (`messagemode`) abre o console com `say ` já digitado.
+- **Y** (`messagemode2`) abre com `say_team `.
+- O caractere da própria tecla é descartado (`swallowText`).
+- As respostas e o chat dos outros já chegavam ao console por `takePrints`.
+
+Testado contra o servidor KTX local no WSL: o log do servidor mostrou `qwnext: qwnext chat test`.

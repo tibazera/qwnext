@@ -128,6 +128,8 @@ public:
     }
     std::vector<std::string> prints_;  // server prints (chat, frags), readable ASCII, not yet taken
 
+    void forward(const std::string& s) { if (active_) stringCmd(s); }
+
 private:
     float now() const { return std::chrono::duration<float>(Clock::now() - start_).count(); }
     void log(const char* tag, const std::string& msg) { std::printf("[%8.3f] %-8s %s\n", now(), tag, msg.c_str()); std::fflush(stdout); }
@@ -759,6 +761,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::forward(const std::string& line) { s_->forward(line); }
 std::vector<Usercmd> LiveSession::unacknowledged() const { return s_->unacknowledged(); }
 int LiveSession::msec() const { return s_->msec(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }

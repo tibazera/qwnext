@@ -52,6 +52,8 @@ public:
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
     void setCmd(const Usercmd& c);
+    // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
+    void forward(const std::string& line);
     // Prediction: the command the newest server frame answers, then every one sent after it (msec() each).
     std::vector<Usercmd> unacknowledged() const;
     int msec() const;

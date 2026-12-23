@@ -439,8 +439,9 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
+    bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -572,6 +573,10 @@ int main(int argc, char** argv) {
             int col;
             if (w.size() >= 2 && qw::Settings::parseColors(rest(), col) && col >= 0) { settings.topColor = col >> 4; settings.bottomColor = col & 15; saveSettings(); }
             console.print("color " + std::to_string(settings.topColor) + " " + std::to_string(settings.bottomColor) + " (vale na próxima conexão)");
+        } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
+            console.open = true;
+            console.input = c == "messagemode" ? "say " : "say_team ";
+            swallowText = true;  // the key's own character
         } else if (c == "edit") {  // menu rows for text values: open the console with the command and its value typed
             console.open = true;
             console.input = rest();
@@ -715,7 +720,10 @@ int main(int argc, char** argv) {
             screens->showConsole(console);
         } else if (c == "clear") console.clear();
         else if (c == "quit") quit = true;
-        else console.print("comando desconhecido: " + c + " (help lista os comandos)");
+        else if (session && session->active()) {  // Cmd_ForwardToServer: say, say_team, ready, join... go to the server
+            const std::string r = rest();  // chat goes quoted, as ezQuake sends it; the server strips the quotes
+            session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
+        } else console.print("comando desconhecido: " + c + " (help lista os comandos)");
     };
     // The line a key runs: the user's bind, else (only while playing) the QW default keys.
     auto bindFor = [&](const std::string& key) -> const std::string* {
@@ -740,7 +748,6 @@ int main(int argc, char** argv) {
     };
     bool settingsTabbed = false, settingsRebind = false;  // page selftest steps
     int settingsRebindWait = 0;  // page selftest: the Vídeo tab was clicked
-    bool swallowText = false, rawPressed = false;  // the text event of the console key itself
 
     // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
     using Clock = std::chrono::steady_clock;
