@@ -78,6 +78,14 @@ bool Settings::keyName(std::string& name) {
     return true;
 }
 
+bool Settings::parseMaxFps(const std::string& text, int& out) {
+    char* end = nullptr;
+    const long v = std::strtol(text.c_str(), &end, 10);
+    if (text.empty() || *end || (v != 0 && (v < 30 || v > 10000))) return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
 bool Settings::parseGamma(const std::string& text, float& out) {
     char* end = nullptr;
     const float v = std::strtof(text.c_str(), &end);
@@ -112,6 +120,10 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "renderscale") parseScale(value, s.renderScale);
         else if (key == "teamcolor") parseColors(value, s.teamColor);
         else if (key == "noskins" && (value == "0" || value == "1")) s.noSkins = value == "1";
+        else if (key == "show_fps" && (value == "0" || value == "1")) s.showFps = value == "1";
+        else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
+        else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
+        else if (key == "crosshair" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') s.crosshair = value[0] - '0';
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);
         else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
         else if (key == "enemycolor") parseColors(value, s.enemyColor);
@@ -140,7 +152,8 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nlanguage " + language + "\ngamma " + [&] {
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nshow_fps " + (showFps ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
+           "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
         return std::string(b);

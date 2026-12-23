@@ -153,3 +153,12 @@ Configuração `ui_font` (padrão `DejaVu Sans`), comando de console `ui_font FA
 - **Famílias disponíveis:** DejaVu Sans, Oxanium e uma por prefixo de arquivo em `ui/fonts/text`. O nome da família é o que vem antes do "-", e "Bold" no nome registra o peso negrito.
 - **Fontes incluídas:** Rajdhani, Chakra Petch, Titillium Web e Share Tech Mono, todas com licença OFL (os textos estão ao lado).
 - **Como é aplicada:** `Screens::setFont` põe `font-family` no body de cada documento, e isso é reaplicado depois de trocar tema ou idioma. Regras que pedem uma família explícita (títulos em Oxanium) continuam com ela. Glifos que faltam caem nas faces de fallback (DejaVu, CJK).
+
+### Opções do ezQuake adicionadas (vídeo e controles)
+
+Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e aparece em Ajustes.
+
+- **`show_fps 0|1`** (Vídeo, "Contador de fps"): esconde ou mostra o contador do canto.
+- **`cl_maxfps N`** (Vídeo, "Limite de fps"): 0 = sem limite, ou 30 a 10000. A linha do menu anda por 0, 60, 77, 120, 144, 165, 240, 360, 500 e 1000. O laço espera o resto da fatia do quadro com `SDL_DelayPrecise`. Fica desligado durante `--selftest`, para o benchmark medir sem limite.
+- **`crosshair 0-3`** (Vídeo, "Mira"): desligada, cruz, ponto ou círculo, no centro do HUD e escondida com o menu aberto.
+- **`invertmouse 0|1`** e **`m_pitch`** (Controles, "Inverter mouse"): no `m_pitch` só o sinal conta; negativo inverte o olhar vertical.

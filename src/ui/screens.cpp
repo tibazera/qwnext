@@ -62,7 +62,7 @@ struct Screens::Impl {
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    std::string input, status, state, source, map, clock, player, fps;
+    std::string input, status, state, source, map, clock, player, fps, cross;
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;
@@ -78,6 +78,16 @@ struct Screens::Impl {
 };
 
 namespace {
+const char* const kCrossName[] = {"Desligada", "Cruz", "Ponto", "Círculo"};
+// cl_maxfps steps in the settings row: 0 (no cap) and the usual caps
+int fpsStep(int cur, int d) {
+    static const int steps[] = {0, 60, 77, 120, 144, 165, 240, 360, 500, 1000};
+    int i = 0;
+    for (int k = 0; k < 10; k++)
+        if (steps[k] <= cur) i = k;
+    return steps[std::clamp(i + d, 0, 9)];
+}
+
 std::string cycle(const std::vector<std::string>& list, const std::string& cur, int d) {
     if (list.empty()) return cur;
     size_t i = 0;
@@ -208,7 +218,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
     for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
@@ -386,6 +396,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gama (menor = mais claro)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("video", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
+            toggle("video", "Contador de fps", "show_fps", settings.showFps, "Visível", "Oculto"),
+            step("video", "Limite de fps", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Sem limite"),
+                 "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
+            step("video", "Mira", m.t(kCrossName[std::clamp(settings.crosshair, 0, 3)]), "crosshair " + std::to_string((settings.crosshair + 3) % 4),
+                 "crosshair " + std::to_string((settings.crosshair + 1) % 4)),
+            toggle("controles", "Inverter mouse", "invertmouse", settings.invertMouse, "Invertido", "Normal"),
             step("controles", "Sensibilidade do mouse", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(std::min(50.f, sens + 0.5f), "%.1f")),
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
@@ -464,6 +480,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("sem origem");
     sync(m.menuModel, "session", m.session, session);
     if (hud) {
+        static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
+        sync(m.hudModel, "cross", m.cross, std::string(menu.open ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
         sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);

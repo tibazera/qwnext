@@ -435,7 +435,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -636,7 +636,25 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
         }
-        else if (c == "noskins") {
+        else if (c == "show_fps" || c == "invertmouse") {
+            bool& b = c == "show_fps" ? settings.showFps : settings.invertMouse;
+            if (toggleWanted(b)) { b = !b; saveSettings(); }
+            console.print(c + (b ? " 1" : " 0"));
+        } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
+            const std::string v = rest();
+            if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
+            console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+        } else if (c == "cl_maxfps" || c == "crosshair") {
+            const std::string v = rest();
+            int& n = c == "cl_maxfps" ? settings.maxFps : settings.crosshair;
+            if (!blank(v)) {
+                int t = n;
+                const bool ok = c == "cl_maxfps" ? qw::Settings::parseMaxFps(v, t) : (v.size() == 1 && v[0] >= '0' && v[0] <= '3' && (t = v[0] - '0', true));
+                if (ok) { n = t; saveSettings(); }
+                else console.print(c == "cl_maxfps" ? "cl_maxfps: 0 (sem limite) ou 30-10000" : "crosshair: 0-3");
+            }
+            console.print(c + " " + std::to_string(n));
+        } else if (c == "noskins") {
             if (toggleWanted(settings.noSkins)) { settings.noSkins = !settings.noSkins; saveSettings(); }
             console.print(std::string("noskins ") + (settings.noSkins ? "1" : "0"));
         }
@@ -770,7 +788,7 @@ int main(int argc, char** argv) {
                 if (ev.type == SDL_EVENT_MOUSE_MOTION) {
                     const float k = settings.sensitivity * 0.022f;
                     play.angles[1] = std::fmod(play.angles[1] - ev.motion.xrel * k, 360.0f);
-                    play.angles[0] = std::clamp(play.angles[0] + ev.motion.yrel * k, -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
+                    play.angles[0] = std::clamp(play.angles[0] + ev.motion.yrel * (settings.invertMouse ? -k : k), -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
                 }
             }
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
@@ -1150,12 +1168,18 @@ int main(int argc, char** argv) {
                 const double secs = (t - fpsSince) / 1e9;
                 char b[64];
                 std::snprintf(b, sizeof b, "%.0f fps  %.2f ms", fpsFrames / secs, secs * 1000 / fpsFrames);
-                screens->setFps(b);
+                screens->setFps(settings.showFps ? b : "");
                 fpsSince = t;
                 fpsFrames = 0;
             }
         }
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
+        if (settings.maxFps && selftest <= 0) {  // cl_maxfps: wait out the rest of this frame's slice
+            static Uint64 next = 0;
+            const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / settings.maxFps;
+            if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
+            next = std::max(next, now) + slice;
+        }
         const auto f1 = Clock::now();
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
