@@ -1,0 +1,238 @@
+<rml>
+<head>
+<title>menu</title>
+<link type="text/rcss" href="../../rcss/base.rcss"/>
+<style>
+body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
+.layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
+#bg { decorator: image(bg.jpg cover); }
+#glow { decorator: radial-gradient(circle at 13% 12%, #00c7dc43 0%, #00c7dc00 49%); }
+#shade { decorator: radial-gradient(circle at 100% 100%, #79044d54 0%, #a5006300 48%); }
+#floor { decorator: linear-gradient(to bottom, #04060c86 0%, #04060c00 16%, #04060c36 42%, #04060ce5 100%); }
+
+#brand { position: absolute; left: 3.33%; top: 29dp; width: 160dp; height: 29dp; decorator: image(wordmark.png contain); }
+#session { position: absolute; right: 3.33%; top: 32dp; width: 31%; height: 22dp; text-align: right;
+           color: #a2bacd; white-space: nowrap; overflow: hidden; }
+nav { display: flex; position: absolute; left: 3.33%; margin-left: 212dp; top: 19dp; }
+tab { display: block; padding: 10dp 18dp; margin-right: 6dp; cursor: pointer; border-radius: 24dp;
+      font: bold 17dp Oxanium; letter-spacing: 1dp; text-transform: uppercase; color: #9bb2c5; }
+tab:hover { background-color: #12313f; color: #effcff; }
+tab.active { background-color: #00e5ff; color: #050b13; }
+tab.danger:hover { background-color: #52183b; color: #fff0fa; }
+
+#keys { position: absolute; left: 3.33%; bottom: 15dp; font-size: 12dp; color: #8fa9bd; }
+#keys b { color: #cbe4f4; font-weight: normal; margin-right: 4dp; border: 1dp #2b485a; border-radius: 4dp; padding: 1dp 5dp; }
+
+#page { position: absolute; left: 3.33%; right: 3.33%; top: 13%; bottom: 6%; }
+.panel { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; }
+.panel.split { right: 28.6%; }
+.panel.archive, .panel.preferences { height: auto; max-height: 100%; width: 71.4%; max-width: 960dp; padding: 20dp 25dp; border: 1dp #1a3749;
+                                      border-radius: 17dp; background-color: #09111bef; overflow-y: auto; }
+h2, h3 { display: block; font-family: Oxanium; font-weight: bold; }
+h2 { font-size: 43dp; line-height: 1.05; margin-bottom: 12dp; }
+h3 { font-size: 27dp; line-height: 1.12; margin: 17dp 0 8dp; }
+.sub { display: block; color: #a4bed1; font-size: 14dp; margin-bottom: 13dp; }
+#status { display: block; color: #95edf5; font-size: 14dp; }
+.bar { position: absolute; left: 245dp; right: 0; top: 4dp; display: flex; align-items: center; }
+.bar .sub { flex: 1; margin-bottom: 0; }
+.chips { display: block; margin-bottom: 13dp; white-space: nowrap; }
+chip { display: inline-block; padding: 6dp 14dp; margin-right: 6dp; border: 1dp #245268; border-radius: 20dp;
+       color: #b7d3e5; background-color: #081722df; font-size: 13dp; cursor: pointer; }
+chip:hover { border-color: #64d8e8; color: #f7ffff; }
+chip.on { color: #6ff1ff; border-color: #00e5ff; background-color: #073239; }
+
+.side { position: absolute; left: 100%; margin-left: 26dp; width: 37.4%; top: 0; bottom: 0; box-sizing: border-box;
+        padding: 20dp; border: 1dp #1a4657; border-radius: 17dp; overflow-y: auto;
+        decorator: linear-gradient(to bottom, #0c1622, #0c0c17); }
+.preview { position: relative; height: 22%; min-height: 122dp; border-radius: 11dp; overflow: hidden;
+           decorator: image(dm2.jpg cover); }
+.preview span { position: absolute; left: 0; right: 0; bottom: 0; padding: 16dp 12dp 8dp; color: #71f5ff;
+                font: bold 12dp Oxanium; letter-spacing: 2dp;
+                decorator: linear-gradient(to bottom, #080c1500, #080c15ec); }
+.guide { display: block; color: #b2c7d9; line-height: 1.5; padding: 12dp 0; border-bottom: 1dp #1c2b3c; }
+#field { display: block; padding: 11dp 12dp; height: 21dp; overflow: hidden; white-space: nowrap;
+         background-color: #050b13; border: 1dp #285368; border-radius: 8dp; }
+.accent { color: #00e5ff; }
+.side #status { margin-top: 6dp; }
+.row { position: absolute; left: 20dp; right: 20dp; bottom: 12dp; display: flex; flex-direction: column; }
+button { display: block; padding: 8dp 13dp; background-color: #132331; color: #eaf6ff; border: 1dp #294253; border-radius: 8dp;
+         text-align: center; font: bold 15dp Oxanium; letter-spacing: 1dp; cursor: pointer; }
+button:hover { border-color: #00e5ff; background-color: #1b3b4b; }
+#refresh { flex: 0 0 124dp; }
+.row button { width: 100%; box-sizing: border-box; margin-bottom: 8dp; }
+button.primary { padding: 12dp; color: #080a15; font-size: 19dp; letter-spacing: 3dp; border-color: #00e5ff00;
+                 decorator: linear-gradient(to right, #00e5ff, #ff2fb9); }
+button.primary:hover { decorator: linear-gradient(to right, #77f6ff, #ff80d4); }
+
+#cards, #home-list { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; }
+#cards { top: 127dp; }
+#home-list { top: 82dp; }
+/* The retained data-for template is the only card node until results arrive. */
+.home-empty { display: none; }
+.home-empty:nth-child(2) { display: block; position: relative; height: 78%; margin-right: 8dp;
+                           border: 1dp #274957; decorator: image(arena.jpg cover); }
+.home-empty div { position: absolute; left: 0; right: 0; bottom: 0; padding: 38dp 18dp 17dp;
+                  color: #e2f4fd; decorator: linear-gradient(to bottom, #08121b00, #08121bf5); }
+card { display: inline-block; vertical-align: top; position: relative; box-sizing: border-box; width: 31.8%; height: 165dp;
+       margin: 0 1% 14dp 0; border: 1dp #365162; border-radius: 12dp; overflow: hidden; cursor: pointer;
+       decorator: image(dm6.jpg cover); }
+card:nth-child(odd) { decorator: image(dm2.jpg cover); }
+card:hover, card.live { border-color: #00e5ff; }
+.card-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
+              decorator: linear-gradient(to bottom, #07101814 16%, #070b13b8 60%, #070b13fa 100%); }
+card .map { position: absolute; left: 13dp; right: 12dp; bottom: 56dp; overflow: hidden; white-space: nowrap;
+            font: bold 22dp Oxanium; color: #ecfaff; }
+card .name { position: absolute; left: 13dp; right: 12dp; bottom: 36dp; height: 18dp; overflow: hidden;
+             white-space: nowrap; font-size: 13dp; color: #c6deef; }
+card .meta { display: flex; position: absolute; left: 13dp; right: 12dp; bottom: 12dp; height: 16dp;
+             overflow: hidden; white-space: nowrap; font-size: 11dp; color: #b1cce0; }
+card .meta span { margin-left: 7dp; }
+badge { display: block; padding: 0 6dp; background-color: #1b3545; border-radius: 7dp; color: #bdf9ff; }
+badge.live { background-color: #b71782; color: #fff1fc; }
+
+#demos { max-height: 400dp; overflow-y: auto; }
+demo { display: block; position: relative; padding: 12dp 15dp; margin-bottom: 7dp; border: 1dp #203c4e; border-radius: 8dp;
+       background-color: #0e1c29; cursor: pointer; }
+demo:hover { border-color: #00e5ff; background-color: #132b3b; }
+demo .name, demo .info { display: block; overflow: hidden; white-space: nowrap; }
+demo .info { color: #9ab6ca; font-size: 13dp; margin-top: 3dp; }
+
+#opts { display: block; max-height: 360dp; overflow-y: auto; }
+.set { display: flex; align-items: center; margin-top: 6dp; padding-bottom: 4dp; border-bottom: 1dp #172b39; }
+.set .label { flex: 1; color: #d4e4ef; }
+.set .value { flex: 0 0 216dp; margin-right: 8dp; padding: 7dp 11dp; height: 20dp; overflow: hidden; white-space: nowrap;
+              border: 1dp #284456; border-radius: 7dp; background-color: #060c14; }
+button.toggle { flex: 0 0 270dp; padding: 7dp; font-family: "DejaVu Sans"; font-weight: normal; font-size: 14dp; letter-spacing: 0; }
+button.toggle.on { color: #041820; border-color: #00e5ff; background-color: #00e5ff; }
+button.step { flex: 0 0 46dp; padding: 7dp; }
+.set .fov { flex: 0 0 162dp; text-align: center; font: bold 17dp Oxanium; }
+.soon { display: block; margin-top: 12dp; color: #a0b8cc; font-size: 13dp; }
+scrollbarvertical { width: 6dp; }
+scrollbarvertical slidertrack { background-color: #101d29; }
+scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
+
+@media (min-height: 900dp) {
+  #cards { top: 139dp; }
+  card { height: 230dp; margin-bottom: 20dp; }
+  card .map { bottom: 67dp; font-size: 25dp; }
+  card .name { bottom: 44dp; }
+  card .meta { bottom: 17dp; }
+  .side { padding: 27dp; margin-left: 30dp; }
+  .preview { height: 30%; }
+  .row { left: 27dp; right: 27dp; bottom: 19dp; }
+  #demos { max-height: 640dp; }
+}
+</style>
+</head>
+<body data-model="menu">
+<div id="bg" class="layer"></div>
+<div id="floor" class="layer"></div>
+<div id="glow" class="layer"></div>
+<div id="shade" class="layer"></div>
+
+<div id="brand" aria-label="QWNEXT"></div>
+<div id="session">{{ session }}</div>
+<nav>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Início</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Jogar</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Ajustes</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
+</nav>
+
+<div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
+
+<div id="page">
+  <div class="panel split" data-if="page == 'servers'">
+    <h2>Servidores</h2>
+    <div class="bar">
+      <span class="sub">{{ browse }}</span>
+      <button id="refresh" data-event-click="action('refresh')">ATUALIZAR</button>
+    </div>
+    <div class="chips">
+      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
+      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
+      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
+      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
+      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
+      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
+    </div>
+    <span id="status">{{ status }}</span>
+    <div id="cards">
+      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
+        <div class="card-shade"></div>
+        <span class="name">{{ s.name }}</span>
+        <span class="map">{{ s.map }}</span>
+        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+      </card>
+    </div>
+    <div class="side">
+      <div class="preview"><span>QUAKEWORLD · DM2</span></div>
+      <h3>Entrar em partida</h3>
+      <p class="guide">Selecione um servidor para conectar.</p>
+      <p class="guide">Para conectar por endereço ou abrir uma demo, use Início.</p>
+    </div>
+  </div>
+  <div class="panel split" data-if="page == 'home'">
+    <h2>Início</h2>
+    <span class="sub">Servidores em destaque</span>
+    <div id="home-list">
+      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
+        <div class="card-shade"></div>
+        <span class="name">{{ s.name }}</span>
+        <span class="map">{{ s.map }}</span>
+        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
+      </card>
+      <div class="home-empty"><div>Abra Jogar para atualizar a lista de servidores.</div></div>
+    </div>
+    <div class="side">
+      <div class="preview"><span>QUAKEWORLD · DM2</span></div>
+      <h3>Assistir ou conectar</h3>
+      <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
+      <div id="field">{{ input }}<span class="accent">|</span></div>
+      <span id="status">{{ status }}</span>
+      <div class="row">
+        <button id="open" class="primary" data-event-click="action('open')">ENTRAR</button>
+        <button id="resume" data-if="can_resume" data-event-click="action('resume')">VOLTAR</button>
+      </div>
+    </div>
+  </div>
+  <div class="panel archive" data-if="page == 'demos'">
+    <h2>Demos</h2>
+    <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
+    <span id="status">{{ status }}</span>
+    <div id="demos">
+      <demo data-for="d : demos" data-event-click="action('pick', d.path)">
+        <span class="name">{{ d.name }}</span>
+        <span class="info">{{ d.info }}</span>
+      </demo>
+    </div>
+  </div>
+  <div class="panel preferences" data-if="page == 'settings'">
+    <h2>Ajustes</h2>
+    <div class="chips">
+      <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
+      <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
+      <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
+      <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
+      <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>
+    </div>
+    <span id="status">{{ status }}</span>
+    <div class="set" data-if="stab == 'jogador'"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
+    <div id="opts">
+      <div class="set" data-for="o : opts" data-if="o.tab == stab">
+        <span class="label">{{ o.label }}</span>
+        <button class="toggle" data-if="o.dec == '' &amp;&amp; o.inc != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
+        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
+        <span class="fov" data-if="o.dec != '' &amp;&amp; o.inc != ''">{{ o.value }}</span>
+        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
+        <span class="value" data-if="o.inc == ''">{{ o.value }}</span>
+        <button class="step" data-if="o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
+      </div>
+    </div>
+    <span class="soon" data-if="stab == 'controles'">Binds: no console, bind TECLA COMANDO (ex.: bind f rocket). Padrões de jogo: WASD, espaço pula, mouse1 atira, 1-8 armas.</span>
+    <span class="soon">Salvos em qwnext.cfg. Mais opções (efeitos, HUD, demos, multiview) chegam com cada recurso: docs/estudos/menu-opcoes.md.</span>
+  </div>
+</div>
+</body>
+</rml>
