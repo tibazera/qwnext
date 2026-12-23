@@ -119,3 +119,5 @@ Ocultos = Hidden
 Câmera de espectador = Spectator camera
 Atrás do jogador = Behind the player
 Primeira pessoa = First person
+Mensagens na tela (segundos) = On-screen messages (seconds)
+Mensagens na tela (linhas) = On-screen messages (lines)

@@ -204,3 +204,10 @@ Ligado por padrão (Vídeo, "Nomes sobre os jogadores").
 - **Desenho:** a posição na tela usa a mesma projeção da câmera (fov horizontal). O nome vai em pixels do contexto da UI por `data-style-left`/`top`, num elemento filho do `data-for`; no próprio elemento do `data-for` o RmlUi avaliava o estilo fora do item.
 - **Colisão:** agora é carregada também para demos, porque a linha de visão precisa dela.
 - **O que foi testado:** um rótulo de teste apareceu na posição certa. Em pub1b.qwd, os quadros capturados não tinham jogador visível, então nenhum nome apareceu, o que está correto.
+
+### Mensagens na tela e m_yaw
+
+- **`con_notifytime 1-20`** e **`_con_notifylines 0-16`** (Interface): quanto tempo e quantas mensagens do servidor ficam na tela.
+- **`m_yaw`**: graus por pixel no eixo horizontal, por unidade de sensibilidade; o padrão é 0.022 e negativo inverte.
+
+Um teste de unidade cobre todas as opções novas do menu: cada uma precisa sobreviver a parse e serialize, e valores fora da faixa mantêm o padrão.

@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -614,6 +614,19 @@ int main(int argc, char** argv) {
         } else if (c == "stop") {
             if (session && session->recording()) console.print(session->stopRecord() ? "demo gravada" : "stop: erro ao gravar a demo");
             else console.print("stop: nada sendo gravado");
+        } else if (c == "con_notifytime" || c == "_con_notifylines" || c == "m_yaw") {  // settings parse validates the value
+            if (w.size() == 2) {
+                qw::Settings t = qw::Settings::parse(c + " " + w[1]);
+                const qw::Settings d;
+                if (c == "m_yaw" ? t.mYaw != d.mYaw || w[1] == "0.022" : c == "con_notifytime" ? t.notifyTime != d.notifyTime || w[1] == "4" : t.notifyLines != d.notifyLines || w[1] == "4") {
+                    if (c == "m_yaw") settings.mYaw = t.mYaw; else if (c == "con_notifytime") settings.notifyTime = t.notifyTime; else settings.notifyLines = t.notifyLines;
+                    saveSettings();
+                } else console.print(c + ": valor fora da faixa");
+            }
+            char b[48];
+            if (c == "m_yaw") std::snprintf(b, sizeof b, "m_yaw %g", settings.mYaw);
+            else std::snprintf(b, sizeof b, "%s %d", c.c_str(), c == "con_notifytime" ? settings.notifyTime : settings.notifyLines);
+            console.print(b);
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
@@ -908,7 +921,7 @@ int main(int argc, char** argv) {
                     if (const std::string* l = bindFor(ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")) { runBind(*l, true); runBind(*l, false); }
                 if (ev.type == SDL_EVENT_MOUSE_MOTION) {
                     const float k = settings.sensitivity * 0.022f;
-                    play.angles[1] = std::fmod(play.angles[1] - ev.motion.xrel * k, 360.0f);
+                    play.angles[1] = std::fmod(play.angles[1] - ev.motion.xrel * settings.sensitivity * settings.mYaw, 360.0f);
                     play.angles[0] = std::clamp(play.angles[0] + ev.motion.yrel * (settings.invertMouse ? -k : k), -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
                 }
             }
@@ -1267,7 +1280,8 @@ int main(int argc, char** argv) {
                 centerUntil = wall + 2;
             }
             if (wall < centerUntil) hs.center = centerText;
-            while (!notifyLines.empty() && (notifyLines.size() > 4 || wall - notifyLines.front().first > 4)) notifyLines.pop_front();
+            while (!notifyLines.empty() && (notifyLines.size() > static_cast<size_t>(settings.notifyLines) || wall - notifyLines.front().first > settings.notifyTime))
+                notifyLines.pop_front();
             for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;

@@ -818,6 +818,39 @@ static void testSettings() {
     s.noSkins = true;
     s.enemySkin = "red";
     assert(qw::Settings::parse(s.serialize()).noSkins && qw::Settings::parse(s.serialize()).enemySkin == "red");
+    {  // options added for the menu: each survives serialize/parse, bad values keep the default
+        qw::Settings o = qw::Settings::parse("show_fps 0\ncl_maxfps 144\ncrosshair 2\ninvertmouse 1\nteam red\nskin blue\ncolor 4 12\n"
+                                             "r_drawviewmodel 0\nscr_clock 1\nscr_consize 0.6\nscr_conalpha 0.3\ncl_bob 0\nr_dynamic 0\nr_fullbright 1\n"
+                                             "r_particles 0\nsys_inactivesound 0\ncl_run 0\nscr_autoid 0\ncl_chasecam 1\ncon_notifytime 9\n"
+                                             "_con_notifylines 2\nm_yaw -0.03\ncl_maxfps 5\ncrosshair 7\n");
+        const qw::Settings r = qw::Settings::parse(o.serialize());
+        for (const qw::Settings* x : {static_cast<const qw::Settings*>(&o), &r}) {
+            if (!(!x->showFps)) { std::fprintf(stderr, "settings field: !x->showFps (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->maxFps == 144)) { std::fprintf(stderr, "settings field: x->maxFps == 144 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->crosshair == 2)) { std::fprintf(stderr, "settings field: x->crosshair == 2 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->invertMouse)) { std::fprintf(stderr, "settings field: x->invertMouse (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->team == "red")) { std::fprintf(stderr, "settings field: x->team == \"red\" (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->skin == "blue")) { std::fprintf(stderr, "settings field: x->skin == \"blue\" (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->topColor == 4)) { std::fprintf(stderr, "settings field: x->topColor == 4 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->bottomColor == 12)) { std::fprintf(stderr, "settings field: x->bottomColor == 12 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->drawViewModel)) { std::fprintf(stderr, "settings field: !x->drawViewModel (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->showClock)) { std::fprintf(stderr, "settings field: x->showClock (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->conSize == 60)) { std::fprintf(stderr, "settings field: x->conSize == 60 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->conAlpha == 30)) { std::fprintf(stderr, "settings field: x->conAlpha == 30 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->viewBob)) { std::fprintf(stderr, "settings field: !x->viewBob (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->dynamicLights)) { std::fprintf(stderr, "settings field: !x->dynamicLights (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->fullbright)) { std::fprintf(stderr, "settings field: x->fullbright (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->particles)) { std::fprintf(stderr, "settings field: !x->particles (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->inactiveSound)) { std::fprintf(stderr, "settings field: !x->inactiveSound (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->alwaysRun)) { std::fprintf(stderr, "settings field: !x->alwaysRun (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(!x->autoId)) { std::fprintf(stderr, "settings field: !x->autoId (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->chaseCam)) { std::fprintf(stderr, "settings field: x->chaseCam (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->notifyTime == 9)) { std::fprintf(stderr, "settings field: x->notifyTime == 9 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->notifyLines == 2)) { std::fprintf(stderr, "settings field: x->notifyLines == 2 (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+            if (!(x->mYaw == -0.03f)) { std::fprintf(stderr, "settings field: x->mYaw == -0.03f (%s)\n", x == &o ? "parse" : "roundtrip"); assert(false); }
+        }
+
+    }
     assert(qw::Settings::parse("teamskin ../x\n").teamSkin.empty());
     assert(qw::Settings::parse(s.serialize()).teamColor == s.teamColor && qw::Settings::parse(s.serialize()).enemyColor == -1);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
