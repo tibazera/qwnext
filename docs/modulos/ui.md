@@ -162,3 +162,11 @@ Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e apar
 - **`cl_maxfps N`** (Vídeo, "Limite de fps"): 0 = sem limite, ou 30 a 10000. A linha do menu anda por 0, 60, 77, 120, 144, 165, 240, 360, 500 e 1000. O laço espera o resto da fatia do quadro com `SDL_DelayPrecise`. Fica desligado durante `--selftest`, para o benchmark medir sem limite.
 - **`crosshair 0-3`** (Vídeo, "Mira"): desligada, cruz, ponto ou círculo, no centro do HUD e escondida com o menu aberto.
 - **`invertmouse 0|1`** e **`m_pitch`** (Controles, "Inverter mouse"): no `m_pitch` só o sinal conta; negativo inverte o olhar vertical.
+
+### Identidade do jogador (aba Jogador)
+
+- **`team NOME`**: no máximo 4 caracteres, mesmas regras do nome; `off` apaga.
+- **`skin NOME`**: só nomes seguros de skin; `off` apaga.
+- **`color TOPO [BAIXO]`**: cores de 0 a 13.
+
+Vão no userinfo da conexão seguinte (`\team`, `\skin`, `\topcolor`, `\bottomcolor`). Nas linhas de texto (Nome, Time, Skin), clicar roda `edit COMANDO VALOR`, que abre o console com a linha já digitada: basta editar e dar Enter. As cores da camisa e da calça andam de 0 a 13 pelas setas.

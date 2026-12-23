@@ -382,6 +382,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         const float sens = settings.sensitivity, gam = settings.gamma, vol = settings.volume;
         std::vector<Opt> o = {
+            step("jogador", "Nome", settings.sendName(), "edit name " + settings.name, "edit name " + settings.name),
+            step("jogador", "Time", settings.team.empty() ? m.t("Nenhum") : settings.team, "edit team " + settings.team, "edit team " + settings.team),
+            step("jogador", "Skin", settings.skin.empty() ? m.t("Padrão") : settings.skin, "edit skin " + settings.skin, "edit skin " + settings.skin),
+            step("jogador", "Cor da camisa", std::to_string(settings.topColor), "color " + std::to_string((settings.topColor + 13) % 14) + " " + std::to_string(settings.bottomColor),
+                 "color " + std::to_string((settings.topColor + 1) % 14) + " " + std::to_string(settings.bottomColor)),
+            step("jogador", "Cor da calça", std::to_string(settings.bottomColor), "color " + std::to_string(settings.topColor) + " " + std::to_string((settings.bottomColor + 13) % 14),
+                 "color " + std::to_string(settings.topColor) + " " + std::to_string((settings.bottomColor + 1) % 14)),
             toggle("jogador", "Entrar nos servidores como", "spectator", settings.spectator, "Espectador", "Jogador"),
             step("jogador", "Cor do time", Settings::colorsText(settings.teamColor), "teamcolor " + nextColor(settings.teamColor, -1),
                  "teamcolor " + nextColor(settings.teamColor, 1)),

@@ -345,6 +345,10 @@ int main(int argc, char** argv) {
         lo.basedir = basedir;
         lo.name = settings.sendName();
         lo.spectator = settings.spectator;
+        lo.team = settings.team;
+        lo.skin = settings.skin;
+        lo.topColor = settings.topColor;
+        lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
@@ -435,7 +439,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -556,6 +560,21 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
             console.print("name: " + settings.sendName() + " (vale na próxima conexão)");
+        } else if (c == "team" || c == "skin") {
+            if (w.size() >= 2) {
+                const std::string v = blank(rest()) || rest() == "off" ? std::string() : rest();
+                if (c == "team") settings.team = qw::Settings::cleanName(v).substr(0, 4);
+                else settings.skin = qw::safeSkinName(v);
+                saveSettings();
+            }
+            console.print(c + ": " + (c == "team" ? settings.team : settings.skin) + " (vale na próxima conexão)");
+        } else if (c == "color") {  // Quake: color TOP [BOTTOM], 0..13
+            int col;
+            if (w.size() >= 2 && qw::Settings::parseColors(rest(), col) && col >= 0) { settings.topColor = col >> 4; settings.bottomColor = col & 15; saveSettings(); }
+            console.print("color " + std::to_string(settings.topColor) + " " + std::to_string(settings.bottomColor) + " (vale na próxima conexão)");
+        } else if (c == "edit") {  // menu rows for text values: open the console with the command and its value typed
+            console.open = true;
+            console.input = rest();
         } else if (c == "fullscreen") { if (toggleWanted(settings.fullscreen)) act(qw::Menu::Action::ToggleFullscreen); }
         else if (c == "hud") { if (toggleWanted(settings.showHud)) act(qw::Menu::Action::ToggleHud); }
         else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 100 percent

@@ -257,6 +257,8 @@ bool Session::handshake() {
             std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (opt_.spectator ? "1" : "0") + "\\rate\\25000\\msg\\1\\*z_ext\\" +
                                    std::to_string(kClientZExt);
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
+            if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;
+            userinfo += "\\topcolor\\" + std::to_string(opt_.topColor) + "\\bottomcolor\\" + std::to_string(opt_.bottomColor);
             std::string pkt = "connect " + std::to_string(kProtocolVersion) + " " + std::to_string(qport_) + " " +
                               challenge + " \"" + userinfo + "\"\n";
             if (announced_.fte) pkt += hex(kProtoFTE) + " " + hex(announced_.fte) + "\n";
