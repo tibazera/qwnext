@@ -16,7 +16,8 @@ struct HudState {
     std::string clock;   // "m:ss.s", empty for live
     std::string player;  // tracked player name, empty for the free camera
     std::vector<std::string> notify;
-    std::string center;  // svc_centerprint text while it lasts (scr_centertime), lines split by '\n'  // recent server prints (chat, frags), oldest first (con_notifytime)
+    std::string center;
+    std::string speed;  // show_speed: horizontal speed of the followed player, "" when off  // svc_centerprint text while it lasts (scr_centertime), lines split by '\n'  // recent server prints (chat, frags), oldest first (con_notifytime)
     // The tracked or own player's QW stats; health < 0 = none (free camera, not connected).
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
     int shells = 0, nails = 0, rockets = 0, cells = 0;

@@ -44,7 +44,8 @@ struct Settings {
     bool chaseCam = false;
     bool fastSky = false;
     bool drawFlat = false;
-    bool fastTurb = false;                 // ezQuake r_fastturb: plain liquids
+    bool fastTurb = false;
+    bool showSpeed = false;                // ezQuake show_speed: speedometer on the HUD                 // ezQuake r_fastturb: plain liquids
     std::string gfxPreset = "qwnext";      // the last gfx_preset applied (the menu shows it)                 // ezQuake r_drawflat: plain-colour walls                  // ezQuake r_fastsky: flat sky                 // ezQuake cl_chasecam: spectator camera behind the followed player                    // ezQuake scr_autoid: names over visible players
     bool inactiveSound = true;             // ezQuake sys_inactivesound: keep playing sound without focus
     bool alwaysRun = true;                 // QWNext cl_run: 400 movement speed (ezQuake "always run"), else 200

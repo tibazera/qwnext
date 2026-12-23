@@ -129,3 +129,4 @@ Predefinição visual = Visual preset
 Competitivo = Competitive
 Clássico = Classic
 Mínimo (máximo fps) = Minimal (max fps)
+Velocímetro = Speedometer

@@ -222,3 +222,7 @@ Os Ajustes ganharam a aba "HUD", entre Vídeo e Controles, nos três temas. Ela 
 - **Espectadores:** embaixo aparece "Espectadores: N" (`*spectator 1` no userinfo).
 
 Em pub1b.qwd aparecem 10 jogadores e 1 espectador. Essa demo tem um time só, então a faixa de times não aparece, como deveria.
+
+### Velocímetro (`show_speed`)
+
+Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em unidades por segundo, logo abaixo da mira. Demos `.qwd` não guardam a velocidade dos outros jogadores, então ali o valor fica em 0.

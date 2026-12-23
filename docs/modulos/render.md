@@ -217,3 +217,14 @@ Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média 
   - **classico:** tudo como no Quake.
   - **qwnext:** por enquanto igual ao clássico; vai receber os efeitos próprios quando eles existirem.
   - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.
+
+### Resolução alvo dos benchmarks
+
+A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando: `--size 1920x1080` ou `--size 2560x1440`, com `--selftest 10` em pub1b.qwd e v-sync desligado. Medições de 2026-12-23 na RX 6800 XT, em janela:
+
+| Resolução | Padrão | Mínimo (`gfx_preset minimo`) |
+|---|---|---|
+| 1920x1080 | 3775 fps | 4055 fps |
+| 2560x1440 | 2860 fps | 3530 fps |
+
+O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CPU fica em cerca de 40 µs.

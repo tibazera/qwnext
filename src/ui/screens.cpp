@@ -62,7 +62,7 @@ struct Screens::Impl {
     std::vector<std::string> conLines, notify, center;
     std::vector<HudState::Label> labels;
     std::vector<HudState::Team> teams;
-    std::string spectators;
+    std::string spectators, speed;
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
@@ -258,6 +258,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.RegisterArray<std::vector<HudState::Team>>();
     hc.Bind("teams", &m.teams);
     hc.Bind("spectators", &m.spectators);
+    hc.Bind("speed", &m.speed);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
         r.RegisterMember("name", &HudState::Row::name);
         r.RegisterMember("team", &HudState::Row::team);
@@ -459,6 +460,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("video", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
             toggle("jogador", "Câmera de espectador", "cl_chasecam", settings.chaseCam, "Atrás do jogador", "Primeira pessoa"),
             toggle("hud", "Nomes sobre os jogadores", "scr_autoid", settings.autoId, "Visíveis", "Ocultos"),
+            toggle("hud", "Velocímetro", "show_speed", settings.showSpeed, "Visível", "Oculto"),
             toggle("hud", "Relógio", "scr_clock", settings.showClock, "Visível", "Oculto"),
             step("interface", "Mensagens na tela (segundos)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
@@ -577,6 +579,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "labels", m.labels, hud->labels);
         sync(m.hudModel, "teams", m.teams, hud->teams);
         sync(m.hudModel, "spectators", m.spectators, hud->spectators);
+        sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::string>{} : hud->notify);
         sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);
