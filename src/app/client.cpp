@@ -442,6 +442,7 @@ int main(int argc, char** argv) {
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
+    std::deque<std::pair<double, std::string>> notifyLines;  // con_notifytime: server prints shown 4 s, at most 4
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -984,7 +985,10 @@ int main(int argc, char** argv) {
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
             if (session)
-                for (const std::string& line : session->takePrints()) console.print(line);  // chat and frags in the console
+                for (const std::string& line : session->takePrints()) {  // chat and frags: the console, and a few seconds on screen
+                    console.print(line);
+                    notifyLines.push_back({wall, line});
+                }
             if (playing()) {  // our own player: look where the mouse says, send what the keys hold
                 const qw::SvcParser& ps = session->parser();
                 if (ps.setAngleCount != play.setSeen) {
@@ -1148,6 +1152,8 @@ int main(int argc, char** argv) {
                 size_t n = ui.find("\\name\\");
                 if (n != std::string::npos) hs.player = qw::qwReadable(ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6)));
             }
+            while (!notifyLines.empty() && (notifyLines.size() > 4 || wall - notifyLines.front().first > 4)) notifyLines.pop_front();
+            for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
                 // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then

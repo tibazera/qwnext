@@ -128,3 +128,7 @@ Com uma sessão ao vivo ativa, todo comando que o cliente não conhece vai para 
 - As respostas e o chat dos outros já chegavam ao console por `takePrints`.
 
 Testado contra o servidor KTX local no WSL: o log do servidor mostrou `qwnext: qwnext chat test`.
+
+### Mensagens na tela (con_notifytime)
+
+As impressões do servidor (chat e frags) também vão para `HudState::notify`. Ficam as últimas 4, cada uma por 4 segundos, no canto superior esquerdo do HUD (`#notify` em `hud.rml`), e somem com o menu aberto.

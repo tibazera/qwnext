@@ -59,6 +59,8 @@ srow .team { width: 110dp; color: #9aa3b1; }
 srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 #rtc { position: absolute; top: 36dp; left: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #e8edf4;
        font-family: Oxanium; font-size: 15dp; }
+#notify { position: absolute; top: 64dp; left: 10dp; width: 60%; }
+#notify .nl { display: block; color: #e8edf4; font-size: 15dp; font-effect: outline(1dp #000000d0); white-space: pre; }
 #cross { position: absolute; left: 50%; top: 50%; width: 40dp; margin-left: -20dp; margin-top: -14dp; text-align: center;
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
@@ -66,6 +68,7 @@ srow .ping { width: 70dp; text-align: right; color: #9aa3b1; }
 <body data-model="hud">
 <div id="fps" data-if="fps != ''">{{ fps }}</div>
 <div id="rtc" data-if="rtc != ''">{{ rtc }}</div>
+<div id="notify"><div class="nl" data-for="l : notify">{{ l }}</div></div>
 <div id="cross" data-if="cross != ''">{{ cross }}</div>
 <div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>
