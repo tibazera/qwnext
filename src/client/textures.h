@@ -32,6 +32,10 @@ std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int 
 std::vector<std::string> charsetNames(const Vfs& vfs);
 std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name);
 
+// A picture of gfx.wad by its name (num_0, sbar...), with real transparency and enlarged 8 times without blur; packed: the
+// one of textures/wad first, as in ezQuake.
+std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed);
+
 // Where a pack keeps the skin of a model: progs/g_rock.mdl, skin 0 -> textures/models/g_rock_0, textures/g_rock_0.
 std::vector<std::string> skinNames(const std::string& model, int skin);
 

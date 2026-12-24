@@ -48,6 +48,7 @@ public:
     bool setFont(const std::string& family);
     const std::vector<std::string>& fonts() const;
     // The game's files, for the HUD's pictures (textures/hud, arsenal/WEAPON/ID/icon.png). Without them the HUD is text.
+    void setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read);  // see RmlUi
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);

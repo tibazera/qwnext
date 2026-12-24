@@ -333,6 +333,7 @@ int main(int argc, char** argv) {
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
     screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
+    screens->setPictures([&vfs](const std::string& name, bool packed) { return qw::loadWadPicture(*vfs, name, packed); });
     screens->setCharsets(qw::charsetNames(*vfs));
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
@@ -523,6 +524,7 @@ int main(int argc, char** argv) {
     std::string shotPath;       // screenshot: the file for the frame being made
     std::future<bool> shotDone;  // written by another thread, so the game does not stop
     double hurt = 0, bonus = 0, hurtAt = 0;  // the red and the gold over the view, in 255ths
+    double painUntil = 0;  // the face on the status bar
     uint64_t hurtSeen = 0, bonusSeen = 0;
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -1112,8 +1114,8 @@ int main(int argc, char** argv) {
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
             console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
         } else if (c == "hud_style") {
-            if (const std::string v = rest(); v == "placas" || v == "simples") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas ou simples");
+            if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original") { settings.hudStyle = v; saveSettings(); }
+            else if (!blank(v)) console.print("hud_style: placas, simples ou original");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();
@@ -1942,10 +1944,26 @@ int main(int argc, char** argv) {
                     hs.health = st[0]; hs.ammo = st[3]; hs.armor = st[4]; hs.shells = st[6]; hs.nails = st[7];
                     hs.rockets = st[8]; hs.cells = st[9]; hs.active = st[10]; hs.items = st[15];
                 }
+                if (!parser()->mvd && parser()->damageCount > hurtSeen) painUntil = wall + 0.2;
+                hs.pain = wall < painUntil;
+                hs.now = wall;
+                static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
+                                                 "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+                if (own) {  // Sbar_DrawFrags: the four best
+                    std::vector<std::pair<int, int>> order;
+                    for (int n = 0; n < qw::kMaxClients; n++)
+                        if (const std::string& ui = parser()->players[n].userinfo; !qw::infoStr(ui, "name").empty() && ui.find("\\*spectator\\1") == std::string::npos)
+                            order.push_back({-parser()->players[n].frags, n});
+                    std::sort(order.begin(), order.end());
+                    if (order.size() > 4) order.resize(4);
+                    for (const auto& [f, n] : order) {
+                        const int c = qw::playerColors(parser()->players[n].userinfo);
+                        const bool mine = n == (playing() ? parser()->playernum : scene.tracked);
+                        hs.best.push_back({(mine ? "[" : "") + std::to_string(-f) + (mine ? "]" : ""), kColor[(c >> 4) % 14], kColor[(c & 15) % 14]});
+                    }
+                }
                 hs.scores = showScores || parser()->intermission;
                 if (hs.scores) {
-                    static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
-                                                     "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
                     const int me = playing() ? parser()->playernum : scene.tracked;
                     const qw::SvcParser& ps = *parser();
                     auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };

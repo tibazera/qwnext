@@ -150,9 +150,11 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 #### Estilo do HUD (`hud_style`)
 
-`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é o HUD de texto. Troca em Ajustes > HUD.
+`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. Troca em Ajustes > HUD.
 
-As imagens ficam em `textures/hud/` na pasta do jogo (arte nossa, fora do repositório) e entram no RML como `game:textures/hud/rl.png`, lidas pelo VFS (`RmlUi::setFiles`). Sem elas, vale o HUD simples. Os ícones das armas têm 176x80; uma skin pode trazer o seu em `arsenal/ARMA/ID/icon.png`.
+**A barra do Quake** é montada por `classicBar` (`src/client/sbar.{h,cpp}`) num campo de 320x48 unidades, de 2,5dp cada: armadura, rosto, vida e munição embaixo; armas, contagens, itens e runas em cima; e os quatro melhores placares. Segue o `sbar.c` do ezQuake: rosto pela vida e pela dor, 666 com o pentagrama, números vermelhos no fim, arma recém-pega piscando por 1 s. As imagens entram no RML como `wad:NOME` (primeiro `textures/wad/NOME.png`, os nomes do ezQuake, então os pacotes de HUD dele servem) ou `wad0:NOME` (só `gfx.wad`), por `loadWadPicture`. O que faltar na nossa arte sai do `gfx.wad`. ponytail: só a barra inteira e centralizada, sem `cl_sbar 0`, `scr_compactHud` e as opções `sbar_draw*`.
+
+As imagens ficam em `textures/hud/` na pasta do jogo (arte nossa, fora do repositório) e entram no RML como `game:textures/hud/rl.png`, lidas pelo VFS (`RmlUi::setFiles`). Sem elas, vale a barra do Quake. Os ícones das armas têm 176x80; uma skin pode trazer o seu em `arsenal/ARMA/ID/icon.png`.
 
 ### Charsets do Quake (`gl_consolefont`, `charset.{h,cpp}`)
 

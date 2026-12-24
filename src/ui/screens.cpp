@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "client/sbar.h"
 #include "ui/font.h"
 #include "ui/rml.h"
 
@@ -166,6 +167,14 @@ struct Screens::Impl {
         bool operator==(const Power&) const = default;
     };
     std::vector<Power> powers;
+    struct Piece {  // of Quake's status bar
+        std::string src, left, top, width, height;
+        bool operator==(const Piece&) const = default;
+    };
+    std::vector<Piece> pieces;
+    std::vector<HudState::Frags> best;
+    int heldItems = -1;  // to see which weapons are new
+    std::array<double, 7> since{};
     bool art = false, hasArt = false;  // the HUD of steel plates; whether its pictures are there
     std::string healthIcon, armorIcon, ammoIcon;
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
@@ -180,7 +189,7 @@ struct Screens::Impl {
             weaponIcons[w.id] = "game:" + (!skin.empty() && files && files(skin) ? skin : "textures/hud/" + std::string(w.id) + ".png");
         }
     }
-    std::string armorClass, powerups;  // armorClass: green/yellow/red/""; powerups: "QUAD PENT RING" text
+    std::string armorClass;  // green/yellow/red/""
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
@@ -462,12 +471,27 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     hc.RegisterArray<std::vector<Screens::Impl::Power>>();
     hc.Bind("powers", &m.powers);
+    if (auto p = hc.RegisterStruct<Screens::Impl::Piece>()) {
+        p.RegisterMember("src", &Screens::Impl::Piece::src);
+        p.RegisterMember("left", &Screens::Impl::Piece::left);
+        p.RegisterMember("top", &Screens::Impl::Piece::top);
+        p.RegisterMember("width", &Screens::Impl::Piece::width);
+        p.RegisterMember("height", &Screens::Impl::Piece::height);
+    }
+    hc.RegisterArray<std::vector<Screens::Impl::Piece>>();
+    hc.Bind("pieces", &m.pieces);
+    if (auto p = hc.RegisterStruct<HudState::Frags>()) {
+        p.RegisterMember("frags", &HudState::Frags::frags);
+        p.RegisterMember("top", &HudState::Frags::top);
+        p.RegisterMember("bottom", &HudState::Frags::bottom);
+    }
+    hc.RegisterArray<std::vector<HudState::Frags>>();
+    hc.Bind("best", &m.best);
     hc.Bind("art", &m.art);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
     hc.Bind("ammo_icon", &m.ammoIcon);
     hc.Bind("armor_class", &m.armorClass);
-    hc.Bind("powerups", &m.powerups);
     m.hudModel = hc.GetModelHandle();
 
     Rml::DataModelConstructor cc = ctx.CreateDataModel("console");
@@ -516,6 +540,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->hasArt = read("textures/hud/painel.png") && read("textures/hud/rl.png");
     impl_->ui->setFiles(std::move(read));
 }
+void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
 void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
 void Screens::setCharset(std::optional<Picture> p) {
     impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
@@ -688,8 +713,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gama (menor clareia)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
-            step("hud", "Estilo do HUD", settings.hudStyle == "simples" || !m.hasArt ? m.t("Simples") : m.t("Placas de aço"),
-                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : "simples"), std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : "simples")),
+            step("hud", "Estilo do HUD", settings.hudStyle == "original" ? m.t("Quake original") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remodelado") : m.t("Placas de aço"),
+                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : settings.hudStyle == "placas" ? "original" : "simples"),
+                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "original" : settings.hudStyle == "placas" ? "simples" : "placas")),
             toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
             toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
@@ -1004,12 +1030,20 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         if (it & 524288) powers.push_back({icon("ring"), "RING"});
         if (it & 2097152) powers.push_back({icon("suit"), "SUIT"});
         sync(m.hudModel, "powers", m.powers, powers);
-        std::string pw;
-        if (it & 4194304) pw += "QUAD ";
-        if (it & 1048576) pw += "PENT ";
-        if (it & 524288) pw += "RING ";
-        if (it & 2097152) pw += "SUIT ";
-        sync(m.hudModel, "powerups", m.powerups, pw);
+        for (size_t k = 0; k < m.since.size(); k++)
+            if (m.heldItems < 0) m.since[k] = hud->now - 9;
+            else if (it & ~m.heldItems & 1 << k) m.since[k] = hud->now;
+        m.heldItems = it;
+        std::vector<Impl::Piece> pieces;
+        if (!m.art) {
+            SbarState s{hud->health, hud->armor, hud->ammo, it, hud->active, {hud->shells, hud->nails, hud->rockets, hud->cells}, {}, hud->pain};
+            for (size_t k = 0; k < m.since.size(); k++) s.since[k] = hud->now - m.since[k];
+            auto dp = [](int units) { return std::to_string(units * 5 / 2) + (units & 1 ? ".5dp" : "dp"); };
+            for (const SbarPiece& p : classicBar(s))
+                pieces.push_back({(settings.hudStyle == "original" ? "wad0:" : "wad:") + p.pic, dp(p.x), dp(p.y), dp(p.w), dp(p.h)});
+        }
+        sync(m.hudModel, "pieces", m.pieces, pieces);
+        sync(m.hudModel, "best", m.best, hud->best);
     }
     sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud);
     const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"

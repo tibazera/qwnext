@@ -66,7 +66,7 @@ struct Settings {
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
     float simpleSize = 16;                            // gl_simpleitems_size, 1 to 16
-    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons) or simples (text)
+    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons) simples (Quake's bar, our art) or original (Quake's own)
     std::string charset = "off";                     // gl_consolefont: see charsetNames in client/textures.h
     std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water

@@ -191,7 +191,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "gl_simpleitems_size") {
             const float v = std::strtof(value.c_str(), nullptr);
             if (std::isfinite(v)) s.simpleSize = std::clamp(v, 1.0f, 16.0f);
-        } else if (key == "hud_style" && (value == "placas" || value == "simples")) s.hudStyle = value;
+        } else if (key == "hud_style" && (value == "placas" || value == "simples" || value == "original")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
         else if (bool* art = s.newArt(key); art && (value == "0" || value == "1")) *art = value == "1";

@@ -34,6 +34,7 @@ class RenderBackend final : public Rml::RenderInterface {
 public:
     explicit RenderBackend(Renderer& r) : r_(r) {}
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
+    std::function<std::optional<Picture>(const std::string&, bool)> pictures;
     Overlay* out = nullptr;  // the overlay being filled this frame
 
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> idx) override {
@@ -54,6 +55,15 @@ public:
 
     // PNG/JPG/TGA/BMP through stb_image, premultiplied for the overlay's blend.
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dim, const Rml::String& source) override {
+        if (source.rfind("wad", 0) == 0) {
+            const size_t colon = source.find(':');
+            auto p = pictures ? pictures(source.substr(colon + 1), colon == 3) : std::nullopt;
+            if (!p) return 0;
+            for (size_t i = 0; i < p->rgba.size(); i += 4)
+                for (size_t c = 0; c < 3; c++) p->rgba[i + c] = static_cast<uint8_t>((p->rgba[i + c] * p->rgba[i + 3] + 127) / 255);
+            dim = {static_cast<int>(p->w), static_cast<int>(p->h)};
+            return GenerateTexture({p->rgba.data(), p->rgba.size()}, dim);
+        }
         int w = 0, h = 0, n = 0;
         stbi_uc* px = nullptr;
         if (source.rfind("game:", 0) == 0) {
@@ -208,7 +218,7 @@ public:
         return true;
     }
     void JoinPath(Rml::String& out, const Rml::String& document, const Rml::String& path) override {
-        if (path.rfind("game:", 0) == 0) out = path;
+        if (path.rfind("game:", 0) == 0 || path.rfind("wad:", 0) == 0 || path.rfind("wad0:", 0) == 0) out = path;
         else SystemInterface::JoinPath(out, document, path);
     }
     int TranslateString(Rml::String& out, const Rml::String& in) override {
@@ -276,6 +286,7 @@ RmlUi::~RmlUi() {
 
 Rml::Context& RmlUi::context() { return *impl_->context; }
 
+void RmlUi::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->render->pictures = std::move(read); }
 void RmlUi::setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read) { impl_->render->files = std::move(read); }
 
 std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p)); }

@@ -29,6 +29,8 @@ public:
     // Source text (Portuguese) -> shown text, applied by RmlUi to document text as it loads; empty = as written.
     // Documents loaded before a change keep their text: reload them.
     // Pictures named "game:PATH" in a document come from the game's files through this.
+    // "wad:NAME" and "wad0:NAME": pictures of the status bar, new ones allowed and the game's own.
+    void setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read);
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     std::string setCharset(Picture p);  // the font family that draws it
     void setTranslations(std::unordered_map<std::string, std::string> table);

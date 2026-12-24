@@ -1,6 +1,7 @@
 #include "net/browser.h"
 #include "client/arsenal.h"
 #include "client/settings.h"
+#include "client/sbar.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -1976,6 +1977,17 @@ static void testScript() {
     assert(im.commands == (std::vector<std::string>{"bind mouse2 \"+rl\"", "alias +rl \"weapon 7 6 5 3 2 4 1;+attack\"", "set cl_weaponpreselect \"4\"", "set nick \"tib\"", "setinfo w_switch \"8\"", "bind f9 \"zzz\""}) && im.binds == 1 && im.aliases == 1);
 }
 
+static void testSbar() {
+    SbarState s{87, 120, 12, 1 | 32 | 1024 | 16384, 32, {25, 0, 12, 0}, {}, true};
+    s.since.fill(9);
+    s.since[0] = 0.25;
+    const auto at = [&](const char* pic) { const auto b = classicBar(s); for (const SbarPiece& p : b) if (p.pic == pic) return p.x; return -1; };
+    assert(at("inva3_shotgun") == 0 && at("inv2_srlaunch") == 120 && at("inv2_shotgun") == -1);  // just taken, held, neither
+    assert(at("digit_5") == 22 && at("sb_armor2") == 0 && at("face_p1") == 112 && at("sb_rocket") == 224 && at("num_8") == 160 && at("anum_1") == -1);
+    s.items |= 1048576; s.health = 7; s.pain = false;  // pent: 666 in red
+    assert(at("anum_6") == 24 && at("face_invul2") == 112 && at("anum_7") == 184 && at("sb_invuln") == 240);
+}
+
 static void testTeamplay() {
     using namespace qw;
     const std::vector<LocPoint> locs = readLocs("// x\n0 0 0 $loc_name_ra$loc_name_separatorlow\r\n8000 0 -80 bridge\nlixo\n");
@@ -2029,6 +2041,7 @@ static void testCharset() {
     const auto p = loadCharset(vfs, "original");
     assert(p && p->w == 128 && p->rgba[5 * 4] == 90 && p->rgba[5 * 4 + 3] == 255 && p->rgba[3] == 0);
     assert(!loadCharset(vfs, "2") && !loadCharset(vfs, "nada"));
+    assert(loadWadPicture(vfs, "digit_9", true)->rgba.size() == 64 * 64 * 4 && !loadWadPicture(vfs, "sbar", true));
     wad.resize(5000);  // cut short: refused, not read past the end
     std::ofstream(dir / "id1/gfx.wad", std::ios::binary) << wad;
     assert(!loadCharset(Vfs(dir.string(), "id1"), "original"));
@@ -2083,6 +2096,7 @@ static void testArsenal() {
 int main() {
     testArsenal();
     testScript();
+    testSbar();
     testTeamplay();
     testCharset();
     testPlayerPresent();

@@ -88,6 +88,39 @@ std::vector<std::string> charsetNames(const Vfs& vfs) {
     return out;
 }
 
+// A picture of the game's own gfx.wad, each pixel zoom x zoom. conchars has no size of its own and 0 as its see-through colour.
+static std::optional<Picture> wadPicture(const Vfs& vfs, const std::string& name, size_t zoom) {
+    const auto wad = vfs.read("gfx.wad"), pal = vfs.read("gfx/palette.lmp");
+    if (!wad || !pal || pal->size() < 768 || wad->size() < 12 || std::memcmp(wad->data(), "WAD2", 4) != 0) return std::nullopt;
+    auto le = [&](size_t at) { return static_cast<size_t>((*wad)[at] | (*wad)[at + 1] << 8 | (*wad)[at + 2] << 16) | static_cast<size_t>((*wad)[at + 3]) << 24; };
+    const size_t count = le(4), dir = le(8);
+    for (size_t i = 0; i < count && dir + (i + 1) * 32 <= wad->size(); i++) {
+        const size_t e = dir + i * 32;
+        size_t at = le(e), w = 128, h = 128;
+        std::string lump(reinterpret_cast<const char*>(&(*wad)[e + 16]), 16);
+        lump.resize(std::strlen(lump.c_str()));
+        for (char& c : lump) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lump != name) continue;
+        const bool letters = name == "conchars";
+        if (!letters) {
+            if (at > wad->size() || wad->size() - at < 8) continue;
+            w = le(at);
+            h = le(at + 4);
+            at += 8;
+        }
+        if (!w || !h || w > 512 || h > 512 || at > wad->size() || wad->size() - at < w * h) continue;
+        const size_t pw = w * zoom, ph = h * zoom;
+        Picture p{static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), std::vector<uint8_t>(pw * ph * 4)};
+        for (size_t t = 0; t < pw * ph; t++)
+            if (const uint8_t c = (*wad)[at + t / pw / zoom * w + t % pw / zoom]; c != (letters ? 0 : 255)) {
+                std::copy_n(&(*pal)[c * size_t{3}], 3, &p.rgba[t * 4]);
+                p.rgba[t * 4 + 3] = 255;
+            }
+        return p;
+    }
+    return std::nullopt;
+}
+
 std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name) {
     if (name != "original") {
         auto p = decode(vfs, "textures/charsets/" + name);
@@ -97,25 +130,24 @@ std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name) {
         for (size_t i = 0; solid && i < p->rgba.size(); i += 4) p->rgba[i + 3] = std::max({p->rgba[i], p->rgba[i + 1], p->rgba[i + 2]});  // drawn on black
         return p;
     }
-    const auto wad = vfs.read("gfx.wad"), pal = vfs.read("gfx/palette.lmp");
-    if (!wad || !pal || pal->size() < 768 || wad->size() < 12 || std::memcmp(wad->data(), "WAD2", 4) != 0) return std::nullopt;
-    auto le = [&](size_t at) { return static_cast<size_t>((*wad)[at] | (*wad)[at + 1] << 8 | (*wad)[at + 2] << 16) | static_cast<size_t>((*wad)[at + 3]) << 24; };
-    const size_t count = le(4), dir = le(8);
-    for (size_t i = 0; i < count && dir + (i + 1) * 32 <= wad->size(); i++) {
-        const size_t e = dir + i * 32, at = le(e);
-        std::string lump(reinterpret_cast<const char*>(&(*wad)[e + 16]), 16);
-        lump.resize(std::strlen(lump.c_str()));
-        for (char& c : lump) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (lump != "conchars" || at > wad->size() || wad->size() - at < 128 * 128) continue;
-        Picture p{128, 128, std::vector<uint8_t>(128 * 128 * 4)};
-        for (size_t t = 0; t < 128 * 128; t++)
-            if (const uint8_t c = (*wad)[at + t]) {  // 0 is see-through
-                std::copy_n(&(*pal)[c * size_t{3}], 3, &p.rgba[t * 4]);
-                p.rgba[t * 4 + 3] = 255;
-            }
+    return wadPicture(vfs, "conchars", 1);
+}
+
+std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed) {
+    if (packed)
+        if (auto p = decode(vfs, "textures/wad/" + name)) return p;
+    if (name.size() == 7 && name.rfind("digit_", 0) == 0) {  // letters 18 to 27 of conchars
+        const auto all = wadPicture(vfs, "conchars", 8);
+        if (!all) return std::nullopt;
+        const size_t n = 18 + static_cast<size_t>(std::clamp(name[6] - '0', 0, 9)), row = all->w * size_t{4};
+        Picture p{64, 64, {}};
+        for (size_t y = 0; y < 64; y++) {
+            const auto from = all->rgba.begin() + static_cast<std::ptrdiff_t>((n / 16 * 64 + y) * row + n % 16 * 256);
+            p.rgba.insert(p.rgba.end(), from, from + 256);
+        }
         return p;
     }
-    return std::nullopt;
+    return wadPicture(vfs, name, 8);
 }
 
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, bool world, bool items) {

@@ -15,33 +15,13 @@
 #fps { position: absolute; top: 36dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
        border-radius: 4dp; font-size: 14dp; }
 
-#status { position: absolute; left: 0; right: 0; bottom: 0; height: 96dp;
-          decorator: linear-gradient(to top, #05070bd8 0%, #05070b00 100%); }
-.stat { position: absolute; bottom: 18dp; height: 56dp; display: block; }
-.stat .num { font-family: Oxanium; font-weight: bold; font-size: 48dp; line-height: 52dp; }
-.stat .lbl { position: absolute; left: 2dp; top: -12dp; font-size: 11dp; letter-spacing: 2dp; color: #9aa3b1; }
-#health { left: 36dp; width: 180dp; }
-#health .num { color: #ffffff; }
-#health.low .num { color: #ff4a3a; }
-#health .meter { position: absolute; left: 0; bottom: -6dp; height: 4dp; background-color: #ff8c1a; border-radius: 2dp; }
-#armor { left: 230dp; width: 150dp; }
-#armor .num { color: #c8ced8; }
-#armor.green .num { color: #5fd36f; }
-#armor.yellow .num { color: #f2c94c; }
-#armor.red .num { color: #ff5a4a; }
-#ammo { right: 36dp; width: 150dp; text-align: right; }
-#ammo .num { color: #ffb36b; }
-#ammo .lbl { left: auto; right: 2dp; }
-#powerups { position: absolute; left: 400dp; bottom: 34dp; font-family: Oxanium; font-weight: bold; font-size: 20dp; color: #b27cff; letter-spacing: 2dp; }
-
-#weapons { position: absolute; left: 50%; margin-left: -232dp; width: 464dp; bottom: 20dp; display: flex; }
-wpn { display: block; width: 54dp; height: 44dp; margin: 0 2dp; border-radius: 6dp; text-align: center;
-      background-color: #ffffff0a; border: 1dp #ffffff12; color: #ffffff30; }
-wpn.owned { color: #d7dce4; background-color: #ffffff14; }
-wpn.active { color: #140800; border-width: 0; decorator: linear-gradient(to bottom, #ffb04a, #ff6a1a); }
-wpn .k { display: block; font-size: 10dp; line-height: 12dp; margin-top: 3dp; opacity: 0.7; }
-wpn .n { display: block; font-family: Oxanium; font-weight: bold; font-size: 15dp; line-height: 16dp; }
-wpn .a { display: block; font-size: 11dp; line-height: 12dp; }
+/* Quake's own bar (hud_style simples and original): 320x48 units of 2.5dp, placed by classicBar. */
+#classic { position: absolute; left: 50%; bottom: 0; width: 800dp; height: 120dp; margin-left: -400dp; }
+#classic img { position: absolute; }
+#best { position: absolute; left: 485dp; top: 0; display: flex; }
+#best fr { position: relative; display: block; width: 70dp; height: 18dp; margin-right: 10dp; }
+#best sw { display: block; height: 9dp; }
+#best b { position: absolute; left: 0; right: 0; top: 0; text-align: center; font-family: Oxanium; font-weight: bold; font-size: 15dp; line-height: 18dp; color: #ffffff; font-effect: outline(1dp #000000); }
 
 /* The HUD of steel plates (hud_style placas): art of textures/hud, which is ours and comes with the game's files. */
 @spritesheet painel { src: game:textures/hud/painel.png; resolution: 2x; painel: 0px 0px 512px 192px; painel-m: 48px 48px 416px 96px; }
@@ -154,19 +134,9 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
     <span class="pic"><img data-attr-src="ammo_icon"/></span><span class="val" data-class-low="ammo &lt; 6">{{ ammo }}</span>
   </div>
 </div>
-<div id="status" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
-  <div id="health" class="stat" data-class-low="health &lt; 26">
-    <span class="lbl">VIDA</span><div class="num">{{ health }}</div>
-    <div class="meter" data-style-width="(health > 100 ? 100 : (health &lt; 0 ? 0 : health)) * 1.6 + 'dp'"></div>
-  </div>
-  <div id="armor" class="stat" data-attr-class="'stat ' + armor_class"><span class="lbl">ARMADURA</span><div class="num">{{ armor }}</div></div>
-  <div id="powerups">{{ powerups }}</div>
-  <div id="weapons">
-    <wpn data-for="w : weapons" data-class-owned="w.owned" data-class-active="w.active">
-      <span class="k">{{ w.key }}</span><span class="n">{{ w.name }}</span><span class="a">{{ w.ammo }}</span>
-    </wpn>
-  </div>
-  <div id="ammo" class="stat"><span class="lbl">MUNIÇÃO</span><div class="num">{{ ammo }}</div></div>
+<div id="classic" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
+  <img data-for="p : pieces" data-attr-src="p.src" data-style-left="p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/>
+  <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top"></sw><sw data-style-background-color="f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
 </div>
 <div id="scores" data-if="scores" data-class-dense="dense">
   <div class="title"><b>{{ score_title }}</b><i>{{ score_info }}</i></div>
