@@ -32,7 +32,7 @@ Limites atuais (`ponytail:`):
 
 ## `qwnext-view`
 
-Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z --angles P Y R --size WxH --out f.ppm [--validation]`. Só é compilada quando o CMake encontra Vulkan e glslangValidator. Lê o mapa e `gfx/palette.lmp` pelo `Vfs` (paks e arquivos soltos). Com `--validation`, sai com código 1 se houver qualquer mensagem.
+Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z --angles P Y R --size WxH --out f.ppm [--validation]`. Só é compilada quando o CMake encontra Vulkan e glslangValidator. Lê o mapa e `gfx/palette.lmp` pelo `Vfs` (paks e arquivos soltos). Com `--validation`, sai com código 1 se houver qualquer mensagem. `--sky3d` liga o céu com volume e `--bench` mede o tempo de GPU da vista. A imagem volta por memória com cache da CPU: sem ela, copiar um quadro de 1920x1080 levava 37 ms.
 
 Primeira captura: dm2 do pak1, do spawn em (2560, -192, 54) olhando para yaw 180, em 640x480. Saíram 4631 faces, atlas de 512 e 0 mensagens de validação, com texturas, lightmaps e fullbrights corretos. Um BSP de servidor (texturas zeradas) renderiza a geometria, mas com texturas lisas.
 
@@ -161,7 +161,7 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 `Camera::time` (segundos; o cliente usa o relógio de parede, o `qwnext-view` usa `--time`) vai no push constant junto com o olho da câmera e o tipo da textura (`texKinds_`, decidido pelo nome ao carregar o mundo): `*` = água, slime e lava; `sky*` = céu. O bloco de push constants tem 100 bytes (`static_assert`). No `world.frag`:
 
 - **Água** (GLQuake `EmitWaterPolys`): as coordenadas de textura ondulam 8 texels com `sin(st.yx * 0.125 + time)`; sem lightmap, como no Quake.
-- **Céu** (GLQuake `EmitSkyPolys`): direção do olho até o ponto com `z * 3`, normalizada para 378 unidades; a camada de trás (metade direita da textura) rola a 8 unidades/s e a da frente (metade esquerda) a 16; preto na frente (índice 0) deixa ver a de trás. Usa a posição do vértice no espaço do modelo, que é o do mundo para o modelo 0.
+- **Céu** (GLQuake `EmitSkyPolys`; é o céu com `r_sky3d 0`): direção do olho até o ponto com `z * 3`, normalizada para 378 unidades; a camada de trás (metade direita da textura) rola a 8 unidades/s e a da frente (metade esquerda) a 16; o índice 0 na frente tem alfa 0 (`skyAlpha`) e deixa ver a de trás. Esses texels levam a cor média das nuvens e a leitura não sai da sua metade da textura; antes o filtro misturava o preto deles e desenhava contornos e riscos escuros. Usa a posição do vértice no espaço do modelo, que é o do mundo para o modelo 0.
 
 Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de validação. ponytail: sem transparência de água (`r_wateralpha`) e sem céu em skybox; entram quando alguém pedir.
 
@@ -240,9 +240,9 @@ ponytail: sem refração nem reflexo da cena; com opacidade parcial, os efeitos 
 
 Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete alaranjados, clarão de tiro amarelado, quad azul, pentagrama vermelho, os dois juntos roxo. As cores ficam em `buildScene` (`SceneLight::color`) e, para foguetes, em `Assets::lights`. Desligado, todas valem branco e a imagem é a do Quake. Ligado, o ponto de impacto do raio também ilumina (`SceneLight::extra`), o que o Quake não faz. No uniform buffer as cores vêm num segundo vetor (`lightColor[32]`); nos modelos alias, o excesso de cada canal sobre o vermelho vai em `tint` no push constant, que passou a 128 bytes.
 
-### Quadros em voo (2)
+### Quadros em voo (3)
 
-`present()` não espera mais a GPU a cada quadro. Há `kFrames = 2` slots (`struct Frame`). Cada slot tem o que a CPU reescreve por quadro: command buffer, fence, semáforo de acquire, buffer de luzes e o descriptor dele, buffers do overlay e das partículas.
+`present()` não espera mais a GPU a cada quadro. Há `kFrames = 3` slots (eram 2 na medida abaixo) (`struct Frame`). Cada slot tem o que a CPU reescreve por quadro: command buffer, fence, semáforo de acquire, buffer de luzes e o descriptor dele, buffers do overlay e das partículas.
 
 - `beginFrame()` espera só a fence do slot que vai ser reusado e aponta os membros de trabalho (`cmd_`, `fence_`, `acquired_`, `lightBuf_`, `lightSet_`, `uiVerts_`, `uiIdx_`, `partVerts_`) para ele. `endFrame()` guarda no slot os buffers que cresceram e passa para o próximo.
 - `color_`, `depth_` e `scene_` continuam únicos: a fila é uma só e as barreiras do início do quadro cobrem a leitura (blit) do quadro anterior.
@@ -250,9 +250,15 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 - **Medida** (Windows, RX 6800 XT, `vsync 0`, demo pub1b.qwd em e1m2, 1280×720, 10 s): 22676 quadros (cerca de 2270 fps) com 1 quadro em voo e 38113 quadros (cerca de 3800 fps) com 2. A meta continua acima de 5-6 mil fps (ezQuake no mesmo hardware); os próximos gargalos a medir são o trabalho de UI e de entidades por quadro na CPU.
 - A validação (inclusive a de sincronização) segue com zero mensagens nos testes do WSL.
 
-### O que limita o fps hoje (medido em 2026-12-23)
+### Tempo de GPU (`Renderer::gpuMicros`)
 
-Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao final, mais timestamps de GPU usados só no diagnóstico (não ficaram no código). Configuração: Windows, RX 6800 XT, pub1b.qwd, cerca de 250 µs por quadro.
+Dois timestamps por quadro (`timePool_`), do fim do quadro anterior ao fim da cena com o HUD, lidos quando o slot volta a ser usado; por isso não param a GPU. O cliente imprime a média no fim (`frame time us: ... gpu`), e o `qwnext-view --bench`, a média de 2000 quadros de uma vista parada. A cópia para a janela fica de fora.
+
+**Medida de 2026-12-24, dm3 ao vivo, todos os efeitos, 1920x1080:** laço 88 µs, interface 35, `present` 215, GPU 149. A GPU trabalha menos da metade do quadro: o fps hoje depende da CPU e do driver, não dos efeitos.
+
+### O que limita o fps em 2026-12-23
+
+Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao final, mais timestamps de GPU. Configuração: Windows, RX 6800 XT, pub1b.qwd, cerca de 250 µs por quadro.
 
 - **CPU:** cerca de 20 µs no laço do jogo e 20 µs na UI (RmlUi). Dentro de `present`, cerca de 45 µs para gravar e submeter, 20 µs no acquire e 35 µs no `vkQueuePresentKHR`.
 - **GPU:** executa o quadro em cerca de 85 µs. O tempo não muda com a resolução, com a escala 3D (25%) nem com o HUD.
@@ -263,6 +269,25 @@ Medições com `--selftest`, que imprime `frame time us: loop, ui, present` ao f
   - `minImageCount + 2`;
   - geometria estática (mundo e poses de modelos) em memória do dispositivo via staging (`createStaticBuffer`).
 - **Próximo:** tela cheia exclusiva ou flip independente (`VK_EXT_full_screen_exclusive`, janela sem bordas do tamanho exato da tela) para tirar o DWM do caminho, e reduzir as chamadas de driver por quadro (gravar menos, reaproveitar command buffers).
+
+### Céu com volume (`r_sky3d`)
+
+Nuvens de verdade no lugar da textura que rola: têm altura, espessura, lado claro e lado escuro, e ficam numa camada a 2200–4300 unidades acima do jogador. Quem anda vê as de cima passarem mais depressa que as do horizonte. Ligado no preset `qwnext` e na aba Vídeo ("Céu 3D"); desligado nos outros presets e em `qwnext.cfg` antigos que não sejam do `qwnext`. O `r_fastsky 1` vence.
+
+**O céu continua sendo o do mapa.** `skyTones` (`sky.cpp`) lê a textura original e tira dela a cor das nuvens, das partes claras e do fundo, além de quanto da frente é nuvem. O dm3 segue lavanda, o e1m2 roxo com fundo quase preto. A luz média da tela fica perto da original (dm3: 99,6 contra 99,7; mapas `sky1`: de 85% a 96%). Uma textura que só tem estrelas ou é toda preta fica como o Quake a desenha.
+
+**Como desenha.** O `sky.frag` anda 32 passos dentro da camada em cada raio de visão e soma nuvem e luz:
+
+- A forma vem de um cubo de ruído 64³ que se repete (`skyNoise`, dois canais: volumes redondos e bordas desfiadas), feito uma vez na CPU, em 0,15 s, na primeira vez em que a opção liga. Se faltar memória para ele, o céu clássico fica.
+- Todos os valores do cubo são igualmente comuns. Por isso um limiar vira direto a fração de céu coberta.
+- Duas amostras na direção da luz dizem quanta nuvem há entre o ponto e ela; daí saem o contorno claro e a barriga escura.
+- Abaixo do horizonte há outras nuvens, e as duas metades se encontram na névoa. Antes elas se espelhavam numa linha reta.
+- As estrelas só aparecem onde o fundo é escuro, atrás das nuvens.
+- O início de cada raio é sorteado por pixel e muda com o tempo, para trocar faixas por um grão fino que o olho não separa.
+
+**Custo.** O céu é desenhado depois de tudo o que é sólido, então pixel escondido não custa nada. Onde a placa tem `VK_KHR_fragment_shading_rate`, a conta é feita uma vez a cada 2x2 pixels (`Kind::Sky`): a imagem é macia e a diferença não aparece. Tempo de GPU medido com `qwnext-view --bench` (RX 6800 XT, 1920x1080, bloom): vista normal do dm3 de cerca de 195 para 235 µs; tela quase só com céu, de cerca de 197 para 330 µs. No dm3 ao vivo, com todos os efeitos, são 149 µs de GPU por quadro e 3060 fps.
+
+ponytail: sem sombra das nuvens no chão e sem céu em skybox (V8). As nuvens de um submodelo que se move usam a posição original dele.
 
 ### Céu simples (`r_fastsky`)
 

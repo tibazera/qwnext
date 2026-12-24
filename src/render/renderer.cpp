@@ -13,7 +13,9 @@
 #include <map>
 #include <stdexcept>
 
+#include "render/sky.h"
 #include "world.frag.h"
+#include "sky.frag.h"
 #include "world.vert.h"
 #include "ui.frag.h"
 #include "ui.vert.h"
@@ -58,7 +60,7 @@ struct Image {
     VkImage img = VK_NULL_HANDLE;
     VkDeviceMemory mem = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
-    uint32_t w = 0, h = 0;
+    uint32_t w = 0, h = 0, d = 1;  // d above 1: a volume
     uint32_t mips = 1;  // mip levels; upload() fills levels past 0 by blitting
 };
 
@@ -210,11 +212,27 @@ public:
         qci.queueCount = 1;
         qci.pQueuePriorities = &prio;
         VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-        const char* swapExt = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-        if (wantSwapchain_) {
-            dci.enabledExtensionCount = 1;
-            dci.ppEnabledExtensionNames = &swapExt;
+        std::vector<const char*> devExts;
+        if (wantSwapchain_) devExts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+        // Optional: one result for each 2x2 pixels where the picture is soft anyway (the sky's clouds).
+        uint32_t en = 0;
+        VK(vkEnumerateDeviceExtensionProperties(pd_, nullptr, &en, nullptr));
+        std::vector<VkExtensionProperties> have(en);
+        VK(vkEnumerateDeviceExtensionProperties(pd_, nullptr, &en, have.data()));
+        VkPhysicalDeviceFragmentShadingRateFeaturesKHR rate{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
+        if (std::any_of(have.begin(), have.end(), [](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME); })) {
+            VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            q.pNext = &rate;
+            vkGetPhysicalDeviceFeatures2(pd_, &q);
+            if ((coarse_ = rate.pipelineFragmentShadingRate == VK_TRUE)) {
+                devExts.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
+                rate = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
+                rate.pipelineFragmentShadingRate = VK_TRUE;
+                want.pNext = &rate;
+            }
         }
+        dci.enabledExtensionCount = static_cast<uint32_t>(devExts.size());
+        dci.ppEnabledExtensionNames = devExts.data();
         dci.pNext = &want;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
@@ -244,6 +262,22 @@ public:
         cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
         cmd_ = frames_[0].cmd;
         fence_ = frames_[0].fence;
+
+        uint32_t families = 0;
+        vkGetPhysicalDeviceQueueFamilyProperties(pd_, &families, nullptr);
+        std::vector<VkQueueFamilyProperties> fam(families);
+        vkGetPhysicalDeviceQueueFamilyProperties(pd_, &families, fam.data());
+        if (const uint32_t bits = fam[qfi_].timestampValidBits) {
+            VkPhysicalDeviceProperties pp;
+            vkGetPhysicalDeviceProperties(pd_, &pp);
+            tickNs_ = pp.limits.timestampPeriod;
+            tickMask_ = bits >= 64 ? UINT64_MAX : (uint64_t{1} << bits) - 1;
+            VkQueryPoolCreateInfo qpi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+            qpi.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            qpi.queryCount = 2 * kFrames;
+            VK(vkCreateQueryPool(dev_, &qpi, nullptr, &timePool_));
+            cleanup_.push_back([this] { vkDestroyQueryPool(dev_, timePool_, nullptr); });
+        }
 
         // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
@@ -314,6 +348,9 @@ public:
             keep(waterPipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Water, pipeLayout_, hdr ? kHdr : kLdr));
         for (int hdr = 0; hdr < 2; hdr++)
             keep(pipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::World, pipeLayout_, hdr ? kHdr : kLdr));
+        for (int hdr = 0; hdr < 2; hdr++)
+            keep(skyPipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), sky_frag, sizeof(sky_frag), Kind::Sky, pipeLayout_, hdr ? kHdr : kLdr));
+        cleanup_.push_back([this] { destroy(skyNoise_); });
         keep(uiPipeline_, createPipeline(ui_vert, sizeof(ui_vert), ui_frag, sizeof(ui_frag), Kind::Ui, pipeLayout_, kLdr));
 
         // Effects and bloom: their own layouts, and one descriptor set per image they read (rewritten with the targets).
@@ -336,15 +373,15 @@ public:
         si.magFilter = si.minFilter = VK_FILTER_NEAREST;
         VK(vkCreateSampler(dev_, &si, nullptr, &depthSampler_));
         cleanup_.push_back([this] { vkDestroySampler(dev_, depthSampler_, nullptr); });
-        VkDescriptorPoolSize fps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kBloomLevels + 2};
+        VkDescriptorPoolSize fps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kBloomLevels + 3};
         VkDescriptorPoolCreateInfo fpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         fpi.maxSets = fps.descriptorCount;
         fpi.poolSizeCount = 1;
         fpi.pPoolSizes = &fps;
         VK(vkCreateDescriptorPool(dev_, &fpi, nullptr, &targetPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, targetPool_, nullptr); });
-        VkDescriptorSet* targetSets[kBloomLevels + 2] = {&depthSet_, &hdrSet_};
-        for (uint32_t i = 0; i < kBloomLevels; i++) targetSets[i + 2] = &bloomSets_[i];
+        VkDescriptorSet* targetSets[kBloomLevels + 3] = {&depthSet_, &hdrSet_, &skySet_};
+        for (uint32_t i = 0; i < kBloomLevels; i++) targetSets[i + 3] = &bloomSets_[i];
         for (VkDescriptorSet* ts : targetSets) {
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = targetPool_;
@@ -380,10 +417,12 @@ public:
             texSizes_.clear();
             texKinds_.clear();
             isWater_.clear();
+            skies_.clear();
             for (const WorldTexture& t : w.textures) {
                 bool ok = !t.pixels.empty() && t.width && t.height;
                 std::vector<uint8_t> rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
                 uint32_t tw = ok ? t.width : 8, th = ok ? t.height : 8;
+                if (ok && isSky(t.name)) skyAlpha(t, rgba);
                 textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                 VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
                 upload(textures_.back(), rgba.data(), rgba.size());
@@ -395,9 +434,8 @@ public:
                                        low.find("slime") == std::string::npos && low.find("tele") == std::string::npos);
                 }
                 texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
-                                    : t.name.size() >= 3 && std::tolower(static_cast<unsigned char>(t.name[0])) == 's' &&
-                                              std::tolower(static_cast<unsigned char>(t.name[1])) == 'k' && std::tolower(static_cast<unsigned char>(t.name[2])) == 'y'
-                                        ? 2.0f : 0.0f);
+                                    : isSky(t.name) ? 2.0f : 0.0f);
+                skies_.push_back(texKinds_.back() == 2.0f ? skyTones(t, pal) : SkyTones{});
             }
             {  // the palette as a 256x1 texture: particles sample their colour from it
                 std::vector<uint8_t> idx(256);
@@ -740,6 +778,7 @@ public:
         }
     }
 
+    double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
@@ -761,11 +800,31 @@ public:
     void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
     void setGamma(float g) override { gamma_ = g; }
     void setFastSky(bool on) override { fastSky_ = on; }
+    void setSky3d(bool on) override {
+        sky3d_ = on;
+        if (!on || skyNoise_.img || skyFailed_) return;
+        try {
+            Image im = createImage(kSkyNoise, kSkyNoise, VK_FORMAT_R8G8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                   VK_IMAGE_ASPECT_COLOR_BIT, mipCount(kSkyNoise, kSkyNoise), kSkyNoise);
+            try {
+                const std::vector<uint8_t> px = skyNoise();
+                upload(im, px.data(), px.size());
+            } catch (...) {
+                destroy(im);
+                throw;
+            }
+            skyNoise_ = im;
+            writeSet(skySet_, im.view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        } catch (const std::exception& e) {  // the classic sky then stays
+            skyFailed_ = true;
+            std::fprintf(stderr, "vulkan: no sky noise: %s\n", e.what());
+        }
+    }
     void setDrawFlat(bool on) override { drawFlat_ = on; }
     void setWater(float alpha) override { water_ = alpha; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
     float gamma_ = 1, water_ = 0;
-    bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false;
+    bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false, sky3d_ = false, skyFailed_ = false;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
         if (shutdownWaited_) return !idleFailed_;
@@ -788,11 +847,12 @@ private:
         return p;
     }
 
-    uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want) {
+    uint32_t memType(uint32_t bits, VkMemoryPropertyFlags want, VkMemoryPropertyFlags better = 0) {
         VkPhysicalDeviceMemoryProperties mp;
         vkGetPhysicalDeviceMemoryProperties(pd_, &mp);
-        for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
-            if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) return i;
+        for (const VkMemoryPropertyFlags f : {want | better, want})
+            for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
+                if ((bits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & f) == f) return i;
         throw VkError("no suitable memory type");
     }
 
@@ -809,7 +869,9 @@ private:
         vkGetBufferMemoryRequirements(dev_, b.buf, &mr);
         VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         mai.allocationSize = mr.size;
-        mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+        // What the CPU reads back wants its cache: without it a 1080p picture took 37 ms to copy.
+        mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                      usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0);
         if (vkAllocateMemory(dev_, &mai, nullptr, &b.mem) != VK_SUCCESS) { destroy(b); throw VkError("buffer allocation failed"); }
         if (vkBindBufferMemory(dev_, b.buf, b.mem, 0) != VK_SUCCESS || vkMapMemory(dev_, b.mem, 0, VK_WHOLE_SIZE, 0, &b.map) != VK_SUCCESS) {
             destroy(b);
@@ -872,16 +934,17 @@ private:
         for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) n++;
         return n;
     }
-    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1) {
+    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1, uint32_t d = 1) {
         Image im;
         im.w = w;
         im.h = h;
+        im.d = d;
         im.mips = mips;
         if (mips > 1) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         VkImageCreateInfo ici{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        ici.imageType = VK_IMAGE_TYPE_2D;
+        ici.imageType = d > 1 ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D;
         ici.format = fmt;
-        ici.extent = {w, h, 1};
+        ici.extent = {w, h, d};
         ici.mipLevels = mips;
         ici.arrayLayers = 1;
         ici.samples = VK_SAMPLE_COUNT_1_BIT;
@@ -899,7 +962,7 @@ private:
         }
         VkImageViewCreateInfo vci{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         vci.image = im.img;
-        vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        vci.viewType = d > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
         vci.format = fmt;
         vci.subresourceRange = {aspect, 0, mips, 0, 1};
         if (vkCreateImageView(dev_, &vci, nullptr, &im.view) != VK_SUCCESS) {
@@ -1090,21 +1153,22 @@ private:
                          VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);  // the copy and the mip blits
             VkBufferImageCopy reg{};
             reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            reg.imageExtent = {im.w, im.h, 1};
+            reg.imageExtent = {im.w, im.h, im.d};
             vkCmdCopyBufferToImage(cmd_, staging.buf, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
             // Mip chain: each level a linear blit of the one above, which then goes to shader reads.
-            int32_t mw = static_cast<int32_t>(im.w), mh = static_cast<int32_t>(im.h);
+            int32_t mw = static_cast<int32_t>(im.w), mh = static_cast<int32_t>(im.h), md = static_cast<int32_t>(im.d);
             for (uint32_t i = 1; i < im.mips; i++) {
                 imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                              VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
                              VK_ACCESS_2_TRANSFER_READ_BIT, i - 1, 1);
                 VkImageBlit blit{};
                 blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
-                blit.srcOffsets[1] = {mw, mh, 1};
+                blit.srcOffsets[1] = {mw, mh, md};
                 mw = mw > 1 ? mw / 2 : 1;
                 mh = mh > 1 ? mh / 2 : 1;
+                md = md > 1 ? md / 2 : 1;
                 blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-                blit.dstOffsets[1] = {mw, mh, 1};
+                blit.dstOffsets[1] = {mw, mh, md};
                 vkCmdBlitImage(cmd_, im.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
                                VK_FILTER_LINEAR);
                 imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -1135,13 +1199,13 @@ private:
         return m;
     }
 
-    // World: WorldVertex input, depth test. Water: the same, premultiplied alpha without depth writes. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
+    // World: WorldVertex input, depth test. Sky: the same, shaded once per 2x2 pixels where the device can. Water: World with premultiplied alpha without depth writes. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
     // instance, premultiplied alpha, depth test without writes. Post*: a full-screen triangle; PostAdd adds to the
     // target, PostDepth runs in a pass that has the depth buffer attached (the overlay follows in it).
-    enum class Kind { World, Water, Ui, Fx, Post, PostAdd, PostDepth };
+    enum class Kind { World, Sky, Water, Ui, Fx, Post, PostAdd, PostDepth };
     VkPipeline createPipeline(const uint32_t* vcode, size_t vbytes, const uint32_t* fcode, size_t fbytes, Kind kind, VkPipelineLayout layout,
                               VkFormat colorFormat) {
-        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || water;
+        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || kind == Kind::Sky || water;
         const bool post = !ui && !fx && !world;
         VkPipeline result = VK_NULL_HANDLE;
         VkShaderModule vs = module(vcode, vbytes);
@@ -1221,6 +1285,10 @@ private:
             pr.colorAttachmentCount = 1;
             pr.pColorAttachmentFormats = &colorFormat;
             pr.depthAttachmentFormat = kind == Kind::Post || kind == Kind::PostAdd ? VK_FORMAT_UNDEFINED : depthFormat_;
+            VkPipelineFragmentShadingRateStateCreateInfoKHR sr{VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR};
+            sr.fragmentSize = {2, 2};
+            sr.combinerOps[0] = sr.combinerOps[1] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
+            if (kind == Kind::Sky && coarse_) pr.pNext = &sr;
             VkGraphicsPipelineCreateInfo gp{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
             gp.pNext = &pr;
             gp.stageCount = 2;
@@ -1248,6 +1316,10 @@ private:
     // Draws the scene into color_ and leaves it in TRANSFER_SRC_OPTIMAL (read by the copy or the blit).
     void recordScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, const Overlay* overlay) {
         if (overlay) uploadOverlay(*overlay);
+        if (timePool_) {
+            vkCmdResetQueryPool(cmd_, timePool_, 2 * frameIndex_, 2);
+            vkCmdWriteTimestamp2(cmd_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timePool_, 2 * frameIndex_);  // once the frame before is done
+        }
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -1306,6 +1378,10 @@ private:
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        if (timePool_) {
+            vkCmdWriteTimestamp2(cmd_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timePool_, 2 * frameIndex_ + 1);
+            timed_[frameIndex_] = true;
+        }
     }
 
     void toAttachment(VkImage img) {  // its old content is not needed
@@ -1661,12 +1737,14 @@ private:
         const bool niceWater = water_ > 0 && !fastTurb_;
         const bool clearWater = niceWater && water_ < 1;  // at 1 it goes with the walls and writes depth: effects under it stay hidden
         auto see = [&](const Batch& b) { return niceWater && static_cast<size_t>(b.texture) < isWater_.size() && isWater_[b.texture]; };
-        bool waterLeft = false;
+        auto cloudy = [&](const Batch& b) { return sky3d_ && !fastSky_ && skyNoise_.img && static_cast<size_t>(b.texture) < skies_.size() && skies_[b.texture].clouds; };
+        bool waterLeft = false, skyLeft = false;
         auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp, bool waterPass = false) {
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
                 const Batch& b = batches_[bi];
                 const bool water = see(b);
+                if (cloudy(b)) { skyLeft = true; continue; }
                 if ((water && clearWater) != waterPass) { waterLeft = true; continue; }  // water waits until all that is solid is drawn
                 vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[b.texture], 0, nullptr);
                 pc.texSize[0] = texSizes_[b.texture][0];
@@ -1720,6 +1798,30 @@ private:
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
             if (e.inHand) setView(w, h);
+        }
+        if (skyLeft) {  // after all that is solid, so no hidden pixel of it is worked out
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, skyPipeline_[hdr]);
+            vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
+            vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &skySet_, 0, nullptr);
+            pc.lerp = 0;
+            auto drawSky = [&](uint32_t bspModel, const Mat4& mvp) {
+                std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+                for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
+                    const Batch& b = batches_[bi];
+                    if (!cloudy(b)) continue;
+                    static_assert(offsetof(PushConstants, eye) - offsetof(PushConstants, texSize) == sizeof(SkyTones::tone), "sky.frag reads the tones there");
+                    std::memcpy(reinterpret_cast<char*>(&pc) + offsetof(PushConstants, texSize), skies_[b.texture].tone.data(), sizeof(SkyTones::tone));
+                    vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+                    vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
+                }
+            };
+            drawSky(0, m);
+            for (const DrawEntity& e : entities)
+                if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
+                    drawSky(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)));
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, &lmSet_, 0, nullptr);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         }
         if (clearWater && waterLeft) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
@@ -1799,6 +1901,9 @@ private:
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
     VkPipeline waterPipeline_[2] = {};  // the same shaders blended, no depth writes
     VkPipeline pipeline_[2] = {};  // the world, drawn to [0] 8-bit colour, [1] floating point (bloom)
+    VkPipeline skyPipeline_[2] = {};
+    Image skyNoise_;  // made when r_sky3d is first on
+    VkDescriptorSet skySet_ = VK_NULL_HANDLE;
     // Effects: a ring of FxParticle in host memory. [fxTail_, fxHead_) may be alive; both only count up.
     VkPipelineLayout fxLayout_ = VK_NULL_HANDLE, postLayout_ = VK_NULL_HANDLE;
     VkPipeline fxPipeline_[2] = {}, downPipeline_ = VK_NULL_HANDLE, upPipeline_ = VK_NULL_HANDLE, finalPipeline_ = VK_NULL_HANDLE;
@@ -1831,10 +1936,20 @@ private:
     Frame frames_[kFrames];
     uint64_t fxDrawn_[kFrames] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};  // per slot: the oldest particle its frame reads, max = none
     uint32_t frameIndex_ = 0;
+    VkQueryPool timePool_ = VK_NULL_HANDLE;  // two timestamps per frame slot, read when the slot comes round again
+    bool timed_[kFrames] = {};
+    double tickNs_ = 0, gpuNs_ = 0;
+    uint64_t tickMask_ = 0, gpuFrames_ = 0;
     void beginFrame() {
         Frame& f = frames_[frameIndex_];
         const VkResult r = vkWaitForFences(dev_, 1, &f.fence, VK_TRUE, UINT64_MAX);
         if (r != VK_SUCCESS) { idle(); check(r, "vkWaitForFences"); }
+        uint64_t t[2];
+        if (timed_[frameIndex_] && vkGetQueryPoolResults(dev_, timePool_, 2 * frameIndex_, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            gpuNs_ += static_cast<double>((t[1] - t[0]) & tickMask_) * tickNs_;
+            gpuFrames_++;
+        }
+        timed_[frameIndex_] = false;
         cmd_ = f.cmd; fence_ = f.fence; acquired_ = f.acquired; lightBuf_ = f.light; lightSet_ = f.lightSet;
         uiVerts_ = f.uiVerts; uiIdx_ = f.uiIdx; partVerts_ = f.partVerts;
     }
@@ -1850,6 +1965,7 @@ private:
     std::vector<std::array<float, 2>> texSizes_;
     std::vector<char> isWater_;  // per map texture: water that setWater draws see-through
     std::vector<float> texKinds_;  // per texture: PushConstants::kind
+    std::vector<SkyTones> skies_;  // per map texture; clouds only for sky textures that have them
     std::vector<VkDescriptorSet> texSets_;
     Image lightmap_;
     VkDescriptorSet lmSet_ = VK_NULL_HANDLE;
@@ -1863,6 +1979,7 @@ private:
     std::vector<VkDescriptorSet> modelSets_;
     // Window.
     bool wantSwapchain_ = false;
+    bool coarse_ = false;  // VK_KHR_fragment_shading_rate at hand
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
     std::vector<VkImage> swapImages_;

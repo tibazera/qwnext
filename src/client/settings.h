@@ -55,6 +55,7 @@ struct Settings {
     bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights
     bool fullbright = false;               // ezQuake r_fullbright: the world without lightmaps
     bool colorLights = true;               // r_colorlights: warm explosions, blue quad, red pent
+    bool sky3d = true;                     // r_sky3d: clouds with volume, in the colours of the map's sky
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     bool bloom = true;                     // r_bloom: fire, sparks and fullbright texels glow

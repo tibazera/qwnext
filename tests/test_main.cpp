@@ -33,6 +33,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "render/sky.h"
 #include <cmath>
 #include "demo/player.h"
 
@@ -749,6 +750,52 @@ static void testEffects() {
     assert(qw::Settings::parse("r_particles 1\nr_bloom 1\n").particles == 1);
 }
 
+static void testSky() {
+    const std::vector<uint8_t> px = skyNoise();
+    const int n = kSkyNoise;
+    assert(px.size() == static_cast<size_t>(n) * n * n * 2);
+    for (int c = 0; c < 2; c++) {
+        auto at = [&](int x, int y, int z) { return static_cast<int>(px[(x % n + n * (y % n + static_cast<size_t>(n) * (z % n))) * 2 + c]); };
+        std::array<int, 256> count{};
+        double inside[3] = {0, 0, 0}, seam[3] = {0, 0, 0};  // mean step to the next texel, and across the edge of the cube
+        for (int z = 0; z < n; z++)
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++) {
+                    count[at(x, y, z)]++;
+                    const int step[3] = {std::abs(at(x + 1, y, z) - at(x, y, z)), std::abs(at(x, y + 1, z) - at(x, y, z)), std::abs(at(x, y, z + 1) - at(x, y, z))};
+                    const bool edge[3] = {x == n - 1, y == n - 1, z == n - 1};
+                    for (int k = 0; k < 3; k++) (edge[k] ? seam : inside)[k] += step[k] / (edge[k] ? 1.0 : n - 1.0) / n / n;
+                }
+        for (const int v : count) assert(v == n * n * n / 256);  // every value as common as any other
+        for (int k = 0; k < 3; k++) assert(seam[k] < inside[k] * 1.4);  // it repeats without a seam
+    }
+
+    std::array<uint8_t, 768> pal{};
+    for (int k = 0; k < 3; k++) { pal[5 * 3 + k] = 100; pal[6 * 3 + k] = 200; pal[7 * 3 + k] = 40; pal[8 * 3 + k] = 255; }
+    WorldTexture t{"SKY1", 16, 8, std::vector<uint8_t>(128, 0)};
+    auto fill = [&](uint32_t from, uint32_t to, auto colour) {
+        for (uint32_t y = 0; y < t.height; y++)
+            for (uint32_t x = from; x < to; x++) t.pixels[y * t.width + x] = colour(x, y);
+    };
+    fill(0, 8, [](uint32_t x, uint32_t y) { return static_cast<uint8_t>(x < 4 ? 0 : y == 0 ? 6 : 5); });
+    fill(8, 16, [](uint32_t, uint32_t) { return uint8_t{7}; });
+    SkyTones s = skyTones(t, pal);
+    assert(s.clouds && s.cover == 0.5f && s.tone[0] >> 24 == 128 && (s.tone[1] & 255) == 200 && s.tone[2] == 0xff282828u);
+    std::vector<uint8_t> rgba(128 * 4);
+    for (size_t i = 0; i < 128; i++) for (int k = 0; k < 3; k++) rgba[i * 4 + k] = pal[t.pixels[i] * 3 + k];
+    skyAlpha(t, rgba);
+    assert(rgba[3] == 0 && rgba[0] == 112 && rgba[4 * 4 + 3] == 255 && rgba[4 * 4] == 200 && rgba[8 * 4 + 3] == 255 && rgba[8 * 4] == 40);
+    fill(0, 8, [](uint32_t, uint32_t) { return uint8_t{0}; });
+    assert(skyTones(t, pal).clouds);  // nothing in front: what is behind makes the clouds
+    fill(8, 16, [](uint32_t x, uint32_t y) { return static_cast<uint8_t>(x == 9 && y == 3 ? 8 : 0); });
+    assert(!skyTones(t, pal).clouds);  // stars only: stays as Quake draws it
+    t.pixels.clear();
+    assert(!skyTones(t, pal).clouds && isSky("SKY1") && isSky("sky4") && !isSky("sk") && !isSky("wsky"));
+
+    assert(Settings().sky3d && Settings::parse("gfx_preset qwnext\n").sky3d && !Settings::parse("gfx_preset classico\n").sky3d);
+    assert(!Settings::parse(Settings::parse("gfx_preset qwnext\nr_sky3d 0\n").serialize()).sky3d && Settings::parse("gfx_preset minimo\nr_sky3d 1\n").sky3d);
+}
+
 static void testSprite() {
     std::vector<uint8_t> f;
     auto i32 = [&](int32_t v) { for (int k = 0; k < 4; k++) f.push_back(static_cast<uint8_t>(v >> (8 * k))); };
@@ -931,6 +978,10 @@ static void testSettings() {
 
     }
     assert(qw::Settings::parse("teamskin ../x\n").teamSkin.empty());
+    {  // smooth movement is the default; ezQuake's two ways out of it are kept
+        const qw::Settings raw = qw::Settings::parse(qw::Settings::parse("cl_nolerp 1\ncl_fakeshaft 0.25\n").serialize()), off = qw::Settings::parse("cl_fakeshaft 2\n");
+        assert(raw.noLerp && raw.fakeShaft == 0.25f && !off.noLerp && off.fakeShaft == 1);
+    }
     assert(qw::Settings::parse(s.serialize()).teamColor == s.teamColor && qw::Settings::parse(s.serialize()).enemyColor == -1);
     assert(qw::Settings::parse(s.serialize()).serialize() == s.serialize());
     assert(qw::Settings::parse("name \x01\n").name == "qwnext");  // nothing printable: default kept
@@ -1443,6 +1494,7 @@ int main() {
     testLights();
     testParticles();
     testEffects();
+    testSky();
     testBeams();
     testCfgImport();
     testPcxSkin();

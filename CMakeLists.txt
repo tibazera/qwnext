@@ -28,7 +28,7 @@ add_library(qwcore STATIC
   src/net/udp.cpp src/net/browser.cpp
   src/fs/vfs.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/console.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
-  src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp)
+  src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
 if(WIN32)
   target_link_libraries(qwcore PUBLIC ws2_32 ntdll)
@@ -45,7 +45,7 @@ target_link_libraries(qwnext-dlcheck PRIVATE qwcore)
 find_package(Vulkan COMPONENTS glslangValidator)
 if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   set(QW_SHADERS)
-  foreach(shader world.vert world.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag)
+  foreach(shader world.vert world.frag sky.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag)
     string(REPLACE "." "_" var ${shader})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.h)
     add_custom_command(OUTPUT ${out}

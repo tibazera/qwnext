@@ -473,7 +473,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "r_sky3d", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -663,10 +663,10 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
             if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
@@ -809,10 +809,10 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
-                    : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "sys_inactivesound" ? settings.inactiveSound
+                    : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
                     : c == "cl_chasecam" ? settings.chaseCam
                     : c == "r_fastsky" ? settings.fastSky
@@ -1585,6 +1585,7 @@ int main(int argc, char** argv) {
             }
             r->setWater(water);
             r->setFastSky(settings.fastSky);
+            r->setSky3d(settings.sky3d);
             r->setDrawFlat(settings.drawFlat);
             r->setFastTurb(settings.fastTurb);
             r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights) : std::vector<qw::DrawLight>{});
@@ -1697,7 +1698,7 @@ int main(int argc, char** argv) {
     }
     if (session) session->finish();
 
-    if (frames) std::printf("qwnext: frame time us: loop %.1f, ui %.1f, present %.1f\n", tLoop * 1e6 / frames, tUi * 1e6 / frames, tPresent * 1e6 / frames);
+    if (frames) std::printf("qwnext: frame time us: loop %.1f, ui %.1f, present %.1f, gpu %.1f\n", tLoop * 1e6 / frames, tUi * 1e6 / frames, tPresent * 1e6 / frames, r->gpuMicros());
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());

@@ -18,13 +18,15 @@ void main() {
         color = vec4(pow(s.rgb, vec3(dl.count.y)), 1.0);
         return;
     }
-    if (pc.kind > 1.5 && pc.kind < 2.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, index 0 see-through
+    if (pc.kind > 1.5 && pc.kind < 2.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, alpha 0 see-through
         vec3 dir = wpos - pc.eye;
         dir.z *= 3.0;
         dir *= 378.0 / length(dir);  // 6 * 63
         vec2 back = fract((pc.time * 8.0 + dir.xy) / 128.0), front = fract((pc.time * 16.0 + dir.xy) / 128.0);
-        vec3 f = texture(tex, vec2(front.x * 0.5, front.y)).rgb;
-        color = vec4(pow(dot(f, vec3(1.0)) > 0.0 ? f : texture(tex, vec2(0.5 + back.x * 0.5, back.y)).rgb, vec3(dl.count.y)), 1.0);
+        float in_ = 0.5 / float(textureSize(tex, 0).x);  // half a texel inside each half of the texture, or the halves bleed into each other
+        vec4 f = textureLod(tex, vec2(clamp(front.x * 0.5, in_, 0.5 - in_), front.y), 0.0);
+        vec3 b = textureLod(tex, vec2(0.5 + clamp(back.x * 0.5, in_, 0.5 - in_), back.y), 0.0).rgb;
+        color = vec4(pow(mix(b, f.rgb, f.a), vec3(dl.count.y)), 1.0);
         return;
     }
     vec2 tc = uv;

@@ -84,7 +84,7 @@ Em ordem de diferença a olho nu em dm3, dm6 e aerowalk, na minha estimativa. Po
 | V5 | Marcas de explosão, tiro e sangue nas paredes | M | Combina com as partículas novas |
 | V6 | Água com refração, reflexo e espuma na borda; efeitos submersos atenuados | M | Hoje a explosão submersa aparece com força total na água transparente, como no ezQuake |
 | V7 | Brilho de quad e pentagrama no corpo, contorno de jogador | P | O contorno depende do ruleset |
-| V8 | Céu em skybox e névoa do mapa | P | |
+| V8 | Céu em skybox e névoa do mapa | P | Nuvens com volume já prontas (`r_sky3d`), nas cores do céu de cada mapa. Nem o ezQuake nem o FTE têm |
 | V9 | Modelos MD3 e IQM | M | |
 | V10 | Luzes do mapa em tempo real com sombra, num modo cinema | G | Só depois de V2 e V4. Nunca no competitivo |
 

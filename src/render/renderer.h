@@ -107,6 +107,8 @@ public:
 
     // Validation messages seen so far (always 0 without validation).
     virtual unsigned validationMessages() const = 0;
+    // Mean time the GPU spent drawing a frame so far, in microseconds; 0 = the device cannot tell.
+    virtual double gpuMicros() const = 0;
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
@@ -122,6 +124,7 @@ public:
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;
     virtual void setFastSky(bool on) = 0;
+    virtual void setSky3d(bool on) = 0;  // r_sky3d: clouds with volume (render/sky.h) in place of Quake's two moving layers
     virtual void setDrawFlat(bool on) = 0;
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
     virtual void setWater(float alpha) = 0;

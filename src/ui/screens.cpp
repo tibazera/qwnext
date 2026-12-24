@@ -460,6 +460,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
             toggle("video", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
             toggle("video", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
+            toggle("video", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),
             toggle("video", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
             toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
             step("video", "Partículas", m.t(settings.particles == 2 ? "Efeitos QWNext" : settings.particles == 1 ? "Clássicas" : "Desligadas"),
