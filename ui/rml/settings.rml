@@ -1,6 +1,7 @@
 <template name="settings" content="cfg-body">
 <head>
 <link type="text/rcss" href="../rcss/servers.rcss"/>
+<link type="text/rcss" href="../rcss/home.rcss"/>
 <link type="text/rcss" href="../rcss/settings.rcss"/>
 </head>
 <body>
@@ -12,16 +13,16 @@
   </div>
   <div class="cfg-main">
     <div class="cfg-nav">
-      <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</sec>
-      <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')">Time e inimigo</sec>
-      <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</sec>
-      <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')">Mapa e modelos</sec>
-      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')">Cores do mapa</sec>
-      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')">Efeitos</sec>
-      <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</sec>
-      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</sec>
-      <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')">Som</sec>
-      <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</sec>
+      <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Jogador</span></sec>
+      <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Time e inimigo</span></sec>
+      <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Vídeo</span></sec>
+      <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Mapa e modelos</span></sec>
+      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Cores do mapa</span></sec>
+      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Efeitos</span></sec>
+      <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>
+      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controles</span></sec>
+      <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Som</span></sec>
+      <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')"><icon class="i-gear"></icon><span>Interface</span></sec>
     </div>
     <div id="opts">
       <div class="sv-none" data-if="opts.size == 0">Nenhum ajuste com essas palavras. O console aceita qualquer comando (tecla ').</div>

@@ -190,7 +190,7 @@ int main(int argc, char** argv) {
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
-    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos[:SEARCH] FILE.ppm  // captureFirst: --selftest-capture-first MAP
+    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos[:SEARCH]|home FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
             pageName = argv[++i];
             if (const size_t c = pageName.find(':'); c != std::string::npos) { pageQuery = pageName.substr(c + 1); pageName.resize(c); }
             pageOut = argv[++i];
-            if ((pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
+            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
@@ -254,6 +254,7 @@ int main(int argc, char** argv) {
     qw::Settings settings = qw::Settings::load(settingsPath);
     if (std::error_code ec; !sized && gMessageBox && !std::filesystem::exists(qw::utf8Path(settingsPath), ec))
         settings.fullscreen = true;  // first run: the desktop's own resolution, not a small window
+    if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");  // a test must not take the keyboard from whoever uses the PC
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
     struct WinClose { SDL_Window* w; bool& keep; ~WinClose() { if (!keep) SDL_DestroyWindow(w); } } winClose{win, keepWindow};
@@ -441,7 +442,7 @@ int main(int argc, char** argv) {
     float mouseScale = 1;  // window points to pixels
 
     qw::ServerBrowser browser;
-    bool browsed = false, demosListed = false, pageChecked = false, consoleRan = false;
+    bool browsed = false, demosListed = false, mapsListed = false, pageChecked = false, consoleRan = false;
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     auto saveSettings = [&] {
         if (settings.save(settingsPath)) return true;
@@ -1616,11 +1617,19 @@ int main(int argc, char** argv) {
                 if (l.rfind("comando desconhecido: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "home" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
-        if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && pageName.empty() && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
-        if (!menu.open || screens->page() != "demos") demosListed = false;
+        if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && (pageName.empty() || pageName == "home") && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
+        if (menu.open && screens->page() == "home" && !mapsListed) {
+            // ponytail: a fixed list of the usual maps, checked once per run; a map page when people ask for the others
+            std::vector<std::string> here;
+            for (const char* name : {"dm2", "dm3", "dm4", "dm6", "e1m2", "aerowalk", "ztndm3", "bravado", "schloss", "skull"})
+                if (vfs->read(std::string("maps/") + name + ".bsp")) here.push_back(name);
+            screens->setMaps(std::move(here));
+            mapsListed = true;
+        }
+        if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
         else if (!demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
         {  // FPS counter, always on: frames and the mean frame time over the last half second
@@ -1829,7 +1838,7 @@ int main(int argc, char** argv) {
                 SDL_PushEvent(&e);
                 settingsRebind = true;
             } else {
-            if (!screens->firstCentre("card", cx, cy)) return fail("selftest-page: no entry shown");
+            if (!screens->firstCentre(pageName == "home" ? ".hm-demos demo" : "card", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
             if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
                 screens->click(cx, cy);

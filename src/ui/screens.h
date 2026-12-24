@@ -54,6 +54,7 @@ public:
     void search(const std::string& typed);  // adds to the query
     bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty
     void moveServer(int by);
+    void setMaps(std::vector<std::string> maps);  // the Início page: maps of this computer to play on
     void moveDemo(int by);                    // the Demos page: arrows choose a row,
     const std::string& selectedDemo() const;  // "" when the list is empty
     bool optionsShown() const;                // selftest: every row on the page shows its own value

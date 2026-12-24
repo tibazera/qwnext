@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
+<link type="text/template" href="../../rml/home.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
 <style>
 /* Theme A "Cinemática": huge left navigation over the blurred map, content on the right. Same data model and ids as
@@ -29,15 +30,10 @@ tab.danger:hover { color: #ff5a4a; }
 #keys b { color: #c9ced6; font-weight: normal; padding: 1dp 6dp; border: 1dp #ffffff30; border-radius: 3dp; margin-right: 4dp; }
 
 #page { position: absolute; left: 360dp; right: 48dp; top: 40dp; bottom: 36dp; display: block; }
-.panel { max-width: 860dp; }
-.panel { display: block; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 24dp 28dp; border-radius: 4dp; background-color: #0b0e14e8; border: 1dp #ffffff14; }
-h2 { display: block; font-family: Oxanium; font-weight: bold; font-size: 38dp; margin-bottom: 4dp; }
-.sub { display: block; margin-bottom: 16dp; font-size: 15dp; color: #9aa3b1; }
 #status { display: block; margin-top: 8dp; color: #ffb347; font-size: 15dp; min-height: 18dp; }
 
 #field { display: block; padding: 14dp 16dp; height: 24dp; font-size: 18dp; border-radius: 4dp; overflow: hidden; white-space: nowrap;
          background-color: #00000080; border: 1dp #ff8c1a60; }
-.row { display: flex; margin-top: 16dp; }
 button { display: block; flex: 1; padding: 13dp; margin-right: 10dp; text-align: center; font-family: Oxanium; font-weight: bold; font-size: 17dp;
          border-radius: 4dp; background-color: #ffffff14; border: 1dp #ffffff22; transition: background-color 0.12s linear-in-out; }
 button:hover { background-color: #ffffff26; }
@@ -45,17 +41,10 @@ button.primary { color: #140800; border-width: 0; background-color: #ff8c1a; }
 button.primary:hover { background-color: #ffa64a; }
 button.danger:hover { background-color: #c0402f; }
 
-.bar { display: flex; align-items: center; margin-bottom: 12dp; }
-.bar .sub { flex: 1; margin-bottom: 0; }
-#refresh { flex: 0 0 130dp; margin-right: 0; }
-.chips { display: block; margin-bottom: 12dp; }
 chip { display: inline-block; margin-right: 6dp; padding: 5dp 14dp; border-radius: 4dp; background-color: #ffffff12; color: #c8ced8; font-size: 14dp; cursor: pointer; }
 chip:hover { background-color: #ffffff24; }
 chip.on { background-color: #ff8c1a; color: #140800; }
 
-#cards { display: block; overflow-y: auto; }
-#cards { height: 400dp; }
-#home-list { display: block; max-height: 520dp; overflow-y: auto; margin-top: 18dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
 scrollbarvertical sliderbar { background-color: #ff8c1a80; border-radius: 3dp; }
@@ -63,18 +52,11 @@ scrollbarvertical sliderbar { background-color: #ff8c1a80; border-radius: 3dp; }
 card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-bottom: 8dp; min-height: 52dp; border-radius: 4dp;
        background-color: #ffffff0c; border: 1dp #ffffff10; transition: background-color 0.12s linear-in-out; }
 card:hover { background-color: #ff8c1a1c; border-color: #ff8c1a70; }
-card .map { position: absolute; right: 18dp; top: 10dp; font-family: Oxanium; font-weight: bold; font-size: 26dp; color: #ffb36b; }
-card .name { display: block; width: 440dp; height: 22dp; overflow: hidden; white-space: nowrap; font-size: 16dp; }
-card .roster { display: block; margin-top: 6dp; font-size: 12dp; color: #b9c2cf; white-space: nowrap; overflow: hidden; height: 16dp; }
-card .meta { display: flex; margin-top: 8dp; font-size: 13dp; color: #8d97a6; }
-card .meta span { margin-right: 14dp; }
-badge { display: inline; margin-right: 10dp; padding: 0 7dp; border-radius: 3dp; background-color: #ffffff1c; color: #d0d5dd; }
-badge.live { background-color: #ff3b3b; color: #ffffff; }
 card.live { border-color: #ff3b3b60; }
 
 
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #ff8c1a38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #ff8c1a; }
 #sv card.live .c-state { color: #ff8c1a; }
@@ -108,24 +90,7 @@ sec.on { background-color: #ff8c1a; color: #140800; }
 <div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
 
 <div id="page">
-  <div class="panel" data-if="page == 'home'">
-    <h2>Assistir ou conectar</h2>
-    <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
-    <div id="field">{{ input }}<span class="accent">|</span></div>
-    <span id="status">{{ status }}</span>
-    <div class="row">
-      <button id="open" class="primary" data-event-click="action('open')">ABRIR / CONECTAR</button>
-      <button id="resume" data-if="can_resume" data-event-click="action('resume')">VOLTAR</button>
-    </div>
-    <div id="home-list">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
-      </card>
-    </div>
-  </div>
+  <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>

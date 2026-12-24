@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
+<link type="text/template" href="../../rml/home.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
 <style>
 body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
@@ -27,70 +28,26 @@ tab.danger:hover { background-color: #52183b; color: #fff0fa; }
 #keys b { color: #cbe4f4; font-weight: normal; margin-right: 4dp; border: 1dp #2b485a; border-radius: 4dp; padding: 1dp 5dp; }
 
 #page { position: absolute; left: 3.33%; right: 3.33%; top: 13%; bottom: 6%; }
-.panel { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; }
-.panel.split { right: 28.6%; }
-h2, h3 { display: block; font-family: Oxanium; font-weight: bold; }
-h2 { font-size: 43dp; line-height: 1.05; margin-bottom: 12dp; }
-h3 { font-size: 27dp; line-height: 1.12; margin: 17dp 0 8dp; }
-.sub { display: block; color: #a4bed1; font-size: 14dp; margin-bottom: 13dp; }
 #status { display: block; color: #95edf5; font-size: 14dp; }
-.bar { position: absolute; left: 245dp; right: 0; top: 4dp; display: flex; align-items: center; }
-.bar .sub { flex: 1; margin-bottom: 0; }
-.chips { display: block; margin-bottom: 13dp; white-space: nowrap; }
 chip { display: inline-block; padding: 6dp 14dp; margin-right: 6dp; border: 1dp #245268; border-radius: 4dp;
        color: #b7d3e5; background-color: #081722df; font-size: 13dp; cursor: pointer; }
 chip:hover { border-color: #64d8e8; color: #f7ffff; }
 chip.on { color: #6ff1ff; border-color: #00e5ff; background-color: #073239; }
 
-.side { position: absolute; left: 100%; margin-left: 26dp; width: 37.4%; top: 0; bottom: 0; box-sizing: border-box;
-        padding: 20dp; border: 1dp #1a4657; border-radius: 4dp; overflow-y: auto;
-        decorator: linear-gradient(to bottom, #0c1622, #0c0c17); }
-.preview { position: relative; height: 22%; min-height: 122dp; border-radius: 11dp; overflow: hidden;
-           decorator: image(dm2.jpg cover); }
-.preview span { position: absolute; left: 0; right: 0; bottom: 0; padding: 16dp 12dp 8dp; color: #71f5ff;
-                font: bold 12dp Oxanium; letter-spacing: 2dp;
-                decorator: linear-gradient(to bottom, #080c1500, #080c15ec); }
-.guide { display: block; color: #b2c7d9; line-height: 1.5; padding: 12dp 0; border-bottom: 1dp #1c2b3c; }
 #field { display: block; padding: 11dp 12dp; height: 21dp; overflow: hidden; white-space: nowrap;
          background-color: #050b13; border: 1dp #285368; border-radius: 8dp; }
 .accent { color: #00e5ff; }
-.side #status { margin-top: 6dp; }
-.row { position: absolute; left: 20dp; right: 20dp; bottom: 12dp; display: flex; flex-direction: column; }
 button { display: block; padding: 8dp 13dp; background-color: #132331; color: #eaf6ff; border: 1dp #294253; border-radius: 8dp;
          text-align: center; font: bold 15dp Oxanium; letter-spacing: 1dp; cursor: pointer; }
 button:hover { border-color: #00e5ff; background-color: #1b3b4b; }
-#refresh { flex: 0 0 124dp; }
-.row button { width: 100%; box-sizing: border-box; margin-bottom: 8dp; }
 button.primary { background-color: #00e5ff; color: #050b13; }
 button.primary:hover { background-color: #7ff2ff; color: #050b13; }
 
-#cards, #home-list { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; }
-#cards { top: 127dp; }
-#home-list { top: 82dp; }
-/* The retained data-for template is the only card node until results arrive. */
-.home-empty { display: none; }
-.home-empty:nth-child(2) { display: block; position: relative; height: 78%; margin-right: 8dp;
-                           border: 1dp #274957; decorator: image(arena.jpg cover); }
-.home-empty div { position: absolute; left: 0; right: 0; bottom: 0; padding: 38dp 18dp 17dp;
-                  color: #e2f4fd; decorator: linear-gradient(to bottom, #08121b00, #08121bf5); }
+#cards { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; }
 card { display: inline-block; vertical-align: top; position: relative; box-sizing: border-box; width: 31.8%; height: 165dp;
        margin: 0 1% 14dp 0; border: 1dp #365162; border-radius: 12dp; overflow: hidden; cursor: pointer;
        decorator: image(dm6.jpg cover); }
-card:nth-child(odd) { decorator: image(dm2.jpg cover); }
 card:hover, card.live { border-color: #00e5ff; }
-.card-shade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none;
-              decorator: linear-gradient(to bottom, #07101814 16%, #070b13b8 60%, #070b13fa 100%); }
-card .map { position: absolute; left: 13dp; right: 12dp; bottom: 56dp; overflow: hidden; white-space: nowrap;
-            font: bold 22dp Oxanium; color: #ecfaff; }
-card .name { position: absolute; left: 13dp; right: 12dp; bottom: 36dp; height: 18dp; overflow: hidden;
-             white-space: nowrap; font-size: 13dp; color: #c6deef; }
-card .roster { position: absolute; top: 8dp; left: 8dp; right: 8dp; padding: 3dp 8dp; border-radius: 6dp; background-color: #05080cc8;
-               font-size: 12dp; color: #d6dee8; white-space: nowrap; overflow: hidden; height: 16dp; }
-card .meta { display: flex; position: absolute; left: 13dp; right: 12dp; bottom: 12dp; height: 16dp;
-             overflow: hidden; white-space: nowrap; font-size: 11dp; color: #b1cce0; }
-card .meta span { margin-left: 7dp; }
-badge { display: block; padding: 0 6dp; background-color: #1b3545; border-radius: 7dp; color: #bdf9ff; }
-badge.live { background-color: #b71782; color: #fff1fc; }
 
 
 scrollbarvertical { width: 6dp; }
@@ -98,17 +55,10 @@ scrollbarvertical slidertrack { background-color: #101d29; }
 scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
 
 @media (min-height: 900dp) {
-  #cards { top: 139dp; }
   card { height: 230dp; margin-bottom: 20dp; }
-  card .map { bottom: 67dp; font-size: 25dp; }
-  card .name { bottom: 44dp; }
-  card .meta { bottom: 17dp; }
-  .side { padding: 27dp; margin-left: 30dp; }
-  .preview { height: 30%; }
-  .row { left: 27dp; right: 27dp; bottom: 19dp; }
 }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #00e5ff38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #00e5ff; }
 #sv card.live .c-state { color: #00e5ff; }
@@ -142,31 +92,7 @@ sec.on { background-color: #00e5ff; color: #041820; }
 
 <div id="page">
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
-  <div class="panel split" data-if="page == 'home'">
-    <h2>Início</h2>
-    <span class="sub">Servidores em destaque</span>
-    <div id="home-list">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <div class="card-shade"></div>
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
-      </card>
-      <div class="home-empty"><div>Abra Jogar para atualizar a lista de servidores.</div></div>
-    </div>
-    <div class="side">
-      <div class="preview"><span>QUAKEWORLD · DM2</span></div>
-      <h3>Assistir ou conectar</h3>
-      <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
-      <div id="field">{{ input }}<span class="accent">|</span></div>
-      <span id="status">{{ status }}</span>
-      <div class="row">
-        <button id="open" class="primary" data-event-click="action('open')">ENTRAR</button>
-        <button id="resume" data-if="can_resume" data-event-click="action('resume')">VOLTAR</button>
-      </div>
-    </div>
-  </div>
+  <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>

@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../rcss/base.rcss"/>
 <link type="text/template" href="servers.rml"/>
 <link type="text/template" href="settings.rml"/>
+<link type="text/template" href="home.rml"/>
 <link type="text/template" href="demos.rml"/>
 <style>
 /* Layout concept from the unezQuake menu (top bar + navigation, page panel below), rebuilt in RML/RCSS. */
@@ -19,12 +20,9 @@ tab.active { color: #28aae6; border-bottom: 3dp #28aae6; }
 tab.danger:hover { background-color: #c0402f; color: #ffffff; }
 #page { position: absolute; top: 76dp; left: 50%; width: 620dp; margin-left: -310dp; padding: 24dp 26dp;
         background-color: #0e1218eb; border-radius: 10dp; }
-h2 { display: block; font-family: Oxanium; font-weight: bold; font-size: 22dp; margin-bottom: 4dp; }
-.sub { display: block; margin-bottom: 14dp; font-size: 15dp; color: #8a96a3; }
 #field { display: block; padding: 10dp 12dp; background-color: #202630; border-radius: 6dp; height: 22dp;
          overflow: hidden; white-space: nowrap; }
 #status { display: block; margin-top: 8dp; color: #f0b040; font-size: 15dp; min-height: 18dp; }
-.row { display: flex; margin-top: 12dp; }
 button { display: block; flex: 1; padding: 10dp; text-align: center; background-color: #1c222c; border-radius: 6dp;
          margin-right: 8dp; transition: background-color 0.12s linear-in-out; }
 button:hover { background-color: #2a3442; }
@@ -32,14 +30,9 @@ button.primary { background-color: #28aae6; color: #0a0e14; }
 button.primary:hover { background-color: #48c0f4; }
 button.danger:hover { background-color: #c0402f; }
 #page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
-.bar { display: flex; align-items: center; margin-bottom: 12dp; }
-.bar .sub { flex: 1; margin-bottom: 0; }
-#refresh { flex: 0 0 120dp; margin-right: 0; }
-#cards { display: block; height: 420dp; overflow-y: auto; }
 scrollbarvertical { width: 8dp; }
 scrollbarvertical slidertrack { background-color: #0e1218; }
 scrollbarvertical sliderbar { background-color: #2a3442; border-radius: 4dp; }
-.chips { display: block; margin-bottom: 10dp; }
 chip { display: inline-block; margin-right: 6dp; padding: 4dp 12dp; border-radius: 12dp; background-color: #202630; color: #c8d0d8; font-size: 14dp; cursor: pointer; }
 chip:hover { background-color: #2a3442; }
 chip.on { background-color: #28aae6; color: #0a0e14; }
@@ -47,14 +40,8 @@ card { display: block; float: left; width: 252dp; height: 92dp; margin: 0 8dp 8d
        border-radius: 8dp; border-left: 3dp #2a3442; vertical-align: top; }
 card:hover { background-color: #1f2a38; border-left: 3dp #28aae6; }
 card.live { border-left: 3dp #3cc864; }
-card .name { display: block; height: 20dp; overflow: hidden; white-space: nowrap; font-size: 15dp; }
-card .map { display: block; font-family: Oxanium; font-weight: bold; font-size: 22dp; color: #28aae6; margin-top: 2dp; }
-card .meta { display: flex; margin-top: 6dp; font-size: 13dp; color: #8a96a3; }
-card .meta span { margin-right: 10dp; }
-badge { display: inline; margin-right: 8dp; padding: 0 5dp; border-radius: 3dp; background-color: #2a3442; color: #c8d0d8; }
-badge.live { background-color: #3cc864; color: #0a0e14; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #28aae638; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #28aae6; }
 #sv card.live .c-state { color: #28aae6; }
@@ -80,17 +67,8 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
     <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
   </nav>
 </div>
-<div id="page" data-class-full="page != 'home'">
-  <div data-if="page == 'home'">
-    <h2>Assistir</h2>
-    <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
-    <div id="field">{{ input }}<span class="accent">|</span></div>
-    <span id="status">{{ status }}</span>
-    <div class="row">
-      <button id="open" class="primary" data-event-click="action('open')">Abrir / conectar</button>
-      <button id="resume" data-if="can_resume" data-event-click="action('resume')">Voltar</button>
-    </div>
-  </div>
+<div id="page" class="full">
+  <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>

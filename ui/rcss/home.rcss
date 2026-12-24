@@ -1,0 +1,39 @@
+/* Layout of the Início page (rml/home.rml) and the icon sheet (ui/icons.png, cells of 48 px). */
+@spritesheet icons {
+  src: ../icons.png; resolution: 2x;
+  i-play: 0px 0px 48px 48px;      i-servers: 48px 0px 48px 48px;  i-film: 96px 0px 48px 48px;   i-gear: 144px 0px 48px 48px;
+  i-exit: 0px 48px 48px 48px;     i-person: 48px 48px 48px 48px;  i-people: 96px 48px 48px 48px; i-eye: 144px 48px 48px 48px;
+  i-screen: 0px 96px 48px 48px;   i-sound: 48px 96px 48px 48px;   i-mouse: 96px 96px 48px 48px; i-keys: 144px 96px 48px 48px;
+  i-cross: 0px 144px 48px 48px;   i-hud: 48px 144px 48px 48px;    i-down: 96px 144px 48px 48px; i-globe: 144px 144px 48px 48px;
+}
+icon { display: block; flex: 0 0 22dp; width: 22dp; height: 22dp; margin-right: 10dp; image-color: #ffffffc0; }
+icon.i-play { decorator: image(i-play contain); }     icon.i-film { decorator: image(i-film contain); }
+icon.i-gear { decorator: image(i-gear contain); }     icon.i-person { decorator: image(i-person contain); }
+icon.i-people { decorator: image(i-people contain); } icon.i-eye { decorator: image(i-eye contain); }
+icon.i-screen { decorator: image(i-screen contain); } icon.i-sound { decorator: image(i-sound contain); }
+icon.i-keys { decorator: image(i-keys contain); }     icon.i-cross { decorator: image(i-cross contain); }
+icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: image(i-globe contain); }
+#sv.hm { bottom: 34dp; }
+.hm-title { flex: 0 0 46dp; height: 46dp; display: flex; align-items: center; padding: 0 14dp; font-size: 18dp; color: #ffffff; white-space: nowrap; }
+.hm-count { flex: 1; text-align: right; font-size: 14dp; color: #ffffffa0; overflow: hidden; }
+#sv.hm .hm-list card { color: #ffffffd8; }
+.hm-all { flex: 0 0 40dp; height: 40dp; line-height: 40dp; padding: 0 14dp; font-size: 15dp; color: #ffffffc0; border-top: 1dp #ffffff18; cursor: pointer; }
+.hm-all:hover, .hm-me:hover { color: #ffffff; background-color: #ffffff14; }
+.hm-side { overflow-y: auto; }
+.hm-sec { flex: 0 0 auto; display: flex; align-items: center; margin: 14dp 0 8dp; font-size: 16dp; color: #ffffff; }
+.hm-sec:first-child { margin-top: 0; }
+.hm-go { flex: 0 0 44dp; display: flex; height: 44dp; }
+.hm #field { display: block; flex: 1; min-width: 0; height: 22dp; line-height: 22dp; padding: 10dp 12dp; font-size: 16dp; white-space: nowrap; overflow: hidden; background-color: #000000a8; border: 1dp #ffffff40; border-radius: 0; }
+.hm .sv-side button { flex: 0 0 96dp; width: 96dp; height: 24dp; line-height: 24dp; margin: 0 0 0 8dp; padding: 9dp 0; font-size: 15dp; letter-spacing: 0; border-width: 1dp; box-sizing: content-box; }
+.hm .sv-side #resume { flex: 0 0 24dp; width: auto; margin: 0 0 18dp; }
+.hm #status { flex: 0 0 auto; margin-top: 6dp; font-size: 14dp; min-height: 0; }
+.hm-maps { flex: 0 0 auto; display: flex; flex-wrap: wrap; }
+mapbtn { display: block; flex: 0 0 auto; height: 34dp; line-height: 34dp; padding: 0 14dp; margin: 0 6dp 6dp 0; font-size: 15dp; color: #ffffffd8; background-color: #ffffff18; cursor: pointer; }
+mapbtn:hover { color: #ffffff; background-color: #ffffff38; }
+.hm-demos { flex: 0 0 auto; display: block; }
+.hm-demos demo { display: flex; height: 30dp; line-height: 30dp; font-size: 14dp; color: #ffffffd8; cursor: pointer; }
+.hm-demos demo:hover { color: #ffffff; background-color: #ffffff14; }
+.d-name { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+.d-date { display: block; flex: 0 0 136dp; text-align: right; white-space: nowrap; color: #ffffffa0; }
+.hm-me { flex: 0 0 auto; display: flex; align-items: center; margin-top: 12dp; padding: 8dp 0; font-size: 15dp; color: #ffffffc0; border-top: 1dp #ffffff18; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.hm-me b { color: #ffffff; font-weight: normal; margin-left: 6dp; }

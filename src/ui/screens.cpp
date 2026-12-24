@@ -97,6 +97,9 @@ struct Screens::Impl {
     std::vector<Rule> rules;
     std::string watchers;
     std::vector<DemoFile> demos, allDemos;  // the rows that match the search; every demo found
+    std::vector<DemoFile> recent;           // Início: the newest ones
+    std::vector<std::string> maps;
+    std::string me;                         // Início: the player's name and team
     std::string demoQuery, demoSel;         // search text, path of the selected demo
     std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
@@ -303,6 +306,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
+    mc.Bind("recent", &m.recent);
+    mc.RegisterArray<std::vector<std::string>>();
+    mc.Bind("maps", &m.maps);
+    mc.Bind("me", &m.me);
     if (auto s = mc.RegisterStruct<Swatch>()) {
         s.RegisterMember("css", &Swatch::css);
         s.RegisterMember("cmd", &Swatch::cmd);
@@ -781,7 +788,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return c ? c < 0 : x.s->pingMs < y.s->pingMs;
         });
         constexpr size_t kShown = 150;  // ponytail: elements for the first 150 rows; the search reaches the rest
-        const size_t shown = std::min(up.size(), home ? size_t{6} : kShown);
+        const size_t shown = std::min(up.size(), home ? size_t{12} : kShown);
         // the row the user chose; until then, or when the search hides it, the first one
         const bool chosen = std::any_of(up.begin(), up.end(), [&](const Row& x) { return x.addr == m.selected; });
         const std::string current = chosen ? m.selected : up.empty() ? "" : up[0].addr;
@@ -841,6 +848,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         if (!home && up.size() > kShown) browse += " (" + m.t("mostrando") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
+    sync(m.menuModel, "me", m.me, settings.name + (settings.team.empty() ? "" : "  ·  " + settings.team));
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
@@ -978,6 +986,13 @@ void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", 
 void Screens::setDemos(std::vector<DemoFile> demos) {
     impl_->allDemos = std::move(demos);
     impl_->filterDemos();
+    const auto& all = impl_->allDemos;
+    impl_->recent.assign(all.begin(), all.begin() + static_cast<long>(std::min<size_t>(all.size(), 4)));
+    impl_->menuModel.DirtyVariable("recent");
+}
+void Screens::setMaps(std::vector<std::string> maps) {
+    impl_->maps = std::move(maps);
+    impl_->menuModel.DirtyVariable("maps");
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;
