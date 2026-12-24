@@ -121,9 +121,12 @@ bool* Settings::newArt(const std::string& key) {
          : key == "r_newart_players" ? &newPlayers : nullptr;
 }
 
+// The presets with QWNext's own effects: an old file that lacks one of those switches takes it from here.
+static bool ownLook(const std::string& preset) { return preset == "qwnext" || preset == "maximo"; }
+
 Settings Settings::parse(const std::string& text) {
     Settings s;
-    if (!text.empty()) s.newWorld = s.newWeapons = s.newItems = s.newPlayers = text.find("gfx_preset ") == std::string::npos || text.find("gfx_preset qwnext") != std::string::npos;
+    if (!text.empty()) s.newWorld = s.newWeapons = s.newItems = s.newPlayers = text.find("gfx_preset ") == std::string::npos || text.find("gfx_preset qwnext") != std::string::npos || text.find("gfx_preset maximo") != std::string::npos;
     bool sawBloom = false, sawParticles = false, sawColor = false, sawWater = false, sawSky = false, sawAniso = false;
     std::istringstream in(text);
     std::string line;
@@ -172,7 +175,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_fastturb" && (value == "0" || value == "1")) s.fastTurb = value == "1";
         else if (key == "show_ping" && (value == "0" || value == "1")) s.showPing = value == "1";
         else if (key == "show_speed" && (value == "0" || value == "1")) s.showSpeed = value == "1";
-        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "minimo")) s.gfxPreset = value;
+        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "maximo" || value == "minimo")) s.gfxPreset = value;
         else if ((key == "sys_inactivesound" || key == "cl_run") && (value == "0" || value == "1"))
             (key == "cl_run" ? s.alwaysRun : s.inactiveSound) = value == "1";
         else if (key == "cl_bob") s.viewBob = std::strtod(value.c_str(), nullptr) != 0;
@@ -202,12 +205,12 @@ Settings Settings::parse(const std::string& text) {
             if (ks != std::string::npos && keyName(k) && value.find_first_not_of(' ', ks) != std::string::npos) s.binds[k] = value.substr(ks + 1);
         }
     }
-    if (!text.empty() && !sawColor) s.colorLights = s.gfxPreset == "qwnext";  // same rule as r_bloom below
-    if (!text.empty() && !sawAniso) s.anisotropy = s.gfxPreset == "qwnext" ? 16 : 1;
-    if (!text.empty() && !sawSky) s.sky3d = s.gfxPreset == "qwnext";
-    if (!text.empty() && !sawWater) s.waterAlpha = s.gfxPreset == "qwnext" ? 60 : 100;
+    if (!text.empty() && !sawColor) s.colorLights = ownLook(s.gfxPreset);  // same rule as r_bloom below
+    if (!text.empty() && !sawAniso) s.anisotropy = ownLook(s.gfxPreset) ? 16 : 1;
+    if (!text.empty() && !sawSky) s.sky3d = ownLook(s.gfxPreset);
+    if (!text.empty() && !sawWater) s.waterAlpha = ownLook(s.gfxPreset) ? 60 : 100;
     if (!text.empty() && !sawBloom) {  // a file from before r_bloom: the qwnext preset gains the new effects, others stay as they were
-        s.bloom = s.gfxPreset == "qwnext";
+        s.bloom = ownLook(s.gfxPreset);
         if (!sawParticles) s.particles = 1;  // the default back then
         if (s.bloom && s.particles == 1) s.particles = 2;
     }

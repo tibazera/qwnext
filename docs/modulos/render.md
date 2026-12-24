@@ -306,6 +306,7 @@ Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média 
   - **competitivo:** céu e líquidos simples, sem luzes dinâmicas, sem balanço.
   - **classico:** tudo como no Quake.
   - **qwnext:** o clássico com os efeitos próprios (`r_particles 2`) e bloom.
+  - **maximo:** o `qwnext` com MSAA 8x e a cena na resolução inteira da janela. Troca fps por imagem.
   - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.
 
 ### Resolução alvo dos benchmarks

@@ -83,9 +83,9 @@ struct Screens::Impl {
 };
 
 namespace {
-const char* const kPresets[] = {"competitivo", "classico", "qwnext", "minimo"};
+const char* const kPresets[] = {"competitivo", "classico", "qwnext", "maximo", "minimo"};
 const char* presetName(const std::string& p) {
-    return p == "competitivo" ? "Competitivo" : p == "classico" ? "Clássico" : p == "minimo" ? "Mínimo (máximo fps)" : "QWNext";
+    return p == "competitivo" ? "Competitivo" : p == "classico" ? "Clássico" : p == "minimo" ? "Mínimo (máximo fps)" : p == "maximo" ? "Máximo (mais bonito)" : "QWNext";
 }
 std::string presetAfter(const std::string& cur, int d) {
     int i = 2;

@@ -80,6 +80,7 @@ Com `download.cpp` portado (veja `fs.md`), o modo ao vivo também funciona no Wi
   - só volta depois que o menu foi desenhado;
   - falha se o menu ficar aberto no fim ou se nenhum quadro da origem for apresentado.
 - **HUD:** são três faixas que não se sobrepõem. Origem e mapa são cortados com `...` (respeitando caracteres UTF-8) e o nome do jogador some se não couber.
+- **Primeira execução:** sem `qwnext.cfg` e sem `--size`, abre em tela cheia, na resolução da área de trabalho. Antes abria numa janela de 1280x720, e tudo parecia de baixa qualidade.
 - **Esc:** ignora a repetição da tecla segurada.
 
 ## Servidor público (A1 ao vivo)

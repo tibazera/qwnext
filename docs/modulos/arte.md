@@ -32,3 +32,9 @@ Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5
 - **Arquivos do jogo:** `progs/v_rock2.md3`, `textures/models/v_rock2_0.png` e `textures/models/v_rock2_0_luma.png`.
 
 Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original) e sete armas (`v_shot`, `v_shot2`, `v_nail`, `v_nail2`, `v_rock`, `v_rock2`, `v_light`); falta o machado (`v_axe`). Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório. O estilo fiel foi aprovado; a arte não é coberta pela licença do código.
+
+## Resolução
+
+- **Tamanho:** o gerador entrega 1254x1254. O `finish.py` grava em 2048 (lado maior), devolve a nitidez que a ampliação tira e soma um grão fino que se repete junto com a textura. O detalhe extra de perto é esse grão, não desenho novo.
+- **Custo:** cerca de 120 MB em disco para o dm3. No timedemo a 1920x1080, com a arte nova: 1780 e 1879 fps sem MSAA, 1335 e 1371 com MSAA 8x. Com a arte do Quake, sem MSAA: 1984 e 1893.
+- **Conferir sempre com `renderscale 100`:** as capturas de 24/12/2026 anteriores a esta seção foram feitas a 60% e parecem mais borradas que o jogo.

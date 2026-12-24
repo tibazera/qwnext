@@ -768,6 +768,10 @@ static void testEffects() {
     assert(clear);
     // a cfg from before r_bloom: only the qwnext preset moves to the new effects
     assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
+    {
+        const qw::Settings m = qw::Settings::parse("gfx_preset maximo\n");
+        assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
+    }
     const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
     int wa = 0;
     assert(qw::Settings::parseWaterAlpha("0.6", wa) && wa == 60 && !qw::Settings::parseWaterAlpha("0", wa) && !qw::Settings::parseWaterAlpha("nan", wa) && wa == 60);

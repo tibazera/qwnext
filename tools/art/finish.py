@@ -11,15 +11,15 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from inventory import pak_files, read_map
 
-SIZE = 1024  # for 128 units of map or for a whole smaller texture
+SIZE = 2048  # for 128 units of map or for a whole smaller texture
 PULL = 0.8   # how far the average colour goes towards the original's
 
 
-def meet(a, axis, band=48):
+def meet(a, axis, band=SIZE // 21):
     """Spreads the step between two opposite edges over a band on each side."""
     a = np.moveaxis(a, axis, 0).copy()
     step = (a[-1] - a[0]) / 2
@@ -40,6 +40,15 @@ def finish(im, w, h, mean):
         now = a.reshape(-1, 3).mean(0)
         a = a * ((1 - PULL) + PULL * mean / np.maximum(now, 1))
     return Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
+
+
+def crisp(a, name):
+    """Edges get back what the enlargement took, and a fine grain (repeating with the texture) holds up close to a wall."""
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).filter(ImageFilter.UnsharpMask(2.2, 90, 2))
+    a = np.asarray(im, dtype=np.float32)
+    noise = np.random.default_rng(sum(map(ord, name))).standard_normal(a.shape[:2], dtype=np.float32)
+    soft = (noise + np.roll(noise, 1, 0) + np.roll(noise, 1, 1) + np.roll(noise, (1, 1), (0, 1))) / 2
+    return np.clip(a * (1 + 0.035 * soft[..., None]), 0, 255)
 
 
 def split_glow(a, line):
@@ -81,6 +90,7 @@ def main():
             continue
         stem = name.replace("*", "#")
         done = finish(im, *info[name][:2], None if name in glow else info[name][2])
+        done = Image.fromarray(crisp(np.asarray(done, dtype=np.float32), name).astype(np.uint8))
         if name in glow:  # its average counts the lamps: only what is not a lamp follows the original's colour
             lit, shine = split_glow(np.asarray(done, dtype=np.float32), glow[name])
             Image.fromarray(shine.astype(np.uint8)).save(out / (stem + "_luma.jpg"), quality=93, subsampling=0)
@@ -91,6 +101,7 @@ def main():
 
 if __name__ == "__main__":
     a = np.random.default_rng(1).random((64, 64, 3), dtype=np.float32)
+    assert crisp(a * 255, "x").shape == a.shape
     b = meet(meet(a, 0, 16), 1, 16)
     assert np.allclose(b[:, 0], b[:, -1], atol=1e-4) and np.allclose(b[0, 16:48], b[-1, 16:48], atol=1e-4)
     lit, shine = split_glow(np.full((128, 128, 3), 250, np.float32), ["200", "0", "0", "64", "128"])

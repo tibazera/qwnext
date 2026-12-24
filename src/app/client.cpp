@@ -175,6 +175,7 @@ static std::string quakeKeyName(SDL_Keycode k) {
 int main(int argc, char** argv) {
     std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
+    bool sized = false;  // --size given
     double selftest = 0;
     bool timedemo = false;
     std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
@@ -199,7 +200,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = argv[++i];
         else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
-        else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
+        else if (!std::strcmp(argv[i], "--size") && need(1)) { sized = true; if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--timedemo")) timedemo = true;
@@ -244,6 +245,8 @@ int main(int argc, char** argv) {
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
     const std::string settingsPath = configPath;
     qw::Settings settings = qw::Settings::load(settingsPath);
+    if (std::error_code ec; !sized && gMessageBox && !std::filesystem::exists(qw::utf8Path(settingsPath), ec))
+        settings.fullscreen = true;  // first run: the desktop's own resolution, not a small window
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
     struct WinClose { SDL_Window* w; bool& keep; ~WinClose() { if (!keep) SDL_DestroyWindow(w); } } winClose{win, keepWindow};
@@ -667,9 +670,10 @@ int main(int argc, char** argv) {
                 {"competitivo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
                 {"classico", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
                 {"qwnext", "r_msaa 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"maximo", "r_msaa 8; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
                 {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
-            if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
+            if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | maximo | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             settings.gfxPreset = it->first;
             saveSettings();
