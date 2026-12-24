@@ -93,8 +93,12 @@ public:
         return out;
     }
 private:
+    // The remade player (progs/player.md3): a picture, and two grey ones for what takes the shirt's and the trousers' colour.
+    struct Body { std::optional<Picture> base, shirt, pants; std::map<int, int> skins; } body_;  // colours -> renderer skin
+    int bodySkin(int colors);
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     bool newArt(const std::string& model) const;
+    bool hasNewBox(const std::string& name) const;
     struct Loaded { std::optional<MdlModel> mdl; std::vector<std::optional<Picture>> skins; };  // skins: from a pack, by number
     Loaded readModel(const std::string& name) const;
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);

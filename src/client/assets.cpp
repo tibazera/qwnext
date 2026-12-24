@@ -14,6 +14,8 @@
 
 namespace qw {
 
+namespace { const std::string kPlayer = "progs/player.mdl"; }
+
 bool Assets::loadPalette(std::string& err) {
     auto pal = vfs_.read("gfx/palette.lmp");
     if (!pal || pal->size() < 768) { err = "cannot read gfx/palette.lmp (is pak0.pak in the basedir?)"; return false; }
@@ -36,6 +38,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
     for (const std::string& name : precache) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
+        if (hasNewBox(name)) continue;  // a pack's model stands in for it
         if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || p.itemBrushes.count(name)) continue;
         std::optional<BspWorld> item;
         if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
@@ -59,6 +62,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     sprites_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
     moreSkins_.clear();
+    body_ = {};
     pcxSkins_.clear();
     itemBrushes_.clear();
     map_.clear();
@@ -67,7 +71,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     // Every model the server may show, so none stops the game when it first appears.
     names_.clear();
     for (const std::string& n : precache)
-        if (n.size() > 4 && n.compare(n.size() - 4, 4, ".mdl") == 0 && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
+        if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".mdl") == 0 || hasNewBox(n)) && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
     prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
 }
 
@@ -164,6 +168,31 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
     return s.ok ? s.skin : -1;  // -1: the model's own skin
 }
 
+// FTE's layers: NAME_shirt and NAME_pants, grey, take the player's colours. The grey picks the shade in the palette's row.
+int Assets::bodySkin(int colors) {
+    const auto [it, fresh] = body_.skins.try_emplace(colors, -1);
+    if (!fresh) return it->second;
+    Picture p = *body_.base;
+    for (const auto& [layer, row] : {std::pair{&body_.shirt, colors >> 4 & 15}, std::pair{&body_.pants, colors & 15}}) {
+        if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
+        std::array<std::array<uint8_t, 3>, 256> shade;
+        for (int g = 0; g < 256; g++) {
+            const float at = g / 255.0f * 15;
+            const int a = static_cast<int>(at), b = std::min(15, a + 1);
+            auto entry = [&](int i, int k) { return palette_[static_cast<size_t>((row * 16 + (row < 8 ? i : 15 - i)) * 3 + k)]; };  // rows 8 and up run from light to dark
+            for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(entry(a, k) + (entry(b, k) - entry(a, k)) * (at - a)));
+        }
+        const std::vector<uint8_t>& l = (*layer)->rgba;
+        for (size_t i = 0; i < l.size(); i += 4)
+            if (l[i])
+                for (int k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(std::min(255, p.rgba[i + k] + shade[l[i]][k]));
+    }
+    std::string err;
+    it->second = r_.createSkin(p, err);
+    if (it->second < 0) std::fprintf(stderr, "assets: player colours %d: %s\n", colors, err.c_str());
+    return it->second;
+}
+
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
 // would be a cheat (ezQuake refuses it too).
 bool Assets::newArt(const std::string& model) const {
@@ -176,20 +205,34 @@ bool Assets::newArt(const std::string& model) const {
     return is({"v_", "g_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
 }
 
+// maps/b_*.bsp (ammo and health boxes) with a model of the same name in a pack.
+bool Assets::hasNewBox(const std::string& name) const {
+    return art.items && name.rfind("maps/b_", 0) == 0 && name.size() > 11 && name.compare(name.size() - 4, 4, ".bsp") == 0 &&
+           vfs_.read(name.substr(0, name.size() - 4) + ".md3", true).has_value();
+}
+
 // Files only, so several threads may read at once.
 Assets::Loaded Assets::readModel(const std::string& name) const {
     Loaded l;
     const bool fresh = newArt(name);
-    if (const auto bytes = vfs_.read(name, fresh)) l.mdl = loadMdl(*bytes);
-    if (!fresh || name == "progs/player.mdl") return l;  // the player's skins (team colours, skins/*.pcx) need the model's own layout
+    if (const auto bytes = vfs_.read(name, fresh)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
+    const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
+    if (!fresh) return l;
     const std::string stem = name.substr(0, name.size() - 4);
     std::string file;
     if (const auto bytes = vfs_.read(stem + ".md3", true))
-        if (auto md3 = loadMd3(*bytes, file)) {
+        if (auto md3 = loadMd3(*bytes, file); md3 && (name != kPlayer || (l.mdl && md3->frameNumPoses.size() == l.mdl->frameNumPoses.size()))) {
             if (!md3->flags && l.mdl) md3->flags = l.mdl->flags;  // spins and leaves a trail as the original does
             l.mdl = std::move(md3);
+            l.mdl->moreSkins.resize(skins);  // the armour's three colours: pictures NAME_1, NAME_2
         }
     if (!l.mdl) return l;
+    if (name == kPlayer) {  // the old one keeps its own skin: team colours and skins/*.pcx need its layout
+        if (file.empty()) return l;
+        for (const char* layer : {"", "_shirt", "_pants"}) l.skins.push_back(loadPicture(vfs_, {skinNames(name, 0)[0] + layer}, !*layer));
+        if (!l.skins[0]) l = {loadMdl(*vfs_.read(name, fresh)), {}};
+        return l;
+    }
     const bool glow = name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
     for (int i = 0; i <= static_cast<int>(l.mdl->moreSkins.size()); i++) {
         std::vector<std::string> names = skinNames(name, i);
@@ -211,6 +254,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
             if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
+    if (key == kPlayer && handle >= 0 && from.skins.size() == 3) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}};
     return models_.insert_or_assign(key, std::make_pair(handle, std::move(from.mdl))).first->second;
 }
 
@@ -252,7 +296,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             draw.push_back(de);
             continue;
         }
-        if (se.model.size() < 4 || se.model.compare(se.model.size() - 4, 4, ".mdl") != 0) continue;
+        if (se.model.size() < 4 || (se.model.compare(se.model.size() - 4, 4, ".mdl") != 0 && !models_.count(se.model))) continue;
         const int flame = ownFire ? flameKind(se) : 0;
         if (flame > 1) continue;  // nothing but fire
         static const std::string kStick = "progs/flame.mdl without fire";
@@ -280,7 +324,8 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
-        if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
+        if (se.colors >= 0 && body_.base && se.model == kPlayer) de.skin = bodySkin(se.colors);
+        else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);
     }
     return draw;

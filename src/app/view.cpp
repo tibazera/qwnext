@@ -133,6 +133,17 @@ int main(int argc, char** argv) {
             art = {has("world"), has("weapons"), has("items"), has("players")};
         }
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
+        else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
+            qw::SceneEntity e;
+            e.model = argv[++i];
+            for (float& v : e.origin) v = std::strtof(argv[++i], nullptr);
+            e.angles[1] = std::strtof(argv[++i], nullptr);
+            e.frame = std::atoi(argv[++i]);
+            if (e.model == "progs/player.mdl") e.colors = 0x44 + static_cast<int>(scene.entities.size() % 3) * 0x99;  // red, blue...
+            e.number = 900 + static_cast<int>(scene.entities.size());
+            precache.push_back(e.model);
+            scene.entities.push_back(e);
+        }
         else if (!std::strcmp(argv[i], "--rml") && i + 1 < argc) rmlDoc = argv[++i];
         else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
         else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;

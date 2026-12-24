@@ -39,7 +39,7 @@ Os nomes são os do ezQuake, para os pacotes da comunidade funcionarem e a nossa
 | O quê | Onde se procura, nesta ordem |
 |---|---|
 | Textura do mapa | `textures/MAPA/NOME`, `textures/NOME` (o `*` dos líquidos vira `#`) |
-| Caixas (`maps/b_*.bsp`) | `textures/bmodels/NOME`, `textures/NOME` |
+| Caixas (`maps/b_*.bsp`) | modelo `maps/b_NOME.md3` com `textures/models/b_NOME_0`; sem ele, o BSP com `textures/bmodels/NOME`, `textures/NOME` |
 | Skin de modelo | só no `.md3`: a que ele pede e `progs/MODELO`; depois `textures/models/MODELO_SKIN`, `textures/MODELO_SKIN` |
 | Modelo | `progs/MODELO.md3`, depois o `.mdl` do pacote, depois o do Quake |
 
@@ -47,7 +47,8 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 
 - **Céu:** fica o do mapa, que o `r_sky3d` usa para tirar as cores das nuvens.
 - **Jogo limpo**, como no ezQuake: os olhos do jogador invisível (`progs/eyes.mdl`) nunca trocam, e a mochila (`progs/backpack.mdl`) não aceita luma.
-- **Jogador:** só a geometria do `.mdl` troca. As skins, com as cores do time e os `skins/*.pcx`, dependem do desenho do modelo original, então não há `.md3` nem imagem externa para ele.
+- **Jogador:** `progs/player.md3` vale se tiver os mesmos quadros do `.mdl` e a imagem `textures/models/player_0`. `player_0_shirt` e `player_0_pants` são cinzas e recebem as cores do time, no tom da linha da paleta (`Assets::bodySkin`, uma skin por par de cores). Com ele os `skins/*.pcx` não aparecem, porque dependem do desenho do modelo original; `r_newart_players 0` os traz de volta.
+- **Armadura:** um modelo só; as três cores são `armor_0`, `armor_1` e `armor_2`.
 - **Trocar no meio do jogo** recarrega o mapa atual com os outros arquivos.
 - **Carregamento antecipado:** `loadMap` já sobe todos os modelos que o servidor anunciou. Antes cada um era lido na primeira vez que aparecia, no meio do jogo. Um que falta só é avisado se chegar a aparecer.
 - **Sem parar a janela:** `beginMap` lê e descompacta os arquivos em outras threads e `step`, uma vez por quadro, entrega ao renderizador o que ficou pronto, um modelo por vez; um modelo a caminho ainda não é desenhado. No `maphub_v2` com a arte nova, o pior quadro da entrada caiu de 1663 para 179 ms (o envio das texturas do mapa). Uma demo espera a carga. `loadMap` faz tudo de uma vez.
