@@ -5,11 +5,32 @@
 #include <fstream>
 #include <iterator>
 
+#include <stb_image.h>  // its inflate
+
 namespace qw {
+
+std::vector<uint8_t> gunzip(std::vector<uint8_t> f) {
+    if (f.size() < 18 || f[0] != 0x1f || f[1] != 0x8b || f[2] != 8) return f;
+    size_t at = 10;
+    const uint8_t flags = f[3];
+    if (flags & 4) at += 2 + (f[10] | size_t{f[11]} << 8);                                      // extra field
+    for (int text : {8, 16}) if (flags & text) { while (at < f.size() && f[at]) at++; at++; }  // name, comment
+    if (flags & 2) at += 2;                                                                     // header checksum
+    uint32_t size;
+    std::memcpy(&size, f.data() + f.size() - 4, 4);
+    if (at + 8 > f.size() || !size || size > 1u << 30 || size / 1100 > f.size()) return f;  // deflate shrinks 1032 times at most
+    std::vector<uint8_t> out(size);
+    const int n = stbi_zlib_decode_noheader_buffer(reinterpret_cast<char*>(out.data()), static_cast<int>(size),
+                                                   reinterpret_cast<const char*>(f.data() + at), static_cast<int>(f.size() - at - 8));
+    return n == static_cast<int>(size) ? out : f;
+}
 
 DemoPlayer::DemoPlayer(const std::string& path) : reader_(path) {
     SvcEvents ev;
     ev.serverdata = [this] { ++serverdatas_; };
+    ev.stufftext = [this](const std::string& s) {  // the only command of a recording that says something about the match
+        if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
+    };
     ev.disconnect = [this](const std::string&) { finished_ = true; };
     parser_ = std::make_unique<SvcParser>(ev);
     if (!reader_.ok()) { error_ = "cannot open " + path; return; }
@@ -18,10 +39,11 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path) {
     if (ext == ".mvd") {
         std::ifstream f(utf8Path(path), std::ios::binary);
         mvdData_.assign(std::istreambuf_iterator<char>(f), {});
+        mvdData_ = gunzip(std::move(mvdData_));
         mvd_ = parser_->mvd = true;
-        // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only),
+        // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),
         // MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody, skipped).
-        parser_->announced.fte2 |= 0x1;
+        parser_->announced.fte2 |= 0x1 | 0x2;
         parser_->announced.mvd1 |= 0x2 | 0x20;
     }
 }

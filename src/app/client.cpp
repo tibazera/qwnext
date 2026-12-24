@@ -988,11 +988,12 @@ int main(int argc, char** argv) {
         } else console.print("comando desconhecido: " + c + " (help lista os comandos)");
     };
     // The line a key runs: the user's bind, else (only while playing) the QW default keys.
-    auto bindFor = [&](const std::string& key) -> const std::string* {
+    // A release counts even while a map signs on (a portal walked into with W held), else the button would stay down.
+    auto bindFor = [&](const std::string& key, bool release = false) -> const std::string* {
         if (key.empty()) return nullptr;
         if (auto b = settings.binds.find(key); b != settings.binds.end()) return &b->second;
         const auto& kPlayKeys = qw::Settings::defaultBinds();
-        if (!playing()) return nullptr;
+        if (!playing() && !release) return nullptr;
         auto d = kPlayKeys.find(key);
         if (d == kPlayKeys.end()) return nullptr;
         for (const auto& [k, line] : settings.binds)  // a command the user moved to another key leaves its default key
@@ -1085,9 +1086,9 @@ int main(int argc, char** argv) {
                 }
             // A release always runs the "-" half of a "+" bind, whatever is open now, so no button stays held.
             if (ev.type == SDL_EVENT_KEY_UP)
-                if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) runBind(*l, false);
+                if (const std::string* l = bindFor(quakeKeyName(ev.key.key), true)) runBind(*l, false);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
-                if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, false);
+                if (const std::string* l = bindFor(quakeMouseName(ev.button.button), true)) runBind(*l, false);
             if (!menu.open && !console.open && playing()) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
                     if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, true);
@@ -1217,7 +1218,17 @@ int main(int argc, char** argv) {
                 if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
                 if (selftestEof && wall <= selftest && demo->finished()) finishedBeforeDeadline = true;
             }
-            for (; !selftestDo.empty() && wall >= selftestDo.front().first; selftestDo.pop_front()) runBind(selftestDo.front().second, true);
+            for (; !selftestDo.empty() && wall >= selftestDo.front().first; selftestDo.pop_front()) {
+                const std::string& line = selftestDo.front().second;
+                if (line.size() == 5 && (line.rfind("key+", 0) == 0 || line.rfind("key-", 0) == 0)) {  // key+w, key-w: the key itself, through SDL
+                    SDL_Event e{};
+                    e.type = line[3] == '+' ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+                    e.key.key = static_cast<SDL_Keycode>(line[4]);
+                    e.key.down = line[3] == '+';
+                    e.key.windowID = SDL_GetWindowID(win);
+                    SDL_PushEvent(&e);
+                } else runBind(line, true);
+            }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
             if (uiSource.empty() && !menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
             if (menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
@@ -1545,28 +1556,49 @@ int main(int argc, char** argv) {
                     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
                     const int me = playing() ? parser()->playernum : scene.tracked;
+                    const qw::SvcParser& ps = *parser();
+                    auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };
+                    hs.scoreTitle = info("hostname");
+                    hs.scoreInfo = ps.models.size() > 1 && ps.models[1].size() > 9 ? ps.models[1].substr(5, ps.models[1].size() - 9) : "";
+                    for (const std::string& more : {info("mode"), info("status")}) if (!more.empty()) hs.scoreInfo += ", " + more;
+                    struct Sum { int frags = 0, players = 0, ping = 0, pl = 0; std::string top, bottom; };
+                    std::map<std::string, Sum> teams;
                     std::vector<std::pair<int, qw::HudState::Row>> rows;
                     for (int k = 0; k < qw::kMaxClients; k++) {
-                        const qw::PlayerInfo& pi = parser()->players[k];
-                        const std::string name = qw::infoStr(pi.userinfo, "name");
-                        if (name.empty() || pi.userinfo.find("\\*spectator\\1") != std::string::npos) continue;
+                        const qw::PlayerInfo& pi = ps.players[k];
+                        const std::string name = qw::qwReadable(qw::infoStr(pi.userinfo, "name"));
+                        if (name.empty()) continue;
+                        if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) { hs.spectators += (hs.spectators.empty() ? "" : ", ") + name; continue; }
                         const int c = qw::playerColors(pi.userinfo);
-                        rows.push_back({pi.frags, {qw::qwReadable(name), qw::qwReadable(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags),
-                                                   std::to_string(pi.ping), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me}});
+                        qw::HudState::Row r{name, qw::qwReadable(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
+                                            std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
+                        r.lagging = pi.ping >= 100;
+                        r.losing = pi.pl > 0;
+                        Sum& s = teams[r.team];
+                        s.frags += pi.frags; s.players++; s.ping += pi.ping; s.pl += pi.pl;
+                        if (s.players == 1) { s.top = r.top; s.bottom = r.bottom; }
+                        rows.push_back({pi.frags, std::move(r)});
                     }
-                    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-                    std::map<std::string, std::pair<int, int>> teams;  // team: frags, players
-                    for (const auto& [f, r] : rows) if (!r.team.empty()) { teams[r.team].first += f; teams[r.team].second++; }
-                    if (teams.size() >= 2) {
-                        std::vector<std::pair<std::string, std::pair<int, int>>> t(teams.begin(), teams.end());
-                        std::stable_sort(t.begin(), t.end(), [](const auto& a, const auto& b) { return a.second.first > b.second.first; });
-                        for (const auto& [n, fp] : t) hs.teams.push_back({n, std::to_string(fp.first), std::to_string(fp.second)});
+                    const std::string tp = info("teamplay");
+                    hs.grouped = teams.size() >= 2 && !tp.empty() && tp != "0";
+                    std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
+                        if (hs.grouped && a.second.team != b.second.team) {
+                            const int x = teams[a.second.team].frags, y = teams[b.second.team].frags;
+                            return x != y ? x > y : a.second.team < b.second.team;
+                        }
+                        return a.first > b.first;
+                    });
+                    for (auto& [f, r] : rows) {
+                        if (hs.grouped && (hs.rows.empty() || hs.rows.back().team != r.team)) {
+                            const Sum& s = teams[r.team];
+                            qw::HudState::Row h{r.team.empty() ? "-" : r.team, r.team, std::to_string(s.frags), std::to_string(s.ping / s.players), std::to_string(s.pl / s.players), "", s.top, s.bottom};
+                            h.head = true;
+                            h.lagging = s.ping / s.players >= 100;
+                            h.losing = s.pl / s.players > 0;
+                            hs.rows.push_back(std::move(h));
+                        }
+                        hs.rows.push_back(std::move(r));
                     }
-                    int specs = 0;
-                    for (int k = 0; k < qw::kMaxClients; k++)
-                        if (parser()->players[k].userinfo.find("\\*spectator\\1") != std::string::npos) specs++;
-                    if (specs) hs.spectators = std::to_string(specs);
-                    for (auto& r : rows) hs.rows.push_back(std::move(r.second));
                 }
             }
             if (selftest > 0 && hs.state != lastHud.state)  // A3: the order of states, for the tests

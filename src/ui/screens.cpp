@@ -142,7 +142,8 @@ struct Screens::Impl {
     Rml::DataModelHandle conModel;
     std::vector<std::string> conLines, notify, center;
     std::vector<HudState::Label> labels;
-    std::vector<HudState::Team> teams;
+    std::string scoreTitle, scoreInfo;
+    bool grouped = false, dense = false;
     std::string spectators, speed, crossColor = "#ffffffd0", crossSize = "22dp";
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
@@ -398,13 +399,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     hc.RegisterArray<std::vector<HudState::Label>>();
     hc.Bind("labels", &m.labels);
-    if (auto t = hc.RegisterStruct<HudState::Team>()) {
-        t.RegisterMember("name", &HudState::Team::name);
-        t.RegisterMember("frags", &HudState::Team::frags);
-        t.RegisterMember("players", &HudState::Team::players);
-    }
-    hc.RegisterArray<std::vector<HudState::Team>>();
-    hc.Bind("teams", &m.teams);
+    hc.Bind("score_title", &m.scoreTitle);
+    hc.Bind("score_info", &m.scoreInfo);
+    hc.Bind("grouped", &m.grouped);
+    hc.Bind("dense", &m.dense);
     hc.Bind("spectators", &m.spectators);
     hc.Bind("speed", &m.speed);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
@@ -412,6 +410,11 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         r.RegisterMember("team", &HudState::Row::team);
         r.RegisterMember("frags", &HudState::Row::frags);
         r.RegisterMember("ping", &HudState::Row::ping);
+        r.RegisterMember("pl", &HudState::Row::pl);
+        r.RegisterMember("minutes", &HudState::Row::minutes);
+        r.RegisterMember("head", &HudState::Row::head);
+        r.RegisterMember("lagging", &HudState::Row::lagging);
+        r.RegisterMember("losing", &HudState::Row::losing);
         r.RegisterMember("top", &HudState::Row::top);
         r.RegisterMember("bottom", &HudState::Row::bottom);
         r.RegisterMember("me", &HudState::Row::me);
@@ -878,7 +881,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             sync(m.hudModel, "center", m.center, lines);
         }
         sync(m.hudModel, "labels", m.labels, hud->labels);
-        sync(m.hudModel, "teams", m.teams, hud->teams);
+        sync(m.hudModel, "score_title", m.scoreTitle, hud->scoreTitle);
+        sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
+        sync(m.hudModel, "grouped", m.grouped, hud->grouped);
+        sync(m.hudModel, "dense", m.dense, hud->rows.size() > 18);
         sync(m.hudModel, "spectators", m.spectators, hud->spectators);
         sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::string>{} : hud->notify);

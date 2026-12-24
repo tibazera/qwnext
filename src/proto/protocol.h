@@ -77,7 +77,7 @@ enum Svc : uint8_t {
     svc_fte_soundextended = 55, svc_fte_soundlistshort = 56, svc_fte_spawnbaseline2 = 66,
     // FTE messages ezQuake accepts without negotiation.
     svc_fte_effect = 74, svc_fte_effect2 = 75, svc_fte_precache = 77, svc_fte_trailparticles = 80,
-    svc_fte_pointparticles = 81, svc_fte_pointparticles1 = 82, svc_fte_updateentities = 86,
+    svc_fte_pointparticles = 81, svc_fte_pointparticles1 = 82, svc_fte_voicechat = 84, svc_fte_updateentities = 86,
     svc_fte_spawnstaticsound2 = 94,
 };
 

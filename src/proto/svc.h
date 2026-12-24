@@ -60,6 +60,7 @@ bool setInfoKey(std::string& info, const std::string& key, const std::string& va
 
 struct PlayerInfo {
     int userid = 0, frags = 0, ping = 0, pl = 0;
+    double entered = 0;  // SvcParser::now when the player joined
     std::string userinfo;
 };
 
@@ -177,6 +178,7 @@ public:
     std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
     bool rdValid = false;                           // a reset-world marker arrived
     float rdTime = 0;
+    void setServerinfo(std::string info);  // "\\key\\value...", quoted or not: replaces it all (CL_FullServerinfo_f)
     int rdLive() const;                             // entities present in the current frame     // precache index of progs/player.mdl, the default player model
     uint64_t counts[256] = {};
     uint64_t entityFlushes = 0;

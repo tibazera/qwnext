@@ -159,8 +159,9 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             }
             case svc_updateentertime: {
-                if (r.u8() >= kMaxClients) throw ProtocolError("svc_updateentertime > MAX_CLIENTS");
-                r.f32();
+                const int i = r.u8();
+                if (i >= kMaxClients) throw ProtocolError("svc_updateentertime > MAX_CLIENTS");
+                players[i].entered = now - r.f32();  // the wire has how many seconds ago
                 break;
             }
             case svc_spawnbaseline: {
@@ -259,11 +260,13 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_fte_spawnstaticsound2: {
                 int flags = r.u8();
                 if (flags & ~1) throw ProtocolError("spawnstaticsound2: unsupported flags");
-                skipCoords(r, 3);
-                int sound = (flags & 1) ? r.u16() : r.u8();
-                if (sound >= 4096) throw ProtocolError("spawnstaticsound2: sound index out of range");
-                r.u8();
-                r.u8();
+                StaticSound s;
+                for (float& v : s.pos) v = r.coord();
+                s.sound = (flags & 1) ? r.u16() : r.u8();
+                if (s.sound >= 4096) throw ProtocolError("spawnstaticsound2: sound index out of range");
+                s.volume = r.u8() / 255.0f;
+                s.attenuation = r.u8() / 64.0f;
+                if (staticSounds.size() < 1024) staticSounds.push_back(s);
                 break;
             }
             case svc_fte_precache: r.u16(); r.str(); break;
@@ -272,6 +275,10 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_fte_trailparticles: readEntityRef(r); r.u16(); skipCoords(r, 6); break;
             case svc_fte_pointparticles: r.u16(); skipCoords(r, 6); r.u16(); break;
             case svc_fte_pointparticles1: r.u16(); skipCoords(r, 3); break;
+            case svc_fte_voicechat:  // never announced; MVDs may still carry it (sender, generation, sequence, size, sound)
+                r.skip(3);
+                r.skip(r.u16());
+                break;
             case svc_fte_updateentities:
                 if (!rd()) throw ProtocolError("RD entities without negotiation");
                 parseRdEntities(r, incomingSequence);
@@ -737,21 +744,27 @@ void SvcParser::parseSoundExtended(MsgReader& r) {
     }
     unsigned allowed = 1 | 2 | 8 | 16 | (rd() ? (4u | 64 | 128 | 256 | 512 | 1024 | 8192 | 16384 | 32768) : 0u);
     if (flags & ~allowed) throw ProtocolError("soundextended: unsupported flags " + std::to_string(flags));
-    if (flags & 1) r.u8();        // volume
-    if (flags & 2) r.u8();        // attenuation
+    SoundEvent e;
+    if (flags & 1) e.volume = r.u8() / 255.0f;
+    if (flags & 2) e.attenuation = r.u8() / 64.0f;
     if (flags & 128) r.u8();      // pitch
     if (flags & 64) r.s16();      // time offset
     if (flags & 256) r.skip(6);   // velocity
     int ent;
     if (flags & 8) {              // NQSND_LARGEENTITY
         ent = rd() ? readEntityRef(r) : r.u16();
-        r.u8();
+        e.channel = r.u8();
     } else {
-        ent = r.u16() >> 3;
+        ent = r.u16();
+        e.channel = ent & 7;
+        ent >>= 3;
     }
     int sound = (flags & 16) ? r.u16() : r.u8();
-    skipCoords(r, 3);
+    for (float& v : e.pos) v = r.coord();
     if (ent >= kRdMaxEdicts || sound >= 4096) throw ProtocolError("soundextended: bad entity or sound");
+    e.entity = ent;
+    e.sound = sound;
+    addSoundEvent(e);
 }
 
 void SvcParser::parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, const RdEntity* base, int number) {
@@ -894,6 +907,19 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
             st.viewangles[k] = e.view[k];
             st.move[k] = e.move[k];
         }
+    }
+}
+
+void SvcParser::setServerinfo(std::string info) {
+    if (info.size() >= 2 && info.front() == '"' && info.back() == '"') info = info.substr(1, info.size() - 2);
+    serverinfo.clear();
+    size_t p = 0;
+    while (p < info.size() && info[p] == '\\') {
+        const size_t k = info.find('\\', p + 1);
+        if (k == std::string::npos) break;
+        const size_t v = info.find('\\', k + 1);
+        serverinfo[info.substr(p + 1, k - p - 1)] = info.substr(k + 1, v == std::string::npos ? std::string::npos : v - k - 1);
+        p = v == std::string::npos ? info.size() : v;
     }
 }
 

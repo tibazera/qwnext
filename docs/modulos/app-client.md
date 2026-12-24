@@ -163,3 +163,9 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair fecha o servidor. Se o cliente travar, ele fica aberto na bandeja do Windows (`ponytail:` no código).
 - **Validação:** o nome só aceita os caracteres usados em mapas, sem `..`, e o mapa precisa existir em `maps/`.
 - **Teste:** no WSL, com o cliente Linux e um basedir novo: `map dm3` entra e joga por 10 s, `map dm3; map dm6` termina no dm6, mapa inexistente e `../../etc/x` são recusados, 0 mensagens de validação e nenhum servidor sobra. No Windows foi testado só o lançamento, com um programa substituto que grava os argumentos (servidor de teste não roda no Windows).
+
+## Teclas, soltura e teste
+
+- A soltura de uma tecla sempre roda a metade `-` do comando, mesmo com o mapa trocando. Sem isso, entrar num portal com W apertado deixava o jogador andando sozinho, e S só anulava o W.
+- `--selftest-do SEGUNDOS:key+w` e `key-w` apertam e soltam a tecla de verdade, pelo SDL.
+- Jogando ou assistindo, o cliente pede `pings` a cada 2 s, como o ezQuake com o placar aberto: o servidor só informa ping e perda a quem pede.

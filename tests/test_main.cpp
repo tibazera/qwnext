@@ -343,6 +343,17 @@ static void testReplacementDeltas() {
     assert(std::fabs(s.viewangles[0] - 30) < 0.05f && std::fabs(s.viewangles[1] - 90) < 0.05f);
     assert(s.move[0] == 400 && s.msec == 13 && s.weaponframe == 5 && s.modelindex == 7);
     assert((s.flags & kPfOnGround) && !(s.flags & kPfDead) && (s.flags >> kPfPmcShift & kPfPmcMask) == 0);
+    MsgWriter snd;  // this server sends every sound in the extended form
+    snd.u8(svc_fte_soundextended);
+    snd.u8(1 | 16);                            // volume, 16-bit sound
+    snd.u8(255);
+    snd.s16(3 << 3 | 1);
+    snd.s16(300);
+    for (int k = 0; k < 3; k++) snd.s16(80);
+    MsgReader rs(snd.buf.data(), snd.buf.size());
+    p.parse(rs, 13, 14);
+    assert(p.soundEventCount == 1 && p.soundEvents[0].entity == 3 && p.soundEvents[0].channel == 1 && p.soundEvents[0].sound == 300 &&
+           p.soundEvents[0].volume == 1 && p.soundEvents[0].pos[2] == 10);
     MsgWriter gone;
     gone.u8(svc_fte_updateentities);
     gone.f32(1.9f);
@@ -1177,6 +1188,18 @@ static void testPcxSkin() {
     assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
 }
 
+static void testGunzip() {
+    SvcParser sp{SvcEvents{}};
+    sp.setServerinfo("\"\\teamplay\\2\\map\\dm3\"");
+    assert(sp.serverinfo.size() == 2 && sp.serverinfo["teamplay"] == "2" && sp.serverinfo["map"] == "dm3");
+    const std::vector<uint8_t> z = {31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 43, 44, 207, 75, 173, 40, 81, 40, 28, 12, 20, 0, 143, 69, 56, 116, 140, 0, 0, 0};
+    const std::vector<uint8_t> out = gunzip(z);
+    assert(out.size() == 140 && std::string(out.begin(), out.begin() + 14) == "qwnext qwnext ");
+    auto cut = z;
+    cut.resize(20);
+    assert(gunzip(cut) == cut && gunzip({1, 2, 3}).size() == 3);
+}
+
 static void testMvdPlayerinfo() {
     SvcParser p{SvcEvents{}};
     p.mvd = true;
@@ -1737,6 +1760,7 @@ int main() {
     testSound();
     testUsercmd();
     testCollisionRejects();
+    testGunzip();
     testMvdPlayerinfo();
     testBinds();
     testLights();

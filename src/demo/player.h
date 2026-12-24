@@ -9,6 +9,9 @@
 
 namespace qw {
 
+// The content of a gzip file (demo sites serve .mvd files that are one); anything else, or a damaged one, comes back as it was.
+std::vector<uint8_t> gunzip(std::vector<uint8_t> file);
+
 class DemoPlayer {
 public:
     explicit DemoPlayer(const std::string& path);

@@ -145,7 +145,7 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
   - a faixa das 8 armas, com as que o jogador tem acesas, a atual em destaque e a munição de cada uma;
   - a munição da arma atual.
 - **Origem dos números:** os stats QW (`stats[0,3,4,6..10,15]`). A faixa de armas é montada em `Screens::frame` (struct `Weapon`).
-- **Placar:** aparece com Tab segurado (`+showscores`/`-showscores` também existem como comandos). Mostra os jogadores por frags, com as cores de camisa e calça, o time e o ping, e destaca o próprio jogador ou o acompanhado. `--selftest-scores` abre o placar desde o início, para captura.
+- **Placar:** aparece com Tab segurado (`+showscores`/`-showscores` também existem como comandos). No topo, o nome do servidor e o mapa, modo e estado da partida (`mode` e `status` do serverinfo). Cada jogador tem frags sobre as cores de camisa e calça, nome, time, minutos no servidor (`svc_updateentertime`), ping e perda de pacotes; ping de 100 ou mais e qualquer perda ficam em vermelho e negrito. Com `teamplay` ligado e dois times, os jogadores ficam sob o time, com frags somados e médias de ping e perda. Embaixo, os espectadores pelo nome. Com mais de 18 linhas elas encolhem. O próprio jogador, ou o acompanhado, fica destacado. `--selftest-scores` abre o placar desde o início, para captura.
 - Com isso, Tab deixou de trocar o jogador acompanhado. Agora isso é feito com o clique esquerdo, como no espectador do ezQuake.
 
 ### Fonte do texto (como no unezQuake)

@@ -406,18 +406,7 @@ void Session::onStufftext(const std::string& text) {
             log("signon", "map is changing");
         } else if (c == "fullserverinfo") {
             // fullserverinfo "\\key\\value..." replaces the serverinfo (ezQuake CL_FullServerinfo_f).
-            std::string info = rest;
-            if (info.size() >= 2 && info.front() == '"' && info.back() == '"') info = info.substr(1, info.size() - 2);
-            parser_->serverinfo.clear();
-            size_t p = 0;
-            while (p < info.size() && info[p] == '\\') {
-                size_t k = info.find('\\', p + 1);
-                if (k == std::string::npos) break;
-                size_t v = info.find('\\', k + 1);
-                parser_->serverinfo[info.substr(p + 1, k - p - 1)] =
-                    info.substr(k + 1, v == std::string::npos ? std::string::npos : v - k - 1);
-                p = v == std::string::npos ? info.size() : v;
-            }
+            parser_->setServerinfo(rest);
             log("stuff", line);
         } else if (c == "alias" && !rest.empty()) {  // KTX: alias ready "cmd 012"... the client runs them by name
             const size_t sp = rest.find(' ');

@@ -22,23 +22,22 @@ struct HudState {
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
     int shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;  // Tab held: the scoreboard
-    struct Team {  // team games: frags summed per team, best first
-        std::string name, frags, players;
-        bool operator==(const Team&) const = default;
-    };
-    std::vector<Team> teams;  // empty unless two or more teams are playing
-    std::string spectators;   // how many spectators, "" when none
+    std::string scoreTitle, scoreInfo;  // the server's name; map, mode and state of the match
+    bool grouped = false;     // two or more teams: rows go under a heading per team
+    std::string spectators;   // their names, "" when none
     struct Label {  // scr_autoid: a player's name over their head, in window pixels
         std::string name, left, top;  // left/top as "123px"
         bool operator==(const Label&) const = default;
     };
     std::vector<Label> labels;
     struct Row {
-        std::string name, team, frags, ping, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
+        std::string name, team, frags, ping, pl, minutes, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
         bool me = false;                                  // the tracked or own player
+        bool head = false;                                // a team: its name, frags, mean ping and loss
+        bool lagging = false, losing = false;             // ping of 100 or more; any packet loss
         bool operator==(const Row&) const = default;
     };
-    std::vector<Row> rows;  // players by frags, highest first
+    std::vector<Row> rows;  // best team first, then players by frags
 };
 
 // Appends a filled rectangle with a premultiplied colour (texture 0 = white).
