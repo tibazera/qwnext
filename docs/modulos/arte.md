@@ -21,3 +21,14 @@ Metal, pedra e cabos com aparência real, envelhecidos e foscos; vista plana e d
 
 - As imagens vêm com 1254 pixels; 4K de verdade depende de gerar por partes ou de detalhe procedural.
 - Só cor: relevo e brilho ainda não existem no renderizador.
+
+## Armas
+
+Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5.2, sem interface.
+
+- **Medidas:** do modelo original só saem o tamanho de cada peça e o movimento dela em cada quadro (uma rotação e uma translação). A malha original não é entregue ao Codex. Assim a arma nova fica no mesmo lugar e recua igual.
+- **Pintura:** duas fotos de metal geradas por imagem, projetadas no modelo, mais desgaste e sujeira por fórmula. A luz é gravada na pintura, porque o renderizador ilumina o modelo por igual. Skin de 4096x4096; peças que brilham vão em `_luma`.
+- **Tom:** no jogo a pintura aparece bem mais clara que na prévia. A média final ficou em 24 de 255.
+- **Arquivos do jogo:** `progs/v_rock2.md3`, `textures/models/v_rock2_0.png` e `textures/models/v_rock2_0_luma.png`.
+
+Estado em 24/12/2026: 45 das 57 texturas do dm3 e uma arma. Imagens brutas, scripts do Blender e arquivos prontos ficam em `E:\Projetos Linux\qwnext-arte`, fora do repositório, até o usuário aprovar o estilo.
