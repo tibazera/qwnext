@@ -1,6 +1,7 @@
 // Player movement prediction: the BSP clipping hulls and a port of the server's pmove.c (id Software and ZQuake, GPLv2+).
 // The client replays its unacknowledged commands from the last server state, so its own movement shows at once.
 #pragma once
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -12,7 +13,7 @@ enum Contents { kContentsEmpty = -1, kContentsSolid = -2, kContentsWater = -3, k
 // The world's clipping hulls: hull 0 (points, built from the nodes and leafs) and hull 1 (the player box) of each model.
 class Collision {
 public:
-    static std::optional<Collision> load(const std::vector<uint8_t>& bsp);  // BSP29 only; nothing if malformed
+    static std::optional<Collision> load(const std::vector<uint8_t>& bsp);  // BSP29, BSP2 and 2PSB; nothing if malformed
 
     struct Trace {
         bool allsolid = false, startsolid = false;
@@ -31,6 +32,7 @@ public:
     Trace trace(const std::vector<Physent>& ents, const float start[3], const float end[3]) const;  // hull 1
     Trace traceLine(const std::vector<Physent>& ents, const float start[3], const float end[3]) const;  // hull 0: a point
     size_t models() const { return heads_.size(); }
+    bool bounds(int model, float mins[3], float maxs[3]) const;  // as the map has them; false without such a model
 
 private:
     struct Plane { float n[3]; float d; int type; };
@@ -38,6 +40,7 @@ private:
     std::vector<Plane> planes_;
     std::vector<Node> hull0_, clip_;
     std::vector<int> heads_, heads0_;  // hull 1 head clipnode and hull 0 head node of each model
+    std::vector<std::array<float, 6>> bounds_;  // of each model: mins, maxs
     int box_ = kContentsEmpty;         // hull 1 head of a player's box
     int contents(const std::vector<Node>& h, int num, const float p[3]) const;
     enum class Hit { Empty, Solid, Blocked };

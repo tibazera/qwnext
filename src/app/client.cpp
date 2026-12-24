@@ -40,6 +40,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "client/csqc_host.h"
 #include "client/motion.h"
 #include "app/smooth.h"
 #include "client/settings.h"
@@ -399,6 +400,8 @@ int main(int argc, char** argv) {
         lo.topColor = settings.topColor;
         lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
+        lo.csqc = settings.module["cl_csqc"] != "0";
+        lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
         lo.record = std::exchange(recordNext, {});
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
@@ -489,7 +492,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -853,6 +856,10 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
+        } else if (settings.module.contains(c)) {
+            const std::string v = rest();
+            if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": número"); }
+            console.print(c + " " + settings.module[c]);
         } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
             bool& b = settings.newArt(c) ? *settings.newArt(c) : c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
@@ -1399,7 +1406,6 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) me.angles[k] = play.angles[k];
                 motion.place(ps.playernum, me);
                 if (selftest > 0) {
-                    if (collision && ps.stats[0] > 0) smoothEye.step(0, me.origin, own.velocity, motion.now());
                     for (int j = 0; j < qw::kMaxClients; j++)
                         if (j != ps.playernum && qw::playerCurrent(ps, j)) {
                             const qw::Motion::Pose p = motion.player(j, ps.playerStates[j]);
@@ -1412,10 +1418,42 @@ int main(int argc, char** argv) {
                         }
                 }
             } else own.reset();
+            qw::CsqcHost* const module = playing() ? session->csqc() : nullptr;  // ponytail: spectators keep the engine's view
+            static const qw::CsqcView kNoView;
+            const qw::CsqcView* view = &kNoView;
+            if (module && !ps.intermission) {
+                qw::CsqcFrame f;
+                f.motion = &motion;
+                const qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
+                for (int k = 0; k < 3; k++) { f.origin[k] = me.origin[k]; f.velocity[k] = own.velocity[k]; f.angles[k] = play.angles[k]; }
+                f.origin[2] -= own.crouch();
+                f.onground = own.onground;
+                f.track = ps.playernum;
+                SDL_GetWindowSizeInPixels(win, &f.width, &f.height);
+                f.game = !menu.open && !console.open;
+                view = &module->frame(f, session->pending());
+                if (view->drawn && view->moved && ps.stats[0] > 0) {
+                    qw::Motion::Pose at = me;
+                    for (int k = 0; k < 3; k++) { at.origin[k] = view->origin[k]; own.velocity[k] = view->velocity[k]; }
+                    motion.place(ps.playernum, at);
+                }
+            }
+            if (selftest > 0 && playing() && collision && ps.stats[0] > 0)
+                smoothEye.step(0, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, own.velocity, motion.now());
             float shaft = settings.fakeShaft;
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft});
+            if (view->drawn) {
+                if (!view->engineEntities) scene.entities.clear();
+                scene.entities.insert(scene.entities.end(), view->entities.begin(), view->entities.end());
+                scene.lights.insert(scene.lights.end(), view->lights.begin(), view->lights.end());
+                for (const auto& t : view->trails)
+                    for (const float* at : {t.from, t.to}) {
+                        if (settings.particles == 2) effects.trail(t.key, t.flags, at, scene.now);
+                        else particles.trail(t.key, t.flags, at, scene.now);
+                    }
+            }
             if (settings.particles == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);
                 std::erase_if(scene.entities, [](const qw::SceneEntity& se) { return se.model == "progs/s_explod.spr"; });  // ours replaces it
@@ -1433,10 +1471,17 @@ int main(int argc, char** argv) {
                 for (size_t i = ps.soundEvents.size() - fresh; i < ps.soundEvents.size(); ++i) {
                     const auto& e = ps.soundEvents[i];
                     if (e.sound < 0) mixer.stop(e.entity, e.channel);
+                    else if (module && module->heard(e.entity, e.channel, name(e.sound), e.volume, e.attenuation, e.pos)) continue;  // it played already
                     else if (const qw::Wav* w = wav(name(e.sound))) { mixer.start(e.entity, e.channel, w, e.volume, e.attenuation, e.pos); ++soundsStarted; }
                     else ++soundsMissing;
                 }
                 soundSeen = ps.soundEventCount;
+                if (module)
+                    for (const qw::CsqcSound& s : module->takeSounds()) {
+                        if (s.name.empty()) mixer.stop(s.entity, s.channel);
+                        else if (const qw::Wav* w = wav(s.name)) { mixer.start(s.entity, s.channel, w, s.volume, s.attenuation, s.pos); ++soundsStarted; }
+                        else ++soundsMissing;
+                    }
                 if (ps.tempEventCount < tempSeen) tempSeen = 0;
                 static std::minstd_rand dice;
                 for (size_t i = ps.tempEvents.size() - static_cast<size_t>(std::min<uint64_t>(ps.tempEventCount - tempSeen, ps.tempEvents.size()));
@@ -1453,7 +1498,7 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
                 camMap = mapKey;
             } else if (scene.tracked >= 0) {
-                for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
+                for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = view->drawn && view->turned ? view->angles[k] : scene.angles[k]; }
                 camMap = mapKey;
                 // V_CalcBob (cl_bob 0.02, cl_bobcycle 0.6, cl_bobup 0.5): view and weapon rise and fall with the walking speed
                 float bob = 0;
@@ -1480,7 +1525,7 @@ int main(int argc, char** argv) {
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
                 const bool ownStats = scene.tracked == ps.playernum || (session && session->active() && ps.spectator);
                 const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
-                if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0)  // STAT_HEALTH: none when dead
+                if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
                     scene.entities.push_back({ps.models[wm], ps.playerStates[scene.tracked].weaponframe,
@@ -1488,6 +1533,16 @@ int main(int argc, char** argv) {
                                                cam.origin[2] - std::sin(pitch) * f},
                                               {-cam.angles[0], cam.angles[1], 0}});
                     scene.entities.back().inHand = true;
+                }
+                for (qw::SceneEntity gun : view->weapons) {  // the module's own: placed from the eye, bobbing with it
+                    float fw[3], rt[3], up[3];
+                    qw::angleVectors(cam.angles, fw, rt, up);
+                    const float o[3] = {gun.origin[0] + bob * 0.4f, gun.origin[1], gun.origin[2]};
+                    for (int k = 0; k < 3; k++) gun.origin[k] = cam.origin[k] + fw[k] * o[0] - rt[k] * o[1] + up[k] * o[2];
+                    gun.angles[0] -= cam.angles[0];
+                    gun.angles[1] += cam.angles[1];
+                    gun.inHand = true;
+                    scene.entities.push_back(std::move(gun));
                 }
             } else if (camMap != mapKey) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
                 if (const auto& sp = assets->spawn()) {

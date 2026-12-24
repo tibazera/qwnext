@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "client/csqc_host.h"
 #include "client/live.h"
 #include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
@@ -132,6 +133,7 @@ public:
         return m;
     }
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
+    CsqcHost* csqc() const { return csqc_ && csqc_->module().ok() ? csqc_.get() : nullptr; }
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
@@ -199,7 +201,10 @@ private:
     std::string downloaded_;  // last map fetched, to avoid a download loop
     std::vector<std::string> skinQueue_;
     bool csqcResolved_ = false;  // this signon knows whether it has the server's module
-    std::vector<uint8_t> csqcModule_;  // checked against the serverinfo
+    std::optional<Vfs> csqcFiles_;  // what the running module reads
+    std::optional<Collision> csqcWorld_;
+    std::unique_ptr<CsqcHost> csqc_;
+    void startCsqc(const std::vector<uint8_t>& module);
     bool csqcTried_ = false;  // one download per signon
     bool resolveCsqc();
     std::vector<std::string> skinsTried_;    // per map: names already queued (signon or later), so each is asked once
@@ -458,9 +463,8 @@ bool Session::resolveCsqc() {
     Vfs vfs(opt_.basedir, parser_->gamedir);
     for (const std::string& name : {offer->path(), offer->remote, std::string("csprogs.dat")})
         if (auto data = vfs.read(name); data && offer->matches(*data)) {
-            csqcModule_ = std::move(*data);
             log("csqc", "module " + name + " (" + std::to_string(offer->size) + " bytes) matches the server's");
-            stringCmd("disablecsqc");  // ponytail: nothing runs it yet; "enablecsqc" once entities and the scene exist
+            startCsqc(*data);
             return true;
         }
     if (csqcTried_) { stringCmd("disablecsqc"); return true; }
@@ -471,6 +475,26 @@ bool Session::resolveCsqc() {
     log("download", "CSQC module " + offer->remote + " missing locally, asking the server");
     stringCmd("download " + offer->remote);
     return false;
+}
+
+void Session::startCsqc(const std::vector<uint8_t>& module) {
+    csqcFiles_.emplace(opt_.basedir, parser_->gamedir);
+    csqcWorld_.reset();
+    if (parser_->models.size() > 1)
+        if (const auto map = csqcFiles_->read(parser_->models[1])) csqcWorld_ = Collision::load(*map);
+    auto failed = [this](const std::string& why) {
+        log("csqc", "module off: " + why);
+        stringCmd("disablecsqc");
+    };
+    try {
+        csqc_ = std::make_unique<CsqcHost>(module, *parser_, *csqcFiles_, csqcWorld_ ? &*csqcWorld_ : nullptr,
+                                           opt_.cvar ? opt_.cvar : [](const std::string&) { return std::string(); });
+    } catch (const csqc::VmError& e) { failed(e.what()); return; }
+    csqc_->module().onError = failed;
+    if (!csqc_->start()) return;
+    parser_->csqc = &csqc_->module();
+    stringCmd("enablecsqc");
+    log("csqc", "module running");
 }
 
 void Session::nextSkin() {
@@ -555,6 +579,7 @@ void Session::sendMove() {
     w.u8(0);  // packet loss percentage; ponytail: always 0, report the real value when the HUD needs it
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    if (active_ && csqc_ && csqc_->module().ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = 0;
     tapped_ = 0;
     const Usercmd null;
@@ -624,7 +649,8 @@ bool Session::start() {
         dl_.reset();          // a transfer belongs to one signon (one map)
         downloaded_.clear();
         csqcResolved_ = csqcTried_ = false;
-        csqcModule_.clear();
+        parser_->csqc = nullptr;
+        csqc_.reset();
         // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
         // the handshake before it (pext, realip probe) would stall playback.
         if (demo_ && !demoStarted_) {
@@ -719,6 +745,7 @@ bool Session::step(int maxWaitMs) {
         try {
             int before = parser_->validSequence;
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
+            if (csqc_ && csqc_->module().ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay).
             if (demo_ && demoStarted_) {
@@ -852,6 +879,7 @@ bool LiveSession::stopRecord() { return s_->stopRecord(); }
 bool LiveSession::recording() const { return s_->recording(); }
 PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }
+CsqcHost* LiveSession::csqc() const { return s_->csqc(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }
 
 Solids solidsOf(const SvcParser& p) {

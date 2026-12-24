@@ -185,18 +185,18 @@ void Vm::run(int fn, int depth) {
         if (n == 0) {
             const auto it = named_.find(me.name);
             if (it == named_.end()) bad("builtin " + me.name + " is not implemented");
-            const Builtin b = it->second;
-            return b(*this);
+            return it->second(*this);
         }
         if (!hasBuiltin(n)) bad("builtin #" + std::to_string(n) + " (" + me.name + ") is not implemented");
-        const Builtin b = builtins_[n];
-        return b(*this);
+        return builtins_[n](*this);
     }
     if (depth > kMaxDepth) bad("calls too deep");
     depth_ = depth;
     current_ = fn;
     // The locals are the caller's again on the way out; a fault ends the module, so there is nothing to restore then.
-    std::vector<uint32_t> saved(globals_.begin() + me.parmStart, globals_.begin() + me.parmStart + me.locals);
+    if (depth_ == 1) saved_.clear();
+    const size_t base = saved_.size();
+    saved_.insert(saved_.end(), globals_.begin() + me.parmStart, globals_.begin() + me.parmStart + me.locals);
     int to = me.parmStart;
     for (size_t p = 0; p < me.parms.size(); p++)
         for (int k = 0; k < me.parms[p]; k++) globals_[to++] = globals_[kParm + 3 * p + k];
@@ -218,7 +218,8 @@ void Vm::run(int fn, int depth) {
         switch (st.op) {
             case 0: case 43:  // DONE, RETURN
                 for (int k = 0; k < 3; k++) globals_[kReturn + k] = word(a + k);
-                std::copy(saved.begin(), saved.end(), globals_.begin() + me.parmStart);
+                std::copy(saved_.begin() + static_cast<ptrdiff_t>(base), saved_.end(), globals_.begin() + me.parmStart);
+                saved_.resize(base);
                 return;
             case 1: setF(c, f(a) * f(b)); break;
             case 2: { const auto x = v(a), y = v(b); setF(c, x[0] * y[0] + x[1] * y[1] + x[2] * y[2]); break; }

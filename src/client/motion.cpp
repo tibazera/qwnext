@@ -156,6 +156,17 @@ Motion::Pose Motion::entity(int number, const float origin[3], const float angle
     return shown(static_cast<size_t>(kMaxClients + number), origin, angles);
 }
 
+void addPlayers(Solids& to, const SvcParser& p, const Motion& m) {
+    for (int j = 0; j < kMaxClients; j++) {
+        const PlayerState& s = p.playerStates[j];
+        const bool solid = p.zext() & kZExtPfSolid ? s.flags & kPfSolid : !(s.flags & kPfDead);
+        if (j == p.playernum || !solid || !s.modelindex || !playerCurrent(p, j)) continue;
+        const Motion::Pose at = m.player(j, s);
+        to.ents.push_back({Collision::kPlayerBox, {at.origin[0], at.origin[1], at.origin[2]}});
+        to.numbers.push_back(0);
+    }
+}
+
 void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& in, const Motion& m) {
     if (p.paused && have_) return;
     const double now = m.now();
@@ -187,14 +198,7 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
     const bool fresh = !have_ || in.sequence != base_.sent || answered != base_.answered;
     if (fresh) {
         next.solids = solidsOf(p);
-        for (int j = 0; j < kMaxClients; j++) {  // CL_SetSolidPlayers: the others are in the way, where they are drawn
-            const PlayerState& s = p.playerStates[j];
-            const bool solid = p.zext() & kZExtPfSolid ? s.flags & kPfSolid : !(s.flags & kPfDead);
-            if (j == p.playernum || !solid || !s.modelindex || !playerCurrent(p, j)) continue;
-            const Motion::Pose at = m.player(j, s);
-            next.solids.ents.push_back({Collision::kPlayerBox, {at.origin[0], at.origin[1], at.origin[2]}});
-            next.solids.numbers.push_back(0);
-        }
+        addPlayers(next.solids, p, m);
         next.state = predictOwn(p, c, next.solids, in, waterjump_);
         next.sent = in.sequence;
         next.answered = answered;
@@ -216,31 +220,22 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
         for (int k = 0; k < 3; k++) {
             const float gap = o.origin[k] + oldRide[k] - at[k];
             err_[k] = err_[k] * f + gap;
-            if (k == 2) stairZ_ -= gap;  // a correction is no stair
+            if (k == 2) stairs_.z -= gap;  // a correction is no stair
         }
         errAt_ = now;
         if (length(err_) > kSnap) { err_[0] = err_[1] = err_[2] = 0; jumped = true; }  // teleport, respawn
     }
-    if (ground && ground == ground_) stairZ_ += z - groundZ_;  // neither is a lift
+    if (ground && ground == ground_) stairs_.z += z - groundZ_;  // neither is a lift
     ground_ = ground;
     groundZ_ = z;
     if (fresh) base_ = std::move(next);
     have_ = true;
 
-    // Stairs: the eye climbs after the feet, faster the farther behind it is (ezQuake: CL_CalcCrouch, 100 to 160 a second,
-    // which jumps a unit on every 16-unit step).
-    if (jumped) { stairZ_ = at[2]; crouch_ = 0; }
-    if (s.onground && at[2] > stairZ_) {
-        stairZ_ = std::min(stairZ_ + dt * std::max(100.0f, 20 * (at[2] - stairZ_)), at[2]);
-        stairZ_ = std::max(stairZ_, at[2] - 20);
-        crouch_ = stairZ_ - at[2];
-    } else {
-        stairZ_ = at[2];
-        crouch_ = std::min(crouch_ + dt * 150, 0.0f);
-    }
+    if (jumped) stairs_ = Stairs{at[2]};
+    onground = s.onground;
     const float f = fadeAfter(now - errAt_);
     for (int k = 0; k < 3; k++) origin[k] = at[k] + err_[k] * f;
-    origin[2] += crouch_;
+    origin[2] += stairs_.step(at[2], s.onground, dt);
 }
 
 }  // namespace qw

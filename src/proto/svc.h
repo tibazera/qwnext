@@ -157,6 +157,8 @@ public:
         if (tempEvents.size() > kMaxTempEvents) tempEvents.pop_front();
         ++tempEventCount;
     }
+    void addEffect(int type, const float pos[3], double when);  // a position-only temp entity (TE_*), as if it arrived then
+    void addBeam(const Beam& b);
     // svc_sound / svc_stopsound, newest kMaxSoundEvents (readers keep soundEventCount), and the map's looping sounds.
     struct SoundEvent {
         int entity = 0, channel = 0;

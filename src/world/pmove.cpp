@@ -12,6 +12,7 @@ namespace {
 
 constexpr float kDistEpsilon = 0.03125f;
 constexpr float kStepSize = 18;
+constexpr float kReach = 34;  // no player touches a model from farther than this
 constexpr float kStopEpsilon = 0.1f;
 constexpr double kMinStepNormal = 0.7;  // roughly 45 degrees
 constexpr float kJumpFix = -0.1f;        // MAX_JUMPFIX_DOTPRODUCT
@@ -50,14 +51,17 @@ bool ends(const Nodes& h) {
 }  // namespace
 
 std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
-    if (b.size() < 4 + 15 * 8 || s32(b, 0) != 29) return std::nullopt;
+    if (b.size() < 4 + 15 * 8) return std::nullopt;
+    const bool bsp2 = std::memcmp(b.data(), "BSP2", 4) == 0, psb = std::memcmp(b.data(), "2PSB", 4) == 0, wide = bsp2 || psb;
+    if (!wide && s32(b, 0) != 29) return std::nullopt;
+    const size_t nodeSize = bsp2 ? 44 : psb ? 32 : 24, clipSize = wide ? 12 : 8, leafSize = bsp2 ? 44 : psb ? 32 : 28;
     struct L { size_t ofs, n; };
     auto lump = [&](int i, size_t size) -> std::optional<L> {
         const size_t ofs = static_cast<uint32_t>(s32(b, 4 + i * 8)), len = static_cast<uint32_t>(s32(b, 8 + i * 8));
         if (ofs > b.size() || len > b.size() - ofs) return std::nullopt;
         return L{ofs, len / size};
     };
-    auto lp = lump(1, 20), ln = lump(5, 24), lc = lump(9, 8), ll = lump(10, 28), lm = lump(14, 64);
+    auto lp = lump(1, 20), ln = lump(5, nodeSize), lc = lump(9, clipSize), ll = lump(10, leafSize), lm = lump(14, 64);
     if (!lp || !ln || !lc || !ll || !lm || !lm->n || !ln->n || !ll->n) return std::nullopt;
     Collision c;
     for (size_t i = 0; i < lp->n; i++) {
@@ -65,23 +69,29 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
         c.planes_.push_back({{f32(b, o), f32(b, o + 4), f32(b, o + 8)}, f32(b, o + 12), s32(b, o + 16)});
     }
     auto planeOk = [&](int p) { return p >= 0 && static_cast<size_t>(p) < c.planes_.size(); };
+    auto node = [&](size_t o, size_t count) {
+        if (wide) return Node{s32(b, o), {s32(b, o + 4), s32(b, o + 8)}};
+        auto child = [&](size_t at) {  // up to 65535 nodes fit: a number past the last one is a negative
+            const int c = static_cast<uint16_t>(s16(b, at));
+            return static_cast<size_t>(c) >= count ? c - 65536 : c;
+        };
+        return Node{s32(b, o), {child(o + 4), child(o + 6)}};
+    };
     // Hull 0 (Mod_MakeHull0): node children, with leaves replaced by their contents.
     for (size_t i = 0; i < ln->n; i++) {
-        const size_t o = ln->ofs + i * 24;
-        Node nd{s32(b, o), {s16(b, o + 4), s16(b, o + 6)}};
+        Node nd = node(ln->ofs + i * nodeSize, ln->n);
         if (!planeOk(nd.plane)) return std::nullopt;
         for (int& ch : nd.child) {
             if (ch >= 0) { if (static_cast<size_t>(ch) >= ln->n) return std::nullopt; continue; }
             const size_t leaf = static_cast<size_t>(-1 - ch);
             if (leaf >= ll->n) return std::nullopt;
-            ch = s32(b, ll->ofs + leaf * 28);
+            ch = s32(b, ll->ofs + leaf * leafSize);
             if (ch >= 0 || ch < -14) return std::nullopt;
         }
         c.hull0_.push_back(nd);
     }
     for (size_t i = 0; i < lc->n; i++) {
-        const size_t o = lc->ofs + i * 8;
-        Node nd{s32(b, o), {s16(b, o + 4), s16(b, o + 6)}};
+        const Node nd = node(lc->ofs + i * clipSize, lc->n);
         if (!planeOk(nd.plane)) return std::nullopt;
         for (int ch : nd.child)
             if (ch >= 0 ? static_cast<size_t>(ch) >= lc->n : ch < -14) return std::nullopt;
@@ -89,6 +99,9 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
     }
     for (size_t i = 0; i < lm->n; i++) {
         const size_t o = lm->ofs + i * 64;
+        std::array<float, 6> box;  // grown by the player who runs into it, and a bit
+        for (size_t k = 0; k < 3; k++) { box[k] = f32(b, o + k * 4) - kReach; box[k + 3] = f32(b, o + 12 + k * 4) + kReach; }
+        c.bounds_.push_back(box);
         const int h0 = s32(b, o + 36), h1 = s32(b, o + 40);
         const bool ok0 = h0 >= 0 && static_cast<size_t>(h0) < c.hull0_.size();
         if (i == 0 && !ok0) return std::nullopt;
@@ -117,6 +130,15 @@ int Collision::contents(const std::vector<Node>& h, int num, const float p[3]) c
         num = h[num].child[d < 0 ? 1 : 0];
     }
     return num;
+}
+
+bool Collision::bounds(int model, float mins[3], float maxs[3]) const {
+    if (model < 0 || static_cast<size_t>(model) >= bounds_.size()) return false;
+    for (size_t k = 0; k < 3; k++) {
+        mins[k] = bounds_[static_cast<size_t>(model)][k] + kReach;
+        maxs[k] = bounds_[static_cast<size_t>(model)][k + 3] - kReach;
+    }
+    return true;
 }
 
 int Collision::pointContents(const float p[3]) const { return contents(hull0_, heads0_[0], p); }
@@ -188,6 +210,13 @@ Collision::Trace Collision::sweep(const std::vector<Node>& h, const std::vector<
     for (size_t i = 0; i < ents.size(); i++) {
         const Physent& pe = ents[i];
         if (pe.model != kPlayerBox && (pe.model < 0 || static_cast<size_t>(pe.model) >= heads.size())) continue;
+        if (pe.model > 0) {  // far from the way: a hub has dozens of doors and lifts
+            const std::array<float, 6>& near = bounds_[static_cast<size_t>(pe.model)];
+            bool away = false;
+            for (size_t k = 0; k < 3; k++)
+                away |= std::max(start[k], end[k]) - pe.origin[k] < near[k] || std::min(start[k], end[k]) - pe.origin[k] > near[k + 3];
+            if (away) continue;
+        }
         const int head = pe.model == kPlayerBox ? box : heads[pe.model];
         float s[3], e[3];
         for (int k = 0; k < 3; k++) { s[k] = start[k] - pe.origin[k]; e[k] = end[k] - pe.origin[k]; }

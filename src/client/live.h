@@ -2,6 +2,7 @@
 // stream flowing and optionally records a QWD. Used by qwnext-spectate (headless) and the qwnext window.
 #pragma once
 #include <array>
+#include <functional>
 #include <memory>
 #include <string>
 #include "proto/msg.h"
@@ -45,13 +46,15 @@ struct LiveOptions {
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool skinDownloads = true;  // ask the server for missing skins/NAME.pcx at the "skins" stage
-    bool csqc = false;  // announce FTE_PEXT_CSQC and fetch the server's module; off until the client can run it
+    bool csqc = false;  // announce FTE_PEXT_CSQC, fetch the server's module and run it
+    std::function<std::string(const std::string&)> cvar;  // a setting as the module reads it (cvar, autocvar_*), "" = none
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
     double duration = 1800;
     int msec = 13;  // ~77 packets per second
 };
 
 class Session;
+class CsqcHost;
 class LiveSession {
 public:
     explicit LiveSession(LiveOptions o);
@@ -73,6 +76,7 @@ public:
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
     PendingMoves pending() const;  // for the prediction
+    CsqcHost* csqc() const;  // the server's module while it runs, else null; a new map brings another
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call

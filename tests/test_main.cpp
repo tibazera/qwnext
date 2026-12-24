@@ -37,6 +37,7 @@
 #include "render/sky.h"
 #include <cmath>
 #include "csqc/module.h"
+#include "client/csqc_host.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -1313,6 +1314,52 @@ static void testCsqcStream() {
     assert(failed == "boom" && !m.ok() && p.statNumbers[40] == 8);
 }
 
+static void testCsqcHost() {  // tests/csqc/host.qc
+    std::ifstream in(QW_TESTS_DIR "/csqc/host.dat", std::ios::binary);
+    const std::vector<uint8_t> file((std::istreambuf_iterator<char>(in)), {});
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/x.bsp", "progs/thing.mdl"};
+    p.serverinfo["sv_antilag"] = "1";
+    p.statNumbers[15] = 80;
+    p.stats[15] = 80;
+    const Vfs files(".", "qw");
+    std::string setting = "4";
+    qw::CsqcHost h(file, p, files, nullptr, [&](const std::string& n) { return n == "test_setting" ? setting : std::string(); });
+    assert(h.start());
+    h.packet(4, 1.0);
+    qw::Usercmd c;
+    c.buttons = 1;
+    h.command(9, c, 13, 1.0);
+    assert(c.buttons == 3);  // the module may change what is sent
+    qw::Motion m;
+    m.frame(p, 1.0, {});
+    qw::CsqcFrame f;
+    f.motion = &m;
+    f.origin[0] = 100;
+    qw::PendingMoves moves;
+    moves.sequence = 9;
+    moves.ms = 7;
+    const qw::CsqcView v = h.frame(f, moves);
+    assert(h.module().ok() && v.drawn && v.engineEntities && !v.engineWeapon && v.entities.size() == 1 && v.weapons.size() == 1);
+    const qw::SceneEntity& e = v.entities[0];
+    assert(e.model == "progs/thing.mdl" && e.frame == 1 && e.origin[0] == 45 && e.origin[1] == 51 && e.origin[2] == 2);
+    assert(e.angles[0] == 7 && e.angles[1] == 3 && e.angles[2] == 4);  // the command being typed, the one sent, none after
+    assert(v.weapons[0].origin[1] == 2 && v.moved && v.origin[0] == 100 && v.origin[2] == 10);
+    assert(p.setAngleCount == 1 && p.setAngles[1] == 90);
+    assert(v.lights.size() == 1 && v.lights[0].radius == 200 && v.lights[0].color[0] == 2);
+    assert(v.trails.size() == 1 && v.trails[0].flags == 1 && v.trails[0].to[0] == 10);
+    assert(p.beams[0].entity > qw::kRdMaxEdicts && p.beams[0].type == 2 && p.beams[0].endTime > 1);
+    const auto sounds = h.takeSounds();
+    assert(sounds.size() == 1 && sounds[0].name == "b.wav" && sounds[0].volume == 0.5f && sounds[0].entity < 0 && h.takeSounds().empty());
+    const float at[3] = {0, 0, 0};
+    assert(h.heard(7, 1, "a.wav", 1, 1, at) && !h.heard(8, 1, "a.wav", 1, 1, at));
+    setting = "9";  // a setting changed while playing
+    m.frame(p, 2.0, {});
+    assert(h.frame(f, moves).entities.empty());  // its predraw said no
+    m.frame(p, 2.1, {});
+    assert(h.frame(f, moves).entities[0].origin[0] == 95 && p.beams[1].endTime < 0);
+}
+
 static void testGunzip() {
     SvcParser sp{SvcEvents{}};
     sp.setServerinfo("\"\\teamplay\\2\\map\\dm3\"");
@@ -1442,7 +1489,8 @@ static void testCfgImport() {
 }
 
 // A map of boxes: floor at z 0, a 16-unit step at x 128, a wall at x 512. Model 1 is a lift: 160 wide, its top at its origin.
-static std::vector<uint8_t> boxMap() {
+static std::vector<uint8_t> boxMap(const char* format = "\x1d\0\0") {  // or BSP2, 2PSB
+    const bool bsp2 = format[0] == 'B', wide = bsp2 || format[0] == '2';
     MsgWriter planes, nodes, clips, leaves, models;
     int count = 0;
     auto plane = [&](int axis, float d) {
@@ -1450,11 +1498,15 @@ static std::vector<uint8_t> boxMap() {
         planes.f32(d); planes.s32(axis);
         return count++;
     };
-    const uint8_t zero[36] = {};
-    auto node = [&](int axis, float d, int front, int back) { nodes.s32(plane(axis, d)); nodes.s16(static_cast<int16_t>(front)); nodes.s16(static_cast<int16_t>(back)); nodes.raw(zero, 16); };
-    auto clip = [&](int axis, float d, int front, int back) { clips.s32(plane(axis, d)); clips.s16(static_cast<int16_t>(front)); clips.s16(static_cast<int16_t>(back)); };
-    leaves.s32(-2); leaves.raw(zero, 24);  // leaf 0 (child -1) solid, leaf 1 (child -2) empty
-    leaves.s32(-1); leaves.raw(zero, 24);
+    const uint8_t zero[40] = {};
+    const size_t leaf = bsp2 ? 40 : wide ? 28 : 24;
+    auto children = [&](MsgWriter& w, int front, int back) {
+        for (int c : {front, back}) if (wide) w.s32(c); else w.s16(static_cast<int16_t>(c));
+    };
+    auto node = [&](int axis, float d, int front, int back) { nodes.s32(plane(axis, d)); children(nodes, front, back); nodes.raw(zero, bsp2 ? 32 : wide ? 20 : 16); };
+    auto clip = [&](int axis, float d, int front, int back) { clips.s32(plane(axis, d)); children(clips, front, back); };
+    leaves.s32(-2); leaves.raw(zero, leaf);  // leaf 0 (child -1) solid, leaf 1 (child -2) empty
+    leaves.s32(-1); leaves.raw(zero, leaf);
     node(0, 512, -1, 1); node(0, 128, 2, 3); node(2, 16, -2, -1); node(2, 0, -2, -1);
     clip(0, 496, -2, 1); clip(0, 112, 2, 3); clip(2, 40, -1, -2); clip(2, 24, -1, -2);  // the player's box is 16 wide each way, 24 down, 32 up
     const float lo[3] = {-80, -80, -8}, hi[3] = {80, 80, 0}, down[3] = {16, 16, 32}, grow[3] = {16, 16, 24};
@@ -1462,9 +1514,9 @@ static std::vector<uint8_t> boxMap() {
         node(k, hi[k], -2, 4 + k * 2 + 1); node(k, lo[k], k < 2 ? 4 + k * 2 + 2 : -1, -2);
         clip(k, hi[k] + grow[k], -1, 4 + k * 2 + 1); clip(k, lo[k] - down[k], k < 2 ? 4 + k * 2 + 2 : -2, -1);
     }
-    for (int head : {0, 4}) { models.raw(zero, 36); for (int h : {head, head, -1, -1, 0, 0, 0}) models.s32(h); }
+    for (int head : {0, 4}) { for (const float* b : {lo, hi}) for (int k = 0; k < 3; k++) models.f32(head ? b[k] : 0); models.raw(zero, 12); for (int h : {head, head, -1, -1, 0, 0, 0}) models.s32(h); }
     MsgWriter out;
-    out.s32(29);
+    out.raw(reinterpret_cast<const uint8_t*>(format), 4);
     const MsgWriter none;
     const MsgWriter* lumps[15] = {&none, &planes, &none, &none, &none, &nodes, &none, &none, &none, &clips, &leaves, &none, &none, &none, &models};
     int at = 124;
@@ -1473,8 +1525,8 @@ static std::vector<uint8_t> boxMap() {
     return out.buf;
 }
 
-static void testBoxCollision() {
-    const auto c = Collision::load(boxMap());
+static void testBoxCollision(const char* format) {
+    const auto c = Collision::load(boxMap(format));
     assert(c && c->models() == 2);
     const std::vector<Collision::Physent> world(1), lift = {{}, {1, {0, 0, 64}}}, player = {{}, {Collision::kPlayerBox, {100, 0, 24.5f}}};
     const float top[3] = {0, 0, 200}, bottom[3] = {0, 0, -200}, left[3] = {0, 0, 24.5f}, right[3] = {105, 0, 24.5f};
@@ -1876,7 +1928,7 @@ static void testNewArt() {
 
 int main() {
     testNewArt();
-    testBoxCollision();
+    for (const char* format : {"\x1d\0\0", "BSP2", "2PSB"}) testBoxCollision(format);
     testPlayerMove();
     testMotion();
     testOwnView();
@@ -1887,6 +1939,7 @@ int main() {
     testCollisionRejects();
     testCsqcVm();
     testCsqcStream();
+    testCsqcHost();
     testGunzip();
     testMvdPlayerinfo();
     testBinds();

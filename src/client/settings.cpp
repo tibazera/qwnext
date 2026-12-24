@@ -215,6 +215,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "menu_theme") parseTheme(value, s.menuTheme);
         else if (key == "ui_font" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\"") == std::string::npos) s.uiFont = value;
         else if (key == "language" && (value == "en" || value == "pt-BR")) s.language = value;
+        else if (s.module.contains(key)) s.setModule(key, value);
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -231,6 +232,23 @@ Settings Settings::parse(const std::string& text) {
         if (s.bloom && s.particles == 1) s.particles = 2;
     }
     return s;
+}
+
+bool Settings::setModule(const std::string& key, const std::string& value) {
+    char* end = nullptr;
+    const float x = std::strtof(value.c_str(), &end);
+    const auto it = module.find(key);
+    if (it == module.end() || value.empty() || *end || !(std::fabs(x) <= 1000)) return false;
+    it->second = value;
+    return true;
+}
+
+std::string Settings::moduleCvar(const std::string& name) const {
+    if (const auto it = module.find(name); it != module.end()) return it->second;
+    if (name == "r_drawviewmodel") return drawViewModel ? "1" : "0";
+    if (name == "cl_nolerp") return noLerp ? "1" : "0";
+    if (name == "r_drawviewmodelinvis") return "1";
+    return "";  // cl_independentPhysics too: the command being typed is in the replay, so the module need not smooth the steps
 }
 
 std::string Settings::sendName() const {
@@ -260,6 +278,7 @@ std::string Settings::serialize() const {
         return std::string(b);
     }() + "\n" + [&] {
         std::string b;
+        for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;

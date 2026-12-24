@@ -93,6 +93,13 @@ struct Settings {
     // Play defaults used when a key has no bind of its own (WASD, space, mouse1, 1-8, wheel).
     static const std::map<std::string, std::string>& defaultBinds();
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
+    // cl_csqc: run the game module a server offers. The rest is read by such a module (KTX's): what it predicts, where the gun is.
+    std::map<std::string, std::string> module = {{"cl_csqc", "1"}, {"cl_nopred_weapon", "0"}, {"cl_predict_weaponsound", "1"}, {"cl_predict_projectiles", "1"},
+        {"cl_predict_beam", "1"}, {"cl_predict_hook", "1"}, {"cl_predict_knockback", "1"}, {"cl_predict_teleport", "1"}, {"cl_predict_smoothview", "1"},
+        {"cl_predict_sound", "1"}, {"cl_predict_buffer", "1"}, {"cl_predict_debug", "0"}, {"cl_r2g", "0"}, {"cl_gunx", "0"}, {"cl_guny", "0"}, {"cl_gunz", "0"},
+        {"cl_gunanglex", "0"}, {"cl_gunangley", "0"}, {"cl_gunanglez", "0"}};
+    bool setModule(const std::string& key, const std::string& value);  // a known key and a number
+    std::string moduleCvar(const std::string& name) const;             // any setting such a module may read; "" = not ours
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 
     static Settings parse(const std::string& text);

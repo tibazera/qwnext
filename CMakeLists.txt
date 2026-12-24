@@ -44,7 +44,7 @@ if(WIN32)
 endif()
 
 # Live spectator and its map download (POSIX *at() calls, or pinned directory handles on Windows).
-target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp)
+target_sources(qwcore PRIVATE src/fs/download.cpp src/client/live.cpp src/client/csqc_host.cpp)
 add_executable(qwnext-spectate src/app/spectate.cpp)
 target_link_libraries(qwnext-spectate PRIVATE qwcore)
 add_executable(qwnext-dlcheck tests/download_check.cpp)  # download containment, runs on Windows too
@@ -121,6 +121,7 @@ if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_executable(qwnext-tests tests/test_main.cpp)
   target_link_libraries(qwnext-tests PRIVATE qwcore)
   target_compile_options(qwnext-tests PRIVATE -UNDEBUG)
+  target_compile_definitions(qwnext-tests PRIVATE QW_TESTS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests")
   add_test(NAME unit COMMAND qwnext-tests)
 endif()
 

@@ -7,8 +7,8 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 1. **Feito:** máquina virtual (`vm.h`, `vm.cpp`) e builtins que não dependem do jogo (`builtins.cpp`).
 2. **Feito:** baixar e conferir o módulo (abaixo).
 3. **Feito:** entidades, eventos e estatísticas que chegam do servidor (`module.h`, abaixo).
-4. **Falta:** ligar o módulo à sessão; cena, física, entrada e sons. Até lá o cliente não anuncia `FTE_PEXT_CSQC` e o servidor usa o caminho comum; `qwnext-spectate --csqc` anuncia, baixa o módulo e responde `disablecsqc`.
-5. **Depois:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62).
+4. **Feito:** o módulo roda na partida: cena, física, entrada e sons (`src/client/csqc_host.h`, abaixo).
+5. **Falta:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62, todos prontos), o módulo em demos e como espectador.
 
 ## Máquina virtual
 
@@ -39,6 +39,23 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 - **Estatísticas:** até 256, em número (`statNumbers`) ou texto (`statTexts`).
 - **Falha:** a primeira desliga o módulo e chama `onError`, que avisa o servidor com `disablecsqc`.
 
+## Na partida
+
+`CsqcHost` liga o módulo à sessão. O cliente anuncia o CSQC quando `cl_csqc` é 1 (padrão) e responde `enablecsqc` depois do `CSQC_Init`; `cl_csqc 0` volta ao caminho comum na próxima conexão.
+
+- **Comando:** `CSQC_Input_Frame` roda antes de cada envio e pode mudar ângulos, movimento, botões e impulso.
+- **Quadro:** `CSQC_UpdateView` devolve entidades, luzes, rastros e a vista. O cliente só desenha a própria arma ou as próprias entidades se o módulo pedir.
+- **Tempo:** `clientcommandframe` é o comando ainda em montagem e `input_timelength`, os milissegundos já passados dele. Por isso a previsão vai até o instante do quadro.
+- **Sons:** cada som do servidor passa por `CSQC_Event_Sound`; se o módulo já o tocou, não toca de novo.
+- **Ajustes do módulo:** `cl_nopred_weapon`, `cl_predict_*`, `cl_r2g` e `cl_gun*` são guardados no `qwnext.cfg` e chegam ao módulo como `autocvar_*`.
+- **Servidor:** o KTX só manda projéteis e armas pelo módulo com `sv_antilag 1`. O `csprogs.dat` precisa vir da mesma versão do `qwprogs.so`; com versões diferentes, a leitura das mensagens falha.
+- **Limites atuais:** sem mistura de poses, transparência ou escala nas entidades do módulo; os traços não acertam caixas de entidades que não são do mapa. Estão marcados com `ponytail:` no código.
+
+**Custo** (maphub_v2, dezenas de portas e elevadores, 1920x1080): o laço leva 0,35 ms sem o módulo e 0,47 ms com ele. Eram 0,62 ms; a diferença veio de pular os modelos longe do trajeto e de guardar os índices dos campos.
+
 ## Conferência
+
+`testCsqcHost` roda `tests/csqc/host.dat` (fonte em `host.qc`, compilada com `fteqcc -srcfile host.src`): quadro, comando, sons e ajustes. Ao vivo, no dm3 com KTX local e no maphub_v2, a vista própria se afastou do movimento suave 0,003 unidade na mediana. Gancho e raio ainda não foram testados com o módulo.
+
 
 `testCsqcStream` cobre as mensagens acima. `testCsqcVm` monta um módulo à mão e roda também 3000 versões corrompidas, com ASan. Com o módulo real do KTX (compilado com `fteqcc`) e os builtins que faltam trocados por funções vazias, `CSQC_Init` termina e 1000 chamadas de `CSQC_UpdateView` levam 0,95 ms.

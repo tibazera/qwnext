@@ -669,6 +669,30 @@ void SvcParser::parseCsqcEntities(MsgReader& r, bool sized) {
     }
 }
 
+void SvcParser::addBeam(const Beam& b) {
+    Beam* slot = nullptr;  // the entity's own beam first (it moves with every message), else a free one
+    for (Beam& o : beams)
+        if (o.entity == b.entity && o.endTime >= 0) { slot = &o; break; }
+    if (!slot)
+        for (Beam& o : beams)
+            if (o.endTime < now) { slot = &o; break; }
+    if (slot) *slot = b;
+}
+
+void SvcParser::addEffect(int type, const float pos[3], double when) {
+    TempEvent e;
+    e.type = type;
+    std::copy(pos, pos + 3, e.pos);
+    e.time = when;
+    addTempEvent(e);
+    if (type != 3) return;  // TE_EXPLOSION also shows progs/s_explod.spr: the oldest slot goes
+    Explosion* x = &explosions[0];
+    for (Explosion& o : explosions)
+        if (o.start < x->start) x = &o;
+    std::copy(pos, pos + 3, x->pos);
+    x->start = when;
+}
+
 void SvcParser::parseTempEntity(MsgReader& r) {
     // Every type ezQuake's CL_ParseTEnt accepts; the QW, FTE and DarkPlaces ones need no negotiation.
     int type = r.u8();
@@ -682,13 +706,7 @@ void SvcParser::parseTempEntity(MsgReader& r) {
             for (float& v : b.start) v = r.coord();
             for (float& v : b.end) v = r.coord();
             b.endTime = now + 0.2;
-            Beam* slot = nullptr;  // the entity's own beam first (it moves with every message), else a free one
-            for (Beam& o : beams)
-                if (o.entity == b.entity && o.endTime >= 0) { slot = &o; break; }
-            if (!slot)
-                for (Beam& o : beams)
-                    if (o.endTime < now) { slot = &o; break; }
-            if (slot) *slot = b;
+            addBeam(b);
             return;
         }
         case 18:  // TEQW_BEAM
@@ -723,18 +741,9 @@ void SvcParser::parseTempEntity(MsgReader& r) {
             // Position-only types: Quake 0-13, FTE 14, 15, 20, 21, DarkPlaces 57-59, 70, 72, 75, 78.
             if (type <= 15 || type == 20 || type == 21 || (type >= 57 && type <= 59) || type == 70 || type == 72 ||
                 type == 75 || type == 78) {
-                TempEvent e;
-                e.type = type;
-                for (float& v : e.pos) v = r.coord();
-                e.time = now;
-                if (type <= 13) addTempEvent(e);  // the Quake ones get drawn
-                if (type == 3) {  // TE_EXPLOSION also shows progs/s_explod.spr: the oldest slot goes
-                    Explosion* x = &explosions[0];
-                    for (Explosion& o : explosions)
-                        if (o.start < x->start) x = &o;
-                    std::copy(e.pos, e.pos + 3, x->pos);
-                    x->start = now;
-                }
+                float pos[3];
+                for (float& v : pos) v = r.coord();
+                if (type <= 13) addEffect(type, pos, now);  // the Quake ones get drawn
                 return;
             }
             throw ProtocolError("unknown temp entity " + std::to_string(type));

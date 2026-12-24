@@ -90,6 +90,7 @@ private:
     std::map<std::string, Def, std::less<>> globalByName_, fieldByName_;
     std::string text_;                // the module's own strings
     std::vector<uint32_t> globals_, fields_;
+    std::vector<uint32_t> saved_;     // the locals of every caller on the way down
     std::vector<char> live_;
     std::vector<int> freeEdicts_;
     std::vector<Temp> temps_;         // handle -(index + 1)
