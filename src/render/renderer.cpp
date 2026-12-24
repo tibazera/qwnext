@@ -6,6 +6,7 @@
 #include <cctype>
 #include <atomic>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -76,8 +77,11 @@ struct PushConstants {
     float time;     // seconds (water warp, sky scroll)
     float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*")
     float lerp;     // alias models: 0 = previous pose (binding 1), 1 = current pose
+    float pad[2];
+    float tint[3];  // coloured lights on alias models: added to ambient per channel
+    float pad2;
 };
-static_assert(sizeof(PushConstants) == 104, "matches the GLSL push constant block");
+static_assert(sizeof(PushConstants) == 128 && offsetof(PushConstants, tint) == 112, "matches the GLSL push constant block");
 
 // QWNext effects (fx.vert, fx.frag): 128 bytes, the least any Vulkan device offers.
 struct FxPush {
@@ -274,7 +278,7 @@ public:
         VK(vkCreateDescriptorPool(dev_, &lpi, nullptr, &lightPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, lightPool_, nullptr); });
         for (Frame& f : frames_) {  // one light buffer per frame slot: the CPU rewrites it while the other frame draws
-            f.light = createBuffer(16 + 16 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            f.light = createBuffer(16 + 32 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             std::memset(f.light.map, 0, f.light.size);
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = lightPool_;
@@ -1636,6 +1640,7 @@ private:
         for (size_t i = 0; i < nLights; i++) {
             std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
             lb[4 + 4 * i + 3] = lights_[i].radius;
+            std::memcpy(lb + 4 + 4 * (kMaxLights + i), lights_[i].color, 3 * sizeof(float));
         }
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 2, 1, &lightSet_, 0, nullptr);
         PushConstants pc{};
@@ -1677,13 +1682,16 @@ private:
             pc.lerp = e.lerp;
             // Without culling the inside of a model shows where the near plane cuts it (the view weapon).
             vkCmdSetCullMode(cmd_, md.sprite ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
-            pc.ambient = e.light;
+            float level[3] = {e.light, e.light, e.light};
             for (size_t i = 0; i < nLights; i++) {  // R_DrawAliasModel: each dlight in reach adds (radius - distance)
                 const float dx = e.origin[0] - lights_[i].origin[0], dy = e.origin[1] - lights_[i].origin[1], dz = e.origin[2] - lights_[i].origin[2];
                 const float add = lights_[i].radius - std::sqrt(dx * dx + dy * dy + dz * dz);
-                if (add > 0) pc.ambient += add / 127.5f;  // luxels to the lightmap scale (128 = normal light)
+                if (add > 0)
+                    for (int k = 0; k < 3; k++) level[k] += add / 127.5f * lights_[i].color[k];  // luxels to the lightmap scale (128 = normal light)
             }
-            pc.ambient = std::min(pc.ambient, 1.5f);  // GLQuake caps shadelight at 192
+            for (float& l : level) l = std::min(l, 1.5f);  // GLQuake caps shadelight at 192
+            pc.ambient = level[0];
+            for (int k = 0; k < 3; k++) pc.tint[k] = level[k] - level[0];
             const VkBuffer bufs[2] = {md.vbuf.buf, md.vbuf.buf};
             const uint32_t prev = e.pose2 < md.poses ? e.pose2 : e.pose;
             const VkDeviceSize offs[2] = {VkDeviceSize(e.pose) * md.vertsPerPose * sizeof(WorldVertex),
@@ -1755,7 +1763,7 @@ private:
     VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;  // set 2: the dynamic light uniform buffer
     VkDescriptorPool lightPool_ = VK_NULL_HANDLE;
     VkDescriptorSet lightSet_ = VK_NULL_HANDLE;
-    Buffer lightBuf_;  // std140 { vec4 count; vec4 light[32]; } (xyz origin, w radius), host coherent
+    Buffer lightBuf_;  // std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; } (xyz origin, w radius), host coherent
     std::vector<DrawLight> lights_;
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
     VkPipeline pipeline_[2] = {};  // the world, drawn to [0] 8-bit colour, [1] floating point (bloom)

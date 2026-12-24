@@ -1,6 +1,7 @@
 // Loads what a scene needs into the renderer: the map (world, lightmaps, textures) and alias models on first use.
 // Shared by qwnext-view and the windowed client.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <map>
 #include <optional>
@@ -66,11 +67,18 @@ public:
         for (SlotSkin& s : slotSkins_)
             if (s.name == name) s.colors = -2;  // no player has these colours: the next resolve rebuilds the slot
     }
-    std::vector<DrawLight> lights(const Scene& scene) const {
+    std::vector<DrawLight> lights(const Scene& scene, bool colored) const {  // colored: r_colorlights
         std::vector<DrawLight> out;
-        for (const SceneLight& l : scene.lights) out.push_back({{l.origin[0], l.origin[1], l.origin[2]}, l.radius});
+        for (const SceneLight& l : scene.lights) {
+            if (l.extra && !colored) continue;
+            out.push_back({{l.origin[0], l.origin[1], l.origin[2]}, l.radius});
+            if (colored) std::copy(l.color, l.color + 3, out.back().color);
+        }
         for (const SceneEntity& se : scene.entities)
-            if (modelFlags(se.model) & 1) out.push_back({{se.origin[0], se.origin[1], se.origin[2]}, 200});
+            if (modelFlags(se.model) & 1) {
+                out.push_back({{se.origin[0], se.origin[1], se.origin[2]}, 200});
+                if (colored) out.back().color[0] = 1.35f, out.back().color[1] = 0.85f, out.back().color[2] = 0.45f;
+            }
         return out;
     }
 private:

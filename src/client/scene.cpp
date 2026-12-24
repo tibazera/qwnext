@@ -100,7 +100,10 @@ namespace {
 // ponytail: QW adds rand() & 31 to the radius each frame; left out so captures are reproducible.
 void effectLight(int effects, const float* org, Scene& out) {
     if (effects & 4) out.lights.push_back({{org[0], org[1], org[2]}, 400});
-    else if (effects & (8 | 64 | 128)) out.lights.push_back({{org[0], org[1], org[2]}, 200});
+    else if ((effects & 192) == 192) out.lights.push_back({{org[0], org[1], org[2]}, 200, {1.25f, 0.55f, 1.5f}});  // quad and pent
+    else if (effects & 64) out.lights.push_back({{org[0], org[1], org[2]}, 200, {0.5f, 0.75f, 1.7f}});
+    else if (effects & 128) out.lights.push_back({{org[0], org[1], org[2]}, 200, {1.6f, 0.5f, 0.4f}});
+    else if (effects & 8) out.lights.push_back({{org[0], org[1], org[2]}, 200});
 }
 }  // namespace
 
@@ -144,13 +147,13 @@ void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
         if (p.muzzleFlash[j] >= 0 && p.now >= p.muzzleFlash[j] && p.now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
             const float yaw = o.viewangles[1] / 57.29578f, pitch = o.viewangles[0] / 57.29578f;
             const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
-            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200});
+            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f, 0.98f, 0.65f}});
         }
     }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
         if (x.start < 0 || p.now < x.start || p.now - x.start >= 1) continue;
         if (p.now - x.start < 0.5)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
-            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (p.now - x.start))});
+            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (p.now - x.start)), {1.35f, 0.88f, 0.48f}});
         out.entities.push_back({"progs/s_explod.spr", static_cast<int>((p.now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
     for (size_t bi = 0; bi < p.beams.size(); bi++) {  // CL_UpdateBeams: 30-unit bolt segments from start to end
@@ -159,6 +162,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
         float start[3] = {b.start[0], b.start[1], b.start[2]};
         if (b.entity >= 1 && b.entity <= kMaxClients && b.entity - 1 == track)  // the followed player shoots from the eye
             for (int k = 0; k < 3; k++) start[k] = out.eye[k] - (k == 2 ? 22 : 0);
+        out.lights.push_back({{b.end[0], b.end[1], b.end[2]}, 180, {0.6f, 0.85f, 1.6f}, true});
         float dist[3] = {b.end[0] - start[0], b.end[1] - start[1], b.end[2] - start[2]};
         float yaw = 0, pitch = 0;
         if (dist[0] == 0 && dist[1] == 0) pitch = dist[2] > 0 ? 90 : 270;

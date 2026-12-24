@@ -31,6 +31,8 @@ void translateSkin(std::vector<uint8_t>& skin, int colors);
 struct SceneLight {
     float origin[3] = {0, 0, 0};
     float radius = 0;
+    float color[3] = {1, 1, 1};  // used with r_colorlights; about 1 on average, so the brightness stays Quake's
+    bool extra = false;          // a light Quake does not have (lightning hits): only with r_colorlights
 };
 
 struct Scene {

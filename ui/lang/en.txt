@@ -106,6 +106,7 @@ Altura do console = Console height
 Opacidade do console = Console opacity
 Balanço ao andar = View bob
 Luzes dinâmicas = Dynamic lights
+Luzes coloridas = Coloured lights
 Mundo sem sombras = Fullbright world
 Partículas = Particles
 Efeitos QWNext = QWNext effects

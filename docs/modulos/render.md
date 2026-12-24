@@ -224,7 +224,11 @@ Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity
 
 ## Luzes dinâmicas
 
-`Renderer::setLights` recebe até 32 `DrawLight` (origem, raio; o `MAX_DLIGHTS` do Quake) que vão para um uniform buffer no conjunto 2 (`std140 { vec4 count; vec4 light[32]; }`), reescrito a cada quadro depois da espera da fence. Em superfície com lightmap, o `world.frag` soma `(raio - distância) / 127,5` por luz (R_AddDynamicLights, em luxels na escala do lightmap, onde 128 é a luz normal). Num modelo alias, a mesma soma entra no ambiente, calculada na CPU pela origem da entidade e limitada a 1,5 (o teto de 192 do GLQuake). ponytail: a distância usa a posição em espaço de modelo, então uma porta ou plataforma deslocada recebe a luz no lugar errado; corrigir passando a origem do submodelo quando incomodar.
+`Renderer::setLights` recebe até 32 `DrawLight` (origem, raio; o `MAX_DLIGHTS` do Quake) que vão para um uniform buffer no conjunto 2 (`std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; }`), reescrito a cada quadro depois da espera da fence. Em superfície com lightmap, o `world.frag` soma `(raio - distância) / 127,5` por luz (R_AddDynamicLights, em luxels na escala do lightmap, onde 128 é a luz normal). Num modelo alias, a mesma soma entra no ambiente, calculada na CPU pela origem da entidade e limitada a 1,5 (o teto de 192 do GLQuake). ponytail: a distância usa a posição em espaço de modelo, então uma porta ou plataforma deslocada recebe a luz no lugar errado; corrigir passando a origem do submodelo quando incomodar.
+
+### Luzes coloridas (`r_colorlights`)
+
+Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete alaranjados, clarão de tiro amarelado, quad azul, pentagrama vermelho, os dois juntos roxo. As cores ficam em `buildScene` (`SceneLight::color`) e, para foguetes, em `Assets::lights`. Desligado, todas valem branco e a imagem é a do Quake. Ligado, o ponto de impacto do raio também ilumina (`SceneLight::extra`), o que o Quake não faz. No uniform buffer as cores vêm num segundo vetor (`lightColor[32]`); nos modelos alias, o excesso de cada canal sobre o vermelho vai em `tint` no push constant, que passou a 128 bytes.
 
 ### Quadros em voo (2)
 

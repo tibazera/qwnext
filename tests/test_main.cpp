@@ -711,7 +711,7 @@ static void testEffects() {
     // a cfg from before r_bloom: only the qwnext preset moves to the new effects
     assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
     const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
-    assert(old.particles == 1 && !old.bloom);
+    assert(old.particles == 1 && !old.bloom && !old.colorLights && qw::Settings::parse("gfx_preset qwnext\n").colorLights);
     assert(qw::Settings::parse("gfx_preset classico\n").particles == 1 && qw::Settings::parse("").particles == 2);
     assert(qw::Settings::parse("r_particles 1\nr_bloom 1\n").particles == 1);
 }
@@ -745,7 +745,7 @@ static void testLights() {
     p.now = 10.25;
     Scene sc;
     buildScene(p, -1, sc);  // no current player: only the explosion light, 350 - 300 * 0.25
-    assert(sc.lights.size() == 1 && sc.lights[0].radius == 275 && sc.lights[0].origin[0] == 8);
+    assert(sc.lights.size() == 1 && sc.lights[0].radius == 275 && !sc.lights[0].extra && sc.lights[0].color[0] > sc.lights[0].color[2] && sc.lights[0].origin[0] == 8);
     p.now = 10.6;
     buildScene(p, -1, sc);  // past 0.5 s: the light is gone, the sprite stays
     assert(sc.lights.empty() && sc.entities.size() == 1);

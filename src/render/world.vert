@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; } pc;
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;
 layout(location = 0) in vec3 pos;
 layout(location = 1) in vec2 st;
 layout(location = 2) in vec2 lm;

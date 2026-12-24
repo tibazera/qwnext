@@ -37,6 +37,7 @@ struct DrawParticle {
 struct DrawLight {
     float origin[3] = {0, 0, 0};
     float radius = 0;
+    float color[3] = {1, 1, 1};  // multiplies what the light adds
 };
 
 // 2D overlay drawn on top of the scene (HUD, menus; also the target of a future RmlUi backend).

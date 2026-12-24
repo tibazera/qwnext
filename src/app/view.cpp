@@ -1,7 +1,7 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--bench]
-// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --bench: also time 2000 frames.
+// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --bench: also time 2000 frames.
 // --te TYPE AGE: a temp entity (TE_* number) AGE seconds old, 160 units ahead of the camera.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     uint32_t w = 640, h = 480;
     bool havePos = false;
     int scale = 100;
-    bool fx = false, bloom = false, bench = false;
+    bool fx = false, bloom = false, colored = false, bench = false;
     qw::Effects effects;
     int te = -1;
     float teAge = 0;
@@ -114,6 +114,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fx")) fx = true;
         else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = std::strtof(argv[++i], nullptr); }
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
+        else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--rml") && i + 1 < argc) rmlDoc = argv[++i];
         else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
@@ -214,7 +215,7 @@ int main(int argc, char** argv) {
         std::printf("view: %zu effect particles emitted\n", fresh.size());
     }
     if (bloom) r->setBloom(0.55f);
-    r->setLights(assets.lights(scene));
+    r->setLights(assets.lights(scene, colored));
     cam.time = demoTime;
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
