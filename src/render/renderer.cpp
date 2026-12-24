@@ -1647,6 +1647,7 @@ private:
         lb[0] = static_cast<float>(nLights);
         lb[1] = gamma_;
         lb[2] = hdr ? 0.8f : 0.0f;
+        lb[3] = hdr ? 1.6f : 0.0f;
         for (size_t i = 0; i < nLights; i++) {
             std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
             lb[4 + 4 * i + 3] = lights_[i].radius;

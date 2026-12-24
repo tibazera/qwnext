@@ -2,7 +2,7 @@
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity)
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on); light: xyz origin, w radius (MAX_DLIGHTS)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) in vec2 lmuv;
 layout(location = 2) in vec3 wpos;
@@ -79,7 +79,11 @@ void main() {
     vec3 light = pc.ambient + pc.tint;  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
         light = vec3(texture(lightmap, lmuv).r * 2.0);
-        for (int i = 0; i < int(dl.count.x); i++) light += dl.lightColor[i].rgb * (max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5);
+        vec3 dyn = vec3(0.0);
+        for (int i = 0; i < int(dl.count.x); i++) dyn += dl.lightColor[i].rgb * (max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5);
+        float most = max(dyn.r, max(dyn.g, dyn.b));
+        if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
+        light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
     color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * (1.0 + t.a * dl.count.z), 1.0);
 }
