@@ -88,6 +88,30 @@ UdpSocket::UdpSocket() {
 #endif
 }
 
+uint16_t freeUdpPort() {
+#ifdef _WIN32
+    if (!winsockReady()) return 0;
+    const SOCKET s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s == INVALID_SOCKET) return 0;
+    int len = sizeof(sockaddr_in);
+#else
+    const int s = socket(AF_INET, SOCK_DGRAM, 0);
+    if (s < 0) return 0;
+    socklen_t len = sizeof(sockaddr_in);
+#endif
+    sockaddr_in sin{};
+    sin.sin_family = AF_INET;
+    sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    auto* a = reinterpret_cast<sockaddr*>(&sin);
+    const bool ok = bind(s, a, sizeof sin) == 0 && getsockname(s, a, &len) == 0;
+#ifdef _WIN32
+    closesocket(s);
+#else
+    close(s);
+#endif
+    return ok ? ntohs(sin.sin_port) : 0;
+}
+
 UdpSocket::~UdpSocket() {
 #ifdef _WIN32
     closesocket(fd_);

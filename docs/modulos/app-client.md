@@ -151,3 +151,15 @@ Em uso normal: se a conexão cair, a demo falhar ou o mapa não carregar, `close
 
 
 O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então a falta de fonte do sistema não impede a abertura se a pasta da UI tem a DejaVu. `--font FILE.ttf` troca a fonte do corpo da interface.
+
+## `map NOME`: partida neste computador
+
+`map dm3` no console (ou em `autoexec.cfg`) abre o mapa como no Quake. O cliente não tem servidor próprio: `src/app/local_server.h` abre o MVDSV com o KTX como processo filho escondido, espera ele responder a um `status` e conecta como jogador.
+
+- **Só neste computador:** o servidor escuta em `127.0.0.1`, numa porta livre escolhida na hora (`freeUdpPort`). Ninguém de fora entra, e ele não aparece nos masters.
+- **Arquivos:** ficam em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versões e licenças vão junto, em `SOURCE.txt` e `LICENSE-*.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o servidor.
+- **Pasta do Quake:** o MVDSV só lê o mod de dentro dela, então o cliente copia o nosso para `qwnext-ktx/`. Um `ktx/` que o usuário já tenha não é tocado.
+- **Configuração:** `tools/server.cfg`, sobre a do KTX: modo ffa, 16 vagas, bots liberados (`addbot`). `k_defmap` recebe o mapa pedido; sem isso o KTX volta ao dm3 enquanto está vazio.
+- **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair fecha o servidor. Se o cliente travar, ele fica aberto na bandeja do Windows (`ponytail:` no código).
+- **Validação:** o nome só aceita os caracteres usados em mapas, sem `..`, e o mapa precisa existir em `maps/`.
+- **Teste:** no WSL, com o cliente Linux e um basedir novo: `map dm3` entra e joga por 10 s, `map dm3; map dm6` termina no dm6, mapa inexistente e `../../etc/x` são recusados, 0 mensagens de validação e nenhum servidor sobra. No Windows foi testado só o lançamento, com um programa substituto que grava os argumentos (servidor de teste não roda no Windows).

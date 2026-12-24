@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "app/local_server.h"
 #include "client/assets.h"
 #include "client/live.h"
 #include "client/scene.h"
@@ -353,6 +354,7 @@ int main(int argc, char** argv) {
 
     std::string recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
+    qw::LocalServer localServer;  // of the console command map
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
@@ -361,6 +363,7 @@ int main(int argc, char** argv) {
         resetSound();
         demo.reset();
         if (session) { session->finish(); session.reset(); }
+        if (what != localServer.address()) localServer.stop();
         assets.reset();
         r->unloadWorld();  // nothing of the old source stays on screen
         assets = std::make_unique<qw::Assets>(*vfs, *r);
@@ -414,6 +417,7 @@ int main(int argc, char** argv) {
     auto closeSource = [&](const std::string& why) {  // a source failed: back to the menu, the message says why
         menu.status = why;
         if (session) { session->finish(); session.reset(); }
+        localServer.stop();
         demo.reset();
         resetSound();
         menu.open = true;
@@ -481,7 +485,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "join", "observe", "fav_server", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -592,7 +596,21 @@ int main(int argc, char** argv) {
             console.print(b);
             return;
         }
-        if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], servers, clear, quit");
+        if (c == "help") console.print("comandos: map NOME, connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], servers, clear, quit");
+        else if (c == "map") {  // as in Quake: a game on this computer
+            const std::string map = w.size() >= 2 ? w[1] : std::string();
+            if (!qw::LocalServer::safeMap(map)) { console.print("map NOME: abre o mapa neste computador (ex.: map dm3)"); return; }
+            if (!vfs->read("maps/" + map + ".bsp")) { std::fprintf(stderr, "qwnext: map: no maps/%s.bsp\n", map.c_str()); console.print("map: não achei maps/" + map + ".bsp"); return; }
+            std::string why;
+            const char* dir = SDL_GetBasePath();
+            const std::string address = localServer.start(dir ? dir : "", basedir, map, why);
+            if (address.empty()) { console.print("map: " + why); std::fprintf(stderr, "qwnext: map: %s\n", why.c_str()); return; }
+            joinAsSpectator = false;
+            menu.input = address;
+            act(qw::Menu::Action::Open);
+            joinAsSpectator.reset();
+            if (!hasSource()) menu.open = true;
+        }
         else if ((c == "join" || c == "observe") && w.size() == 2 && qw::Settings::address(w[1])) {  // ezQuake's join / observe ADDRESS
             joinAsSpectator = c == "observe";
             menu.input = w[1];

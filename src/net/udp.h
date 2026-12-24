@@ -38,4 +38,7 @@ private:
 #endif
 };
 
+// A UDP port that is free on 127.0.0.1 now, 0 if none.
+uint16_t freeUdpPort();
+
 }  // namespace qw
