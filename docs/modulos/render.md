@@ -156,6 +156,10 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 
 `Renderer::setRenderScale(percent)` (25 a 100). Abaixo de 100, `recordScene` desenha a cena 3D numa imagem menor `scene_` (o `depth_` continua do tamanho cheio; só o canto superior esquerdo é usado), amplia com `vkCmdBlitImage` NEAREST para `color_` (que por isso também tem `TRANSFER_DST`) e desenha o overlay por cima em resolução cheia, numa segunda passada com `LOAD_OP_LOAD`. Em 100 o caminho é o mesmo de antes, sem imagem extra. `scene_` é recriada quando o tamanho muda. Vale para a janela e para `renderOffscreen` (`qwnext-view --scale PERCENT`); validado em 40% sem mensagens de validação. ponytail: só reduz (supersampling acima de 100 fica para quando alguém pedir).
 
+### FSR 1 (`r_fsr`, padrão 1)
+
+Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho de fps ainda não foi medido.
+
 ## Céu e água animados
 
 `Camera::time` (segundos; o cliente usa o relógio de parede, o `qwnext-view` usa `--time`) vai no push constant junto com o olho da câmera e o tipo da textura (`texKinds_`, decidido pelo nome ao carregar o mundo): `*` = água, slime e lava; `sky*` = céu. O bloco de push constants tem 100 bytes (`static_assert`). No `world.frag`:

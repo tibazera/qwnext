@@ -770,6 +770,7 @@ static void testEffects() {
     assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
     {
         const qw::Settings m = qw::Settings::parse("gfx_preset maximo\n");
+        assert(m.fsr && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
         assert(m.lowLatency && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
         assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
     }

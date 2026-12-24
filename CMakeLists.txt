@@ -53,13 +53,13 @@ target_link_libraries(qwnext-dlcheck PRIVATE qwcore)
 find_package(Vulkan COMPONENTS glslangValidator)
 if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   set(QW_SHADERS)
-  foreach(shader world.vert world.frag sky.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag)
+  foreach(shader world.vert world.frag sky.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fsr.frag)
     string(REPLACE "." "_" var ${shader})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.h)
     add_custom_command(OUTPUT ${out}
       COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
       COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --vn ${var} -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/src/render/${shader}
-      DEPENDS src/render/${shader} VERBATIM)
+      DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
   add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/ui/font.cpp src/ui/hud.cpp src/ui/menu.cpp ${QW_SHADERS})

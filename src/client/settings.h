@@ -62,6 +62,7 @@ struct Settings {
     bool* newArt(const std::string& key);
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
+    bool fsr = true;                       // r_fsr: AMD FSR 1 when renderscale is below 100
     int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
     int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16
     static bool parsePower(const std::string& text, int most, int& out);  // 0 or 1 (none), 2, 4 ... most

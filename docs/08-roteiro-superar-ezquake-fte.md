@@ -183,7 +183,7 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 |---|---|---|
 | T1 | AMD Anti-Lag 2 | **Feito** (`r_lowlatency`, `render.md`). Falta medir do clique até a tela |
 | T2 | NVIDIA Reflex | Pela extensão `VK_NV_low_latency2`, sem SDK, na mesma chave `r_lowlatency`. Precisa de teste numa placa NVIDIA |
-| T3 | FSR 1 | Substitui a ampliação sem filtro usada hoje abaixo de 100% em "Resolução 3D". Código da AMD em licença MIT |
+| T3 | FSR 1 | **Feito** (`r_fsr`, `render.md`). Falta medir o ganho de fps |
 | T4 | FSR 2 ou posterior, com suavização na resolução nativa | Precisa de vetores de movimento do mundo, das entidades e da arma, e de deslocamento da câmera por quadro. Partir do trabalho no fork do ezQuake |
 | T5 | DLSS | **Entra, por decisão do usuário (24/12/2026):** desenvolver como módulo opcional, desligado na compilação padrão, com a biblioteca da NVIDIA fora do repositório. **Antes de distribuir um programa com ele:** a biblioteca é fechada e o QWNext tem código GPLv2+ de terceiros (`pmove`, `chktbl.h`, partículas); mudar a nossa licença não basta, é preciso reescrever essas partes ou ter autorização dos autores. Precisa de uma placa RTX para testar |
 
