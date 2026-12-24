@@ -51,6 +51,24 @@ std::optional<Wav> loadWav(const std::vector<uint8_t>& d) {
     return w;
 }
 
+const char* tempEventSound(int type, unsigned dice) {
+    switch (type) {
+        case 0:  // TE_SPIKE
+        case 1:  // TE_SUPERSPIKE
+            if (dice % 5) return "weapons/tink1.wav";
+            switch (dice / 5 % 4) {
+                case 1: return "weapons/ric1.wav";
+                case 2: return "weapons/ric2.wav";
+                default: return "weapons/ric3.wav";
+            }
+        case 3:  // TE_EXPLOSION
+        case 4: return "weapons/r_exp3.wav";  // TE_TAREXPLOSION
+        case 7: return "wizard/hit.wav";      // TE_WIZSPIKE
+        case 8: return "hknight/hit.wav";     // TE_KNIGHTSPIKE
+        default: return nullptr;
+    }
+}
+
 void Mixer::setListener(const float origin[3], const float right[3], int self) {
     std::lock_guard<std::mutex> l(m_);
     std::memcpy(origin_, origin, sizeof origin_);

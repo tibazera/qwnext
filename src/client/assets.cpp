@@ -101,6 +101,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     for (const SceneEntity& se : scene.entities) {
         DrawEntity de;
         for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
+        de.inHand = se.inHand;
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             de.brush = std::atoi(se.model.c_str() + 1);
             draw.push_back(de);

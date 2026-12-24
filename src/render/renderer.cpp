@@ -1382,8 +1382,8 @@ private:
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
     }
 
-    void setView(uint32_t w, uint32_t h) {
-        const VkViewport vp{0, 0, float(w), float(h), 0, 1};
+    void setView(uint32_t w, uint32_t h, float maxDepth = 1) {
+        const VkViewport vp{0, 0, float(w), float(h), 0, maxDepth};
         const VkRect2D sc{{0, 0}, {w, h}};
         vkCmdSetViewport(cmd_, 0, 1, &vp);
         vkCmdSetScissor(cmd_, 0, 1, &sc);
@@ -1716,7 +1716,9 @@ private:
             const int tex = e.skin >= 0 && static_cast<size_t>(e.skin) < modelSets_.size() ? e.skin : md.texture;
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+            if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
+            if (e.inHand) setView(w, h);
         }
         if (clearWater && waterLeft) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);

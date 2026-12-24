@@ -1069,6 +1069,17 @@ static void testSound() {
     float rest[400] = {};
     m.mix(rest, 200, 44100);  // past the 100 samples: one-shot voices end
     assert(m.voices() == 0);
+
+    // The client's own sounds for temp entities: 4 nails in 5 clink, the others ricochet with ezQuake's odds (1, 1, 2 of 4).
+    int tink = 0, ric[4] = {};
+    for (unsigned d = 0; d < 100; d++) {
+        const std::string s = qw::tempEventSound(d % 2, d);
+        if (s == "weapons/tink1.wav") tink++;
+        else ric[s[11] - '0']++;  // weapons/ricN.wav
+    }
+    assert(tink == 80 && ric[1] == 5 && ric[2] == 5 && ric[3] == 10);
+    assert(std::string(qw::tempEventSound(3, 7)) == "weapons/r_exp3.wav" && std::string(qw::tempEventSound(4, 0)) == "weapons/r_exp3.wav");
+    assert(!qw::tempEventSound(2, 0) && !qw::tempEventSound(12, 0));  // pellets and blood are silent
 }
 
 static void testBinds() {

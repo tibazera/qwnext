@@ -25,6 +25,7 @@ struct DrawEntity {
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll as the entity carries them (Quake convention)
     float light = 1.0f;  // flat light level, 1 = texture as is
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
+    bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
 };
 
 // One particle: a small camera-facing square in a palette colour, depth tested (GLQuake gl_particles).

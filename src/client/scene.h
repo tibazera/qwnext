@@ -15,6 +15,7 @@ struct SceneEntity {
     int number = 0;   // packet entity number (trails follow it), 0 = not a packet entity
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
     std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
+    bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
 };
 
 // The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.

@@ -28,6 +28,7 @@
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -177,6 +178,7 @@ int main(int argc, char** argv) {
     std::vector<float> demoMs;  // --timedemo: milliseconds of every frame with a map
     bool selftestEof = false;
     bool selftestScores = false;  // --selftest-scores: scoreboard held from the start (capture it)
+    std::deque<std::pair<double, std::string>> selftestDo;  // --selftest-do SECONDS:LINE (repeatable, in order): console lines typed then
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
@@ -210,6 +212,11 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-scores")) selftestScores = true;
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
+        else if (!std::strcmp(argv[i], "--selftest-do") && need(1)) {
+            const char* line = std::strchr(argv[++i], ':');
+            if (!line) return usage();
+            selftestDo.push_back({std::atof(argv[i]), line + 1});
+        }
         else return usage();
     }
     if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0 || (timedemo && (demoPath.empty() || selftest > 0))) return usage();
@@ -284,6 +291,7 @@ int main(int argc, char** argv) {
     struct PlayInput {
         bool forward = false, back = false, moveleft = false, moveright = false, moveup = false, movedown = false;
         bool jump = false, attack = false;
+        bool left = false, right = false, lookup = false, lookdown = false;  // turning with keys
         uint8_t impulse = 0;
         float angles[3] = {0, 0, 0};
         uint64_t setSeen = 0;  // svc_setangle messages already applied
@@ -297,8 +305,8 @@ int main(int argc, char** argv) {
     qw::Mixer mixer;
     mixer.setVolume(settings.volume);
     std::map<std::string, std::optional<qw::Wav>> wavs;
-    uint64_t soundSeen = 0;
-    unsigned soundsStarted = 0, soundsMissing = 0;  // reported at exit (the selftest cannot listen)
+    uint64_t soundSeen = 0, tempSeen = 0;
+    unsigned soundsStarted = 0, soundsMissing = 0, impactSounds = 0;  // reported at exit (the selftest cannot listen)
     std::string staticsKey;
     auto wav = [&](const std::string& name) -> const qw::Wav* {
         if (name.empty()) return nullptr;
@@ -307,7 +315,7 @@ int main(int argc, char** argv) {
             if (auto bytes = vfs->read("sound/" + name)) it->second = qw::loadWav(*bytes);
         return it->second ? &*it->second : nullptr;
     };
-    auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = 0; staticsKey.clear(); };
+    auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = tempSeen = 0; staticsKey.clear(); };
     SDL_AudioStream* audio = nullptr;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 44100};
@@ -490,7 +498,8 @@ int main(int argc, char** argv) {
             const std::string b = n.size() > 1 && (n[0] == '+' || n[0] == '-') ? n.substr(1) : std::string();
             return b == "forward" ? &play.forward : b == "back" ? &play.back : b == "moveleft" ? &play.moveleft
                  : b == "moveright" ? &play.moveright : b == "moveup" ? &play.moveup : b == "movedown" ? &play.movedown
-                 : b == "jump" ? &play.jump : b == "attack" ? &play.attack : nullptr;
+                 : b == "jump" ? &play.jump : b == "attack" ? &play.attack : b == "left" ? &play.left : b == "right" ? &play.right
+                 : b == "lookup" ? &play.lookup : b == "lookdown" ? &play.lookdown : nullptr;
         };
         if (bool* b = held(c)) { *b = c[0] == '+'; return; }
         if (c == "impulse") {
@@ -678,6 +687,7 @@ int main(int argc, char** argv) {
             particles.reset();
             effects.reset();
             soundSeen = demo->parser().soundEventCount;  // no burst of the skipped sounds
+            tempSeen = demo->parser().tempEventCount;
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
@@ -1087,6 +1097,7 @@ int main(int argc, char** argv) {
                 if (!resized && wall > selftest * 0.5) { SDL_SetWindowSize(win, w * 3 / 4, h * 3 / 4); resized = true; }
                 if (selftestEof && wall <= selftest && demo->finished()) finishedBeforeDeadline = true;
             }
+            for (; !selftestDo.empty() && wall >= selftestDo.front().first; selftestDo.pop_front()) runBind(selftestDo.front().second, true);
             // Menu over a running source: open once frames flow, resume only after it was drawn.
             if (uiSource.empty() && !menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
             if (menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
@@ -1161,6 +1172,11 @@ int main(int argc, char** argv) {
                     for (int k = 0; k < 3; k++) play.angles[k] = ps.setAngles[k];
                 }
                 track = ps.playernum;
+                if (!menu.open && !console.open) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
+                    play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * 140) * (play.left - play.right), 360.0f);
+                    if (play.lookup != play.lookdown)
+                        play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * 150) * (play.lookdown - play.lookup), -70.0f, 80.0f);
+                }
                 qw::Usercmd c;
                 for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
                 if (!menu.open && !console.open) {
@@ -1251,6 +1267,15 @@ int main(int argc, char** argv) {
                     else ++soundsMissing;
                 }
                 soundSeen = ps.soundEventCount;
+                if (ps.tempEventCount < tempSeen) tempSeen = 0;
+                static std::minstd_rand dice;
+                for (size_t i = ps.tempEvents.size() - static_cast<size_t>(std::min<uint64_t>(ps.tempEventCount - tempSeen, ps.tempEvents.size()));
+                     i < ps.tempEvents.size(); ++i)  // explosions, nails on walls: the client's own sounds
+                    if (const char* f = qw::tempEventSound(ps.tempEvents[i].type, dice())) {
+                        if (const qw::Wav* w = wav(f)) { mixer.start(-1, 0, w, 1, 1, ps.tempEvents[i].pos); ++soundsStarted; ++impactSounds; }
+                        else ++soundsMissing;
+                    }
+                tempSeen = ps.tempEventCount;
             }
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
@@ -1297,6 +1322,7 @@ int main(int argc, char** argv) {
                                               {cam.origin[0] + std::cos(yaw) * std::cos(pitch) * f, cam.origin[1] + std::sin(yaw) * std::cos(pitch) * f,
                                                cam.origin[2] - std::sin(pitch) * f},
                                               {-cam.angles[0], cam.angles[1], 0}});
+                    scene.entities.back().inHand = true;
                 }
             } else if (camMap != mapKey) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
                 if (const auto& sp = assets->spawn()) {
@@ -1641,7 +1667,7 @@ int main(int argc, char** argv) {
         std::printf("qwnext: timedemo %zu frames %.1f seconds %.1f fps, ms: average %.3f, median %.3f, 99%% %.3f, 99.9%% %.3f, worst %.3f\n", n, sum / 1000,
                     n * 1000 / sum, sum / n, at(0.5), at(0.99), at(0.999), demoMs.back());
     }
-    std::printf("qwnext: sound %s, %u started, %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, soundsMissing);
+    std::printf("qwnext: sound %s, %u started (%u of impacts), %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, impactSounds, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {
         if (!pageChecked) return fail("selftest-page: quit before the capture and the click");

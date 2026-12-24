@@ -19,6 +19,11 @@ struct Wav {
 // RIFF/WAVE, PCM 8 or 16 bits, mono or stereo (mixed down); nullopt for anything else or a truncated file.
 std::optional<Wav> loadWav(const std::vector<uint8_t>& data);
 
+// The sound the client itself plays for a QW temp entity (CL_ParseTEnt): explosions, nails against walls, monster
+// spikes. The server sends no svc_sound for these. dice: any random number (4 nails in 5 clink, the rest ricochet).
+// nullptr = that event is silent (blood, shotgun pellets, teleport).
+const char* tempEventSound(int type, unsigned dice);
+
 class Mixer {
 public:
     // Listener position and its right vector; sounds of entity `self` (the followed player) play at full volume.

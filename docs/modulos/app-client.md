@@ -108,6 +108,17 @@ Quando o selftest termina, o último quadro de uma origem é renderizado de novo
 - que a imagem acima do HUD tem geometria iluminada (mais de 200 cores e menos de 50% de pixels quase pretos);
 - que existe a linha de destaque do HUD.
 
+## `--selftest-do SEGUNDOS:COMANDOS`
+
+Pode ser repetido, em ordem de tempo. Naquele segundo do selftest, o cliente roda a linha como se ela viesse de uma tecla: `+forward`, `+attack`, `impulse 7`, `+right` e qualquer outro comando do console. Serve para jogar com roteiro num servidor de verdade e capturar o resultado. Conte com o menu, que o selftest abre entre 60% e 70% do tempo e que solta os movimentos enquanto está aberto.
+
+```sh
+qwnext --basedir DIR --connect HOST:PORTA --selftest 13 --selftest-capture arma.ppm \
+  --selftest-do "2:dmm4" --selftest-do "3:impulse 7;+forward" --selftest-do "10:+attack" --selftest-do "10.3:-attack"
+```
+
+Prova da arma na mão e dos sons de impacto (24/12/2026, `dm3` original, KTX em `deathmatch 4`): colado na parede, o lançador aparece inteiro; dois foguetes, dois sons de impacto no relatório final.
+
 ## `--selftest-ui SOURCE` (A5)
 
 O cliente abre sem origem, com o menu aberto. O selftest empurra eventos SDL na fila real, como se fosse o usuário:
