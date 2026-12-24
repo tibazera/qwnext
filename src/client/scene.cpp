@@ -1,13 +1,17 @@
 #include "client/scene.h"
 
+#include "client/motion.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <optional>
+#include <random>
 
 namespace qw {
 
-static int newestPlayerSequence(const SvcParser& p) {
+int newestPlayerSequence(const SvcParser& p) {
     int newest = 0;
     for (const PlayerState& s : p.playerStates) newest = std::max(newest, s.sequence);
     return newest;
@@ -105,10 +109,35 @@ void effectLight(int effects, const float* org, Scene& out) {
     else if (effects & 128) out.lights.push_back({{org[0], org[1], org[2]}, 200, {1.6f, 0.5f, 0.4f}});
     else if (effects & 8) out.lights.push_back({{org[0], org[1], org[2]}, 200});
 }
+
+// Where the bolt of a player looking along angles ends (W_FireLightning: 600 units from 16 above the origin, through
+// players, up to the world), moved from the server's last word (sent) towards the aim by share. CL_UpdateBeams.
+void aimBolt(const Collision& world, const Solids& solids, const float org[3], const float angles[3], float share, float end[3]) {
+    const float d2r = 3.14159265f / 180, from[3] = {org[0], org[1], org[2] + 16};
+    const float d[3] = {end[0] - from[0], end[1] - from[1], end[2] - from[2]};
+    const float pitch = -std::atan2(d[2], std::sqrt(d[0] * d[0] + d[1] * d[1])) / d2r, yaw = std::atan2(d[1], d[0]) / d2r;
+    const float a[2] = {(pitch + angleDiff(angles[0], pitch) * share) * d2r, (yaw + angleDiff(angles[1], yaw) * share) * d2r};
+    const float to[3] = {from[0] + 600 * std::cos(a[0]) * std::cos(a[1]), from[1] + 600 * std::cos(a[0]) * std::sin(a[1]),
+                         from[2] - 600 * std::sin(a[0])};
+    const Collision::Trace t = world.traceLine(solids.ents, from, to);
+    for (int k = 0; k < 3; k++) end[k] = t.endpos[k];
+}
 }  // namespace
 
-void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
+void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& opt) {
     out = Scene{};
+    const Motion* m = opt.motion;
+    const double now = out.now = m ? m->now() : p.now;
+    auto pose = [&](int slot) {
+        const PlayerState& s = p.playerStates[slot];
+        return m ? m->player(slot, s) : Motion::Pose{{s.origin[0], s.origin[1], s.origin[2]}, {s.viewangles[0], s.viewangles[1], s.viewangles[2]}};
+    };
+    auto add = [&](SceneEntity se, const float* org, const float* ang) {
+        const Motion::Pose at = m ? m->entity(se.number, org, ang) : Motion::Pose{{org[0], org[1], org[2]}, {ang[0], ang[1], ang[2]}};
+        for (int k = 0; k < 3; k++) { se.origin[k] = at.origin[k]; se.angles[k] = at.angles[k]; }
+        if (!se.model.empty()) out.entities.push_back(std::move(se));
+        return at;
+    };
     if (p.models.size() >= 2) out.map = p.models[1];
     auto modelName = [&](int idx) { return idx > 0 && static_cast<size_t>(idx) < p.models.size() ? p.models[idx] : std::string(); };
 
@@ -119,51 +148,62 @@ void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
     }
     out.tracked = track;
     if (track >= 0) {
-        const PlayerState& s = p.playerStates[track];
-        for (int k = 0; k < 3; k++) { out.eye[k] = s.origin[k]; out.angles[k] = s.viewangles[k]; }
+        const Motion::Pose s = pose(track);
+        for (int k = 0; k < 3; k++) { out.eye[k] = s.origin[k]; out.angles[k] = s.angles[k]; }
         out.eye[2] += 22;  // DEFAULT_VIEWHEIGHT
     }
     if (p.validSequence)
         for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
-            SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            SceneEntity se{modelName(e.modelindex), e.frame};
             se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
-            if (!se.model.empty()) out.entities.push_back(se);
-            effectLight(e.effects, e.origin, out);
+            effectLight(e.effects, add(std::move(se), e.origin, e.angles).origin, out);
         }
     if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
         for (const RdEntity& e : p.rdEntities) {
             if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
-            SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+            SceneEntity se{modelName(e.modelindex), e.frame};
             se.number = e.number;
             bodyColors(p, e.modelindex, e.colormap, se);
-            if (!se.model.empty()) out.entities.push_back(se);
-            effectLight(static_cast<int>(e.effects), e.origin, out);
+            effectLight(static_cast<int>(e.effects), add(std::move(se), e.origin, e.angles).origin, out);
         }
     for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
         if (!playerCurrent(p, j)) continue;
-        const PlayerState& o = p.playerStates[j];
-        effectLight(o.effects, o.origin, out);
-        if (p.muzzleFlash[j] >= 0 && p.now >= p.muzzleFlash[j] && p.now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
-            const float yaw = o.viewangles[1] / 57.29578f, pitch = o.viewangles[0] / 57.29578f;
+        const Motion::Pose o = pose(j);
+        effectLight(p.playerStates[j].effects, o.origin, out);
+        if (p.muzzleFlash[j] >= 0 && now >= p.muzzleFlash[j] && now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
+            const float yaw = o.angles[1] / 57.29578f, pitch = o.angles[0] / 57.29578f;
             const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
             out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f, 0.98f, 0.65f}});
         }
     }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
-        if (x.start < 0 || p.now < x.start || p.now - x.start >= 1) continue;
-        if (p.now - x.start < 0.5)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
-            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (p.now - x.start)), {1.35f, 0.88f, 0.48f}});
-        out.entities.push_back({"progs/s_explod.spr", static_cast<int>((p.now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
+        if (x.start < 0 || now < x.start || now - x.start >= 1) continue;
+        if (now - x.start < 0.5)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
+            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (now - x.start)), {1.35f, 0.88f, 0.48f}});
+        out.entities.push_back({"progs/s_explod.spr", static_cast<int>((now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
+    std::optional<Solids> solids;
+    static std::minstd_rand dice;
+    out.beamEnds.resize(p.beams.size());
     for (size_t bi = 0; bi < p.beams.size(); bi++) {  // CL_UpdateBeams: 30-unit bolt segments from start to end
         const Beam& b = p.beams[bi];
-        if (b.endTime < p.now || b.type < 1 || b.type > 3) continue;
-        float start[3] = {b.start[0], b.start[1], b.start[2]};
-        if (b.entity >= 1 && b.entity <= kMaxClients && b.entity - 1 == track)  // the followed player shoots from the eye
+        out.beamEnds[bi] = {b.end[0], b.end[1], b.end[2]};
+        if (b.endTime < now || b.type < 1 || b.type > 3) continue;
+        float start[3] = {b.start[0], b.start[1], b.start[2]}, *end = out.beamEnds[bi].data();
+        const int shooter = b.entity >= 1 && b.entity <= kMaxClients && playerCurrent(p, b.entity - 1) ? b.entity - 1 : -1;
+        if (shooter >= 0 && m) {
+            const Motion::Pose at = pose(shooter);
+            for (int k = 0; k < 3; k++) start[k] = at.origin[k] + (k == 2 ? 16 : 0);
+            if (opt.world && opt.fakeShaft > 0) {
+                if (!solids) solids = solidsOf(p);
+                aimBolt(*opt.world, *solids, at.origin, at.angles, opt.fakeShaft, end);
+            }
+        }
+        if (shooter >= 0 && shooter == track)  // the followed player shoots from the eye
             for (int k = 0; k < 3; k++) start[k] = out.eye[k] - (k == 2 ? 22 : 0);
-        out.lights.push_back({{b.end[0], b.end[1], b.end[2]}, 180, {0.6f, 0.85f, 1.6f}, true});
-        float dist[3] = {b.end[0] - start[0], b.end[1] - start[1], b.end[2] - start[2]};
+        out.lights.push_back({{end[0], end[1], end[2]}, 180, {0.6f, 0.85f, 1.6f}, true});
+        float dist[3] = {end[0] - start[0], end[1] - start[1], end[2] - start[2]};
         float yaw = 0, pitch = 0;
         if (dist[0] == 0 && dist[1] == 0) pitch = dist[2] > 0 ? 90 : 270;
         else {
@@ -177,17 +217,18 @@ void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody) {
         for (float& v : dist) v /= d;
         const std::string model = b.type == 1 ? "progs/bolt.mdl" : b.type == 2 ? "progs/bolt2.mdl" : "progs/bolt3.mdl";
         float org[3] = {start[0], start[1], start[2]};
+        const size_t roll = bi * 59 + (m ? dice() % 360 : 0);  // QW rolls the bolt at random every frame; captures (no motion) do not
         for (int seg = 0; d > 0 && seg < 128; seg++, d -= 30) {  // ponytail: 128 segments (3840 units) cap
-            // QW rolls each segment at random every frame; a fixed spread per segment keeps captures reproducible
-            out.entities.push_back({model, 0, {org[0], org[1], org[2]}, {pitch, yaw, static_cast<float>((seg * 137 + bi * 59) % 360)}});
+            out.entities.push_back({model, 0, {org[0], org[1], org[2]}, {pitch, yaw, static_cast<float>((seg * 137 + roll) % 360)}});
             for (int k = 0; k < 3; k++) org[k] += dist[k] * 30;
         }
     }
     for (int j = 0; j < kMaxClients; j++) {
-        if ((j == track && !trackedBody) || !playerCurrent(p, j)) continue;
+        if ((j == track && !opt.trackedBody) || !playerCurrent(p, j)) continue;
         const PlayerState& o = p.playerStates[j];
+        const Motion::Pose at = pose(j);
         // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
-        SceneEntity se{modelName(o.modelindex), o.frame, {o.origin[0], o.origin[1], o.origin[2]}, {-o.viewangles[0] / 3, o.viewangles[1], 0}};
+        SceneEntity se{modelName(o.modelindex), o.frame, {at.origin[0], at.origin[1], at.origin[2]}, {-at.angles[0] / 3, at.angles[1], 0}};
         if (o.modelindex == p.playerModel && p.playerModel) {  // a PF_MODEL replacement keeps its own skin, like GLQW
             se.slot = j;
             se.colors = playerColors(p.players[j].userinfo);

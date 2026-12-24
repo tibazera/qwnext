@@ -1,11 +1,15 @@
 // What the renderer needs from the protocol state: map, camera eye and the visible entities.
 // Shared by demo playback and the live spectator.
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 #include "proto/svc.h"
 
 namespace qw {
+
+class Motion;
+class Collision;
 
 struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
@@ -37,11 +41,13 @@ struct SceneLight {
 };
 
 struct Scene {
+    double now = 0;         // the moment it shows, on SvcParser::now's clock
     std::string map;        // models[1], empty before the modellist
     int tracked = -1;       // player slot the eye follows, -1 = none
     float eye[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
     std::vector<SceneEntity> entities;
     std::vector<SceneLight> lights;  // effects glows, muzzle flashes, explosions; Assets users add rocket lights
+    std::vector<std::array<float, 3>> beamEnds;  // where each of SvcParser::beams is drawn to
 };
 
 // ezQuake teamcolor/enemycolor, teamskin/enemyskin and noskins.
@@ -55,9 +61,19 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
 
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);
+int newestPlayerSequence(const SvcParser& p);  // of the packet that last had players, 0 = none yet
+
+struct SceneOptions {
+    bool trackedBody = false;         // chase camera: the followed player's body too
+    const Motion* motion = nullptr;   // where things are between packets; none = just what the newest packet says
+    // With motion and world, a player's lightning leaves the shooter as drawn, follows the aim on every frame and stops
+    // at the map (cl_fakeshaft, for everyone: the server only says where it goes 10 times a second).
+    const Collision* world = nullptr;
+    float fakeShaft = 1;  // 0 = where the server said, 1 = where the shooter looks
+};
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.
-void buildScene(const SvcParser& p, int track, Scene& out, bool trackedBody = false);  // trackedBody: chase camera
+void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o = {});
 
 }  // namespace qw

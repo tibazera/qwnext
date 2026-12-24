@@ -69,12 +69,21 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
     for (size_t i = 0; i < lm->n; i++) {
         const size_t o = lm->ofs + i * 64;
         const int h0 = s32(b, o + 36), h1 = s32(b, o + 40);
-        if (i == 0) {
-            if (h0 < 0 || static_cast<size_t>(h0) >= c.hull0_.size()) return std::nullopt;
-            c.head0_ = h0;
-        }
-        // An empty clip hull is a model the player passes through (-1 = empty contents, like a leaf).
+        const bool ok0 = h0 >= 0 && static_cast<size_t>(h0) < c.hull0_.size();
+        if (i == 0 && !ok0) return std::nullopt;
+        // An empty hull is a model that lets everything through (-1 = empty contents, like a leaf).
+        c.heads0_.push_back(ok0 ? h0 : kContentsEmpty);
         c.heads_.push_back(h1 >= 0 && static_cast<size_t>(h1) < c.clip_.size() ? h1 : kContentsEmpty);
+    }
+    c.box_ = static_cast<int>(c.clip_.size());  // PM_InitBoxHull: a player's box, grown by the size of the player who runs into it
+    for (int i = 0; i < 6; i++) {
+        const int axis = i / 2;
+        const float d = i % 2 ? kPlayerMins[axis] - kPlayerMaxs[axis] : kPlayerMaxs[axis] - kPlayerMins[axis];
+        Node nd{static_cast<int>(c.planes_.size()), {}};
+        nd.child[i % 2] = kContentsEmpty;
+        nd.child[1 - i % 2] = i < 5 ? c.box_ + i + 1 : kContentsSolid;
+        c.planes_.push_back({{axis == 0 ? 1.0f : 0.0f, axis == 1 ? 1.0f : 0.0f, axis == 2 ? 1.0f : 0.0f}, d, axis});
+        c.clip_.push_back(nd);
     }
     return c;
 }
@@ -89,37 +98,38 @@ int Collision::contents(const std::vector<Node>& h, int num, const float p[3]) c
     return num < 0 ? num : kContentsSolid;
 }
 
-int Collision::pointContents(const float p[3]) const { return contents(hull0_, head0_, p); }
+int Collision::pointContents(const float p[3]) const { return contents(hull0_, heads0_[0], p); }
 
 bool Collision::hull1Solid(int model, const float p[3]) const {
+    if (model == kPlayerBox) return contents(clip_, box_, p) == kContentsSolid;
     if (model < 0 || static_cast<size_t>(model) >= heads_.size()) return false;
     return contents(clip_, heads_[model], p) == kContentsSolid;
 }
 
-// SV_RecursiveHullCheck on hull 1.
-bool Collision::recursive(int head, int num, float p1f, float p2f, const float p1[3], const float p2[3], Trace& t) const {
+// SV_RecursiveHullCheck.
+bool Collision::recursive(const std::vector<Node>& h, int head, int num, float p1f, float p2f, const float p1[3], const float p2[3], Trace& t) const {
     if (num < 0) {
         if (num != kContentsSolid) t.allsolid = false;
         else t.startsolid = true;
         return true;
     }
-    const Node& nd = clip_[num];
+    const Node& nd = h[num];
     const Plane& pl = planes_[nd.plane];
     const float t1 = (pl.type < 3 ? p1[pl.type] : dot(pl.n, p1)) - pl.d;
     const float t2 = (pl.type < 3 ? p2[pl.type] : dot(pl.n, p2)) - pl.d;
-    if (t1 >= 0 && t2 >= 0) return recursive(head, nd.child[0], p1f, p2f, p1, p2, t);
-    if (t1 < 0 && t2 < 0) return recursive(head, nd.child[1], p1f, p2f, p1, p2, t);
+    if (t1 >= 0 && t2 >= 0) return recursive(h, head, nd.child[0], p1f, p2f, p1, p2, t);
+    if (t1 < 0 && t2 < 0) return recursive(h, head, nd.child[1], p1f, p2f, p1, p2, t);
     float frac = t1 < 0 ? (t1 + kDistEpsilon) / (t1 - t2) : (t1 - kDistEpsilon) / (t1 - t2);
     frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
     float midf = p1f + (p2f - p1f) * frac;
     float mid[3];
     for (int i = 0; i < 3; i++) mid[i] = p1[i] + frac * (p2[i] - p1[i]);
     const int side = t1 < 0;
-    if (!recursive(head, nd.child[side], p1f, midf, p1, mid, t)) return false;
-    if (contents(clip_, nd.child[side ^ 1], mid) != kContentsSolid) return recursive(head, nd.child[side ^ 1], midf, p2f, mid, p2, t);
+    if (!recursive(h, head, nd.child[side], p1f, midf, p1, mid, t)) return false;
+    if (contents(h, nd.child[side ^ 1], mid) != kContentsSolid) return recursive(h, head, nd.child[side ^ 1], midf, p2f, mid, p2, t);
     if (t.allsolid) return false;  // never got out of the solid area
     for (int i = 0; i < 3; i++) t.normal[i] = side ? -pl.n[i] : pl.n[i];
-    while (contents(clip_, head, mid) == kContentsSolid) {  // shouldn't happen
+    while (contents(h, head, mid) == kContentsSolid) {  // shouldn't happen
         frac -= 0.1f;
         if (frac < 0) {
             t.fraction = midf;
@@ -134,19 +144,29 @@ bool Collision::recursive(int head, int num, float p1f, float p2f, const float p
     return false;
 }
 
-// PM_PlayerMove (pmovetst.c): the nearest stop over all physents.
 Collision::Trace Collision::trace(const std::vector<Physent>& ents, const float start[3], const float end[3]) const {
+    return sweep(clip_, heads_, box_, ents, start, end);
+}
+
+Collision::Trace Collision::traceLine(const std::vector<Physent>& ents, const float start[3], const float end[3]) const {
+    return sweep(hull0_, heads0_, kContentsEmpty, ents, start, end);  // players do not stop a line
+}
+
+// PM_PlayerMove (pmovetst.c): the nearest stop over all physents.
+Collision::Trace Collision::sweep(const std::vector<Node>& h, const std::vector<int>& heads, int box, const std::vector<Physent>& ents,
+                                  const float start[3], const float end[3]) const {
     Trace total;
     total.allsolid = false;
     copy(end, total.endpos);
     for (size_t i = 0; i < ents.size(); i++) {
         const Physent& pe = ents[i];
-        if (pe.model < 0 || static_cast<size_t>(pe.model) >= heads_.size()) continue;
+        if (pe.model != kPlayerBox && (pe.model < 0 || static_cast<size_t>(pe.model) >= heads.size())) continue;
+        const int head = pe.model == kPlayerBox ? box : heads[pe.model];
         float s[3], e[3];
         for (int k = 0; k < 3; k++) { s[k] = start[k] - pe.origin[k]; e[k] = end[k] - pe.origin[k]; }
         Trace t;
         copy(e, t.endpos);
-        recursive(heads_[pe.model], heads_[pe.model], 0, 1, s, e, t);
+        recursive(h, head, head, 0, 1, s, e, t);
         if (t.allsolid) t.startsolid = true;
         if (t.startsolid) t.fraction = 0;
         if (t.fraction < total.fraction) {  // did we clip the move?
@@ -378,9 +398,11 @@ struct Pm {
         float point[3] = {s.origin[0], s.origin[1], s.origin[2] - 1};  // if the player hull point one unit down is solid, on ground
         if (s.velocity[2] > 180) {
             s.onground = false;
+            s.ground = -1;
         } else {
             const Collision::Trace t = move(s.origin, point);
             s.onground = t.normal[2] >= 0.7f && t.fraction < 1;
+            s.ground = s.onground ? t.ent : -1;
             if (s.onground) {
                 s.waterjumptime = 0;
                 if (!t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
@@ -481,9 +503,9 @@ void playerMove(const Collision& c, const std::vector<Collision::Physent>& ents,
                 const PmoveCmd& cmd, PmoveState& s) {
     if (cmd.msec > 50) {  // CL_PredictUsercmd: split up very long moves
         PmoveCmd half = cmd;
-        half.msec = cmd.msec / 2;
+        half.msec = std::floor(cmd.msec / 2);
         playerMove(c, ents, mv, dead, half, s);
-        half.msec = cmd.msec - cmd.msec / 2;
+        half.msec = cmd.msec - half.msec;
         playerMove(c, ents, mv, dead, half, s);
         return;
     }

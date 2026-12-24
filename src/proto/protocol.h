@@ -17,6 +17,7 @@ inline constexpr int kUpdateMask = kUpdateBackup - 1;
 
 // FTE_PEXT_*
 inline constexpr uint32_t kFteTrans = 0x00000008;
+inline constexpr uint32_t kFteAccurateTimings = 0x00000040;  // STAT_TIME (the server's clock) with every packet
 inline constexpr uint32_t kFteHlbsp = 0x00000200;
 inline constexpr uint32_t kFteModelDbl = 0x00001000;
 inline constexpr uint32_t kFteEntityDbl = 0x00002000;
@@ -46,9 +47,19 @@ struct Extensions {
 // What this build can decode. Only these bits are ever announced (spec 05, section 3).
 inline constexpr Extensions kSupported{
     kFteTrans | kFteHlbsp | kFteModelDbl | kFteEntityDbl | kFteEntityDbl2 | kFteFloatCoords | kFteColourMod |
-        kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet | kFteChunkedDownloads,
+        kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet | kFteChunkedDownloads | kFteAccurateTimings,
     kFte2ReplacementDeltas,
     kMvdFloatCoords,
+};
+
+inline constexpr int kStatTime = 17;  // STAT_TIME, milliseconds
+
+// One movement command (QW usercmd_t without msec, which whoever sends it knows).
+struct Usercmd {
+    float angles[3] = {0, 0, 0};  // pitch, yaw, roll in degrees
+    int16_t forward = 0, side = 0, up = 0;
+    uint8_t buttons = 0;  // 1 attack, 2 jump
+    uint8_t impulse = 0;
 };
 
 enum Svc : uint8_t {

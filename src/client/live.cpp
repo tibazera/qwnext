@@ -113,19 +113,25 @@ public:
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
     std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
-    std::vector<Usercmd> unacknowledged() const {
-        std::vector<Usercmd> v;
-        if (!chan_) return v;
-        const int last = chan_->outgoingSequence() - 1, ack = chan_->incomingAcknowledged();
-        for (int q = std::max(ack, last - (kUpdateBackup - 2)); q <= last; ++q) v.push_back(sent_[q & kUpdateMask]);
-        return v;
+    PendingMoves pending() const {
+        PendingMoves m;
+        m.held = cmd_;
+        m.msec = opt_.msec;
+        if (!chan_) return m;
+        m.sequence = chan_->outgoingSequence() - 1;
+        for (int q = std::max(chan_->incomingAcknowledged(), m.sequence - (kUpdateBackup - 2)); q <= m.sequence; ++q)
+            m.cmds.push_back(sent_[q & kUpdateMask]);
+        m.ms = std::max(0.0f, static_cast<float>(opt_.msec) + std::chrono::duration<float, std::milli>(Clock::now() - nextSend_).count());
+        return m;
     }
-    int msec() const { return opt_.msec; }
+    double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
+        tapped_ |= c.buttons;  // and so does a button pressed and released between two sends
         cmd_ = c;
         cmd_.impulse = imp;
+        cmd_.buttons |= tapped_;
     }
     std::vector<std::string> prints_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
@@ -165,6 +171,7 @@ private:
 
     Options opt_;
     Usercmd cmd_;                                // what the next move carries
+    uint8_t tapped_ = 0;                         // buttons down at any time since the last move
     std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
     Clock::time_point start_ = Clock::now();
     UdpSocket sock_;
@@ -517,6 +524,7 @@ void Session::sendMove() {
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
     cmd_.impulse = 0;
+    tapped_ = 0;
     const Usercmd null;
     const Usercmd& c0 = sent_[(seq - 2) & kUpdateMask];
     const Usercmd& c1 = sent_[(seq - 1) & kUpdateMask];
@@ -538,7 +546,7 @@ void Session::sendMove() {
     } else {
         f.deltaSequence = -1;
     }
-    if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec));
+    if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec), c2);
     if (dl_ && dl_->state() == Download::State::Active) {
         // Chunk requests ride in the unreliable part, as ezQuake does (CL_SendChunkDownloadReq).
         for (int i : dl_->due(kChunksPerPacket, static_cast<int64_t>(now() * 1000))) {
@@ -791,29 +799,45 @@ void LiveSession::forward(const std::string& line) { s_->forward(line); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
 bool LiveSession::stopRecord() { return s_->stopRecord(); }
 bool LiveSession::recording() const { return s_->recording(); }
-std::vector<Usercmd> LiveSession::unacknowledged() const { return s_->unacknowledged(); }
-int LiveSession::msec() const { return s_->msec(); }
+PendingMoves LiveSession::pending() const { return s_->pending(); }
+double LiveSession::clock() const { return s_->clock(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }
 
-PmoveState predictOwn(const SvcParser& p, const Collision& c, const std::vector<Usercmd>& cmds, int msec) {
+Solids solidsOf(const SvcParser& p) {
+    Solids s{std::vector<Collision::Physent>(1), {0}};
+    auto add = [&](int number, int modelindex, const float* org) {
+        if (modelindex <= 0 || static_cast<size_t>(modelindex) >= p.models.size()) return;
+        const std::string& m = p.models[modelindex];
+        if (m.size() < 2 || m[0] != '*') return;
+        s.ents.push_back({std::atoi(m.c_str() + 1), {org[0], org[1], org[2]}});
+        s.numbers.push_back(number);
+    };
+    if (p.validSequence)
+        for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) add(e.number, e.modelindex, e.origin);
+    if (p.rdValid)
+        for (const RdEntity& e : p.rdEntities)
+            if (e.number > kMaxClients) add(e.number, e.modelindex, e.origin);
+    return s;
+}
+
+Movevars movevars(const SvcParser& p) {
+    const auto& v = p.movevars;
+    return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+}
+
+PmoveCmd pmoveCmd(const Usercmd& u, float msec) {
+    return {{u.angles[0], u.angles[1], u.angles[2]}, static_cast<float>(u.forward), static_cast<float>(u.side),
+            static_cast<float>(u.up), u.buttons, msec};
+}
+
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const std::vector<Usercmd>& cmds, int msec) {
     const PlayerState& me = p.playerStates[p.playernum];
     PmoveState st;
     for (int k = 0; k < 3; k++) { st.origin[k] = me.origin[k]; st.velocity[k] = me.velocity[k]; }
-    std::vector<Collision::Physent> ents(1);  // the world, then brush models (CL_SetSolidEntities)
-    if (p.validSequence)
-        for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
-            if (e.modelindex <= 0 || static_cast<size_t>(e.modelindex) >= p.models.size()) continue;
-            const std::string& m = p.models[e.modelindex];
-            if (m.size() > 1 && m[0] == '*') ents.push_back({std::atoi(m.c_str() + 1), {e.origin[0], e.origin[1], e.origin[2]}});
-        }
-    const auto& v = p.movevars;
-    const Movevars mv{v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+    const Movevars mv = movevars(p);
     for (size_t i = 0; i < cmds.size(); i++) {
-        const Usercmd& u = cmds[i];
-        if (i == 0) { st.jumpHeld = u.buttons & 2; continue; }  // the answered one: only whether jump was held
-        const PmoveCmd pc{{u.angles[0], u.angles[1], u.angles[2]}, static_cast<float>(u.forward), static_cast<float>(u.side),
-                          static_cast<float>(u.up), u.buttons, msec};
-        playerMove(c, ents, mv, false, pc, st);
+        if (i == 0) st.jumpHeld = cmds[i].buttons & 2;  // the answered one: only whether jump was held
+        else playerMove(c, solids.ents, mv, false, pmoveCmd(cmds[i], static_cast<float>(msec)), st);
     }
     return st;
 }

@@ -26,8 +26,8 @@ public:
     void effect(const TempEvent& e);
     // Moves every particle to `now` (the clock the events carry); drops the dead ones. A clock going back clears.
     void run(double now);
-    // Spawns the parser's events not seen yet, then runs to its clock. One parser per Particles until reset().
-    void feed(const SvcParser& p);
+    // Spawns the parser's events not seen yet, then runs to now (the parser's clock). One parser per Particles until reset().
+    void feed(const SvcParser& p, double now);
     void reset() { live_.clear(); now_ = -1; seen_ = 0; trails_.clear(); }
     // R_RocketTrail for a moving model with trail flags (MdlModel::flags): particles every 3 units from its last
     // position (kept per entity number) to `org`. A jump of 200+ units (teleport, respawn) starts a new trail.
@@ -41,7 +41,8 @@ private:
     std::vector<Particle> live_;
     double now_ = -1;
     uint64_t seen_ = 0;  // SvcParser::tempEventCount already spawned
-    std::map<int, std::array<float, 3>> trails_;  // entity number -> last position
+    struct Trail { std::array<float, 3> org; float left = 0; };  // left: units still to go to the next particle
+    std::map<int, Trail> trails_;  // by entity number
     int tracer_ = 0;
     uint32_t seed_ = 1;
 };

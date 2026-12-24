@@ -166,6 +166,8 @@ Settings Settings::parse(const std::string& text) {
         else if ((key == "sys_inactivesound" || key == "cl_run") && (value == "0" || value == "1"))
             (key == "cl_run" ? s.alwaysRun : s.inactiveSound) = value == "1";
         else if (key == "cl_bob") s.viewBob = std::strtod(value.c_str(), nullptr) != 0;
+        else if (key == "cl_nolerp") s.noLerp = std::strtod(value.c_str(), nullptr) != 0;
+        else if (key == "cl_fakeshaft") { const float f = std::strtof(value.c_str(), nullptr); if (f >= 0 && f <= 1) s.fakeShaft = f; }
         else if (key == "scr_clock" && (value == "0" || value == "1")) s.showClock = value == "1";
         else if (key == "scr_consize" || key == "scr_conalpha") parseConsole(key, value, s);
         else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
@@ -209,7 +211,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
            "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_wateralpha " + pct(waterAlpha) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {

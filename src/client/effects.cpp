@@ -169,24 +169,26 @@ void Effects::effect(const TempEvent& e, const Collision* solid) {
     }
 }
 
-void Effects::feed(const SvcParser& p, const Collision* solid) {
-    if (p.now < now_) reset();
-    if (epoch_ < 0) epoch_ = p.now;
-    now_ = p.now;
+void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen) {
+    const double now = seen ? seen->now : p.now;
+    if (now < now_) reset();
+    if (epoch_ < 0) epoch_ = now;
+    now_ = now;
     if (p.tempEventCount < seen_) seen_ = 0;  // another parser
     const size_t fresh = static_cast<size_t>(std::min<uint64_t>(p.tempEventCount - seen_, p.tempEvents.size()));
     for (size_t i = p.tempEvents.size() - fresh; i < p.tempEvents.size(); ++i)
-        if (p.now - p.tempEvents[i].time < 2) effect(p.tempEvents[i], solid);  // older: skipped over by a demo jump
+        if (now - p.tempEvents[i].time < 2) effect(p.tempEvents[i], solid);  // older: skipped over by a demo jump
     seen_ = p.tempEventCount;
     for (size_t i = 0; i < p.beams.size(); i++) {  // lightning: where the bolt lands it burns, 25 times a second
         const Beam& b = p.beams[i];
-        if (!b.type || b.endTime < p.now || beamNext_[i] > p.now) continue;
-        beamNext_[i] = p.now + 0.04;
+        if (!b.type || b.endTime < now || beamNext_[i] > now) continue;
+        beamNext_[i] = now + 0.04;
+        const float* end = seen && i < seen->beamEnds.size() ? seen->beamEnds[i].data() : b.end;
         float n[3];
-        surfaceNormal(solid, b.end, n);
-        emit({S::Glow, 22, 14, 0x80b0ffb0, 0x3050ff00, 0.1f, 0, 0}, b.end, kNone, p.now);
-        burst({S::Spark, 0.4f, 0.15f, 0xc0e0ffff, 0x4060ffd0, 0.3f, 2, 500}, 4, b.end, n, 0.9f, 80, 300, p.now);
-        if (rnd() < 0.3f) burst({S::Smoke, 3, 12, 0x60606880, 0x50505800, 0.8f, 2, -40}, 1, b.end, n, 0.5f, 10, 40, p.now);
+        surfaceNormal(solid, end, n);
+        emit({S::Glow, 22, 14, 0x80b0ffb0, 0x3050ff00, 0.1f, 0, 0}, end, kNone, now);
+        burst({S::Spark, 0.4f, 0.15f, 0xc0e0ffff, 0x4060ffd0, 0.3f, 2, 500}, 4, end, n, 0.9f, 80, 300, now);
+        if (rnd() < 0.3f) burst({S::Smoke, 3, 12, 0x60606880, 0x50505800, 0.8f, 2, -40}, 1, end, n, 0.5f, 10, 40, now);
     }
 }
 

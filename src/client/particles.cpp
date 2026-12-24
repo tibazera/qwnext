@@ -105,28 +105,30 @@ void Particles::effect(const TempEvent& e) {
     }
 }
 
-void Particles::feed(const SvcParser& p) {
+void Particles::feed(const SvcParser& p, double now) {
     if (p.tempEventCount < seen_) seen_ = 0;  // another parser
     const size_t fresh = static_cast<size_t>(std::min<uint64_t>(p.tempEventCount - seen_, p.tempEvents.size()));
     for (size_t i = p.tempEvents.size() - fresh; i < p.tempEvents.size(); ++i) effect(p.tempEvents[i]);
     seen_ = p.tempEventCount;
-    run(p.now);
+    run(now);
 }
 
 void Particles::trail(int number, uint32_t flags, const float org[3], double now) {
     const int type = flags & 1 ? 0 : flags & 2 ? 1 : flags & 4 ? 2 : flags & 32 ? 4 : flags & 16 ? 3 : flags & 64 ? 5 : flags & 128 ? 6 : -1;
     if (type < 0) return;
-    auto [it, fresh] = trails_.try_emplace(number, std::array<float, 3>{org[0], org[1], org[2]});
-    float start[3] = {it->second[0], it->second[1], it->second[2]};
-    it->second = {org[0], org[1], org[2]};
-    float vec[3] = {org[0] - start[0], org[1] - start[1], org[2] - start[2]};
-    float len = std::sqrt(vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2]);
-    if (fresh || len <= 0 || len >= 200) return;
+    auto [it, fresh] = trails_.try_emplace(number, Trail{{org[0], org[1], org[2]}});
+    Trail& tr = it->second;
+    const float from[3] = {tr.org[0], tr.org[1], tr.org[2]};
+    tr.org = {org[0], org[1], org[2]};
+    float vec[3] = {org[0] - from[0], org[1] - from[1], org[2] - from[2]};
+    const float len = std::sqrt(vec[0] * vec[0] + vec[1] * vec[1] + vec[2] * vec[2]);
+    if (fresh || len <= 0) return;
+    if (len >= 200) { tr.left = 0; return; }
     for (float& v : vec) v /= len;
-    while (len > 0) {
-        len -= 3;
+    for (; tr.left < len; tr.left += type == 4 ? 6 : 3) {
+        const float start[3] = {from[0] + vec[0] * tr.left, from[1] + vec[1] * tr.left, from[2] + vec[2] * tr.left};
         Particle* p = spawn(now);
-        if (!p) return;
+        if (!p) break;
         p->die = now + 2;
         switch (type) {
             case 0:  // rocket
@@ -141,7 +143,6 @@ void Particles::trail(int number, uint32_t flags, const float org[3], double now
                 p->type = Particle::Grav;
                 p->color = 67 + (rnd() & 3);
                 for (int k = 0; k < 3; k++) p->org[k] = start[k] + ((rnd() % 6) - 3);
-                if (type == 4) len -= 3;
                 break;
             case 3:  // tracers (wizard, death knight)
             case 5:
@@ -160,8 +161,8 @@ void Particles::trail(int number, uint32_t flags, const float org[3], double now
                 for (int k = 0; k < 3; k++) p->org[k] = start[k] + ((rnd() & 15) - 8);
                 break;
         }
-        for (int k = 0; k < 3; k++) start[k] += vec[k] * 3;
     }
+    tr.left = std::max(0.0f, tr.left - len);
 }
 
 // R_DrawParticles' movement half, in one step from the previous clock to `now`.

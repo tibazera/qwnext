@@ -9,18 +9,27 @@
 
 namespace qw {
 
-// One movement command (QW usercmd_t without msec, which the session fills in).
-struct Usercmd {
-    float angles[3] = {0, 0, 0};  // pitch, yaw, roll in degrees
-    int16_t forward = 0, side = 0, up = 0;
-    uint8_t buttons = 0;  // 1 attack, 2 jump
-    uint8_t impulse = 0;
-};
 void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uint8_t msec);  // MSG_WriteDeltaUsercmd
 
+// What blocks a player (CL_SetSolidEntities): the world first (number 0), then the brush models of the newest packet.
+struct Solids {
+    std::vector<Collision::Physent> ents;
+    std::vector<int> numbers;  // entity number of each
+};
+Solids solidsOf(const SvcParser& p);
+Movevars movevars(const SvcParser& p);
+PmoveCmd pmoveCmd(const Usercmd& u, float msec);
+
 // CL_PredictMove: our own player from the newest server state, moved by the commands it has not answered
-// (cmds as LiveSession::unacknowledged gives them: the answered one first). Brush entities block like the world.
-PmoveState predictOwn(const SvcParser& p, const Collision& c, const std::vector<Usercmd>& cmds, int msec);
+// (cmds as LiveSession::pending gives them: the answered one first).
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const std::vector<Usercmd>& cmds, int msec);
+
+struct PendingMoves {
+    std::vector<Usercmd> cmds;  // the command the newest server frame answers, then every one sent after it (msec each)
+    Usercmd held;               // the one being typed: it goes with the next send
+    int msec = 13, sequence = 0;  // of the newest one sent
+    float ms = 0;               // how long ago that one was due
+};
 
 struct LiveOptions {
     std::string server;
@@ -51,16 +60,15 @@ public:
     const std::string& error() const;
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
-    void setCmd(const Usercmd& c);
+    void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
     bool startRecord(const std::string& path);  // false if already recording or the file cannot be created
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
-    // Prediction: the command the newest server frame answers, then every one sent after it (msec() each).
-    std::vector<Usercmd> unacknowledged() const;
-    int msec() const;
-    int acknowledged() const;  // the newest outgoing sequence the server answered  // the command sent with every move from now on; an impulse goes out once
+    PendingMoves pending() const;  // for the prediction
+    int acknowledged() const;  // the newest outgoing sequence the server answered
+    double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
     std::vector<std::string> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 

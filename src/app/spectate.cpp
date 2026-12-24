@@ -114,10 +114,10 @@ int main(int argc, char** argv) {
             }
             predicted.erase(predicted.begin(), predicted.upper_bound(ack));
         }
-        const std::vector<qw::Usercmd> cmds = s.unacknowledged();
-        if (cmds.size() > 1) {  // the newest prediction of the last sent sequence, before its answer comes
-            const qw::PmoveState st = qw::predictOwn(s.parser(), *col, cmds, s.msec());
-            predicted[ack + static_cast<int>(cmds.size()) - 1] = {st.origin[0], st.origin[1], st.origin[2]};
+        const qw::PendingMoves moves = s.pending();
+        if (moves.cmds.size() > 1) {  // the newest prediction of the last sent sequence, before its answer comes
+            const qw::PmoveState st = qw::predictOwn(s.parser(), *col, qw::solidsOf(s.parser()), moves.cmds, moves.msec);
+            predicted[moves.sequence] = {st.origin[0], st.origin[1], st.origin[2]};
         }
         qw::Usercmd c;
         const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

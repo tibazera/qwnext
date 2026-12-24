@@ -40,6 +40,7 @@ private:
     double clock_ = 0;
     float start_ = -1;
     int outgoing_ = 0, serverdatas_ = 0;
+    float view_[3] = {0, 0, 0};  // where the recorder looked (dem_cmd): the server never sends a player its own angles
     bool paused_ = false, finished_ = false;
 };
 

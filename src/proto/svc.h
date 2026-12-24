@@ -24,11 +24,14 @@ struct EntityState {
     uint8_t colourmod[3] = {32, 32, 32};
 };
 
+inline constexpr int kPfDead = 1 << 9, kPfSolid = 1 << 23;  // PlayerState::flags (PF_*); solid only with kZExtPfSolid
+
 struct PlayerState {
     int flags = 0, frame = 0, msec = 0, modelindex = 0, skinnum = 0, effects = 0, weaponframe = 0, alpha = 255;
     float origin[3] = {0, 0, 0};
     float velocity[3] = {0, 0, 0};
     float viewangles[3] = {0, 0, 0};  // from the PF_COMMAND usercmd; 0 when the server did not send one
+    int16_t move[3] = {0, 0, 0};      // forward, side and up of that usercmd
     int sequence = 0;                  // incoming sequence of the packet that carried this state
 };
 
@@ -121,6 +124,9 @@ public:
     std::array<float, 10> movevars{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};  // svc_serverdata: gravity .. entgravity
     float setAngles[3] = {0, 0, 0};  // the last svc_setangle (spawn, teleport): a player's own view snaps to it
     uint64_t setAngleCount = 0;      // svc_setangle messages seen
+    bool paused = false;             // svc_setpause: nothing moves until it ends
+    bool intermission = false;       // svc_intermission: the match is over, the view is here until the next map
+    float intermissionOrigin[3] = {0, 0, 0}, intermissionAngles[3] = {0, 0, 0};
     double now = 0;  // the caller's clock for the message being parsed (demo time, or seconds of the session)
     std::array<Beam, 32> beams{};  // MAX_BEAMS
     struct Explosion { float pos[3]; double start = -1; };

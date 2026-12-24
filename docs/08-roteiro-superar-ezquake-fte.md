@@ -20,13 +20,17 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | `watervis nan` liberava a transparência | Mesmo tipo de vantagem | Vale 0, como no ezQuake |
 | O cliente caía quando o servidor encerrava a conexão (faltavam chaves num `if`, desde 23/12) | Expulsão, queda do servidor ou mapa recusado fechavam o jogo | `tests/live/kick.sh`. O compilador agora trata esse engano como erro |
 | A soma de verificação do mapa não era a do ezQuake | Um servidor com o mapa refeito para água transparente, ou com os mapas GPL, recusava o nosso `dm3` original | O `dm3` original entra num servidor com o `dm3` GPL |
+| Impactos e explosões sem som; arma cortada pela parede | O cliente precisa tocar os sons das entidades temporárias; a arma usava a mesma profundidade do mapa | Corrigidos em `ce059d6` |
+| Tudo andava em passos de 13 ms, a qualquer fps | O jogo não parecia liso, e o raio mudava 10 vezes por segundo | `src/client/motion.cpp`, com teste a 1000 quadros por segundo |
+| Demo de jogador tocava com a mira parada, e a nossa gravação salvava a mira zerada | Demos em primeira pessoa inúteis | `testRecordedAngles` |
+| `svc_maxspeed`, `svc_entgravity`, `svc_setpause` e `svc_intermission` descartados | Predição errada quando o modo muda a velocidade, na pausa e no fim da partida | Aplicados |
 | Botões direito e do meio trocados nos binds | O `MOUSE2` importado do ezQuake ia para o botão do meio | Corrigido no código; falta conferir com um mouse de verdade |
 
 ## 3. Onde estamos
 
 | Área | Situação | Prova |
 |---|---|---|
-| Sensação de jogo | **Atrás** | Predição só com comandos já enviados (`src/client/live.cpp`, `unacknowledged` e `predictOwn`); nenhuma interpolação de posição em `src/client/scene.cpp`. O ezQuake tem `cl_nolerp`, `cl_predict_lerp` (`cl_ents.c:504`) e `cl_predict_smoothview` (`cl_pred.c:32`); o FTE tem `cl_lerp_players` (`cl_ents.c:31`) |
+| Sensação de jogo | **Movimento contínuo feito; falta medir ao vivo** (o resto da linha descreve o estado anterior) | Predição só com comandos já enviados (`src/client/live.cpp`, `unacknowledged` e `predictOwn`); nenhuma interpolação de posição em `src/client/scene.cpp`. O ezQuake tem `cl_nolerp`, `cl_predict_lerp` (`cl_ents.c:504`) e `cl_predict_smoothview` (`cl_pred.c:32`); o FTE tem `cl_lerp_players` (`cl_ents.c:31`) |
 | Retorno de dano | **Atrás** | `svc_damage` é lido e descartado (`src/proto/svc.cpp:108`). ezQuake: `V_ParseDamage` (`cl_view.c:267`) |
 | Migração da config | **Atrás** | Das 526 variáveis de cliente alteradas nas 49 configs desta máquina (sem HUD nem servidor), o `importcfg` aproveita 12. Outras 26 já existem no QWNext e são ignoradas, entre elas `sensitivity`, `crosshair`, `m_yaw` e `cl_maxfps` |
 | Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |

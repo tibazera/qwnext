@@ -110,11 +110,26 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 `src/world/pmove.{h,cpp}` porta o `pmove.c`/`pmovetst.c` do QuakeWorld.
 
 - **`Collision::load`:** lê do BSP29 os planos, os nós e folhas (hull 0, montado como no `Mod_MakeHull0`, só para saber se um ponto está na água) e os clipnodes com o `headnode[1]` de cada modelo (hull 1, a caixa do jogador -16..16 × -24..32). Todo índice é conferido na carga; BSP2 não tem predição (ponytail).
-- **`trace`:** `SV_RecursiveHullCheck` no hull 1 de cada physent, a parada mais próxima vence (`PM_PlayerMove`). Physents: o mundo e as entidades com modelo `*N` (portas, elevadores) na posição do último quadro, como `CL_SetSolidEntities`. Outros jogadores não bloqueiam (ponytail: o servidor corrige).
+- **`trace`:** `SV_RecursiveHullCheck` no hull 1 de cada physent, a parada mais próxima vence (`PM_PlayerMove`). Physents: o mundo e as entidades com modelo `*N` (portas, elevadores) na posição do último quadro, como `CL_SetSolidEntities`, e os outros jogadores, como caixas (`Collision::kPlayerBox`, `CL_SetSolidPlayers`). `traceLine` faz o mesmo com um ponto (hull 0): visão do `scr_autoid` e raio.
 - **`playerMove`:** o `PM_PlayerMove` inteiro: nudge, categorize (chão, nível de água), pulo sem pogo, saída da água, atrito (dobrado na beirada), aceleração no chão e no ar (limite 30), nado, deslize em até 4 planos e degraus de 18. Comandos acima de 50 ms são divididos em dois. Os movevars vêm do `svc_serverdata` (`SvcParser::movevars`).
-- **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::unacknowledged`: o respondido primeiro, só para saber se o pulo estava apertado). Sem interpolação entre comandos: a visão anda em passos de `msec` (13 ms).
+- **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::pending`: o respondido primeiro, só para saber se o pulo estava apertado). `svc_maxspeed` e `svc_entgravity` mudam os movevars. O que fica entre dois comandos está em "Movimento".
 - **Resultado medido:** com 80 ms de ida e volta, 1036 respostas comparadas, erro médio 0,36 unidade, máximo 7,6 (pulos e paredes, corrigido no quadro seguinte).
 
+
+## Movimento
+
+`src/client/motion.{h,cpp}`. O servidor fala umas 77 vezes por segundo; a tela muda centenas ou milhares de vezes. Este módulo dá a cada coisa uma posição em todo quadro.
+
+- **`OwnView` (nós):** parte de `predictOwn` e simula ainda o comando que está sendo digitado, pelo tempo passado desde o último envio. A diferença trazida por uma resposta do servidor some em cerca de 40 ms em vez de saltar; acima de 64 unidades (teleporte) vai direto. O elevador leva a visão junto. Nos degraus o olho sobe atrás dos pés, mais rápido quanto mais longe. Fica parado na pausa do servidor (`svc_setpause`).
+- **`Motion` jogando:** os adversários aparecem onde a compensação de lag do MVDSV supõe que nós os vemos (`SV_ExecuteClientMessage`: 1/77 s depois do último pacote, 20 ms com ping a partir de 20). O caminho até lá é calculado com `playerMove`, então eles não atravessam parede nem chão. Projéteis ficam no tempo do último pacote mais o tempo passado; portas e elevadores, um pacote atrás.
+- **`Motion` assistindo (demo, espectador):** tudo um pacote atrás, entre duas posições conhecidas; nada é adivinhado.
+- **Relógio:** a chegada dos pacotes é alisada, para o tremor da rede não virar tremor na tela. As entidades usam a hora da física do servidor (`FTE_PEXT_ACCURATETIMINGS`, stat 17).
+- **`cl_nolerp 1`:** jogadores e entidades só mudam quando chega pacote.
+- **Raio (`cl_fakeshaft`, padrão 1):** o servidor só diz onde o raio está 10 vezes por segundo. Com 1, o raio de cada jogador segue a mira dele em todo quadro e para no mapa; com 0, vai aonde o servidor disse. A chave `fakeshaft` do serverinfo limita o valor.
+- **Entrada:** o comando leva as teclas e a mira do próprio quadro. Um toque mais curto que 13 ms (roda do mouse) não se perde.
+- **Fim de partida:** `svc_intermission` fixa a câmera e mostra o placar.
+- **Demos:** num `.qwd` de jogador a mira vem dos registros `dem_cmd`; as nossas gravações agora os preenchem.
+- **Testes:** `testMotion`, `testOwnView`, `testBoxCollision` e `testRecordedAngles` simulam 1000 quadros por segundo com atraso e tremor de rede. Falta medir a suavidade ao vivo e comparar lado a lado com o ezQuake.
 
 ## Visual: filtro, mipmaps, interpolação e gama
 

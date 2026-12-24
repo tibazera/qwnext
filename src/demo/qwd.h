@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include "proto/protocol.h"
 
 namespace qw {
 
@@ -18,8 +19,7 @@ public:
     bool ok() const { return static_cast<bool>(f_); }
 
     void set(float time, int incomingSequence, int outgoingSequence);
-    // A null-movement usercmd: what a spectator sends.
-    void cmd(float time, uint8_t msec);
+    void cmd(float time, uint8_t msec, const Usercmd& c = {});  // default: the null movement a spectator sends
     // A whole in-band packet as received, netchan header included.
     void read(float time, const uint8_t* data, size_t len);
     // Writes the EndOfDemo disconnect and closes the file.

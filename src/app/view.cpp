@@ -44,7 +44,7 @@ static bool demoScene(const std::string& path, float time, int track, qw::Scene&
     std::string hullMap;
     while (demo.time() < time && !demo.finished()) {  // small steps: particles move with the demo clock
         if (!demo.advance(std::min(0.02, time - demo.time()))) { err = demo.error(); return false; }
-        if (!fx) { particles.feed(demo.parser()); continue; }
+        if (!fx) { particles.feed(demo.parser(), demo.parser().now); continue; }
         const qw::SvcParser& p = demo.parser();
         if (p.models.size() > 1 && p.models[1] != hullMap) {
             hullMap = p.models[1];

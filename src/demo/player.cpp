@@ -83,7 +83,11 @@ bool DemoPlayer::advanceMvd() {
 }
 
 bool DemoPlayer::feed(const QwdRecord& rec) {
-    if (rec.type == 0) { ++outgoing_; return true; }
+    if (rec.type == 0) {
+        ++outgoing_;
+        if (rec.data.size() >= 36) std::memcpy(view_, rec.data.data() + 24, sizeof view_);
+        return true;
+    }
     if (rec.type == 2) { outgoing_ = rec.outgoing; return true; }
     if (rec.data.size() < 8) return true;
     int32_t seq;
@@ -96,6 +100,7 @@ bool DemoPlayer::feed(const QwdRecord& rec) {
     try {
         parser_->now = rec.time - start_;  // the record's own time: advance() may feed many records at once
         parser_->parse(r, seq & 0x7fffffff, outgoing_);
+        if (!parser_->spectator) std::memcpy(parser_->playerStates[parser_->playernum].viewangles, view_, sizeof view_);
     } catch (const std::exception& e) {
         error_ = std::string("demo parse error at ") + std::to_string(clock_) + " s: " + e.what();
         return false;

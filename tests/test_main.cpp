@@ -2,6 +2,8 @@
 #include "client/settings.h"
 #include "client/sound.h"
 #include "client/live.h"
+#include "client/motion.h"
+#include "demo/qwd.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
 #include <memory>
@@ -11,6 +13,7 @@
 // Unit checks for the M1 core. Plain asserts, no framework.
 #include <algorithm>
 #include <cassert>
+#include <deque>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -676,9 +679,9 @@ static void testParticles() {
     p.parse(r, 1, 2);
     assert(p.tempEventCount == 2 && p.tempEvents.size() == 2 && p.tempEvents[1].count == 2 && p.tempEvents[1].pos[0] == 10);
     qw::Particles parts;
-    parts.feed(p);
+    parts.feed(p, p.now);
     assert(parts.live().size() == 1024 + 40);
-    parts.feed(p);  // nothing new
+    parts.feed(p, p.now);  // nothing new
     assert(parts.live().size() == 1024 + 40);
     p.now = 5.45;   // sparks live at most 0.4 s; explosion particles fade through their ramp
     parts.run(p.now);
@@ -691,9 +694,12 @@ static void testParticles() {
     assert(parts.live().empty());
     parts.trail(7, 1, b, 11);  // 30 units of rocket trail: a particle every 3 units
     assert(parts.live().size() == 10);
+    parts.trail(9, 1, a, 11);
+    for (int i = 1; i <= 90; i++) { const float at[3] = {i / 3.0f, 0, 0}; parts.trail(9, 1, at, 11); }  // the same way in 90 frames
+    assert(parts.live().size() == 20);
     parts.trail(7, 1, far, 11);  // teleport-sized jump: no trail
     parts.trail(8, 8, a, 11);    // EF_ROTATE only: no trail
-    assert(parts.live().size() == 10);
+    assert(parts.live().size() == 20);
 }
 
 static void testEffects() {
@@ -1106,7 +1112,268 @@ static void testCfgImport() {
     assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
 }
 
+// A map of boxes: floor at z 0, a 16-unit step at x 128, a wall at x 512. Model 1 is a lift: 160 wide, its top at its origin.
+static std::vector<uint8_t> boxMap() {
+    MsgWriter planes, nodes, clips, leaves, models;
+    int count = 0;
+    auto plane = [&](int axis, float d) {
+        for (int k = 0; k < 3; k++) planes.f32(k == axis ? 1.0f : 0.0f);
+        planes.f32(d); planes.s32(axis);
+        return count++;
+    };
+    const uint8_t zero[36] = {};
+    auto node = [&](int axis, float d, int front, int back) { nodes.s32(plane(axis, d)); nodes.s16(static_cast<int16_t>(front)); nodes.s16(static_cast<int16_t>(back)); nodes.raw(zero, 16); };
+    auto clip = [&](int axis, float d, int front, int back) { clips.s32(plane(axis, d)); clips.s16(static_cast<int16_t>(front)); clips.s16(static_cast<int16_t>(back)); };
+    leaves.s32(-2); leaves.raw(zero, 24);  // leaf 0 (child -1) solid, leaf 1 (child -2) empty
+    leaves.s32(-1); leaves.raw(zero, 24);
+    node(0, 512, -1, 1); node(0, 128, 2, 3); node(2, 16, -2, -1); node(2, 0, -2, -1);
+    clip(0, 496, -2, 1); clip(0, 112, 2, 3); clip(2, 40, -1, -2); clip(2, 24, -1, -2);  // the player's box is 16 wide each way, 24 down, 32 up
+    const float lo[3] = {-80, -80, -8}, hi[3] = {80, 80, 0}, down[3] = {16, 16, 32}, grow[3] = {16, 16, 24};
+    for (int k = 0; k < 3; k++) {
+        node(k, hi[k], -2, 4 + k * 2 + 1); node(k, lo[k], k < 2 ? 4 + k * 2 + 2 : -1, -2);
+        clip(k, hi[k] + grow[k], -1, 4 + k * 2 + 1); clip(k, lo[k] - down[k], k < 2 ? 4 + k * 2 + 2 : -2, -1);
+    }
+    for (int head : {0, 4}) { models.raw(zero, 36); for (int h : {head, head, -1, -1, 0, 0, 0}) models.s32(h); }
+    MsgWriter out;
+    out.s32(29);
+    const MsgWriter none;
+    const MsgWriter* lumps[15] = {&none, &planes, &none, &none, &none, &nodes, &none, &none, &none, &clips, &leaves, &none, &none, &none, &models};
+    int at = 124;
+    for (const MsgWriter* l : lumps) { out.s32(at); out.s32(static_cast<int>(l->size())); at += static_cast<int>(l->size()); }
+    for (const MsgWriter* l : lumps) out.raw(l->buf.data(), l->size());
+    return out.buf;
+}
+
+static void testBoxCollision() {
+    const auto c = Collision::load(boxMap());
+    assert(c && c->models() == 2);
+    const std::vector<Collision::Physent> world(1), lift = {{}, {1, {0, 0, 64}}}, player = {{}, {Collision::kPlayerBox, {100, 0, 24.5f}}};
+    const float top[3] = {0, 0, 200}, bottom[3] = {0, 0, -200}, left[3] = {0, 0, 24.5f}, right[3] = {105, 0, 24.5f};
+    assert(std::fabs(c->traceLine(world, top, bottom).endpos[2]) < 0.1f && std::fabs(c->trace(world, top, bottom).endpos[2] - 24) < 0.1f);
+    assert(std::fabs(c->traceLine(lift, top, bottom).endpos[2] - 64) < 0.1f && c->traceLine(lift, top, bottom).ent == 1);
+    assert(std::fabs(c->trace(lift, top, bottom).endpos[2] - 88) < 0.1f);
+    const Collision::Trace t = c->trace(player, left, right);  // two boxes 32 wide touch 32 apart; a line goes through
+    assert(std::fabs(t.endpos[0] - 68) < 0.1f && t.ent == 1 && c->traceLine(player, left, right).fraction == 1);
+}
+
+static const Movevars kMoves{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};
+
+// Another player and a rocket seen while we play: 1000 frames a second out of 77 packets a second whose arrival jitters.
+static void testMotion() {
+    const auto c = Collision::load(boxMap());
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/box.bsp", "*1", "progs/missile.mdl"};
+    p.servercount = 7;
+    p.ext.fte = kFteAccurateTimings;
+    Motion m;
+    PmoveState other;
+    other.origin[0] = -300; other.origin[2] = 24.1f;
+    PmoveCmd run;
+    run.forward = 400;
+    run.msec = 13;
+    std::vector<std::pair<double, float>> truth;  // the server's: when, x
+    const double kLag = 0.030, kPacket = 0.013;
+    double command = 0.005, physics = 0;
+    int sent = 0, arrived = 0;
+    struct Packet { double at; PlayerState other; float rocket, door; int physMs; };
+    std::deque<Packet> wire;
+    auto jitter = [](int n) { return ((n * 7919) % 7 - 3) * 0.001; };  // -3..3 ms
+    auto rocketX = [](double t) { return static_cast<float>(-2000 + 1000 * t); };
+    auto doorZ = [](double t) { return static_cast<float>(std::min(50.0, 100 * std::max(0.0, t - 0.5))); };
+    float lastX = 0, lastRocket = 0;
+    double worst = 0;
+    for (int ms = 0; ms < 3500; ms++) {
+        const double t = ms * 0.001;
+        for (; command <= t; command += 0.013) { playerMove(*c, {{}}, kMoves, false, run, other); truth.push_back({command, other.origin[0]}); }
+        for (; physics + 0.0137 <= t; physics += 0.0137) {}
+        for (; sent * kPacket <= t; sent++) {
+            Packet k{t + kLag + jitter(sent), {}, rocketX(physics), doorZ(physics), static_cast<int>(physics * 1000)};
+            for (int j = 0; j < 3; j++) { k.other.origin[j] = std::trunc(other.origin[j] * 8) / 8; k.other.velocity[j] = std::trunc(other.velocity[j]); }
+            k.other.msec = static_cast<int>((t - (command - 0.013)) * 1000);
+            k.other.move[0] = 400;
+            wire.push_back(k);
+        }
+        while (!wire.empty() && wire.front().at <= t) {
+            const Packet& k = wire.front();
+            ++arrived;
+            p.now = t;
+            p.lastSequence = p.validSequence = arrived;
+            p.playerStates[3] = k.other;
+            p.playerStates[3].sequence = arrived;
+            p.playerStates[0].sequence = arrived;
+            p.stats[kStatTime] = k.physMs;
+            EntityState rocket, door;
+            rocket.number = 60; rocket.modelindex = 3; rocket.origin[0] = k.rocket;
+            door.number = 50; door.modelindex = 2; door.origin[1] = 300; door.origin[2] = k.door;  // out of the way
+            p.frames[arrived & kUpdateMask].entities = {door, rocket};
+            wire.pop_front();
+        }
+        m.frame(p, t, {true, &*c});
+        if (!arrived) continue;
+        const float x = m.player(3, p.playerStates[3]).origin[0];
+        const EntityState& rs = p.frames[arrived & kUpdateMask].entities[1];
+        const float rx = m.entity(60, rs.origin, rs.angles).origin[0], dz = m.entity(50, p.frames[arrived & kUpdateMask].entities[0].origin, rs.angles).origin[2];
+        assert(x < 498 && dz <= 50.01f);
+        if (ms > 1000 && x < 400) {  // up to speed
+            assert(x - lastX > 0.15f && x - lastX < 0.5f);
+            // where the server's lag compensation takes it to be: 1/77 s after our newest packet, half a packet old on average
+            const double when = t - kLag + 1 / 77.0 - kPacket / 2;
+            size_t i = truth.size() - 1;
+            while (truth[i].first > when) --i;
+            const double tx = truth[i].second + 320 * (when - truth[i].first);
+            worst = std::max(worst, std::fabs(tx - x));
+        }
+        if (ms > 1000) assert(rx - lastRocket > 0.5f && rx - lastRocket < 1.5f);
+        lastX = x;
+        lastRocket = rx;
+    }
+    assert(worst < 1.5 && lastX > 495);  // ran into the wall in the end
+    p.playerStates[3].origin[0] = -200;  // teleport: there at once
+    p.playerStates[3].sequence = p.playerStates[0].sequence = p.lastSequence = ++arrived;
+    p.now = 3.5;
+    m.frame(p, 3.5, {true, &*c});
+    assert(std::fabs(m.player(3, p.playerStates[3]).origin[0] + 200) < 8);
+    m.frame(p, 3.501, {true, nullptr, true});  // cl_nolerp
+    assert(m.player(3, p.playerStates[3]).origin[0] == -200);
+
+    // Watching a demo: 26 or 39 ms between packets, no velocities, no clock of the server.
+    SvcParser d{SvcEvents{}};
+    d.mvd = true;
+    Motion w;
+    double next = 0;
+    int n = 0;
+    for (int ms = 0; ms < 3000; ms++) {
+        const double t = ms * 0.001;
+        if (t >= next) {
+            d.now = next;
+            d.lastSequence = ++n;
+            d.playerStates[2].sequence = n;
+            d.playerStates[2].origin[0] = static_cast<float>(320 * next);
+            d.playerStates[2].viewangles[1] = static_cast<float>(std::remainder(170 + 90 * next, 360.0));  // through 180
+            next += n % 3 ? 0.039 : 0.026;
+        }
+        w.frame(d, t, {});
+        const Motion::Pose at = w.player(2, d.playerStates[2]);
+        if (ms > 500) {
+            assert(at.origin[0] - lastX > 0.1f && at.origin[0] - lastX < 0.6f);
+            assert(std::fabs(angleDiff(at.angles[1], static_cast<float>(170 + 90 * (t - 0.035)))) < 1.5f);
+        }
+        lastX = at.origin[0];
+    }
+}
+
+// Our own player as the window drives it: a frame a millisecond, a command every 13, the server's answer 26 later.
+static void testOwnView() {
+    const auto c = Collision::load(boxMap());
+    struct Answer { double at; int ack; PmoveState state; float lift; };
+    enum { Run, Lift, Shove, Teleport };
+    for (int what : {Run, Lift, Shove, Teleport}) {
+        SvcParser p{SvcEvents{}};
+        p.models = {"", "maps/box.bsp", "*1"};
+        p.servercount = 1;
+        PmoveState sv;
+        sv.origin[0] = what == Lift ? 0 : -400.0f;
+        sv.origin[2] = 24.1f;
+        Usercmd held;
+        held.forward = what == Lift ? 0 : 400;
+        Motion m;
+        OwnView own;
+        std::vector<Usercmd> sent(1);
+        std::deque<Answer> wire;
+        double nextSend = 0;
+        int ack = 0, packets = 0, big = 0;
+        float last[3] = {0, 0, 0}, lift = 0;
+        for (int ms = 0; ms < 3000; ms++) {
+            if (ms >= nextSend) {
+                nextSend += 13;
+                sent.push_back(held);
+                const float to = static_cast<float>(150 * std::max(0, ms - 200) * 0.001);
+                if (what == Lift) { sv.origin[2] += to - lift; lift = to; }  // SV_Push carries who stands on it
+                if (what == Shove && sent.size() == 80) { sv.velocity[2] += 350; sv.velocity[0] -= 500; }
+                if (what == Teleport && sent.size() == 80) sv.origin[0] -= 500;
+                playerMove(*c, {{}, {what == Lift ? 1 : -1, {0, 0, lift}}}, kMoves, false, pmoveCmd(held, 13), sv);
+                wire.push_back({ms + 26.0, static_cast<int>(sent.size()) - 1, sv, lift});
+            }
+            while (!wire.empty() && wire.front().at <= ms) {
+                const Answer& a = wire.front();
+                ack = a.ack;
+                p.now = ms * 0.001;
+                p.lastSequence = p.validSequence = ++packets;
+                PlayerState& me = p.playerStates[0];
+                me.sequence = packets;
+                for (int k = 0; k < 3; k++) { me.origin[k] = std::trunc(a.state.origin[k] * 8) / 8; me.velocity[k] = std::trunc(a.state.velocity[k]); }
+                EntityState e;
+                e.number = 40; e.modelindex = what == Lift ? 2 : 0; e.origin[2] = a.lift;
+                p.frames[packets & kUpdateMask].entities = {e};
+                wire.pop_front();
+            }
+            if (!packets) continue;
+            PendingMoves in;
+            in.held = held;
+            in.sequence = static_cast<int>(sent.size()) - 1;
+            in.ms = static_cast<float>(13 + ms - nextSend);
+            in.cmds.assign(sent.begin() + ack, sent.end());
+            m.frame(p, ms * 0.001, {true, &*c});
+            own.frame(p, *c, in, m);
+            const float dx = own.origin[0] - last[0], dz = own.origin[2] - last[2];
+            for (int k = 0; k < 3; k++) last[k] = own.origin[k];
+            if (ms < 600) continue;
+            if (what == Run && last[0] < 480) assert(dx > 0.2f && dx < 0.44f && dz > -0.05f && dz < 0.4f);  // the step is climbed, not jumped
+            if (what == Lift) assert(dz > 0.05f && dz < 0.25f && std::fabs(dx) < 0.02f);
+            if (what == Shove) assert(std::fabs(dx) < 1.5f && std::fabs(dz) < 1.5f);
+            if (what == Teleport) { big += std::fabs(dx) > 100; assert(std::fabs(dx) < 0.5f || std::fabs(dx) > 400); }
+        }
+        if (what == Run) assert(last[0] > 495 && std::fabs(last[2] - 40) < 0.2f);
+        if (what == Teleport) assert(big == 1);
+        p.paused = true;  // the server stopped: so does the eye
+        PendingMoves in;
+        in.held = held;
+        in.sequence = 9999;
+        in.ms = 90;
+        m.frame(p, 3.05, {true, &*c});
+        own.frame(p, *c, in, m);
+        assert(own.origin[0] == last[0] && own.origin[2] == last[2]);
+    }
+}
+
+// A recording made while playing keeps where we looked, and plays back with it: the server never sends a player its own angles.
+static void testRecordedAngles() {
+    const std::string path = (std::filesystem::temp_directory_path() / "qwnext-angles.qwd").string();
+    {
+        QwdWriter q(path);
+        MsgWriter w;
+        w.s32(1); w.s32(1);  // sequence, acknowledged
+        w.u8(svc_serverdata); w.s32(28); w.s32(5); w.str("qw"); w.u8(2); w.str("level");
+        for (int i = 0; i < 10; i++) w.f32(1);
+        w.u8(svc_maxspeed); w.f32(200);
+        w.u8(svc_setpause); w.u8(1);
+        q.read(1, w.buf.data(), w.size());
+        Usercmd u;
+        u.angles[0] = 12; u.angles[1] = -77; u.forward = 400; u.buttons = 1;
+        q.cmd(1.01f, 13, u);
+        w.clear();
+        w.s32(2); w.s32(2);
+        w.u8(svc_playerinfo); w.u8(2); w.s16(0); for (int v : {80, 160, 240}) w.s16(static_cast<int16_t>(v)); w.u8(0);
+        w.u8(svc_setpause); w.u8(0);
+        w.u8(svc_intermission); for (int v : {8, 16, 24}) w.s16(static_cast<int16_t>(v)); for (int v : {0, 64, 0}) w.u8(static_cast<uint8_t>(v));
+        q.read(1.02f, w.buf.data(), w.size());
+        q.finish(1.03f);
+        assert(q.ok());
+    }
+    DemoPlayer d(path);
+    assert(d.advance(0.005) && d.parser().paused && d.parser().movevars[2] == 200);
+    assert(d.advance(1) && d.parser().playernum == 2 && !d.parser().paused);
+    const PlayerState& me = d.parser().playerStates[2];
+    assert(me.viewangles[0] == 12 && me.viewangles[1] == -77 && me.origin[2] == 30);
+    assert(d.parser().intermission && d.parser().intermissionOrigin[1] == 2 && d.parser().intermissionAngles[1] == 90);
+    std::remove(path.c_str());
+}
+
 int main() {
+    testBoxCollision();
+    testMotion();
+    testOwnView();
+    testRecordedAngles();
     testSprite();
     testSound();
     testUsercmd();

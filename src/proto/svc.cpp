@@ -54,14 +54,13 @@ void skipCoords(MsgReader& r, int n) {
     for (int i = 0; i < n; ++i) r.coord();
 }
 
-// Delta from a null usercmd, as ezQuake's CL_ParsePlayerinfo does; keeps only the view angles.
-void readDeltaUsercmd(MsgReader& r, float angles[3]) {
+// Delta from a null usercmd, as ezQuake's CL_ParsePlayerinfo does; keeps the view angles and the movement.
+void readDeltaUsercmd(MsgReader& r, float angles[3], int16_t move[3]) {
     int bits = r.u8();
     const int angleBits[3] = {CM_ANGLE1, CM_ANGLE2, CM_ANGLE3};  // not consecutive bits; read in this order
     for (int i = 0; i < 3; ++i) angles[i] = (bits & angleBits[i]) ? r.s16() * (360.0f / 65536) : 0;
-    if (bits & CM_FORWARD) r.s16();
-    if (bits & CM_SIDE) r.s16();
-    if (bits & CM_UP) r.s16();
+    const int moveBits[3] = {CM_FORWARD, CM_SIDE, CM_UP};
+    for (int i = 0; i < 3; ++i) move[i] = static_cast<int16_t>((bits & moveBits[i]) ? r.s16() : 0);
     if (bits & CM_BUTTONS) r.u8();
     if (bits & CM_IMPULSE) r.u8();
     r.u8();  // msec, always sent in protocol 28
@@ -221,7 +220,11 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             }
             case svc_cdtrack: r.u8(); break;
-            case svc_intermission: skipCoords(r, 3); for (int i = 0; i < 3; ++i) r.angle(); break;
+            case svc_intermission:
+                for (float& v : intermissionOrigin) v = r.coord();
+                for (float& v : intermissionAngles) v = r.angle();
+                intermission = true;
+                break;
             case svc_finale: r.str(); break;
             case svc_muzzleflash: {
                 const int n = readEntityRef(r);
@@ -294,9 +297,9 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 parseDownload(r);
                 downloads.emplace_back(cmdStart, r.pos());
                 break;
-            case svc_maxspeed: r.f32(); break;
-            case svc_entgravity: r.f32(); break;
-            case svc_setpause: r.u8(); break;
+            case svc_maxspeed: movevars[2] = r.f32(); break;  // ours alone, not everyone's
+            case svc_entgravity: movevars[9] = r.f32(); break;
+            case svc_setpause: paused = r.u8() != 0; break;
             default:
                 throw ProtocolError("unknown server message " + std::to_string(cmd) + " at offset " +
                                     std::to_string(r.pos() - 1));
@@ -342,6 +345,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     rdValid = false;
     stats = {};
     lightstyles = {};  // CL_ClearState: the new map sends its own
+    paused = intermission = false;
     beams = {};
     tempEvents.clear();
     explosions = {};
@@ -571,7 +575,7 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     for (auto& o : st.origin) o = mfc ? r.floatCoord() : r.coord();
     st.frame = r.u8();
     st.msec = (flags & PF_MSEC) ? r.u8() : 0;
-    if (flags & PF_COMMAND) readDeltaUsercmd(r, st.viewangles);
+    if (flags & PF_COMMAND) readDeltaUsercmd(r, st.viewangles, st.move);
     for (int i = 0; i < 3; ++i) st.velocity[i] = (flags & (PF_VELOCITY1 << i)) ? r.s16() : 0;
     // Without PF_MODEL the player uses progs/player.mdl from the precache list (ezQuake cl_ents.c).
     if (flags & PF_MODEL) st.modelindex = r.u8();

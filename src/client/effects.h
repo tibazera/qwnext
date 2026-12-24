@@ -8,6 +8,7 @@
 #include <map>
 #include <vector>
 
+#include "client/scene.h"
 #include "proto/svc.h"
 #include "render/fx.h"
 #include "world/pmove.h"
@@ -17,8 +18,9 @@ namespace qw {
 class Effects {
 public:
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
-    // then throw their sparks away from the wall. A clock going back (another demo or session) clears.
-    void feed(const SvcParser& p, const Collision* solid);
+    // then throw their sparks away from the wall. A clock going back (another demo or session) clears. seen: the scene
+    // of this frame, for its clock and for where the bolts are drawn to; none = the newest packet's.
+    void feed(const SvcParser& p, const Collision* solid, const Scene* seen = nullptr);
     void effect(const TempEvent& e, const Collision* solid);
     // The trail of a moving model (MdlModel::flags) from its last position to org; 200+ units at once start a new one.
     void trail(int number, uint32_t modelFlags, const float org[3], double now);

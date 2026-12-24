@@ -32,12 +32,19 @@ void QwdWriter::set(float time, int incomingSequence, int outgoingSequence) {
     i32(incomingSequence);
 }
 
-void QwdWriter::cmd(float time, uint8_t msec) {
+void QwdWriter::cmd(float time, uint8_t msec, const Usercmd& u) {
     header(time, dem_cmd);
     // usercmd_t as ezQuake lays it out: msec, 3 pad bytes, angles[3] float,
     // forward/side/up short, buttons, impulse (24 bytes), then viewangles[3] float.
     uint8_t c[24 + 12] = {};
     c[0] = msec;
+    std::memcpy(c + 4, u.angles, 12);
+    std::memcpy(c + 16, &u.forward, 2);
+    std::memcpy(c + 18, &u.side, 2);
+    std::memcpy(c + 20, &u.up, 2);
+    c[22] = u.buttons;
+    c[23] = u.impulse;
+    std::memcpy(c + 24, u.angles, 12);
     f_.write(reinterpret_cast<char*>(c), sizeof(c));
 }
 

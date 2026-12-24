@@ -39,6 +39,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "client/motion.h"
 #include "client/settings.h"
 #include "client/sound.h"
 #include "world/pmove.h"
@@ -291,6 +292,7 @@ int main(int argc, char** argv) {
     struct PlayInput {
         bool forward = false, back = false, moveleft = false, moveright = false, moveup = false, movedown = false;
         bool jump = false, attack = false;
+        uint8_t tapped = 0;  // jump or attack pressed since the last frame, even if already released (a wheel notch)
         bool left = false, right = false, lookup = false, lookdown = false;  // turning with keys
         uint8_t impulse = 0;
         float angles[3] = {0, 0, 0};
@@ -298,6 +300,8 @@ int main(int argc, char** argv) {
     } play;
     bool grabbed = false;  // relative mouse mode is on
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
+    qw::Motion motion;  // everything between packets
+    qw::OwnView own;    // our own player, predicted
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     qw::Particles particles;  // r_particles 1
     qw::Effects effects;      // r_particles 2
@@ -465,7 +469,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+attack", "+back", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -501,7 +505,11 @@ int main(int argc, char** argv) {
                  : b == "jump" ? &play.jump : b == "attack" ? &play.attack : b == "left" ? &play.left : b == "right" ? &play.right
                  : b == "lookup" ? &play.lookup : b == "lookdown" ? &play.lookdown : nullptr;
         };
-        if (bool* b = held(c)) { *b = c[0] == '+'; return; }
+        if (bool* b = held(c)) {
+            *b = c[0] == '+';
+            if (*b) play.tapped |= b == &play.attack ? 1 : b == &play.jump ? 2 : 0;
+            return;
+        }
         if (c == "impulse") {
             int n = 0;
             if (w.size() == 2 && parseIntIn(w[1], 1, 255, n)) play.impulse = static_cast<uint8_t>(n);
@@ -799,9 +807,9 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
-                    : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
+                    : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
                     : c == "cl_chasecam" ? settings.chaseCam
@@ -812,6 +820,17 @@ int main(int argc, char** argv) {
                     : c == "show_ping" ? settings.showPing : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
+        } else if (c == "cl_fakeshaft") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                char* e = nullptr;
+                const float f = std::strtof(v.c_str(), &e);
+                if (e != v.c_str() && !*e && f >= 0 && f <= 1) { settings.fakeShaft = f; saveSettings(); }
+                else console.print("cl_fakeshaft: 0 (raio onde o servidor diz) a 1 (raio segue a mira)");
+            }
+            char b[32];
+            std::snprintf(b, sizeof b, "cl_fakeshaft %g", settings.fakeShaft);
+            console.print(b);
         } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
             const std::string v = rest();
             if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
@@ -1148,7 +1167,37 @@ int main(int argc, char** argv) {
         }
 
         bool ready = false;  // the protocol state describes a complete scene
+        // Our own player: look where the mouse says, send what the keys hold. Before the session's step, so what it sends is
+        // this frame's; again after it, because the server may have turned us (svc_setangle).
+        auto drive = [&] {
+            if (!playing()) return;
+            const qw::SvcParser& ps = session->parser();
+            if (ps.setAngleCount != play.setSeen) {
+                play.setSeen = ps.setAngleCount;
+                for (int k = 0; k < 3; k++) play.angles[k] = ps.setAngles[k];
+            }
+            track = ps.playernum;
+            qw::Usercmd c;
+            for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
+            if (!menu.open && !console.open) {
+                // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
+                const int sp = settings.alwaysRun ? 400 : 200;
+                c.forward = static_cast<int16_t>(sp * (play.forward - play.back));
+                c.side = static_cast<int16_t>(sp * (play.moveright - play.moveleft));
+                c.up = static_cast<int16_t>(sp * (play.moveup - play.movedown));
+                c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
+            }
+            play.tapped = 0;
+            c.impulse = std::exchange(play.impulse, uint8_t{0});
+            session->setCmd(c);
+        };
         if (session) {
+            if (playing() && !menu.open && !console.open) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
+                play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * 140) * (play.left - play.right), 360.0f);
+                if (play.lookup != play.lookdown)
+                    play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * 150) * (play.lookdown - play.lookup), -70.0f, 80.0f);
+            }
+            drive();
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
             for (int k = 0; k < 64 && session; k++)
                 if (!session->step(0)) {
@@ -1165,31 +1214,7 @@ int main(int argc, char** argv) {
                     notifyLines.push_back({wall, line});
                 }
             }
-            if (playing()) {  // our own player: look where the mouse says, send what the keys hold
-                const qw::SvcParser& ps = session->parser();
-                if (ps.setAngleCount != play.setSeen) {
-                    play.setSeen = ps.setAngleCount;
-                    for (int k = 0; k < 3; k++) play.angles[k] = ps.setAngles[k];
-                }
-                track = ps.playernum;
-                if (!menu.open && !console.open) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
-                    play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * 140) * (play.left - play.right), 360.0f);
-                    if (play.lookup != play.lookdown)
-                        play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * 150) * (play.lookdown - play.lookup), -70.0f, 80.0f);
-                }
-                qw::Usercmd c;
-                for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
-                if (!menu.open && !console.open) {
-                    // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
-                    const int sp = settings.alwaysRun ? 400 : 200;
-                    c.forward = static_cast<int16_t>(sp * (play.forward - play.back));
-                    c.side = static_cast<int16_t>(sp * (play.moveright - play.moveleft));
-                    c.up = static_cast<int16_t>(sp * (play.moveup - play.movedown));
-                    c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0));
-                }
-                c.impulse = std::exchange(play.impulse, uint8_t{0});
-                session->setCmd(c);
-            }
+            drive();
             if (const bool grab = playing() && !menu.open && !console.open; grab != grabbed) {
                 SDL_SetWindowRelativeMouseMode(win, grab);
                 grabbed = grab;
@@ -1223,6 +1248,8 @@ int main(int argc, char** argv) {
                 if (key != mapKey) {
                     mapKey = key;
                     effects.reset();  // particles and trails of the old map
+                    motion.reset();
+                    own.reset();
                     if (!ps.gamedir.empty() && ps.gamedir != vfsGame) {  // the files live in the gamedir the server (or the recording) names
                         vfsGame = ps.gamedir;
                         resetSound();  // the cached sounds came from the old gamedir
@@ -1245,11 +1272,25 @@ int main(int argc, char** argv) {
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright, err)) return fail(err);
-            qw::buildScene(ps, track, scene, settings.chaseCam && !playing());
+            // Everything moves on every frame, not only when a packet comes.
+            motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp});
+            if (playing()) {
+                qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
+                if (collision && ps.stats[0] > 0) {
+                    own.frame(ps, *collision, session->pending(), motion);
+                    for (int k = 0; k < 3; k++) me.origin[k] = own.origin[k];
+                } else own.reset();
+                for (int k = 0; k < 3; k++) me.angles[k] = play.angles[k];
+                motion.place(ps.playernum, me);
+            } else own.reset();
+            float shaft = settings.fakeShaft;
+            if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
+                shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
+            qw::buildScene(ps, track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft});
             if (settings.particles == 2) {
-                effects.feed(ps, collision ? &*collision : nullptr);
+                effects.feed(ps, collision ? &*collision : nullptr, &scene);
                 std::erase_if(scene.entities, [](const qw::SceneEntity& se) { return se.model == "progs/s_explod.spr"; });  // ours replaces it
-            } else particles.feed(ps);
+            } else particles.feed(ps, scene.now);
             {  // sounds: the map's loops once per map, then every event since the last frame
                 auto name = [&](int i) { return i > 0 && static_cast<size_t>(i) < ps.sounds.size() ? ps.sounds[i] : std::string(); };
                 if (staticsKey != mapKey) {
@@ -1279,21 +1320,16 @@ int main(int argc, char** argv) {
             }
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
-            if (scene.tracked >= 0) {
+            if (ps.intermission) {
+                for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
+                camMap = mapKey;
+            } else if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
                 camMap = mapKey;
-                if (playing() && scene.tracked == ps.playernum) {  // our own view: local angles and the weapon in hand
-                    for (int k = 0; k < 3; k++) cam.angles[k] = play.angles[k];
-                    if (collision && ps.stats[0] > 0) {  // CL_PredictMove: replay what the server has not answered yet
-                        const qw::PmoveState st = qw::predictOwn(ps, *collision, session->unacknowledged(), session->msec());
-                        for (int k = 0; k < 3; k++) cam.origin[k] = st.origin[k];
-                        cam.origin[2] += 22;
-                    }
-                }
                 // V_CalcBob (cl_bob 0.02, cl_bobcycle 0.6, cl_bobup 0.5): view and weapon rise and fall with the walking speed
                 float bob = 0;
                 if (settings.viewBob) {
-                    const float* v = ps.playerStates[scene.tracked].velocity;
+                    const float* v = playing() ? own.velocity : ps.playerStates[scene.tracked].velocity;
                     const double t = SDL_GetTicksNS() / 1e9, kCycle = 0.6, kUp = 0.5;
                     double c = std::fmod(t, kCycle) / kCycle;
                     c = c < kUp ? 3.14159265 * c / kUp : 3.14159265 + 3.14159265 * (c - kUp) / (1 - kUp);
@@ -1371,7 +1407,7 @@ int main(int argc, char** argv) {
             }
             if (wall < centerUntil) hs.center = centerText;
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
-                const float* v = parser()->playerStates[scene.tracked].velocity;
+                const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
             }
             while (!notifyLines.empty() && (notifyLines.size() > static_cast<size_t>(settings.notifyLines) || wall - notifyLines.front().first > settings.notifyTime))
@@ -1385,8 +1421,8 @@ int main(int argc, char** argv) {
                     hs.health = st[0]; hs.ammo = st[3]; hs.armor = st[4]; hs.shells = st[6]; hs.nails = st[7];
                     hs.rockets = st[8]; hs.cells = st[9]; hs.active = st[10]; hs.items = st[15];
                 }
-                hs.scores = showScores;
-                if (showScores) {
+                hs.scores = showScores || parser()->intermission;
+                if (hs.scores) {
                     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
                     const int me = playing() ? parser()->playernum : scene.tracked;
@@ -1489,8 +1525,8 @@ int main(int argc, char** argv) {
                 const float d[3] = {head[0] - cam.origin[0], head[1] - cam.origin[1], head[2] - cam.origin[2]};
                 const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
                 if (z < 16 || z > 2000) continue;
-                if (collision) {  // ponytail: hull 1 (player box) as the sight line; thin gaps hide a name
-                    const qw::Collision::Trace t = collision->trace({qw::Collision::Physent{}}, cam.origin, head);
+                if (collision) {
+                    const qw::Collision::Trace t = collision->traceLine({qw::Collision::Physent{}}, cam.origin, head);
                     if (t.fraction < 1) continue;
                 }
                 const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
@@ -1509,8 +1545,8 @@ int main(int argc, char** argv) {
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
                     if (const uint32_t f = assets->modelFlags(se.model)) {
-                        if (settings.particles == 2) effects.trail(se.number, f, se.origin, parser()->now);
-                        else particles.trail(se.number, f, se.origin, parser()->now);
+                        if (settings.particles == 2) effects.trail(se.number, f, se.origin, scene.now);
+                        else particles.trail(se.number, f, se.origin, scene.now);
                     }
         cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
@@ -1519,18 +1555,11 @@ int main(int argc, char** argv) {
             if (hasSource() && settings.particles == 1)
                 for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
             r->setParticles(std::move(dp));
-            // The parser's clock only moves with each packet; the effects are drawn on one that moves every frame.
-            static double packetNow = 0, packetWall = 0;
-            double fxNow = 0;
-            if (hasSource()) {
-                if (parser()->now != packetNow) { packetNow = parser()->now; packetWall = wall; }
-                fxNow = demo ? std::max(demo->time(), packetNow) : packetNow + (wall - packetWall);
-            }
             const bool fxOn = hasSource() && settings.particles == 2;
             if (!fxOn) effects.reset();
             bool fxClear = false;
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
-            r->addFx(fresh, effects.clock(fxNow), fxClear);
+            r->addFx(fresh, effects.clock(scene.now), fxClear);
             r->setBloom(settings.bloom ? 0.55f : 0.0f);
             float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;
             if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
