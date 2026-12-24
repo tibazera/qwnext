@@ -9,7 +9,7 @@ Estas decisões precisam ser tomadas **antes** de qualquer código.
 | D3 | Backend gráfico v1 | Somente Vulkan 1.3; Vulkan + D3D12; SDL_GPU | **Somente Vulkan 1.3** atrás de uma RHI fina; prototipar SDL_GPU para comparar | **Aprovada** (forward simples; SDL3 para janela e input) |
 | D4 | Linguagem de shader | Slang; HLSL + DXC; GLSL | **GLSL + glslangValidator no M2** (Slang comprovado equivalente; revisitar quando o número de shaders crescer) | **Aprovada para o M2** (M2-D2) |
 | D5 | Framework de UI | RmlUi + Dear ImGui; Qt; UI própria | **RmlUi + Dear ImGui** | Aberta |
-| D6 | Visibilidade do repositório | Privado; público | Privado até a D1 estar decidida | Privado |
+| D6 | Visibilidade do repositório | Privado; público | Privado até a D1 estar decidida | **Aprovado:** público, sem release (24/12/2026) |
 | D7 | URLs de "Synapse Engine" e "SparkEngine" | — | Precisam ser informadas para entrarem no estudo | Aberta |
 | D8 | Inspeção real do código das engines de referência | Clone raso em pasta temporária, somente leitura | Autorizar para substituir os itens [V] | **Feita** (ver docs 03 e 04) |
 | D9 | Referência de comportamento CSQC | FTE; PR2 do MVDSV; `MVD1_EZCSQC` | FTE como referência, os outros como compatíveis | Adiada (até a VM QC) |

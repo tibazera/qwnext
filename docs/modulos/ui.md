@@ -97,7 +97,7 @@ O menu tem temas trocáveis. Cada tema é um `menu.rml` completo, com o mesmo da
 
 - `Screens::setTheme(nome)` carrega o documento do tema, fecha o anterior e mantém a visibilidade. `classico` aponta para `ui/rml/menu.rml`. Tema inexistente mantém o atual e retorna false.
 - Configuração `menu_theme` em `qwnext.cfg` (padrão `cinematica`), aplicada ao abrir o cliente, e comando de console `menu_theme NOME`. O nome aceita só letras minúsculas (vira nome de pasta).
-- **Cinemática (A):** fundo `bg.jpg` (captura do dm2 desfocada e clareada na preparação, já que o backend ainda não tem filtro de blur), brilho radial laranja, navegação grande em Oxanium à esquerda e painel de conteúdo à direita.
+- **Cinemática (A):** fundo `bg.jpg` (corredor desenhado com as nossas texturas, já desfocado, porque o backend ainda não tem filtro de blur; nenhuma imagem dos temas mostra mapas ou texturas do Quake), brilho radial laranja, navegação grande em Oxanium à esquerda e painel de conteúdo à direita.
 - **Esports neon (B, `esports`):** barra de abas horizontal com pílula ciano, logotipo em gradiente ciano para magenta, servidores em grade de cartões com miniatura de mapa e painel de detalhes à direita.
 - **Industrial Quake (C, `industrial`):** logotipo grande em metal dourado no centro, navegação em placas metálicas numeradas 01 a 05 embaixo e faixa inferior; paleta ferrugem e bronze.
 - B e C foram montados pelo Codex a partir dos mockups, com o mesmo data model e os mesmos ids do tema A.
