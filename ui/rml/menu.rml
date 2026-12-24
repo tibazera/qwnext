@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../rcss/base.rcss"/>
 <link type="text/template" href="servers.rml"/>
 <link type="text/template" href="settings.rml"/>
+<link type="text/template" href="demos.rml"/>
 <style>
 /* Layout concept from the unezQuake menu (top bar + navigation, page panel below), rebuilt in RML/RCSS. */
 body { background-color: #000000a0; }
@@ -29,14 +30,8 @@ button { display: block; flex: 1; padding: 10dp; text-align: center; background-
 button:hover { background-color: #2a3442; }
 button.primary { background-color: #28aae6; color: #0a0e14; }
 button.primary:hover { background-color: #48c0f4; }
-button.danger:hover { background-color: #c0402f; }
-#page.wide { width: 900dp; margin-left: -450dp; }
-#page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
-#demos { display: block; height: 460dp; overflow-y: auto; }
-demo { display: block; padding: 8dp 12dp; margin-bottom: 4dp; background-color: #161c25; border-radius: 6dp; }
-demo:hover { background-color: #1f2a38; }
-demo .name { display: block; overflow: hidden; white-space: nowrap; }
-demo .info { display: block; font-size: 13dp; color: #8a96a3; }
+button.danger:hover { background-color: #c0402f; }
+#page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
 .bar { display: flex; align-items: center; margin-bottom: 12dp; }
 .bar .sub { flex: 1; margin-bottom: 0; }
 #refresh { flex: 0 0 120dp; margin-right: 0; }
@@ -59,7 +54,7 @@ card .meta span { margin-right: 10dp; }
 badge { display: inline; margin-right: 8dp; padding: 0 5dp; border-radius: 3dp; background-color: #2a3442; color: #c8d0d8; }
 badge.live { background-color: #3cc864; color: #0a0e14; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #28aae638; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #28aae6; }
 #sv card.live .c-state { color: #28aae6; }
@@ -85,7 +80,7 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
     <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
   </nav>
 </div>
-<div id="page" data-class-wide="page == 'demos'" data-class-full="page == 'servers' || page == 'settings'">
+<div id="page" data-class-full="page != 'home'">
   <div data-if="page == 'home'">
     <h2>Assistir</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
@@ -97,17 +92,7 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
     </div>
   </div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
-  <div data-if="page == 'demos'">
-    <h2>Demos</h2>
-    <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
-    <span id="status">{{ status }}</span>
-    <div id="demos">
-      <demo data-for="d : demos" data-event-click="action('pick', d.path)">
-        <span class="name">{{ d.name }}</span>
-        <span class="info">{{ d.info }}</span>
-      </demo>
-    </div>
-  </div>
+  <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

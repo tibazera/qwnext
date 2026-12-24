@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
+<link type="text/template" href="../../rml/demos.rml"/>
 <style>
 body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -28,8 +29,6 @@ tab.danger:hover { background-color: #52183b; color: #fff0fa; }
 #page { position: absolute; left: 3.33%; right: 3.33%; top: 13%; bottom: 6%; }
 .panel { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; }
 .panel.split { right: 28.6%; }
-.panel.archive { height: auto; max-height: 100%; width: 71.4%; max-width: 960dp; padding: 20dp 25dp; border: 1dp #1a3749;
-                                      border-radius: 4dp; background-color: #09111bef; overflow-y: auto; }
 h2, h3 { display: block; font-family: Oxanium; font-weight: bold; }
 h2 { font-size: 43dp; line-height: 1.05; margin-bottom: 12dp; }
 h3 { font-size: 27dp; line-height: 1.12; margin: 17dp 0 8dp; }
@@ -93,12 +92,6 @@ card .meta span { margin-left: 7dp; }
 badge { display: block; padding: 0 6dp; background-color: #1b3545; border-radius: 7dp; color: #bdf9ff; }
 badge.live { background-color: #b71782; color: #fff1fc; }
 
-#demos { max-height: 400dp; overflow-y: auto; }
-demo { display: block; position: relative; padding: 12dp 15dp; margin-bottom: 7dp; border: 1dp #203c4e; border-radius: 8dp;
-       background-color: #0e1c29; cursor: pointer; }
-demo:hover { border-color: #00e5ff; background-color: #132b3b; }
-demo .name, demo .info { display: block; overflow: hidden; white-space: nowrap; }
-demo .info { color: #9ab6ca; font-size: 13dp; margin-top: 3dp; }
 
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #101d29; }
@@ -113,10 +106,9 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
   .side { padding: 27dp; margin-left: 30dp; }
   .preview { height: 30%; }
   .row { left: 27dp; right: 27dp; bottom: 19dp; }
-  #demos { max-height: 640dp; }
 }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #00e5ff38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #00e5ff; }
 #sv card.live .c-state { color: #00e5ff; }
@@ -175,17 +167,7 @@ sec.on { background-color: #00e5ff; color: #041820; }
       </div>
     </div>
   </div>
-  <div class="panel archive" data-if="page == 'demos'">
-    <h2>Demos</h2>
-    <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
-    <span id="status">{{ status }}</span>
-    <div id="demos">
-      <demo data-for="d : demos" data-event-click="action('pick', d.path)">
-        <span class="name">{{ d.name }}</span>
-        <span class="info">{{ d.info }}</span>
-      </demo>
-    </div>
-  </div>
+  <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

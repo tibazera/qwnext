@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
+<link type="text/template" href="../../rml/demos.rml"/>
 <style>
 /* Theme A "Cinemática": huge left navigation over the blurred map, content on the right. Same data model and ids as
    rml/menu.rml (the classic theme), so the client and its selftests drive every theme alike. */
@@ -52,9 +53,8 @@ chip { display: inline-block; margin-right: 6dp; padding: 5dp 14dp; border-radiu
 chip:hover { background-color: #ffffff24; }
 chip.on { background-color: #ff8c1a; color: #140800; }
 
-#cards, #demos { display: block; overflow-y: auto; }
+#cards { display: block; overflow-y: auto; }
 #cards { height: 400dp; }
-#demos { height: 760dp; }
 #home-list { display: block; max-height: 520dp; overflow-y: auto; margin-top: 18dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
@@ -71,14 +71,10 @@ card .meta span { margin-right: 14dp; }
 badge { display: inline; margin-right: 10dp; padding: 0 7dp; border-radius: 3dp; background-color: #ffffff1c; color: #d0d5dd; }
 badge.live { background-color: #ff3b3b; color: #ffffff; }
 card.live { border-color: #ff3b3b60; }
-
-demo { display: block; padding: 10dp 16dp; margin-bottom: 6dp; border-radius: 4dp; background-color: #ffffff0c; }
-demo:hover { background-color: #ff8c1a1c; }
-demo .name { display: block; overflow: hidden; white-space: nowrap; }
-demo .info { display: block; font-size: 13dp; color: #8d97a6; }
+
 
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #ff8c1a38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #ff8c1a; }
 #sv card.live .c-state { color: #ff8c1a; }
@@ -131,17 +127,7 @@ sec.on { background-color: #ff8c1a; color: #140800; }
     </div>
   </div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
-  <div class="panel" data-if="page == 'demos'">
-    <h2>Demos</h2>
-    <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
-    <span id="status">{{ status }}</span>
-    <div id="demos">
-      <demo data-for="d : demos" data-event-click="action('pick', d.path)">
-        <span class="name">{{ d.name }}</span>
-        <span class="info">{{ d.info }}</span>
-      </demo>
-    </div>
-  </div>
+  <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

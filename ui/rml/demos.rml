@@ -1,0 +1,37 @@
+<template name="demos" content="dm-body">
+<head>
+<link type="text/rcss" href="../rcss/servers.rcss"/>
+</head>
+<body>
+<!-- The Demos page of every theme: same table as Servidores (rcss/servers.rcss). Typing searches (no focus needed). -->
+<div id="sv">
+  <div class="sv-tools">
+    <div id="sv-search"><span class="sv-find">Buscar</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">digite parte do nome, da pasta ou da data</span></div>
+    <button data-if="demo_query != ''" data-event-click="action('clear-search')">Limpar</button>
+  </div>
+  <div class="sv-main dm-main">
+    <div class="sv-list">
+      <div class="sv-head">
+        <span class="c-name">Demo</span>
+        <span class="c-state">Pasta</span>
+        <span class="c-state">Gravada em</span>
+        <span class="c-num">Tamanho</span>
+      </div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query != ''">Nenhuma demo com essas palavras.</div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>Nenhuma demo ainda. Coloque arquivos .qwd ou .mvd na pasta qw/demos do jogo e aperte F5.</p><p>Para gravar a sua: record NOME no console, antes de entrar em um servidor.</p></div>
+      <div id="cards" class="dm-list">
+        <card data-for="d : demos" data-class-sel="d.sel" data-event-click="action('pick', d.path)">
+          <span class="c-name">{{ d.name }}</span>
+          <span class="c-state">{{ d.folder }}</span>
+          <span class="c-state">{{ d.date }}</span>
+          <span class="c-num">{{ d.size }}</span>
+        </card>
+      </div>
+    </div>
+  </div>
+  <span id="status">{{ status }}</span>
+  <div class="sv-keys"><b>Setas</b><span>escolher</span><b>Enter</b><span>assistir</span><b>F5</b><span>atualizar</span></div>
+</div>
+<div id="dm-body"></div>
+</body>
+</template>

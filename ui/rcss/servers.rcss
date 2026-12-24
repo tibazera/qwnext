@@ -58,3 +58,9 @@ col1:hover { color: #ffffff; }
   .c-map { flex: 0 0 110dp; }
   .sv-side { flex: 0 0 330dp; width: 330dp; }
 }
+/* Demos page (rml/demos.rml): the table takes the whole width and rows open with one click. */
+.dm-main { margin-top: 12dp; }
+.sv-head span { display: block; margin-right: 12dp; }
+.sv-head span.c-num { margin-right: 0; }
+#sv .dm-list card { color: #ffffffd8; }
+#sv .sv-none p { display: block; margin: 0 0 8dp; }

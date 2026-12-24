@@ -96,7 +96,22 @@ struct Screens::Impl {
     std::vector<Person> people;
     std::vector<Rule> rules;
     std::string watchers;
-    std::vector<DemoFile> demos;
+    std::vector<DemoFile> demos, allDemos;  // the rows that match the search; every demo found
+    std::string demoQuery, demoSel;         // search text, path of the selected demo
+    std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
+    void typedChanged() {
+        for (const char* v : {"query", "cfg_query", "demo_query"}) menuModel.DirtyVariable(v);
+        if (page == "demos") filterDemos();
+    }
+    void filterDemos() {
+        demos.clear();
+        for (const DemoFile& d : allDemos)
+            if (wordsMatch(d.name + ' ' + d.folder + ' ' + d.date, demoQuery)) demos.push_back(d);
+        auto at = std::find_if(demos.begin(), demos.end(), [&](const DemoFile& d) { return d.path == demoSel; });
+        if (at == demos.end()) at = demos.begin();
+        if (at != demos.end()) at->sel = true;
+        menuModel.DirtyVariable("demos");
+    }
     std::string browse;  // line above the cards: counting or empty
     std::string chosen, command, stab = "jogador", capture;
     std::string cfgQuery;  // search text of the Ajustes page
@@ -281,7 +296,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     if (auto d = mc.RegisterStruct<DemoFile>()) {
         d.RegisterMember("path", &DemoFile::path);
         d.RegisterMember("name", &DemoFile::name);
-        d.RegisterMember("info", &DemoFile::info);
+        d.RegisterMember("folder", &DemoFile::folder);
+        d.RegisterMember("date", &DemoFile::date);
+        d.RegisterMember("size", &DemoFile::size);
+        d.RegisterMember("sel", &DemoFile::sel);
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
@@ -309,6 +327,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("opts", &m.opts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
+    mc.Bind("demo_query", &m.demoQuery);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
@@ -337,9 +356,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             return;
         }
         if (a == "clear-search") {
-            (ip->page == "settings" ? ip->cfgQuery : ip->query).clear();
-            ip->menuModel.DirtyVariable("query");
-            ip->menuModel.DirtyVariable("cfg_query");
+            ip->typed().clear();
+            ip->typedChanged();
             return;
         }
         if (a == "filter") {  // a view choice, not a client action
@@ -958,27 +976,41 @@ const std::string& Screens::page() const { return impl_->page; }
 void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", impl_->page, page); }
 
 void Screens::setDemos(std::vector<DemoFile> demos) {
-    if (demos == impl_->demos) return;
-    impl_->demos = std::move(demos);
-    impl_->menuModel.DirtyVariable("demos");
+    impl_->allDemos = std::move(demos);
+    impl_->filterDemos();
+}
+void Screens::moveDemo(int by) {
+    Impl& m = *impl_;
+    if (m.demos.empty()) return;
+    int at = 0;
+    for (size_t i = 0; i < m.demos.size(); i++)
+        if (m.demos[i].sel) at = static_cast<int>(i);
+    m.demoSel = m.demos[std::clamp(at + by, 0, static_cast<int>(m.demos.size()) - 1)].path;
+    m.filterDemos();
+    m.ui->context().Update();
+    if (Rml::Element* e = m.menuDoc->QuerySelector(".dm-list card.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
+}
+const std::string& Screens::selectedDemo() const {
+    static const std::string none;
+    for (const DemoFile& d : impl_->demos)
+        if (d.sel) return d.path;
+    return none;
 }
 
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 std::string Screens::takeCommand() { return std::exchange(impl_->command, {}); }
 void Screens::search(const std::string& typed) {
-    std::string& q = impl_->page == "settings" ? impl_->cfgQuery : impl_->query;
+    std::string& q = impl_->typed();
     if (q.size() + typed.size() > 64) return;
     q += typed;
-    impl_->menuModel.DirtyVariable("query");
-    impl_->menuModel.DirtyVariable("cfg_query");
+    impl_->typedChanged();
 }
 bool Screens::searchBack(bool all) {
-    std::string& q = impl_->page == "settings" ? impl_->cfgQuery : impl_->query;
+    std::string& q = impl_->typed();
     if (q.empty()) return false;
     if (all) q.clear();
     else popUtf8(q);
-    impl_->menuModel.DirtyVariable("query");
-    impl_->menuModel.DirtyVariable("cfg_query");
+    impl_->typedChanged();
     return true;
 }
 bool Screens::optionsShown() const {

@@ -16,7 +16,8 @@
 namespace qw {
 
 struct DemoFile {
-    std::string path, name, info;  // info: gamedir and size, shown under the name
+    std::string path, name, folder, date, size;
+    bool sel = false;  // the row the arrow keys are on (set by Screens)
     bool operator==(const DemoFile&) const = default;
 };
 
@@ -53,6 +54,8 @@ public:
     void search(const std::string& typed);  // adds to the query
     bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty
     void moveServer(int by);
+    void moveDemo(int by);                    // the Demos page: arrows choose a row,
+    const std::string& selectedDemo() const;  // "" when the list is empty
     bool optionsShown() const;                // selftest: every row on the page shows its own value
     void moveOption(int by);                  // the Ajustes page: arrows choose a row,
     std::string optionLine(int dir) const;    // left (-1) and right (1) give the console line that changes it, "" without a row

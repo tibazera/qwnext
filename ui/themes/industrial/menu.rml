@@ -4,6 +4,7 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
+<link type="text/template" href="../../rml/demos.rml"/>
 <style>
 body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -50,7 +51,6 @@ h2 { color: #ffe7c5; font-size: 29dp; line-height: 1.05; margin-bottom: 6dp; }
 h3 { color: #dfb280; font-size: 16dp; margin-bottom: 6dp; }
 .sub { display: block; color: #d2b797; font-size: 13dp; margin-bottom: 9dp; }
 #status { display: block; color: #ffd08e; font-size: 13dp; }
-.archive { bottom: auto; max-height: 100%; }
 .workshop { padding-right: 50%; max-height: 225dp; }
 /* An empty result list has only the heading and the retained data-for template. */
 .home-empty { display: none; }
@@ -80,21 +80,19 @@ chip.on { color: #201005; background-color: #e0902f; border-color: #efa84e; }
 #home-list { position: absolute; left: 52%; top: 12dp; bottom: 12dp; right: 18dp; padding-left: 12dp;
              border-left: 1dp #644429; overflow-y: auto; }
 #cards { position: absolute; top: 123dp; bottom: 12dp; left: 18dp; right: 18dp; overflow-y: auto; }
-#demos { margin-top: 6dp; max-height: 205dp; overflow-y: auto; }
-card, demo { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 5dp; cursor: pointer;
+card { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 5dp; cursor: pointer;
              border: 1dp #573c26; decorator: linear-gradient(to bottom, #322218, #231910); }
-card:hover, demo:hover { border-color: #e0902f; decorator: linear-gradient(to bottom, #5b3a20, #322011); }
+card:hover { border-color: #e0902f; decorator: linear-gradient(to bottom, #5b3a20, #322011); }
 card.live { border-color: #b67d42; }
 card .map { position: absolute; right: 9dp; top: 6dp; width: 25%; overflow: hidden; white-space: nowrap;
             text-align: right; font: bold 17dp Oxanium; color: #f5b969; }
-card .name, demo .name, demo .info { display: block; overflow: hidden; white-space: nowrap; }
+card .name { display: block; overflow: hidden; white-space: nowrap; }
 card .name { width: 70%; }
 card .roster { display: block; margin-top: 6dp; font-size: 12dp; color: #b9c2cf; white-space: nowrap; overflow: hidden; height: 16dp; }
 card .meta { display: flex; color: #d1af8b; font-size: 11dp; margin-top: 3dp; }
 card .meta span { margin-left: 9dp; }
 badge { display: block; padding: 0 5dp; background-color: #533720; color: #f5cb97; }
 badge.live { background-color: #9e461e; color: #ffeed1; }
-demo .info { color: #d1af8b; font-size: 12dp; margin-top: 2dp; }
 
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #20150c; }
@@ -111,7 +109,6 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
   #page { left: 20%; right: 20%; bottom: 30.3%; }
   .panel { padding-top: 17dp; }
   #cards { top: 132dp; }
-  #demos { max-height: 325dp; }
   .workshop { max-height: 300dp; }
 }
 /* Away from the home page the logo and the plates give their room to the content. */
@@ -121,9 +118,8 @@ nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21d
 nav.small tab .rivet, nav.small tab .frame { display: none; }
 #page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
 #page.large .panel { max-width: 1000dp; max-height: 100%; bottom: auto; }
-#page.large #demos { max-height: 760dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #e0902f38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #e0902f; }
 #sv card.live .c-state { color: #e0902f; }
@@ -179,17 +175,7 @@ sec.on { background-color: #e0962f; color: #221005; }
       <p class="home-empty">Abra Jogar para atualizar a lista de servidores.</p>
     </div>
   </div>
-  <div class="panel archive" data-if="page == 'demos'">
-    <h2>Demos</h2>
-    <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
-    <span id="status">{{ status }}</span>
-    <div id="demos">
-      <demo data-for="d : demos" data-event-click="action('pick', d.path)">
-        <span class="name">{{ d.name }}</span>
-        <span class="info">{{ d.info }}</span>
-      </demo>
-    </div>
-  </div>
+  <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

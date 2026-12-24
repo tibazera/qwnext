@@ -58,7 +58,7 @@
 namespace {
 
 // The Demos page: *.qwd and *.mvd in basedir/<game>/ and basedir/<game>/demos/, newest first.
-// ponytail: scanned once per run, a rescan button when demos get recorded from inside the client.
+// Scanned each time the page opens and with F5.
 bool parseIntIn(const std::string& t, int lo, int hi, int& out) {  // the whole text an integer in lo..hi
     char* end = nullptr;
     const long v = std::strtol(t.c_str(), &end, 10);
@@ -106,7 +106,10 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
                 if (fec) continue;
                 std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
                 const std::string rel = utf8(fs::relative(f.path().parent_path(), base, fec));
-                found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel + "  ·  " + size}});
+                const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(when)));
+                char date[32] = "";
+                if (const std::tm* lt = std::localtime(&secs)) std::strftime(date, sizeof date, "%Y-%m-%d %H:%M", lt);
+                found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel, date, size}});
             }
     }
     std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
@@ -187,7 +190,7 @@ int main(int argc, char** argv) {
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
-    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
+    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos[:SEARCH] FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
@@ -1132,9 +1135,9 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings";
+                const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos";
                 if (ev.key.key == SDLK_ESCAPE) {
-                    if (!ev.key.repeat && !((list || options) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
+                    if (!ev.key.repeat && !((list || options || demoList) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
                 } else if (list) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveServer(ev.key.key == SDLK_DOWN ? 1 : -1);
@@ -1147,6 +1150,13 @@ int main(int argc, char** argv) {
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveOption(ev.key.key == SDLK_DOWN ? 1 : -1);
                     if (ev.key.key == SDLK_LEFT || ev.key.key == SDLK_RIGHT || ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER)
                         if (const std::string line = screens->optionLine(ev.key.key == SDLK_LEFT ? -1 : 1); !line.empty()) runBind(line, true);
+                } else if (demoList) {
+                    if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
+                    if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveDemo(ev.key.key == SDLK_DOWN ? 1 : -1);
+                    if (ev.key.key == SDLK_PAGEDOWN || ev.key.key == SDLK_PAGEUP) screens->moveDemo(ev.key.key == SDLK_PAGEDOWN ? 12 : -12);
+                    if (ev.key.key == SDLK_F5) demosListed = false;
+                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && !screens->selectedDemo().empty())
+                        openSource(screens->selectedDemo());
                 } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
@@ -1165,7 +1175,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
-                if (screens->page() == "servers" || screens->page() == "settings") screens->search(ev.text.text);
+                if (screens->page() == "servers" || screens->page() == "settings" || screens->page() == "demos") screens->search(ev.text.text);
                 else if (screens->page() == "home") menu.typed(ev.text.text);
             }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) {
@@ -1610,7 +1620,8 @@ int main(int argc, char** argv) {
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && pageName.empty() && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
-        if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
+        if (!menu.open || screens->page() != "demos") demosListed = false;
+        else if (!demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
         {  // FPS counter, always on: frames and the mean frame time over the last half second
             static Uint64 fpsSince = SDL_GetTicksNS();
@@ -1818,7 +1829,7 @@ int main(int argc, char** argv) {
                 SDL_PushEvent(&e);
                 settingsRebind = true;
             } else {
-            if (!screens->firstCentre(pageName == "servers" ? "card" : "demo", cx, cy)) return fail("selftest-page: no entry shown");
+            if (!screens->firstCentre("card", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
             if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
                 screens->click(cx, cy);
