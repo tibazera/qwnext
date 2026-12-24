@@ -125,6 +125,8 @@ No cliente, o dispositivo é um `SDL_AudioStream` de 44,1 kHz em float estéreo,
 
 ## Jogar
 
+O userinfo da conexão leva também `pmodel` e `emodel`, o CRC de `progs/player.mdl` e `progs/eyes.mdl` que o cliente desenha (o `player.mdl` de um pacote só com `r_newart_players 1`). Sem eles o MVDSV avisa a todos que faltam os checksums.
+
 `spectator 0` no console (salvo nas configurações) faz a próxima conexão entrar como jogador (`LiveOptions::spectator`, userinfo `spectator 0`); `spectator 1` volta a assistir. Se o servidor mesmo assim nos põe como espectador (cheio), a sessão segue assistindo.
 
 - **Comando de movimento:** `LiveSession::setCmd` guarda o `Usercmd` (ângulos, forward/side/up, botões, impulse) que vai em cada `clc_move`. Cada pacote leva os três últimos comandos, cada um em delta sobre o anterior (`writeDeltaUsercmd`, como `MSG_WriteDeltaUsercmd`); o impulse sai uma vez só. Antes do `begin` vão comandos nulos.

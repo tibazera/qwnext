@@ -290,6 +290,9 @@ bool Session::handshake() {
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;
             userinfo += "\\topcolor\\" + std::to_string(opt_.topColor) + "\\bottomcolor\\" + std::to_string(opt_.bottomColor);
+            const Vfs vfs(opt_.basedir, "qw");  // "pmodel" and "emodel": the CRC of the models we draw; the server warns everyone when they are missing
+            for (const auto& [key, file, packs] : {std::tuple{"pmodel", "progs/player.mdl", opt_.newPlayers}, std::tuple{"emodel", "progs/eyes.mdl", false}})
+                if (const auto b = vfs.read(file, packs)) userinfo += std::string("\\") + key + "\\" + std::to_string(crcBlock(b->data(), b->size()));
             std::string pkt = "connect " + std::to_string(kProtocolVersion) + " " + std::to_string(qport_) + " " +
                               challenge + " \"" + userinfo + "\"\n";
             if (announced_.fte) pkt += hex(kProtoFTE) + " " + hex(announced_.fte) + "\n";

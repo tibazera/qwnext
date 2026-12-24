@@ -42,6 +42,7 @@ struct LiveOptions {
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..13
+    bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool skinDownloads = true;  // ask the server for missing skins/NAME.pcx at the "skins" stage
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)

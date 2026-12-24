@@ -379,6 +379,7 @@ int main(int argc, char** argv) {
         lo.spectator = settings.spectator;
         lo.team = settings.team;
         lo.skin = settings.skin;
+        lo.newPlayers = settings.newPlayers;
         lo.topColor = settings.topColor;
         lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
