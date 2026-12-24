@@ -33,7 +33,7 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 using Options = LiveOptions;
-constexpr int kChunksPerPacket = 5;  // ponytail: fixed; ezQuake cl_chunksperframe allows 1-30
+constexpr int kChunksPerPacket = 30;  // ezQuake's cl_chunksperframe default and maximum; the server drops what it cannot send
 
 // Exactly "ip <slot> <nonce>" with decimal integers in range, nothing else.
 bool realipProbe(const std::string& t) {
@@ -108,6 +108,13 @@ public:
     int summary();              // M1 report on stdout; the exit code
     const SvcParser& parser() const { return *parser_; }
     bool active() const { return active_; }
+    std::string progress() const {
+        if (active_) return {};
+        if (!downloading()) return haveServerdata_ ? "Entrando no jogo..." : "Conectando a " + opt_.server + "...";
+        std::string s = "Baixando " + dl_->name() + ": " + std::to_string(dl_->percent()) + "%";
+        if (dl_->total() > 0) s += " de " + std::to_string(std::max<int64_t>(1, dl_->total() >> 20)) + " MB";
+        return s;
+    }
     const std::string& error() const { return error_; }
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
@@ -711,6 +718,7 @@ bool Session::step(int maxWaitMs) {
                 }
                 log("signon", "active: receiving world frames");
             }
+            if (active_) opt_.spectator = parser_->spectator;  // after "join" or "observe" the next map comes in the new role
             lateSkins();
         } catch (const std::exception& e) {
             char dump[64 * 3 + 1] = {};
@@ -869,6 +877,7 @@ void LiveSession::finish() { s_->finish(); }
 int LiveSession::summary() { return s_->summary(); }
 const SvcParser& LiveSession::parser() const { return s_->parser(); }
 bool LiveSession::active() const { return s_->active(); }
+std::string LiveSession::progress() const { return s_->progress(); }
 const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }

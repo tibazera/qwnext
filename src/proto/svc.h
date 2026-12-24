@@ -112,6 +112,7 @@ public:
     int zext() const;        // Z_EXT bits both sides agreed on (serverinfo *z_ext)
     int servercount = 0;
     int playernum = 0;
+    void ownRole(int slot);  // our own userinfo changed: a server turns a spectator into a player ("join") without a new signon
     bool spectator = false;
     std::string gamedir, levelname;
     std::vector<std::string> models{""}, sounds{""};

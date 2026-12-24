@@ -4,6 +4,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace qw {
 
@@ -26,7 +27,7 @@ struct Settings {
     static std::string colorsText(int c);  // inverse of parseColors
     float volume = 0.7f;  // master sound volume 0..1 (ezQuake "volume")
     static bool parseVolume(const std::string& text, float& out);  // a number 0..1
-    bool spectator = true;  // connect as a spectator (1) or join as a player (0); used at the next connect
+    bool spectator = false;  // connect as a spectator (1) or join as a player (0); used at the next connect
     float gamma = 0.7f;  // 3D scene brightness curve, 0.3..1 (ezQuake gamma: lower is brighter)
     static bool parseGamma(const std::string& text, float& out);
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
@@ -62,6 +63,8 @@ struct Settings {
     bool* newArt(const std::string& key);
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
+    std::vector<std::string> favourites;  // fav_server lines: addresses the server list keeps on top
+    static bool address(const std::string& s);  // looks like host:port (letters, digits, . - :)
     bool fsr = true;                       // r_fsr: AMD FSR 1 when renderscale is below 100
     int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
     int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16

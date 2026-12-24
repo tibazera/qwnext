@@ -1,0 +1,60 @@
+/* Layout of the Servidores page (rml/servers.rml). Neutral colours here; each theme sets its accent and surfaces. */
+#sv { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; font-size: 15dp; }
+.sv-tools { display: flex; flex: 0 0 46dp; height: 46dp; }
+#sv-search { flex: 1; height: 24dp; padding: 10dp 14dp; font-size: 18dp; line-height: 24dp; white-space: nowrap; overflow: hidden; background-color: #000000a8; border: 1dp #ffffff30; }
+.sv-find { color: #ffffff90; margin-right: 12dp; font-size: 15dp; }
+.sv-hint { color: #ffffff80; font-size: 15dp; margin-left: 4dp; }
+.sv-tools button { flex: 0 0 128dp; width: 128dp; height: 24dp; line-height: 24dp; padding: 10dp 0; margin: 0 0 0 8dp; }
+.sv-filters { display: flex; flex: 0 0 34dp; height: 34dp; margin: 12dp 0 10dp; align-items: center; }
+.sv-filters chip { display: block; flex: 0 0 auto; margin: 0 4dp 0 0; padding: 0 14dp; height: 32dp; line-height: 32dp; font-size: 14dp; border-radius: 0; white-space: nowrap; }
+.sv-count { flex: 1; text-align: right; font-size: 14dp; color: #ffffffb0; white-space: nowrap; overflow: hidden; }
+.sv-main { display: flex; flex: 1; min-height: 0; }
+.sv-list { flex: 1; display: flex; flex-direction: column; min-width: 0; background-color: #000000a0; }
+.sv-head { display: flex; flex: 0 0 34dp; height: 34dp; padding: 0 20dp 0 14dp; line-height: 34dp; font-size: 13dp; color: #ffffffa0; background-color: #ffffff10; }
+col1 { display: block; margin-right: 12dp; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.sv-head .c-num, .sv-head .c-watch, .sv-head .c-ping { margin-right: 0; }
+col1:hover { color: #ffffff; }
+.c-name { flex: 1; min-width: 0; }
+.c-map { flex: 0 0 150dp; }
+.c-mode { flex: 0 0 84dp; }
+.c-state { flex: 0 0 150dp; }
+.c-num { flex: 0 0 100dp; text-align: right; }
+.c-watch { flex: 0 0 94dp; text-align: right; }
+.c-ping { flex: 0 0 84dp; text-align: right; }
+#sv #cards { position: relative; left: auto; right: auto; top: auto; bottom: auto; display: block; flex: 1; height: auto; min-height: 0; margin: 0; overflow-y: auto; }
+#sv card { display: flex; position: relative; float: none; width: auto; height: 30dp; min-height: 0; margin: 0; padding: 0 14dp; line-height: 30dp; border-width: 0; border-radius: 0;
+           font-size: 15dp; color: #ffffffa8; background-color: #ffffff00; decorator: none; transition: none; cursor: pointer; }
+#sv card span { display: block; white-space: nowrap; overflow: hidden; height: 30dp; margin-right: 12dp; font-size: 15dp; }
+#sv card .c-num, #sv card .c-watch, #sv card .c-ping { margin-right: 0; }
+#sv card .c-map { color: #ffffffd8; }
+#sv card.busy { color: #ffffff; }
+#sv card:hover { background-color: #ffffff14; decorator: none; }
+.sv-side { flex: 0 0 400dp; width: 400dp; margin-left: 16dp; padding: 18dp 20dp; box-sizing: border-box; display: flex; flex-direction: column; background-color: #000000b8; min-height: 0; }
+.sv-title { flex: 0 0 auto; font-family: Oxanium; font-weight: bold; font-size: 21dp; line-height: 26dp; max-height: 52dp; overflow: hidden; color: #ffffff; }
+.sv-addr { flex: 0 0 auto; margin-top: 2dp; font-size: 13dp; color: #ffffffa0; }
+.sv-now { flex: 0 0 auto; display: flex; align-items: center; margin: 14dp 0; }
+.sv-map { font-family: Oxanium; font-weight: bold; font-size: 28dp; margin-right: 14dp; white-space: nowrap; }
+.sv-mode { margin-right: 14dp; color: #ffffff; }
+.sv-state { flex: 1; text-align: right; color: #ffffffc0; white-space: nowrap; overflow: hidden; }
+.sv-go { flex: 0 0 44dp; display: flex; height: 44dp; }
+.sv-go button { flex: 1; height: 24dp; line-height: 24dp; padding: 9dp 0; margin: 0 8dp 0 0; font-size: 15dp; letter-spacing: 0; white-space: nowrap; border-width: 1dp; }
+.sv-go button:last-child { margin-right: 0; }
+#sv #status { flex: 0 0 auto; margin-top: 8dp; min-height: 18dp; font-size: 14dp; }
+.sv-scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.sv-sec { display: block; margin: 16dp 0 6dp; padding-bottom: 5dp; font-size: 14dp; font-weight: bold; color: #ffffff; border-bottom: 1dp #ffffff28; }
+.sv-sec span { margin-right: 8dp; }
+.sv-none, .sv-text { display: block; font-size: 14dp; line-height: 20dp; color: #ffffffb0; }
+.sv-person, .sv-rule { display: flex; height: 24dp; line-height: 24dp; font-size: 14dp; }
+.p-name { flex: 1; color: #ffffff; white-space: nowrap; overflow: hidden; }
+.p-team { flex: 0 0 70dp; color: #ffffffb0; white-space: nowrap; overflow: hidden; }
+.p-num { flex: 0 0 66dp; text-align: right; color: #ffffffd0; }
+.r-key { flex: 0 0 165dp; color: #ffffffa8; }
+.r-value { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; color: #ffffffe0; }
+.sv-keys { flex: 0 0 24dp; height: 24dp; margin-top: 10dp; line-height: 24dp; font-size: 13dp; color: #ffffff98; }
+.sv-keys b { color: #ffffff; font-weight: normal; margin: 0 4dp 0 14dp; }
+@media (max-width: 1500dp) {
+  .c-watch { display: none; }
+  .c-state { flex: 0 0 110dp; }
+  .c-map { flex: 0 0 110dp; }
+  .sv-side { flex: 0 0 330dp; width: 330dp; }
+}

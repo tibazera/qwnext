@@ -186,7 +186,7 @@ int main(int argc, char** argv) {
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
-    std::string captureOut, captureFirst, pageName, pageOut;  // --selftest-page servers|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
+    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
@@ -209,6 +209,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
             pageName = argv[++i];
+            if (pageName.rfind("servers:", 0) == 0) { pageQuery = pageName.substr(8); pageName = "servers"; }
             pageOut = argv[++i];
             if ((pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
         }
@@ -352,6 +353,7 @@ int main(int argc, char** argv) {
 
     std::string recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
+    std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         particles.reset();
@@ -381,7 +383,7 @@ int main(int argc, char** argv) {
         lo.server = what;
         lo.basedir = basedir;
         lo.name = settings.sendName();
-        lo.spectator = settings.spectator;
+        lo.spectator = std::exchange(joinAsSpectator, std::nullopt).value_or(settings.spectator);
         lo.team = settings.team;
         lo.skin = settings.skin;
         lo.newPlayers = settings.newPlayers;
@@ -479,7 +481,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "join", "observe", "fav_server", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -591,7 +593,18 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "help") console.print("comandos: connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], servers, clear, quit");
-        else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
+        else if ((c == "join" || c == "observe") && w.size() == 2 && qw::Settings::address(w[1])) {  // ezQuake's join / observe ADDRESS
+            joinAsSpectator = c == "observe";
+            menu.input = w[1];
+            act(qw::Menu::Action::Open);
+            joinAsSpectator.reset();  // a source refused before it was read
+            if (!hasSource()) menu.open = true;
+        } else if (c == "fav_server" && w.size() == 2 && qw::Settings::address(w[1])) {  // on and off
+            auto& f = settings.favourites;
+            if (const auto it = std::find(f.begin(), f.end(), w[1]); it != f.end()) f.erase(it);
+            else if (f.size() < 128) f.push_back(w[1]);
+            saveSettings();
+        } else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
                 console.print(c + ": falta o destino");
@@ -1085,8 +1098,17 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                if (ev.key.key == SDLK_ESCAPE) { if (!ev.key.repeat && hasSource()) menu.open = !menu.open; }
-                else if (menu.open) {
+                const bool list = menu.open && screens->page() == "servers";
+                if (ev.key.key == SDLK_ESCAPE) {
+                    if (!ev.key.repeat && !(list && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
+                } else if (list) {
+                    if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
+                    if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveServer(ev.key.key == SDLK_DOWN ? 1 : -1);
+                    if (ev.key.key == SDLK_PAGEDOWN || ev.key.key == SDLK_PAGEUP) screens->moveServer(ev.key.key == SDLK_PAGEDOWN ? 12 : -12);
+                    if (ev.key.key == SDLK_F5 && !browser.busy()) act(qw::Menu::Action::Refresh);
+                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && !screens->selectedServer().empty())
+                        runBind(((ev.key.mod & SDL_KMOD_SHIFT) ? "observe " : "join ") + screens->selectedServer(), true);
+                } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE) {
                         if (screens->page() == "settings") {
                             if (!settings.name.empty()) { qw::popUtf8(settings.name); saveSettings(); }
@@ -1111,7 +1133,8 @@ int main(int argc, char** argv) {
                 if (screens->page() == "settings") {  // the name takes the typing on this page; the server gets it on the next connect
                     settings.name = qw::Settings::cleanName(settings.name + ev.text.text);
                     saveSettings();
-                } else if (screens->page() == "home") menu.typed(ev.text.text);
+                } else if (screens->page() == "servers") screens->search(ev.text.text);
+                else if (screens->page() == "home") menu.typed(ev.text.text);
             }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) {
                 screens->hover(ev.wheel.mouse_x * mouseScale, ev.wheel.mouse_y * mouseScale);  // RmlUi scrolls what is under it
@@ -1458,6 +1481,7 @@ int main(int argc, char** argv) {
                 centerUntil = wall + 2;
             }
             if (wall < centerUntil) hs.center = centerText;
+            if (session && !session->active()) hs.center = session->progress();
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
                 const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
@@ -1509,6 +1533,15 @@ int main(int argc, char** argv) {
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
         if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
+        if (!pageQuery.empty() && screens->page() == "servers") {  // typed like a user would, for the next frame
+            static std::string typed;  // SDL keeps the pointer until the event is read
+            typed = std::exchange(pageQuery, {});
+            SDL_Event e{};
+            e.type = SDL_EVENT_TEXT_INPUT;
+            e.text.windowID = SDL_GetWindowID(win);
+            e.text.text = typed.c_str();
+            SDL_PushEvent(&e);
+        }
         if (pageName == "console" && !consoleRan && frames > 3) {  // through SDL like a user: console key, text, Enter
             const SDL_WindowID wid = SDL_GetWindowID(win);
             auto push = [&](SDL_Scancode sc, SDL_Keycode k) {
@@ -1539,7 +1572,7 @@ int main(int argc, char** argv) {
         }();
         const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings");
-        if (menu.open && screens->page() == "servers" && !browsed) act(qw::Menu::Action::Refresh);
+        if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && pageName.empty() && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
         {  // FPS counter, always on: frames and the mean frame time over the last half second
@@ -1718,9 +1751,18 @@ int main(int argc, char** argv) {
             } else {
             if (!screens->firstCentre(pageName == "servers" ? "card" : "demo", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
-            const qw::Menu::Action clicked = screens->click(cx, cy);
-            if (clicked != qw::Menu::Action::Open) return fail("selftest-page: the first entry did not answer the click");
-            act(clicked);
+            if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
+                screens->click(cx, cy);
+                if (!screens->firstCentre("#sv-watch", cx, cy)) return fail("selftest-page: no Assistir button");
+                screens->click(cx, cy);
+                const std::string c = screens->takeCommand();
+                if (c.rfind("observe ", 0) != 0) return fail("selftest-page: Assistir did not answer the click");
+                runBind(c, true);
+            } else {
+                const qw::Menu::Action clicked = screens->click(cx, cy);
+                if (clicked != qw::Menu::Action::Open) return fail("selftest-page: the first entry did not answer the click");
+                act(clicked);
+            }
             // a public server may refuse or ignore a spectator: for servers this click's own connect attempt is the pass
             const bool tried = pageName == "servers" && !menu.input.empty() && menu.status == "no answer from " + menu.input;
             if (!tried && (!hasSource() || menu.open)) return fail("selftest-page: clicking the first entry did not open it: " + menu.status);

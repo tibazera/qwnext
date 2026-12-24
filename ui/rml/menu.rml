@@ -2,6 +2,7 @@
 <head>
 <title>menu</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
+<link type="text/template" href="servers.rml"/>
 <style>
 /* Layout concept from the unezQuake menu (top bar + navigation, page panel below), rebuilt in RML/RCSS. */
 body { background-color: #000000a0; }
@@ -29,6 +30,7 @@ button.primary { background-color: #28aae6; color: #0a0e14; }
 button.primary:hover { background-color: #48c0f4; }
 button.danger:hover { background-color: #c0402f; }
 #page.wide { width: 900dp; margin-left: -450dp; }
+#page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
 #demos { display: block; height: 460dp; overflow-y: auto; }
 demo { display: block; padding: 8dp 12dp; margin-bottom: 4dp; background-color: #161c25; border-radius: 6dp; }
 demo:hover { background-color: #1f2a38; }
@@ -63,6 +65,15 @@ button.step { flex: 0 0 44dp; margin-right: 0; }
 .set .fov { flex: 0 0 172dp; text-align: center; }
 button.toggle.on { background-color: #28aae6; color: #0a0e14; }
 .soon { display: block; margin-top: 18dp; color: #8a96a3; font-size: 15dp; }
+/* Servidores (rml/servers.rml): this theme's accent */
+#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#sv card.sel { background-color: #28aae638; color: #ffffff; }
+#sv card.sel .c-map, .sv-map { color: #28aae6; }
+#sv card.live .c-state { color: #28aae6; }
+#sv card.fav .c-name { color: #28aae6; }
+col1.by { color: #28aae6; }
+#sv-search { border-color: #28aae690; }
+.sv-filters chip.on { background-color: #28aae6; color: #0a0e14; }
 </style>
 </head>
 <body data-model="menu">
@@ -77,7 +88,7 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
     <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
   </nav>
 </div>
-<div id="page" data-class-wide="page == 'servers' || page == 'demos'">
+<div id="page" data-class-wide="page == 'demos'" data-class-full="page == 'servers'">
   <div data-if="page == 'home'">
     <h2>Assistir</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
@@ -88,29 +99,7 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
       <button id="resume" data-if="can_resume" data-event-click="action('resume')">Voltar</button>
     </div>
   </div>
-  <div data-if="page == 'servers'">
-    <h2>Servidores</h2>
-    <div class="bar">
-      <span class="sub">{{ browse }}</span>
-      <button id="refresh" data-event-click="action('refresh')">Atualizar</button>
-    </div>
-    <div class="chips">
-      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
-      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
-      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
-      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
-      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
-      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div id="cards">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'LIVE' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-      </card>
-    </div>
-  </div>
+  <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div data-if="page == 'demos'">
     <h2>Demos</h2>
     <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>

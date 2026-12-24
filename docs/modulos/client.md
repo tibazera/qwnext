@@ -129,6 +129,10 @@ O userinfo da conexão leva também `pmodel` e `emodel`, o CRC de `progs/player.
 
 `spectator 0` no console (salvo nas configurações) faz a próxima conexão entrar como jogador (`LiveOptions::spectator`, userinfo `spectator 0`); `spectator 1` volta a assistir. Se o servidor mesmo assim nos põe como espectador (cheio), a sessão segue assistindo.
 
+O padrão é entrar como jogador. O papel também muda no meio do mapa: o KTX (`join`, `observe`) avisa só pelo nosso próprio userinfo, sem outro `svc_serverdata`, e `SvcParser::ownRole` segue o `*spectator` dele, como o `CL_ProcessUserInfo` do ezQuake. Antes disso o cliente continuava como espectador: sem andar, sem arma e sem HUD.
+
+- **Download do mapa:** pede 30 blocos por pacote (o `cl_chunksperframe` do ezQuake). O `maphub_v2.bsp`, de 29 MB, desceu do Qlash em 13 s; com 5 blocos não terminava em 45 s. Enquanto a sessão não está ativa, `LiveSession::progress` põe no centro da tela o que está acontecendo (conectando, baixando com a porcentagem, entrando).
+
 - **Comando de movimento:** `LiveSession::setCmd` guarda o `Usercmd` (ângulos, forward/side/up, botões, impulse) que vai em cada `clc_move`. Cada pacote leva os três últimos comandos, cada um em delta sobre o anterior (`writeDeltaUsercmd`, como `MSG_WriteDeltaUsercmd`); o impulse sai uma vez só. Antes do `begin` vão comandos nulos.
 - **Entrada:** enquanto jogamos, com menu e console fechados, o mouse fica preso (modo relativo do SDL) e gira a visão (`sensitivity`, padrão 3, graus = pixels × sensitivity × 0,022; pitch entre -70 e 80). Teclas sem bind do usuário usam o padrão: W/S/A/D andam, Espaço pula, `mouse1` atira, 1..8 trocam a arma (`impulse`), roda do mouse `impulse 10`/`12`. `+left`, `+right`, `+lookup` e `+lookdown` giram a visão pelo teclado (140 e 150 graus por segundo, como no Quake). Velocidades fixas em 400 (correr sempre). `svc_setangle` (nascer, teleporte) coloca a visão no ângulo do servidor.
 - **Visão:** a câmera segue nosso próprio slot (`playernum`) com ângulos locais e a posição prevista (abaixo). Morto (vida 0), usa a posição do servidor.

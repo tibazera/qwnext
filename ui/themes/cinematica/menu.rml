@@ -2,6 +2,7 @@
 <head>
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
+<link type="text/template" href="../../rml/servers.rml"/>
 <style>
 /* Theme A "Cinemática": huge left navigation over the blurred map, content on the right. Same data model and ids as
    rml/menu.rml (the classic theme), so the client and its selftests drive every theme alike. */
@@ -15,57 +16,52 @@ body { font-size: 16dp; color: #eef1f6; }
 #brand { position: absolute; left: 72dp; top: 40dp; width: 264dp; height: 44dp; decorator: image(../../logo.png contain); }
 #session { position: absolute; left: 74dp; top: 88dp; width: 520dp; color: #8d97a6; font-size: 14dp; white-space: nowrap; overflow: hidden; }
 
-nav { position: absolute; left: 56dp; top: 190dp; width: 460dp; display: block; }
+nav { position: absolute; left: 48dp; top: 150dp; width: 290dp; display: block; }
 tab { display: block; position: relative; padding: 6dp 16dp 6dp 22dp; margin-bottom: 4dp; font-family: Oxanium; font-weight: bold;
-      font-size: 50dp; line-height: 62dp; color: #ffffff59; transition: padding-left 0.15s cubic-out; }
-tab:hover { color: #ffffffd0; padding-left: 32dp; }
-tab.active { color: #ffffff; padding-left: 36dp;
-             decorator: linear-gradient(to right, #ff8c1a38 0%, #ff8c1a00 75%); }
-tab .bar { position: absolute; left: 0; top: 14dp; bottom: 14dp; width: 5dp; background-color: #ff8c1a; display: none; }
-tab.active .bar { display: block; }
-tab .hint { display: block; font-family: "DejaVu Sans"; font-weight: normal; font-size: 13dp; line-height: 14dp; color: #ffffff00; letter-spacing: 1dp; margin-top: -6dp; margin-bottom: 6dp; }
-tab.active .hint { color: #ffb36b; }
+      font-size: 30dp; line-height: 40dp; color: #ffffffa8; transition: padding-left 0.15s cubic-out; }
+tab:hover { color: #ffffff; padding-left: 28dp; }
+tab.active { color: #ff8c1a; }
 tab.danger:hover { color: #ff5a4a; }
 
 #keys { position: absolute; left: 76dp; bottom: 40dp; color: #6f7886; font-size: 13dp; }
 #keys b { color: #c9ced6; font-weight: normal; padding: 1dp 6dp; border: 1dp #ffffff30; border-radius: 3dp; margin-right: 4dp; }
 
-#page { position: absolute; right: 64dp; top: 120dp; bottom: 40dp; width: 640dp; display: block; }
-.panel { display: block; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 24dp 28dp; border-radius: 14dp; background-color: #0b0e14d8; border: 1dp #ffffff14; }
-.kicker { display: block; font-size: 12dp; letter-spacing: 3dp; color: #ff9a3c; margin-bottom: 6dp; }
+#page { position: absolute; left: 360dp; right: 48dp; top: 40dp; bottom: 36dp; display: block; }
+.panel { max-width: 860dp; }
+.panel { display: block; box-sizing: border-box; max-height: 100%; overflow-y: auto; padding: 24dp 28dp; border-radius: 4dp; background-color: #0b0e14e8; border: 1dp #ffffff14; }
 h2 { display: block; font-family: Oxanium; font-weight: bold; font-size: 38dp; margin-bottom: 4dp; }
 .sub { display: block; margin-bottom: 16dp; font-size: 15dp; color: #9aa3b1; }
 #status { display: block; margin-top: 8dp; color: #ffb347; font-size: 15dp; min-height: 18dp; }
 
-#field { display: block; padding: 14dp 16dp; height: 24dp; font-size: 18dp; border-radius: 8dp; overflow: hidden; white-space: nowrap;
+#field { display: block; padding: 14dp 16dp; height: 24dp; font-size: 18dp; border-radius: 4dp; overflow: hidden; white-space: nowrap;
          background-color: #00000080; border: 1dp #ff8c1a60; }
 .row { display: flex; margin-top: 16dp; }
 button { display: block; flex: 1; padding: 13dp; margin-right: 10dp; text-align: center; font-family: Oxanium; font-weight: bold; font-size: 17dp;
-         letter-spacing: 2dp; border-radius: 8dp; background-color: #ffffff14; border: 1dp #ffffff22; transition: background-color 0.12s linear-in-out; }
+         border-radius: 4dp; background-color: #ffffff14; border: 1dp #ffffff22; transition: background-color 0.12s linear-in-out; }
 button:hover { background-color: #ffffff26; }
-button.primary { color: #140800; border-width: 0; decorator: linear-gradient(to right, #ffa940, #ff6a1a); }
-button.primary:hover { decorator: linear-gradient(to right, #ffbd66, #ff7f33); }
+button.primary { color: #140800; border-width: 0; background-color: #ff8c1a; }
+button.primary:hover { background-color: #ffa64a; }
 button.danger:hover { background-color: #c0402f; }
 
 .bar { display: flex; align-items: center; margin-bottom: 12dp; }
 .bar .sub { flex: 1; margin-bottom: 0; }
 #refresh { flex: 0 0 130dp; margin-right: 0; }
 .chips { display: block; margin-bottom: 12dp; }
-chip { display: inline-block; margin-right: 6dp; padding: 5dp 14dp; border-radius: 14dp; background-color: #ffffff12; color: #c8ced8; font-size: 14dp; cursor: pointer; }
+chip { display: inline-block; margin-right: 6dp; padding: 5dp 14dp; border-radius: 4dp; background-color: #ffffff12; color: #c8ced8; font-size: 14dp; cursor: pointer; }
 chip:hover { background-color: #ffffff24; }
 chip.on { background-color: #ff8c1a; color: #140800; }
 
 #cards, #demos { display: block; overflow-y: auto; }
 #cards { height: 400dp; }
-#demos { height: 440dp; }
-#opts { display: block; max-height: 400dp; overflow-y: auto; }
+#demos { height: 760dp; }
+#opts { display: block; max-height: 690dp; overflow-y: auto; }
 .set .value { flex: 0 0 216dp; margin-right: 8dp; }
-#home-list { display: block; height: 230dp; overflow-y: auto; margin-top: 18dp; }
+#home-list { display: block; max-height: 520dp; overflow-y: auto; margin-top: 18dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
 scrollbarvertical sliderbar { background-color: #ff8c1a80; border-radius: 3dp; }
 
-card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-bottom: 8dp; min-height: 52dp; border-radius: 10dp;
+card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-bottom: 8dp; min-height: 52dp; border-radius: 4dp;
        background-color: #ffffff0c; border: 1dp #ffffff10; transition: background-color 0.12s linear-in-out; }
 card:hover { background-color: #ff8c1a1c; border-color: #ff8c1a70; }
 card .map { position: absolute; right: 18dp; top: 10dp; font-family: Oxanium; font-weight: bold; font-size: 26dp; color: #ffb36b; }
@@ -77,19 +73,28 @@ badge { display: inline; margin-right: 10dp; padding: 0 7dp; border-radius: 3dp;
 badge.live { background-color: #ff3b3b; color: #ffffff; }
 card.live { border-color: #ff3b3b60; }
 
-demo { display: block; padding: 10dp 16dp; margin-bottom: 6dp; border-radius: 8dp; background-color: #ffffff0c; }
+demo { display: block; padding: 10dp 16dp; margin-bottom: 6dp; border-radius: 4dp; background-color: #ffffff0c; }
 demo:hover { background-color: #ff8c1a1c; }
 demo .name { display: block; overflow: hidden; white-space: nowrap; }
 demo .info { display: block; font-size: 13dp; color: #8d97a6; }
 
 .set { display: flex; align-items: center; margin-top: 7dp; }
 .set .label { flex: 1; color: #d0d5dd; }
-.set .value { flex: 0 0 270dp; padding: 9dp 12dp; background-color: #00000070; border: 1dp #ffffff1c; border-radius: 8dp; height: 22dp; overflow: hidden; white-space: nowrap; }
+.set .value { flex: 0 0 270dp; padding: 9dp 12dp; background-color: #00000070; border: 1dp #ffffff1c; border-radius: 4dp; height: 22dp; overflow: hidden; white-space: nowrap; }
 button.toggle { flex: 0 0 270dp; margin-right: 0; font-family: "DejaVu Sans"; font-weight: normal; letter-spacing: 0; font-size: 15dp; padding: 9dp; }
-button.toggle.on { color: #140800; border-width: 0; decorator: linear-gradient(to right, #ffa940, #ff6a1a); }
+button.toggle.on { color: #140800; border-width: 0; background-color: #ff8c1a; }
 button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
 .set .fov { flex: 0 0 178dp; text-align: center; font-family: Oxanium; font-size: 20dp; }
 .soon { display: block; margin-top: 18dp; color: #8d97a6; font-size: 14dp; }
+/* Servidores (rml/servers.rml): this theme's accent */
+#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#sv card.sel { background-color: #ff8c1a38; color: #ffffff; }
+#sv card.sel .c-map, .sv-map { color: #ff8c1a; }
+#sv card.live .c-state { color: #ff8c1a; }
+#sv card.fav .c-name { color: #ff8c1a; }
+col1.by { color: #ff8c1a; }
+#sv-search { border-color: #ff8c1a90; }
+.sv-filters chip.on { background-color: #ff8c1a; color: #140800; }
 </style>
 </head>
 <body data-model="menu">
@@ -102,18 +107,17 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
 <div id="session">{{ session }}</div>
 
 <nav>
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="bar"></div>Início<span class="hint">ASSISTIR · CONECTAR</span></tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="bar"></div>Servidores<span class="hint">JOGAR ONLINE</span></tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="bar"></div>Demos<span class="hint">GRAVAÇÕES</span></tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="bar"></div>Ajustes<span class="hint">VÍDEO · JOGADOR</span></tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="bar"></div>Sair<span class="hint"> </span></tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Início</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servidores</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Ajustes</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
 </nav>
 
 <div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
 
 <div id="page">
   <div class="panel" data-if="page == 'home'">
-    <span class="kicker">QUAKEWORLD</span>
     <h2>Assistir ou conectar</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
     <div id="field">{{ input }}<span class="accent">|</span></div>
@@ -131,33 +135,8 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
       </card>
     </div>
   </div>
-  <div class="panel" data-if="page == 'servers'">
-    <span class="kicker">JOGAR ONLINE</span>
-    <h2>Servidores</h2>
-    <div class="bar">
-      <span class="sub">{{ browse }}</span>
-      <button id="refresh" data-event-click="action('refresh')">ATUALIZAR</button>
-    </div>
-    <div class="chips">
-      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
-      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
-      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
-      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
-      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
-      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div id="cards">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
-      </card>
-    </div>
-  </div>
+  <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div class="panel" data-if="page == 'demos'">
-    <span class="kicker">GRAVAÇÕES</span>
     <h2>Demos</h2>
     <span class="sub" data-if="demos.size == 0">Nenhuma demo .qwd encontrada nas pastas do jogo (basedir/*/ e basedir/*/demos/).</span>
     <span id="status">{{ status }}</span>
@@ -169,7 +148,6 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
     </div>
   </div>
   <div class="panel" data-if="page == 'settings'">
-    <span class="kicker">CONFIGURAÇÕES</span>
     <h2>Ajustes</h2>
     <div class="chips">
       <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>

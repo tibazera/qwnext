@@ -16,9 +16,19 @@
 namespace qw {
 
 struct Card {
-    std::string addr, name, map, mode, players, ping, roster;
-    bool live = false;
+    std::string addr, name, map, mode, players, ping, roster, state, watching;
+    bool live = false, sel = false, fav = false, busy = false;  // busy: somebody is playing
     bool operator==(const Card&) const = default;
+};
+
+// Servidores page, right side: a player and a serverinfo line of the selected server.
+struct Person {
+    std::string name, team, frags, ping;
+    bool operator==(const Person&) const = default;
+};
+struct Rule {
+    std::string key, value;
+    bool operator==(const Rule&) const = default;
 };
 
 // One row of the Ajustes page: a label, the current value and the console lines the - and + (or toggle) buttons run.
@@ -39,6 +49,12 @@ struct Weapon {
 struct Screens::Impl {
     std::vector<Card> cards;
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
+    std::string query, sort = "players", selected;  // search text, column sorted by, address of the selected row
+    bool sortUp = false, scrollToSel = false;
+    Card sel;  // the selected server, empty address when none
+    std::vector<Person> people;
+    std::vector<Rule> rules;
+    std::string watchers;
     std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
     std::string chosen, command, stab = "jogador", capture;
@@ -187,8 +203,32 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("ping", &Card::ping);
         c.RegisterMember("live", &Card::live);
         c.RegisterMember("roster", &Card::roster);
+        c.RegisterMember("state", &Card::state);
+        c.RegisterMember("watching", &Card::watching);
+        c.RegisterMember("sel", &Card::sel);
+        c.RegisterMember("fav", &Card::fav);
+        c.RegisterMember("busy", &Card::busy);
     }
     mc.RegisterArray<std::vector<Card>>();
+    if (auto p = mc.RegisterStruct<Person>()) {
+        p.RegisterMember("name", &Person::name);
+        p.RegisterMember("team", &Person::team);
+        p.RegisterMember("frags", &Person::frags);
+        p.RegisterMember("ping", &Person::ping);
+    }
+    mc.RegisterArray<std::vector<Person>>();
+    if (auto r2 = mc.RegisterStruct<Rule>()) {
+        r2.RegisterMember("key", &Rule::key);
+        r2.RegisterMember("value", &Rule::value);
+    }
+    mc.RegisterArray<std::vector<Rule>>();
+    mc.Bind("query", &m.query);
+    mc.Bind("sort", &m.sort);
+    mc.Bind("sort_up", &m.sortUp);
+    mc.Bind("sel", &m.sel);
+    mc.Bind("people", &m.people);
+    mc.Bind("rules", &m.rules);
+    mc.Bind("watchers", &m.watchers);
     mc.Bind("servers", &m.cards);
     mc.Bind("filter", &m.filter);
     if (auto d = mc.RegisterStruct<DemoFile>()) {
@@ -220,6 +260,23 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         if (a == "stab") {
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
             ip->menuModel.DirtyVariable("stab");
+            return;
+        }
+        if (a == "select") {
+            ip->selected = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            return;
+        }
+        if (a == "sort") {  // the same column again turns it around
+            const std::string by = args.size() > 1 ? args[1].Get<Rml::String>() : "players";
+            ip->sortUp = by == ip->sort ? !ip->sortUp : by != "players";
+            ip->sort = by;
+            ip->menuModel.DirtyVariable("sort");
+            ip->menuModel.DirtyVariable("sort_up");
+            return;
+        }
+        if (a == "clear-search") {
+            ip->query.clear();
+            ip->menuModel.DirtyVariable("query");
             return;
         }
         if (a == "filter") {  // a view choice, not a client action
@@ -547,33 +604,92 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             m.menuModel.DirtyVariable("opts");
         }
     }
-    if (m.page == "servers") {
-        std::vector<const ServerInfo*> up;
-        for (const ServerInfo& s : servers)
-            if (s.pingMs >= 0) up.push_back(&s);
-        size_t answered = up.size();
-        std::erase_if(up, [&](const ServerInfo* s) {
-            return m.filter == "players" ? s->players == 0 : m.filter != "all" && s->mode != m.filter;
+    if (m.page == "servers" || m.page == "home") {
+        const bool home = m.page == "home";  // the home page lists where people are playing, whatever the search says
+        auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
+        auto watching = [](const ServerInfo& s) { return std::count_if(s.people.begin(), s.people.end(), [](const auto& p) { return p.spectator; }); };
+        struct Row { const ServerInfo* s; std::string addr; bool fav; };
+        std::vector<Row> up;
+        size_t answered = 0, playing = 0;
+        for (const ServerInfo& s : servers) {
+            if (s.pingMs < 0 || s.map.empty()) continue;  // no map: a QTV or a proxy, nowhere to play
+            ++answered;
+            playing += static_cast<size_t>(s.players);
+            Row row{&s, s.addr.str(), false};
+            row.fav = favourite(row.addr);
+            if (home ? s.players == 0 && !row.fav
+                     : (m.filter == "players" ? s.players == 0 : m.filter == "fav" ? !row.fav : m.filter != "all" && s.mode != m.filter) || !serverMatches(s, m.query))
+                continue;
+            up.push_back(std::move(row));
+        }
+        const std::string by = home ? "players" : m.sort;
+        const bool asc = !home && m.sortUp;
+        std::stable_sort(up.begin(), up.end(), [&](const Row& x, const Row& y) {
+            if (x.fav != y.fav) return x.fav;  // favourites stay on top
+            const ServerInfo &p = *(asc ? x : y).s, &q = *(asc ? y : x).s;  // descending: compare the other way round
+            const int c = by == "name" ? p.name.compare(q.name) : by == "map" ? p.map.compare(q.map) : by == "mode" ? p.mode.compare(q.mode)
+                        : by == "state" ? p.matchStatus.compare(q.matchStatus) : by == "ping" ? p.pingMs - q.pingMs : p.players - q.players;
+            return c ? c < 0 : x.s->pingMs < y.s->pingMs;
         });
-        std::stable_sort(up.begin(), up.end(), [](const ServerInfo* a, const ServerInfo* b) {
-            return a->players != b->players ? a->players > b->players : a->pingMs < b->pingMs;
-        });
+        constexpr size_t kShown = 150;  // ponytail: elements for the first 150 rows; the search reaches the rest
+        const size_t shown = std::min(up.size(), home ? size_t{6} : kShown);
+        // the row the user chose; until then, or when the search hides it, the first one
+        const bool chosen = std::any_of(up.begin(), up.end(), [&](const Row& x) { return x.addr == m.selected; });
+        const std::string current = chosen ? m.selected : up.empty() ? "" : up[0].addr;
         std::vector<Card> cards;
-        for (const ServerInfo* s : up) {
-            if (cards.size() >= 60) break;  // ponytail: no scrolling list yet, the 60 fullest servers
-            const std::string addr = s->addr.str();
-            cards.push_back({addr, s->name.empty() ? addr : s->name, s->map, s->mode,
-                             std::to_string(s->players) + "/" + std::to_string(s->maxPlayers), std::to_string(s->pingMs) + " ms",
-                             s->roster, s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos});
+        Card sel;
+        for (size_t i = 0; i < up.size(); ++i) {
+            const Row& row = up[i];
+            const ServerInfo* s = row.s;
+            const bool isSel = !home && row.addr == current;
+            if (i >= shown && !isSel) continue;
+            const auto w = watching(*s);
+            Card c{row.addr, s->name.empty() ? row.addr : s->name, s->map, s->mode, std::to_string(s->players) + "/" + std::to_string(s->maxPlayers),
+                   std::to_string(s->pingMs) + " ms", s->roster, s->matchStatus, w ? std::to_string(w) : "",
+                   s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
+            if (isSel) {
+                sel = c;
+                std::vector<Person> people;
+                std::string watchers;
+                for (const auto& p : s->people) {
+                    if (p.spectator) watchers += (watchers.empty() ? "" : ", ") + p.name;
+                    else people.push_back({p.name, p.team, std::to_string(p.frags), std::to_string(p.ping)});
+                }
+                std::vector<Rule> rules;
+                auto rule = [&](const char* label, const char* key, const char* unit = "") {
+                    if (const auto it = s->rules.find(key); it != s->rules.end() && !it->second.empty()) rules.push_back({m.t(label), it->second + unit});
+                };
+                rule("Tempo de partida", "timelimit", " min");
+                rule("Limite de frags", "fraglimit");
+                rule("Deathmatch", "deathmatch");
+                rule("Teamplay", "teamplay");
+                rule("FPS máximo", "maxfps");
+                rule("Antilag", "sv_antilag");
+                rule("Vagas de espectador", "maxspectators");
+                rule("KTX", "ktxver");
+                rule("Servidor", "*version");
+                rule("Administrador", "*admin");
+                sync(m.menuModel, "people", m.people, people);
+                sync(m.menuModel, "watchers", m.watchers, watchers);
+                sync(m.menuModel, "rules", m.rules, rules);
+            }
+            if (i < shown) cards.push_back(std::move(c));
         }
         if (cards != m.cards) {
             m.cards = std::move(cards);
             m.menuModel.DirtyVariable("servers");
         }
-        const std::string browse = browsing ? m.t("Consultando servidores...") + " " + std::to_string(answered) + " / " + std::to_string(servers.size())
-                                   : servers.empty() ? m.t("Nenhum servidor: verifique a rede e clique em Atualizar.")
-                                                     : std::to_string(answered) + " " + m.t("servidores responderam")
-                                                           + (m.filter == "all" ? "." : ", " + std::to_string(up.size()) + " " + m.t("no filtro") + ".");
+        sync(m.menuModel, "sel", m.sel, sel);
+        if (m.scrollToSel) {
+            m.scrollToSel = false;
+            m.ui->context().Update();
+            if (Rml::Element* e = m.menuDoc->QuerySelector("card.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
+        }
+        std::string browse = browsing && !answered ? m.t("Consultando servidores...")
+                           : servers.empty() ? m.t("Nenhum servidor: verifique a rede e clique em Atualizar.")
+                           : std::to_string(answered) + " " + m.t("servidores") + ", " + std::to_string(playing) + " " + m.t("jogando");
+        if (!home && answered && up.size() != answered) browse += "  ·  " + std::to_string(up.size()) + " " + m.t("nesta busca");
+        if (!home && up.size() > kShown) browse += " (" + m.t("mostrando") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
     sync(m.menuModel, "input", m.input, menu.input);
@@ -718,6 +834,28 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
 
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 std::string Screens::takeCommand() { return std::exchange(impl_->command, {}); }
+void Screens::search(const std::string& typed) {
+    if (impl_->query.size() + typed.size() > 64) return;
+    impl_->query += typed;
+    impl_->menuModel.DirtyVariable("query");
+}
+bool Screens::searchBack(bool all) {
+    if (impl_->query.empty()) return false;
+    if (all) impl_->query.clear();
+    else popUtf8(impl_->query);
+    impl_->menuModel.DirtyVariable("query");
+    return true;
+}
+void Screens::moveServer(int by) {
+    Impl& m = *impl_;
+    if (m.cards.empty()) return;
+    int at = 0;
+    for (size_t i = 0; i < m.cards.size(); i++)
+        if (m.cards[i].sel) at = static_cast<int>(i);
+    m.selected = m.cards[std::clamp(at + by, 0, static_cast<int>(m.cards.size()) - 1)].addr;
+    m.scrollToSel = true;
+}
+const std::string& Screens::selectedServer() const { return impl_->sel.addr; }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
@@ -757,7 +895,10 @@ bool Screens::buttonCentre(Menu::Action a, float& x, float& y) {
 }
 
 bool Screens::firstCentre(const char* tag, float& x, float& y) {
-    return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->QuerySelector(tag), x, y);
+    if (!impl_->menuDoc->IsVisible()) return false;
+    Rml::ElementList all;  // the first one shown: hidden pages may hold the same tag
+    impl_->menuDoc->QuerySelectorAll(all, tag);
+    return std::any_of(all.begin(), all.end(), [&](Rml::Element* e) { return centre(e, x, y); });
 }
 
 }  // namespace qw

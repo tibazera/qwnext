@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -20,6 +21,13 @@ inline const std::vector<std::string> kDefaultMasters = {"master.quakeworld.nu:2
 struct ServerInfo {
     Addr addr;
     std::string name, map, mode, matchStatus;
+    struct Person {
+        std::string name, team;
+        int frags = 0, ping = 0;
+        bool spectator = false;
+    };
+    std::vector<Person> people;                // players by frags, then spectators
+    std::map<std::string, std::string> rules;  // the whole serverinfo, readable
     std::string roster;  // players by frags, "name 12 · other 7" (status reply rows, spectators left out)  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
     int players = 0, maxPlayers = 0;
     int pingMs = -1;  // -1 until the status reply arrives
@@ -28,6 +36,8 @@ struct ServerInfo {
 // Pure parsers, unit tested.
 std::vector<Addr> parseMasterReply(const uint8_t* data, size_t len);
 bool parseStatusReply(const uint8_t* data, size_t len, ServerInfo& out);
+// Every word of the query is in the name, map, mode, address or a player's name or team, whatever the case.
+bool serverMatches(const ServerInfo& s, const std::string& query);
 
 class ServerBrowser {
 public:

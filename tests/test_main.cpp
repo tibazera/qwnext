@@ -147,6 +147,16 @@ static void testSvcBasics() {
     assert(stuffs == 1 && lastStuff == "skins\n");
     assert(p.baselines[5].modelindex == 1 && p.baselines[5].origin[2] == 200.0f);
 
+    // "join" and "observe": our own userinfo changes the role in the middle of the map, somebody else's does not.
+    auto info = [&](int slot, const char* text) {
+        MsgWriter m;
+        m.u8(svc_updateuserinfo); m.u8(static_cast<uint8_t>(slot)); m.s32(1); m.str(text);
+        MsgReader mr(m.buf.data(), m.size());
+        p.parse(mr, 2, 3);
+        return p.spectator;
+    };
+    assert(info(4, "\\name\\other") && info(3, "") && !info(3, "\\name\\me") && info(3, "\\*spectator\\1\\name\\me"));
+
     // Unknown opcode must be fatal.
     uint8_t bad[] = {250};
     MsgReader rb(bad, 1);
@@ -770,6 +780,8 @@ static void testEffects() {
     assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
     {
         const qw::Settings m = qw::Settings::parse("gfx_preset maximo\n");
+        const auto fav = qw::Settings::parse(qw::Settings::parse("fav_server 1.2.3.4:27500\nfav_server a.b:1\nfav_server a.b:1\nfav_server x;quit\n").serialize()).favourites;
+        assert(fav.size() == 2 && fav[1] == "a.b:1");
         assert(m.fsr && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
         assert(m.lowLatency && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
         assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
@@ -1073,6 +1085,12 @@ static void testBrowserParse() {
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st.data()), st.size(), si));
     assert(si.map == "dm3" && si.name == "QA srv" && si.mode == "4on4" && si.players == 2 && si.maxPlayers == 8 && si.matchStatus == "Standby");
     assert(si.roster == "carl 7 \u00b7 alice 0");  // by frags, spectator left out
+    assert(si.people.size() == 3 && si.people[0].name == "carl" && si.people[0].frags == 7 && si.people[0].ping == 50 && si.people[2].spectator && si.people[2].name == "bob");
+    assert(si.rules["teamplay"] == "2" && qw::serverMatches(si, "") && qw::serverMatches(si, "DM3 carl") && !qw::serverMatches(si, "dm3 zoe"));
+    const std::string st23 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\mode\\race\\map\\x\n") + "1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n2 S 5 -40 \"\\s\\bob\" \"\" 0 0 \"\"\n3 1 5 \"broken\n";
+    qw::ServerInfo s23;
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st23.data()), st23.size(), s23));
+    assert(s23.mode == "race" && s23.players == 1 && s23.people.size() == 2 && s23.people[0].team == "red" && s23.people[1].spectator);
     assert(!qw::parseStatusReply(m, sizeof m, si));
 }
 

@@ -49,6 +49,11 @@ public:
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
     std::string takeCommand();
+    // The Servidores page's keyboard: typing searches, arrows move the selection.
+    void search(const std::string& typed);  // adds to the query
+    bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty
+    void moveServer(int by);
+    const std::string& selectedServer() const;  // host:port, "" with an empty list
     void setCapture(const std::string& command);  // Controles: the action waiting for a key ("" = none)  // a console line an Ajustes row asked for, once ("" if none)
     void hover(float x, float y);
     void button(float x, float y, bool down);  // raw left button, for dragging (console scrollbar)

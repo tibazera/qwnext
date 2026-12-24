@@ -72,24 +72,24 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
   - O cliente repassa a posição e o clique do mouse em pixels (`hover`, `click`). O hit test é do RmlUi, e o botão clicado devolve a `Menu::Action`.
   - A digitação continua em `qw::Menu` (`typed`, `backspace`) e aparece no campo pelo binding.
   - O `--selftest-ui` clica no centro do elemento (`buttonCentre`, que lê a caixa do elemento no documento).
-- **Página Servidores (conceito dos cards do unezQuake):**
-  - Ao abrir a aba pela primeira vez, o cliente chama `ServerBrowser::refresh` (ver `net.md`). O botão `#refresh` (`action('refresh')`, `Menu::Action::Refresh`) refaz a consulta.
-  - Os servidores que responderam viram cards (`servers`, struct `Card` registrada no data model): nome, mapa em destaque, selo de modo ou `LIVE` (verde, quando o `status` do KTX tem "left" ou "Countdown"), jogadores/máximo e ping. A ordem é por jogadores e depois por ping, com até 60 cards.
-  - A grade usa `float: left` dentro de `#cards`, que rola (`overflow-y: auto`, barra estilizada em `scrollbarvertical`). Sem o estilo da barra, o RmlUi empilhava os cards numa coluna. A roda do mouse chega por `Screens::wheel`.
-  - Clicar num card dispara `action('connect', addr)`: o clique devolve `Open`, `takeChosen()` entrega o endereço, que vai para o campo, e a conexão abre como se tivesse sido digitada.
-  - A linha `status` aparece também nas abas Servidores e Demos, para o motivo de uma falha ao abrir ficar visível. Um `pick` sem endereço não vira `Open` (nunca cai no texto do campo).
-  - `--selftest-page servers FILE.ppm` abre a aba, espera a lista terminar, grava a captura, clica no primeiro card e exige que a conexão comece. Passou no Windows (593 de 762 servidores responderam, conexão aberta pelo card).
+- **Página Servidores (`ui/rml/servers.rml` e `ui/rcss/servers.rcss`, uma só para todos os temas):**
+  - É um `<template>` do RmlUi que cada tema inclui com `<template src="servers"/>`; o tema só define as cores (bloco `#svpage` do seu `menu.rml`).
+  - **Tabela:** servidor, mapa, modo, partida, jogadores, assistindo e ping. Clicar no título de uma coluna ordena por ela, e clicar de novo inverte. Favoritos ficam no topo. A tabela desenha até 150 linhas; a busca alcança as demais. QTV e proxies (sem `map`) ficam de fora.
+  - **Busca:** digitar já busca, sem clicar em campo nenhum (`Screens::search`). Cada palavra precisa aparecer no nome, mapa, modo, endereço (também o `hostport`), jogador ou time (`serverMatches`, com teste).
+  - **Filtros:** Todos, Com jogadores, Favoritos, 1on1, 2on2, 4on4 e FFA.
+  - **Detalhes:** à direita, o servidor escolhido: endereço, mapa, estado, jogadores com time, frags e ping, espectadores e regras. A seleção segue a primeira linha até o usuário escolher uma.
+  - **Entrar:** Jogar e Assistir rodam `join ENDEREÇO` e `observe ENDEREÇO`, que valem só para aquela conexão e não mudam o ajuste `spectator`. Favoritar roda `fav_server ENDEREÇO` (liga e desliga, salvo no `qwnext.cfg`).
+  - **Teclado:** setas e Page Up/Down escolhem, Enter joga, Shift+Enter assiste, F5 atualiza, Esc limpa a busca (vazia, fecha o menu).
+  - A lista é consultada ao abrir a aba ou a página Início, que mostra até 6 servidores com gente ou favoritos.
+  - `--selftest-page servers[:BUSCA] FILE.ppm` digita a busca, espera a lista, grava a captura, clica na primeira linha e em Assistir, e exige que a conexão comece.
 - **Página Demos:** lista os `.qwd` de `basedir/*/` e `basedir/*/demos/`, mais novos primeiro (até 300), com pasta e tamanho; varre uma vez por execução, com `increment(ec)` para um erro de leitura não derrubar o quadro. A extensão é comparada sem diferenciar maiúsculas (`isQwd`), igual ao `openSource`, então `.QwD` abre como demo. `--selftest-page` só aceita `servers` ou `demos` e falha após 60 s. Clicar abre a demo (`action('pick', path)`). `--selftest-page demos FILE.ppm` clica na primeira e exige que ela abra: passou no Windows, com nome UTF-8 na lista.
-  - Servidores ainda não tem: prévia do mapa no card (o `LoadTexture` do RmlUi é só um stub) e filtros.
+  - Servidores ainda não tem prévia do mapa.
 - **Página Ajustes:** nome do jogador (nessa aba a digitação e o Backspace vão para o nome; só no Início eles vão para o campo de origem, e só lá o Enter abre), Tela cheia, HUD, V-sync e campo de visão (botões `#fullscreen`, `#hud`, `#vsync` e `#fov-down`/`#fov-up` de 5 em 5 graus, Resolução 3D `#scale-down`/`#scale-up` de 5 em 5 por cento (25 a 100), e Cor do time/Cor do inimigo `#teamcolor`/`#enemycolor`, que giram entre Própria (off) e 0 0, 1 1 até 13 13, mesma cor em cima e embaixo; combinações diferentes pelo console, `Menu::Action::ToggleFullscreen`/`ToggleHud`). O HUD oculto esconde só o documento `hud.rml`; a linha de sessão da barra superior continua. Tudo é salvo em `qwnext.cfg` (ver `client.md`). Tela cheia só é salva se o SDL aceitar a troca. Tela cheia: o botão pede o contrário do estado atual da janela (flags do SDL), e o ajuste só muda e é salvo nos eventos `SDL_EVENT_WINDOW_ENTER/LEAVE_FULLSCREEN`, ou seja, quando a janela confirmou. `--selftest-page settings FILE.ppm` cria atomicamente um diretório novo `FILE.ppm.selftest-<ns>` (falha se já existir) e usa `qwnext.cfg` dentro dele; nunca toca outro arquivo, e só depois da validação remove esse diretório, falhando se não conseguir, clica no `#hud` e exige que o valor mude, que a gravação não tenha dado erro e que o arquivo seja exatamente o serializado: passou no Windows duas vezes seguidas (0 e depois 1).
 - **Fontes (`ui/fonts`):** DejaVu Sans é a fonte do corpo. Ao lado dela, `RmlUi::create` carrega Oxanium (OFL, `Oxanium-OFL.txt`; logo, abas, títulos e mapa dos cards, `font-family: Oxanium`) e Droid Sans Fallback (Apache 2.0, `DroidSansFallback-NOTICE.txt`) como face de reserva: um glifo que a família pedida não tem, como CJK, sai dela. O nome de demo com 日 agora aparece certo. Todas saem da pasta da UI escolhida (`<ui>/fonts`), não do diretório atual (fonte principal, registrada sempre como `DejaVu Sans`, a família que o `base.rcss` pede: `--font` se dado, senão a DejaVu da pasta da UI, senão a do sistema; o `qwnext-view --rml` usa a pasta da fonte resolvida), então o cliente aberto de outra pasta desenha igual. Sem o arquivo da Oxanium, a fonte principal é registrada com o nome `Oxanium` e os títulos nunca ficam em branco; sem a de reserva, o RmlUi só avisa no log.
 - **Pasta da UI:** `--ui DIR`; senão `ui/` no diretório atual, `../ui`, ou ao lado do executável. O build copia `ui/` para junto do binário.
 - **Verificação:** o `--selftest-ui` passou com os cliques passando pelo RmlUi, em demo e ao vivo, no Linux e no Windows (com uma demo de nome UTF-8 e o servidor público do hub). O `a1_window.sh` passou, com a linha de destaque do HUD em RmlUi encontrada.
 - **Reserva:** `menu.cpp` e `hud.cpp` (o overlay desenhado à mão) continuam só para o `qwnext-view --hud/--menu`, até as capturas usarem o RmlUi.
 
-
-## Filtros da aba Servidores
-Chips acima da grade: Todos, Com jogadores, 1on1, 2on2, 4on4, FFA. O filtro é estado só da tela (`Impl::filter`, variável `filter` do modelo), tratado dentro do callback `action('filter', modo)` sem virar ação do cliente. Ele se aplica depois da ordenação e antes do limite de 60 cartões. A linha de status mostra quantos responderam e, com filtro, quantos ficaram. No selftest `servers`, um servidor público que ignora o espectador conta como tentativa válida (`no answer from`).
 
 ### Temas do menu (`ui/themes/NOME/menu.rml`)
 
@@ -245,8 +245,6 @@ Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em 
 
 Quando você está jogando, o ping aparece ao lado do contador de fps, na mesma caixa. O valor vem das atualizações do placar que o servidor manda (`players[playernum].ping`). Testado como jogador no KTX local: a caixa mostrou "155 ms ping".
 
-### Jogadores em cada servidor
-
-Cada card do navegador mostra, numa linha, os jogadores e seus frags em ordem de frags: "nome 12 · outro 7". A ideia veio da página de jogadores do navegador do SoftWorld (GPL; só a ideia, nenhum código copiado). Os dados vêm das linhas de jogador da resposta "status" que o navegador já recebia, então não há nenhuma consulta a mais. Espectadores (`\s\`) ficam de fora. Os três temas foram conferidos com 577 servidores; o teste unitário está em `testBrowserParse`.
+### Partidas do hub
 
 A página de partidas do hub.quakeworld.nu ainda não existe: a API do hub é só HTTPS, e o cliente ainda não tem um cliente HTTP.

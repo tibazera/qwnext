@@ -61,6 +61,7 @@ public:
     int summary();             // prints the M1 summary; returns the process exit code
     const SvcParser& parser() const;
     bool active() const;       // signon done and world frames flowing
+    std::string progress() const;  // what the signon is doing, for the screen; empty once active
     const std::string& error() const;
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();

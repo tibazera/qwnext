@@ -124,6 +124,12 @@ bool* Settings::newArt(const std::string& key) {
 // The presets with QWNext's own effects: an old file that lacks one of those switches takes it from here.
 static bool ownLook(const std::string& preset) { return preset == "qwnext" || preset == "maximo"; }
 
+bool Settings::address(const std::string& s) {
+    const size_t c = s.find(':');
+    return s.size() < 128 && c != std::string::npos && c > 0 && c + 1 < s.size() && s.find_first_not_of("0123456789", c + 1) == std::string::npos &&
+           s.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-") == c;
+}
+
 Settings Settings::parse(const std::string& text) {
     Settings s;
     if (!text.empty()) s.newWorld = s.newWeapons = s.newItems = s.newPlayers = text.find("gfx_preset ") == std::string::npos || text.find("gfx_preset qwnext") != std::string::npos || text.find("gfx_preset maximo") != std::string::npos;
@@ -155,6 +161,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_sky3d" && (value == "0" || value == "1")) { s.sky3d = value == "1"; sawSky = true; }
         else if (bool* art = s.newArt(key); art && (value == "0" || value == "1")) *art = value == "1";
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
+        else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
+            s.favourites.push_back(value);
         else if (key == "r_fsr" && (value == "0" || value == "1")) s.fsr = value == "1";
         else if (key == "r_msaa") parsePower(value, 8, s.msaa);
         else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
@@ -243,6 +251,7 @@ std::string Settings::serialize() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
+        for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;
     }();
 }

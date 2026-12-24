@@ -1,0 +1,70 @@
+<template name="servers" content="sv-body">
+<head>
+<link type="text/rcss" href="../rcss/servers.rcss"/>
+</head>
+<body>
+<!-- The Servidores page of every theme. Layout in rcss/servers.rcss, colours in each theme. Typing searches (no focus needed). -->
+<div id="sv">
+  <div class="sv-tools">
+    <div id="sv-search"><span class="sv-find">Buscar</span><span data-if="query != ''">{{ query }}</span><span class="accent">|</span><span class="sv-hint" data-if="query == ''">digite nome, mapa, jogador ou endereço</span></div>
+    <button id="sv-clear" data-if="query != ''" data-event-click="action('clear-search')">Limpar</button>
+    <button id="refresh" data-event-click="action('refresh')">Atualizar</button>
+  </div>
+  <div class="sv-filters">
+    <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
+    <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
+    <chip id="f-fav" data-class-on="filter == 'fav'" data-event-click="action('filter', 'fav')">Favoritos</chip>
+    <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
+    <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
+    <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
+    <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
+    <span class="sv-count">{{ browse }}</span>
+  </div>
+  <div class="sv-main">
+    <div class="sv-list">
+      <div class="sv-head">
+        <col1 class="c-name" data-class-by="sort == 'name'" data-event-click="action('sort', 'name')">Servidor<span data-if="sort == 'name'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+        <col1 class="c-map" data-class-by="sort == 'map'" data-event-click="action('sort', 'map')">Mapa<span data-if="sort == 'map'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+        <col1 class="c-mode" data-class-by="sort == 'mode'" data-event-click="action('sort', 'mode')">Modo<span data-if="sort == 'mode'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+        <col1 class="c-state" data-class-by="sort == 'state'" data-event-click="action('sort', 'state')">Partida<span data-if="sort == 'state'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+        <col1 class="c-num" data-class-by="sort == 'players'" data-event-click="action('sort', 'players')">Jogadores<span data-if="sort == 'players'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+        <col1 class="c-watch">Assistindo</col1>
+        <col1 class="c-ping" data-class-by="sort == 'ping'" data-event-click="action('sort', 'ping')">Ping<span data-if="sort == 'ping'">{{ sort_up ? ' ▲' : ' ▼' }}</span></col1>
+      </div>
+      <div id="cards">
+        <card data-for="s : servers" data-class-sel="s.sel" data-class-busy="s.busy" data-class-live="s.live" data-class-fav="s.fav" data-event-click="action('select', s.addr)" data-event-dblclick="action('cmd', 'join ' + s.addr)">
+          <span class="c-name">{{ s.name }}</span>
+          <span class="c-map">{{ s.map }}</span>
+          <span class="c-mode">{{ s.mode }}</span>
+          <span class="c-state">{{ s.state }}</span>
+          <span class="c-num">{{ s.players }}</span>
+          <span class="c-watch">{{ s.watching }}</span>
+          <span class="c-ping">{{ s.ping }}</span>
+        </card>
+      </div>
+    </div>
+    <div class="sv-side" data-if="sel.addr != ''">
+      <div class="sv-title">{{ sel.name }}</div>
+      <div class="sv-addr">{{ sel.addr }}</div>
+      <div class="sv-now"><span class="sv-map">{{ sel.map }}</span><span class="sv-mode">{{ sel.mode }}</span><span class="sv-state">{{ sel.state }}</span></div>
+      <div class="sv-go">
+        <button id="sv-play" class="primary" data-event-click="action('cmd', 'join ' + sel.addr)">Jogar</button>
+        <button id="sv-watch" data-event-click="action('cmd', 'observe ' + sel.addr)">Assistir</button>
+        <button id="sv-fav" data-event-click="action('cmd', 'fav_server ' + sel.addr)"><span data-if="sel.fav">Desfavoritar</span><span data-if="!sel.fav">Favoritar</span></button>
+      </div>
+      <span id="status">{{ status }}</span>
+      <div class="sv-scroll">
+        <div class="sv-sec"><span>Jogadores</span> <span>{{ sel.players }}</span></div>
+        <div class="sv-none" data-if="people.size == 0">Servidor vazio. Entre e espere, ou assista outro.</div>
+        <div class="sv-person" data-for="p : people"><span class="p-name">{{ p.name }}</span><span class="p-team">{{ p.team }}</span><span class="p-num">{{ p.frags }}</span><span class="p-num">{{ p.ping }} ms</span></div>
+        <div data-if="watchers != ''"><div class="sv-sec">Assistindo</div><div class="sv-text">{{ watchers }}</div></div>
+        <div class="sv-sec">Regras</div>
+        <div class="sv-rule" data-for="r : rules"><span class="r-key">{{ r.key }}</span><span class="r-value">{{ r.value }}</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="sv-keys"><b>Setas</b> escolher <b>Enter</b> jogar <b>Shift Enter</b> assistir <b>F5</b> atualizar</div>
+</div>
+<div id="sv-body"></div>
+</body>
+</template>

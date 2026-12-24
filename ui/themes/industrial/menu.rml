@@ -2,6 +2,7 @@
 <head>
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
+<link type="text/template" href="../../rml/servers.rml"/>
 <style>
 body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -31,10 +32,6 @@ tab .rivet { position: absolute; width: 5dp; height: 5dp; top: 9dp; border-radiu
              decorator: radial-gradient(circle at 30% 28%, #f4d5a1, #604021); }
 tab .rivet.left { left: 9dp; }
 tab .rivet.right { right: 9dp; }
-.plate-index { display: block; padding-left: 10dp; margin-bottom: 7dp; color: #d9aa72;
-               font: bold 11dp Oxanium; letter-spacing: 3dp; }
-.hint { display: block; color: #d2b797; font: 9dp "DejaVu Sans"; margin-top: 2dp; white-space: nowrap; }
-tab.active .plate-index, tab.active .hint { color: #3c200b; }
 
 .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 43dp; border-top: 2dp #8a6034;
           decorator: linear-gradient(to right, #1b1008, #2b1b0e); }
@@ -119,8 +116,6 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
   tab { padding: 18dp 19dp; font-size: 34dp; }
   tab.active { top: -13dp; }
   tab .rivet { top: 11dp; }
-  .plate-index { margin-bottom: 20dp; font-size: 13dp; }
-  .hint { margin-top: 7dp; font-size: 11dp; }
   .ticker { height: 52dp; }
   .ticker #session, .ticker #keys { top: 16dp; }
   #page { left: 20%; right: 20%; bottom: 30.3%; }
@@ -130,6 +125,24 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
   #demos { max-height: 325dp; }
   .workshop { max-height: 300dp; }
 }
+/* Away from the home page the logo and the plates give their room to the content. */
+#brand.small { left: 3%; right: auto; width: 260dp; top: 26dp; height: 44dp; }
+nav.small { left: 20%; right: 3%; top: 22dp; bottom: auto; height: 52dp; }
+nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21dp; line-height: 28dp; }
+nav.small tab .rivet, nav.small tab .frame { display: none; }
+#page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
+#page.large .panel { max-width: 1000dp; max-height: 100%; bottom: auto; }
+#page.large #opts { max-height: 640dp; }
+#page.large #demos { max-height: 760dp; }
+/* Servidores (rml/servers.rml): this theme's accent */
+#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#sv card.sel { background-color: #e0902f38; color: #ffffff; }
+#sv card.sel .c-map, .sv-map { color: #e0902f; }
+#sv card.live .c-state { color: #e0902f; }
+#sv card.fav .c-name { color: #e0902f; }
+col1.by { color: #e0902f; }
+#sv-search { border-color: #946637; }
+.sv-filters chip.on { background-color: #e0902f; color: #201005; }
 </style>
 </head>
 <body data-model="menu">
@@ -138,45 +151,22 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
 <div id="shade" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand" aria-label="QWNEXT"></div>
-<div class="tagline">QUAKEWORLD · RENASCIDO EM VULKAN</div>
-<nav>
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div><span class="plate-index">01</span>Início<span class="hint">ASSISTIR · CONECTAR</span></tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div><span class="plate-index">02</span>Jogar<span class="hint">JOGAR ONLINE</span></tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div><span class="plate-index">03</span>Demos<span class="hint">GRAVAÇÕES</span></tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div><span class="plate-index">04</span>Ajustes<span class="hint">VÍDEO · JOGADOR</span></tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div><span class="plate-index">05</span>Sair<span class="hint">ENCERRAR CLIENTE</span></tab>
+<div id="brand" data-class-small="page != 'home'" aria-label="QWNEXT"></div>
+<div class="tagline" data-if="page == 'home'">QUAKEWORLD · RENASCIDO EM VULKAN</div>
+<nav data-class-small="page != 'home'">
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Início</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Jogar</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Demos</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Ajustes</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Sair</tab>
 </nav>
 
 <div class="ticker"><div id="session">{{ session }}</div>
 <div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
 </div>
 
-<div id="page">
-  <div class="panel" data-if="page == 'servers'">
-    <h2>Servidores</h2>
-    <div class="bar">
-      <span class="sub">{{ browse }}</span>
-      <button id="refresh" data-event-click="action('refresh')">ATUALIZAR</button>
-    </div>
-    <div class="chips">
-      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
-      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
-      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
-      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
-      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
-      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div id="cards">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
-      </card>
-    </div>
-  </div>
+<div id="page" data-class-large="page != 'home'">
+  <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div class="panel workshop" data-if="page == 'home'">
     <h2>Assistir ou conectar</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>

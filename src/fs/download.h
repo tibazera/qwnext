@@ -40,6 +40,7 @@ public:
     const std::string& error() const { return error_; }
     const std::string& name() const { return name_; }
     int percent() const;
+    int64_t total() const { return total_; }  // bytes, 0 until the server says it
     // Classic transfers need a reliable "nextdl" after each block that is not the last.
     bool wantsNextdl() { bool w = wantsNextdl_; wantsNextdl_ = false; return w; }
 

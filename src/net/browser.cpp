@@ -4,8 +4,10 @@
 
 #include <algorithm>
 #include <charconv>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <sstream>
 #include <string_view>
 #include <utility>
 
@@ -33,6 +35,21 @@ std::string value(std::string_view info, std::string_view key) {
         i = ve;
     }
     return {};
+}
+std::map<std::string, std::string> pairs(std::string_view info) {
+    std::map<std::string, std::string> out;
+    for (size_t i = 0; i < info.size() && info[i] == '\\' && out.size() < 128;) {
+        const size_t ke = info.find('\\', i + 1);
+        if (ke == std::string_view::npos) break;
+        const size_t ve = std::min(info.find('\\', ke + 1), info.size());
+        out.emplace(qwReadable(std::string(info.substr(i + 1, ke - i - 1))), qwReadable(std::string(info.substr(ke + 1, ve - ke - 1))));
+        i = ve;
+    }
+    return out;
+}
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
 }
 int number(const std::string& s, int lo, int hi) {  // whole field, range-checked; anything else is 0
     int v = 0;
@@ -81,6 +98,9 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     if (!out.maxPlayers) return false;
     const int teamplay = number(value(info, "teamplay"), 0, 1 << 20);
     out.mode = out.maxPlayers == 2 ? "1on1" : !teamplay ? "ffa" : out.maxPlayers == 4 ? "2on2" : out.maxPlayers == 8 ? "4on4" : "team";
+    out.rules = pairs(info);
+    if (const auto it = out.rules.find("mode"); it != out.rules.end() && !it->second.empty() && it->second.size() <= 12) out.mode = it->second;  // KTX says it
+    out.people.clear();
     out.players = 0;
     out.roster.clear();
     if (nl == std::string_view::npos) return true;
@@ -91,6 +111,22 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         if (e == std::string_view::npos) e = s.size();
         const std::string_view line = s.substr(i, e - i);
         const size_t q = line.find('"');
+        std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 23") team
+        for (size_t a = q; a != std::string_view::npos && quoted.size() < 3;) {
+            const size_t b = line.find('"', a + 1);
+            if (b == std::string_view::npos) break;
+            quoted.emplace_back(line.substr(a + 1, b - a - 1));
+            a = line.find('"', b + 1);
+        }
+        if (q != 0 && !quoted.empty() && out.people.size() < 64) {
+            ServerInfo::Person p;
+            p.spectator = quoted[0].rfind("\\s\\", 0) == 0;
+            p.name = printable(p.spectator ? quoted[0].substr(3) : quoted[0]);
+            if (quoted.size() > 2) p.team = printable(quoted[2]);
+            const std::string head(line.substr(0, q));
+            std::sscanf(head.c_str(), "%*d %d %*d %d", &p.frags, &p.ping);  // a spectator's frags may be an "S": both stay 0
+            out.people.push_back(std::move(p));
+        }
         // well-formed rows only: a quoted name after the numbers
         if (q != std::string_view::npos && q > 0 && line.find('"', q + 1) != std::string_view::npos && line.substr(q + 1, 3) != "\\s\\")
         {
@@ -104,8 +140,22 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         if (out.players > out.maxPlayers) return false;  // more rows than slots: not a real server
         i = e + 1;
     }
+    std::stable_sort(out.people.begin(), out.people.end(), [](const auto& a, const auto& b) {
+        return a.spectator != b.spectator ? b.spectator : a.frags > b.frags;
+    });
     std::stable_sort(roster.begin(), roster.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     for (const auto& [f, n] : roster) out.roster += (out.roster.empty() ? "" : " \u00b7 ") + n + " " + std::to_string(f);
+    return true;
+}
+
+bool serverMatches(const ServerInfo& s, const std::string& query) {
+    std::string all = s.name + '\n' + s.map + '\n' + s.mode + '\n' + s.addr.str();
+    if (const auto it = s.rules.find("hostport"); it != s.rules.end()) all += '\n' + it->second;
+    for (const auto& p : s.people) all += '\n' + p.name + '\n' + p.team;
+    all = lower(all);
+    std::istringstream words(lower(query));
+    for (std::string w; words >> w;)
+        if (all.find(w) == std::string::npos) return false;
     return true;
 }
 
@@ -153,7 +203,7 @@ void ServerBrowser::poll(double nowMs) {
             if (size_t i = it->second; sentAt_[i] > 0 && servers_[i].pingMs < 0 && parseStatusReply(buf.data(), buf.size(), servers_[i]))
                 servers_[i].pingMs = std::max(1, static_cast<int>(nowMs - sentAt_[i]));
     }
-    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', '\n'};
+    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', ' ', '2', '3', '\n'};  // info, players, spectators, teams
     int sent = 0;
     double last = startedAt_;
     for (size_t i = 0; i < servers_.size(); ++i) {

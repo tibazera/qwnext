@@ -2,6 +2,7 @@
 <head>
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
+<link type="text/template" href="../../rml/servers.rml"/>
 <style>
 body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -14,7 +15,7 @@ body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 #session { position: absolute; right: 3.33%; top: 32dp; width: 31%; height: 22dp; text-align: right;
            color: #a2bacd; white-space: nowrap; overflow: hidden; }
 nav { display: flex; position: absolute; left: 3.33%; margin-left: 212dp; top: 19dp; }
-tab { display: block; padding: 10dp 18dp; margin-right: 6dp; cursor: pointer; border-radius: 24dp;
+tab { display: block; padding: 10dp 18dp; margin-right: 6dp; cursor: pointer; border-radius: 4dp;
       font: bold 17dp Oxanium; letter-spacing: 1dp; text-transform: uppercase; color: #9bb2c5; }
 tab:hover { background-color: #12313f; color: #effcff; }
 tab.active { background-color: #00e5ff; color: #050b13; }
@@ -27,7 +28,7 @@ tab.danger:hover { background-color: #52183b; color: #fff0fa; }
 .panel { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; }
 .panel.split { right: 28.6%; }
 .panel.archive, .panel.preferences { height: auto; max-height: 100%; width: 71.4%; max-width: 960dp; padding: 20dp 25dp; border: 1dp #1a3749;
-                                      border-radius: 17dp; background-color: #09111bef; overflow-y: auto; }
+                                      border-radius: 4dp; background-color: #09111bef; overflow-y: auto; }
 h2, h3 { display: block; font-family: Oxanium; font-weight: bold; }
 h2 { font-size: 43dp; line-height: 1.05; margin-bottom: 12dp; }
 h3 { font-size: 27dp; line-height: 1.12; margin: 17dp 0 8dp; }
@@ -36,13 +37,13 @@ h3 { font-size: 27dp; line-height: 1.12; margin: 17dp 0 8dp; }
 .bar { position: absolute; left: 245dp; right: 0; top: 4dp; display: flex; align-items: center; }
 .bar .sub { flex: 1; margin-bottom: 0; }
 .chips { display: block; margin-bottom: 13dp; white-space: nowrap; }
-chip { display: inline-block; padding: 6dp 14dp; margin-right: 6dp; border: 1dp #245268; border-radius: 20dp;
+chip { display: inline-block; padding: 6dp 14dp; margin-right: 6dp; border: 1dp #245268; border-radius: 4dp;
        color: #b7d3e5; background-color: #081722df; font-size: 13dp; cursor: pointer; }
 chip:hover { border-color: #64d8e8; color: #f7ffff; }
 chip.on { color: #6ff1ff; border-color: #00e5ff; background-color: #073239; }
 
 .side { position: absolute; left: 100%; margin-left: 26dp; width: 37.4%; top: 0; bottom: 0; box-sizing: border-box;
-        padding: 20dp; border: 1dp #1a4657; border-radius: 17dp; overflow-y: auto;
+        padding: 20dp; border: 1dp #1a4657; border-radius: 4dp; overflow-y: auto;
         decorator: linear-gradient(to bottom, #0c1622, #0c0c17); }
 .preview { position: relative; height: 22%; min-height: 122dp; border-radius: 11dp; overflow: hidden;
            decorator: image(dm2.jpg cover); }
@@ -60,9 +61,8 @@ button { display: block; padding: 8dp 13dp; background-color: #132331; color: #e
 button:hover { border-color: #00e5ff; background-color: #1b3b4b; }
 #refresh { flex: 0 0 124dp; }
 .row button { width: 100%; box-sizing: border-box; margin-bottom: 8dp; }
-button.primary { padding: 12dp; color: #080a15; font-size: 19dp; letter-spacing: 3dp; border-color: #00e5ff00;
-                 decorator: linear-gradient(to right, #00e5ff, #ff2fb9); }
-button.primary:hover { decorator: linear-gradient(to right, #77f6ff, #ff80d4); }
+button.primary { background-color: #00e5ff; color: #050b13; }
+button.primary:hover { background-color: #7ff2ff; color: #050b13; }
 
 #cards, #home-list { position: absolute; left: 0; right: 0; bottom: 0; overflow-y: auto; }
 #cards { top: 127dp; }
@@ -124,6 +124,15 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
   .row { left: 27dp; right: 27dp; bottom: 19dp; }
   #demos { max-height: 640dp; }
 }
+/* Servidores (rml/servers.rml): this theme's accent */
+#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#sv card.sel { background-color: #00e5ff38; color: #ffffff; }
+#sv card.sel .c-map, .sv-map { color: #00e5ff; }
+#sv card.live .c-state { color: #00e5ff; }
+#sv card.fav .c-name { color: #00e5ff; }
+col1.by { color: #00e5ff; }
+#sv-search { border-color: #285368; }
+.sv-filters chip.on { background-color: #00e5ff; color: #050b13; }
 </style>
 </head>
 <body data-model="menu">
@@ -145,37 +154,7 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
 <div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
 
 <div id="page">
-  <div class="panel split" data-if="page == 'servers'">
-    <h2>Servidores</h2>
-    <div class="bar">
-      <span class="sub">{{ browse }}</span>
-      <button id="refresh" data-event-click="action('refresh')">ATUALIZAR</button>
-    </div>
-    <div class="chips">
-      <chip id="f-all" data-class-on="filter == 'all'" data-event-click="action('filter', 'all')">Todos</chip>
-      <chip id="f-players" data-class-on="filter == 'players'" data-event-click="action('filter', 'players')">Com jogadores</chip>
-      <chip id="f-1on1" data-class-on="filter == '1on1'" data-event-click="action('filter', '1on1')">1on1</chip>
-      <chip id="f-2on2" data-class-on="filter == '2on2'" data-event-click="action('filter', '2on2')">2on2</chip>
-      <chip id="f-4on4" data-class-on="filter == '4on4'" data-event-click="action('filter', '4on4')">4on4</chip>
-      <chip id="f-ffa" data-class-on="filter == 'ffa'" data-event-click="action('filter', 'ffa')">FFA</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div id="cards">
-      <card data-for="s : servers" data-class-live="s.live" data-event-click="action('pick', s.addr)">
-        <div class="card-shade"></div>
-        <span class="name">{{ s.name }}</span>
-        <span class="map">{{ s.map }}</span>
-        <div class="meta"><badge data-class-live="s.live">{{ s.live ? 'AO VIVO' : s.mode }}</badge><span>{{ s.players }}</span><span>{{ s.ping }}</span></div>
-        <div class="roster" data-if="s.roster != ''">{{ s.roster }}</div>
-      </card>
-    </div>
-    <div class="side">
-      <div class="preview"><span>QUAKEWORLD · DM2</span></div>
-      <h3>Entrar em partida</h3>
-      <p class="guide">Selecione um servidor para conectar.</p>
-      <p class="guide">Para conectar por endereço ou abrir uma demo, use Início.</p>
-    </div>
-  </div>
+  <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div class="panel split" data-if="page == 'home'">
     <h2>Início</h2>
     <span class="sub">Servidores em destaque</span>

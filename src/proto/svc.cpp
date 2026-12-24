@@ -9,6 +9,13 @@
 
 namespace qw {
 
+void SvcParser::ownRole(int slot) {
+    if (mvd || slot != playernum) return;  // an MVD always watches
+    const std::string info = players[slot].userinfo + "\\";
+    if (info.find("\\name\\") == std::string::npos) return;  // the slot is being cleared (ezQuake's CL_ProcessUserInfo)
+    spectator = info.find("\\*spectator\\1\\") != std::string::npos;
+}
+
 bool setInfoKey(std::string& info, const std::string& key, const std::string& value) {
     auto bad = [](const std::string& f) { return f.size() > 63 || f.find_first_of("\\\"") != std::string::npos; };
     if (key.empty() || bad(key) || bad(value)) return false;
@@ -274,6 +281,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 if (slot >= kMaxClients) throw ProtocolError("svc_updateuserinfo > MAX_CLIENTS");
                 players[slot].userid = r.s32();
                 players[slot].userinfo = r.str();
+                ownRole(slot);
                 break;
             }
             case svc_setinfo: {
@@ -281,6 +289,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 if (slot >= kMaxClients) throw ProtocolError("svc_setinfo > MAX_CLIENTS");
                 const std::string key = r.str(), value = r.str();
                 setInfoKey(players[slot].userinfo, key, value);  // CL_ParseSetInfo: colours and names change this way
+                ownRole(slot);
                 break;
             }
             case svc_serverinfo: {
