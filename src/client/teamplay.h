@@ -1,0 +1,68 @@
+// What the player knows, in words: where he is (.loc files), what he took, what he looks at, what he needs. Feeds the
+// $macros and %letters of messages and ezQuake's ready-made team messages (tp_msg...). Rules after ezQuake's teamplay.c
+// and tp_msgs.c.
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "client/scene.h"
+#include "client/script.h"
+
+namespace qw {
+
+struct LocPoint { float at[3]; std::string name; };
+std::vector<LocPoint> readLocs(const std::string& text);  // lines "X Y Z NAME", in eighths of a unit
+
+class Teamplay {
+public:
+    std::vector<LocPoint> locs;
+    // cvar: the names of things (tp_name_...) and what counts as needing (tp_need_...).
+    explicit Teamplay(Lookup cvar) : cvar_(std::move(cvar)) {}
+
+    std::string location(const float at[3]) const;  // of the nearest point
+
+    // Once per frame, before `scene` is rebuilt: the player's state, what was on screen, and the sounds that he made since
+    // the last call. Returns the aliases to run: f_spawn, f_respawn, f_death, f_took, f_weaponchange.
+    std::vector<std::string> frame(const SvcParser& p, const Scene& scene, const float at[3], const float angles[3], const Collision* map,
+                                   const std::vector<std::string>& sounds, double now);
+
+    std::optional<std::string> macro(const std::string& name);  // lower case, without the '$'
+    std::string letters(const std::string& text);               // %h, %l, %a... of a chat line
+    // tp_msgreport, tp_msgcoming...: the text to say to the team, still with $names; empty = nothing to say. Nothing = no such command.
+    std::optional<std::string> message(const std::string& command);
+
+private:
+    Lookup cvar_;
+    std::array<int, 32> stats_{};
+    std::array<int, 32> last_{};
+    float at_[3] = {0, 0, 0};
+    float angles_[3] = {0, 0, 0};
+    double now_ = 0;
+    std::string player_, map_, teams_[2];
+    bool teamGame_ = false, alive_ = false, started_ = false;
+    int deathmatch_ = 0;
+    // took, saw and lost
+    uint32_t tookFlag_ = 0, powers_ = 0;
+    double tookAt_ = -1e9, diedAt_ = -1e9, droppedAt_ = -1e9, powersAt_ = -1e9;
+    std::string took_, tookLoc_, deathLoc_, dropLoc_, reported_;
+    // what may be pointed at, as of the last frame
+    struct Seen { uint32_t flag; std::string name; float at[3], center[3]; float radius; };
+    std::vector<Seen> seen_;
+    const Collision* world_ = nullptr;
+    uint32_t pointFlag_ = 0;
+    double pointAt_ = -1;
+    std::string point_, pointLoc_;
+
+    std::string name(const char* what) const { return cvar_(std::string("tp_name_") + what).value_or(what); }
+    int number(const char* cvar) const { return std::atoi(cvar_(cvar).value_or("0").c_str()); }
+    std::string list(const std::vector<std::string>& parts) const;  // joined by tp_name_separator, tp_name_none if empty
+    void look();
+    std::string need(uint32_t& flags, bool rl = true) const;
+    std::string powerups(bool colours) const;
+    std::string weapon(int number) const;
+    void taken(uint32_t flag, const std::string& name, std::vector<std::string>& events);
+};
+
+}  // namespace qw

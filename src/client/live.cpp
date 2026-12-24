@@ -18,6 +18,7 @@
 
 #include "client/csqc_host.h"
 #include "client/live.h"
+#include "client/script.h"
 #include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
 #include "demo/stuff_filter.h"
@@ -141,11 +142,13 @@ public:
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
+        if (cmd_.impulse && c.impulse) nextImpulse_ = c.impulse;  // and the newest one behind it: shoot, then hide the weapon
         tapped_ |= c.buttons;  // and so does a button pressed and released between two sends
         cmd_ = c;
         cmd_.impulse = imp;
         cmd_.buttons |= tapped_;
     }
+    uint8_t nextImpulse_ = 0;
     std::vector<std::string> prints_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
@@ -319,6 +322,7 @@ bool Session::handshake() {
                                    std::to_string(kClientZExt);
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;
+            userinfo += opt_.info;
             userinfo += "\\topcolor\\" + std::to_string(opt_.topColor) + "\\bottomcolor\\" + std::to_string(opt_.bottomColor);
             const Vfs vfs(opt_.basedir, "qw");  // "pmodel" and "emodel": the CRC of the models we draw; the server warns everyone when they are missing
             for (const auto& [key, file, packs] : {std::tuple{"pmodel", "progs/player.mdl", opt_.newPlayers}, std::tuple{"emodel", "progs/eyes.mdl", false}})
@@ -593,7 +597,7 @@ void Session::sendMove() {
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
     if (active_ && csqc_ && csqc_->module().ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
-    cmd_.impulse = 0;
+    cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
     tapped_ = 0;
     const Usercmd null;
     const Usercmd& c0 = sent_[(seq - 2) & kUpdateMask];
@@ -645,7 +649,13 @@ bool Session::start(bool wait) {
     SvcEvents ev;
     ev.stufftext = [this](const std::string& s) { onStufftext(s); };
     ev.print = [this](int lvl, const std::string& s) {
-        const std::string t = qwReadable(s);  // drops the line breaks too
+        std::string raw = s;
+        if (lvl == 3) {  // chat: a carriage return starts the line again (a nick in place of the name), and the colour codes are not shown
+            if (raw.find("#inlay#") != std::string::npos) return;  // ezQuake's table of the team, sent as chat
+            if (const size_t cr = raw.rfind('\r'); cr != std::string::npos && raw.find_first_not_of("\r\n", cr) != std::string::npos) raw.erase(0, cr + 1);
+            raw = plainText(raw);
+        }
+        const std::string t = qwReadable(raw);  // drops the line breaks too
         log("print", std::to_string(lvl) + " " + t);
         if (!t.empty()) {
             lastPrint_ = t;

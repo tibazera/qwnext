@@ -24,8 +24,8 @@ public:
     void print(const std::string& line);  // splits on '\n', drops the oldest past kMaxLines
     const std::deque<std::string>& lines() const { return lines_; }
     void clear() { lines_.clear(); }
-    // Takes the input line: echoes it, keeps it in history, returns its words ("" words dropped, "quoted words" kept).
-    std::vector<std::string> submit();
+    // Takes the input line: echoes it, keeps it in history, returns it.
+    std::string submit();
     void historyUp();
     void historyDown();
     // Tab on the first word: extends it to the longest common prefix of the matching names (a space after a single

@@ -93,6 +93,7 @@ public:
     void frame(const SvcParser& p, const Collision& c, const PendingMoves& in, const Motion& m);
     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};  // the eye is 22 above origin
     bool onground = false;
+    int waterlevel() const { return base_.state.waterlevel; }
     float crouch() const { return stairs_.crouch; }  // what the stairs take off origin's height
 
 private:

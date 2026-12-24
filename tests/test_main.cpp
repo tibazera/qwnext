@@ -1,6 +1,8 @@
 #include "net/browser.h"
 #include "client/arsenal.h"
 #include "client/settings.h"
+#include "client/script.h"
+#include "client/teamplay.h"
 #include "client/sound.h"
 #include "client/live.h"
 #include "client/motion.h"
@@ -1070,7 +1072,7 @@ static void testConsole() {
     for (int i = 0; i < 300; i++) c.print("x");
     assert(c.lines().size() == qw::Console::kMaxLines);
     c.input = "name foo";
-    assert(c.submit().size() == 2 && c.input.empty() && c.lines().back() == "] name foo");
+    assert(qw::Console::split(c.submit()).size() == 2 && c.input.empty() && c.lines().back() == "] name foo");
     c.input = "quit";
     c.submit();
     c.historyUp();
@@ -1467,7 +1469,7 @@ static void testSound() {
 
 static void testBinds() {
     const qw::CfgImport im = qw::importEzCfg("bind F2 \"hud; fov 110\"\nbind TAB +showscores\nbind x \"hud;\"\nbind mouse1 hud\n", {"hud", "fov"});
-    assert((im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\"", "bind mouse1 \"hud\""}) && im.binds == 2);
+    assert((im.commands == std::vector<std::string>{"bind f2 \"hud; fov 110\"", "bind tab \"+showscores\"", "bind x \"hud;\"", "bind mouse1 \"hud\""}) && im.binds == 2);
     qw::Settings st;
     st.binds["f2"] = "hud; fov 110";
     const qw::Settings back = qw::Settings::parse(st.serialize() + "bind nosuchkey hud\nbind \" hud\nbind q\n");
@@ -1484,7 +1486,7 @@ static void testCfgImport() {
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
         "gl_turbalpha \"0.05\"\ngl_anisotropy \"9\"\ngl_multisamples \"0\"\nteamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
-    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "r_wateralpha 0.10", "r_anisotropy 8", "r_msaa 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
+    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "bind mouse1 \"+attack\"", "alias +a \"x;y\"", "noskins 0", "r_wateralpha 0.10", "r_anisotropy 8", "r_msaa 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
     assert(im.commands == want);
     assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
 }
@@ -1935,6 +1937,70 @@ static void testPlayerPresent() {  // whom a spectator may follow
 }
 
 // The original charset out of a WAD2, and the names a player can pick.
+static void testScript() {
+    using namespace qw;
+    const std::map<std::string, std::string> vars = {{"qt", "\""}, {"mapname", "dm3"}, {"weapon", "rl"}, {"weaponnum", "7"}, {"x", "2"}, {"_prevw", "8"}, {"empty", ""}};
+    const Lookup value = [&](const std::string& n) { const auto it = vars.find(n); return it == vars.end() ? std::nullopt : std::optional(it->second); };
+    assert(expandNames("say $qtno $mapname$qt $WeaponNum. $nada $", value) == "say \"no dm3\" 7. $nada $");  // the longest name; the rest stays
+    assert(expandNames("alias a \"say $x\"; say $x", value) == "alias a \"say $x\"; say 2");
+    assert(expandNames("$empty|$[$x$]", value) == "|$[2$]");
+    const auto cond = [](const std::string& l) { return ifCommand(Console::split(l)); };
+    assert(cond("if 7 == 7.0 then say a b else say c") == "say a b" && cond("if 7 = 8 then say a else if 8 > 7 then x else y") == "if 8 > 7 then x else y");
+    assert(cond("if rl isin sg/rl echo sim") == "echo sim" && cond("if 1 > 2 echo sim") == "" && !cond("if a ?? b echo") && !cond("if a = b"));
+    assert(cond("if ('dm3' =~ 'e1m2|dm[23]') then echo a else echo b") == "echo a" && cond("if (1 = 2 or 'a b' = 'a b') then x y else z") == "x y");
+    assert(cond("if (1 = 1 and 2 = 3) then x else z") == "z" && !cond("if (1 = 1 then x") && !cond("if () x"));
+    assert(calculate({"6", "/", "4"}) == "1.5" && calculate({"7", "div", "2"}) == "3" && calculate({"0.022"}) == "0.022" && !calculate({"1", "/", "0"}) && !calculate({"a"}));
+    assert(funChars("$[ok$] $x8d$R ^a $$", false) == "\x10ok\x11 \x8d\x87 \xe1 $" && funChars("^a $", true) == "^a $");
+    assert(plainText("{&cf13rl&cfff} no {ra} &r&cx") == "rl no ra &cx");
+    assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
+
+    std::array<int, 32> st{};
+    st[15] = 4096 | 1 | 32 | 64;  // axe, shotgun, rocket launcher, lightning gun
+    st[6] = 10, st[8] = 5;        // shells, rockets, no cells
+    st[10] = 32;
+    WeaponOrder order{2, 1};
+    assert(readWeapons({"weapon", "8", "7", "2"}, st, order) && bestWeapon(order, st, order[0]) == 7 && heldWeapon(st) == 7);
+    assert(bestWeapon({8, 6}, st, 8) == 8);  // none of them: the first is asked for
+    assert(readWeapons({"weapon", "10"}, st, order) && order[0] == 1);   // after 7 comes 8 (no cells), then the axe
+    assert(readWeapons({"weapon", "12"}, st, order) && order[0] == 7 && !readWeapons({"weapon", "x"}, st, order) && !readWeapons({"weapon"}, st, order));
+
+    Settings s = Settings::parse("set nick \"ti ba\"\nalias +rl \"weapon 7 6;+attack\"\nsetinfo w_switch \"8\"\nset a;b \"1\"\nset fake \": \"\n");
+    assert(s.vars == (std::map<std::string, std::string>{{"fake", ": "}, {"nick", "ti ba"}}) && s.aliases.at("+rl") == "weapon 7 6;+attack" && s.info.at("w_switch") == "8");
+    const Settings again = Settings::parse(s.serialize());
+    assert(again.vars == s.vars && again.aliases == s.aliases && again.info == s.info && s.cvars().contains("fov") && !s.cvars().contains("bind"));
+    const CfgImport im = importEzCfg("bind mouse2 \"+rl\"\nalias \"+rl\" \"weapon 7 6 5 3 2 4 1;+attack\"\ncl_weaponpreselect \"4\"\nset nick \"tib\"\nw_switch 8\nbind f9 zzz\n", {});
+    assert(im.commands == (std::vector<std::string>{"bind mouse2 \"+rl\"", "alias +rl \"weapon 7 6 5 3 2 4 1;+attack\"", "set cl_weaponpreselect \"4\"", "set nick \"tib\"", "setinfo w_switch \"8\"", "bind f9 \"zzz\""}) && im.binds == 1 && im.aliases == 1);
+}
+
+static void testTeamplay() {
+    using namespace qw;
+    const std::vector<LocPoint> locs = readLocs("// x\n0 0 0 $loc_name_ra$loc_name_separatorlow\r\n8000 0 -80 bridge\nlixo\n");
+    assert(locs.size() == 2 && locs[1].at[0] == 1000 && locs[1].at[2] == -10);
+    Teamplay t([](const std::string& n) { const auto& d = scriptDefaults(); const auto it = d.find(n); return it == d.end() ? std::nullopt : std::optional(it->second); });
+    t.locs = locs;
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/dm3.bsp"};
+    p.players[0].userinfo = "\\name\\tiba\\team\\red";
+    p.serverinfo["teamplay"] = "2";
+    p.stats[0] = 40, p.stats[4] = 120, p.stats[8] = 3, p.stats[10] = 32;
+    p.stats[15] = 4096 | 1 | 32 | 16384 | 4194304;  // rocket launcher, yellow armour, quad
+    Scene sc;
+    SceneEntity ra;
+    ra.model = "progs/armor.mdl", ra.skinnum = 2, ra.origin[0] = 200;
+    sc.entities = {ra};
+    const float at[3] = {10, 0, 0}, ahead[3] = {0, 0, 0};
+    assert(t.frame(p, sc, at, ahead, nullptr, {}, 1) == std::vector<std::string>{"f_spawn"});
+    assert(t.macro("location") == "ra-low" && t.macro("health") == "40" && t.macro("weapon") == "{&cf13rl&cfff}" && t.macro("point") == "{&cf00ra&cfff}" && t.macro("took") == "nothing" && !t.macro("nope"));
+    assert(t.macro("need") == "health/rox" && t.letters("%h/%a em %l 100%% %z") == "40/120 em ra-low 100% %z" && t.letters("%[h]") == "\x10""40\x11");
+    assert(t.message("tp_msgreport") == "$\\tib: $tp_powerups $colored_armor/%h {&cf13rl&cfff}:$rockets $[{%l}$]" && !t.message("tp_msgnada") && t.message("tp_msgtook") == "");
+    const float near[3] = {190, 0, 0};
+    assert(t.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2) == std::vector<std::string>{"f_took"});
+    assert(t.macro("tookatloc") == "{&cf00ra&cfff} at ra-low");
+    p.stats[0] = 0;
+    assert(t.frame(p, sc, near, ahead, nullptr, {}, 3) == std::vector<std::string>{"f_death"} && t.message("tp_msgreport")->find("DROPPED") != std::string::npos && t.macro("droptime") == "0");
+    assert(t.frame(p, sc, near, ahead, nullptr, {}, 30).empty() && t.macro("took") == "nothing");
+}
+
 static void testCharset() {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / "qwnext-charset";
@@ -2012,6 +2078,8 @@ static void testArsenal() {
 
 int main() {
     testArsenal();
+    testScript();
+    testTeamplay();
     testCharset();
     testPlayerPresent();
     testNewArt();

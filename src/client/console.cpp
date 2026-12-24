@@ -44,7 +44,7 @@ std::vector<std::string> Console::split(const std::string& line) {
     return words;
 }
 
-std::vector<std::string> Console::submit() {
+std::string Console::submit() {
     std::string line;
     line.swap(input);
     if (line.empty()) return {};
@@ -52,7 +52,7 @@ std::vector<std::string> Console::submit() {
     if (history_.empty() || history_.back() != line) history_.push_back(line);
     if (history_.size() > 64) history_.erase(history_.begin());
     historyPos_ = history_.size();
-    return split(line);
+    return line;
 }
 
 void Console::complete(const std::vector<std::string>& names) {

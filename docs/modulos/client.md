@@ -116,7 +116,7 @@ O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e c
 - **Mensagens:** toda mudança da linha de status do menu também cai no console.
 - **Tela:** `ui/rml/console.rml`, data model `console` (`lines` com as últimas 40, `input`), sempre por cima do menu (`PullToFront`).
 - **Cores do mapa:** `r_watercolor`, `r_underwatercolor`, `r_slimecolor`, `r_lavacolor`, `r_telecolor` e `r_skycolor` recebem `R G B` (0 a 255) ou `off`; `v_contentblend 0-1` é a força do tom dentro dos líquidos (padrão 0,5). Ficam em Ajustes, "Cores do mapa". O `importcfg` ignora essas variáveis de propósito: todo cfg do ezQuake as traz.
-- **Importar cfg do ezQuake:** `importcfg ARQUIVO` lê até 4 MiB e mostra o relatório: o que viraria comando do QWNext, os valores convertidos, quantos `bind`/`unbind`, `alias` e `exec` ainda não têm equivalente e as variáveis ignoradas (as 12 primeiras pelo nome). Nada muda sem `importcfg ARQUIVO apply`, que roda as linhas traduzidas pelo próprio console (e por isso salva em `qwnext.cfg`). A tradução fica em `client/cfgimport.{h,cpp}` (`importEzCfg`, sem SDL): `name`, `fov` (limitado a 60..130), `vid_vsync`, `vid_fullscreen`, `vid_framebuffer_scale`, `noskins` (o 2 vira 0), `gl_turbalpha` (vira `r_wateralpha`, entre 0,1 e 1), `teamskin`/`enemyskin` (nome inválido vira `off`) e as quatro cvars `team/enemy top/bottomcolor`, juntadas em `teamcolor`/`enemycolor` (metade -1 copia a outra, as duas -1 viram `off`). `;` e `//` fora de aspas separam comandos e começam comentário; o nome da variável não diferencia maiúsculas. Testado com um `config.cfg` real do ezQuake (10 comandos, 66 binds, 574 aliases, 3094 variáveis ignoradas). ponytail: binds, aliases e reports inteligentes entram quando houver sistema de entrada.
+- **Importar cfg do ezQuake:** `importcfg ARQUIVO` lê até 4 MiB e mostra o relatório: o que viraria comando do QWNext, os valores convertidos, quantos `bind` chamam comandos que só o servidor pode conhecer, quantos `exec` não foram lidos, quantos aliases entram e as variáveis ignoradas (as 12 primeiras pelo nome). Nada muda sem `importcfg ARQUIVO apply`, que roda as linhas traduzidas pelo próprio console (e por isso salva em `qwnext.cfg`). A tradução fica em `client/cfgimport.{h,cpp}` (`importEzCfg`, sem SDL): `name`, `fov` (limitado a 60..130), `vid_vsync`, `vid_fullscreen`, `vid_framebuffer_scale`, `noskins` (o 2 vira 0), `gl_turbalpha` (vira `r_wateralpha`, entre 0,1 e 1), `teamskin`/`enemyskin` (nome inválido vira `off`) e as quatro cvars `team/enemy top/bottomcolor`, juntadas em `teamcolor`/`enemycolor` (metade -1 copia a outra, as duas -1 viram `off`). `;` e `//` fora de aspas separam comandos e começam comentário; o nome da variável não diferencia maiúsculas. Também entram todos os `bind`, `alias`, `set` e `setinfo`, `w_switch`/`b_switch` e as cvars dos scripts (`cl_weapon*`, `tp_name_*`, `tp_need_*`, `loc_name_*`, `cl_fakename`). Testado com um `config.cfg` real do ezQuake: 576 aliases e 58 binds, usados ao vivo no KTX.
 - **Testes:** `testConsole` (split, limite de linhas, histórico, Tab), `testCfgImport` e `--selftest-page console FILE.ppm`, que roda `name console test`, `help` e `bogus` num diretório de config próprio e exige o nome salvo e as duas respostas.
 
 
@@ -241,15 +241,44 @@ As impressões do servidor (chat e frags) também vão para `HudState::notify`. 
 
 ### alias e cmd
 
-- **`alias NOME COMANDOS`** define um alias; `alias NOME` apaga e `alias` sozinho lista. Digitar o nome roda os comandos, separados por `;`, com até 16 níveis de aninhamento.
+- **`alias NOME COMANDOS`** define um alias; `alias` sozinho lista. Digitar o nome roda os comandos, separados por `;`, no lugar dele na fila (ver "Scripts"). `%1` a `%9`, `%0` e `%*` são os argumentos. Os aliases do jogador ficam em `qwnext.cfg` e ganham dos aliases do servidor com o mesmo nome; `unalias` apaga e `viewalias` mostra.
 - **Aliases do servidor:** o stufftext `alias ...` do servidor também vira alias. O KTX manda `ready` = `cmd 012`, `notready` = `break` e outros.
 - **`cmd ARGS`** manda os argumentos direto ao servidor.
 
 Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou "qwnext is ready".
 
+### Scripts (`script.{h,cpp}`)
+
+Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o Cbuf do Quake): uma tecla ou o console põe no fim, um alias, um `if` ou um `exec` põe no começo, e **`wait`** deixa o resto para o próximo quadro. Um alias que chama a si mesmo sem `wait` para em 50 mil comandos.
+
+- **`$NOME`** fora de aspas vira o valor na hora de rodar: macros (`Teamplay::macro`, `$weaponnum`, `$mapname`, `$serverip`, `$ping`), variáveis do jogador, as padrão (`scriptDefaults`) e os ajustes pelo nome. Vale o maior começo que existe, e nome desconhecido fica como está.
+- **`if A OPERADOR B then COMANDO else COMANDO`**, com `= == != <> > < >= <= isin !isin =~ !~`, encadeável; também `if ('$mapname' =~ 'a|b' and A = B) then ...`. `if_exists alias|cvar NOME COMANDO`.
+- **`set`, `unset`, `inc`, `toggle`, `set_calc NOME A + B`** (`+ - * / div % and or`). O nome de um ajuste passa pelo comando dele, que confere o valor. As variáveis ficam em `qwnext.cfg`, gravadas ao sair.
+- **`echo`, `setinfo`, `w_switch`, `b_switch`, `reconnect`, `serverinfo`, `users`, `toggleconsole`, `togglemenu`.** `name`, `team`, `skin` e `color` agora valem na hora, por `setinfo`.
+
+### Armas: `weapon`, `impulse` e `+fire`
+
+- **`weapon 7 6 5 3 2 4 1`** guarda a ordem e escolhe a primeira que o jogador tem com munição (`bestWeapon`); 10 é a próxima e 12 a anterior. **`impulse 7 6 2`** escolhe na hora. **`+fire 7 6`** escolhe e atira (`+fire_ar` faz o mesmo).
+- **`cl_weaponpreselect`**: 1 só troca no `+attack`; 2 troca na hora se o `+attack` está preso; 3 e 4 são 1 e 2 só em deathmatch 1.
+- **`cl_weaponhide`** (2 = só em deathmatch 1): ao soltar o tiro, volta à espingarda, ou ao machado com `cl_weaponhide_axe`. **`cl_weaponforgetorder`** esquece a lista depois de escolher.
+- Um clique mais curto que um pacote atira com a arma certa e só depois a guarda: `LiveSession` segura até dois impulses.
+- **`cl_smartjump`** (ligado): o pulo sobe quando o jogador nada.
+
+### Mensagens de time (`teamplay.{h,cpp}`)
+
+`Teamplay::frame` roda a cada pacote e guarda o que o jogador pegou (pelo som e pelo item mais perto antes de sumir), onde morreu, e o que está à vista. Dali saem as macros `$location $took $tookloc $point $pointloc $need $droploc $ledpoint $ledstatus $lastpowerup $weapons $bestweapon $colored_armor $tp_powerups`... e as letras do chat (`%l %h %a %b %w %u %x %y %d`, `%[h]`). `$point` só vê o que não está atrás de parede.
+
+- **Lugares:** `qw/locs/MAPA.loc` (também dentro de `.pk3`), carregado com o mapa, ou `loadloc MAPA`.
+- **Mensagens prontas:** `tp_msgreport coming lost took point need safe help killme utake getquad getpent enemypwr quaddead yesok nocancel itemsoon waiting slipped replace trick`, com os mesmos textos do ezQuake.
+- **Aliases de evento:** `f_spawn`, `f_respawn`, `f_death`, `f_took`, `f_weaponchange`.
+- No chat que chega, o apelido no lugar do nome (retorno de carro) funciona, os códigos de cor `&cRGB` e as chaves somem e a tabela `#inlay#` do ezQuake não aparece.
+- ponytail: `%e %o %E %O %s` (contagem de jogadores) saem vazios, porque quase todo servidor proíbe; cor no texto do chat fica para depois.
+
+Testes: `testScript`, `testTeamplay`.
+
 ### exec e autoexec.cfg
 
-`exec ARQUIVO` roda um `.cfg` na sintaxe do QWNext, linha por linha, com `;` separando comandos. O arquivo é procurado como foi dado, depois em `qw/`, `id1/` e na pasta base, com até 1 MiB e o mesmo limite de aninhamento dos aliases. Na inicialização, antes do laço principal, o `autoexec.cfg` de `qw/` ou da pasta base roda sozinho. Configs do ezQuake continuam entrando pelo `importcfg`, que traduz os nomes.
+`exec ARQUIVO` roda um `.cfg` na sintaxe do QWNext, linha por linha, com `;` separando comandos. O arquivo é procurado como foi dado, depois em `qw/`, `id1/` e na pasta base, com até 1 MiB e entra na fila de comandos como um alias. Na inicialização, antes do laço principal, o `autoexec.cfg` de `qw/` ou da pasta base roda sozinho. Configs do ezQuake continuam entrando pelo `importcfg`, que traduz os nomes.
 
 ### Gravar demo (record / stop)
 

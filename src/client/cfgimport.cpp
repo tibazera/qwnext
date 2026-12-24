@@ -8,6 +8,7 @@
 #include "client/console.h"
 #include "client/settings.h"
 #include "client/scene.h"  // safeSkinName
+#include "client/script.h"
 
 namespace qw {
 
@@ -23,6 +24,17 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
     CfgImport r;
     int colors[4] = {-1, -1, -1, -1};  // teamtop, teambottom, enemytop, enemybottom
     bool sawColors[2] = {false, false};
+    std::vector<std::string> aliases;
+    for (size_t at = 0, e; at < text.size(); at = e + 1) {  // the names first: a bind may come before its alias
+        e = std::min(text.find('\n', at), text.size());
+        const std::vector<std::string> w = Console::split(text.substr(at, std::min<size_t>(e - at, 100)));
+        if (w.size() > 1 && lowerName(w[0]) == "alias") aliases.push_back(lowerName(w[1]));
+    }
+    const auto understood = [&](const std::string& command) {
+        const std::string c = lowerName(command);
+        return std::find(known.begin(), known.end(), c) != known.end() || std::find(aliases.begin(), aliases.end(), c) != aliases.end() || scriptDefaults().contains(c) ||
+               std::find(std::begin(kSame), std::end(kSame), c) != std::end(kSame);
+    };
     size_t at = 0;
     while (at < text.size()) {
         size_t e = text.find('\n', at);
@@ -39,15 +51,22 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             const bool on = std::atof(v.c_str()) != 0;
             if (key == "bind" && w.size() == 3) {
                 std::string k = w[1];
-                bool ok = Settings::keyName(k) && w[2].find_first_of("\r\n") == std::string::npos;
+                const bool ok = Settings::keyName(k) && w[2].find_first_of("\r\n") == std::string::npos;
+                bool known1 = true;
                 for (const std::string& part : Console::statements(w[2])) {
                     const std::vector<std::string> pw = Console::split(part);
-                    ok = ok && !pw.empty() && std::find(known.begin(), known.end(), pw[0]) != known.end();
+                    known1 = known1 && !pw.empty() && understood(pw[0]);
                 }
                 if (ok) r.commands.push_back("bind " + k + " " + quote(w[2]));
-                else ++r.binds;
+                if (!ok || !known1) ++r.binds;
             } else if (key == "bind" || key == "unbind" || key == "unbindall") ++r.binds;
-            else if (key == "alias") ++r.aliases;
+            else if (key == "alias" && w.size() == 3 && Settings::scriptName(w[1]) && w[2].size() <= 4096) {
+                r.commands.push_back("alias " + lowerName(w[1]) + " " + quote(w[2]));
+                ++r.aliases;
+            } else if ((key == "set" || key == "setinfo") && w.size() == 3 && Settings::scriptName(w[1])) r.commands.push_back(key + " " + w[1] + " " + quote(w[2]));
+            else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
+            else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
+            else if (key == "alias") {}
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));
             else if (key == "fov" && w.size() > 1) {

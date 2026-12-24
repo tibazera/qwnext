@@ -44,6 +44,7 @@ struct LiveOptions {
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..13
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
+    std::string info;  // more of the userinfo, "\\key\\value" pairs (setinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool skinDownloads = true;  // ask the server for missing skins/NAME.pcx at the "skins" stage
     bool csqc = false;  // announce FTE_PEXT_CSQC, fetch the server's module and run it

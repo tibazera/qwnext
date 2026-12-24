@@ -1,0 +1,52 @@
+// The scripting of Quake configs: $names, if, calculations, and which weapon a list of them picks. No I/O: the client
+// runs the commands. Rules after ezQuake's cmd.c, cl_input.c and teamplay.c.
+#pragma once
+#include <array>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace qw {
+
+// Names are case-insensitive in Quake: everything is looked up in lower case.
+std::string lowerName(std::string s);
+
+// The value of a macro or cvar, by lower-case name.
+using Lookup = std::function<std::optional<std::string>(const std::string&)>;
+
+// $NAME outside quotes becomes its value. NAME runs to a space or the next '$', and its longest beginning that has a
+// value counts: "$qtdm2$qt" is "\"dm2\"". Unknown names stay as they are.
+std::string expandNames(const std::string& line, const Lookup& value);
+
+// if A OP B [then] COMMAND [else COMMAND], already split and expanded. The command to run ("" = none), or nothing if the
+// line is wrong. OP: = == != <> > < >= <= isin !isin =~ !~. Also if (A OP B and A OP B...) then ..., with 'text' in quotes.
+std::optional<std::string> ifCommand(const std::vector<std::string>& words);
+
+// set_calc NAME A OP B, or A alone: + - * / % div and or. Nothing if it cannot be worked out.
+std::optional<std::string> calculate(const std::vector<std::string>& words);  // {A, OP, B}
+
+std::string numberText(double v);  // as Quake prints a cvar: no zeros at the end
+
+// Quake's own characters: $x8d, $R and friends; ^x (not in chat) for x in the second colour.
+std::string funChars(const std::string& s, bool chat);
+
+// The text without its colour codes: &cRGB, &r and the {} around coloured words. For what cannot show them.
+std::string plainText(const std::string& s);
+
+// The commands of an alias with %1..%9 (its arguments), %0 (its name), %* (all of them) filled in.
+std::string aliasArguments(const std::string& body, const std::vector<std::string>& words);
+
+// cvars that exist only for scripts and messages, with ezQuake's defaults.
+const std::map<std::string, std::string>& scriptDefaults();
+
+// The first weapon (1 axe to 8 lightning) of the list that the player has with ammunition for a shot, or `otherwise`.
+using WeaponOrder = std::array<int, 10>;
+int bestWeapon(const WeaponOrder& order, const std::array<int, 32>& stats, int otherwise);
+// The weapon in hand by STAT_ACTIVEWEAPON, 0 = none.
+int heldWeapon(const std::array<int, 32>& stats);
+// The whole answer to `weapon ...`: numbers in order, or 10 / 12 for the next / previous one. False if a word is no number.
+bool readWeapons(const std::vector<std::string>& words, const std::array<int, 32>& stats, WeaponOrder& order);
+
+}  // namespace qw

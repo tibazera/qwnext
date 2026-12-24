@@ -126,6 +126,23 @@ bool Settings::setWeaponSkin(const std::string& text) {
     return true;
 }
 
+bool Settings::scriptName(const std::string& s) {
+    return !s.empty() && s.size() < 64 && std::none_of(s.begin(), s.end(), [](unsigned char c) { return c <= ' ' || c == '"' || c == ';' || c == '$' || c == '\\'; });
+}
+
+bool Settings::infoText(const std::string& s) { return s.size() < 64 && s.find_first_of("\\\"\r\n") == std::string::npos; }
+
+std::map<std::string, std::string> Settings::cvars() const {
+    std::map<std::string, std::string> m;
+    std::istringstream lines(serialize());
+    for (std::string l; std::getline(lines, l);) {
+        const size_t sp = l.find(' ');
+        const std::string k = l.substr(0, sp);
+        if (k != "bind" && k != "alias" && k != "set" && k != "setinfo" && k != "fav_server" && k != "weapon_skin") m[k] = sp == std::string::npos ? "" : l.substr(sp + 1);
+    }
+    return m;
+}
+
 bool* Settings::newArt(const std::string& key) {
     return key == "r_newart_world" ? &newWorld : key == "r_newart_weapons" ? &newWeapons : key == "r_newart_items" ? &newItems
          : key == "r_newart_players" ? &newPlayers : nullptr;
@@ -234,6 +251,14 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "ui_font" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\"") == std::string::npos) s.uiFont = value;
         else if (key == "language" && (value == "en" || value == "pt-BR")) s.language = value;
         else if (s.module.contains(key)) s.setModule(key, value);
+        else if (key == "set" || key == "alias" || key == "setinfo") {  // KEY NAME "TEXT"
+            const size_t ns = value.find(' ');
+            const std::string n = value.substr(0, ns);
+            std::string t = ns == std::string::npos ? "" : value.substr(ns + 1);
+            if (t.size() >= 2 && t.front() == '"' && t.back() == '"') t = t.substr(1, t.size() - 2);
+            auto& to = key == "set" ? s.vars : key == "alias" ? s.aliases : s.info;
+            if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t;
+        }
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -299,6 +324,9 @@ std::string Settings::serialize() const {
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
         b += "ruleset " + ruleset + "\ngl_simpleitems " + (simpleItems ? "1" : "0") + "\ngl_simpleitems_size " + std::to_string(simpleSize) + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
+        for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";
+        for (const auto& [k, v] : aliases) b += "alias " + k + " \"" + v + "\"\n";
+        for (const auto& [k, v] : info) b += "setinfo " + k + " \"" + v + "\"\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;
