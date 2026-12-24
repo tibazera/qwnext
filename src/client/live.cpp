@@ -820,9 +820,24 @@ Solids solidsOf(const SvcParser& p) {
     return s;
 }
 
-Movevars movevars(const SvcParser& p) {
+Movevars movevars(const SvcParser& p) {  // CL_ProcessServerInfo
     const auto& v = p.movevars;
-    return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9]};
+    auto key = [&](const char* name, float none = 0) {
+        const auto it = p.serverinfo.find(name);
+        return it == p.serverinfo.end() || it->second.empty() ? none : std::strtof(it->second.c_str(), nullptr);
+    };
+    return {v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], key("pm_bunnyspeedcap"), key("pm_ktjump", p.gamedir == "fortress" ? 0.0f : 1.0f),
+            key("pm_slidefix") != 0, key("pm_airstep") != 0, key("pm_pground") != 0 && (p.zext() & kZExtPfOnGround), key("pm_rampjump") != 0};
+}
+
+PmoveState pmoveState(const SvcParser& p, const PlayerState& s) {
+    PmoveState m;
+    for (int k = 0; k < 3; k++) { m.origin[k] = s.origin[k]; m.velocity[k] = s.velocity[k]; }
+    const int code = p.zext() & kZExtPmType ? s.flags >> kPfPmcShift & kPfPmcMask : 0;
+    m.type = code == 4 ? PmType::Fly : code > 1 ? PmType::None : s.flags & kPfDead ? PmType::Dead : PmType::Normal;
+    m.jumpHeld = code == 1;
+    m.onground = (p.zext() & kZExtPfOnGround) && (s.flags & kPfOnGround);
+    return m;
 }
 
 PmoveCmd pmoveCmd(const Usercmd& u, float msec) {
@@ -830,14 +845,16 @@ PmoveCmd pmoveCmd(const Usercmd& u, float msec) {
             static_cast<float>(u.up), u.buttons, msec};
 }
 
-PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const std::vector<Usercmd>& cmds, int msec) {
-    const PlayerState& me = p.playerStates[p.playernum];
-    PmoveState st;
-    for (int k = 0; k < 3; k++) { st.origin[k] = me.origin[k]; st.velocity[k] = me.velocity[k]; }
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const PendingMoves& in, WaterJumps& waterjump) {
+    PmoveState st = pmoveState(p, p.playerStates[p.playernum]);
+    if (in.cmds.empty()) return st;
+    int seq = in.sequence - static_cast<int>(in.cmds.size()) + 1;  // the answered one
+    if (!(p.zext() & kZExtPmType)) st.jumpHeld = in.cmds[0].buttons & 2;
+    st.waterjumptime = waterjump[seq & kUpdateMask];
     const Movevars mv = movevars(p);
-    for (size_t i = 0; i < cmds.size(); i++) {
-        if (i == 0) st.jumpHeld = cmds[i].buttons & 2;  // the answered one: only whether jump was held
-        else playerMove(c, solids.ents, mv, false, pmoveCmd(cmds[i], static_cast<float>(msec)), st);
+    for (size_t i = 1; i < in.cmds.size(); i++) {
+        playerMove(c, solids.ents, mv, pmoveCmd(in.cmds[i], static_cast<float>(in.msec)), st);
+        waterjump[++seq & kUpdateMask] = st.waterjumptime;
     }
     return st;
 }

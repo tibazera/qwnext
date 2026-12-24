@@ -1,6 +1,7 @@
 // Live spectator session: connects as a spectator, runs the signon (with map download), keeps the
 // stream flowing and optionally records a QWD. Used by qwnext-spectate (headless) and the qwnext window.
 #pragma once
+#include <array>
 #include <memory>
 #include <string>
 #include "proto/msg.h"
@@ -19,10 +20,7 @@ struct Solids {
 Solids solidsOf(const SvcParser& p);
 Movevars movevars(const SvcParser& p);
 PmoveCmd pmoveCmd(const Usercmd& u, float msec);
-
-// CL_PredictMove: our own player from the newest server state, moved by the commands it has not answered
-// (cmds as LiveSession::pending gives them: the answered one first).
-PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const std::vector<Usercmd>& cmds, int msec);
+PmoveState pmoveState(const SvcParser& p, const PlayerState& s);  // where a move of this player starts
 
 struct PendingMoves {
     std::vector<Usercmd> cmds;  // the command the newest server frame answers, then every one sent after it (msec each)
@@ -30,6 +28,11 @@ struct PendingMoves {
     int msec = 13, sequence = 0;  // of the newest one sent
     float ms = 0;               // how long ago that one was due
 };
+
+// CL_PredictMove: our own player from the newest server state, moved by the commands it has not answered. waterjump keeps,
+// by command, how long a jump out of the water still lasts: the server does not say.
+using WaterJumps = std::array<float, kUpdateBackup>;
+PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const PendingMoves& in, WaterJumps& waterjump);
 
 struct LiveOptions {
     std::string server;

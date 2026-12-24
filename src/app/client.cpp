@@ -40,6 +40,7 @@
 #include "client/particles.h"
 #include "client/effects.h"
 #include "client/motion.h"
+#include "app/smooth.h"
 #include "client/settings.h"
 #include "client/sound.h"
 #include "world/pmove.h"
@@ -176,7 +177,8 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
     bool timedemo = false;
-    std::vector<float> demoMs;  // --timedemo: milliseconds of every frame with a map
+    std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
+    qw::Smooth smoothEye, smoothPlayers, smoothEntities;  // --selftest, playing
     bool selftestEof = false;
     bool selftestScores = false;  // --selftest-scores: scoreboard held from the start (capture it)
     std::deque<std::pair<double, std::string>> selftestDo;  // --selftest-do SECONDS:LINE (repeatable, in order): console lines typed then
@@ -1282,6 +1284,19 @@ int main(int argc, char** argv) {
                 } else own.reset();
                 for (int k = 0; k < 3; k++) me.angles[k] = play.angles[k];
                 motion.place(ps.playernum, me);
+                if (selftest > 0) {
+                    if (collision && ps.stats[0] > 0) smoothEye.step(0, me.origin, own.velocity, motion.now());
+                    for (int j = 0; j < qw::kMaxClients; j++)
+                        if (j != ps.playernum && qw::playerCurrent(ps, j)) {
+                            const qw::Motion::Pose p = motion.player(j, ps.playerStates[j]);
+                            smoothPlayers.step(j, p.origin, p.velocity, motion.now());
+                        }
+                    if (ps.validSequence)
+                        for (const qw::EntityState& e : ps.frames[ps.validSequence & qw::kUpdateMask].entities) {
+                            const qw::Motion::Pose p = motion.entity(e.number, e.origin, e.angles);
+                            smoothEntities.step(e.number, p.origin, p.velocity, motion.now());
+                        }
+                }
             } else own.reset();
             float shaft = settings.fakeShaft;
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
@@ -1675,7 +1690,7 @@ int main(int argc, char** argv) {
             }
         }
         ++frames;
-        if (timedemo && worldUp) demoMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - f0).count());
+        if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - f0).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
         // Nothing moving fast: spare the CPU. Never while a live session runs with the menu closed: this is a match.
         if ((!hasSource() || (demo && demo->finished()) || menu.open) && selftest <= 0 && !timedemo) SDL_Delay(8);
@@ -1686,16 +1701,19 @@ int main(int argc, char** argv) {
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
-    if (!demoMs.empty()) demoMs.erase(demoMs.begin());  // the frame that loaded the map: the others do not count it either
-    if (!demoMs.empty()) {
+    if (!frameMs.empty()) frameMs.erase(frameMs.begin());  // the frame that loaded the map: the others do not count it either
+    if (!frameMs.empty()) {
         double sum = 0;
-        for (const float t : demoMs) sum += t;
-        const size_t n = demoMs.size();
-        std::sort(demoMs.begin(), demoMs.end());
-        auto at = [&](double q) { return demoMs[std::min(n - 1, static_cast<size_t>(q * n))]; };
-        std::printf("qwnext: timedemo %zu frames %.1f seconds %.1f fps, ms: average %.3f, median %.3f, 99%% %.3f, 99.9%% %.3f, worst %.3f\n", n, sum / 1000,
-                    n * 1000 / sum, sum / n, at(0.5), at(0.99), at(0.999), demoMs.back());
+        for (const float t : frameMs) sum += t;
+        const size_t n = frameMs.size();
+        std::sort(frameMs.begin(), frameMs.end());
+        auto at = [&](double q) { return frameMs[std::min(n - 1, static_cast<size_t>(q * n))]; };
+        std::printf("qwnext: %s %zu frames %.1f seconds %.1f fps, ms: average %.3f, median %.3f, 99%% %.3f, 99.9%% %.3f, worst %.3f\n", timedemo ? "timedemo" : "selftest", n, sum / 1000,
+                    n * 1000 / sum, sum / n, at(0.5), at(0.99), at(0.999), frameMs.back());
     }
+    smoothEye.report("own view");
+    smoothPlayers.report("other players");
+    smoothEntities.report("entities");
     std::printf("qwnext: sound %s, %u started (%u of impacts), %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, impactSounds, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {

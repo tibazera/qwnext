@@ -107,14 +107,17 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 
 ## Predição
 
-`src/world/pmove.{h,cpp}` porta o `pmove.c`/`pmovetst.c` do QuakeWorld.
+`src/world/pmove.{h,cpp}` porta o `pmove.c`, o `pmovetst.c` e o traçado de hulls do MVDSV (código da id com as mudanças do ZQuake). A regra é uma só: o nosso cálculo tem de terminar onde o servidor termina. A primeira versão seguia o código de 1999 e errava sempre.
 
-- **`Collision::load`:** lê do BSP29 os planos, os nós e folhas (hull 0, montado como no `Mod_MakeHull0`, só para saber se um ponto está na água) e os clipnodes com o `headnode[1]` de cada modelo (hull 1, a caixa do jogador -16..16 × -24..32). Todo índice é conferido na carga; BSP2 não tem predição (ponytail).
-- **`trace`:** `SV_RecursiveHullCheck` no hull 1 de cada physent, a parada mais próxima vence (`PM_PlayerMove`). Physents: o mundo e as entidades com modelo `*N` (portas, elevadores) na posição do último quadro, como `CL_SetSolidEntities`, e os outros jogadores, como caixas (`Collision::kPlayerBox`, `CL_SetSolidPlayers`). `traceLine` faz o mesmo com um ponto (hull 0): visão do `scr_autoid` e raio.
-- **`playerMove`:** o `PM_PlayerMove` inteiro: nudge, categorize (chão, nível de água), pulo sem pogo, saída da água, atrito (dobrado na beirada), aceleração no chão e no ar (limite 30), nado, deslize em até 4 planos e degraus de 18. Comandos acima de 50 ms são divididos em dois. Os movevars vêm do `svc_serverdata` (`SvcParser::movevars`).
-- **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::pending`: o respondido primeiro, só para saber se o pulo estava apertado). `svc_maxspeed` e `svc_entgravity` mudam os movevars. O que fica entre dois comandos está em "Movimento".
-- **Resultado medido:** com 80 ms de ida e volta, 1036 respostas comparadas, erro médio 0,36 unidade, máximo 7,6 (pulos e paredes, corrigido no quadro seguinte).
-
+- **`Collision::load`:** lê do BSP29 os planos, os nós e folhas (hull 0, montado como no `Mod_MakeHull0`, só para saber se um ponto está na água) e os clipnodes com o `headnode[1]` de cada modelo (hull 1, a caixa do jogador -16..16 × -24..32). Todo índice é conferido na carga, e um mapa com nós em ciclo ou fundos demais é recusado (o mapa pode vir de qualquer servidor). BSP2 não tem predição (ponytail).
+- **`trace`:** `RecursiveHullTrace` no hull 1 de cada physent, a parada mais próxima vence (`PM_PlayerTrace`). Physents: o mundo e as entidades com modelo `*N` (portas, elevadores) na posição do último quadro, como `CL_SetSolidEntities`, e os outros jogadores, como caixas (`Collision::kPlayerBox`, `CL_SetSolidPlayers`). `traceLine` faz o mesmo com um ponto (hull 0): visão do `scr_autoid` e raio.
+- **`playerMove`:** o `PM_PlayerMove` inteiro: nudge, categorize (chão, nível de água), pulo, saída da água, atrito (dobrado na beirada), aceleração no chão e no ar (limite 30), nado, voo, deslize em até 5 planos e degraus de 18. Comandos acima de 50 ms são divididos em dois.
+- **Pulo:** segurar o botão antes de tocar o chão faz pular ao tocar (bunny hop); segurar depois do pulo, não. Pular ainda caindo dá o pulo inteiro (`pm_ktjump`, padrão 1).
+- **Regras do servidor (`movevars`):** os valores do `svc_serverdata` e as chaves do serverinfo `pm_ktjump`, `pm_bunnyspeedcap`, `pm_slidefix`, `pm_airstep`, `pm_pground` e `pm_rampjump`. As normais próprias de rampa do `pm_rampjump` (um arquivo ao lado do mapa) não são lidas (ponytail).
+- **`pmoveState`:** de onde um movimento parte: posição, velocidade, morto, voando ou parado pelo servidor, no chão, e se o pulo já foi gasto. Os três últimos vêm dos bits `PF_*`, que só valem com as extensões combinadas (`SvcParser::zext()`, da chave `*z_ext` do serverinfo).
+- **`predictOwn` (live.cpp):** parte do nosso playerinfo mais novo (origem e velocidade) e reaplica os comandos que o servidor ainda não respondeu (`LiveSession::pending`). O tempo que resta de um pulo para fora da água o servidor não diz; fica guardado por comando (`WaterJumps`). `svc_maxspeed` e `svc_entgravity` mudam os movevars. O que fica entre dois comandos está em "Movimento".
+- **Resultado medido (`tests/live/predict.sh`):** 80 ms de ida e volta, andando, girando, de lado e pulando, cerca de 1040 respostas por partida em dm2, dm3, dm4 e dm6: erro médio entre 0,02 e 0,05 unidade, máximo de 0,4. O servidor arredonda as posições para 1/8 de unidade, então isso é o limite do que dá para acertar. Antes do porte: média de 0,36 a 0,54, máximo de 22, nas mesmas partidas.
+- **O que não se prevê:** teleporte (o servidor é quem decide) e plataforma em movimento (ela anda enquanto o comando viaja: 12 unidades com 80 ms, até 30 ao pousar nela). O ezQuake tem os mesmos limites. A visão não salta: ver `OwnView`.
 
 ## Movimento
 
@@ -129,7 +132,7 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 - **Entrada:** o comando leva as teclas e a mira do próprio quadro. Um toque mais curto que 13 ms (roda do mouse) não se perde.
 - **Fim de partida:** `svc_intermission` fixa a câmera e mostra o placar.
 - **Demos:** num `.qwd` de jogador a mira vem dos registros `dem_cmd`; as nossas gravações agora os preenchem.
-- **Testes:** `testMotion`, `testOwnView`, `testBoxCollision` e `testRecordedAngles` simulam 1000 quadros por segundo com atraso e tremor de rede. Falta medir a suavidade ao vivo e comparar lado a lado com o ezQuake.
+- **Testes:** `testMotion`, `testOwnView`, `testBoxCollision` e `testRecordedAngles` simulam 1000 quadros por segundo com atraso e tremor de rede. Ao vivo, o `--selftest` mede cada passo na tela (`src/app/smooth.h`): no dm3, a 2560 quadros por segundo e com três adversários andando, a nossa visão ficou parada em 0,02% dos quadros, os adversários em 0,40% e os projéteis em 0%. Com `cl_nolerp 1` (posições cruas, como era antes) os projéteis ficam parados em 97,6%. Falta comparar lado a lado com o ezQuake.
 
 ## Visual: filtro, mipmaps, interpolação e gama
 

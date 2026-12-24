@@ -89,8 +89,9 @@ int main(int argc, char** argv) {
     // Prediction check: what we predicted for each sent sequence, against the server state that answers it.
     std::optional<qw::Collision> col;
     std::map<int, std::array<float, 3>> predicted;
+    qw::WaterJumps waterjump{};
     double errSum = 0, errMax = 0;
-    int compared = 0, lastAck = -1;
+    int compared = 0, exact = 0, lastAck = -1;
     while (std::chrono::steady_clock::now() < deadline && s.step(o->spectator ? 1000 : 10)) {
         if (o->spectator || !s.active() || s.parser().spectator) continue;
         const qw::PlayerState& me = s.parser().playerStates[s.parser().playernum];
@@ -111,19 +112,27 @@ int main(int argc, char** argv) {
                 errSum += e;
                 errMax = std::max<double>(errMax, e);
                 ++compared;
+                exact += e < 0.25f;
+                if (e > 2)
+                    std::printf("PREDICT miss %.2f at %.2f s: predicted %.1f %.1f %.1f, server %.1f %.1f %.1f velocity %.0f %.0f %.0f flags %x\n", e,
+                                std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(), it->second[0], it->second[1], it->second[2],
+                                me.origin[0], me.origin[1], me.origin[2], me.velocity[0], me.velocity[1], me.velocity[2], static_cast<unsigned>(me.flags));
             }
             predicted.erase(predicted.begin(), predicted.upper_bound(ack));
         }
         const qw::PendingMoves moves = s.pending();
         if (moves.cmds.size() > 1) {  // the newest prediction of the last sent sequence, before its answer comes
-            const qw::PmoveState st = qw::predictOwn(s.parser(), *col, qw::solidsOf(s.parser()), moves.cmds, moves.msec);
+            const qw::PmoveState st = qw::predictOwn(s.parser(), *col, qw::solidsOf(s.parser()), moves, waterjump);
             predicted[moves.sequence] = {st.origin[0], st.origin[1], st.origin[2]};
         }
         qw::Usercmd c;
         const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-        c.angles[1] = static_cast<float>(static_cast<int>(t / 1.5) * 90 % 360);  // a new direction now and then: walls do not stop the test
+        // A new direction now and then, so walls do not stop the test, and turning, strafing and jumps on the way.
+        c.angles[1] = static_cast<float>(static_cast<int>(t / 1.5) * 90 % 360 + 25 * std::sin(t * 3));
         c.forward = 400;
-        if (std::fmod(t, 2.0) < 0.1) c.buttons = 2;  // jump now and then
+        const double sway = std::sin(t * 2.2), beat = std::fmod(t, 2.0);
+        c.side = sway > 0.4 ? 400 : sway < -0.4 ? -400 : 0;
+        if (beat < 0.1 || (beat > 0.3 && beat < 0.9)) c.buttons = 2;  // the second press comes in the air and waits for the floor
         s.setCmd(c);
     }
     s.finish();
@@ -133,9 +142,11 @@ int main(int argc, char** argv) {
         std::printf("PLAY %s: moved %.0f units (%s)\n", d > 64 ? "PASS" : "FAIL", d, first ? "own playerinfo seen" : "no own playerinfo");
         if (d <= 64 && rc == 0) rc = 1;
         const double mean = compared ? errSum / compared : 1e9;
-        std::printf("PREDICT %s: %d answers compared, mean error %.2f, max %.2f units\n", compared > 50 && mean < 2 ? "PASS" : "FAIL",
-                    compared, compared ? mean : 0.0, errMax);
-        if (!(compared > 50 && mean < 2) && rc == 0) rc = 1;
+        // A teleporter or a moving lift cannot be known ahead; everything else must land where the server says.
+        const bool good = compared > 50 && exact * 5 >= compared * 4;
+        std::printf("PREDICT %s: %d answers compared, %.1f%% within a quarter unit, mean error %.2f, max %.2f units\n", good ? "PASS" : "FAIL",
+                    compared, compared ? exact * 100.0 / compared : 0.0, compared ? mean : 0.0, errMax);
+        if (!good && rc == 0) rc = 1;
     }
     return rc;
 }

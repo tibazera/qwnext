@@ -48,6 +48,8 @@ Ambiente em `~/qwnext-srv`:
 | `dlcancel.sh` | Download + troca de mapa | Troca dm6→dm4 no meio de um download clássico: sem temporário, dm6 concluído, dm4 baixado idêntico, sessão ativa |
 | `maps.sh` | Matriz de mapas | Um ezquakesv local por mapa, sem e com RD; uma linha de resultado por execução (`MAPS="..."` troca a lista) |
 | `kick.sh` | A7 | O cliente com o mapa só refeito na visibilidade entra; com outro mapa é recusado, e continua aberto no menu (`SRV=./mvdsv` para o MVDSV) |
+| `predict.sh` | Predição | Oito partidas ao mesmo tempo (dm2, dm3, dm4, dm6 e as opções de física `pm_*`), 40 ms por sentido: pelo menos 80% das previsões a menos de 1/4 de unidade do servidor. Em 2026-12-24: 98,8% ou mais |
+| `join.sh` | Jogar | Uma partida como jogador, com a mesma comparação |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
 `tests/maps/build.sh` gera as salas distantes `farroom.bsp` (BSP29) e `farroom2.bsp` (BSP2) em `~/qwnext-srv/id1/maps`, com o `qbsp` indicado por `QBSP`.
@@ -55,6 +57,10 @@ Ambiente em `~/qwnext-srv`:
 ## Desempenho (`qwnext --timedemo`)
 
 `qwnext --basedir DIR --demo FILE.qwd --size 1920x1080 --timedemo`, com `vsync 0`. Use a mesma demo, o mesmo tamanho de janela e a mesma máquina nos três clientes, sem outro jogo aberto, em pelo menos três rodadas alternadas. No ezQuake e no FTE, o comando é `timedemo`, numa cópia isolada (`-basedir` próprio e `-nohome`) para não mexer na instalação do jogador. O ezQuake só abre uma instância por vez e encerra a demo se faltar um modelo. O `--selftest` não serve como medida de fps.
+
+## Suavidade (`qwnext --selftest`, ao vivo)
+
+Jogando, o `--selftest` imprime três linhas `smooth` (nossa visão, outros jogadores, entidades): quantos passos mediu, em quantos a coisa ficou parada tendo velocidade, e quanto cada passo fugiu da velocidade. Serve com adversários andando (`qwnext-spectate --play` no mesmo servidor). `cl_nolerp 1` mostra o caso ruim: 97% parados. A linha `selftest` traz os tempos de quadro (mediana, 99%, 99,9%, pior); o pior inclui o redimensionamento da janela que o roteiro faz.
 
 ## 4. CI (`.github/workflows/ci.yml`)
 

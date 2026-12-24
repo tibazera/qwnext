@@ -14,7 +14,7 @@ inline float angleDiff(float to, float from) { return std::remainder(to - from, 
 
 class Motion {
 public:
-    struct Pose { float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0}; };
+    struct Pose { float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0}, velocity[3] = {0, 0, 0}; };
     struct View {
         // Playing: other players are drawn a little ahead of the newest packet, where the server's lag compensation
         // takes them to be when it judges our shots, and projectiles at that packet's time plus the time since.
@@ -78,6 +78,7 @@ private:
         Solids solids;
         int sent = -1, answered = -1;
     } base_;
+    WaterJumps waterjump_{};
     bool have_ = false;
     double last_ = 0, errAt_ = 0;
     float err_[3] = {0, 0, 0};

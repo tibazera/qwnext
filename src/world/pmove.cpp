@@ -1,6 +1,8 @@
-// Port of QuakeWorld pmove.c / pmovetst.c (id Software, GPLv2+). See docs/modulos/client.md, "Predição".
+// Port of MVDSV's pmove.c, pmovetst.c and hull traces (id Software, with ZQuake's changes, GPLv2+): the replay must end where
+// the server does. See docs/modulos/client.md, "Predição".
 #include "world/pmove.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -11,6 +13,10 @@ namespace {
 constexpr float kDistEpsilon = 0.03125f;
 constexpr float kStepSize = 18;
 constexpr float kStopEpsilon = 0.1f;
+constexpr double kMinStepNormal = 0.7;  // roughly 45 degrees
+constexpr float kJumpFix = -0.1f;        // MAX_JUMPFIX_DOTPRODUCT
+constexpr float kFlyFriction = 4;
+enum { kBlockedFloor = 1, kBlockedStep = 2, kBlockedOther = 4 };
 constexpr int kButtonJump = 2;
 constexpr float kPlayerMins[3] = {-16, -16, -24}, kPlayerMaxs[3] = {16, 16, 32};
 
@@ -25,6 +31,21 @@ float normalize(float* v) {
 int32_t s32(const std::vector<uint8_t>& b, size_t o) { int32_t v; std::memcpy(&v, b.data() + o, 4); return v; }
 int16_t s16(const std::vector<uint8_t>& b, size_t o) { int16_t v; std::memcpy(&v, b.data() + o, 2); return v; }
 float f32(const std::vector<uint8_t>& b, size_t o) { float v; std::memcpy(&v, b.data() + o, 4); return v; }
+
+// Whether every walk down from any node ends soon: a map can come from any server.
+template <class Nodes>
+bool ends(const Nodes& h) {
+    std::vector<int> parents(h.size()), depth(h.size()), open;
+    for (const auto& n : h) for (int c : n.child) if (c >= 0) parents[static_cast<size_t>(c)]++;
+    for (size_t i = 0; i < h.size(); i++) if (!parents[i]) open.push_back(static_cast<int>(i));
+    for (size_t k = 0; k < open.size(); k++)
+        for (int c : h[static_cast<size_t>(open[k])].child)
+            if (c >= 0) {
+                depth[static_cast<size_t>(c)] = std::max(depth[static_cast<size_t>(c)], depth[static_cast<size_t>(open[k])] + 1);
+                if (!--parents[static_cast<size_t>(c)]) open.push_back(c);
+            }
+    return open.size() == h.size() && std::all_of(depth.begin(), depth.end(), [](int d) { return d < 2048; });
+}
 
 }  // namespace
 
@@ -75,6 +96,7 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
         c.heads0_.push_back(ok0 ? h0 : kContentsEmpty);
         c.heads_.push_back(h1 >= 0 && static_cast<size_t>(h1) < c.clip_.size() ? h1 : kContentsEmpty);
     }
+    if (!ends(c.hull0_) || !ends(c.clip_)) return std::nullopt;
     c.box_ = static_cast<int>(c.clip_.size());  // PM_InitBoxHull: a player's box, grown by the size of the player who runs into it
     for (int i = 0; i < 6; i++) {
         const int axis = i / 2;
@@ -89,16 +111,27 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
 }
 
 int Collision::contents(const std::vector<Node>& h, int num, const float p[3]) const {
-    // ponytail: no loop guard beyond the step count; the loader checked every index, a cycle stops after 4096 steps
-    for (int steps = 0; num >= 0 && steps < 4096; steps++) {
+    while (num >= 0) {
         const Plane& pl = planes_[h[num].plane];
         const float d = (pl.type < 3 ? p[pl.type] : dot(pl.n, p)) - pl.d;
         num = h[num].child[d < 0 ? 1 : 0];
     }
-    return num < 0 ? num : kContentsSolid;
+    return num;
 }
 
 int Collision::pointContents(const float p[3]) const { return contents(hull0_, heads0_[0], p); }
+
+int Collision::pointContents(const std::vector<Physent>& ents, const float p[3]) const {
+    int found = kContentsEmpty;
+    for (const Physent& pe : ents) {
+        if (pe.model < 0 || static_cast<size_t>(pe.model) >= heads0_.size()) continue;
+        const float l[3] = {p[0] - pe.origin[0], p[1] - pe.origin[1], p[2] - pe.origin[2]};
+        const int is = contents(hull0_, heads0_[pe.model], l);
+        if (is == kContentsSolid) return is;
+        if (found == kContentsEmpty) found = is;
+    }
+    return found;
+}
 
 bool Collision::hull1Solid(int model, const float p[3]) const {
     if (model == kPlayerBox) return contents(clip_, box_, p) == kContentsSolid;
@@ -106,42 +139,37 @@ bool Collision::hull1Solid(int model, const float p[3]) const {
     return contents(clip_, heads_[model], p) == kContentsSolid;
 }
 
-// SV_RecursiveHullCheck.
-bool Collision::recursive(const std::vector<Node>& h, int head, int num, float p1f, float p2f, const float p1[3], const float p2[3], Trace& t) const {
+// RecursiveHullTrace (cmodel.c): the first way from open space into solid.
+Collision::Hit Collision::walk(const std::vector<Node>& h, int num, float p1f, float p2f, const float p1[3], const float p2[3], Walk& w) const {
+    float t1 = 0, t2 = 0;
+    for (; num >= 0; num = h[num].child[t1 < 0]) {
+        const Plane& pl = planes_[h[num].plane];
+        t1 = (pl.type < 3 ? p1[pl.type] : dot(pl.n, p1)) - pl.d;
+        t2 = (pl.type < 3 ? p2[pl.type] : dot(pl.n, p2)) - pl.d;
+        if ((t1 < 0) != (t2 < 0)) break;
+    }
     if (num < 0) {
-        if (num != kContentsSolid) t.allsolid = false;
-        else t.startsolid = true;
-        return true;
+        if (++w.leaves > 1 << 16) return Hit::Blocked;  // no real map gets near; one made to hang the client does
+        if (num != kContentsSolid) { w.open = true; return Hit::Empty; }
+        if (w.leaves == 1) w.t.startsolid = true;
+        return Hit::Solid;
     }
-    const Node& nd = h[num];
-    const Plane& pl = planes_[nd.plane];
-    const float t1 = (pl.type < 3 ? p1[pl.type] : dot(pl.n, p1)) - pl.d;
-    const float t2 = (pl.type < 3 ? p2[pl.type] : dot(pl.n, p2)) - pl.d;
-    if (t1 >= 0 && t2 >= 0) return recursive(h, head, nd.child[0], p1f, p2f, p1, p2, t);
-    if (t1 < 0 && t2 < 0) return recursive(h, head, nd.child[1], p1f, p2f, p1, p2, t);
-    float frac = t1 < 0 ? (t1 + kDistEpsilon) / (t1 - t2) : (t1 - kDistEpsilon) / (t1 - t2);
-    frac = frac < 0 ? 0 : frac > 1 ? 1 : frac;
-    float midf = p1f + (p2f - p1f) * frac;
-    float mid[3];
-    for (int i = 0; i < 3; i++) mid[i] = p1[i] + frac * (p2[i] - p1[i]);
-    const int side = t1 < 0;
-    if (!recursive(h, head, nd.child[side], p1f, midf, p1, mid, t)) return false;
-    if (contents(h, nd.child[side ^ 1], mid) != kContentsSolid) return recursive(h, head, nd.child[side ^ 1], midf, p2f, mid, p2, t);
-    if (t.allsolid) return false;  // never got out of the solid area
-    for (int i = 0; i < 3; i++) t.normal[i] = side ? -pl.n[i] : pl.n[i];
-    while (contents(h, head, mid) == kContentsSolid) {  // shouldn't happen
-        frac -= 0.1f;
-        if (frac < 0) {
-            t.fraction = midf;
-            copy(mid, t.endpos);
-            return false;
-        }
-        midf = p1f + (p2f - p1f) * frac;
+    auto between = [&](float frac, float mid[3]) {
+        frac = std::clamp(frac, 0.0f, 1.0f);
         for (int i = 0; i < 3; i++) mid[i] = p1[i] + frac * (p2[i] - p1[i]);
-    }
-    t.fraction = midf;
-    copy(mid, t.endpos);
-    return false;
+        return p1f + (p2f - p1f) * frac;
+    };
+    float mid[3];
+    const float midf = between(t1 / (t1 - t2), mid);
+    const int near = t1 < t2;
+    const Hit before = walk(h, h[num].child[near], p1f, midf, p1, mid, w);
+    if (before == Hit::Blocked || (before == Hit::Solid && w.open)) return before;  // started in solid: allowed out
+    const Hit after = walk(h, h[num].child[1 - near], midf, p2f, mid, p2, w);
+    if (after != Hit::Solid || before != Hit::Empty) return after;
+    const Plane& pl = planes_[h[num].plane];  // open here, solid there: the impact, a bit on the near side
+    for (int i = 0; i < 3; i++) w.t.normal[i] = near ? -pl.n[i] : pl.n[i];
+    w.t.fraction = between((near ? t1 + kDistEpsilon : t1 - kDistEpsilon) / (t1 - t2), w.t.endpos);
+    return Hit::Blocked;
 }
 
 Collision::Trace Collision::trace(const std::vector<Physent>& ents, const float start[3], const float end[3]) const {
@@ -152,11 +180,10 @@ Collision::Trace Collision::traceLine(const std::vector<Physent>& ents, const fl
     return sweep(hull0_, heads0_, kContentsEmpty, ents, start, end);  // players do not stop a line
 }
 
-// PM_PlayerMove (pmovetst.c): the nearest stop over all physents.
+// PM_PlayerTrace: the nearest stop over all physents.
 Collision::Trace Collision::sweep(const std::vector<Node>& h, const std::vector<int>& heads, int box, const std::vector<Physent>& ents,
                                   const float start[3], const float end[3]) const {
     Trace total;
-    total.allsolid = false;
     copy(end, total.endpos);
     for (size_t i = 0; i < ents.size(); i++) {
         const Physent& pe = ents[i];
@@ -164,10 +191,13 @@ Collision::Trace Collision::sweep(const std::vector<Node>& h, const std::vector<
         const int head = pe.model == kPlayerBox ? box : heads[pe.model];
         float s[3], e[3];
         for (int k = 0; k < 3; k++) { s[k] = start[k] - pe.origin[k]; e[k] = end[k] - pe.origin[k]; }
-        Trace t;
+        Walk w;
+        Trace& t = w.t;
         copy(e, t.endpos);
-        recursive(h, head, head, 0, 1, s, e, t);
-        if (t.allsolid) t.startsolid = true;
+        if (walk(h, head, 0, 1, s, e, w) == Hit::Solid) {
+            t.startsolid = t.allsolid = true;
+            copy(s, t.endpos);
+        }
         if (t.startsolid) t.fraction = 0;
         if (t.fraction < total.fraction) {  // did we clip the move?
             for (int k = 0; k < 3; k++) t.endpos[k] += pe.origin[k];
@@ -184,14 +214,13 @@ struct Pm {
     const Collision& c;
     const std::vector<Collision::Physent>& ents;
     const Movevars& mv;
-    bool dead;
+    const PmoveCmd& cmd;
     PmoveState& s;
-    float frametime = 0;
-    float forward[3]{}, right[3]{}, up[3]{};
-    const PmoveCmd* cmd = nullptr;
+    float frametime = cmd.msec * 0.001f;
+    float forward[3]{}, right[3]{};
+    float floor[3]{0, 0, 1};  // groundnormal: the plane stood on
 
     Collision::Trace move(const float* a, const float* b) const { return c.trace(ents, a, b); }
-    int pointContents(const float* p) const { return c.pointContents(p); }
     bool testPosition(const float* p) const {
         for (const Collision::Physent& pe : ents) {
             float l[3] = {p[0] - pe.origin[0], p[1] - pe.origin[1], p[2] - pe.origin[2]};
@@ -200,19 +229,16 @@ struct Pm {
         return true;
     }
 
-    static int clipVelocity(const float* in, const float* normal, float* out, float overbounce) {
-        int blocked = 0;
-        if (normal[2] > 0) blocked |= 1;
-        if (!normal[2]) blocked |= 2;
-        const float backoff = dot(in, normal) * overbounce;
+    static void clipVelocity(const float* in, const float* normal, float* out) {
+        const float backoff = dot(in, normal);
         for (int i = 0; i < 3; i++) {
             out[i] = in[i] - normal[i] * backoff;
             if (out[i] > -kStopEpsilon && out[i] < kStopEpsilon) out[i] = 0;
         }
-        return blocked;
     }
+    void stop() { s.velocity[0] = s.velocity[1] = s.velocity[2] = 0; }
 
-    int flyMove() {
+    int slideMove() {  // slides along up to 5 planes; returns what it ran into
         float original[3], primal[3], planes[5][3];
         copy(s.velocity, original);
         copy(s.velocity, primal);
@@ -222,27 +248,26 @@ struct Pm {
             float end[3];
             for (int i = 0; i < 3; i++) end[i] = s.origin[i] + timeLeft * s.velocity[i];
             const Collision::Trace t = move(s.origin, end);
-            if (t.startsolid || t.allsolid) {  // entity is trapped in another solid
-                s.velocity[0] = s.velocity[1] = s.velocity[2] = 0;
-                return 3;
+            if (t.startsolid || t.allsolid) {  // trapped in another solid
+                stop();
+                return kBlockedFloor | kBlockedStep;
             }
             if (t.fraction > 0) {  // actually covered some distance
                 copy(t.endpos, s.origin);
                 numplanes = 0;
             }
             if (t.fraction == 1) break;  // moved the entire distance
-            if (t.normal[2] > 0.7f) blocked |= 1;  // floor
-            if (!t.normal[2]) blocked |= 2;        // step
+            blocked |= t.normal[2] >= kMinStepNormal ? kBlockedFloor : !t.normal[2] ? kBlockedStep : kBlockedOther;
             timeLeft -= timeLeft * t.fraction;
             if (numplanes >= 5) {  // this shouldn't really happen
-                s.velocity[0] = s.velocity[1] = s.velocity[2] = 0;
+                stop();
                 break;
             }
             copy(t.normal, planes[numplanes]);
             numplanes++;
             int i = 0;
             for (; i < numplanes; i++) {  // modify original_velocity so it parallels all of the clip planes
-                clipVelocity(original, planes[i], s.velocity, 1);
+                clipVelocity(original, planes[i], s.velocity);
                 int j = 0;
                 for (; j < numplanes; j++)
                     if (j != i && dot(s.velocity, planes[j]) < 0) break;  // not ok
@@ -250,7 +275,7 @@ struct Pm {
             }
             if (i == numplanes) {  // go along the crease
                 if (numplanes != 2) {
-                    s.velocity[0] = s.velocity[1] = s.velocity[2] = 0;
+                    stop();
                     break;
                 }
                 const float* a = planes[0];
@@ -259,9 +284,8 @@ struct Pm {
                 const float d = dot(dir, s.velocity);
                 for (int k = 0; k < 3; k++) s.velocity[k] = dir[k] * d;
             }
-            // if velocity is against the original velocity, stop dead to avoid tiny occilations in sloping corners
-            if (dot(s.velocity, primal) <= 0) {
-                s.velocity[0] = s.velocity[1] = s.velocity[2] = 0;
+            if (dot(s.velocity, primal) <= 0) {  // turned back: stop dead, or it would tremble in sloping corners
+                stop();
                 break;
             }
         }
@@ -269,45 +293,52 @@ struct Pm {
         return blocked;
     }
 
-    void groundMove() {
-        s.velocity[2] = 0;
-        if (!s.velocity[0] && !s.velocity[1] && !s.velocity[2]) return;
-        float dest[3] = {s.origin[0] + frametime * s.velocity[0], s.origin[1] + frametime * s.velocity[1], s.origin[2]};
-        Collision::Trace t = move(s.origin, dest);  // first try moving directly to the next spot
-        if (t.fraction == 1) {
-            copy(t.endpos, s.origin);
-            return;
-        }
-        float original[3], originalVel[3], down[3], downVel[3];  // try sliding forward both on ground and up 16 pixels
+    int stepSlideMove(bool inAir) {  // tries what is in the way as a step too, and keeps the move that goes farther
+        float original[3], originalVel[3], down[3], downVel[3], dest[3];
         copy(s.origin, original);
         copy(s.velocity, originalVel);
-        flyMove();  // slide move
+        const int blocked = slideMove();
+        if (!blocked) return 0;
+        float step = kStepSize;
+        if (inAir) {  // only what is a step: solid ground below
+            if (!(blocked & kBlockedStep)) return blocked;
+            const float* org = originalVel[2] < 0 ? s.origin : original;
+            copy(org, dest);
+            dest[2] -= kStepSize;
+            const Collision::Trace t = move(org, dest);
+            if (t.fraction == 1 || t.normal[2] < kMinStepNormal) return blocked;
+            step = kStepSize - (org[2] - t.endpos[2]);  // or it would climb steps higher than kStepSize
+        }
         copy(s.origin, down);
         copy(s.velocity, downVel);
         copy(original, s.origin);
         copy(originalVel, s.velocity);
         copy(s.origin, dest);  // move up a stair height
-        dest[2] += kStepSize;
-        t = move(s.origin, dest);
+        dest[2] += step;
+        Collision::Trace t = move(s.origin, dest);
         if (!t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
-        flyMove();  // slide move
+        if (inAir && originalVel[2] < 0) s.velocity[2] = 0;
+        slideMove();
         copy(s.origin, dest);  // press down the stepheight
-        dest[2] -= kStepSize;
+        dest[2] -= step;
         t = move(s.origin, dest);
-        bool useDown = t.normal[2] < 0.7f;
-        if (!useDown) {
-            if (!t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
-            const float downDist = (down[0] - original[0]) * (down[0] - original[0]) + (down[1] - original[1]) * (down[1] - original[1]);
-            const float upDist = (s.origin[0] - original[0]) * (s.origin[0] - original[0]) +
-                                 (s.origin[1] - original[1]) * (s.origin[1] - original[1]);
-            useDown = downDist > upDist;
-        }
-        if (useDown) {
+        const bool steep = t.fraction != 1 && t.normal[2] < kMinStepNormal;
+        if (!steep && !t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
+        auto far = [&](const float* p) {
+            return (p[0] - original[0]) * (p[0] - original[0]) + (p[1] - original[1]) * (p[1] - original[1]);
+        };
+        if (steep || s.origin[2] < original[2] || far(down) >= far(s.origin)) {
             copy(down, s.origin);
             copy(downVel, s.velocity);
-        } else {
-            s.velocity[2] = downVel[2];  // copy z value from slide move
+            return blocked;
         }
+        s.velocity[2] = downVel[2];  // copy z value from slide move
+        if (!s.onground && s.waterlevel < 2 && (blocked & kBlockedStep)) {  // pm_airstep: 16 units up cost 16% of the speed
+            const float scale = 1 - 0.01f * (s.origin[2] - original[2]);
+            s.velocity[0] *= scale;
+            s.velocity[1] *= scale;
+        }
+        return blocked;
     }
 
     void friction() {
@@ -315,134 +346,146 @@ struct Pm {
         const float speed = std::sqrt(dot(s.velocity, s.velocity));
         if (speed < 1) {
             s.velocity[0] = s.velocity[1] = 0;
+            if (s.type == PmType::Fly) s.velocity[2] = 0;
             return;
         }
-        float fr = mv.friction;
-        if (s.onground) {  // if the leading edge is over a dropoff, increase friction
-            float start[3], stop[3];
-            for (int i = 0; i < 2; i++) start[i] = stop[i] = s.origin[i] + s.velocity[i] / speed * 16;
+        float drop;
+        if (s.waterlevel >= 2) {
+            drop = speed * mv.waterfriction * static_cast<float>(s.waterlevel) * frametime;
+        } else if (s.type == PmType::Fly) {
+            drop = speed * kFlyFriction * frametime;
+        } else if (s.onground) {
+            float fr = mv.friction, start[3], end[3];
+            for (int i = 0; i < 2; i++) start[i] = end[i] = s.origin[i] + s.velocity[i] / speed * 16;
             start[2] = s.origin[2] + kPlayerMins[2];
-            stop[2] = start[2] - 34;
-            if (move(start, stop).fraction == 1) fr *= 2;
+            end[2] = start[2] - 34;
+            if (move(start, end).fraction == 1) fr *= 2;  // the leading edge is over a dropoff
+            drop = std::max(speed, mv.stopspeed) * fr * frametime;
+        } else {
+            return;  // in the air
         }
-        float drop = 0;
-        if (s.waterlevel >= 2) drop += speed * mv.waterfriction * s.waterlevel * frametime;  // apply water friction
-        else if (s.onground) drop += (speed < mv.stopspeed ? mv.stopspeed : speed) * fr * frametime;  // apply ground friction
-        float ns = speed - drop;
-        if (ns < 0) ns = 0;
-        ns /= speed;
-        for (float& v : s.velocity) v *= ns;
+        const float keep = std::max(speed - drop, 0.0f) / speed;
+        for (float& v : s.velocity) v *= keep;
     }
 
     void accelerate(const float* wishdir, float wishspeed, float accel) {
-        if (dead || s.waterjumptime) return;
+        if (s.type == PmType::Dead || s.waterjumptime) return;
         const float add = wishspeed - dot(s.velocity, wishdir);
         if (add <= 0) return;
-        float a = accel * frametime * wishspeed;
-        if (a > add) a = add;
+        const float a = std::min(accel * frametime * wishspeed, add);
         for (int i = 0; i < 3; i++) s.velocity[i] += a * wishdir[i];
     }
 
     void airAccelerate(const float* wishdir, float wishspeed, float accel) {
-        if (dead || s.waterjumptime) return;
-        const float add = (wishspeed > 30 ? 30 : wishspeed) - dot(s.velocity, wishdir);
+        if (s.type == PmType::Dead || s.waterjumptime) return;
+        const float before = std::hypot(s.velocity[0], s.velocity[1]);
+        const float add = std::min(wishspeed, 30.0f) - dot(s.velocity, wishdir);
         if (add <= 0) return;
-        float a = accel * wishspeed * frametime;
-        if (a > add) a = add;
+        const float a = std::min(accel * wishspeed * frametime, add);
         for (int i = 0; i < 3; i++) s.velocity[i] += a * wishdir[i];
+        const float after = std::hypot(s.velocity[0], s.velocity[1]), cap = mv.maxspeed * mv.bunnyspeedcap;
+        if (mv.bunnyspeedcap > 0 && after > before && after > cap) {
+            const float keep = std::max(before, cap) / after;
+            s.velocity[0] *= keep;
+            s.velocity[1] *= keep;
+        }
+    }
+
+    // The way the player asks to go, in three dimensions, and how fast (no more than the server's maximum).
+    float wish(float dir[3]) const {
+        for (int i = 0; i < 3; i++) dir[i] = forward[i] * cmd.forward + right[i] * cmd.side;
+        if (s.type != PmType::Fly && !cmd.forward && !cmd.side && !cmd.up) dir[2] -= 60;  // drift towards bottom
+        else dir[2] += cmd.up;
+        return std::min(normalize(dir), mv.maxspeed);
     }
 
     void waterMove() {
-        float wishvel[3];
-        for (int i = 0; i < 3; i++) wishvel[i] = forward[i] * cmd->forward + right[i] * cmd->side;
-        if (!cmd->forward && !cmd->side && !cmd->up) wishvel[2] -= 60;  // drift towards bottom
-        else wishvel[2] += cmd->up;
-        float wishdir[3];
-        copy(wishvel, wishdir);
-        float wishspeed = normalize(wishdir);
-        if (wishspeed > mv.maxspeed) wishspeed = mv.maxspeed;
-        wishspeed *= 0.7f;
-        accelerate(wishdir, wishspeed, mv.wateraccelerate);  // water acceleration
-        float dest[3], start[3];  // assume it is a stair or a slope, so press down from stepheight above
-        for (int i = 0; i < 3; i++) dest[i] = s.origin[i] + frametime * s.velocity[i];
-        copy(dest, start);
-        start[2] += kStepSize + 1;
-        const Collision::Trace t = move(start, dest);
-        if (!t.startsolid && !t.allsolid) {  // walked up the step
-            copy(t.endpos, s.origin);
-            return;
-        }
-        flyMove();
+        float dir[3];
+        const float speed = wish(dir) * 0.7f;
+        accelerate(dir, speed, mv.wateraccelerate);
+        stepSlideMove(false);
+    }
+
+    void flyMove() {
+        float dir[3];
+        const float speed = wish(dir);
+        accelerate(dir, speed, mv.accelerate);
+        stepSlideMove(false);
     }
 
     void airMove() {
-        float f[3] = {forward[0], forward[1], 0}, r[3] = {right[0], right[1], 0};
-        normalize(f);
-        normalize(r);
-        float wishdir[3] = {f[0] * cmd->forward + r[0] * cmd->side, f[1] * cmd->forward + r[1] * cmd->side, 0};
-        float wishspeed = normalize(wishdir);
-        if (wishspeed > mv.maxspeed) wishspeed = mv.maxspeed;  // clamp to server defined max speed
+        forward[2] = right[2] = 0;
+        normalize(forward);
+        normalize(right);
+        float wishdir[3] = {forward[0] * cmd.forward + right[0] * cmd.side, forward[1] * cmd.forward + right[1] * cmd.side, 0};
+        const float wishspeed = std::min(normalize(wishdir), mv.maxspeed);
+        const float fall = mv.entgravity * mv.gravity * frametime;
         if (s.onground) {
-            s.velocity[2] = 0;
+            s.velocity[2] = mv.slidefix ? std::min(s.velocity[2], 0.0f) : 0;
             accelerate(wishdir, wishspeed, mv.accelerate);
-            s.velocity[2] -= mv.entgravity * mv.gravity * frametime;
-            groundMove();
-        } else {  // not on ground, so little effect on velocity
-            airAccelerate(wishdir, wishspeed, mv.accelerate);
-            s.velocity[2] -= mv.entgravity * mv.gravity * frametime;  // add gravity
-            flyMove();
+            if (mv.slidefix) s.velocity[2] -= fall;
+            if (!s.velocity[0] && !s.velocity[1]) s.velocity[2] = 0;
+            else stepSlideMove(false);
+            return;
         }
+        airAccelerate(wishdir, wishspeed, mv.accelerate);  // not on ground, so little effect on velocity
+        s.velocity[2] -= fall;
+        const int blocked = mv.airstep ? stepSlideMove(true) : slideMove();
+        if (mv.pground && (blocked & kBlockedFloor)) s.onground = true;
     }
 
+    // ponytail: pm_rampjump's own floor normals (a file beside the map) are not read; the plain plane is used
     void categorizePosition() {
-        float point[3] = {s.origin[0], s.origin[1], s.origin[2] - 1};  // if the player hull point one unit down is solid, on ground
+        Collision::Trace t;
+        const float under[3] = {s.origin[0], s.origin[1], s.origin[2] - 1};  // on ground if one unit down is solid
         if (s.velocity[2] > 180) {
             s.onground = false;
-            s.ground = -1;
-        } else {
-            const Collision::Trace t = move(s.origin, point);
-            s.onground = t.normal[2] >= 0.7f && t.fraction < 1;
-            s.ground = s.onground ? t.ent : -1;
+        } else if (!mv.pground || s.onground) {
+            t = move(s.origin, under);
+            s.onground = t.fraction < 1 && t.normal[2] >= kMinStepNormal;
             if (s.onground) {
+                copy(t.normal, floor);
                 s.waterjumptime = 0;
-                if (!t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
             }
         }
-        s.waterlevel = 0;  // get waterlevel
+        s.ground = s.onground ? t.ent : -1;
+        s.waterlevel = 0;
         s.watertype = kContentsEmpty;
-        point[2] = s.origin[2] + kPlayerMins[2] + 1;
-        int cont = pointContents(point);
-        if (cont <= kContentsWater) {
-            s.watertype = cont;
-            s.waterlevel = 1;
-            point[2] = s.origin[2] + (kPlayerMins[2] + kPlayerMaxs[2]) * 0.5f;
-            if (pointContents(point) <= kContentsWater) {
-                s.waterlevel = 2;
-                point[2] = s.origin[2] + 22;
-                if (pointContents(point) <= kContentsWater) s.waterlevel = 3;
-            }
+        const float heights[3] = {kPlayerMins[2] + 1, (kPlayerMins[2] + kPlayerMaxs[2]) * 0.5f, 22};  // feet, waist, eyes
+        for (float h : heights) {
+            const float at[3] = {s.origin[0], s.origin[1], s.origin[2] + h};
+            const int is = c.pointContents(at);
+            if (is > kContentsWater) break;
+            if (!s.waterlevel++) s.watertype = is;
         }
+        // snap to the ground, or a jump would go higher than it should
+        if (!mv.pground && s.onground && s.type != PmType::Fly && s.waterlevel < 2 && !t.startsolid && !t.allsolid) copy(t.endpos, s.origin);
     }
 
-    void jumpButton() {
-        if (dead) {
-            s.jumpHeld = true;  // don't jump again until released
+    void checkJump() {
+        if (s.type == PmType::Fly) return;
+        if (s.type == PmType::Dead) {
+            s.jumpHeld = true;  // don't jump on respawn
             return;
         }
-        if (s.waterjumptime) {
-            s.waterjumptime -= frametime;
-            if (s.waterjumptime < 0) s.waterjumptime = 0;
+        if (!(cmd.buttons & kButtonJump)) {
+            s.jumpHeld = false;
             return;
         }
+        if (s.waterjumptime) return;
         if (s.waterlevel >= 2) {  // swimming, not jumping
             s.onground = false;
-            s.velocity[2] = s.watertype == kContentsWater ? 100 : s.watertype == kContentsSlime ? 80 : 50;
+            s.velocity[2] = s.watertype == kContentsWater ? 100.0f : s.watertype == kContentsSlime ? 80.0f : 50.0f;
             return;
         }
-        if (!s.onground || s.jumpHeld) return;  // in air, or don't pogo stick
+        if (!s.onground || s.jumpHeld) return;  // in the air (the button may stay down until it lands), or no pogo stick
+        // still falling into the floor: that speed must not be taken from the jump
+        if (!mv.pground && (mv.rampjump || s.velocity[2] < 0) && dot(s.velocity, floor) < kJumpFix) clipVelocity(s.velocity, floor, s.velocity);
         s.onground = false;
         s.velocity[2] += 270;
-        s.jumpHeld = true;
+        const float kt = std::min(mv.ktjump, 1.0f);
+        if (kt > 0 && s.velocity[2] < 270) s.velocity[2] = s.velocity[2] * (1 - kt) + 270 * kt;
+        s.jumpHeld = true;  // don't jump again until released
     }
 
     void checkWaterJump() {
@@ -450,66 +493,73 @@ struct Pm {
         float flat[3] = {forward[0], forward[1], 0};
         normalize(flat);
         float spot[3] = {s.origin[0] + 24 * flat[0], s.origin[1] + 24 * flat[1], s.origin[2] + 8};
-        if (pointContents(spot) != kContentsSolid) return;
+        if (c.pointContents(ents, spot) != kContentsSolid) return;
         spot[2] += 24;
-        if (pointContents(spot) != kContentsEmpty) return;
+        if (c.pointContents(ents, spot) != kContentsEmpty) return;
         for (int i = 0; i < 2; i++) s.velocity[i] = 50 * flat[i];  // jump out of water
         s.velocity[2] = 310;
         s.waterjumptime = 2;  // safety net
         s.jumpHeld = true;    // don't jump again until released
     }
 
-    void nudgePosition() {  // if pmove.origin is in a solid position, try nudging slightly on all axis to allow for the cut precision of the net coordinates
+    void nudgePosition() {  // in solid (the network cuts coordinates to 1/8): try a little to each side
         float base[3];
         copy(s.origin, base);
-        for (int i = 0; i < 3; i++) base[i] = static_cast<float>(static_cast<int>(base[i] * 8)) * 0.125f;
-        static const float sign[3] = {0, -1, 1};
-        for (int z = 0; z <= 2; z++)
-            for (int x = 0; x <= 2; x++)
-                for (int y = 0; y <= 2; y++) {
-                    s.origin[0] = base[0] + sign[x] * 0.125f;
-                    s.origin[1] = base[1] + sign[y] * 0.125f;
-                    s.origin[2] = base[2] + sign[z] * 0.125f;
+        static const float sign[3] = {0, -0.125f, 0.125f};
+        for (float z : sign)
+            for (float y : sign)
+                for (float x : sign) {
+                    s.origin[0] = base[0] + x;
+                    s.origin[1] = base[1] + y;
+                    s.origin[2] = base[2] + z;
                     if (testPosition(s.origin)) return;
                 }
+        s.origin[0] = base[0];
+        s.origin[1] = base[1];
+        for (int z = 1; z <= 18; z++) {  // some maps spawn the player several units into the ground
+            s.origin[2] = base[2] + static_cast<float>(z);
+            if (testPosition(s.origin)) return;
+        }
         copy(base, s.origin);
     }
 
-    void run(const PmoveCmd& c) {
-        cmd = &c;
-        frametime = c.msec * 0.001f;
+    void run() {
+        if (s.type == PmType::None) {
+            categorizePosition();
+            return;
+        }
         const float d = 3.14159265358979f / 180;
-        const float sp = std::sin(c.angles[0] * d), cp = std::cos(c.angles[0] * d), sy = std::sin(c.angles[1] * d),
-                    cy = std::cos(c.angles[1] * d), sr = std::sin(c.angles[2] * d), cr = std::cos(c.angles[2] * d);
+        const float sp = std::sin(cmd.angles[0] * d), cp = std::cos(cmd.angles[0] * d), sy = std::sin(cmd.angles[1] * d),
+                    cy = std::cos(cmd.angles[1] * d), sr = std::sin(cmd.angles[2] * d), cr = std::cos(cmd.angles[2] * d);
         forward[0] = cp * cy; forward[1] = cp * sy; forward[2] = -sp;
         right[0] = -sr * sp * cy + cr * sy; right[1] = -sr * sp * sy - cr * cy; right[2] = -sr * cp;
-        up[0] = cr * sp * cy + sr * sy; up[1] = cr * sp * sy - sr * cy; up[2] = cr * cp;
         nudgePosition();
         categorizePosition();
-        if (s.waterlevel == 2) checkWaterJump();
-        if (s.velocity[2] < 0) s.waterjumptime = 0;
-        if (c.buttons & kButtonJump) jumpButton();
-        else s.jumpHeld = false;
+        if (s.waterlevel == 2 && s.type != PmType::Fly) checkWaterJump();
+        if (s.velocity[2] < 0 || s.type == PmType::Dead) s.waterjumptime = 0;
+        s.waterjumptime = std::max(s.waterjumptime - frametime, 0.0f);
+        checkJump();
         friction();
         if (s.waterlevel >= 2) waterMove();
+        else if (s.type == PmType::Fly) flyMove();
         else airMove();
-        categorizePosition();  // set onground, watertype, and waterlevel for final spot
+        categorizePosition();  // for the final spot
+        if (!mv.pground && s.onground && s.velocity[2] < -300 && dot(s.velocity, floor) < kJumpFix)
+            clipVelocity(s.velocity, floor, s.velocity);  // a hard landing counts once
     }
 };
 
 }  // namespace
 
-void playerMove(const Collision& c, const std::vector<Collision::Physent>& ents, const Movevars& mv, bool dead,
-                const PmoveCmd& cmd, PmoveState& s) {
+void playerMove(const Collision& c, const std::vector<Collision::Physent>& ents, const Movevars& mv, const PmoveCmd& cmd, PmoveState& s) {
     if (cmd.msec > 50) {  // CL_PredictUsercmd: split up very long moves
         PmoveCmd half = cmd;
-        half.msec = std::floor(cmd.msec / 2);
-        playerMove(c, ents, mv, dead, half, s);
-        half.msec = cmd.msec - half.msec;
-        playerMove(c, ents, mv, dead, half, s);
+        half.msec = cmd.msec / 2;
+        playerMove(c, ents, mv, half, s);
+        playerMove(c, ents, mv, half, s);
         return;
     }
-    Pm{c, ents, mv, dead, s}.run(cmd);
+    Pm{c, ents, mv, cmd, s}.run();
 }
 
 }  // namespace qw

@@ -24,7 +24,8 @@ struct EntityState {
     uint8_t colourmod[3] = {32, 32, 32};
 };
 
-inline constexpr int kPfDead = 1 << 9, kPfSolid = 1 << 23;  // PlayerState::flags (PF_*); solid only with kZExtPfSolid
+inline constexpr int kPfDead = 1 << 9, kPfOnGround = 1 << 22, kPfSolid = 1 << 23;  // PlayerState::flags (PF_*); the last two need kZExtPfOnGround, kZExtPfSolid
+inline constexpr int kPfPmcShift = 11, kPfPmcMask = 7;  // how the player moves (PMC_*, needs kZExtPmType): 0 normal, 1 normal with jump held, 4 fly, the rest: not by himself
 
 struct PlayerState {
     int flags = 0, frame = 0, msec = 0, modelindex = 0, skinnum = 0, effects = 0, weaponframe = 0, alpha = 255;
@@ -108,7 +109,7 @@ public:
 
     Extensions ext;          // effective, from svc_serverdata
     Extensions announced = kSupported;  // what we offered; the server may not enable more
-    int zext = 0;            // Z_EXT bits both sides agreed on
+    int zext() const;        // Z_EXT bits both sides agreed on (serverinfo *z_ext)
     int servercount = 0;
     int playernum = 0;
     bool spectator = false;

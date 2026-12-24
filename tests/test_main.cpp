@@ -1158,6 +1158,65 @@ static void testBoxCollision() {
 
 static const Movevars kMoves{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};
 
+static void testPlayerMove() {
+    const auto c = Collision::load(boxMap());
+    auto move = [&](PmoveState& s, int forward, int buttons, const Movevars& mv = kMoves) {
+        Usercmd u;
+        u.forward = static_cast<int16_t>(forward);
+        u.buttons = static_cast<uint8_t>(buttons);
+        playerMove(*c, {{}}, mv, pmoveCmd(u, 13), s);
+    };
+    for (int way : {400, -400}) {  // a free run goes exactly as far as its speed says, both ways
+        PmoveState s;
+        s.origin[0] = -300.07f; s.origin[1] = -7.03f; s.origin[2] = 24;
+        for (int i = 0; i < 60; i++) {
+            const float x = s.origin[0];
+            move(s, way, 0);
+            assert(std::fabs(s.origin[0] - x - s.velocity[0] * 0.013f) < 0.002f && std::fabs(s.origin[1] + 7.03f) < 0.001f);
+        }
+        assert(std::fabs(s.velocity[0]) > 300);
+    }
+    PmoveState s;
+    s.origin[2] = 24;
+    int jumps = 0, landed = 0;
+    for (int i = 0; i < 160; i++) {  // tap, press again in the air and hold: it jumps again as it lands, and only then
+        const bool wasDown = s.onground;
+        move(s, 0, i < 3 || (i > 20 && i < 159) ? 2 : 0);
+        jumps += s.velocity[2] > 250;
+        landed += s.onground && !wasDown && i > 3;
+    }
+    assert(jumps == 2 && landed == 2 && s.onground);
+    s = PmoveState{};  // still falling, less than a unit above the floor: a jump is a whole jump
+    s.origin[2] = 24.5f;
+    s.velocity[2] = -250;
+    move(s, 0, 2);
+    assert(std::fabs(s.velocity[2] - (270 - 800 * 0.013f)) < 0.1f);
+    Movevars air = kMoves;  // pm_airstep: a jump against the 16-unit step climbs it
+    air.airstep = air.pground = true;
+    s = PmoveState{};
+    s.origin[2] = 24;
+    s.onground = true;
+    for (int i = 0; i < 300; i++) move(s, 400, i % 40 < 20 ? 2 : 0, air);
+    assert(s.origin[0] > 495 && s.origin[2] >= 39.9f);
+
+    SvcParser p{SvcEvents{}};  // what the server says of a player: Z_EXT bits both know, else only dead or alive
+    PlayerState st;
+    st.flags = 1 << kPfPmcShift | kPfOnGround;
+    assert(!pmoveState(p, st).jumpHeld && !pmoveState(p, st).onground);
+    p.serverinfo["*z_ext"] = "511";
+    assert(pmoveState(p, st).jumpHeld && pmoveState(p, st).onground && pmoveState(p, st).type == PmType::Normal);
+    st.flags = kPfDead;
+    assert(pmoveState(p, st).type == PmType::Dead);
+    st.flags = 5 << kPfPmcShift;
+    assert(pmoveState(p, st).type == PmType::None);
+
+    std::vector<uint8_t> loop = boxMap();  // a clipnode that leads to itself: refused, not walked for ever
+    int32_t clips;
+    std::memcpy(&clips, loop.data() + 4 + 9 * 8, 4);
+    loop[static_cast<size_t>(clips) + 4] = loop[static_cast<size_t>(clips) + 5] = 0;
+    assert(!Collision::load(loop));
+}
+
 // Another player and a rocket seen while we play: 1000 frames a second out of 77 packets a second whose arrival jitters.
 static void testMotion() {
     const auto c = Collision::load(boxMap());
@@ -1184,7 +1243,7 @@ static void testMotion() {
     double worst = 0;
     for (int ms = 0; ms < 3500; ms++) {
         const double t = ms * 0.001;
-        for (; command <= t; command += 0.013) { playerMove(*c, {{}}, kMoves, false, run, other); truth.push_back({command, other.origin[0]}); }
+        for (; command <= t; command += 0.013) { playerMove(*c, {{}}, kMoves, run, other); truth.push_back({command, other.origin[0]}); }
         for (; physics + 0.0137 <= t; physics += 0.0137) {}
         for (; sent * kPacket <= t; sent++) {
             Packet k{t + kLag + jitter(sent), {}, rocketX(physics), doorZ(physics), static_cast<int>(physics * 1000)};
@@ -1291,7 +1350,7 @@ static void testOwnView() {
                 if (what == Lift) { sv.origin[2] += to - lift; lift = to; }  // SV_Push carries who stands on it
                 if (what == Shove && sent.size() == 80) { sv.velocity[2] += 350; sv.velocity[0] -= 500; }
                 if (what == Teleport && sent.size() == 80) sv.origin[0] -= 500;
-                playerMove(*c, {{}, {what == Lift ? 1 : -1, {0, 0, lift}}}, kMoves, false, pmoveCmd(held, 13), sv);
+                playerMove(*c, {{}, {what == Lift ? 1 : -1, {0, 0, lift}}}, kMoves, pmoveCmd(held, 13), sv);
                 wire.push_back({ms + 26.0, static_cast<int>(sent.size()) - 1, sv, lift});
             }
             while (!wire.empty() && wire.front().at <= ms) {
@@ -1371,6 +1430,7 @@ static void testRecordedAngles() {
 
 int main() {
     testBoxCollision();
+    testPlayerMove();
     testMotion();
     testOwnView();
     testRecordedAngles();

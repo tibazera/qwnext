@@ -27,6 +27,7 @@ Motion::Pose Motion::at(const Track& t, float fade) const {
                                 : t.path[0][k] + (t.path[1][k] - t.path[0][k]) * (leg - 1);
         p.origin[k] = o + t.errOrg[k] * fade;
         p.angles[k] = t.ang[k] + t.turn[k] * turned + t.errAng[k] * fade;
+        p.velocity[k] = t.vel[k];
     }
     return p;
 }
@@ -68,6 +69,7 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
     taken_ = now_;
 
     std::optional<Solids> solids;
+    const Movevars moves = movevars(p);
     // vel: what the source says; none = from the last two samples. s: a player to move ahead (CL_PredictUsercmd).
     auto sample = [&](size_t i, int model, double stamp, double shift, double late, const float* org, const float* ang, const float* vel, const PlayerState* s) {
         if (i >= tracks_.size()) tracks_.resize(i + 1);
@@ -102,11 +104,11 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
             if (!solids) solids = solidsOf(p);
             k.leg = static_cast<float>(std::clamp((packet_ - k.t - late + 2 * step_) / 2, 0.01, 0.05));
             Usercmd u;
-            PmoveState m;
-            for (int j = 0; j < 3; j++) { u.angles[j] = ang[j]; m.origin[j] = org[j]; m.velocity[j] = vel[j]; }
+            PmoveState m = pmoveState(p, *s);
+            for (int j = 0; j < 3; j++) u.angles[j] = ang[j];
             u.forward = s->move[0]; u.side = s->move[1]; u.up = s->move[2];
             for (float* stop : {k.path[0], k.path[1]}) {
-                playerMove(*v.world, solids->ents, movevars(p), false, pmoveCmd(u, k.leg * 1000), m);
+                playerMove(*v.world, solids->ents, moves, pmoveCmd(u, k.leg * 1000), m);
                 std::copy(m.origin, m.origin + 3, stop);
             }
         }
@@ -123,7 +125,7 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
         const bool guess = v.playing && j != p.playernum;
         // msec: how long before this packet the server ran that player's last command
         sample(static_cast<size_t>(j), 0, packet_ - s.msec * 0.001, 0, guess ? -ahead : step_, s.origin, s.viewangles,
-               guess ? s.velocity : nullptr, guess && v.world && !(s.flags & kPfDead) ? &s : nullptr);
+               guess ? s.velocity : nullptr, guess && v.world ? &s : nullptr);
     }
     auto entity = [&](int number, int model, const float* org, const float* ang) {
         // a door or a lift stops at once: guessed ahead it would bounce
@@ -139,8 +141,11 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
 }
 
 Motion::Pose Motion::shown(size_t i, const float origin[3], const float angles[3]) const {
-    if (!raw_ && packets_ && i < tracks_.size() && tracks_[i].packet == packets_) return at(tracks_[i], fade_);
-    return {{origin[0], origin[1], origin[2]}, {angles[0], angles[1], angles[2]}};
+    const Track* t = packets_ && i < tracks_.size() && tracks_[i].packet == packets_ ? &tracks_[i] : nullptr;
+    if (t && !raw_) return at(*t, fade_);
+    Pose p{{origin[0], origin[1], origin[2]}, {angles[0], angles[1], angles[2]}, {0, 0, 0}};
+    if (t) std::copy(t->vel, t->vel + 3, p.velocity);
+    return p;
 }
 
 Motion::Pose Motion::player(int slot, const PlayerState& raw) const {
@@ -174,7 +179,7 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
     auto play = [&](const Base& b) {  // the base, then the command being typed for as long as it has been typed
         PmoveState s = b.state;
         const float ms = std::min(in.ms + static_cast<float>(in.msec * (in.sequence - b.sent)), 100.0f);
-        if (ms > 0) playerMove(c, b.solids.ents, movevars(p), false, pmoveCmd(in.held, ms), s);
+        if (ms > 0) playerMove(c, b.solids.ents, movevars(p), pmoveCmd(in.held, ms), s);
         return s;
     };
 
@@ -184,13 +189,13 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
         next.solids = solidsOf(p);
         for (int j = 0; j < kMaxClients; j++) {  // CL_SetSolidPlayers: the others are in the way, where they are drawn
             const PlayerState& s = p.playerStates[j];
-            const bool solid = p.zext & kZExtPfSolid ? s.flags & kPfSolid : !(s.flags & kPfDead);
+            const bool solid = p.zext() & kZExtPfSolid ? s.flags & kPfSolid : !(s.flags & kPfDead);
             if (j == p.playernum || !solid || !s.modelindex || !playerCurrent(p, j)) continue;
             const Motion::Pose at = m.player(j, s);
             next.solids.ents.push_back({Collision::kPlayerBox, {at.origin[0], at.origin[1], at.origin[2]}});
             next.solids.numbers.push_back(0);
         }
-        next.state = predictOwn(p, c, next.solids, in.cmds, in.msec);
+        next.state = predictOwn(p, c, next.solids, in, waterjump_);
         next.sent = in.sequence;
         next.answered = answered;
     }

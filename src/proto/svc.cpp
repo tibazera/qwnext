@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include <string>
 
@@ -67,6 +68,11 @@ void readDeltaUsercmd(MsgReader& r, float angles[3], int16_t move[3]) {
 }
 
 }  // namespace
+
+int SvcParser::zext() const {
+    const auto it = serverinfo.find("*z_ext");
+    return it == serverinfo.end() ? 0 : std::atoi(it->second.c_str()) & kClientZExt;
+}
 
 void SvcParser::setCoordSizes(MsgReader& r) const {
     bool fc = ext.fte & kFteFloatCoords;

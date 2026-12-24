@@ -22,6 +22,7 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | A soma de verificação do mapa não era a do ezQuake | Um servidor com o mapa refeito para água transparente, ou com os mapas GPL, recusava o nosso `dm3` original | O `dm3` original entra num servidor com o `dm3` GPL |
 | Impactos e explosões sem som; arma cortada pela parede | O cliente precisa tocar os sons das entidades temporárias; a arma usava a mesma profundidade do mapa | Corrigidos em `ce059d6` |
 | Tudo andava em passos de 13 ms, a qualquer fps | O jogo não parecia liso, e o raio mudava 10 vezes por segundo | `src/client/motion.cpp`, com teste a 1000 quadros por segundo |
+| A física da previsão era a de 1999, arredondava a posição a cada comando e ignorava os avisos do servidor | A nossa posição errava 0,4 unidade em média e até 22 em degraus e pulos seguidos; ao vivo isso é tremor | Porte do MVDSV atual: média de 0,02 a 0,05 (`tests/live/predict.sh`) |
 | Demo de jogador tocava com a mira parada, e a nossa gravação salvava a mira zerada | Demos em primeira pessoa inúteis | `testRecordedAngles` |
 | `svc_maxspeed`, `svc_entgravity`, `svc_setpause` e `svc_intermission` descartados | Predição errada quando o modo muda a velocidade, na pausa e no fim da partida | Aplicados |
 | Botões direito e do meio trocados nos binds | O `MOUSE2` importado do ezQuake ia para o botão do meio | Corrigido no código; falta conferir com um mouse de verdade |
