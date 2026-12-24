@@ -78,6 +78,7 @@ public:
     bool startRecord(const std::string& path);  // false if already recording or the file cannot be created
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
+    void rcon(const std::string& password, const std::string& command);  // the answer comes as a print
     PendingMoves pending() const;  // for the prediction
     CsqcHost* csqc() const;  // the server's module while it runs, else null; a new map brings another
     int acknowledged() const;  // the newest outgoing sequence the server answered

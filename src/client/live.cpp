@@ -153,6 +153,7 @@ public:
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
+    void rcon(const std::string& s) { sendOob(s); }
     void follow(const float* o) {
         following_ = o != nullptr;
         if (o) for (int k = 0; k < 3; k++) follow_[k] = o[k];
@@ -776,6 +777,9 @@ bool Session::step(int maxWaitMs) {
             } else if (buf.size() > 5 && buf[4] == 'n') {
                 lastPrint_ = oobText(buf, 5);
                 log("server", lastPrint_);
+                std::istringstream lines(std::string(buf.begin() + 5, buf.end()));  // rcon: several lines in one packet
+                for (std::string l; std::getline(lines, l) && prints_.size() < 256;)
+                    if (const std::string t = qwReadable(l.substr(0, l.find('\0'))); !t.empty()) prints_.push_back(t);
             }
             return true;
         }
@@ -920,6 +924,7 @@ void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
 bool LiveSession::stopRecord() { return s_->stopRecord(); }
+void LiveSession::rcon(const std::string& p, const std::string& c) { s_->rcon("rcon " + p + " " + c); }
 bool LiveSession::recording() const { return s_->recording(); }
 PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }

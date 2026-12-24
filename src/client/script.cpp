@@ -168,9 +168,30 @@ std::string aliasArguments(const std::string& body, const std::vector<std::strin
     return out;
 }
 
+std::array<float, 4> screenTint(int items, double damage, bool armour, double bonus, const std::function<double(const char*)>& strength) {
+    std::array<float, 4> out{};  // V_CalcBlend: each colour over the ones before
+    const auto add = [&](float r, float g, float b, double percent) {
+        const float a2 = static_cast<float>(std::clamp(percent, 0.0, 255.0) / 255);
+        if (a2 <= 0) return;
+        const float a = out[3] + a2 * (1 - out[3]), t = a2 / a;
+        const float c[3] = {r, g, b};
+        for (size_t k = 0; k < 3; ++k) out[k] = out[k] * (1 - t) + c[k] / 255 * t;
+        out[3] = a;
+    };
+    const auto power = [&](const char* cvar) { return std::clamp(strength(cvar), 0.0, 1.0); };
+    add(255, armour ? 60.0f : 0.0f, armour ? 60.0f : 0.0f, damage);
+    add(215, 186, 69, bonus);
+    if (items & 4194304) add(0, 0, 255, 30 * power("v_quadcshift"));
+    else if (items & 2097152) add(0, 255, 0, 20 * power("v_suitcshift"));
+    else if (items & 524288) add(100, 100, 100, 100 * power("v_ringcshift"));
+    else if (items & 1048576) add(255, 255, 0, 30 * power("v_pentcshift"));
+    return out;
+}
+
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = {
-        {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
+        {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
+        {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},
         {"tp_name_rl", "{&cf13rl&cfff}"}, {"tp_name_lg", "{&c2aalg&cfff}"}, {"tp_name_rlg", "{&cf13rl&cfff}{&c2aag&cfff}"},
         {"tp_name_armortype_ra", "{&cf00r&cfff}"}, {"tp_name_armortype_ya", "{&cff0y&cfff}"}, {"tp_name_armortype_ga", "{&c0b0g&cfff}"},

@@ -20,6 +20,7 @@
 #include <utility>
 #include <cstdio>
 #include <filesystem>
+#include <future>
 #include <functional>
 #include <fstream>
 #include <iterator>
@@ -44,6 +45,7 @@
 #include "client/csqc_host.h"
 #include "client/motion.h"
 #include "app/smooth.h"
+#include <stb_image_write.h>
 #include "client/script.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
@@ -379,7 +381,7 @@ int main(int argc, char** argv) {
     qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
-    std::string recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
+    std::string joinPassword, recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
@@ -416,6 +418,7 @@ int main(int argc, char** argv) {
         lo.spectator = std::exchange(joinAsSpectator, std::nullopt).value_or(settings.spectator);
         lo.team = settings.team;
         lo.skin = settings.skin;
+        if (!joinPassword.empty()) lo.info += "\\password\\" + joinPassword;
         for (const auto& [k, v] : settings.info) lo.info += "\\" + k + "\\" + v;
         lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
         lo.topColor = settings.topColor;
@@ -513,10 +516,14 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
+    std::string shotPath;       // screenshot: the file for the frame being made
+    std::future<bool> shotDone;  // written by another thread, so the game does not stop
+    double hurt = 0, bonus = 0, hurtAt = 0;  // the red and the gold over the view, in 255ths
+    uint64_t hurtSeen = 0, bonusSeen = 0;
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
     uint64_t centerSeen = 0;
@@ -719,6 +726,24 @@ int main(int argc, char** argv) {
             const auto text = w.size() == 2 && w[1].find("..") == std::string::npos ? vfs->read("locs/" + w[1] + (w[1].ends_with(".loc") ? "" : ".loc")) : std::nullopt;
             if (text) team.locs = qw::readLocs(std::string(text->begin(), text->end()));
             console.print(text ? "loadloc: " + std::to_string(team.locs.size()) + " lugares" : "uso: loadloc MAPA (qw/locs/MAPA.loc)");
+            return;
+        }
+        if (c == "password") {  // for this run only; "none" or nothing takes it away
+            joinPassword = rest() == "none" || !qw::Settings::infoText(rest()) ? std::string() : rest();
+            console.print(joinPassword.empty() ? "password: nenhuma" : "password: guardada até fechar o jogo (vale na próxima conexão)");
+            return;
+        }
+        if (c == "rcon") {
+            const std::string pass = cvar("rcon_password").value_or("");
+            if (!session || w.size() < 2) console.print("uso: rcon COMANDO (conectado, com rcon_password definida)");
+            else if (pass.empty()) console.print("rcon: defina rcon_password");
+            else session->rcon(pass, rest());
+            return;
+        }
+        if (c == "screenshot") {  // screenshot [NAME]: qw/screenshots/NAME.png
+            std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
+            if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("uso: screenshot [NOME] (sem pasta nem extensão)"); return; }
+            shotPath = basedir + "/qw/screenshots/" + n + ".png";
             return;
         }
         if (c == "toggleconsole") { console.open = !console.open; swallowText = console.open; return; }
@@ -1560,10 +1585,10 @@ int main(int argc, char** argv) {
             for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
             if (!menu.open && !console.open) {
                 // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
-                const int sp = settings.alwaysRun ? 400 : 200;
-                c.forward = static_cast<int16_t>(sp * (play.forward - play.back));
-                c.side = static_cast<int16_t>(sp * (play.moveright - play.moveleft));
-                c.up = static_cast<int16_t>(sp * ((play.moveup || play.swimUp) - play.movedown));
+                const auto speed = [&](const char* n) { return std::clamp(cvarInt(n), 0, 4000) / (settings.alwaysRun ? 1 : 2); };
+                c.forward = static_cast<int16_t>((play.forward ? speed("cl_forwardspeed") : 0) - (play.back ? speed("cl_backspeed") : 0));
+                c.side = static_cast<int16_t>((play.moveright - play.moveleft) * speed("cl_sidespeed"));
+                c.up = static_cast<int16_t>(((play.moveup || play.swimUp) - play.movedown) * speed("cl_upspeed"));
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
             }
             play.tapped = 0;
@@ -1572,9 +1597,9 @@ int main(int argc, char** argv) {
         };
         if (session) {
             if (playing() && !menu.open && !console.open) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
-                play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * 140) * (play.left - play.right), 360.0f);
+                play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * cvarInt("cl_yawspeed")) * (play.left - play.right), 360.0f);
                 if (play.lookup != play.lookdown)
-                    play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * 150) * (play.lookdown - play.lookup), -70.0f, 80.0f);
+                    play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * cvarInt("cl_pitchspeed")) * (play.lookdown - play.lookup), -70.0f, 80.0f);
             }
             drive();
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
@@ -2079,26 +2104,41 @@ int main(int argc, char** argv) {
         }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
+        const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
+            qw::OverlayVertex v{};
+            for (int k = 0; k < 3; k++) v.color[k] = static_cast<uint8_t>((rgb >> (16 - 8 * k) & 255) * a + 0.5f);
+            v.color[3] = static_cast<uint8_t>(a * 255 + 0.5f);
+            const auto base = static_cast<uint32_t>(overlay.vertices.size());
+            qw::OverlayDraw d;
+            d.firstIndex = static_cast<uint32_t>(overlay.indices.size());
+            d.indexCount = 6;
+            for (int i = 0; i < 4; i++) {
+                v.pos[0] = i & 1 ? 16384.0f : 0.0f;
+                v.pos[1] = i & 2 ? 16384.0f : 0.0f;
+                overlay.vertices.push_back(v);
+            }
+            for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
+            overlay.draws.insert(overlay.draws.begin(), d);
+        };
+        if (const qw::SvcParser* ps = hasSource() ? parser() : nullptr; ps && !ps->mvd) {  // V_ParseDamage, V_BonusFlash_f, V_CalcPowerupCshift
+            const auto strength = [&](const char* n) { return std::atof(cvar(n).value_or("0").c_str()); };
+            const double past = std::max(0.0, wall - hurtAt);
+            hurtAt = wall;
+            hurt = std::max(0.0, hurt - 150 * past);
+            bonus = std::max(0.0, bonus - 100 * past);
+            if (ps->damageCount > hurtSeen) hurt = std::min(150.0, hurt + 3 * std::max(10.0, (ps->damageArmor + ps->damageBlood) * 0.5)) * std::clamp(strength("v_damagecshift"), 0.0, 1.0);
+            if (ps->bonusCount > bonusSeen && strength("cl_bonusflash") > 0) bonus = 50;
+            hurtSeen = ps->damageCount;
+            bonusSeen = ps->bonusCount;
+            const auto t = qw::screenTint(ps->stats[0] > 0 ? ps->stats[15] : 0, hurt, ps->damageArmor > 0, bonus, strength);
+            if (t[3] > 0) tintView(static_cast<int>(t[0] * 255) << 16 | static_cast<int>(t[1] * 255) << 8 | static_cast<int>(t[2] * 255), t[3]);
+        } else hurt = bonus = 0, hurtSeen = bonusSeen = 0;
         if (collision && hasSource() && settings.contentBlend > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
             const int in = collision->pointContents(cam.origin);
             int tint = in == qw::kContentsWater ? 0x825032 : in == qw::kContentsSlime ? 0x001905 : in == qw::kContentsLava ? 0xff5000 : -1;
             if (in == qw::kContentsWater && settings.mapColors[5] >= 0) tint = settings.mapColors[5];
             if (tint >= 0) {
-                const float a = (in == qw::kContentsWater ? 128 : 150) * settings.contentBlend / 25500.0f;
-                qw::OverlayVertex v{};
-                for (int k = 0; k < 3; k++) v.color[k] = static_cast<uint8_t>((tint >> (16 - 8 * k) & 255) * a + 0.5f);
-                v.color[3] = static_cast<uint8_t>(a * 255 + 0.5f);
-                const auto base = static_cast<uint32_t>(overlay.vertices.size());
-                qw::OverlayDraw d;
-                d.firstIndex = static_cast<uint32_t>(overlay.indices.size());
-                d.indexCount = 6;
-                for (int i = 0; i < 4; i++) {
-                    v.pos[0] = i & 1 ? 16384.0f : 0.0f;
-                    v.pos[1] = i & 2 ? 16384.0f : 0.0f;
-                    overlay.vertices.push_back(v);
-                }
-                for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
-                overlay.draws.insert(overlay.draws.begin(), d);
+                tintView(tint, (in == qw::kContentsWater ? 128 : 150) * settings.contentBlend / 25500.0f);
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
@@ -2158,6 +2198,20 @@ int main(int argc, char** argv) {
         const auto f2 = Clock::now();
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         const auto f3 = Clock::now();
+        if (!shotPath.empty() && (!shotDone.valid() || shotDone.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
+            std::vector<uint8_t> rgba;
+            std::error_code ec;
+            std::filesystem::create_directories(qw::utf8Path(shotPath).parent_path(), ec);
+            if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
+            for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
+            shotDone = std::async(std::launch::async, [path = shotPath, rgba = std::move(rgba), pw, ph] {
+                std::ofstream f(qw::utf8Path(path), std::ios::binary);
+                stbi_write_png_to_func([](void* to, void* data, int n) { static_cast<std::ofstream*>(to)->write(static_cast<char*>(data), n); }, &f, pw, ph, 4, rgba.data(), pw * 4);
+                return f.good();
+            });
+            console.print("foto: " + shotPath);
+            shotPath.clear();
+        }
         tLoop += std::chrono::duration<double>(f1 - f0).count();
         tUi += std::chrono::duration<double>(f2 - f1).count();
         tPresent += std::chrono::duration<double>(f3 - f2).count();

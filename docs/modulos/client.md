@@ -276,6 +276,16 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 
 Testes: `testScript`, `testTeamplay`.
 
+### Dano, itens e powerups na tela (`screenTint`)
+
+`svc_damage` avermelha a visão (mais claro quando a armadura segurou), e quad, traje, anel e pentagrama a tingem enquanto duram, com as cores e o tempo do ezQuake. A força vem de `v_damagecshift` (0,2), `v_quadcshift`, `v_suitcshift`, `v_ringcshift` e `v_pentcshift` (0,5); `cl_bonusflash 1` liga o clarão dourado ao pegar um item. Fica por baixo do HUD. ponytail: sem o tranco da câmera (`v_kicktime`, `v_gunkick`), que o ezQuake traz desligado.
+
+### Velocidades, foto, senha e rcon
+
+- `cl_forwardspeed`, `cl_backspeed`, `cl_sidespeed`, `cl_upspeed` (400), `cl_yawspeed` (140) e `cl_pitchspeed` (150). Sem "sempre correr", a metade.
+- **`screenshot [NOME]`** grava `qw/screenshots/NOME.png` em outra thread.
+- **`password SENHA`** vale até fechar o jogo e nunca é gravada. **`rcon COMANDO`** usa `rcon_password`; a resposta sai no console. O `rcon_password` vai em texto puro na rede, como no QuakeWorld original, e fica em `qwnext.cfg`.
+
 ### exec e autoexec.cfg
 
 `exec ARQUIVO` roda um `.cfg` na sintaxe do QWNext, linha por linha, com `;` separando comandos. O arquivo é procurado como foi dado, depois em `qw/`, `id1/` e na pasta base, com até 1 MiB e entra na fila de comandos como um alias. Na inicialização, antes do laço principal, o `autoexec.cfg` de `qw/` ou da pasta base roda sozinho. Configs do ezQuake continuam entrando pelo `importcfg`, que traduz os nomes.

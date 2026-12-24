@@ -1954,6 +1954,10 @@ static void testScript() {
     assert(plainText("{&cf13rl&cfff} no {ra} &r&cx") == "rl no ra &cx");
     assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
 
+    const auto full = [](const char*) { return 1.0; };
+    assert(screenTint(0, 0, false, 0, full)[3] == 0 && screenTint(4194304, 0, false, 0, full)[2] == 1);
+    const auto pain = screenTint(4194304, 150, false, 0, full);
+    assert(pain[3] > 0.6f && pain[3] < 0.7f && pain[0] > pain[2] && pain[1] == 0);
     std::array<int, 32> st{};
     st[15] = 4096 | 1 | 32 | 64;  // axe, shotgun, rocket launcher, lightning gun
     st[6] = 10, st[8] = 5;        // shells, rockets, no cells

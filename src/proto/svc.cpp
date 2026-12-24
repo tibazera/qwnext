@@ -115,10 +115,16 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_stufftext: {
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});
+                if (s == "bf\n" || s == "bf") ++bonusCount;
                 if (ev_.stufftext) ev_.stufftext(s);
                 break;
             }
-            case svc_damage: r.u8(); r.u8(); skipCoords(r, 3); break;
+            case svc_damage:
+                damageArmor = r.u8();
+                damageBlood = r.u8();
+                skipCoords(r, 3);
+                ++damageCount;
+                break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
                 if (mvd || (ext.mvd1 & 0x2)) r.u8();
