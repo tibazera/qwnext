@@ -10,7 +10,7 @@ A arte é nossa. O gerador de imagens nunca recebe uma textura da id Software: r
 
 1. **Inventário:** `python tools/art/inventory.py ID1 SAIDA dm3 [mapas]` lista as texturas por área visível (`inventory.csv`) e monta folhas para olhar. No dm3 são 57; em dm2, dm3, dm4 e dm6 juntos, 104.
 2. **Geração:** Codex, modelo `gpt-6.3-astra` com esforço `low` (decisão do usuário), uma imagem por textura, de 1254x1254.
-3. **Acabamento:** `python tools/art/finish.py ID1 BRUTO PRONTO dm3` faz as bordas opostas se encontrarem, puxa a cor média 60% na direção da original, para o mapa manter o clima, e grava `textures/NOME.jpg` com o lado maior em 1024. Os frisos (`tech04_*`) são tiras cortadas de outra textura nossa, listadas em `BRUTO/trims.txt`.
+3. **Acabamento:** `python tools/art/finish.py ID1 BRUTO PRONTO dm3` faz as bordas opostas se encontrarem, puxa a cor média 80% na direção da original, para o mapa manter o clima, e grava `textures/NOME.jpg` com o lado maior em 1024. Os frisos (`tech04_*`) são tiras cortadas de outra textura nossa, listadas em `BRUTO/trims.txt`. Lâmpadas ficam em `BRUTO/glow.txt` e saem em `NOME_luma.jpg`, para brilharem sozinhas.
 4. **Conferência:** cada ponto de nascimento do mapa, arte do Quake contra a nossa, no `qwnext-view --newart all`.
 
 ## Estilo

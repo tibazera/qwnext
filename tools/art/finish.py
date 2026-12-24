@@ -4,6 +4,8 @@ usage: python finish.py ID1_DIR RAW_DIR OUT_DIR MAP [MAP...]
 RAW_DIR/NAME.png becomes OUT_DIR/textures/NAME.jpg: the opposite edges are made to meet, and the average colour is moved
 towards the original's, so a map keeps its mood. That average is all that is taken from the original. RAW_DIR/trims.txt
 holds lines "NAME = SOURCE x y w h [turn]": a strip cut from another raw picture, in 1/128 of its side.
+RAW_DIR/glow.txt holds lines "NAME bright [x y w h]...": what is brighter than that (0 to 255) inside those boxes shines by
+itself and goes to NAME_luma.jpg (the game adds it to the lit picture).
 """
 import sys
 from pathlib import Path
@@ -14,7 +16,7 @@ from PIL import Image
 from inventory import pak_files, read_map
 
 SIZE = 1024  # for 128 units of map or for a whole smaller texture
-PULL = 0.6   # how far the average colour goes towards the original's
+PULL = 0.8   # how far the average colour goes towards the original's
 
 
 def meet(a, axis, band=48):
@@ -40,6 +42,17 @@ def finish(im, w, h, mean):
     return Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
 
 
+def split_glow(a, line):
+    """(what the map lights, what shines by itself)"""
+    bright, *boxes = (float(v) for v in line)
+    where = np.zeros(a.shape[:2], np.float32)
+    for x, y, w, h in zip(*[iter(boxes)] * 4):
+        ky, kx = a.shape[0] / 128, a.shape[1] / 128
+        where[round(y * ky):round((y + h) * ky), round(x * kx):round((x + w) * kx)] = 1
+    share = (np.clip((a.max(2) - bright) / 40 + 0.5, 0, 1) * where)[..., None]
+    return a * (1 - share), a * share
+
+
 def main():
     files = pak_files(sys.argv[1])
     raw, out = Path(sys.argv[2]), Path(sys.argv[3]) / "textures"
@@ -50,7 +63,7 @@ def main():
         for name, w, h, px, _, faces in read_map(files["maps/%s.bsp" % m]):
             if faces:
                 info[name] = (w, h, pal[np.frombuffer(px, np.uint8)].mean(0))
-    art = {p.stem: Image.open(p) for p in raw.glob("*.png")}
+    art = {p.stem.replace("#", "*"): Image.open(p) for p in raw.glob("*.png")}
     trims = raw / "trims.txt"
     for line in trims.read_text().splitlines() if trims.exists() else []:
         if "=" not in line:
@@ -61,11 +74,18 @@ def main():
         x, y, w, h = (float(v) for v in (x, y, w, h))
         im = art[src].crop((round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)))
         art[name] = im.transpose(Image.ROTATE_90) if turn else im
+    glow = {l.split()[0]: l.split()[1:] for l in (raw / "glow.txt").read_text().splitlines() if l.strip()} if (raw / "glow.txt").exists() else {}
     for name, im in art.items():
         if name not in info:
             print("not in these maps:", name)
             continue
-        finish(im, *info[name]).save(out / (name.replace("*", "#") + ".jpg"), quality=93, subsampling=0)
+        stem = name.replace("*", "#")
+        done = finish(im, *info[name][:2], None if name in glow else info[name][2])
+        if name in glow:  # its average counts the lamps: only what is not a lamp follows the original's colour
+            lit, shine = split_glow(np.asarray(done, dtype=np.float32), glow[name])
+            Image.fromarray(shine.astype(np.uint8)).save(out / (stem + "_luma.jpg"), quality=93, subsampling=0)
+            done = Image.fromarray(lit.astype(np.uint8))
+        done.save(out / (stem + ".jpg"), quality=93, subsampling=0)
     print(len(art), "textures;", "still the original:", " ".join(n for n in info if n not in art))
 
 
@@ -73,4 +93,6 @@ if __name__ == "__main__":
     a = np.random.default_rng(1).random((64, 64, 3), dtype=np.float32)
     b = meet(meet(a, 0, 16), 1, 16)
     assert np.allclose(b[:, 0], b[:, -1], atol=1e-4) and np.allclose(b[0, 16:48], b[-1, 16:48], atol=1e-4)
+    lit, shine = split_glow(np.full((128, 128, 3), 250, np.float32), ["200", "0", "0", "64", "128"])
+    assert shine[5, 5, 0] == 250 and lit[5, 5, 0] == 0 and shine[5, 100, 0] == 0 and lit[5, 100, 0] == 250
     main()
