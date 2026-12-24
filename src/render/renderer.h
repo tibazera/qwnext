@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 #include "render/camera.h"
+#include "render/fx.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
 #include "world/mdl.h"
@@ -110,6 +111,11 @@ public:
     virtual void setRenderScale(int percent) = 0;
     // Particles for the next present/renderOffscreen (kept until replaced). Needs a loaded world (palette texture).
     virtual void setParticles(std::vector<DrawParticle> particles) = 0;
+    // QWNext effects (render/fx.h): adds particles, which then live on the GPU until they die. clear drops the live
+    // ones first. clock is the time to draw at, on the scale of FxParticle::born; it applies to the next frames.
+    virtual void addFx(const std::vector<FxParticle>& fresh, float clock, bool clear) = 0;
+    // r_bloom: the 3D scene in floating point, with light above 1 (fire, sparks, fullbright texels) glowing. 0 = off.
+    virtual void setBloom(float strength) = 0;
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;

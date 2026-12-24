@@ -1,10 +1,13 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
-//                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu]
+//                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--bench]
+// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --bench: also time 2000 frames.
+// --te TYPE AGE: a temp entity (TE_* number) AGE seconds old, 160 units ahead of the camera.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <cstdlib>
@@ -22,6 +25,8 @@
 #include "ui/hud.h"
 #include "ui/menu.h"
 #include "client/particles.h"
+#include "client/effects.h"
+#include "world/pmove.h"
 #include "client/scene.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
@@ -32,12 +37,26 @@
 
 // Plays the demo up to `time` and returns its scene and lightstyles. False (with err) on a bad demo or nobody to track.
 static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::vector<std::string>& precache,
-                      std::vector<qw::DrawParticle>& parts, std::string& err) {
+                      std::vector<qw::DrawParticle>& parts, qw::Effects* fx, const qw::Vfs& vfs, std::string& err) {
     qw::DemoPlayer demo(path);
     qw::Particles particles;
+    std::optional<qw::Collision> hulls;
+    std::string hullMap;
     while (demo.time() < time && !demo.finished()) {  // small steps: particles move with the demo clock
         if (!demo.advance(std::min(0.02, time - demo.time()))) { err = demo.error(); return false; }
-        particles.feed(demo.parser());
+        if (!fx) { particles.feed(demo.parser()); continue; }
+        const qw::SvcParser& p = demo.parser();
+        if (p.models.size() > 1 && p.models[1] != hullMap) {
+            hullMap = p.models[1];
+            hulls.reset();
+            if (auto bytes = vfs.read(hullMap)) hulls = qw::Collision::load(*bytes);
+        }
+        if (time - demo.time() > 4) continue;  // nothing lives that long; feed skips the old events
+        fx->feed(p, hulls ? &*hulls : nullptr);
+        qw::buildScene(p, track, scene);
+        for (const qw::SceneEntity& e : scene.entities)  // no models are loaded here: the two trails that matter, by name
+            if (e.number && (e.model == "progs/missile.mdl" || e.model == "progs/grenade.mdl"))
+                fx->trail(e.number, e.model == "progs/missile.mdl" ? 1 : 2, e.origin, p.now);
     }
     for (const qw::Particle& p : particles.live()) parts.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
     qw::buildScene(demo.parser(), track, scene);
@@ -70,6 +89,10 @@ int main(int argc, char** argv) {
     uint32_t w = 640, h = 480;
     bool havePos = false;
     int scale = 100;
+    bool fx = false, bloom = false, bench = false;
+    qw::Effects effects;
+    int te = -1;
+    float teAge = 0;
     std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
     for (int i = 1; i < argc; i++) {
@@ -88,6 +111,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--hud")) hud = true;
+        else if (!std::strcmp(argv[i], "--fx")) fx = true;
+        else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = std::strtof(argv[++i], nullptr); }
+        else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
+        else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--rml") && i + 1 < argc) rmlDoc = argv[++i];
         else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
         else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;
@@ -95,10 +122,11 @@ int main(int argc, char** argv) {
     }
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, err)) {
+        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, fx ? &effects : nullptr, qw::Vfs(basedir, game), err)) {
             std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
             return 1;
         }
+        if (fx) std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model == "progs/s_explod.spr"; });
         map = scene.map;
         if (scene.tracked >= 0 && !havePos) {  // an explicit --pos wins over the followed player
             for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = scene.angles[k]; }
@@ -166,12 +194,37 @@ int main(int argc, char** argv) {
         std::printf("view: rml %s, %zu draws\n", rmlDoc.c_str(), overlay.draws.size());
     }
     r->setRenderScale(scale);
+    if (te >= 0) {
+        float f[3], right[3], up[3];
+        qw::angleVectors(cam.angles, f, right, up);
+        const qw::TempEvent e{te, 4, {cam.origin[0] + f[0] * 160, cam.origin[1] + f[1] * 160, cam.origin[2] + f[2] * 160}, demoTime - teAge};
+        if (fx) effects.effect(e, nullptr);
+        else {
+            qw::Particles one;
+            one.effect(e);
+            for (double t = e.time; t < demoTime; t += 0.02) one.run(t);
+            for (const qw::Particle& q : one.live()) particles.push_back({{q.org[0], q.org[1], q.org[2]}, static_cast<uint8_t>(q.color)});
+        }
+    }
     r->setParticles(particles);
+    if (fx) {
+        bool clear = false;
+        const std::vector<qw::FxParticle> fresh = effects.take(clear);
+        r->addFx(fresh, effects.clock(demoTime), clear);
+        std::printf("view: %zu effect particles emitted\n", fresh.size());
+    }
+    if (bloom) r->setBloom(0.55f);
     r->setLights(assets.lights(scene));
     cam.time = demoTime;
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;
+    }
+    if (bench) {  // offscreen frames, one at a time with the readback: only the difference between two runs means anything
+        const auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < 2000; i++)
+            if (!r->renderOffscreen(cam, draw, w, h, rgba, err, nullptr)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+        std::printf("view: bench %.1f us per frame\n", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() * 1e6 / 2000);
     }
     FILE* f = std::fopen(out.c_str(), "wb");
     if (!f) { std::perror(out.c_str()); return 1; }

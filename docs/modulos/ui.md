@@ -188,7 +188,8 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 
 - **`r_dynamic 0|1`** (Vídeo, "Luzes dinâmicas"): desligado, o renderer recebe a lista de luzes vazia.
 - **`r_fullbright 0|1`** (Vídeo, "Mundo sem sombras"): `Assets::animateLights` manda ao renderer uma cópia do atlas com todos os luxels em 128 (luz normal) e para de animar os lightstyles. Ao desligar, o atlas é refeito a partir dos estilos do momento.
-- **`r_particles 0|1`** (Vídeo, "Partículas"): rastros, explosões e sangue. Desligado, a simulação continua, mas nada é desenhado.
+- **`r_particles 0|1|2`** (Vídeo, "Partículas"): desligadas, clássicas do Quake ou efeitos QWNext (`render.md`).
+- **`r_bloom 0|1`** (Vídeo, "Brilho (bloom)"): brilho em volta de fogo, faíscas e texels fullbright.
 
 ### Som sem foco e sempre correr
 

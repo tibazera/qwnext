@@ -169,6 +169,55 @@ Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de 
 
 `Renderer::setParticles` recebe a lista do próximo quadro (`DrawParticle`: posição e índice da paleta). `drawParticles`, no fim de `drawScene`, monta dois triângulos por partícula voltados para a câmera (meio lado 0,75 unidade, crescendo 0,4% por unidade de distância, como o GLQuake) num buffer visível ao host reescrito a cada quadro, e desenha com o pipeline do mundo: textura 256x1 da paleta (criada com o mundo, `paletteTex_`), sem lightmap, com teste de profundidade e sem mistura. Até 65536 partículas por quadro.
 
+## Efeitos QWNext (`r_particles 2`)
+
+As partículas clássicas (acima) são o `r_particles 1`. O `2`, padrão da predefinição `qwnext`, usa um sistema próprio, dividido em duas partes:
+
+- **`client/effects.{h,cpp}` (CPU):** recebe os mesmos eventos (temp entities, rastros, raios) e só emite os valores iniciais de cada partícula. Ver `client.md`.
+- **`fx.vert` / `fx.frag` (GPU):** a partir desses valores e do relógio, o vertex shader calcula posição, arrasto, gravidade, tamanho e cor. Uma partícula viva não custa nada à CPU.
+
+`render/fx.h` define `FxParticle` (64 bytes, um atributo de instância por partícula). As formas são calculadas no shader, sem textura:
+
+| Forma | Aparência | Mistura |
+|---|---|---|
+| `Glow` | halo redondo | soma luz |
+| `Smoke` | fumaça de ruído, que se desfaz com a idade | cobre |
+| `Spark` | risco na direção do movimento | soma luz |
+| `Ring` | onda de choque | soma luz |
+| `Fire` | chama de ruído, miolo mais claro | cobre 88%, para camadas não estourarem no branco |
+| `Drop` | gota com luz de cima | cobre |
+
+O alfa é pré-multiplicado, então um pipeline só atende às duas misturas (alfa 0 soma, alfa 1 cobre).
+
+- **Anel de instâncias:** `addFx` escreve em `fxBuf_`, um anel de 32768 partículas em memória do host. `[fxTail_, fxHead_)` é o que pode estar vivo. Um lugar só é reusado quando a partícula morreu **e** nenhum quadro em voo ainda o lê (`fxDrawn_` guarda, por slot, a partícula mais antiga que o quadro lê). Com o anel cheio, as novas são descartadas.
+- **Bordas suaves:** `drawFx` é uma segunda passada, com a profundidade em `DEPTH_READ_ONLY_OPTIMAL`, testada e amostrada ao mesmo tempo. O quad some aos poucos ao encostar numa parede e também perto do olho. Sem partícula viva, essa passada não existe.
+- **Partícula longe:** abaixo de meio pixel, ela mantém a largura e perde força, para não piscar.
+
+ponytail: sem ordenação por distância e sem luz do mapa na fumaça; as faíscas não quicam. Entram se fizerem falta.
+
+## Bloom (`r_bloom`)
+
+`Renderer::setBloom(força)`; 0 desliga, e então o caminho é o de antes. Ligado:
+
+1. A cena vai para `hdr_` (`R16G16B16A16_SFLOAT`), onde a luz pode passar de 1. Os texels fullbright (tochas, luzes, lava) recebem 80% a mais (`count.z` no `world.frag`).
+2. `drawBloom` separa a luz acima de 1, reduz em 5 níveis (1/2 a 1/32) e soma tudo de volta com um filtro de tenda 3x3 (`post.frag`, modos 0 a 2).
+3. A passada `Pass::Composite` junta cena e brilho em `color_` (modo 3), já na resolução cheia, e desenha o overlay. O HUD e o menu não brilham.
+
+Com `r_bloom` e escala 3D abaixo de 100, a ampliação é linear, não NEAREST.
+
+### Medidas (2026-12-24, RX 6800 XT, 1920x1080, `--selftest 7`, pub1b em e1m2, sem v-sync)
+
+| Configuração | Quadros em 7 s | `present` |
+|---|---|---|
+| commit 321b5da | 22398 | 258 µs |
+| `r_particles 1`, `r_bloom 0` | 23045 | 254 µs |
+| `r_particles 2`, `r_bloom 0` | 21478 | 269 µs |
+| `r_particles 2`, `r_bloom 1` | 20059 | 291 µs |
+
+Uma execução de cada. Zero mensagens de validação (inclusive sincronização) com tudo ligado. Com os recursos desligados, as 16 capturas de `golden*.sh` e `a2_local.sh` saíram idênticas, byte a byte, às do commit 321b5da. As referências desses scripts estão desatualizadas desde antes (falham também no 321b5da) e precisam ser aprovadas de novo.
+
+Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity à frente da câmera, sem precisar de demo.
+
 ## Sprites
 
 `loadSprFrames` (`world/mdl.h`) lê um `.spr` IDSP versão 1 e devolve cada quadro como um modelo de uma pose: um quad no plano y/z (y = esquerda, z = cima, com a origem do quadro do sprite), marcado com `kMdlSpriteFlag`. Um quadro de grupo entra com a primeira imagem. O renderer carrega esses quads pelo mesmo `loadModel`; para sprites, o alfa da textura vira 0 no índice 255 e 1 no resto. No desenho, o quad recebe os ângulos da câmera (pitch invertido, a convenção de entidade do Quake), então fica de frente (orientação parallel do Quake), e o `world.frag` com `kind 3` descarta o índice 255 e pinta o resto sem luz. O teste do sprite vem antes do teste do céu no shader (`kind > 2.5` antes de `> 1.5`). ponytail: só a orientação parallel; as outras (oriented, facing upright) entram quando aparecer um sprite que precise.
@@ -215,7 +264,7 @@ Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média 
 - **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu é a primeira linha da aba Vídeo, "Predefinição visual".
   - **competitivo:** céu e líquidos simples, sem luzes dinâmicas, sem balanço.
   - **classico:** tudo como no Quake.
-  - **qwnext:** por enquanto igual ao clássico; vai receber os efeitos próprios quando eles existirem.
+  - **qwnext:** o clássico com os efeitos próprios (`r_particles 2`) e bloom.
   - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.
 
 ### Resolução alvo dos benchmarks

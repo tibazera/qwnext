@@ -1,0 +1,47 @@
+// QWNext's own effects (r_particles 2): explosions, trails, impacts, blood, teleports and lightning hits as light,
+// fire, smoke and sparks. Takes the same events as Particles (the classic set) and only emits start values
+// (render/fx.h): the GPU moves the particles. SDL- and Vulkan-free.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <vector>
+
+#include "proto/svc.h"
+#include "render/fx.h"
+#include "world/pmove.h"
+
+namespace qw {
+
+class Effects {
+public:
+    // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
+    // then throw their sparks away from the wall. A clock going back (another demo or session) clears.
+    void feed(const SvcParser& p, const Collision* solid);
+    void effect(const TempEvent& e, const Collision* solid);
+    // The trail of a moving model (MdlModel::flags) from its last position to org; 200+ units at once start a new one.
+    void trail(int number, uint32_t modelFlags, const float org[3], double now);
+    void reset();
+    // Particles emitted since the last call, for Renderer::addFx. cleared: drop the ones already there first.
+    std::vector<FxParticle> take(bool& cleared);
+    float clock(double now) const { return static_cast<float>(now - epoch_); }  // the clock FxParticle::born is on
+
+private:
+    struct Look { FxParticle::Shape shape; float size0, size1; uint32_t rgba0, rgba1; float life, drag, gravity; };
+    void emit(const Look& k, const float org[3], const float vel[3], double when, float lifeScale = 1);
+    void burst(const Look& k, int count, const float org[3], const float dir[3], float spread, float speedMin, float speedMax,
+               double when, float jitter = 0);
+    float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
+    float crnd() { return rnd() * 2 - 1; }
+    std::vector<FxParticle> out_;
+    bool cleared_ = true;
+    double epoch_ = -1, now_ = -1;
+    uint64_t seen_ = 0;
+    struct Trail { std::array<float, 3> org; float left = 0; int count = 0; };  // left: units still to go to the next puff
+    std::map<int, Trail> trails_;
+    std::array<double, 32> beamNext_{};
+    uint32_t seed_ = 1;
+};
+
+}  // namespace qw

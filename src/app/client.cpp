@@ -35,6 +35,7 @@
 #include "client/console.h"
 #include "client/cfgimport.h"
 #include "client/particles.h"
+#include "client/effects.h"
 #include "client/settings.h"
 #include "client/sound.h"
 #include "world/pmove.h"
@@ -280,7 +281,8 @@ int main(int argc, char** argv) {
     bool grabbed = false;  // relative mouse mode is on
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
-    qw::Particles particles;
+    qw::Particles particles;  // r_particles 1
+    qw::Effects effects;      // r_particles 2
     // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
     qw::Mixer mixer;
     mixer.setVolume(settings.volume);
@@ -324,6 +326,7 @@ int main(int argc, char** argv) {
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
         particles.reset();
+        effects.reset();
         resetSound();
         demo.reset();
         if (session) { session->finish(); session.reset(); }
@@ -446,7 +449,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -631,10 +634,10 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
             if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
@@ -663,6 +666,7 @@ int main(int argc, char** argv) {
                 if (!demo->advance(std::min(1.0, target - demo->time()))) break;
             demo->setPaused(paused);
             particles.reset();
+            effects.reset();
             soundSeen = demo->parser().soundEventCount;  // no burst of the skipped sounds
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
@@ -775,10 +779,10 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_particles" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
-                    : c == "r_particles" ? settings.particles : c == "sys_inactivesound" ? settings.inactiveSound
+                    : c == "r_bloom" ? settings.bloom : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
                     : c == "cl_chasecam" ? settings.chaseCam
                     : c == "r_fastsky" ? settings.fastSky
@@ -792,6 +796,11 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
             console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+        } else if (c == "r_particles") {  // 0 off, 1 Quake's squares, 2 QWNext effects
+            const std::string v = rest();
+            if (v.size() == 1 && v[0] >= '0' && v[0] <= '2') { settings.particles = v[0] - '0'; saveSettings(); }
+            else if (!blank(v)) console.print("r_particles: 0-2");
+            console.print("r_particles " + std::to_string(settings.particles));
         } else if (c == "crosshairsize") {  // 1-4: 50%, 100%, 150%, 200%
             const std::string v = rest();
             if (v.size() == 1 && v[0] >= '1' && v[0] <= '4') { settings.crossSize = v[0] - '0'; saveSettings(); }
@@ -1174,6 +1183,7 @@ int main(int argc, char** argv) {
                 const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
                 if (key != mapKey) {
                     mapKey = key;
+                    effects.reset();  // particles and trails of the old map
                     if (!ps.gamedir.empty() && ps.gamedir != vfsGame) {  // the files live in the gamedir the server (or the recording) names
                         vfsGame = ps.gamedir;
                         resetSound();  // the cached sounds came from the old gamedir
@@ -1197,7 +1207,10 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright, err)) return fail(err);
             qw::buildScene(ps, track, scene, settings.chaseCam && !playing());
-            particles.feed(ps);
+            if (settings.particles == 2) {
+                effects.feed(ps, collision ? &*collision : nullptr);
+                std::erase_if(scene.entities, [](const qw::SceneEntity& se) { return se.model == "progs/s_explod.spr"; });  // ours replaces it
+            } else particles.feed(ps);
             {  // sounds: the map's loops once per map, then every event since the last frame
                 auto name = [&](int i) { return i > 0 && static_cast<size_t>(i) < ps.sounds.size() ? ps.sounds[i] : std::string(); };
                 if (staticsKey != mapKey) {
@@ -1452,14 +1465,30 @@ int main(int argc, char** argv) {
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
-                    if (const uint32_t f = assets->modelFlags(se.model)) particles.trail(se.number, f, se.origin, parser()->now);
+                    if (const uint32_t f = assets->modelFlags(se.model)) {
+                        if (settings.particles == 2) effects.trail(se.number, f, se.origin, parser()->now);
+                        else particles.trail(se.number, f, se.origin, parser()->now);
+                    }
         cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {
             std::vector<qw::DrawParticle> dp;
-            if (hasSource() && settings.particles)
+            if (hasSource() && settings.particles == 1)
                 for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
             r->setParticles(std::move(dp));
+            // The parser's clock only moves with each packet; the effects are drawn on one that moves every frame.
+            static double packetNow = 0, packetWall = 0;
+            double fxNow = 0;
+            if (hasSource()) {
+                if (parser()->now != packetNow) { packetNow = parser()->now; packetWall = wall; }
+                fxNow = demo ? std::max(demo->time(), packetNow) : packetNow + (wall - packetWall);
+            }
+            const bool fxOn = hasSource() && settings.particles == 2;
+            if (!fxOn) effects.reset();
+            bool fxClear = false;
+            const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
+            r->addFx(fresh, effects.clock(fxNow), fxClear);
+            r->setBloom(settings.bloom ? 0.55f : 0.0f);
             r->setFastSky(settings.fastSky);
             r->setDrawFlat(settings.drawFlat);
             r->setFastTurb(settings.fastTurb);

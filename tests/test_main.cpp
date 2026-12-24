@@ -29,6 +29,8 @@
 #include "client/scene.h"
 #include "client/cfgimport.h"
 #include "client/particles.h"
+#include "client/effects.h"
+#include <cmath>
 #include "demo/player.h"
 
 using namespace qw;
@@ -670,6 +672,50 @@ static void testParticles() {
     assert(parts.live().size() == 10);
 }
 
+static void testEffects() {
+    SvcParser p{SvcEvents{}};
+    MsgWriter w;
+    w.u8(svc_temp_entity); w.u8(3); for (int i = 0; i < 3; i++) w.s16(0);           // TE_EXPLOSION
+    w.u8(svc_temp_entity); w.u8(2); w.u8(255); for (int i = 0; i < 3; i++) w.s16(80);  // TE_GUNSHOT, a hostile count
+    MsgReader r(w.buf.data(), w.size());
+    p.now = 5;
+    p.parse(r, 1, 2);
+    qw::Effects fx;
+    fx.feed(p, nullptr);
+    bool clear = false;
+    auto out = fx.take(clear);
+    assert(clear && out.size() > 80 && out.size() < 300);
+    for (const qw::FxParticle& q : out) {
+        assert(q.born >= 0 && q.born < 0.2f && q.life > 0 && q.life < 4 && q.size0 > 0);
+        for (int k = 0; k < 3; k++) assert(std::isfinite(q.vel[k]) && std::fabs(q.vel[k]) < 1000);
+    }
+    fx.feed(p, nullptr);  // nothing new
+    assert(fx.take(clear).empty() && !clear);
+    const float a[3] = {0, 0, 0}, b[3] = {30, 0, 0}, far[3] = {500, 0, 0};
+    fx.trail(7, 1, a, 5);
+    assert(fx.take(clear).empty());
+    fx.trail(7, 1, b, 5);  // a puff every 5 units, however the way is cut up
+    size_t whole = 0, cut = 0;
+    for (const qw::FxParticle& q : fx.take(clear)) whole += q.shape == static_cast<float>(qw::FxParticle::Fire);
+    fx.trail(8, 1, a, 5);
+    for (int i = 1; i <= 30; i++) { const float at[3] = {float(i), 0, 0}; fx.trail(8, 1, at, 5); }
+    for (const qw::FxParticle& q : fx.take(clear)) cut += q.shape == static_cast<float>(qw::FxParticle::Fire);
+    assert(whole == 6 && cut == 6);
+    fx.trail(7, 1, far, 5);  // teleport-sized jump: no trail
+    fx.trail(9, 8, a, 5);    // EF_ROTATE only: no trail
+    assert(fx.take(clear).empty());
+    p.now = 1;  // the clock went back: another demo
+    fx.feed(p, nullptr);
+    fx.take(clear);
+    assert(clear);
+    // a cfg from before r_bloom: only the qwnext preset moves to the new effects
+    assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
+    const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
+    assert(old.particles == 1 && !old.bloom);
+    assert(qw::Settings::parse("gfx_preset classico\n").particles == 1 && qw::Settings::parse("").particles == 2);
+    assert(qw::Settings::parse("r_particles 1\nr_bloom 1\n").particles == 1);
+}
+
 static void testSprite() {
     std::vector<uint8_t> f;
     auto i32 = [&](int32_t v) { for (int k = 0; k < 4; k++) f.push_back(static_cast<uint8_t>(v >> (8 * k))); };
@@ -1031,6 +1077,7 @@ int main() {
     testBinds();
     testLights();
     testParticles();
+    testEffects();
     testBeams();
     testCfgImport();
     testPcxSkin();
