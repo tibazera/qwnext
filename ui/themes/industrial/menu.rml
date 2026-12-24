@@ -10,7 +10,7 @@ body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 #shade { decorator: radial-gradient(ellipse at 50% 43%, #08050300 12%, #080503df 85%); }
 #floor { decorator: linear-gradient(to bottom, #08050339 0%, #08050300 42%, #080503d8 88%, #080503fc 100%); }
 
-#brand { position: absolute; left: 30%; right: 30%; top: 12.7%; height: 12.6%; decorator: image(wordmark.png contain); }
+#brand { position: absolute; left: 30%; right: 30%; top: 12.7%; height: 12.6%; decorator: image(../../logo.png contain); }
 .tagline { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: 12dp;
            color: #e7b974; letter-spacing: 5dp; }
 

@@ -12,8 +12,7 @@ body { font-size: 16dp; color: #eef1f6; }
 #shade { decorator: linear-gradient(to right, #050608f0 0%, #050608b0 32%, #05060830 62%, #05060810 100%); }
 #floor { decorator: linear-gradient(to bottom, #05060800 55%, #050608e8 100%); }
 
-#brand { position: absolute; left: 72dp; top: 48dp; font-family: Oxanium; font-weight: bold; font-size: 30dp; letter-spacing: 4dp; }
-#brand span { color: #ff8c1a; }
+#brand { position: absolute; left: 72dp; top: 40dp; width: 264dp; height: 44dp; decorator: image(../../logo.png contain); }
 #session { position: absolute; left: 74dp; top: 88dp; width: 520dp; color: #8d97a6; font-size: 14dp; white-space: nowrap; overflow: hidden; }
 
 nav { position: absolute; left: 56dp; top: 190dp; width: 460dp; display: block; }
@@ -99,7 +98,7 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
 <div id="shade" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand">QW<span>NEXT</span></div>
+<div id="brand" aria-label="QWNEXT"></div>
 <div id="session">{{ session }}</div>
 
 <nav>

@@ -38,3 +38,11 @@ Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original) e 
 - **Tamanho:** o gerador entrega 1254x1254. O `finish.py` grava em 2048 (lado maior), devolve a nitidez que a ampliação tira e soma um grão fino que se repete junto com a textura. O detalhe extra de perto é esse grão, não desenho novo.
 - **Custo:** cerca de 120 MB em disco para o dm3. No timedemo a 1920x1080, com a arte nova: 1780 e 1879 fps sem MSAA, 1335 e 1371 com MSAA 8x. Com a arte do Quake, sem MSAA: 1984 e 1893.
 - **Conferir sempre com `renderscale 100`:** as capturas de 24/12/2026 anteriores a esta seção foram feitas a 60% e parecem mais borradas que o jogo.
+
+## Logo
+
+Conceito C, "Rocket jump", escolhido pelo usuário em 24/12/2026: o arco de fumaça forma o Q e a explosão empurra o N. O conceito veio do Codex; o desenho final está em `tools/art/logo.py`, em contornos.
+
+- `python tools/art/logo.py` refaz `ui/logo.svg` (mestre), `ui/logo.png` (símbolo e nome, usado nos menus) e `src/app/qwnext.ico` (programa, janela e atalho).
+- **Cores:** laranja `#FF7A00` e branco, sobre fundo escuro.
+- **Ícones do menu:** a folha com 16 está em `qwnext-arte/logo/icones_ui.png`; ainda não entrou no cliente.

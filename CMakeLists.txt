@@ -100,6 +100,10 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   endif()
   if(TARGET SDL3::SDL3)
     add_executable(qwnext src/app/client.cpp)
+    if(WIN32)  # the icon of the program and of its window
+      enable_language(RC)
+      target_sources(qwnext PRIVATE src/app/qwnext.rc)
+    endif()
     target_link_libraries(qwnext PRIVATE qwrender SDL3::SDL3)
     # The UI documents and the shipped font go next to the executable, where the client looks for ui/.
     add_custom_command(TARGET qwnext POST_BUILD

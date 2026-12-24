@@ -7,7 +7,7 @@
 body { background-color: #000000a0; }
 #topbar { position: absolute; left: 0; right: 0; top: 0; height: 52dp; padding: 0 20dp; display: flex; align-items: center;
           background-color: #0a0e14f0; border-bottom: 1dp #28aae6; }
-#logo { font-family: Oxanium; font-weight: bold; font-size: 26dp; margin-right: 18dp; }
+#logo { display: inline-block; width: 180dp; height: 30dp; margin-right: 18dp; decorator: image(../logo.png contain); }
 #session { flex: 1; color: #8a96a3; font-size: 15dp; overflow: hidden; white-space: nowrap; }
 nav { display: flex; }
 tab { display: block; font-family: Oxanium; font-size: 19dp; padding: 0 14dp; height: 52dp; line-height: 52dp; color: #c8d0d8; }
@@ -67,7 +67,7 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
 </head>
 <body data-model="menu">
 <div id="topbar">
-  <span id="logo">QW<span class="accent">Next</span></span>
+  <span id="logo" aria-label="QWNEXT"></span>
   <span id="session">{{ session }}</span>
   <nav>
     <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Início</tab>

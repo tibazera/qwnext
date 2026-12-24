@@ -185,6 +185,6 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 | T2 | NVIDIA Reflex | Pela extensão `VK_NV_low_latency2`, sem SDK, na mesma chave `r_lowlatency`. Precisa de teste numa placa NVIDIA |
 | T3 | FSR 1 | Substitui a ampliação sem filtro usada hoje abaixo de 100% em "Resolução 3D". Código da AMD em licença MIT |
 | T4 | FSR 2 ou posterior, com suavização na resolução nativa | Precisa de vetores de movimento do mundo, das entidades e da arma, e de deslocamento da câmera por quadro. Partir do trabalho no fork do ezQuake |
-| T5 | DLSS | **Bloqueado por licença:** a biblioteca da NVIDIA é fechada, e o QWNext contém código GPLv2+ de terceiros (`pmove`, `chktbl.h`), que não permite distribuir os dois ligados. Exige reescrever essas partes ou autorização dos autores. Também precisa de uma placa RTX para testar |
+| T5 | DLSS | **Entra, por decisão do usuário (24/12/2026):** desenvolver como módulo opcional, desligado na compilação padrão, com a biblioteca da NVIDIA fora do repositório. **Antes de distribuir um programa com ele:** a biblioteca é fechada e o QWNext tem código GPLv2+ de terceiros (`pmove`, `chktbl.h`, partículas); mudar a nossa licença não basta, é preciso reescrever essas partes ou ter autorização dos autores. Precisa de uma placa RTX para testar |
 
 Geração de quadros (FSR 3, DLSS 3) fica de fora: aumenta o atraso entre o clique e a tela, o contrário do que este cliente busca.

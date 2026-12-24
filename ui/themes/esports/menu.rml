@@ -10,7 +10,7 @@ body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 #shade { decorator: radial-gradient(circle at 100% 100%, #79044d54 0%, #a5006300 48%); }
 #floor { decorator: linear-gradient(to bottom, #04060c86 0%, #04060c00 16%, #04060c36 42%, #04060ce5 100%); }
 
-#brand { position: absolute; left: 3.33%; top: 29dp; width: 160dp; height: 29dp; decorator: image(wordmark.png contain); }
+#brand { position: absolute; left: 3.33%; top: 28dp; width: 192dp; height: 32dp; decorator: image(../../logo.png contain); }
 #session { position: absolute; right: 3.33%; top: 32dp; width: 31%; height: 22dp; text-align: right;
            color: #a2bacd; white-space: nowrap; overflow: hidden; }
 nav { display: flex; position: absolute; left: 3.33%; margin-left: 212dp; top: 19dp; }
