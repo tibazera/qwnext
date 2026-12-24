@@ -107,6 +107,7 @@ Opacidade do console = Console opacity
 Balanço ao andar = View bob
 Luzes dinâmicas = Dynamic lights
 Luzes coloridas = Coloured lights
+Opacidade da água = Water opacity
 Mundo sem sombras = Fullbright world
 Partículas = Particles
 Efeitos QWNext = QWNext effects

@@ -37,4 +37,8 @@ bool validBsp(const std::vector<uint8_t>& bsp);
 // Map checksums as computed by the server (all lumps but entities; checksum2 also skips vis, leafs, nodes).
 std::optional<MapChecksums> mapChecksums(const std::vector<uint8_t>& bsp);
 
+// What a client sends in "prespawn", as ezQuake does (Com_TranslateMapChecksum): checksum2, so a map vised again
+// (see-through water) still matches, with the free GPL versions of the id maps counting as the originals.
+uint32_t clientMapChecksum(const std::string& map, uint32_t checksum2);
+
 }  // namespace qw

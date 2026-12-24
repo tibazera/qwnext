@@ -147,4 +147,16 @@ std::optional<MapChecksums> mapChecksums(const std::vector<uint8_t>& bsp) {
     return c;
 }
 
+uint32_t clientMapChecksum(const std::string& map, uint32_t checksum2) {
+    static constexpr struct { const char* map; uint32_t original, gpl; } kGpl[] = {
+        {"maps/dm1.bsp", 0xc5c7dab3, 0x7d37618e}, {"maps/dm2.bsp", 0x65f63634, 0x7b337440},
+        {"maps/dm3.bsp", 0x15e20df8, 0x912781ae}, {"maps/dm4.bsp", 0x9c6fe4bf, 0xc374df89},
+        {"maps/dm5.bsp", 0xb02d48fd, 0x77ca7ce5}, {"maps/dm6.bsp", 0x5208da2b, 0x200c8b5d},
+        {"maps/end.bsp", 0xbbd4b4a5, 0xf89b12ae}, {"maps/end.bsp", 0xbbd4b4a5, 0x924f4d33},
+        {"maps/e2m2.bsp", 0xaf961d4d, 0xa23126c5}};
+    for (const auto& e : kGpl)
+        if (map == e.map && checksum2 == e.gpl) return e.original;
+    return checksum2;
+}
+
 }  // namespace qw

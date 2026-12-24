@@ -226,6 +226,14 @@ Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity
 
 `Renderer::setLights` recebe até 32 `DrawLight` (origem, raio; o `MAX_DLIGHTS` do Quake) que vão para um uniform buffer no conjunto 2 (`std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; }`), reescrito a cada quadro depois da espera da fence. Em superfície com lightmap, o `world.frag` soma `(raio - distância) / 127,5` por luz (R_AddDynamicLights, em luxels na escala do lightmap, onde 128 é a luz normal). Num modelo alias, a mesma soma entra no ambiente, calculada na CPU pela origem da entidade e limitada a 1,5 (o teto de 192 do GLQuake). ponytail: a distância usa a posição em espaço de modelo, então uma porta ou plataforma deslocada recebe a luz no lugar errado; corrigir passando a origem do submodelo quando incomodar.
 
+### Água transparente (`r_wateralpha`)
+
+`Renderer::setWater(alfa)`; 0 mantém a água opaca do Quake. Com alfa acima de 0, as texturas `*` que não são lava, slime nem teleporte (`isWater_`) saem do passe opaco e são desenhadas depois dos modelos com `waterPipeline_` (mesmos shaders, mistura pré-multiplicada, sem gravar profundidade). O mapa guarda cada superfície duas vezes, uma por lado, então o descarte de faces de trás fica ligado para não misturar duas vezes. No `world.frag` (kind 7): quatro ondas que se cruzam, opacidade maior em ângulo raso (Fresnel), linhas claras nas cristas e reflexo das luzes dinâmicas.
+
+O desenho não usa PVS, então o fundo aparece em qualquer mapa, mesmo sem `vis` para água. O servidor, porém, pode não enviar entidades submersas. Quem joga só vê através da água até onde o `watervis` do serverinfo permite (`1 - watervis` é a opacidade mínima, regra do ezQuake); demos e espectadores não têm limite. Com opacidade 1 (o que sobra para quem joga sem `watervis`), a água volta ao passe opaco e grava profundidade: nada submerso aparece por cima dela. Um `watervis` inválido ou negativo conta como 0.
+
+ponytail: sem refração nem reflexo da cena; com opacidade parcial, os efeitos submersos são desenhados depois da água, com força total (o ezQuake usa a mesma ordem); superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
+
 ### Luzes coloridas (`r_colorlights`)
 
 Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete alaranjados, clarão de tiro amarelado, quad azul, pentagrama vermelho, os dois juntos roxo. As cores ficam em `buildScene` (`SceneLight::color`) e, para foguetes, em `Assets::lights`. Desligado, todas valem branco e a imagem é a do Quake. Ligado, o ponto de impacto do raio também ilumina (`SceneLight::extra`), o que o Quake não faz. No uniform buffer as cores vêm num segundo vetor (`lightColor[32]`); nos modelos alias, o excesso de cada canal sobre o vermelho vai em `tint` no push constant, que passou a 128 bytes.
@@ -273,7 +281,9 @@ Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média 
 
 ### Resolução alvo dos benchmarks
 
-A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando: `--size 1920x1080` ou `--size 2560x1440`, com `--selftest 10` em pub1b.qwd e v-sync desligado. Medições de 2026-12-23 na RX 6800 XT, em janela:
+> **Correção de 2026-12-24:** as medições desta página feitas com `--selftest` não são 1920x1080 puro. Esse modo toca a 4x, pausa, abre o menu e encolhe a janela para 3/4 na metade do tempo. Servem para comparar versões entre si, não com outros clientes. A medição oficial agora é `--timedemo` (`testes.md`).
+
+A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando: `--size 1920x1080` ou `--size 2560x1440`, com `--timedemo` em pub1b.qwd e v-sync desligado. Medições de 2026-12-23 na RX 6800 XT, em janela, ainda com `--selftest`:
 
 | Resolução | Padrão | Mínimo (`gfx_preset minimo`) |
 |---|---|---|

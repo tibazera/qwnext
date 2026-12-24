@@ -53,6 +53,7 @@ As salas distantes são geradas de `tests/maps/farroom.map` com o `qbsp` do eric
 
 ## Achados que mudam o plano
 1. **O `checksum2` do mapa difere entre ezquakesv e MVDSV.** O checksum integral é o mesmo nos dois, e ambos aceitam qualquer um dos dois valores. Por isso o QWNext envia o checksum integral.
+   - **Correção de 2026-12-24:** a regra é a mesma nos dois. A diferença vinha da tabela dos mapas GPL (`Com_TranslateMapChecksum`), que os servidores aplicam ao `checksum2`. Enviar o integral recusava o jogador quando o servidor tinha o mapa com outra visibilidade. Agora vai o `checksum2` traduzido, como no ezQuake (`fs.md`, seção 4).
 2. **O QWD não é portável entre builds do ezQuake.** Builds com `ANTILAG` (o fork local e o unezQuake) definem `MVD_PEXT1_WEAPONPREDICTION`, que aumenta o `usercmd_t` para 28 bytes; o registro `dem_cmd` passa a ter 40 bytes. O upstream e a branch `csqc` usam 24 bytes. O QWNext grava 24, o formato clássico. Ler os dois formatos fica para o leitor de demos da Fase 9.
 3. **Um demo não pode começar pelo handshake.** Se o demo incluir os pacotes de antes do `svc_serverdata` (`cmd pext`, `packet ip`), o playback trava. A gravação começa no pacote do `serverdata`, como o ezQuake faz.
 4. **O servidor exige duas etapas antes do `serverdata`:** a resposta a `cmd pext` e a sonda realip (`packet <ip> "ip <slot> <nonce>"`). Sem elas, o signon atrasa cerca de 10 ciclos. O cliente responde à sonda só durante o signon e sempre para o endpoint conectado, nunca para o endereço que o servidor indica.

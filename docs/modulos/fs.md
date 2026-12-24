@@ -38,7 +38,7 @@ O servidor confere o checksum no `prespawn`.
 - `checksum` é o XOR dos MD4 dobrados (`blockChecksum`) de cada lump, **menos as entidades**.
 - `checksum2` também ignora visibilidade, folhas e nós.
 - `mapChecksums` verifica o tamanho do cabeçalho e os limites dos lumps usados no cálculo. A validação da versão e de todos os lumps, inclusive o de entidades, fica em `validBsp`, usado antes de publicar um mapa baixado.
-- **O que o cliente envia:** o `checksum` integral. O ezquakesv calcula o `checksum2` por outras regras; ver o relatório `docs/06`. O integral é o mesmo nos dois servidores e ambos o aceitam. Isso foi conferido com um MD4 independente em Python.
+- **O que o cliente envia:** o `checksum2`, passado por `clientMapChecksum`, como o ezQuake. Assim um mapa refeito só na visibilidade (água transparente) continua valendo, e os mapas GPL contam como os originais da id (tabela `Com_TranslateMapChecksum`). O servidor compara com os dois valores dele. Prova: `tests/live/kick.sh`.
 
 ## 5. Download de arquivos (`download.h`, `download.cpp`)
 A classe `Download` guarda o estado de uma transferência e o arquivo. Quem decodifica o fio é o `SvcParser` ([proto.md](proto.md), seção 6), e quem conversa com o servidor é a sessão ([app-spectate.md](app-spectate.md)).

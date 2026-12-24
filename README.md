@@ -2,7 +2,7 @@
 
 Cliente QuakeWorld moderno, independente e escrito do zero, focado em **compatibilidade**, **desempenho competitivo** e **baixa latência**.
 
-> **Status: Fase 0, pesquisa e especificação.** Ainda não há código. Nenhuma implementação começa antes da aprovação da arquitetura e da matriz de compatibilidade QuakeWorld.
+> **Status: cliente gráfico em desenvolvimento.** Já toca demos QWD e MVD, assiste e joga em servidores QuakeWorld, com renderizador Vulkan 1.3, som, menu e HUD próprios. Ainda não substitui o ezQuake numa partida séria: o que falta e a ordem estão no [roteiro](docs/08-roteiro-superar-ezquake-fte.md).
 
 ## Filosofia
 
@@ -25,6 +25,7 @@ Os gráficos nunca podem comprometer a jogabilidade competitiva.
 | 5 | [Especificação do M1: espectador headless](docs/05-especificacao-m1.md) |
 | 6 | [Relatório do piloto M1](docs/06-relatorio-piloto-m1.md) |
 | 7 | [Módulos do cliente (documentação detalhada)](docs/modulos/README.md) |
+| 8 | [Roteiro: ficar e continuar à frente do ezQuake e do FTE](docs/08-roteiro-superar-ezquake-fte.md) |
 | — | [Decisões pendentes](docs/decisoes-pendentes.md) |
 
 ## Aviso sobre as fontes

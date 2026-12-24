@@ -456,6 +456,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("video", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
             toggle("video", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
+            step("video", "Opacidade da água", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
+                 "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
             toggle("video", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
             toggle("video", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
             toggle("video", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),

@@ -11,7 +11,7 @@ option(QWNEXT_FUZZ "Build the libFuzzer target (needs clang)" OFF)
 if(MSVC)
   add_compile_options(/W4)
 else()
-  add_compile_options(-Wall -Wextra)
+  add_compile_options(-Wall -Wextra -Werror=misleading-indentation)  # an unguarded line once crashed every disconnect
 endif()
 if(MINGW)
   add_link_options(-static)  # no libstdc++/libgcc DLLs to ship next to the exe

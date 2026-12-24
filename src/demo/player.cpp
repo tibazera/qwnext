@@ -103,6 +103,11 @@ bool DemoPlayer::feed(const QwdRecord& rec) {
     return true;
 }
 
+double DemoPlayer::nextTime() const {
+    if (mvd_) return mvdPos_ < mvdData_.size() ? mvdTime_ + mvdData_[mvdPos_] * 0.001 : clock_;
+    return pending_ ? static_cast<double>(pending_->time - start_) : clock_;
+}
+
 bool DemoPlayer::advance(double dt) {
     if (!ok()) return false;
     if (finished_) return true;

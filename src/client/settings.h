@@ -53,6 +53,8 @@ struct Settings {
     bool dynamicLights = true;             // ezQuake r_dynamic: rocket, explosion and powerup lights
     bool fullbright = false;               // ezQuake r_fullbright: the world without lightmaps
     bool colorLights = true;               // r_colorlights: warm explosions, blue quad, red pent
+    int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
+    static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     bool bloom = true;                     // r_bloom: fire, sparks and fullbright texels glow
     int particles = 2;                     // r_particles: 0 off, 1 Quake's own squares, 2 QWNext effects                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
     int conSize = 45, conAlpha = 95;       // ezQuake scr_consize / scr_conalpha as percents (10..100, 0..100)

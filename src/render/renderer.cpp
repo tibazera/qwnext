@@ -311,6 +311,8 @@ public:
             cleanup_.push_back([this, p] { vkDestroyPipeline(dev_, p, nullptr); });
         };
         for (int hdr = 0; hdr < 2; hdr++)
+            keep(waterPipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Water, pipeLayout_, hdr ? kHdr : kLdr));
+        for (int hdr = 0; hdr < 2; hdr++)
             keep(pipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::World, pipeLayout_, hdr ? kHdr : kLdr));
         keep(uiPipeline_, createPipeline(ui_vert, sizeof(ui_vert), ui_frag, sizeof(ui_frag), Kind::Ui, pipeLayout_, kLdr));
 
@@ -377,6 +379,7 @@ public:
             // Textures, plus one grey checker for missing ones (last index).
             texSizes_.clear();
             texKinds_.clear();
+            isWater_.clear();
             for (const WorldTexture& t : w.textures) {
                 bool ok = !t.pixels.empty() && t.width && t.height;
                 std::vector<uint8_t> rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
@@ -385,6 +388,12 @@ public:
                                                 VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({static_cast<float>(ok ? t.width : 64), static_cast<float>(ok ? t.height : 64)});
+                {
+                    std::string low = t.name;
+                    for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                    isWater_.push_back(!low.empty() && low[0] == '*' && low.find("lava") == std::string::npos &&
+                                       low.find("slime") == std::string::npos && low.find("tele") == std::string::npos);
+                }
                 texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
                                     : t.name.size() >= 3 && std::tolower(static_cast<unsigned char>(t.name[0])) == 's' &&
                                               std::tolower(static_cast<unsigned char>(t.name[1])) == 'k' && std::tolower(static_cast<unsigned char>(t.name[2])) == 'y'
@@ -753,8 +762,9 @@ public:
     void setGamma(float g) override { gamma_ = g; }
     void setFastSky(bool on) override { fastSky_ = on; }
     void setDrawFlat(bool on) override { drawFlat_ = on; }
+    void setWater(float alpha) override { water_ = alpha; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
-    float gamma_ = 1;
+    float gamma_ = 1, water_ = 0;
     bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
         if (!dev_) return true;
@@ -1125,13 +1135,13 @@ private:
         return m;
     }
 
-    // World: WorldVertex input, depth test. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
+    // World: WorldVertex input, depth test. Water: the same, premultiplied alpha without depth writes. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
     // instance, premultiplied alpha, depth test without writes. Post*: a full-screen triangle; PostAdd adds to the
     // target, PostDepth runs in a pass that has the depth buffer attached (the overlay follows in it).
-    enum class Kind { World, Ui, Fx, Post, PostAdd, PostDepth };
+    enum class Kind { World, Water, Ui, Fx, Post, PostAdd, PostDepth };
     VkPipeline createPipeline(const uint32_t* vcode, size_t vbytes, const uint32_t* fcode, size_t fbytes, Kind kind, VkPipelineLayout layout,
                               VkFormat colorFormat) {
-        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, world = kind == Kind::World;
+        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || water;
         const bool post = !ui && !fx && !world;
         VkPipeline result = VK_NULL_HANDLE;
         VkShaderModule vs = module(vcode, vbytes);
@@ -1187,11 +1197,11 @@ private:
             ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
             ds.depthTestEnable = world || fx ? VK_TRUE : VK_FALSE;
-            ds.depthWriteEnable = world ? VK_TRUE : VK_FALSE;
+            ds.depthWriteEnable = world && !water ? VK_TRUE : VK_FALSE;
             ds.depthCompareOp = VK_COMPARE_OP_LESS;
             VkPipelineColorBlendAttachmentState cba{};
             cba.colorWriteMask = 0xF;
-            if (ui || fx || kind == Kind::PostAdd) {
+            if (ui || fx || water || kind == Kind::PostAdd) {
                 cba.blendEnable = VK_TRUE;
                 cba.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
                 cba.dstColorBlendFactor = kind == Kind::PostAdd ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
@@ -1647,16 +1657,22 @@ private:
         for (int k = 0; k < 3; k++) pc.eye[k] = cam.origin[k];
         pc.time = cam.time;
         const Mat4 m = viewProjection(cam, float(w) / float(h));
-        auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp) {
+        const bool niceWater = water_ > 0 && !fastTurb_;
+        const bool clearWater = niceWater && water_ < 1;  // at 1 it goes with the walls and writes depth: effects under it stay hidden
+        auto see = [&](const Batch& b) { return niceWater && static_cast<size_t>(b.texture) < isWater_.size() && isWater_[b.texture]; };
+        bool waterLeft = false;
+        auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp, bool waterPass = false) {
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
                 const Batch& b = batches_[bi];
+                const bool water = see(b);
+                if ((water && clearWater) != waterPass) { waterLeft = true; continue; }  // water waits until all that is solid is drawn
                 vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[b.texture], 0, nullptr);
                 pc.texSize[0] = texSizes_[b.texture][0];
                 pc.texSize[1] = texSizes_[b.texture][1];
                 pc.lit = b.lit ? 1.0f : 0.0f;
-                pc.ambient = 1.0f;
-                pc.kind = fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
+                pc.ambient = water ? water_ : 1.0f;
+                pc.kind = water ? 7.0f : fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
                         : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
@@ -1701,6 +1717,18 @@ private:
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
+        }
+        if (clearWater && waterLeft) {
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
+            vkCmdSetCullMode(cmd_, VK_CULL_MODE_BACK_BIT);  // the map holds each surface twice, once per side: draw the near one
+            vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
+            pc.lerp = 0;
+            for (float& t : pc.tint) t = 0;
+            drawBatches(0, m, true);
+            for (const DrawEntity& e : entities)
+                if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
+                    drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), true);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         }
         vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
         drawParticles(cam, m);
@@ -1766,6 +1794,7 @@ private:
     Buffer lightBuf_;  // std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; } (xyz origin, w radius), host coherent
     std::vector<DrawLight> lights_;
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
+    VkPipeline waterPipeline_[2] = {};  // the same shaders blended, no depth writes
     VkPipeline pipeline_[2] = {};  // the world, drawn to [0] 8-bit colour, [1] floating point (bloom)
     // Effects: a ring of FxParticle in host memory. [fxTail_, fxHead_) may be alive; both only count up.
     VkPipelineLayout fxLayout_ = VK_NULL_HANDLE, postLayout_ = VK_NULL_HANDLE;
@@ -1816,6 +1845,7 @@ private:
     // World.
     std::vector<Image> textures_;
     std::vector<std::array<float, 2>> texSizes_;
+    std::vector<char> isWater_;  // per map texture: water that setWater draws see-through
     std::vector<float> texKinds_;  // per texture: PushConstants::kind
     std::vector<VkDescriptorSet> texSets_;
     Image lightmap_;

@@ -431,10 +431,9 @@ void Session::onModellistDone(int next) {
     }
     auto cs = mapChecksums(*bsp);
     if (!cs) { fail("bad BSP: " + map); return; }
-    // The server accepts either checksum. ezquakesv computes checksum2 with other rules than MVDSV,
-    // so we send the full one, which both agree on.
-    log("signon", "map " + map + " checksum " + std::to_string(static_cast<int32_t>(cs->checksum)));
-    stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + std::to_string(static_cast<int32_t>(cs->checksum)));
+    const std::string sum = std::to_string(static_cast<int32_t>(clientMapChecksum(map, cs->checksum2)));
+    log("signon", "map " + map + " checksum " + sum);
+    stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + sum);
 }
 
 void Session::nextSkin() {

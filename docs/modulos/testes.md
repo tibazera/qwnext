@@ -47,11 +47,19 @@ Ambiente em `~/qwnext-srv`:
 | `dl.sh` | Download | Basedir sem mapas: baixa o dm6 nos modos chunked e clássico, compara com o original e grava `~/dl.qwd` e `~/dl--no-chunked.qwd` para o `play.sh` (`SRV=./mvdsv` para o MVDSV) |
 | `dlcancel.sh` | Download + troca de mapa | Troca dm6→dm4 no meio de um download clássico: sem temporário, dm6 concluído, dm4 baixado idêntico, sessão ativa |
 | `maps.sh` | Matriz de mapas | Um ezquakesv local por mapa, sem e com RD; uma linha de resultado por execução (`MAPS="..."` troca a lista) |
+| `kick.sh` | A7 | O cliente com o mapa só refeito na visibilidade entra; com outro mapa é recusado, e continua aberto no menu (`SRV=./mvdsv` para o MVDSV) |
 | `play.sh` | A5 | ezQuake `csqc` em `timedemo` sob `xvfb-run` (sem janela). `DEMO=` escolhe o arquivo |
 
 `tests/maps/build.sh` gera as salas distantes `farroom.bsp` (BSP29) e `farroom2.bsp` (BSP2) em `~/qwnext-srv/id1/maps`, com o `qbsp` indicado por `QBSP`.
 
+## Desempenho (`qwnext --timedemo`)
+
+`qwnext --basedir DIR --demo FILE.qwd --size 1920x1080 --timedemo`, com `vsync 0`. Use a mesma demo, o mesmo tamanho de janela e a mesma máquina nos três clientes, sem outro jogo aberto, em pelo menos três rodadas alternadas. No ezQuake e no FTE, o comando é `timedemo`, numa cópia isolada (`-basedir` próprio e `-nohome`) para não mexer na instalação do jogador. O ezQuake só abre uma instância por vez e encerra a demo se faltar um modelo. O `--selftest` não serve como medida de fps.
+
 ## 4. CI (`.github/workflows/ci.yml`)
+
+> Em 2026-12-24 a CI não está rodando: a última execução verde é de 2026-12-18, e hoje os jobs nem começam por falha de pagamento ou limite de gastos no GitHub. Até voltar, os testes são locais.
+
 - **A cada push/PR:**
   - build ASan/UBSan e unitários;
   - fuzz de 5 min.

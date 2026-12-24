@@ -2,7 +2,7 @@
 
 Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo vem depois.
 
-`qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S [--selftest-eof]]`
+`qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S [--selftest-eof]] [--timedemo]`
 
 - **Janela:** SDL3 (`SDL_WINDOW_VULKAN`, redimensionável). As extensões de instância vêm de `SDL_Vulkan_GetInstanceExtensions`, a superfície de `SDL_Vulkan_CreateSurface` na `VkInstance` do renderizador. `Renderer::attachSurface` assume a superfície e a destrói no final.
 - **Desenho:** `Renderer::present` desenha exatamente como as capturas e copia a imagem para a swapchain com `vkCmdBlitImage`. Assim a janela e o `qwnext-view` usam o mesmo caminho (critério A6).
@@ -20,6 +20,10 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
   - retoma aos 35% e confere aos 40% que o relógio voltou a andar;
   - aos 50%, redimensiona a janela para 3/4;
   - sai com erro se algum quadro falhar, se a validação reclamar ou se as verificações de pausa, retomada ou redimensionamento falharem.
+- **`--timedemo`:** toca a `--demo` o mais rápido possível, um quadro por instante gravado (`DemoPlayer::nextTime`), como o `timedemo` do ezQuake e do FTE. Ignora `cl_maxfps`, sai no fim da demo e imprime quadros, fps, média, mediana, 99%, 99,9% e o pior quadro em ms. O quadro que carrega o mapa não conta.
+- **Esperas do laço:** o `cl_maxfps` espera antes de ler a entrada, para a espera não virar atraso de mira. A pausa de 8 ms que poupa CPU só vale sem origem aberta, com a demo no fim ou com o menu aberto. Até 2026-12-24 ela também valia em toda sessão ao vivo e prendia o jogo em cerca de 90 fps (1068 quadros em 12 s contra 32417 depois da correção, dm6, 1920x1080). O `--selftest` pula essa pausa, por isso não acusava.
+- **Conexão encerrada pelo servidor:** a sessão some no meio do quadro e o menu mostra o motivo. Tudo o que usa `session` depois do laço de `step` precisa ficar dentro do `if (session)`; entre 23 e 24/12/2026 uma linha fora dele derrubava o cliente em toda expulsão. O GCC agora recusa esse engano (`-Werror=misleading-indentation`) e `tests/live/kick.sh` cobre o caso.
+- **Botões do mouse:** o SDL conta esquerdo, meio, direito; o Quake conta esquerdo, direito, meio. `quakeMouseName` faz a troca, então `MOUSE2` é o direito, como no ezQuake.
 - **`--selftest-eof`:** com `--selftest S` em modo demo, usa 16x e exige que a reprodução chegue ao fim dentro dos S segundos.
 
 ## `client/assets.h`

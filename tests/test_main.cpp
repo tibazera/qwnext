@@ -548,6 +548,22 @@ static std::vector<uint8_t> tinyMdl() {
     return b;
 }
 
+// A map vised again keeps the checksum a client sends, any other lump changes it; GPL maps count as the originals.
+static void testMapChecksums() {
+    std::vector<uint8_t> bsp(4 + 15 * 8 + 15 * 4);
+    for (uint32_t i = 0; i < 15; i++) {
+        const uint32_t ofs = 4 + 15 * 8 + i * 4, len = 4;
+        std::memcpy(&bsp[4 + i * 8], &ofs, 4);
+        std::memcpy(&bsp[8 + i * 8], &len, 4);
+    }
+    auto changed = [&](int lump) { auto b = bsp; b[4 + 15 * 8 + lump * 4] ^= 1; return *qw::mapChecksums(b); };
+    const qw::MapChecksums a = *qw::mapChecksums(bsp);
+    assert(changed(4).checksum != a.checksum && changed(4).checksum2 == a.checksum2);  // visibility
+    assert(changed(2).checksum2 != a.checksum2 && changed(0).checksum == a.checksum);  // textures, entities
+    assert(qw::clientMapChecksum("maps/dm3.bsp", 0x912781ae) == 0x15e20df8);
+    assert(qw::clientMapChecksum("maps/dm2.bsp", 0x912781ae) == 0x912781ae);
+}
+
 static void testMdl() {
     auto data = tinyMdl();
     auto m = qw::loadMdl(data);
@@ -597,6 +613,14 @@ static void testDemoPlayer() {
         if (!sc.map.empty() && sc.map != lastMap) { ++maps; lastMap = sc.map; }
     }
     std::printf("qwd %s: %.1f s, %d serverdata, %d maps, %d frames with a tracked player\n", path, d.time(), d.serverdataCount(), maps, scenes);
+    qw::DemoPlayer s(path);  // --timedemo steps: every step reads at least one record, and the end is the same
+    int steps = 0;
+    while (!s.finished()) {
+        assert(s.advance(s.nextTime() - s.time()));
+        ++steps;
+        assert(s.finished() || s.nextTime() > s.time());
+    }
+    assert(steps > scenes && s.serverdataCount() == d.serverdataCount());
     std::ifstream in(path, std::ios::binary);
     std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), {});
     const std::string cut = std::string(path) + ".cut";
@@ -711,6 +735,9 @@ static void testEffects() {
     // a cfg from before r_bloom: only the qwnext preset moves to the new effects
     assert(qw::Settings::parse("r_particles 1\ngfx_preset qwnext\n").particles == 2);
     const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
+    int wa = 0;
+    assert(qw::Settings::parseWaterAlpha("0.6", wa) && wa == 60 && !qw::Settings::parseWaterAlpha("0", wa) && !qw::Settings::parseWaterAlpha("nan", wa) && wa == 60);
+    assert(old.waterAlpha == 100 && qw::Settings::parse(qw::Settings::parse("r_wateralpha 0.3\n").serialize()).waterAlpha == 30);
     assert(old.particles == 1 && !old.bloom && !old.colorLights && qw::Settings::parse("gfx_preset qwnext\n").colorLights);
     assert(qw::Settings::parse("gfx_preset classico\n").particles == 1 && qw::Settings::parse("").particles == 2);
     assert(qw::Settings::parse("r_particles 1\nr_bloom 1\n").particles == 1);
@@ -1062,8 +1089,8 @@ static void testCfgImport() {
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
-        "teamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
-    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
+        "gl_turbalpha \"0.05\"\nteamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
+    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "r_wateralpha 0.10", "teamskin off", "teamcolor 13 13", "enemycolor off"};
     assert(im.commands == want);
     assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
 }
@@ -1090,6 +1117,7 @@ int main() {
     testSpawn();
     testLightstyle();
     testDemoPlayer();
+    testMapChecksums();
     testMdl();
     testBspWorld();
     testDownload();

@@ -1,0 +1,172 @@
+# Roteiro: ficar e continuar à frente do ezQuake e do FTE (Capítulo 8)
+
+Data: 2026-12-24. Base: código do QWNext, ezQuake/unezQuake de 23/12/2026 (`upstream/master`) e FTE de 04/06/2026 (`f937b9d`).
+
+**Estado da revisão cruzada:** a análise do Claude está completa. A do Codex (`gpt-6.3-astra`) foi interrompida pelo limite de uso da conta antes de escrever a resposta. Dela só entraram três achados, todos conferidos no código: a espera de 8 ms ao vivo, a cobertura do importador e o `--selftest` que redimensiona a janela. **O cruzamento completo ainda falta**, e a ordem abaixo pode mudar com ele.
+
+## 1. Conclusão
+
+O QWNext já desenha bem, mas ainda não é um cliente para jogar uma partida séria. O maior ganho agora não é um efeito novo: é **movimento contínuo**. A câmera do jogador e os adversários só mudam de posição quando sai um comando ou chega um pacote, cerca de 77 vezes por segundo, mesmo com 2700 quadros por segundo. Enquanto isso não mudar, nenhum gráfico vai parecer melhor que o do ezQuake em movimento.
+
+Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com a medição automática valendo desde já.
+
+## 2. Corrigido durante a análise
+
+| Defeito | Efeito | Medido |
+|---|---|---|
+| `SDL_Delay(8)` em todo quadro ao vivo (condição `!demo` no fim do laço) | Quem jogava ficava preso em cerca de 90 fps, com até 8 ms a mais de atraso. O `--selftest` pulava a espera e escondia o defeito | dm6 ao vivo, 1920x1080, 12 s: de 1068 para 32417 quadros |
+| `cl_maxfps` esperava depois de ler o mouse | A espera virava atraso de mira | Agora espera antes de ler a entrada |
+| Água opaca sem gravar profundidade | Num servidor com `watervis 0`, explosões submersas apareciam por cima da água, o que é vantagem indevida | Antes: 140 mil pixels vazando. Agora: 0 |
+| `watervis nan` liberava a transparência | Mesmo tipo de vantagem | Vale 0, como no ezQuake |
+| O cliente caía quando o servidor encerrava a conexão (faltavam chaves num `if`, desde 23/12) | Expulsão, queda do servidor ou mapa recusado fechavam o jogo | `tests/live/kick.sh`. O compilador agora trata esse engano como erro |
+| A soma de verificação do mapa não era a do ezQuake | Um servidor com o mapa refeito para água transparente, ou com os mapas GPL, recusava o nosso `dm3` original | O `dm3` original entra num servidor com o `dm3` GPL |
+| Botões direito e do meio trocados nos binds | O `MOUSE2` importado do ezQuake ia para o botão do meio | Corrigido no código; falta conferir com um mouse de verdade |
+
+## 3. Onde estamos
+
+| Área | Situação | Prova |
+|---|---|---|
+| Sensação de jogo | **Atrás** | Predição só com comandos já enviados (`src/client/live.cpp`, `unacknowledged` e `predictOwn`); nenhuma interpolação de posição em `src/client/scene.cpp`. O ezQuake tem `cl_nolerp`, `cl_predict_lerp` (`cl_ents.c:504`) e `cl_predict_smoothview` (`cl_pred.c:32`); o FTE tem `cl_lerp_players` (`cl_ents.c:31`) |
+| Retorno de dano | **Atrás** | `svc_damage` é lido e descartado (`src/proto/svc.cpp:108`). ezQuake: `V_ParseDamage` (`cl_view.c:267`) |
+| Migração da config | **Atrás** | Das 526 variáveis de cliente alteradas nas 49 configs desta máquina (sem HUD nem servidor), o `importcfg` aproveita 12. Outras 26 já existem no QWNext e são ignoradas, entre elas `sensitivity`, `crosshair`, `m_yaw` e `cl_maxfps` |
+| Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |
+| Partículas, bloom e água | **Diferencial nosso**, falta comparar lado a lado | Partículas calculadas na GPU (`src/render/fx.vert`). As do ezQuake (`r_particles_qmb.c`) e do FTE (`p_script.c`) são calculadas na CPU |
+| Iluminação e texturas do mapa | **Atrás** | Sem `.lit`, BSPX e texturas externas. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686`. Também não lemos `.pk3` (`src/fs/vfs.h:2`), onde os pacotes de textura costumam vir |
+| Nitidez da imagem | **Atrás** | Sem filtro anisotrópico, MSAA e FXAA |
+| Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
+| Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
+| Desempenho | **Empate com o ezQuake, atrás do FTE** | Mesma demo, 1920x1080, três rodadas, mediana: ezQuake 2324 fps, QWNext clássico 2524, QWNext com todos os efeitos 2552, FTE 3528 (seção 6) |
+| Processo | **Parado** | A CI não passa desde 18/12. Hoje os jobs nem começam: o GitHub informa falha de pagamento ou limite de gastos |
+
+## 4. Fases
+
+Esforço: P pequeno, M médio, G grande. Cada item só termina quando o teste da última coluna passa.
+
+### Fase 1: dá para jogar sério
+
+| ID | Entrega | Esforço | Como provamos |
+|---|---|---|---|
+| J1 | Câmera própria contínua: prever também o comando em formação, a cada quadro | M | Correndo em linha reta, a posição muda em pelo menos 95% dos quadros. O erro médio em `join.sh` continua em até 0,5 unidade |
+| J2 | Interpolar jogadores, foguetes e portas entre pacotes, ao vivo e em MVD, sem interpolar teleporte | M | A mesma medida, em adversários e projéteis |
+| J3 | Suavizar degraus e erro de predição | P | Escada do dm3 sem salto acima de 4 unidades entre dois quadros a 1000 fps |
+| J4 | `importcfg` aproveita tudo o que já temos e explica o resto | P | As 26 variáveis hoje ignoradas entram, com teste unitário por nome |
+| J5 | Comando de arma com ordem de reserva (`weapon 7 8 5`), com scripts comuns do ezQuake convertidos | M | Binds reais de arma das 49 configs funcionam sem edição |
+| J6 | Clarão de dano, item, quad, pentagrama e água, com intensidade ajustável, e indicador de direção do dano | P | Captura por evento. Em 0, imagem idêntica à atual |
+| J7 | `.loc`, relatórios de time nativos e quadro do time | G | Mensagens iguais às do ezQuake para o mesmo estado, em 4on4 no KTX local |
+| J8 | Ruleset e respostas `f_version`, `f_ruleset` e afins | M | Combinado antes com quem administra as ligas (decisão D2). Identificar-se sempre como QWNext |
+| J9 | Outros jogadores sólidos na predição, `if`, `set` e macros mais usadas | M | Encostar num adversário não faz a câmera tremer. Aliases reais rodam |
+
+### Fase 2: latência e quadro estável
+
+| ID | Entrega | Esforço | Como provamos |
+|---|---|---|---|
+| L1 | Comparação automática dos três clientes (`tools/bench.sh`), usando `--timedemo` | P | Tabela com mediana, 99% e 99,9% na mesma demo, janela e máquina |
+| L2 | Tela cheia sem passar pelo compositor do Windows | M | Tempo de espera medido antes e depois. Hoje cerca de 120 µs dos 250 µs por quadro são espera |
+| L3 | Poucos quadros em fila, com `VK_KHR_present_wait` e `VK_AMD_anti_lag` ou `VK_NV_low_latency2` quando houver | M | Atraso do clique até a apresentação, em ms, com e sem |
+| L4 | Medidor na tela: tempo de CPU, de GPU e atraso de entrada | P | Bate com uma ferramenta externa |
+| L5 | Menos chamadas por quadro e corte do que está fora da vista | M | Ganho em placa integrada. Sem perda na RX 6800 XT |
+
+### Fase 3: visual acima dos dois
+
+Em ordem de diferença a olho nu em dm3, dm6 e aerowalk, na minha estimativa. Pode andar junto com a fase 1.
+
+| ID | Entrega | Esforço | Observação |
+|---|---|---|---|
+| V1 | `.pk3`, texturas externas e camada luma | M | Libera os pacotes que os jogadores já têm |
+| V2 | Luz colorida do mapa: `.lit` e BSPX (`RGBLIGHTING`, `LIGHTING_E5BGR9`) | M | Base para tudo o que vem depois |
+| V3 | Filtro anisotrópico e antisserrilhado | P | Nitidez no chão e nas bordas. Desligado no competitivo |
+| V4 | Sombra de contato sob jogadores e itens | M | Tira a impressão de que flutuam |
+| V5 | Marcas de explosão, tiro e sangue nas paredes | M | Combina com as partículas novas |
+| V6 | Água com refração, reflexo e espuma na borda; efeitos submersos atenuados | M | Hoje a explosão submersa aparece com força total na água transparente, como no ezQuake |
+| V7 | Brilho de quad e pentagrama no corpo, contorno de jogador | P | O contorno depende do ruleset |
+| V8 | Céu em skybox e névoa do mapa | P | |
+| V9 | Modelos MD3 e IQM | M | |
+| V10 | Luzes do mapa em tempo real com sombra, num modo cinema | G | Só depois de V2 e V4. Nunca no competitivo |
+
+### Fase 3B: arte nova (pedido de 24/12/2026)
+
+Refazer do zero as texturas e os modelos das armas: fiéis às formas e às cores do Quake, com detalhe e materiais atuais, para telas 4K. **O visual antigo continua disponível**, com escolha por categoria. A arte será feita com o Codex; o código que a carrega vem antes.
+
+| ID | Entrega | Esforço | Como provamos |
+|---|---|---|---|
+| A1 | Carregar texturas e modelos externos, com a opção clássico ou novo para mundo, armas, itens e jogadores | M | Com "clássico", imagem idêntica à de hoje |
+| A2 | Inventário por uso: primeiro o que aparece em dm3, dm6, dm2, dm4 e nos mapas da comunidade | P | Lista gerada dos `.pak`, com contagem |
+| A3 | Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
+| A4 | Texturas do mundo com cor, relevo, rugosidade e brilho | G | Sem emendas; 2048 por padrão e 4096 opcional, dentro da memória de vídeo combinada |
+| A5 | Armas em primeira pessoa | G | Mesmas posições e animações das originais |
+| A6 | Itens, projéteis, mochila e jogador | G | Silhueta e tamanho iguais, por justiça no jogo |
+
+Regra: nada de ampliar ou retocar as texturas originais, que são da id Software. A arte é nova e nossa, para poder ser distribuída.
+
+### Fase 4: interface, HUD, demos e transmissão
+
+| ID | Entrega | Esforço |
+|---|---|---|
+| H1 | HUD editável em RmlUi e importação das posições `hud_*` mais usadas | G |
+| H2 | Linha do tempo com frags, quads e trocas de armadura, e busca instantânea por índice | M |
+| H3 | Captura de tela e de vídeo | M |
+| H4 | QTV, câmera automática e múltiplas câmeras | G |
+| H5 | Partidas ao vivo e estatísticas do hub.quakeworld.nu | M |
+
+### Fase 5: engenharia, em paralelo
+
+| ID | Entrega | Esforço | Motivo |
+|---|---|---|---|
+| E1 | CI rodando de novo | P | Depende do pagamento ou limite do GitHub, ou de abrir o repositório (decisão D6) |
+| E2 | Conferir a olho e reaprovar as referências de imagem; corrigir `invalid.sh` | P | Falham há dias, então ninguém percebe uma quebra nova |
+| E3 | Dividir a `main()` de `client.cpp`, hoje com cerca de 1500 linhas, em entrada, sessão, câmera, comandos e testes | M | A espera de 8 ms ficou escondida ali. Fazer antes de J5 e J7 |
+| E4 | Fuzzing de BSP, MDL, SPR, PCX, WAV e MVD | M | Hoje só o parser de rede tem |
+| E5 | Pacote Linux e Steam Deck, aviso de versão nova | M | |
+
+## 5. Onde dá para vencer os dois
+
+1. **Latência visível e provada.** Não achei uso de `present_wait` nem das extensões antiatraso no ezQuake e no FTE. Primeira entrega: L4.
+2. **Efeitos modernos a custo quase fixo.** As partículas já são da GPU. Primeira entrega: V5 pelo mesmo caminho.
+3. **Trocar de cliente em um minuto.** Importador que aplica, converte e explica. Primeira entrega: J4.
+4. **Relatórios de time sem script.** Ações prontas, configuráveis no menu, em português e inglês. Primeira entrega: um relatório com `.loc`.
+5. **Demo como ferramenta de estudo.** Linha do tempo com eventos e busca instantânea. Primeira entrega: H2 com frags.
+
+## 6. Processo para continuar na frente
+
+**Toda mudança precisa passar por:**
+
+| Verificação | Limite que reprova |
+|---|---|
+| Testes unitários com ASan e UBSan | Qualquer falha |
+| Validação do Vulkan | Qualquer mensagem |
+| Imagens do modo clássico | Qualquer pixel diferente sem aprovação |
+| Entrada ao vivo e troca de mapa no servidor local | Qualquer falha |
+| `--timedemo` no perfil competitivo | Mediana mais de 3% pior, ou 99,9% mais de 10% pior que a última versão aceita, em três rodadas |
+| Suavidade (depois de J1 e J2) | Menos de 95% dos quadros com posição nova em movimento |
+| Documento do módulo | Não atualizado no mesmo commit |
+
+**Medição de desempenho.** O `--selftest` não serve: toca a 4x, pausa, abre o menu e encolhe a janela para 3/4 na metade. Os números de fps publicados antes de 24/12/2026 saíram dele e não valem como 1920x1080. A partir de agora vale o `--timedemo`, com um quadro por instante da demo, como no `timedemo` do ezQuake e do FTE.
+
+Medição de 24/12/2026 na RX 6800 XT, `pub1b.qwd` (primeiros 200 s), 1920x1080, sem v-sync, três rodadas alternadas:
+
+| Cliente | Quadros | fps em cada rodada | Mediana |
+|---|---|---|---|
+| ezQuake 3.7.0-dev (23/12), config padrão | 30284 | 2324, 2286, 2495 | 2324 |
+| FTE (04/06), config padrão, sem som | 15141 | 3297, 3563, 3528 | 3528 |
+| QWNext, predefinição `classico` | 30622 | 2505, 2524, 2543 | 2524 |
+| QWNext, predefinição `qwnext` | 30622 | 2323, 2577, 2552 | 2552 |
+
+Limites: cada cliente usa o próprio visual padrão, então a cena não é idêntica; o FTE desenha metade dos quadros, porque junta mensagens; o ezQuake precisou de `sys_inactivesleep 0` para não dormir sem foco; com a configuração de um jogador, os números do ezQuake e do FTE mudam.
+
+**Toda semana:** listar os commits novos do ezQuake e do FTE e marcar cada um como adotar, fazer melhor ou ignorar, com o motivo.
+
+**Toda versão:** gerar a matriz de paridade a partir do código (`help_variables.json` do ezQuake contra os nossos comandos e o importador) e a tabela de desempenho dos três clientes. Só dizemos "melhor" na área em que o teste mostra.
+
+## 7. O que não fazer
+
+- **Perseguir as 2464 variáveis do ezQuake.** 1120 são de HUD. A meta é o que as configs reais usam.
+- **Efeito novo antes de J1 e J2.** Movimento a 77 Hz estraga qualquer efeito.
+- **Gravar comandos em várias threads agora.** A CPU gasta cerca de 70 µs por quadro; o peso está na espera da apresentação.
+- **Ligar visual pesado no competitivo.** Cada efeito tem chave própria e fica desligado nesse perfil.
+- **Copiar código ou arte de outros jogos e clientes.** Só comportamento e princípios, com a origem registrada.
+
+## 8. Pendências desta análise
+
+- Repetir a medição com a configuração real de um jogador e em tela cheia exclusiva.
+- Rodar a revisão do Astra 6.3 sobre este documento e registrar aqui o que mudou.
+- Comparar as imagens lado a lado com ezQuake e FTE na mesma cena.

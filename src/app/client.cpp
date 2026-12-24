@@ -1,10 +1,12 @@
 // qwnext: the windowed client (M2): plays a QWD or spectates a server live, in a window.
 // Usage: qwnext [--basedir DIR] [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]
-//               [--font FILE.ttf] [--validation] [--selftest SECONDS]
+//               [--font FILE.ttf] [--validation] [--selftest SECONDS] [--timedemo]
 // Without a source it opens on the menu (docs/modulos/app-client.md).
 // Keys: Esc menu, Space pause/resume (demo), Tab next player. HUD bar at the bottom: state, source, player, map, time.
 // --selftest runs the source for SECONDS of wall time (demo at 4x, pausing once and resizing once), opens and
 // closes the menu, and exits non-zero if a frame fails, validation reports anything or the demo clock misbehaves.
+// --timedemo plays --demo as fast as it can, one frame per distinct record time (ezQuake's and FTE's rule), then prints
+// the frame rate and the slowest frames and exits. --selftest is no benchmark: it resizes the window half way.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>  // UTF-8 argv on Windows
 #include <SDL3/SDL_vulkan.h>
@@ -112,7 +114,7 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
 
 int usage() {
     std::fprintf(stderr, "usage: qwnext [--basedir DIR] [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]\n"
-                         "              [--font FILE.ttf] [--validation] [--selftest SECONDS]\n");
+                         "              [--font FILE.ttf] [--validation] [--selftest SECONDS] [--timedemo]\n");
     return 2;
 }
 
@@ -140,6 +142,11 @@ std::string clockText(double t) {
 
 }  // namespace
 
+// Quake counts the buttons left, right, middle (mouse1-3); SDL left, middle, right.
+static std::string quakeMouseName(int b) {
+    return "mouse" + std::to_string(b == SDL_BUTTON_RIGHT ? 2 : b == SDL_BUTTON_MIDDLE ? 3 : b);
+}
+
 // The Quake name of a key (Settings::keyName spelling), empty if it has none.
 static std::string quakeKeyName(SDL_Keycode k) {
     switch (k) {
@@ -166,6 +173,8 @@ int main(int argc, char** argv) {
     std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
     double selftest = 0;
+    bool timedemo = false;
+    std::vector<float> demoMs;  // --timedemo: milliseconds of every frame with a map
     bool selftestEof = false;
     bool selftestScores = false;  // --selftest-scores: scoreboard held from the start (capture it)
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
@@ -188,6 +197,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--timedemo")) timedemo = true;
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
         else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
@@ -202,8 +212,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
         else return usage();
     }
-    if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0) return usage();
-    gMessageBox = selftest <= 0 && pageName.empty() && uiSource.empty();
+    if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0 || (timedemo && (demoPath.empty() || selftest > 0))) return usage();
+    gMessageBox = selftest <= 0 && !timedemo && pageName.empty() && uiSource.empty();
     if (basedir.empty()) basedir = findBasedir();
     if (basedir.empty())
         return fail("Não achei id1/pak0.pak. Coloque o QWNext na pasta do Quake (a que tem id1/) ou use --basedir PASTA.");
@@ -449,7 +459,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_colorlights", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -634,10 +644,10 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
             if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
@@ -796,6 +806,12 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
             console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+        } else if (c == "r_wateralpha") {
+            const std::string v = rest();
+            if (!blank(v)) { if (qw::Settings::parseWaterAlpha(v, settings.waterAlpha)) saveSettings(); else console.print("r_wateralpha: 0.1-1"); }
+            char b[32];
+            std::snprintf(b, sizeof b, "r_wateralpha %.2f", settings.waterAlpha / 100.0);
+            console.print(b);
         } else if (c == "r_particles") {  // 0 off, 1 Quake's squares, 2 QWNext effects
             const std::string v = rest();
             if (v.size() == 1 && v[0] >= '0' && v[0] <= '2') { settings.particles = v[0] - '0'; saveSettings(); }
@@ -889,6 +905,12 @@ int main(int argc, char** argv) {
     for (const std::string& dir : {basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runCommand({"exec", dir + "autoexec.cfg"}); break; }
     while (!quit) {
+        if (settings.maxFps && selftest <= 0 && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
+            static Uint64 next = 0;
+            const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / settings.maxFps;
+            if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
+            next = std::max(next, now) + slice;
+        }
         const auto f0 = Clock::now();
         if (menu.status != lastStatus) {  // messages for the user also land in the console
             if (!menu.status.empty()) console.print(menu.status);
@@ -950,10 +972,10 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_KEY_UP)
                 if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) runBind(*l, false);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
-                if (const std::string* l = bindFor("mouse" + std::to_string(ev.button.button))) runBind(*l, false);
+                if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, false);
             if (!menu.open && !console.open && playing()) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
-                    if (const std::string* l = bindFor("mouse" + std::to_string(ev.button.button))) runBind(*l, true);
+                    if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, true);
                 if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0)
                     if (const std::string* l = bindFor(ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")) { runBind(*l, true); runBind(*l, false); }
                 if (ev.type == SDL_EVENT_MOUSE_MOTION) {
@@ -984,7 +1006,7 @@ int main(int argc, char** argv) {
             if (!captureCmd.empty() && (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_WHEEL)) {
                 std::string key = ev.type == SDL_EVENT_KEY_DOWN ? quakeKeyName(ev.key.key)
                                 : ev.type == SDL_EVENT_MOUSE_WHEEL ? (ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")
-                                : ev.button.button <= 5 ? "mouse" + std::to_string(ev.button.button) : "";
+                                : ev.button.button <= 5 ? quakeMouseName(ev.button.button) : "";
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) key.clear();  // cancel
                 else if (key.empty()) continue;  // a key with no Quake name: keep waiting
                 if (!key.empty()) {
@@ -1123,15 +1145,15 @@ int main(int argc, char** argv) {
                     closeSource("conexão encerrada: " + session->error());
                 }
             ready = session && session->active();
-            if (session)
+            if (session) {  // closed above when the server drops us
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
-            if (session)
                 for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
                 for (const std::string& line : session->takePrints()) {  // chat and frags: the console, and a few seconds on screen
                     console.print(line);
                     notifyLines.push_back({wall, line});
                 }
+            }
             if (playing()) {  // our own player: look where the mouse says, send what the keys hold
                 const qw::SvcParser& ps = session->parser();
                 if (ps.setAngleCount != play.setSeen) {
@@ -1158,7 +1180,8 @@ int main(int argc, char** argv) {
             }
         }
         if (demo) {
-            if (!demo->advance(dt * speed * demoSpeed)) {
+            if (timedemo && demo->finished()) quit = true;
+            if (!demo->advance(timedemo ? demo->nextTime() - demo->time() : dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
                 if (selftest > 0 && badCurrent.empty()) return fail(why);
                 closeSource(why);
@@ -1425,12 +1448,6 @@ int main(int argc, char** argv) {
             }
         }
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
-        if (settings.maxFps && selftest <= 0) {  // cl_maxfps: wait out the rest of this frame's slice
-            static Uint64 next = 0;
-            const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / settings.maxFps;
-            if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
-            next = std::max(next, now) + slice;
-        }
         const auto f1 = Clock::now();
         if (settings.autoId && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             const float d2r = 3.14159265f / 180, p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
@@ -1489,6 +1506,14 @@ int main(int argc, char** argv) {
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
             r->addFx(fresh, effects.clock(fxNow), fxClear);
             r->setBloom(settings.bloom ? 0.55f : 0.0f);
+            float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;
+            if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
+                const auto& si = parser()->serverinfo;
+                const auto it = si.find("watervis");
+                const float vis = it != si.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+                water = std::max(water, vis > 0 ? 1 - std::min(vis, 1.0f) : 1.0f);  // nan and negative count as 0
+            }
+            r->setWater(water);
             r->setFastSky(settings.fastSky);
             r->setDrawFlat(settings.drawFlat);
             r->setFastTurb(settings.fastTurb);
@@ -1595,8 +1620,10 @@ int main(int argc, char** argv) {
             }
         }
         ++frames;
+        if (timedemo && worldUp) demoMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - f0).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
-        if ((!demo || demo->finished() || menu.open) && selftest <= 0) SDL_Delay(8);  // nothing moving fast: spare the CPU
+        // Nothing moving fast: spare the CPU. Never while a live session runs with the menu closed: this is a match.
+        if ((!hasSource() || (demo && demo->finished()) || menu.open) && selftest <= 0 && !timedemo) SDL_Delay(8);
     }
     if (session) session->finish();
 
@@ -1604,6 +1631,16 @@ int main(int argc, char** argv) {
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",
                 r->validationMessages());
+    if (!demoMs.empty()) demoMs.erase(demoMs.begin());  // the frame that loaded the map: the others do not count it either
+    if (!demoMs.empty()) {
+        double sum = 0;
+        for (const float t : demoMs) sum += t;
+        const size_t n = demoMs.size();
+        std::sort(demoMs.begin(), demoMs.end());
+        auto at = [&](double q) { return demoMs[std::min(n - 1, static_cast<size_t>(q * n))]; };
+        std::printf("qwnext: timedemo %zu frames %.1f seconds %.1f fps, ms: average %.3f, median %.3f, 99%% %.3f, 99.9%% %.3f, worst %.3f\n", n, sum / 1000,
+                    n * 1000 / sum, sum / n, at(0.5), at(0.99), at(0.999), demoMs.back());
+    }
     std::printf("qwnext: sound %s, %u started, %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {

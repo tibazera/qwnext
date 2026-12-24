@@ -56,6 +56,10 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 char b[16];
                 std::snprintf(b, sizeof b, "%.2f", f);
                 r.commands.push_back(std::string("volume ") + b);
+            } else if (key == "gl_turbalpha" && w.size() > 1) {
+                char b[24];
+                std::snprintf(b, sizeof b, "r_wateralpha %.2f", std::clamp(std::atof(v.c_str()), 0.1, 1.0));
+                r.commands.push_back(b);
             } else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
             else if (key == "noskins" && w.size() > 1) {
                 if (v == "2") r.notes.push_back("noskins 2 -> 0 (o QWNext não separa \"mostrar\" de \"baixar\")");

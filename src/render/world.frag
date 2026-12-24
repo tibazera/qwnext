@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity)
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
 layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on); light: xyz origin, w radius (MAX_DLIGHTS)
@@ -28,6 +28,45 @@ void main() {
         return;
     }
     vec2 tc = uv;
+    if (pc.kind > 6.5) {  // QWNext water: see-through, moving ripples, glints of the dynamic lights
+        vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
+        vec3 view = pc.eye - wpos;
+        float dist = length(view);
+        view /= dist;
+        if (dot(n, view) < 0.0) n = -n;
+        vec2 grad = vec2(0.0);  // slope of four crossing waves, on the two axes the face lies along
+        vec3 an = abs(n);
+        vec2 p = an.z > 0.7 ? wpos.xy : an.x > an.y ? wpos.yz : wpos.xz;
+        vec2 dir = vec2(1.0, 0.3);
+        float freq = 0.045, amp = 1.0;
+        for (int i = 0; i < 4; i++) {
+            grad += dir * cos(dot(dir, p) * freq + pc.time * (1.1 + 0.45 * float(i))) * amp;
+            dir = mat2(-0.61, 0.79, -0.79, -0.61) * dir;
+            freq *= 1.9;
+            amp *= 0.72;
+        }
+        float calm = 1.0 / (1.0 + dist * 0.002);  // far ripples would only shimmer
+        vec2 slope = grad * 0.055 * calm;
+        vec3 bent = normalize(n + (an.z > 0.7 ? vec3(slope, 0.0) : an.x > an.y ? vec3(0.0, slope) : vec3(slope.x, 0.0, slope.y)));
+        vec2 st = uv * pc.texSize;
+        vec3 body = texture(tex, (st + 8.0 * sin(st.yx * 0.125 + pc.time) + grad * 5.0) / pc.texSize).rgb;
+        float edge = pow(1.0 - clamp(dot(bent, view), 0.0, 1.0), 4.0);  // Fresnel: more mirror than glass at a shallow angle
+        vec3 mean = textureLod(tex, vec2(0.5), 16.0).rgb;
+        vec3 c = body * (1.1 + 0.45 * dot(grad, vec2(0.4, 0.3))) + mean * edge * 1.5;
+        // a light from above that the map does not have: thin bright lines on the crests, in the water's own colour
+        float crest = pow(max(dot(bent, normalize(view + vec3(0.35, 0.2, 1.0) * sign(n.z + 0.001))), 0.0), 60.0);
+        vec3 glint = (mean + 0.04) * crest * 2.2 * step(0.7, an.z);
+        for (int i = 0; i < int(dl.count.x); i++) {
+            vec3 l = dl.light[i].xyz - wpos;
+            float ld = length(l), power = max(dl.light[i].w * 1.5 - ld, 0.0) / 127.5;
+            vec3 h = l / max(ld, 1.0) + view;
+            h /= max(length(h), 0.001);  // zero when the light is straight behind this spot
+            glint += dl.lightColor[i].rgb * power * (pow(max(dot(bent, h), 0.0), 90.0) * 0.9 + 0.12 * mean);
+        }
+        float a = clamp(mix(pc.ambient, min(pc.ambient + 0.35, 1.0), edge), 0.0, 1.0);
+        color = vec4(pow(max(c, vec3(0.0)), vec3(dl.count.y)) * a + glint, a);
+        return;
+    }
     if (pc.kind > 5.5) {  // r_fastturb: liquids in one colour, fullbright
         color = vec4(pow(textureLod(tex, vec2(0.5), 16.0).rgb, vec3(dl.count.y)), 1.0);
         return;
