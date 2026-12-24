@@ -21,15 +21,23 @@ if(QWNEXT_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
+# stb_image (public domain, header only): PNG, JPG and TGA pictures, and the inflate that .pk3 archives need. Pinned to one commit.
+include(FetchContent)
+FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+FetchContent_MakeAvailable(stb)
+find_package(Threads REQUIRED)
+
 add_library(qwcore STATIC
   src/proto/checksum.cpp
   src/proto/svc.cpp
   src/net/netchan.cpp
   src/net/udp.cpp src/net/browser.cpp
-  src/fs/vfs.cpp
+  src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/console.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
+target_include_directories(qwcore SYSTEM PUBLIC ${stb_SOURCE_DIR})
+target_link_libraries(qwcore PUBLIC Threads::Threads)
 if(WIN32)
   target_link_libraries(qwcore PUBLIC ws2_32 ntdll)
 endif()
@@ -71,7 +79,6 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   endif()
   # RmlUi 6.3 (D3, approved 2026-12-18): menus and HUD as RML/RCSS documents, drawn through our overlay.
   # Pinned by version and SHA-256 of the GitHub release archive; static, FreeType font engine, no Lua.
-  include(FetchContent)
   set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
   set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
   set(RMLUI_FONT_ENGINE "freetype" CACHE STRING "" FORCE)
@@ -80,11 +87,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
     DOWNLOAD_EXTRACT_TIMESTAMP ON)
   FetchContent_MakeAvailable(rmlui)
-  # stb_image (public domain, header only) decodes the UI's PNG/JPG art. Pinned to one commit.
-  FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
-  FetchContent_MakeAvailable(stb)
-  target_include_directories(qwrender PRIVATE ${stb_SOURCE_DIR})
-  target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp src/ui/stb_image.cpp)
+  target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)

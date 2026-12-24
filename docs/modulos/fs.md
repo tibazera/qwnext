@@ -20,6 +20,15 @@ Para cada diretório, em ordem: `gamedir` (se for válido e diferente de `qw`/`i
 
 O primeiro que contiver o arquivo vence. Nomes dentro do PAK são comparados em minúsculas.
 
+### Pacotes `.pk3`
+
+Um `.pk3` é um zip com texturas, modelos, mapas ou sons. Todos os da pasta são indexados na abertura, e entre eles vence o último nome em ordem alfabética, como no Quake 3 e no ezQuake.
+
+- `read(nome)`: os `.pk3` ficam por último. Eles só acrescentam o que falta, e o visual do Quake não muda por ter um pacote instalado.
+- `read(nome, true)`: os `.pk3` vêm primeiro. É o que a arte nova usa (`client.md`, "Arte nova").
+
+São aceitas entradas guardadas (método 0) e comprimidas (método 8, com o inflate da `stb_image`), de até 256 MB. O arquivo é tratado como hostil: diretório, cabeçalhos e tamanhos são conferidos, e uma entrada que mente sobre o tamanho não é entregue.
+
 ## 3. Segurança: o nome vem do servidor
 O servidor escolhe o `gamedir` e os nomes dos modelos, então tudo é tratado como entrada hostil.
 - `safeRelativePath` rejeita:
@@ -78,7 +87,7 @@ A classe `Download` guarda o estado de uma transferência e o arquivo. Quem deco
 - segundo anúncio na mesma transferência.
 
 ## 6. Limites conhecidos
-- Não lê `.pk3` (zip) (`ponytail:` no `vfs.h`). Vai ser preciso quando um mapa só existir num pk3, e junto com downloads.
+- `.pk3` com zip64 ou criptografia não abre, e o `pak.lst` do ezQuake não é lido: todo `.pk3` da pasta vale.
 - Não há cache: cada `read` abre o arquivo de novo. Para o M1 basta, porque só o BSP é lido.
 
 ## 7. Testes

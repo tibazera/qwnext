@@ -32,6 +32,8 @@ public:
     // Turns scene entities into draws: "*N" submodels and .mdl models (loaded on first sight; a model that
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
+    // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
+    struct NewArt { bool world = false, weapons = false, items = false, players = false; bool operator==(const NewArt&) const = default; } art;
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.
@@ -84,6 +86,10 @@ public:
     }
 private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
+    bool newArt(const std::string& model) const;
+    struct Loaded { std::optional<MdlModel> mdl; std::vector<std::optional<Picture>> skins; };  // skins: from a pack, by number
+    Loaded readModel(const std::string& name) const;
+    const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
     struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; };

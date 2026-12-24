@@ -1,10 +1,10 @@
-// Minimal read-only file system: loose files and .pak archives under basedir/<gamedir> and basedir/id1.
-// ponytail: no .pk3 (zip) support yet; add when a map only exists inside a pk3.
+// Minimal read-only file system: loose files, .pak and .pk3 archives under basedir/<gamedir>, basedir/qw and basedir/id1.
 #pragma once
 #include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace qw {
@@ -18,13 +18,19 @@ bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& 
 class Vfs {
 public:
     Vfs(std::string basedir, std::string gamedir);  // basedir is UTF-8 (non-ASCII folders work on Windows too)
-    std::optional<std::vector<uint8_t>> read(const std::string& path) const;
+    // The .pk3 files (texture and model packs) come last, so they only add what is missing; packs = they come first.
+    std::optional<std::vector<uint8_t>> read(const std::string& path, bool packs = false) const;
 
 private:
     struct PakEntry { std::string name; uint32_t pos, len; };
     struct Source { std::filesystem::path dir, pakFile; std::vector<PakEntry> entries; };
     // Search order as in Quake: per game dir, highest pak first, then loose files.
     std::vector<Source> sources_;
+    struct ZipEntry { uint32_t file, header, packed, size; bool deflated; };  // file: index into zips_
+    std::vector<std::filesystem::path> zips_;
+    std::unordered_map<std::string, ZipEntry> zipEntries_;  // lower-case path; the first archive in search order keeps a name
+    void addZip(const std::filesystem::path& file);
+    std::optional<std::vector<uint8_t>> readZip(const std::string& lowerPath) const;
     std::filesystem::path base_;  // every file opened must resolve inside it (no symlink escapes); from UTF-8
 };
 

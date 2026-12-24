@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <fstream>
 
+#include <stb_image.h>
+
 #include "proto/checksum.h"
 
 namespace qw {
@@ -99,12 +101,67 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
         }
         for (auto it = paks.rbegin(); it != paks.rend(); ++it) sources_.push_back(std::move(*it));
         sources_.push_back({d, {}, {}});
+        std::vector<fs::path> zips;
+        std::error_code ec;
+        for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec))
+            if (lower(it->path().extension().string()) == ".pk3" && inside(base_, it->path())) zips.push_back(it->path());
+        std::sort(zips.rbegin(), zips.rend());  // the last name wins, as in Quake 3 and ezQuake
+        for (const fs::path& z : zips) addZip(z);
     }
 }
 
-std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
+// The central directory of a zip archive. ponytail: no zip64 and no encryption, which no .pk3 uses, and no pak.lst: every
+// .pk3 of the folder counts, in the order of the names.
+void Vfs::addZip(const fs::path& file) {
+    std::error_code ec;
+    const auto fileSize = fs::file_size(file, ec);
+    if (ec || fileSize < 22 || fileSize > UINT32_MAX) return;
+    const uint32_t tailLen = static_cast<uint32_t>(std::min<uintmax_t>(fileSize, 22 + 65535)), tailPos = static_cast<uint32_t>(fileSize) - tailLen;
+    const auto tail = slurp(file, tailPos, tailLen);
+    if (!tail) return;
+    size_t e = tail->size() - 22;  // the end record sits before a comment of up to 64 KB
+    while (e > 0 && le32(&(*tail)[e]) != 0x06054b50) e--;
+    if (le32(&(*tail)[e]) != 0x06054b50) return;
+    const uint32_t dirLen = le32(&(*tail)[e + 12]), dirPos = le32(&(*tail)[e + 16]);
+    constexpr uint32_t kMaxEntry = 256u << 20;
+    if (dirPos > fileSize || dirLen > fileSize - dirPos) return;
+    const auto dir = slurp(file, dirPos, dirLen);
+    if (!dir) return;
+    zips_.push_back(file);
+    auto le16 = [&](size_t p) { return static_cast<uint32_t>((*dir)[p] | (*dir)[p + 1] << 8); };
+    for (size_t p = 0; p + 46 <= dir->size() && le32(&(*dir)[p]) == 0x02014b50;) {
+        const uint32_t flags = le16(p + 8), method = le16(p + 10), packed = le32(&(*dir)[p + 20]), size = le32(&(*dir)[p + 24]);
+        const size_t nameLen = le16(p + 28), next = p + 46 + nameLen + le16(p + 30) + le16(p + 32);
+        if (p + 46 + nameLen > dir->size()) break;
+        std::string name(reinterpret_cast<const char*>(&(*dir)[p + 46]), nameLen);
+        const uint32_t header = le32(&(*dir)[p + 42]);
+        if (!(flags & 1) && (method == 0 ? packed == size : method == 8) && size <= kMaxEntry && packed <= kMaxEntry && header < fileSize && packed < fileSize - header)
+            zipEntries_.try_emplace(lower(std::move(name)), ZipEntry{static_cast<uint32_t>(zips_.size() - 1), header, packed, size, method == 8});
+        p = next;
+    }
+}
+
+std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) const {
+    const auto it = zipEntries_.find(lowerPath);
+    if (it == zipEntries_.end()) return std::nullopt;
+    const ZipEntry& z = it->second;
+    const auto local = slurp(zips_[z.file], z.header, 30);  // its name and extra field may differ in length from the directory's
+    if (!local || le32(local->data()) != 0x04034b50) return std::nullopt;
+    const uint32_t skip = 30 + ((*local)[26] | (*local)[27] << 8) + ((*local)[28] | (*local)[29] << 8);
+    auto data = slurp(zips_[z.file], z.header + skip, z.packed);
+    if (!data || !z.deflated) return data;
+    std::vector<uint8_t> out(z.size);
+    if (stbi_zlib_decode_noheader_buffer(reinterpret_cast<char*>(out.data()), static_cast<int>(z.size), reinterpret_cast<const char*>(data->data()),
+                                         static_cast<int>(z.packed)) != static_cast<int>(z.size))
+        return std::nullopt;
+    return out;
+}
+
+std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool packs) const {
     if (!safeRelativePath(path)) return std::nullopt;
     std::string want = lower(path);
+    if (packs)
+        if (auto z = readZip(want)) return z;
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
@@ -114,7 +171,7 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path) const {
         for (auto& e : src.entries)
             if (e.name == want) return slurp(src.pakFile, e.pos, e.len);
     }
-    return std::nullopt;
+    return packs ? std::nullopt : readZip(want);
 }
 
 bool validBsp(const std::vector<uint8_t>& bsp) {

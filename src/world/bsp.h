@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "world/picture.h"
+
 namespace qw {
 
 struct WorldVertex {
@@ -28,7 +30,15 @@ struct WorldTexture {
     std::string name;
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> pixels;  // mip level 0, palette indices; empty if the BSP holds no pixels (external WAD)
+    uint32_t item = 0;            // the brush model (pickup BSP) it was joined with, 0 = the map's own
+    Picture picture;              // drawn in its place when not empty; width and height above still scale the coordinates
 };
+
+// GLQuake R_TextureAnimation. Textures +0NAME..+9NAME take turns, five a second; +aNAME..+jNAME are the other set, shown by
+// an entity whose frame is not 0 (a pressed button). One entry per texture, both lists empty when it does not take part.
+struct TextureAnim { std::vector<int32_t> own, other; };
+std::vector<TextureAnim> textureAnims(const std::vector<WorldTexture>& textures);
+int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double time);
 
 struct BspWorld {
     std::vector<WorldVertex> vertices;

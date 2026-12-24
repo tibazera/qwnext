@@ -473,7 +473,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "r_sky3d", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -663,10 +663,10 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"minimo", "r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
             if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
@@ -809,8 +809,8 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "%s %.2f", c.c_str(), (c == "scr_consize" ? settings.conSize : settings.conAlpha) / 100.0);
             console.print(b);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
-            bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
+            bool& b = settings.newArt(c) ? *settings.newArt(c) : c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
@@ -822,6 +822,11 @@ int main(int argc, char** argv) {
                     : c == "show_ping" ? settings.showPing : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
+        } else if (c == "r_newart") {  // all four at once
+            const std::string v = rest();
+            if (v == "0" || v == "1") { settings.newWorld = settings.newWeapons = settings.newItems = settings.newPlayers = v == "1"; saveSettings(); }
+            else if (!blank(v)) console.print("r_newart: 0 (arte do Quake) ou 1 (arte nova dos pacotes)");
+            for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + std::string(*settings.newArt(k) ? " 1" : " 0"));
         } else if (c == "cl_fakeshaft") {
             const std::string v = rest();
             if (!blank(v)) {
@@ -1234,15 +1239,18 @@ int main(int argc, char** argv) {
         }
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
         // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
-        if (assets && !mapKey.empty() && (!hasSource() || !ready || parser()->models.size() < 2)) {
+        const qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, settings.newPlayers};
+        const bool artChanged = assets && !(assets->art == art);  // switched while playing: the same map again, from the other files
+        if (assets && !mapKey.empty() && (artChanged || !hasSource() || !ready || parser()->models.size() < 2)) {
             r->unloadWorld();
             assets = std::make_unique<qw::Assets>(*vfs, *r);
             if (!assets->loadPalette(err)) return fail(err);
             mapKey.clear();
             camMap.clear();
             scene = qw::Scene{};
-            std::printf("qwnext: map dropped while the next one signs on\n");
+            std::printf(artChanged ? "qwnext: loading the map again with the other art\n" : "qwnext: map dropped while the next one signs on\n");
         }
+        if (assets) assets->art = art;
         if (ready) {
             const qw::SvcParser& ps = *parser();
             if (ps.models.size() >= 2) {  // first map or a map change
@@ -1258,6 +1266,7 @@ int main(int argc, char** argv) {
                         assets.reset();
                         vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
                         assets = std::make_unique<qw::Assets>(*vfs, *r);
+                        assets->art = art;
                         if (!assets->loadPalette(err)) return fail(err);
                     }
                     firstFrameOfMap = true;

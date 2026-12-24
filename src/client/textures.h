@@ -1,0 +1,28 @@
+// Pictures from texture packs, with ezQuake's names: textures/MAP/NAME, textures/NAME, textures/bmodels/NAME and
+// textures/models/MODEL_SKIN, as .tga, .png or .jpg, plus NAME_luma for what glows.
+#pragma once
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "fs/vfs.h"
+#include "world/bsp.h"
+#include "world/picture.h"
+
+namespace qw {
+
+// Runs work(0) .. work(n - 1) on several threads and waits for all. An exception leaves that one undone.
+void parallel(size_t n, const std::function<void(size_t)>& work);
+
+// The first of `names` (no extension) that exists and decodes, with its luma worked in (glow). Nothing if there is none.
+std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow = true);
+
+// Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
+// Sky textures keep the original. Decodes on several threads. Returns how many were found.
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, bool world, bool items);
+
+// Where a pack keeps the skin of a model: progs/g_rock.mdl, skin 0 -> textures/models/g_rock_0, textures/g_rock_0.
+std::vector<std::string> skinNames(const std::string& model, int skin);
+
+}  // namespace qw

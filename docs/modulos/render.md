@@ -53,7 +53,7 @@ Conferido com `pub1b.qwd` (servidor público na França, gravado no M1): em t=60
 
 ### Modelos MDL
 
-`Renderer::loadModel(mdl, palette, err)` envia todas as poses do modelo num vertex buffer só (formato `WorldVertex`, sem lightmap) e a skin como textura. Devolve um handle. Os modelos são liberados junto com o mundo, porque os descriptor sets deles ficam no pool do mundo, que tem espaço fixo para 256 skins (`ponytail:`).
+`Renderer::loadModel(mdl, palette, err)` envia todas as poses do modelo num vertex buffer só (formato `WorldVertex`, sem lightmap) e a skin como textura. Devolve um handle. Os modelos são liberados junto com o mundo, porque os descriptor sets deles ficam no pool do mundo, que tem espaço fixo para 2048 imagens (`ponytail:`). A skin pode ser uma imagem de qualquer tamanho (`Picture`), porque as UVs se dividem pelo tamanho da skin original. O mesmo vale para as texturas do mapa.
 
 `renderOffscreen(camera, entities, ...)` desenha o mundo e depois cada `DrawEntity`:
 - usa um draw não indexado a partir de `pose * vertsPerPose`;

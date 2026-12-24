@@ -36,7 +36,7 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | Migração da config | **Atrás** | Das 526 variáveis de cliente alteradas nas 49 configs desta máquina (sem HUD nem servidor), o `importcfg` aproveita 12. Outras 26 já existem no QWNext e são ignoradas, entre elas `sensitivity`, `crosshair`, `m_yaw` e `cl_maxfps` |
 | Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |
 | Partículas, bloom e água | **Diferencial nosso**, falta comparar lado a lado | Partículas calculadas na GPU (`src/render/fx.vert`). As do ezQuake (`r_particles_qmb.c`) e do FTE (`p_script.c`) são calculadas na CPU |
-| Iluminação e texturas do mapa | **Atrás** | Sem `.lit`, BSPX e texturas externas. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686`. Também não lemos `.pk3` (`src/fs/vfs.h:2`), onde os pacotes de textura costumam vir |
+| Iluminação e texturas do mapa | **Atrás na luz, em dia nas texturas** | Texturas externas, luma, `.pk3`, MD3 e texturas animadas entraram em 24/12. Sem `.lit` e BSPX. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686` |
 | Nitidez da imagem | **Atrás** | Sem filtro anisotrópico, MSAA e FXAA |
 | Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
 | Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
@@ -77,7 +77,7 @@ Em ordem de diferença a olho nu em dm3, dm6 e aerowalk, na minha estimativa. Po
 
 | ID | Entrega | Esforço | Observação |
 |---|---|---|---|
-| V1 | `.pk3`, texturas externas e camada luma | M | Libera os pacotes que os jogadores já têm |
+| V1 | **Feito em 2026-12-24.** `.pk3`, texturas externas e camada luma | M | Libera os pacotes que os jogadores já têm |
 | V2 | Luz colorida do mapa: `.lit` e BSPX (`RGBLIGHTING`, `LIGHTING_E5BGR9`) | M | Base para tudo o que vem depois |
 | V3 | Filtro anisotrópico e antisserrilhado | P | Nitidez no chão e nas bordas. Desligado no competitivo |
 | V4 | Sombra de contato sob jogadores e itens | M | Tira a impressão de que flutuam |
@@ -94,7 +94,7 @@ Refazer do zero as texturas e os modelos das armas: fiéis às formas e às core
 
 | ID | Entrega | Esforço | Como provamos |
 |---|---|---|---|
-| A1 | Carregar texturas e modelos externos, com a opção clássico ou novo para mundo, armas, itens e jogadores | M | Com "clássico", imagem idêntica à de hoje |
+| A1 | **Feito em 2026-12-24** (`client.md`, "Arte nova"); falta a textura comprimida para 4K. Carregar texturas e modelos externos, com a opção clássico ou novo para mundo, armas, itens e jogadores | M | Com "clássico", imagem idêntica à de hoje |
 | A2 | Inventário por uso: primeiro o que aparece em dm3, dm6, dm2, dm4 e nos mapas da comunidade | P | Lista gerada dos `.pak`, com contagem |
 | A3 | Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
 | A4 | Texturas do mundo com cor, relevo, rugosidade e brilho | G | Sem emendas; 2048 por padrão e 4096 opcional, dentro da memória de vídeo combinada |

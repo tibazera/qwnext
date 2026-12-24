@@ -49,6 +49,68 @@ std::optional<std::vector<uint8_t>> loadPcxSkin(const std::vector<uint8_t>& data
     return out;
 }
 
+std::optional<MdlModel> loadMd3(const std::vector<uint8_t>& data, std::string& skinFile) {
+    Rd r{data};
+    auto at = [&](size_t p, const char* id) { return p + 108 <= data.size() && std::memcmp(&data[p], id, 4) == 0; };
+    if (!at(0, "IDP3")) return std::nullopt;
+    r.p = 4;
+    if (r.i32() != 15) return std::nullopt;
+    r.skip(64);
+    MdlModel m;
+    m.flags = static_cast<uint32_t>(r.i32()) & ~kMdlSpriteFlag;
+    const int32_t frames = r.i32();
+    r.skip(4);  // tags
+    const int32_t surfaces = r.i32();
+    r.skip(4 + 4 + 4);  // skins, frames and tags offsets
+    size_t surface = static_cast<uint32_t>(r.i32());
+    if (frames < 1 || frames > 1024 || surfaces < 1 || surfaces > 32) return std::nullopt;
+    std::vector<std::vector<MdlVertex>> poses(static_cast<size_t>(frames));
+    size_t total = 0;
+    skinFile.clear();
+    for (int32_t s = 0; s < surfaces; s++) {
+        if (!at(surface, "IDP3")) return std::nullopt;
+        r.p = surface + 72;
+        const int32_t n = r.i32(), shaders = r.i32(), verts = r.i32(), tris = r.i32();
+        const size_t triPos = surface + static_cast<uint32_t>(r.i32()), shaderPos = surface + static_cast<uint32_t>(r.i32()),
+                     stPos = surface + static_cast<uint32_t>(r.i32()), xyzPos = surface + static_cast<uint32_t>(r.i32());
+        surface += static_cast<uint32_t>(r.i32());
+        if (n != frames || verts < 1 || verts > 65536 || tris < 1 || tris > 65536) return std::nullopt;
+        if ((total += static_cast<size_t>(tris) * 3 * static_cast<size_t>(frames)) > size_t{1} << 24) return std::nullopt;  // a small file must not ask for gigabytes
+        r.p = triPos;
+        if (!r.have(static_cast<size_t>(tris) * 12)) return std::nullopt;
+        r.p = stPos;
+        if (!r.have(static_cast<size_t>(verts) * 8)) return std::nullopt;
+        r.p = xyzPos;
+        if (!r.have(static_cast<size_t>(verts) * 8 * static_cast<size_t>(frames))) return std::nullopt;
+        if (skinFile.empty() && shaders > 0 && shaderPos + 64 <= data.size())
+            skinFile.assign(reinterpret_cast<const char*>(&data[shaderPos]), strnlen(reinterpret_cast<const char*>(&data[shaderPos]), 64));
+        for (int32_t c = 0; c < tris * 3; c++) {
+            r.p = triPos + static_cast<size_t>(c) * 4;
+            const int32_t v = r.i32();
+            if (v < 0 || v >= verts) return std::nullopt;
+            MdlVertex out;
+            r.p = stPos + static_cast<size_t>(v) * 8;
+            out.st[0] = r.f32();
+            out.st[1] = r.f32();
+            for (int32_t f = 0; f < frames; f++) {
+                const uint8_t* q = &data[xyzPos + (static_cast<size_t>(f) * static_cast<size_t>(verts) + static_cast<size_t>(v)) * 8];
+                for (int k = 0; k < 3; k++) out.pos[k] = static_cast<int16_t>(q[2 * k] | q[2 * k + 1] << 8) / 64.0f;
+                poses[static_cast<size_t>(f)].push_back(out);
+            }
+        }
+    }
+    m.skinWidth = m.skinHeight = 1;
+    m.skin = {15};  // white, until its picture is found
+    m.vertsPerPose = static_cast<uint32_t>(poses[0].size());
+    for (int32_t f = 0; f < frames; f++) {
+        m.poses.insert(m.poses.end(), poses[static_cast<size_t>(f)].begin(), poses[static_cast<size_t>(f)].end());
+        m.frameFirstPose.push_back(static_cast<uint32_t>(f));
+        m.frameNumPoses.push_back(1);
+        m.frameTimes.emplace_back();
+    }
+    return m;
+}
+
 std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& data) {
     Rd r{data};
     if (data.size() < 36 || std::memcmp(data.data(), "IDSP", 4) != 0) return std::nullopt;

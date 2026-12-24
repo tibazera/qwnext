@@ -1,13 +1,12 @@
 #include "world/bsp.h"
 
-#include <string>
-
-#include <cstdlib>
-
-#include <cstdio>
-
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <map>
+#include <string>
 
 namespace qw {
 namespace {
@@ -163,6 +162,33 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
     return w;
 }
 
+std::vector<TextureAnim> textureAnims(const std::vector<WorldTexture>& textures) {
+    auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; };
+    std::map<std::pair<uint32_t, std::string>, std::array<std::map<char, int32_t>, 2>> sets;  // (BSP, name) -> +0..+9 and +a..+j
+    auto setOf = [&](const WorldTexture& t) -> std::array<std::map<char, int32_t>, 2>* {
+        if (t.name.size() < 3 || t.name[0] != '+') return nullptr;
+        std::string name = t.name.substr(1);
+        for (char& c : name) c = lower(c);
+        if (!((name[0] >= '0' && name[0] <= '9') || (name[0] >= 'a' && name[0] <= 'j'))) return nullptr;
+        return &sets[{t.item, name.substr(1)}];
+    };
+    for (size_t i = 0; i < textures.size(); i++)
+        if (auto* s = setOf(textures[i])) (*s)[textures[i].name[1] > '9'].try_emplace(lower(textures[i].name[1]), static_cast<int32_t>(i));
+    std::vector<TextureAnim> out(textures.size());
+    for (size_t i = 0; i < textures.size(); i++)
+        if (auto* s = setOf(textures[i])) {
+            const bool letter = textures[i].name[1] > '9';
+            for (const auto& [c, t] : (*s)[letter]) out[i].own.push_back(t);
+            for (const auto& [c, t] : (*s)[!letter]) out[i].other.push_back(t);
+        }
+    return out;
+}
+
+int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double time) {
+    const std::vector<int32_t>& f = pressed && !a.other.empty() ? a.other : a.own;
+    return f.empty() ? self : f[static_cast<size_t>(std::max(time, 0.0) * 5) % f.size()];
+}
+
 uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
     const uint32_t vBase = static_cast<uint32_t>(w.vertices.size()), iBase = static_cast<uint32_t>(w.indices.size());
     const int32_t tBase = static_cast<int32_t>(w.textures.size());
@@ -171,6 +197,7 @@ uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
     w.vertices.insert(w.vertices.end(), it.vertices.begin(), it.vertices.end());
     for (uint32_t i : it.indices) w.indices.push_back(i + vBase);
     w.textures.insert(w.textures.end(), it.textures.begin(), it.textures.end());
+    for (size_t i = static_cast<size_t>(tBase); i < w.textures.size(); i++) w.textures[i].item = static_cast<uint32_t>(w.models.size());
     w.lighting.insert(w.lighting.end(), it.lighting.begin(), it.lighting.end());
     const BspWorld::Model m0 = it.models.empty() ? BspWorld::Model{0, static_cast<uint32_t>(it.faces.size())} : it.models[0];
     for (const WorldFace& f0 : it.faces) {

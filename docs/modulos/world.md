@@ -10,12 +10,16 @@ Saída (`BspWorld`):
 - `vertices`: posição, coordenadas de textura em texels (`st`) e coordenadas de lightmap em luxels a partir da origem do lightmap da face (`lm`, já com +0,5 para cair no centro do luxel).
 - `indices`: cada face em leque de triângulos.
 - `faces`: faixa de índices, textura, tamanho do lightmap (`lmW` x `lmH`), `lightofs`, os 4 `styles` e as flags do texinfo. Faces especiais (flag 1: céu, água) ficam sem lightmap.
-- `textures`: nome, tamanho e pixels do mip 0 em índices de paleta. Vem vazio quando a textura não está no BSP.
+- `textures`: nome, tamanho e pixels do mip 0 em índices de paleta. Vem vazio quando a textura não está no BSP. `item` diz de qual BSP de item a textura veio (0 = do mapa) e `picture` é a imagem de um pacote que entra no lugar dela, de qualquer tamanho.
 - `lighting`: o lump de luz como está, 8 bits por luxel.
 
 O tamanho do lightmap segue o Quake: extents de `s` e `t` sobre os vértices, `floor(min/16)` e `ceil(max/16)`, mais 1. O cálculo usa double, como o Quake, para não deslocar luxels em mapas com coordenadas grandes.
 
 Toda leitura confere limites. Qualquer índice, offset ou tamanho fora do arquivo faz a função devolver vazio, sem ler além do buffer.
+
+### Texturas animadas
+
+`textureAnims(textures)` junta as texturas que se revezam, como o `R_TextureAnimation` do GLQuake: `+0NOME` a `+9NOME`, cinco trocas por segundo, e `+aNOME` a `+jNOME`, o outro conjunto, que aparece quando a entidade está com `frame` diferente de 0 (botão apertado). `animatedTexture` escolhe a da vez. Texturas de BSPs diferentes não se misturam. Até 2026-12-24 nada disso existia aqui: telas ficavam paradas e o botão apertado não mudava.
 
 ## Testes
 
@@ -52,6 +56,8 @@ O atlas do dm2 cabe em 512x512. O teste confere a posição, os valores dos luxe
 `padSkin(model, skin)` dá a cada texel que nenhum triângulo usa a cor do texel usado mais próximo. O fundo das skins do Quake é azul em volta do fogo e preto em volta dos jogadores, e o filtro e os mipmaps o puxavam para as bordas do modelo visto de longe (as tochas ficavam roxas). O GLQuake e o ezQuake têm um remédio parcial (`Mod_FloodFillSkin`), que não age quando o fundo é preto. `loadMdl` já trata as skins do modelo; o cliente trata também as skins PCX. Nenhum texel usado muda. Um arquivo hostil, com triângulos enormes, fica sem o tratamento em vez de travar o carregamento.
 
 `dropFullbright(model)` tira os triângulos com algum vértice num texel fullbright (índice 224 em diante). No `progs/flame.mdl` são exatamente os do fogo: sobra o cabo da tocha.
+
+`loadMd3(bytes, skinFile)` lê um modelo do Quake 3 (MD3, versão 15) para a mesma estrutura: uma pose por frame, posições em 1/64 de unidade e `st` de 0 a 1 (por isso a skin vira 1x1 até a imagem chegar). `skinFile` devolve o nome da skin que o modelo pede. `ponytail:` as superfícies são juntadas e usam a imagem da primeira. O total de vértices é limitado a 16 milhões, para um arquivo pequeno não pedir gigabytes.
 
 Os testes montam um MDL de um triângulo, com uma frame simples e uma em grupo, e conferem:
 - posições escaladas e transladadas;

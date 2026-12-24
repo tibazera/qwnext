@@ -31,6 +31,7 @@
 #include "world/mdl.h"
 #include "client/scene.h"
 #include "client/cfgimport.h"
+#include "client/textures.h"
 #include "client/particles.h"
 #include "client/effects.h"
 #include "render/sky.h"
@@ -1534,7 +1535,125 @@ static void testRecordedAngles() {
     std::remove(path.c_str());
 }
 
+struct ZipFile { std::string name; std::vector<uint8_t> packed; uint32_t size; uint16_t method; };
+static void le(std::vector<uint8_t>& v, uint32_t x, int bytes) { for (int k = 0; k < bytes; k++) v.push_back(static_cast<uint8_t>(x >> (8 * k))); }
+static std::vector<uint8_t> makeZip(const std::vector<ZipFile>& files) {
+    std::vector<uint8_t> out, dir;
+    for (const ZipFile& f : files) {
+        const uint32_t at = static_cast<uint32_t>(out.size());
+        auto common = [&](std::vector<uint8_t>& v) {
+            le(v, 20, 2); le(v, 0, 2); le(v, f.method, 2); le(v, 0, 4); le(v, 0, 4);  // version, flags, method, time, crc
+            le(v, static_cast<uint32_t>(f.packed.size()), 4); le(v, f.size, 4); le(v, static_cast<uint32_t>(f.name.size()), 2);
+        };
+        le(out, 0x04034b50, 4); common(out); le(out, 3, 2);  // an extra field the directory does not have
+        out.insert(out.end(), f.name.begin(), f.name.end());
+        le(out, 0, 3);
+        out.insert(out.end(), f.packed.begin(), f.packed.end());
+        le(dir, 0x02014b50, 4); le(dir, 20, 2); common(dir); dir.resize(dir.size() + 12); le(dir, at, 4);
+        dir.insert(dir.end(), f.name.begin(), f.name.end());
+    }
+    const uint32_t pos = static_cast<uint32_t>(out.size());
+    out.insert(out.end(), dir.begin(), dir.end());
+    le(out, 0x06054b50, 4); le(out, 0, 4); le(out, static_cast<uint32_t>(files.size()), 2); le(out, static_cast<uint32_t>(files.size()), 2);
+    le(out, static_cast<uint32_t>(dir.size()), 4); le(out, pos, 4); le(out, 0, 2);
+    return out;
+}
+
+static std::vector<uint8_t> tga(uint16_t w, uint16_t h, std::array<uint8_t, 4> c) {
+    std::vector<uint8_t> f = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    le(f, w, 2); le(f, h, 2); f.push_back(32); f.push_back(0x28);
+    for (int i = 0; i < w * h; i++) for (int k : {2, 1, 0, 3}) f.push_back(c[static_cast<size_t>(k)]);
+    return f;
+}
+
+static void testNewArt() {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "qwnext_test_art";
+    fs::remove_all(base);
+    auto write = [&](const std::string& name, const std::vector<uint8_t>& d) {
+        fs::create_directories((base / name).parent_path());
+        std::ofstream(base / name, std::ios::binary).write(reinterpret_cast<const char*>(d.data()), static_cast<std::streamsize>(d.size()));
+    };
+    auto text = [](const std::optional<std::vector<uint8_t>>& d) { return d ? std::string(d->begin(), d->end()) : std::string("(none)"); };
+    auto stored = [](const std::string& name, const std::string& s) { return ZipFile{name, {s.begin(), s.end()}, static_cast<uint32_t>(s.size()), 0}; };
+    const std::vector<uint8_t> packed = {0x2b, 0x49, 0xad, 0x28, 0x29, 0x2d, 0x4a, 0x54, 0xc8, 0xcb, 0x2f, 0x4b, 0xd4, 0x51, 0x28, 0xc1, 0xc9, 0x53, 0x04, 0x00};
+    write("qw/progs/a.mdl", {'l', 'o', 'o', 's', 'e'});
+    write("qw/alone.txt", {'d'});
+    write("qw/a.pk3", makeZip({stored("both.txt", "first archive"), stored("progs/a.mdl", "new")}));
+    write("qw/b.PK3", makeZip({stored("Both.txt", "last archive"), {"packed.txt", packed, 41, 8}, {"liar.txt", packed, 40, 8}, {"odd.txt", packed, 41, 12}}));
+    const std::vector<uint8_t> whole = makeZip({stored("cut.txt", "cut")});
+    {
+        const Vfs v(base.string(), "qw");
+        assert(text(v.read("both.txt")) == "last archive" && text(v.read("packed.txt")) == "textura nova, textura nova, textura nova!");
+        assert(!v.read("liar.txt") && !v.read("odd.txt") && !v.read("nothing.txt") && !v.read("../both.txt"));
+        assert(text(v.read("progs/A.mdl")) == "loose" || text(v.read("progs/a.mdl")) == "loose");  // archives only add...
+        assert(text(v.read("progs/a.mdl", true)) == "new" && text(v.read("alone.txt", true)) == "d");  // ...unless new art is asked for
+    }
+    for (size_t n = 0; n < whole.size(); n++) {  // cut anywhere, or with any byte broken: no crash, never a wrong length
+        write("qw/c.pk3", {whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(n)});
+        assert(!Vfs(base.string(), "qw").read("cut.txt"));
+        std::vector<uint8_t> bad = whole;
+        bad[n] ^= 0xff;
+        write("qw/c.pk3", bad);
+        const auto d = Vfs(base.string(), "qw").read("cut.txt");
+        assert(!d || d->size() == 3);
+    }
+
+    // Pictures: the map's own folder first, '*' written as '#', skies left alone, what glows worked in.
+    write("qw/textures/wall.tga", tga(4, 2, {1, 1, 1, 255}));
+    write("qw/textures/dm9/wall.tga", tga(4, 2, {100, 50, 0, 9}));
+    write("qw/textures/dm9/wall_luma.tga", tga(2, 1, {0, 100, 40, 255}));
+    write("qw/textures/#lava1.tga", tga(1, 1, {250, 0, 0, 255}));
+    write("qw/textures/sky1.tga", tga(1, 1, {0, 0, 250, 255}));
+    write("qw/textures/bmodels/box.tga", tga(1, 1, {7, 7, 7, 255}));
+    write("qw/textures/broken.tga", {1, 2, 3});
+    const Vfs v(base.string(), "qw");
+    auto named = [](const char* n, uint32_t item = 0) { WorldTexture t; t.name = n; t.width = t.height = 16; t.item = item; return t; };
+    std::vector<WorldTexture> t = {named("wall"), named("*lava1"), named("sky1"), named("broken"), named("box", 1), named("wall", 1)};
+    auto map = t;
+    assert(replaceTextures(v, "maps/dm9.bsp", map, true, false) == 2);
+    assert(map[0].picture.w == 4 && map[0].picture.h == 2 && map[0].picture.rgba.size() == 32 && map[0].width == 16);
+    assert(map[0].picture.rgba[0] == 100 && map[0].picture.rgba[1] == 150 && map[0].picture.rgba[2] == 40 && map[0].picture.rgba[3] == 255 * 140 / 290);
+    assert(map[1].picture.rgba == (std::vector<uint8_t>{250, 0, 0, 0}) && map[2].picture.rgba.empty() && map[4].picture.rgba.empty());
+    assert(replaceTextures(v, "maps/dm9.bsp", t, false, true) == 2);
+    assert(t[0].picture.rgba.empty() && t[4].picture.rgba[0] == 7 && t[5].picture.rgba[0] == 1);  // a box does not use the map's folder
+    assert(loadPicture(v, {"textures/none", "textures/dm9/wall"}, false)->rgba[3] == 0 && !loadPicture(v, {"textures/none"}));
+    assert(skinNames("progs/g_rock.mdl", 2) == (std::vector<std::string>{"textures/models/g_rock_2", "textures/g_rock_2"}));
+    fs::remove_all(base);
+
+    // Textures that take turns, and the other set of a pressed button.
+    const std::vector<WorldTexture> names = {named("+0scr"), named("+1SCR"), named("+ascr"), named("wall"), named("+0scr", 1), named("+zscr"), named("+")};
+    const std::vector<TextureAnim> a = textureAnims(names);
+    assert(a[0].own == (std::vector<int32_t>{0, 1}) && a[0].other == std::vector<int32_t>{2} && a[2].other == a[0].own && a[4].own == std::vector<int32_t>{4});
+    assert(animatedTexture(a[1], 1, false, 0.1) == 0 && animatedTexture(a[1], 1, false, 0.3) == 1 && animatedTexture(a[1], 1, false, 0.5) == 0);
+    assert(animatedTexture(a[0], 0, true, 0.3) == 2 && animatedTexture(a[4], 4, true, 9) == 4 && animatedTexture(a[3], 3, true, 1) == 3 && a[5].own.empty() && a[6].own.empty());
+
+    // MD3: one triangle in two frames.
+    std::vector<uint8_t> m = {'I', 'D', 'P', '3'};
+    le(m, 15, 4); m.resize(72); for (uint32_t x : {8u, 2u, 0u, 1u, 0u, 0u, 0u, 108u, 0u}) le(m, x, 4);
+    m.insert(m.end(), {'I', 'D', 'P', '3'}); m.resize(108 + 72);
+    for (uint32_t x : {2u, 1u, 3u, 1u, 108u, 120u, 188u, 212u, 260u}) le(m, x, 4);
+    for (uint32_t x : {2u, 1u, 0u}) le(m, x, 4);
+    const std::string skin = "progs/v_new.tga";
+    m.insert(m.end(), skin.begin(), skin.end()); m.resize(108 + 188);
+    for (float f : {0.f, 0.f, 0.25f, 0.5f, 1.f, 1.f}) { uint32_t u; std::memcpy(&u, &f, 4); le(m, u, 4); }
+    for (int f = 0; f < 2; f++) for (int i = 0; i < 3; i++) { for (int k = 0; k < 3; k++) le(m, static_cast<uint16_t>(-64 * (100 * f + 10 * i + k)), 2); le(m, 0, 2); }
+    std::string file;
+    const auto md3 = loadMd3(m, file);
+    assert(md3 && file == skin && md3->flags == 8 && md3->vertsPerPose == 3 && md3->poses.size() == 6 && md3->frameFirstPose.size() == 2);
+    assert(md3->poses[0].pos[1] == -21 && md3->poses[0].st[0] == 1 && md3->poses[1].st[1] == 0.5f && md3->poses[5].pos[2] == -102 && mdlPose(*md3, 1, 7) == 1);
+    for (size_t n = 0; n < m.size(); n++) assert(!loadMd3({m.begin(), m.begin() + static_cast<std::ptrdiff_t>(n)}, file));
+    for (size_t n = 0; n < m.size(); n++) for (uint8_t x : {0x01, 0x80, 0xff}) { auto bad = m; bad[n] ^= x; loadMd3(bad, file); }
+
+    // The switches: with the preset in an older file, kept when saved, off with ezQuake's gl_no24bit.
+    const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());
+    assert(d.newWorld && d.newWeapons && d.newItems && d.newPlayers && Settings::parse("gfx_preset qwnext\nfov 100\n").newWorld);
+    assert(!old.newWorld && !old.newWeapons && old.newItems && !old.newPlayers && !again.newWorld && again.newItems && !again.newPlayers);
+    assert(importEzCfg("gl_no24bit 1", {}).commands == std::vector<std::string>{"r_newart 0"});
+}
+
 int main() {
+    testNewArt();
     testBoxCollision();
     testPlayerMove();
     testMotion();

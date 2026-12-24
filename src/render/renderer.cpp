@@ -420,13 +420,16 @@ public:
             skies_.clear();
             for (const WorldTexture& t : w.textures) {
                 bool ok = !t.pixels.empty() && t.width && t.height;
-                std::vector<uint8_t> rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
-                uint32_t tw = ok ? t.width : 8, th = ok ? t.height : 8;
+                const bool pic = !t.picture.rgba.empty();
+                std::vector<uint8_t> own;
+                if (!pic) own = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
+                std::vector<uint8_t>& rgba = own;
+                const uint32_t tw = pic ? t.picture.w : ok ? t.width : 8, th = pic ? t.picture.h : ok ? t.height : 8;
                 if (ok && isSky(t.name)) skyAlpha(t, rgba);
                 textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                 VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
-                upload(textures_.back(), rgba.data(), rgba.size());
-                texSizes_.push_back({static_cast<float>(ok ? t.width : 64), static_cast<float>(ok ? t.height : 64)});
+                upload(textures_.back(), pic ? t.picture.rgba.data() : rgba.data(), pic ? t.picture.rgba.size() : rgba.size());
+                texSizes_.push_back({static_cast<float>(t.width ? t.width : 64), static_cast<float>(t.height ? t.height : 64)});
                 {
                     std::string low = t.name;
                     for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
@@ -463,9 +466,9 @@ public:
             upload(lightmap_, lmPixels.data(), lmPixels.size());
 
             // Descriptor sets: one per texture (set 0) and one for the lightmap (set 1).
-            // ponytail: fixed room for 256 model skins plus 32 player-colour skins (one per slot); a model past that fails to
-            // load (raise it or add a second pool).
-            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 256 + 32)};
+            // ponytail: fixed room for 2048 model skins (every precached model, sprite frame and player colour); a model past
+            // that fails to load (raise it or add a second pool).
+            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 2048)};
             VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
             dpi.maxSets = ps.descriptorCount;
             dpi.poolSizeCount = 1;
@@ -473,6 +476,8 @@ public:
             VK(vkCreateDescriptorPool(dev_, &dpi, nullptr, &descPool_));
             texSets_.resize(textures_.size());
             for (size_t i = 0; i < textures_.size(); i++) texSets_[i] = makeSet(textures_[i].view, texSampler_);
+            texAnims_ = textureAnims(w.textures);
+            texAnims_.resize(textures_.size());
             lmSet_ = makeSet(lightmap_.view, lmSampler_);
 
             // Per BSP model (0 = world, 1.. = submodels), group faces by (texture, lit) so each batch is one draw.
@@ -504,7 +509,7 @@ public:
         }
     }
 
-    int loadModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, std::string& err) override {
+    int loadModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, std::string& err, const Picture* skin) override {
         try {
             if (!descPool_) throw VkError("load the world before models");
             Model md;
@@ -518,7 +523,8 @@ public:
                 v[i].lm[0] = v[i].lm[1] = 0;
             }
             // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
-            auto rgba = paletteToRgba(m.skin, pal);
+            auto rgba = skin ? skin->rgba : paletteToRgba(m.skin, pal);
+            const uint32_t sw = skin ? skin->w : m.skinWidth, sh = skin ? skin->h : m.skinHeight;
             md.sprite = (m.flags & kMdlSpriteFlag) != 0;
             if (md.sprite)
                 for (size_t i = 0; i < m.skin.size(); i++) rgba[i * 4 + 3] = m.skin[i] == 255 ? 0 : 255;
@@ -528,9 +534,8 @@ public:
             md.vbuf = createStaticBuffer(v.data(), v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             Image img;
             try {
-                img = createImage(m.skinWidth, m.skinHeight, VK_FORMAT_R8G8B8A8_UNORM,
-                                  VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
-                                  mipCount(m.skinWidth, m.skinHeight));
+                img = createImage(sw, sh, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                  VK_IMAGE_ASPECT_COLOR_BIT, mipCount(sw, sh));
             } catch (...) {
                 destroy(md.vbuf);
                 throw;
@@ -556,17 +561,20 @@ public:
     }
 
     int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& pal, std::string& err) override {
+        if (model < 0 || static_cast<size_t>(model) >= models_.size()) { err = "no such model"; return -1; }
+        const uint32_t w = static_cast<uint32_t>(models_[model].texSize[0]), h = static_cast<uint32_t>(models_[model].texSize[1]);
+        if (indices.size() != static_cast<size_t>(w) * h) { err = "skin size differs from the model's"; return -1; }
+        return createSkin({w, h, paletteToRgba(indices, pal)}, err);
+    }
+    int createSkin(const Picture& p, std::string& err) override {
         try {
-            if (model < 0 || static_cast<size_t>(model) >= models_.size()) throw VkError("no such model");
-            const uint32_t w = modelTextures_[models_[model].texture].w, h = modelTextures_[models_[model].texture].h;  // copies: reserve may move
-            if (indices.size() != static_cast<size_t>(w) * h) throw VkError("skin size differs from the model's");
-            auto rgba = paletteToRgba(indices, pal);
+            if (!descPool_) throw VkError("load the world before skins");
             modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
             modelTextures_.reserve(modelTextures_.size() + 1);
-            Image img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
+            Image img = createImage(p.w, p.h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(p.w, p.h));
             try {
-                upload(img, rgba.data(), rgba.size());
+                upload(img, p.rgba.data(), p.rgba.size());
                 modelSets_.push_back(makeSet(img.view, texSampler_));
             } catch (...) {
                 destroy(img);
@@ -585,8 +593,7 @@ public:
             if (skin < 0 || static_cast<size_t>(skin) >= modelTextures_.size()) throw VkError("no such skin");
             if (model < 0 || static_cast<size_t>(model) >= models_.size()) throw VkError("no such model");
             Image& img = modelTextures_[skin];
-            const Image& own = modelTextures_[models_[model].texture];
-            if (img.w != own.w || img.h != own.h || indices.size() != static_cast<size_t>(img.w) * img.h) throw VkError("skin size differs");
+            if (indices.size() != static_cast<size_t>(img.w) * img.h) throw VkError("skin size differs");
             auto rgba = paletteToRgba(indices, pal);
             idleOrThrow();  // the old pixels may still be sampled by the frame in flight
             upload(img, rgba.data(), rgba.size(), true);
@@ -1739,14 +1746,15 @@ private:
         auto see = [&](const Batch& b) { return niceWater && static_cast<size_t>(b.texture) < isWater_.size() && isWater_[b.texture]; };
         auto cloudy = [&](const Batch& b) { return sky3d_ && !fastSky_ && skyNoise_.img && static_cast<size_t>(b.texture) < skies_.size() && skies_[b.texture].clouds; };
         bool waterLeft = false, skyLeft = false;
-        auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp, bool waterPass = false) {
+        auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp, bool pressed, bool waterPass = false) {
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
                 const Batch& b = batches_[bi];
                 const bool water = see(b);
                 if (cloudy(b)) { skyLeft = true; continue; }
                 if ((water && clearWater) != waterPass) { waterLeft = true; continue; }  // water waits until all that is solid is drawn
-                vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[b.texture], 0, nullptr);
+                const int32_t shown = animatedTexture(texAnims_[b.texture], b.texture, pressed, cam.time);
+                vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[shown], 0, nullptr);
                 pc.texSize[0] = texSizes_[b.texture][0];
                 pc.texSize[1] = texSizes_[b.texture][1];
                 pc.lit = b.lit ? 1.0f : 0.0f;
@@ -1757,10 +1765,10 @@ private:
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
             }
         };
-        if (!modelBatches_.empty()) drawBatches(0, m);
+        if (!modelBatches_.empty()) drawBatches(0, m, false);
         for (const DrawEntity& e : entities)
             if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
-                drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)));
+                drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), e.pose != 0);
         // Alias models.
         for (const DrawEntity& e : entities) {
             if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
@@ -1829,10 +1837,10 @@ private:
             vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
             pc.lerp = 0;
             for (float& t : pc.tint) t = 0;
-            drawBatches(0, m, true);
+            drawBatches(0, m, false, true);
             for (const DrawEntity& e : entities)
                 if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
-                    drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), true);
+                    drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), e.pose != 0, true);
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         }
         vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
@@ -1965,6 +1973,7 @@ private:
     std::vector<std::array<float, 2>> texSizes_;
     std::vector<char> isWater_;  // per map texture: water that setWater draws see-through
     std::vector<float> texKinds_;  // per texture: PushConstants::kind
+    std::vector<TextureAnim> texAnims_;  // per texture
     std::vector<SkyTones> skies_;  // per map texture; clouds only for sky textures that have them
     std::vector<VkDescriptorSet> texSets_;
     Image lightmap_;

@@ -29,6 +29,30 @@ Resultado com ASan:
 - `m1.qwd`: 8 s, 1 mapa;
 - `pub1b.qwd`: 599 s, 2 serverdata (e1m2 e depois dm3) e 4088 quadros com jogador acompanhado.
 
+## Arte nova: `textures.{h,cpp}` e `Assets::art`
+
+O jogador escolhe, por categoria, entre a arte do Quake e a arte nova dos pacotes. São quatro chaves, em Ajustes, Vídeo: `r_newart_world` (texturas do mapa), `r_newart_weapons` (armas na mão e no chão e seus projéteis), `r_newart_items` (caixas, armaduras, poderes e o resto) e `r_newart_players` (corpo, cabeça e pedaços). `r_newart 0|1` muda as quatro. A predefinição `qwnext` liga todas e as outras desligam. Num arquivo de ajustes antigo, sem as chaves, vale o que a predefinição diz. O importador traduz `gl_no24bit 1` do ezQuake para `r_newart 0`. Com tudo desligado, as 16 imagens de `tests/render` saem idênticas às do commit anterior.
+
+Os nomes são os do ezQuake, para os pacotes da comunidade funcionarem e a nossa arte também servir em outros clientes:
+
+| O quê | Onde se procura, nesta ordem |
+|---|---|
+| Textura do mapa | `textures/MAPA/NOME`, `textures/NOME` (o `*` dos líquidos vira `#`) |
+| Caixas (`maps/b_*.bsp`) | `textures/bmodels/NOME`, `textures/NOME` |
+| Skin de modelo | só no `.md3`: a que ele pede e `progs/MODELO`; depois `textures/models/MODELO_SKIN`, `textures/MODELO_SKIN` |
+| Modelo | `progs/MODELO.md3`, depois o `.mdl` do pacote, depois o do Quake |
+
+Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha sozinho. `loadPicture` junta as duas numa imagem só: cor somada e, no alfa, a parte que vem da luma, que é o que o `world.frag` já usa para os texels fullbright. As imagens são lidas em até 8 threads.
+
+- **Céu:** fica o do mapa, que o `r_sky3d` usa para tirar as cores das nuvens.
+- **Jogo limpo**, como no ezQuake: os olhos do jogador invisível (`progs/eyes.mdl`) nunca trocam, e a mochila (`progs/backpack.mdl`) não aceita luma.
+- **Jogador:** só a geometria do `.mdl` troca. As skins, com as cores do time e os `skins/*.pcx`, dependem do desenho do modelo original, então não há `.md3` nem imagem externa para ele.
+- **Trocar no meio do jogo** recarrega o mapa atual com os outros arquivos.
+- **Carregamento antecipado:** `loadMap` já sobe todos os modelos que o servidor anunciou. Antes cada um era lido na primeira vez que aparecia, no meio do jogo. Um que falta só é avisado se chegar a aparecer.
+- `ponytail:` imagens em PNG/JPG viram RGBA na placa: uma de 2048x2048 ocupa 22 MB com mipmaps. A arte em 4K vai precisar de texturas comprimidas (BC7).
+
+Conferido no `qwnext-view --newart all|world,weapons,items,players` e ao vivo no dm3, com os pacotes QRP e `models.pk3` do ezQuake.
+
 ## Lightstyles animados
 
 - O `SvcParser` guarda os padrões de `svc_lightstyle` em `lightstyles[64]`. Índices acima de 63 são lidos e descartados.

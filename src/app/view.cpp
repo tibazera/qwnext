@@ -93,6 +93,7 @@ int main(int argc, char** argv) {
     qw::Effects effects;
     int te = -1;
     float water = 0;
+    qw::Assets::NewArt art;
     float teAge = 0;
     std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
@@ -118,6 +119,11 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--sky3d")) sky3d = true;
+        else if (!std::strcmp(argv[i], "--newart") && need(1)) {
+            const std::string s = argv[++i];
+            auto has = [&](const char* k) { return s == "all" || s.find(k) != std::string::npos; };
+            art = {has("world"), has("weapons"), has("items"), has("players")};
+        }
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--rml") && i + 1 < argc) rmlDoc = argv[++i];
         else if (!std::strcmp(argv[i], "--entities")) listEntities = true;
@@ -144,6 +150,7 @@ int main(int argc, char** argv) {
     auto r = qw::Renderer::create(opt, err);
     if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     qw::Assets assets(vfs, *r);
+    assets.art = art;
     if (!assets.loadPalette(err) || !assets.loadMap(map, err, precache)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     if (!havePos) {  // a demo with nobody to follow: the spawn point, at eye height
         const auto& sp = assets.spawn();

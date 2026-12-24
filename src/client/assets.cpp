@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "client/textures.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
 
@@ -39,12 +40,22 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
         if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
         itemBrushes_[name] = static_cast<int>(appendBspModel(*world, *item));
     }
+    if (art.world || art.items) replaceTextures(vfs_, map, world->textures, art.world, art.items);
     styles_.fill(1.0f);  // until animateLights sees the server's patterns
     fullbright_ = false;
     atlas_ = buildLightmapAtlas(*world, styles_);
     LightmapAtlas& atlas = atlas_;
     if (!atlas.size) { err = map + ": lightmaps do not fit a 4096 atlas"; return false; }
     if (!r_.loadWorld(*world, atlas, palette_, err)) { err = map + ": " + err; return false; }
+    for (WorldTexture& t : world->textures) t.picture = {};  // on the GPU now
+    // Every model the server may show, so none stops the game when it first appears.
+    std::vector<std::string> names;
+    for (const std::string& n : precache)
+        if (n.size() > 4 && n.compare(n.size() - 4, 4, ".mdl") == 0 && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
+    std::vector<Loaded> loaded(names.size());
+    parallel(names.size(), [&](size_t i) { loaded[i] = readModel(names[i]); });
+    for (size_t i = 0; i < names.size(); i++)
+        if (loaded[i].mdl) addModel(names[i], std::move(loaded[i]));  // a missing one is reported if it is ever seen
     map_ = map;
     faces_ = world->faces.size();
     atlasSize_ = atlas.size;
@@ -98,6 +109,56 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
     return s.ok ? s.skin : -1;  // -1: the model's own skin
 }
 
+// Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
+// would be a cheat (ezQuake refuses it too).
+bool Assets::newArt(const std::string& model) const {
+    const std::string n = model.substr(model.find_last_of('/') + 1);
+    auto is = [&](std::initializer_list<const char*> starts) {
+        return std::any_of(starts.begin(), starts.end(), [&](const char* s) { return n.rfind(s, 0) == 0; });
+    };
+    if (is({"eyes."})) return false;
+    if (is({"player.", "h_player.", "gib"})) return art.players;
+    return is({"v_", "g_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
+}
+
+// Files only, so several threads may read at once.
+Assets::Loaded Assets::readModel(const std::string& name) const {
+    Loaded l;
+    const bool fresh = newArt(name);
+    if (const auto bytes = vfs_.read(name, fresh)) l.mdl = loadMdl(*bytes);
+    if (!fresh || name == "progs/player.mdl") return l;  // the player's skins (team colours, skins/*.pcx) need the model's own layout
+    const std::string stem = name.substr(0, name.size() - 4);
+    std::string file;
+    if (const auto bytes = vfs_.read(stem + ".md3", true))
+        if (auto md3 = loadMd3(*bytes, file)) {
+            if (!md3->flags && l.mdl) md3->flags = l.mdl->flags;  // spins and leaves a trail as the original does
+            l.mdl = std::move(md3);
+        }
+    if (!l.mdl) return l;
+    const bool glow = name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
+    for (int i = 0; i <= static_cast<int>(l.mdl->moreSkins.size()); i++) {
+        std::vector<std::string> names = skinNames(name, i);
+        if (i == 0 && !file.empty()) names.insert(names.begin(), {file.substr(0, file.find_last_of('.')), stem});
+        l.skins.push_back(loadPicture(vfs_, names, glow));
+    }
+    return l;
+}
+
+const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::string& key, Loaded&& from) {
+    int handle = -1;
+    std::string err = "missing or not a valid MDL";
+    auto pic = [&](size_t i) { return i < from.skins.size() && from.skins[i] ? &*from.skins[i] : nullptr; };
+    if (from.mdl) handle = r_.loadModel(*from.mdl, palette_, err, pic(0));
+    if (handle < 0) std::fprintf(stderr, "assets: skipping %s: %s\n", key.c_str(), err.c_str());
+    else
+        for (size_t i = 0; i < from.mdl->moreSkins.size(); i++) {
+            const int skin = pic(i + 1) ? r_.createSkin(*pic(i + 1), err) : r_.createSkin(handle, from.mdl->moreSkins[i], palette_, err);
+            if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
+            moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
+        }
+    return models_.insert_or_assign(key, std::make_pair(handle, std::move(from.mdl))).first->second;
+}
+
 std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     std::vector<DrawEntity> draw;
     for (const SceneEntity& se : scene.entities) {
@@ -106,11 +167,13 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         de.inHand = se.inHand;
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             de.brush = std::atoi(se.model.c_str() + 1);
+            de.pose = static_cast<uint32_t>(se.frame);
             draw.push_back(de);
             continue;
         }
         if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
             de.brush = ib->second;
+            de.pose = static_cast<uint32_t>(se.frame);
             draw.push_back(de);
             continue;
         }
@@ -140,14 +203,10 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         static const std::string kStick = "progs/flame.mdl without fire";
         auto it = models_.find(flame ? kStick : se.model);
         if (it == models_.end()) {
-            std::optional<MdlModel> md;
-            int handle = -1;
-            std::string err = "missing or not a valid MDL";
-            if (auto bytes = vfs_.read(se.model)) md = loadMdl(*bytes);
-            if (md && flame) dropFullbright(*md);
-            if (md) handle = r_.loadModel(*md, palette_, err);
-            if (handle < 0) std::fprintf(stderr, "assets: skipping %s: %s\n", se.model.c_str(), err.c_str());
-            it = models_.emplace(flame ? kStick : se.model, std::make_pair(handle, std::move(md))).first;
+            Loaded l = readModel(se.model);
+            if (l.mdl && flame) dropFullbright(*l.mdl);
+            addModel(flame ? kStick : se.model, std::move(l));
+            it = models_.find(flame ? kStick : se.model);
         }
         if (it->second.first < 0) continue;
         de.model = it->second.first;
@@ -163,13 +222,8 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             de.lerp = static_cast<float>(std::min(1.0, (t - l.since) / 0.1));
         }
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
-        if (const auto& more = it->second.second->moreSkins; se.skinnum > 0 && static_cast<size_t>(se.skinnum) <= more.size()) {  // past the last: the first, as in QW
-            auto [sk, fresh] = moreSkins_.try_emplace({de.model, se.skinnum}, -1);
-            std::string err;
-            if (fresh && (sk->second = r_.createSkin(de.model, more[static_cast<size_t>(se.skinnum) - 1], palette_, err)) < 0)
-                std::fprintf(stderr, "assets: %s skin %d: %s\n", se.model.c_str(), se.skinnum, err.c_str());
-            de.skin = sk->second;
-        }
+        if (se.skinnum > 0)
+            if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);
     }

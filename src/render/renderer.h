@@ -18,7 +18,7 @@ namespace qw {
 struct DrawEntity {
     int model = -1;      // alias model handle from Renderer::loadModel, or -1
     int brush = -1;      // BSP submodel index (1.. for "*1"...), used when model is -1
-    uint32_t pose = 0;   // from mdlPose
+    uint32_t pose = 0;   // from mdlPose; for a brush the entity's frame: not 0 shows the other set of animated textures
     uint32_t pose2 = 0;  // the pose before it; drawn blended by lerp (1 = pose only)
     float lerp = 1;
     float origin[3] = {0, 0, 0};
@@ -83,11 +83,13 @@ public:
     virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
                            std::string& err) = 0;
     // Uploads an alias model (all poses) and returns its handle, or -1 with err set.
-    virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
+    // skin: a picture in place of the model's own first skin, of any size.
+    virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err, const Picture* skin = nullptr) = 0;
     // Re-uploads the lightmap atlas pixels (lightstyle animation).
     // A second skin for a loaded model (same size as its own): player colours. Returns a skin handle or -1 with err.
     // Skins live until the world is unloaded; updateSkin rewrites one in place, so a fixed set of them is reused.
     virtual int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
+    virtual int createSkin(const Picture& skin, std::string& err) = 0;
     virtual bool updateSkin(int skin, int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.

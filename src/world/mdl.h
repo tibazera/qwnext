@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string>
 #include <vector>
 
 namespace qw {
@@ -27,6 +28,10 @@ struct MdlModel {
 
 // Returns nothing on a malformed file; all reads bounds-checked.
 std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data);
+
+// A Quake 3 model (MD3, version 15) as the same thing: one pose per frame, st from 0 to 1 (a 1x1 skin), the skin's file
+// name as the model gives it in `skinFile`. ponytail: surfaces are joined, so they share the first one's picture.
+std::optional<MdlModel> loadMd3(const std::vector<uint8_t>& data, std::string& skinFile);
 
 // Player skin from an 8-bit PCX (skins/NAME.pcx, QW Skin_Cache): decoded into w x h palette indices, cropped or
 // padded with 0. Nothing on a malformed or non-8-bit file, or one 320x200 or larger (QW's limit).
