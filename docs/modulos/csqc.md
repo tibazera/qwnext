@@ -6,8 +6,9 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 
 1. **Feito:** máquina virtual (`vm.h`, `vm.cpp`) e builtins que não dependem do jogo (`builtins.cpp`).
 2. **Feito:** baixar e conferir o módulo (abaixo).
-3. **Falta:** entidades de rede, cena, entrada e sons. Até lá o cliente não anuncia `FTE_PEXT_CSQC` e o servidor usa o caminho comum; `qwnext-spectate --csqc` anuncia, baixa o módulo e responde `disablecsqc`.
-4. **Depois:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62).
+3. **Feito:** entidades, eventos e estatísticas que chegam do servidor (`module.h`, abaixo).
+4. **Falta:** ligar o módulo à sessão; cena, física, entrada e sons. Até lá o cliente não anuncia `FTE_PEXT_CSQC` e o servidor usa o caminho comum; `qwnext-spectate --csqc` anuncia, baixa o módulo e responde `disablecsqc`.
+5. **Depois:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62).
 
 ## Máquina virtual
 
@@ -27,6 +28,17 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 - Falha ou 20 s sem progresso não impedem a entrada: o jogo segue sem o módulo.
 - Servidor sem checksum ou tamanho válido: nenhum módulo é carregado (o `anycsqc` do ezQuake não é aceito).
 
+## Mensagens do servidor
+
+`Module` (`src/csqc/module.h`) é o módulo em execução; `SvcParser::csqc` aponta para ele e entrega as mensagens.
+
+- **Entidades** (76, e 92 com tamanho): o módulo lê o conteúdo com `readbyte` e semelhantes dentro de `CSQC_Ent_Update`. Número do servidor e entidade local são ligados por `numbers_`; a remoção chama `CSQC_Ent_Remove`, e é o módulo que libera a entidade.
+- **Sem tamanho, não há como pular:** se o módulo falhar no meio, o resto do pacote é descartado, como no ezQuake. Com tamanho, o cliente segue da próxima mensagem.
+- **Eventos** (83 e 90): `CSQC_Parse_Event`, ou `CSQC_Parse_TempEntity` se só ela existir.
+- **`svc_temp_entity`:** o módulo vê primeiro; se devolver 0, a leitura volta ao início e o cliente desenha o efeito normal.
+- **Estatísticas:** até 256, em número (`statNumbers`) ou texto (`statTexts`).
+- **Falha:** a primeira desliga o módulo e chama `onError`, que avisa o servidor com `disablecsqc`.
+
 ## Conferência
 
-`testCsqcVm` monta um módulo à mão e roda também 3000 versões corrompidas, com ASan. Com o módulo real do KTX (compilado com `fteqcc`) e os builtins que faltam trocados por funções vazias, `CSQC_Init` termina e 1000 chamadas de `CSQC_UpdateView` levam 0,95 ms.
+`testCsqcStream` cobre as mensagens acima. `testCsqcVm` monta um módulo à mão e roda também 3000 versões corrompidas, com ASan. Com o módulo real do KTX (compilado com `fteqcc`) e os builtins que faltam trocados por funções vazias, `CSQC_Init` termina e 1000 chamadas de `CSQC_UpdateView` levam 0,95 ms.

@@ -1,5 +1,6 @@
 // Decoders follow ezQuake's cl_parse.c / cl_ents.c / cl_tent.c field by field.
 #include "proto/svc.h"
+#include "csqc/module.h"
 
 #include <algorithm>
 #include <cmath>
@@ -210,7 +211,38 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 addStatic(es);
                 break;
             }
-            case svc_temp_entity: parseTempEntity(r); break;
+            case svc_temp_entity:
+                if (!csqc || !csqc->tempEntity(r)) parseTempEntity(r);
+                break;
+            case svc_fte_temp_entity_sized: {
+                const size_t len = r.u16(), start = r.pos();
+                if (!csqc || !csqc->tempEntity(r)) parseTempEntity(r);
+                r.seek(start + len);
+                break;
+            }
+            case svc_fte_csqcentities:
+            case svc_fte_csqcentities_sized: parseCsqcEntities(r, cmd == svc_fte_csqcentities_sized); break;
+            case svc_fte_cgamepacket:
+                if (!(ext.fte & kFteCsqc)) throw ProtocolError("game packet without CSQC");
+                if (!csqc || !csqc->event(r)) r.seek(r.size());  // no length: nothing after it can be found
+                break;
+            case svc_fte_cgamepacket_sized: {
+                const size_t len = r.u16(), start = r.pos();
+                if (csqc) csqc->event(r);
+                r.seek(start + len);
+                break;
+            }
+            case svc_fte_updatestatfloat: {
+                const int i = r.u8();
+                const float x = r.f32();
+                setStat(i, x, x > -2e9f && x < 2e9f ? static_cast<int>(x) : 0);
+                break;
+            }
+            case svc_fte_updatestatstring: {
+                const int i = r.u8();
+                statTexts[i] = r.str();
+                break;
+            }
             case svc_killedmonster:
             case svc_foundsecret:
             case svc_smallkick:
@@ -219,13 +251,13 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_updatestat: {
                 int i = r.u8();
                 int v = r.u8();
-                if (i < static_cast<int>(stats.size())) stats[i] = v;
+                setStat(i, static_cast<float>(v), v);
                 break;
             }
             case svc_updatestatlong: {
                 int i = r.u8();
                 int v = r.s32();
-                if (i < static_cast<int>(stats.size())) stats[i] = v;
+                setStat(i, static_cast<float>(v), v);
                 break;
             }
             case svc_spawnstaticsound: {
@@ -361,6 +393,8 @@ void SvcParser::parseServerData(MsgReader& r) {
     for (float& v : movevars) v = r.f32();
     models.assign(1, "");
     staticSounds.clear();
+    statNumbers.fill(0);
+    statTexts.clear();
     sounds.assign(1, "");
     for (auto& b : baselines) b = EntityState{};
     players = {};
@@ -616,6 +650,23 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     st.effects = (flags & PF_EFFECTS) ? r.u8() : 0;
     st.weaponframe = (flags & PF_WEAPONFRAME) ? r.u8() : 0;
     if ((flags & PF_TRANS_Z) && (ext.fte & kFteTrans)) st.alpha = r.u8();
+}
+
+void SvcParser::parseCsqcEntities(MsgReader& r, bool sized) {
+    if (!(ext.fte & kFteCsqc)) throw ProtocolError("CSQC entities without the extension");
+    for (;;) {
+        const int word = r.u16(), number = word & 0x7fff;
+        if (word == 0) return;
+        if (word & 0x8000) {
+            if (number == 0) throw ProtocolError("CSQC: the world cannot be removed");
+            if (csqc) csqc->removeEntity(number);
+            continue;
+        }
+        const size_t len = sized ? r.u16() : 0, start = r.pos();
+        const bool read = csqc && csqc->updateEntity(number, r);
+        if (sized) r.seek(start + len);
+        else if (!read) { r.seek(r.size()); return; }  // no length: the rest of the packet cannot be read
+    }
 }
 
 void SvcParser::parseTempEntity(MsgReader& r) {

@@ -36,7 +36,7 @@
 #include "client/effects.h"
 #include "render/sky.h"
 #include <cmath>
-#include "csqc/vm.h"
+#include "csqc/module.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -1212,21 +1212,24 @@ static std::vector<uint8_t> csqcModule() {
     auto put = [&](auto... x) { ((out.insert(out.end(), reinterpret_cast<const uint8_t*>(&x), reinterpret_cast<const uint8_t*>(&x) + sizeof x)), ...); };
     auto lump = [&](int n, int count) { const int32_t at[2] = {static_cast<int32_t>(out.size()), count}; std::memcpy(out.data() + 8 + 8 * n, at, 8); };
     using S = int16_t;
-    const std::string text("\0add\0loop\0str\0ftos\0self\0hp\0poke\0", 33);
+    const std::string text("\0add\0loop\0str\0ftos\0self\0hp\0poke\0entnum\0CSQC_Ent_Update\0CSQC_Ent_Remove\0CSQC_Parse_TempEntity\0readbyte\0remove\0", 109);
     const int32_t version = 6, fields = 4;
     std::memcpy(out.data(), &version, 4);
     std::memcpy(out.data() + 56, &fields, 4);
-    lump(0, 11);
+    lump(0, 20);
     put(S{0}, S{0}, S{0}, S{0});
     put(S{6}, S{28}, S{29}, S{30}, S{43}, S{30}, S{0}, S{0});     // 1: add
     put(S{61}, S{0}, S{0}, S{0});                                 // 3: loop
     put(S{31}, S{32}, S{4}, S{0}, S{52}, S{33}, S{0}, S{0}, S{43}, S{1}, S{0}, S{0});  // 4: str
     put(S{30}, S{4}, S{34}, S{35}, S{37}, S{32}, S{35}, S{0}, S{43}, S{32}, S{0}, S{0}, S{99}, S{0}, S{0}, S{0});  // 7: poke(entity)
+    put(S{51}, S{36}, S{0}, S{0}, S{30}, S{31}, S{34}, S{35}, S{37}, S{1}, S{35}, S{0}, S{43}, S{1}, S{0}, S{0});  // 11: self.hp = readbyte()
+    put(S{34}, S{31}, S{4}, S{0}, S{52}, S{37}, S{0}, S{0}, S{43}, S{1}, S{0}, S{0});  // 15: remove(self)
+    put(S{51}, S{36}, S{0}, S{0}, S{43}, S{1}, S{0}, S{0});                            // 18: return readbyte()
     lump(1, 1);
     put(uint16_t{4}, uint16_t{31}, int32_t{19});  // entity self
-    lump(2, 1);
-    put(uint16_t{2}, uint16_t{2}, int32_t{24});   // .float hp
-    lump(3, 6);
+    lump(2, 2);
+    put(uint16_t{2}, uint16_t{2}, int32_t{24}, uint16_t{2}, uint16_t{3}, int32_t{32});   // .float hp, entnum
+    lump(3, 11);
     auto fn = [&](int32_t first, int32_t start, int32_t locals, int32_t name, int32_t n) { put(first, start, locals, int32_t{0}, name, int32_t{0}, n, uint8_t{1}, uint8_t{1}, uint8_t{0}, uint8_t{0}, int32_t{0}); };
     fn(0, 0, 0, 0, 0);
     fn(1, 28, 3, 1, 2);
@@ -1234,10 +1237,15 @@ static std::vector<uint8_t> csqcModule() {
     fn(4, 0, 0, 10, 0);
     fn(-26, 0, 0, 14, 1);
     fn(7, 0, 0, 27, 0);
+    fn(11, 28, 1, 39, 1);
+    fn(15, 0, 0, 55, 0);
+    fn(18, 0, 0, 71, 0);
+    fn(-360, 0, 0, 93, 0);
+    fn(-15, 0, 0, 102, 1);
     lump(4, static_cast<int>(text.size()));
     out.insert(out.end(), text.begin(), text.end());
-    lump(5, 36);
-    for (int k = 0; k < 36; k++) k == 32 ? put(1.5f) : put(int32_t{k == 33 ? 4 : k == 34 ? 2 : 0});
+    lump(5, 38);
+    for (int k = 0; k < 38; k++) k == 32 ? put(1.5f) : put(int32_t{k == 33 ? 4 : k == 34 ? 2 : k == 36 ? 9 : k == 37 ? 10 : 0});
     return out;
 }
 
@@ -1274,6 +1282,35 @@ static void testCsqcVm() {
         for (int k = 0; k < 3; k++) { seed = seed * 1103515245 + 12345; bad[(seed >> 8) % bad.size()] = static_cast<uint8_t>(seed >> 16); }
         fails([&] { Vm m(bad); addPureBuiltins(m); for (const char* f : {"add", "str", "poke"}) fails([&] { m.call(m.function(f), 2); }); });
     }
+}
+
+static void testCsqcStream() {
+    qw::csqc::Module m(csqcModule());
+    std::string failed;
+    m.onError = [&](const std::string& e) { failed = e; };
+    assert(m.start());
+    SvcParser p{SvcEvents{}};
+    auto send = [&](std::vector<uint8_t> b) { MsgReader r(b.data(), b.size()); p.parse(r, 1, 1); };
+    auto throws = [&](std::vector<uint8_t> b) { try { send(b); } catch (const std::exception&) { return true; } return false; };
+    assert(throws({76, 0, 0}));  // never without the extension
+    p.ext.fte = qw::kFteCsqc;
+    const int hp = m.vm().field("hp"), num = m.vm().field("entnum");
+    p.csqc = &m;
+    send({76, 5, 0, 77, 9, 1, 33, 0, 0, svc_updatestat, 40, 7});  // two entities, then an ordinary message
+    const int a = m.entityOf(5), b = m.entityOf(265);
+    assert(a && b && a != b && m.vm().ef(a, hp) == 77 && m.vm().ef(b, hp) == 33 && m.vm().ef(b, num) == 265 && p.statNumbers[40] == 7);
+    send({92, 5, 0, 3, 0, 78, 1, 2, 0, 0});  // with lengths: bytes the module leaves are skipped
+    assert(m.entityOf(5) == a && m.vm().ef(a, hp) == 78);
+    send({76, 5, 0x80, 0, 0});
+    assert(m.entityOf(5) == 0 && !m.vm().alive(a) && m.ok());
+    send({svc_temp_entity, 3, 90, 2, 0, 9, 9, svc_nop});  // taken by the module (it returns the type, 3); a sized event
+    assert(p.tempEvents.empty() && throws({76, 6, 0}) && m.ok());
+    p.csqc = nullptr;
+    send({76, 5, 0, 77, 255});  // no module: the rest of the packet is dropped
+    p.csqc = &m;
+    m.vm().builtin(360, [](qw::csqc::Vm&) { throw qw::csqc::VmError("boom"); });
+    send({92, 7, 0, 1, 0, 1, 8, 0, 1, 0, 1, 0, 0, svc_updatestat, 40, 8});  // a fault turns it off; lengths keep the rest readable
+    assert(failed == "boom" && !m.ok() && p.statNumbers[40] == 8);
 }
 
 static void testGunzip() {
@@ -1849,6 +1886,7 @@ int main() {
     testUsercmd();
     testCollisionRejects();
     testCsqcVm();
+    testCsqcStream();
     testGunzip();
     testMvdPlayerinfo();
     testBinds();

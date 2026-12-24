@@ -34,7 +34,7 @@ add_library(qwcore STATIC
   src/net/udp.cpp src/net/browser.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
   src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/console.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
-  src/csqc/vm.cpp src/csqc/builtins.cpp
+  src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
 target_include_directories(qwcore SYSTEM PUBLIC ${stb_SOURCE_DIR})
