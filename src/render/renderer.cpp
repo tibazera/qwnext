@@ -25,6 +25,25 @@
 #include "fsr.frag.h"
 #include "post.vert.h"
 
+#ifndef VK_AMD_anti_lag  // Vulkan headers older than 1.3.291 (Ubuntu 24.04): the declarations from the specification
+#define VK_AMD_ANTI_LAG_EXTENSION_NAME "VK_AMD_anti_lag"
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD static_cast<VkStructureType>(1000476000)
+#define VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD static_cast<VkStructureType>(1000476001)
+#define VK_STRUCTURE_TYPE_ANTI_LAG_PRESENTATION_INFO_AMD static_cast<VkStructureType>(1000476002)
+enum VkAntiLagModeAMD { VK_ANTI_LAG_MODE_DRIVER_CONTROL_AMD, VK_ANTI_LAG_MODE_ON_AMD, VK_ANTI_LAG_MODE_OFF_AMD };
+enum VkAntiLagStageAMD { VK_ANTI_LAG_STAGE_INPUT_AMD, VK_ANTI_LAG_STAGE_PRESENT_AMD };
+struct VkPhysicalDeviceAntiLagFeaturesAMD { VkStructureType sType; void* pNext; VkBool32 antiLag; };
+struct VkAntiLagPresentationInfoAMD { VkStructureType sType; void* pNext; VkAntiLagStageAMD stage; uint64_t frameIndex; };
+struct VkAntiLagDataAMD {
+    VkStructureType sType;
+    const void* pNext;
+    VkAntiLagModeAMD mode;
+    uint32_t maxFPS;
+    const VkAntiLagPresentationInfoAMD* pPresentationInfo;
+};
+typedef void(VKAPI_PTR* PFN_vkAntiLagUpdateAMD)(VkDevice, const VkAntiLagDataAMD*);
+#endif
+
 namespace qw {
 
 std::vector<uint8_t> paletteToRgba(const std::vector<uint8_t>& idx, const std::array<uint8_t, 768>& pal) {

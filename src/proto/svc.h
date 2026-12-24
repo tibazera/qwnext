@@ -36,14 +36,19 @@ struct PlayerState {
     int sequence = 0;                  // incoming sequence of the packet that carried this state
 };
 
-// Replacement-delta (FTE_PEXT2_REPLACEMENTDELTAS) entity: the fields a spectator uses.
+// Replacement-delta (FTE_PEXT2_REPLACEMENTDELTAS) entity: the fields we use. Numbers 1 to kMaxClients are the players,
+// ourselves included: there is no svc_playerinfo then, and parseRdEntities copies them into playerStates.
 // Everything else on the wire is decoded and dropped.
 struct RdEntity {
     int number = 0;  // 0 = slot empty
     float origin[3]{}, angles[3]{};
     int modelindex = 0, modelindex2 = 0, frame = 0, skinnum = 0, colormap = 0;
     uint32_t effects = 0;
-    uint8_t pmovetype = 0;
+    uint8_t pmovetype = 0;                    // RD_MOVETYPE_*, 64 = jump held, 128 = on ground
+    int16_t move[3]{}, velocity[3]{};         // players: the last command; units per second times 8
+    float view[3]{};                          // players: the angles they look at (the wire has the pitch divided by -3)
+    int msec = 0, weaponframe = 0, alpha = 255;
+    bool solid = false;
 };
 inline constexpr int kRdMaxEdicts = 32768;  // ezQuake CL_MAX_EDICTS
 

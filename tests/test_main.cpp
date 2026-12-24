@@ -313,6 +313,44 @@ static void testReplacementDeltas() {
     bool threw = false;
     try { p.parse(r3, 12, 13); } catch (const ProtocolError&) { threw = true; }
     assert(threw && p.rdEntities[5].frame == 3 && p.validSequence == 11);
+
+    // A player comes as entity slot + 1, with what svc_playerinfo carries elsewhere.
+    MsgWriter pl;
+    pl.u8(svc_fte_updateentities);
+    pl.f32(1.8f);
+    pl.s16(3);
+    pl.u8(0x02 | 0x08 | 0x10 | 0x40 | 0x80);  // ORIGINXY, ANGLESXZ, ANGLESY, PREDINFO, EXTEND1
+    pl.u8(0x04);                               // MODEL
+    pl.s16(800);
+    pl.s16(-800);
+    pl.s16(static_cast<int16_t>(-10 * 65536 / 360));  // pitch 30 / -3
+    pl.s16(0);
+    pl.s16(static_cast<int16_t>(90 * 65536 / 360));
+    pl.u8(1 | 8 | 16 | 32 | 64 | 128);         // forward, movetype, velocity xy and z, msec, weapon frame
+    pl.s16(400);
+    pl.u8(3 | 128);                            // walking, on the ground
+    pl.s16(320 * 8);
+    pl.s16(-8);
+    pl.s16(16);
+    pl.u8(13);
+    pl.u8(5);
+    pl.u8(7);                                  // model
+    pl.s16(0);
+    MsgReader r4(pl.buf.data(), pl.buf.size());
+    p.parse(r4, 13, 14);
+    const PlayerState& s = p.playerStates[2];
+    assert(s.sequence == 13 && s.origin[0] == 100 && s.origin[1] == -100 && s.velocity[0] == 320 && s.velocity[1] == -1 && s.velocity[2] == 2);
+    assert(std::fabs(s.viewangles[0] - 30) < 0.05f && std::fabs(s.viewangles[1] - 90) < 0.05f);
+    assert(s.move[0] == 400 && s.msec == 13 && s.weaponframe == 5 && s.modelindex == 7);
+    assert((s.flags & kPfOnGround) && !(s.flags & kPfDead) && (s.flags >> kPfPmcShift & kPfPmcMask) == 0);
+    MsgWriter gone;
+    gone.u8(svc_fte_updateentities);
+    gone.f32(1.9f);
+    gone.s16(static_cast<int16_t>(0x8000 | 3));
+    gone.s16(0);
+    MsgReader r5(gone.buf.data(), gone.buf.size());
+    p.parse(r5, 14, 15);
+    assert(p.playerStates[2].sequence == 0);
 }
 
 // A bad record must be rejected; a good one must leave the reader aligned for the next svc.

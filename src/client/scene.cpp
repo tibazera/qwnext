@@ -167,7 +167,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         }
     if (p.rdValid)  // FTE replacement deltas keep their own entity table (M2-D5)
         for (const RdEntity& e : p.rdEntities) {
-            if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
+            if (!e.number || e.number <= kMaxClients) continue;  // players come from playerStates
             SceneEntity se{modelName(e.modelindex), e.frame};
             se.number = e.number;
             se.skinnum = e.skinnum;

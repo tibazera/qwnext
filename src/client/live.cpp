@@ -247,6 +247,7 @@ private:
     uint64_t packetsIn_ = 0, packetsOut_ = 0, dropsIn_ = 0;
     std::string error_;
     Clock::time_point nextSend_{}, lastRecv_{};
+    Clock::time_point nextPings_{};  // the server tells the pings only when asked
     std::vector<uint8_t> buf_;
     Addr from_{};
 };
@@ -547,7 +548,8 @@ void Session::sendMove() {
 
     Frame& f = parser_->frames[seq & kUpdateMask];
     // A base older than the frame ring is gone on both sides: stop asking for it (as ezQuake does).
-    if (parser_->validSequence && seq - parser_->validSequence >= kUpdateBackup - 1) parser_->validSequence = 0;
+    // Replacement deltas have no such base: the server repeats what we did not acknowledge.
+    if (!(parser_->ext.fte2 & kFte2ReplacementDeltas) && parser_->validSequence && seq - parser_->validSequence >= kUpdateBackup - 1) parser_->validSequence = 0;
     // ezQuake does not ask for deltas while recording a QWD; we follow it.
     if (parser_->validSequence && active_ && !demo_) {
         w.u8(clc_delta);
@@ -645,6 +647,13 @@ bool Session::step(int maxWaitMs) {
         if (Clock::now() >= nextSend_) {
             sendMove();
             nextSend_ += std::chrono::milliseconds(opt_.msec);
+        }
+        if (active_ && Clock::now() >= nextPings_) {  // Sbar_DrawScoreboard: every 2 s
+            MsgWriter c;
+            c.u8(clc_stringcmd);
+            c.str("pings");
+            chan_->queueReliable(c.buf);
+            nextPings_ = Clock::now() + std::chrono::seconds(2);
         }
         if (!active_ && Clock::now() - signonStart_ > std::chrono::seconds(20)) {
             fail("signon did not finish in 20 s" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_));

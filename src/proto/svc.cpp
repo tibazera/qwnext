@@ -785,23 +785,30 @@ void SvcParser::parseRdState(MsgReader& r, RdEntity& out, const RdEntity* old, c
     if ((bits & (UF_EFFECTS | UF_EFFECTS2_OLD)) == (UF_EFFECTS | UF_EFFECTS2_OLD)) e.effects = static_cast<uint32_t>(r.s32());
     else if (bits & UF_EFFECTS2_OLD) e.effects = r.u16();
     else if (bits & UF_EFFECTS) e.effects = r.u8();
+    for (int i = 0; i < 3; ++i) e.move[i] = e.velocity[i] = 0;
+    e.msec = 0;
     if (pred) {
         unsigned p = r.u8();
         for (int i = 0; i < 3; ++i)
-            if (p & (1u << i)) r.s16();           // movement
+            if (p & (1u << i)) e.move[i] = r.s16();
         if (p & 8) e.pmovetype = r.u8();
-        if (p & 16) r.skip(4);                    // velocity xy
-        if (p & 32) r.s16();                      // velocity z
-        if (p & 64) r.u8();                       // msec
-        if (p & 128)                              // weaponframe, 7 or 15 bits
-            if (r.u8() & 128) r.u8();
+        if (p & 16) { e.velocity[0] = r.s16(); e.velocity[1] = r.s16(); }
+        if (p & 32) e.velocity[2] = r.s16();
+        if (p & 64) e.msec = r.u8();
+        if (p & 128) {                            // 7 or 15 bits
+            e.weaponframe = r.u8();
+            if (e.weaponframe & 128) e.weaponframe = (e.weaponframe & 127) | r.u8() << 7;
+        }
     }
+    for (int i = 0; i < 3; ++i)
+        if (bits & (i == 1 ? UF_ANGLESY : UF_ANGLESXZ))
+            e.view[i] = std::remainder(e.angles[i] * (i ? 1.0f : pred ? -3.0f : -1.0f), 360.0f);
     if (bits & UF_MODEL) e.modelindex = wide ? r.u16() : r.u8();
     if (bits & UF_SKIN) e.skinnum = wide ? r.s16() : r.u8();
     if (bits & UF_COLORMAP) e.colormap = r.u8();
-    if (bits & UF_SOLID) r.u16();
+    if (bits & UF_SOLID) e.solid = r.u16() != 0;
     if (bits & UF_FLAGS) r.u8();
-    if (bits & UF_ALPHA) r.u8();
+    if (bits & UF_ALPHA) e.alpha = r.u8();
     if (bits & UF_SCALE) r.u8();
     if (bits & UF_DRAWFLAGS)
         if ((r.u8() & 7) >= 6) r.u8();            // abslight with MLS_ADDLIGHT and above
@@ -861,6 +868,33 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
     rdValid = true;
     rdTime = time;
     validSequence = incomingSequence;
+    for (int i = 0; i < kMaxClients; ++i) {  // CL_RD_ToPlayer
+        const RdEntity& e = rdEntities[static_cast<size_t>(i) + 1];
+        PlayerState& st = playerStates[i];
+        if (!e.number) {
+            if (st.sequence != lastSequence) st.sequence = 0;  // not in this frame, unless a svc_playerinfo just brought him
+            continue;
+        }
+        st = PlayerState{};
+        st.sequence = lastSequence;
+        const int type = e.pmovetype & 63;  // MOVETYPE_*: 0 none, 5 fly, 6 toss, 8 noclip, 10 bounce, 15 lock
+        const int pmc = type == 0 ? 5 : type == 5 ? 4 : type == 8 ? 3 : type == 15 ? 6 : e.pmovetype & 64 ? 1 : 0;
+        st.flags = pmc << kPfPmcShift | (e.pmovetype & 128 ? kPfOnGround : 0) | (e.solid ? kPfSolid : 0) |
+                   (type == 6 || type == 10 ? kPfDead : 0);
+        st.frame = e.frame;
+        st.msec = e.msec;
+        st.modelindex = e.modelindex;
+        st.skinnum = e.skinnum;
+        st.effects = static_cast<int>(e.effects);
+        st.weaponframe = e.weaponframe;
+        st.alpha = e.alpha;
+        for (int k = 0; k < 3; ++k) {
+            st.origin[k] = e.origin[k];
+            st.velocity[k] = e.velocity[k] / 8.0f;
+            st.viewangles[k] = e.view[k];
+            st.move[k] = e.move[k];
+        }
+    }
 }
 
 int SvcParser::rdLive() const {

@@ -150,7 +150,7 @@ Um tipo desconhecido lança erro, como o `Host_Error` do ezQuake.
 O RD é o formato persistente de entidades do FTE. Também transporta os jogadores, que então não chegam por `playerinfo`.
 
 **Quando aparece:**
-- O ezquakesv oferece RD só com `sv_pext_replacementdeltas 1` ou num mapa com mais de 2048 edicts (`SV_EntityCapacityRequiresRD`).
+- O ezquakesv 3.7 (dezembro de 2026) já vem com `sv_pext_replacementdeltas 1`. Versões mais antigas oferecem RD só com `sv_pext_replacementdeltas 1` ou num mapa com mais de 2048 edicts (`SV_EntityCapacityRequiresRD`).
 - O servidor recusa RD sem TE_BULLET.
 
 **Estado:**
@@ -172,6 +172,8 @@ Espelha `CL_RD_ParseEntities`.
    - **Atualização:** `parseRdState(old = candidato[n], base = baseline[n])`.
 4. Só publica se o estado for válido; antes do primeiro *reset-world*, espera. Ao publicar, `validSequence = incomingSequence`.
 
+**Jogadores (`CL_RD_ToPlayer`):** as entidades 1 a 32 são os jogadores, nós inclusive. A cada frame publicado viram `playerStates`, no mesmo formato de `playerinfo` (flags `PMC_*`, no chão, sólido, morto), e o resto do cliente não vê diferença. Quem não está no frame fica com `sequence = 0`. Sem isso, num servidor com RD (o ezquakesv 3.7, usado no Qlash) o jogador entrava e não andava nem via ninguém.
+
 Uma falha em qualquer ponto lança exceção e **mantém o frame anterior**. Isso é testado.
 
 ### `parseRdState`: um registro de entidade
@@ -184,9 +186,10 @@ Espelha `CL_RD_ReadState`.
 - **Campos guardados:**
   - frame (16 bits com `UF_16BIT`) e origem (coord, ou `float` com MVD floatcoords);
   - ângulos (16 bits quando há `UF_PREDINFO`) e efeitos (8, 16 ou 32 bits);
-  - `pmovetype` (de `UF_PREDINFO`);
+  - de `UF_PREDINFO`: último comando, `pmovetype`, velocidade (x 8), msec e quadro da arma; comando, velocidade e msec valem só para o registro em que vieram;
+  - `solid` e `alpha`; para jogadores, `view` (o ângulo da visão: o pitch vem dividido por -3);
   - modelo, skin, colormap e `modelindex2`.
-- **Campos lidos e descartados:** solid, flags, alpha, scale, drawflags (com abslight), tag, light, trail (com o efeito emit), colormod, glow, fatness e gravitydir.
+- **Campos lidos e descartados:** flags, scale, drawflags (com abslight), tag, light, trail (com o efeito emit), colormod, glow, fatness e gravitydir.
 - **Validação:** modelo < 4096 e origem finita.
 
 ### Mensagens que mudam com RD
