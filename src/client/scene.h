@@ -65,6 +65,7 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
 
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);
+bool playerPresent(const SvcParser& p, int slot);  // in the game and not a spectator, in sight or not
 int newestPlayerSequence(const SvcParser& p);  // of the packet that last had players, 0 = none yet
 
 struct SceneOptions {

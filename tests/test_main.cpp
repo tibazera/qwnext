@@ -1926,7 +1926,15 @@ static void testNewArt() {
     assert(importEzCfg("gl_no24bit 1", {}).commands == std::vector<std::string>{"r_newart 0"});
 }
 
+static void testPlayerPresent() {  // whom a spectator may follow
+    SvcParser p{SvcEvents{}};
+    p.players[1].userinfo = "\\name\\a\\team\\red";
+    p.players[2].userinfo = "\\*spectator\\1\\name\\b";
+    assert(!playerPresent(p, -1) && !playerPresent(p, 0) && playerPresent(p, 1) && !playerPresent(p, 2) && !playerPresent(p, kMaxClients));
+}
+
 int main() {
+    testPlayerPresent();
     testNewArt();
     for (const char* format : {"\x1d\0\0", "BSP2", "2PSB"}) testBoxCollision(format);
     testPlayerMove();

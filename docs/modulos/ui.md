@@ -75,7 +75,7 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
 - **Página Servidores (`ui/rml/servers.rml` e `ui/rcss/servers.rcss`, uma só para todos os temas):**
   - É um `<template>` do RmlUi que cada tema inclui com `<template src="servers"/>`; o tema só define as cores (bloco `#svpage` do seu `menu.rml`).
   - **Tabela:** servidor, mapa, modo, partida, jogadores, assistindo e ping. Clicar no título de uma coluna ordena por ela, e clicar de novo inverte. Favoritos ficam no topo. A tabela desenha até 150 linhas; a busca alcança as demais. QTV e proxies (sem `map`) ficam de fora.
-  - **Busca:** digitar já busca, sem clicar em campo nenhum (`Screens::search`). Cada palavra precisa aparecer no nome, mapa, modo, endereço (também o `hostport`), jogador ou time (`serverMatches`, com teste).
+  - **Busca:** digitar já busca, sem clicar em campo nenhum (`Screens::search`). Cada palavra precisa aparecer no nome, mapa, modo, endereço (também o `hostport`), jogador ou time (`serverMatches`, com teste). As linhas que a busca esconde ficam na página, vazias e invisíveis: destruir os elementos parava o jogo por mais de 100 ms e enchia o log de avisos do RmlUi.
   - **Filtros:** Todos, Com jogadores, Favoritos, 1on1, 2on2, 4on4 e FFA.
   - **Detalhes:** à direita, o servidor escolhido: endereço, mapa, estado, jogadores com time, frags e ping, espectadores e regras. A seleção segue a primeira linha até o usuário escolher uma.
   - **Entrar:** Jogar e Assistir rodam `join ENDEREÇO` e `observe ENDEREÇO`, que valem só para aquela conexão e não mudam o ajuste `spectator`. Favoritar roda `fav_server ENDEREÇO` (liga e desliga, salvo no `qwnext.cfg`).

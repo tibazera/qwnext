@@ -3,8 +3,11 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <future>
 #include <map>
+#include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 #include "client/scene.h"
@@ -24,6 +27,11 @@ public:
     // Loads a map and forgets every model (the renderer frees them with the old world). err names file and reason.
     // `precache` (the server's model list) lets pickup BSPs such as maps/b_shell0.bsp join the world as brush models.
     bool loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache = {});
+    // The same without stopping the window: files are read and unpacked on other threads, and each step hands the
+    // renderer what is ready, one model at a time. map() is empty until the world is up. false with err: no map.
+    void beginMap(const std::string& map, const std::vector<std::string>& precache);
+    bool step(std::string& err, bool wait = false);
+    bool loading() const { return prepared_.valid() || reading_.valid(); }
     const std::string& map() const { return map_; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
     const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
@@ -98,6 +106,15 @@ private:
     LightmapAtlas atlas_;
     bool fullbright_ = false;
     std::array<float, 64> styles_{};
+    struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; };
+    Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
+    std::string next_;                 // the map being loaded
+    std::vector<std::string> names_;   // its models
+    std::set<std::string> pending_;    // those not in the renderer yet: resolve leaves them out
+    std::mutex mutex_;                 // guards read_
+    std::vector<std::pair<std::string, Loaded>> read_;
+    std::future<Prepared> prepared_;   // last: their threads use the members above, and a future waits for its thread
+    std::future<void> reading_;
 };
 
 }  // namespace qw

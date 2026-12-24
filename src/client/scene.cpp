@@ -17,6 +17,12 @@ int newestPlayerSequence(const SvcParser& p) {
     return newest;
 }
 
+bool playerPresent(const SvcParser& p, int slot) {
+    if (slot < 0 || slot >= kMaxClients) return false;
+    const std::string& info = p.players[slot].userinfo;
+    return info.find("\\name\\") != std::string::npos && info.find("\\*spectator\\1") == std::string::npos;
+}
+
 bool playerCurrent(const SvcParser& p, int slot) {
     if (slot < 0 || slot >= kMaxClients) return false;
     const int newest = newestPlayerSequence(p);

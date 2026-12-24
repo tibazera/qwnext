@@ -8,7 +8,7 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 2. **Feito:** baixar e conferir o módulo (abaixo).
 3. **Feito:** entidades, eventos e estatísticas que chegam do servidor (`module.h`, abaixo).
 4. **Feito:** o módulo roda na partida: cena, física, entrada e sons (`src/client/csqc_host.h`, abaixo).
-5. **Falta:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62, todos prontos), o módulo em demos e como espectador.
+5. **Falta:** os demais builtins do ezQuake (422 registrados lá; o módulo do KTX usa 62, todos prontos), o módulo em demos (assistindo ao vivo ele já roda, seguindo quem o cliente segue).
 
 ## Máquina virtual
 

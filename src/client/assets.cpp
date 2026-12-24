@@ -1,6 +1,7 @@
 #include "client/assets.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
 #include <cstdio>
@@ -21,6 +22,39 @@ bool Assets::loadPalette(std::string& err) {
 }
 
 bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
+    beginMap(map, precache);
+    while (loading())
+        if (!step(err, true)) return false;
+    return true;
+}
+
+// Files and arithmetic only: runs on another thread.
+Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::string>& precache) const {
+    Prepared p;
+    auto bsp = vfs_.read(map);
+    if (!bsp) { p.err = "cannot read " + map; return p; }
+    p.world = loadBspWorld(*bsp);
+    if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
+    for (const std::string& name : precache) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
+        if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || p.itemBrushes.count(name)) continue;
+        std::optional<BspWorld> item;
+        if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
+        if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
+        p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
+    }
+    if (art.world || art.items) replaceTextures(vfs_, map, p.world->textures, art.world, art.items);
+    std::array<float, 64> normal;
+    normal.fill(1.0f);
+    p.atlas = buildLightmapAtlas(*p.world, normal);
+    if (!p.atlas.size) p.err = map + ": lightmaps do not fit a 4096 atlas";
+    return p;
+}
+
+void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
+    prepared_ = {};  // waits for a load that was still running
+    reading_ = {};
+    read_.clear();
+    pending_.clear();
     models_.clear();
     sprites_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
@@ -28,37 +62,58 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
     pcxSkins_.clear();
     itemBrushes_.clear();
     map_.clear();
-    auto bsp = vfs_.read(map);
-    if (!bsp) { err = "cannot read " + map; return false; }
-    world_ = loadBspWorld(*bsp);
-    auto& world = world_;
-    if (!world) { err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return false; }
-    for (const std::string& name : precache) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
-        if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || itemBrushes_.count(name)) continue;
-        std::optional<BspWorld> item;
-        if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
-        if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
-        itemBrushes_[name] = static_cast<int>(appendBspModel(*world, *item));
-    }
-    if (art.world || art.items) replaceTextures(vfs_, map, world->textures, art.world, art.items);
-    styles_.fill(1.0f);  // until animateLights sees the server's patterns
-    fullbright_ = false;
-    atlas_ = buildLightmapAtlas(*world, styles_);
-    LightmapAtlas& atlas = atlas_;
-    if (!atlas.size) { err = map + ": lightmaps do not fit a 4096 atlas"; return false; }
-    if (!r_.loadWorld(*world, atlas, palette_, err)) { err = map + ": " + err; return false; }
-    for (WorldTexture& t : world->textures) t.picture = {};  // on the GPU now
+    world_.reset();
+    next_ = map;
     // Every model the server may show, so none stops the game when it first appears.
-    std::vector<std::string> names;
+    names_.clear();
     for (const std::string& n : precache)
-        if (n.size() > 4 && n.compare(n.size() - 4, 4, ".mdl") == 0 && std::find(names.begin(), names.end(), n) == names.end()) names.push_back(n);
-    std::vector<Loaded> loaded(names.size());
-    parallel(names.size(), [&](size_t i) { loaded[i] = readModel(names[i]); });
-    for (size_t i = 0; i < names.size(); i++)
-        if (loaded[i].mdl) addModel(names[i], std::move(loaded[i]));  // a missing one is reported if it is ever seen
-    map_ = map;
-    faces_ = world->faces.size();
-    atlasSize_ = atlas.size;
+        if (n.size() > 4 && n.compare(n.size() - 4, 4, ".mdl") == 0 && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
+    prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
+}
+
+bool Assets::step(std::string& err, bool wait) {
+    auto done = [&](const auto& f) { return wait || f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+    if (prepared_.valid()) {
+        if (!done(prepared_)) return true;
+        Prepared p = prepared_.get();
+        if (!p.err.empty()) { err = p.err; return false; }
+        world_ = std::move(p.world);
+        itemBrushes_ = std::move(p.itemBrushes);
+        atlas_ = std::move(p.atlas);
+        styles_.fill(1.0f);  // until animateLights sees the server's patterns
+        fullbright_ = false;
+        if (!r_.loadWorld(*world_, atlas_, palette_, err)) { err = next_ + ": " + err; return false; }
+        for (WorldTexture& t : world_->textures) t.picture = {};  // on the GPU now
+        map_ = next_;
+        faces_ = world_->faces.size();
+        atlasSize_ = atlas_.size;
+        pending_ = {names_.begin(), names_.end()};
+        reading_ = std::async(std::launch::async, [this] {
+            parallel(names_.size(), [this](size_t i) {
+                Loaded l = readModel(names_[i]);
+                const std::lock_guard<std::mutex> lock(mutex_);
+                read_.emplace_back(names_[i], std::move(l));
+            });
+        });
+        return true;
+    }
+    if (!reading_.valid()) return true;
+    const bool last = done(reading_);
+    if (last && wait) reading_.wait();
+    do {
+        std::pair<std::string, Loaded> one;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (read_.empty()) {
+                if (last) { reading_.get(); pending_.clear(); }
+                return true;
+            }
+            one = std::move(read_.back());
+            read_.pop_back();
+        }
+        if (one.second.mdl && !models_.count(one.first)) addModel(one.first, std::move(one.second));  // a missing one is reported if it is ever seen
+        pending_.erase(one.first);
+    } while (wait);
     return true;
 }
 
@@ -203,6 +258,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         static const std::string kStick = "progs/flame.mdl without fire";
         auto it = models_.find(flame ? kStick : se.model);
         if (it == models_.end()) {
+            if (pending_.count(se.model)) continue;  // on its way
             Loaded l = readModel(se.model);
             if (l.mdl && flame) dropFullbright(*l.mdl);
             addModel(flame ? kStick : se.model, std::move(l));

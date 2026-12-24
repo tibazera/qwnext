@@ -12,7 +12,7 @@
       <div class="sv-head"><span class="c-name">Servidor</span><span class="c-map">Mapa</span><span class="c-mode">Modo</span><span class="c-state">Partida</span><span class="c-num">Jogadores</span><span class="c-ping">Ping</span></div>
       <div class="sv-none" data-if="servers.size == 0">Ninguém jogando nos servidores que responderam. Escolha um vazio em Servidores ou jogue neste computador.</div>
       <div id="cards" class="hm-list">
-        <card data-for="s : servers" data-class-busy="s.busy" data-class-live="s.live" data-class-fav="s.fav" data-event-click="action('pick', s.addr)">
+        <card data-for="s : servers" data-if="s.addr != ''" data-class-busy="s.busy" data-class-live="s.live" data-class-fav="s.fav" data-event-click="action('pick', s.addr)">
           <span class="c-name">{{ s.name }}</span><span class="c-map">{{ s.map }}</span><span class="c-mode">{{ s.mode }}</span><span class="c-state">{{ s.state }}</span><span class="c-num">{{ s.players }}</span><span class="c-ping">{{ s.ping }}</span>
         </card>
       </div>

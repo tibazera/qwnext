@@ -59,7 +59,8 @@ class LiveSession {
 public:
     explicit LiveSession(LiveOptions o);
     ~LiveSession();
-    bool start();              // resolve, handshake, ask for the signon; false with error()
+    // Resolve, handshake, ask for the signon; false with error(). wait = false returns at once: step() goes on with it.
+    bool start(bool wait = true);
     bool step(int maxWaitMs);  // send due moves, wait up to maxWaitMs for one packet and process it; false once ended
     void finish();             // drop the connection and close the demo
     int summary();             // prints the M1 summary; returns the process exit code
@@ -72,6 +73,7 @@ public:
     void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
+    void follow(const float* origin);  // spectating: where the followed player is, so that the server keeps us there; null = nobody
     bool startRecord(const std::string& path);  // false if already recording or the file cannot be created
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;

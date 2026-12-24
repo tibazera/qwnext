@@ -84,6 +84,6 @@ enum Svc : uint8_t {
     svc_fte_spawnstaticsound2 = 94,
 };
 
-enum Clc : uint8_t { clc_nop = 1, clc_move = 3, clc_stringcmd = 4, clc_delta = 5 };
+enum Clc : uint8_t { clc_nop = 1, clc_move = 3, clc_stringcmd = 4, clc_delta = 5, clc_tmove = 6 };
 
 }  // namespace qw

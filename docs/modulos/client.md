@@ -6,6 +6,7 @@ Liga o estado do protocolo ao renderizador. É usado tanto na demo quanto no esp
 
 - `Scene`: o mapa (`models[1]`), o slot acompanhado, o olho e os ângulos da câmera, e as entidades visíveis (`SceneEntity`: nome do modelo, frame, origem, ângulos). Submodelos BSP aparecem como `*N`.
 - `playerCurrent(parser, slot)`: diz se o jogador está no lote mais novo de `svc_playerinfo` (`PlayerState::sequence`) e não é espectador (`*spectator 1`). Um jogador fora desse lote não é desenhado e não pode ser acompanhado.
+- `playerPresent(parser, slot)`: há um jogador nesse slot, visível agora ou não. É por ele que o espectador escolhe quem seguir.
 - `buildScene(parser, track, out)`:
   - segue `track` se ele estiver atual; senão, segue o primeiro jogador atual; sem nenhum, `tracked = -1` e quem chamou mantém a câmera livre (M2-D4);
   - o olho fica na origem + 22, com os ângulos do usercmd;
@@ -49,6 +50,8 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 - **Jogador:** só a geometria do `.mdl` troca. As skins, com as cores do time e os `skins/*.pcx`, dependem do desenho do modelo original, então não há `.md3` nem imagem externa para ele.
 - **Trocar no meio do jogo** recarrega o mapa atual com os outros arquivos.
 - **Carregamento antecipado:** `loadMap` já sobe todos os modelos que o servidor anunciou. Antes cada um era lido na primeira vez que aparecia, no meio do jogo. Um que falta só é avisado se chegar a aparecer.
+- **Sem parar a janela:** `beginMap` lê e descompacta os arquivos em outras threads e `step`, uma vez por quadro, entrega ao renderizador o que ficou pronto, um modelo por vez; um modelo a caminho ainda não é desenhado. No `maphub_v2` com a arte nova, o pior quadro da entrada caiu de 1663 para 179 ms (o envio das texturas do mapa). Uma demo espera a carga. `loadMap` faz tudo de uma vez.
+- **Conexão:** `LiveSession::start(false)` resolve o nome e espera a resposta do servidor em outra thread, e `step` continua dali; um servidor mudo não congela mais a tela por 10 s.
 - `ponytail:` imagens em PNG/JPG viram RGBA na placa: uma de 2048x2048 ocupa 22 MB com mipmaps. A arte em 4K vai precisar de texturas comprimidas (BC7).
 
 Conferido no `qwnext-view --newart all|world,weapons,items,players` e ao vivo no dm3, com os pacotes QRP e `models.pk3` do ezQuake.
@@ -128,7 +131,9 @@ No cliente, o dispositivo é um `SDL_AudioStream` de 44,1 kHz em float estéreo,
 
 O userinfo da conexão leva também `pmodel` e `emodel`, o CRC de `progs/player.mdl` e `progs/eyes.mdl` que o cliente desenha (o `player.mdl` de um pacote só com `r_newart_players 1`). Sem eles o MVDSV avisa a todos que faltam os checksums.
 
-`spectator 0` no console (salvo nas configurações) faz a próxima conexão entrar como jogador (`LiveOptions::spectator`, userinfo `spectator 0`); `spectator 1` volta a assistir. Se o servidor mesmo assim nos põe como espectador (cheio), a sessão segue assistindo.
+`spectator 0` no console (salvo nas configurações) faz a próxima conexão entrar como jogador (`LiveOptions::spectator`, userinfo `spectator 0`); `spectator 1` volta a assistir. Se o servidor mesmo assim nos põe como espectador (cheio), a sessão segue assistindo. Servidor cheio que responde `connecting as spectator` segue com a conexão; antes o cliente lia isso como recusa e desistia.
+
+**Assistindo ao vivo**, como o `Cam_Lock` do ezQuake: o cliente diz ao servidor quem segue (`ptrack N`) e acompanha a posição dele com `clc_tmove`. Disso dependem as armas, a vida, a munição, os sons e o que está à vista; sem isso o servidor não manda nada.
 
 O padrão é entrar como jogador. O papel também muda no meio do mapa: o KTX (`join`, `observe`) avisa só pelo nosso próprio userinfo, sem outro `svc_serverdata`, e `SvcParser::ownRole` segue o `*spectator` dele, como o `CL_ProcessUserInfo` do ezQuake. Antes disso o cliente continuava como espectador: sem andar, sem arma e sem HUD.
 

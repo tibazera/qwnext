@@ -318,6 +318,7 @@ int main(int argc, char** argv) {
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     qw::Motion motion;  // everything between packets
     qw::OwnView own;    // our own player, predicted
+    std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     qw::Particles particles;  // r_particles 1
     qw::Effects effects;      // r_particles 2
@@ -404,7 +405,7 @@ int main(int argc, char** argv) {
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
         lo.record = std::exchange(recordNext, {});
         session = std::make_unique<qw::LiveSession>(lo);
-        if (!session->start()) { menu.status = session->error(); session.reset(); return false; }
+        if (!session->start(false)) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
         liveServer = what;
         return true;
@@ -1051,7 +1052,7 @@ int main(int argc, char** argv) {
             menu.status.clear();
             if (openSource(menu.input)) { badCurrent = menu.input; badSince = (SDL_GetTicksNS() - started) / 1e9; }
             else std::printf("qwnext: selftest bad source refused: %s: %s\n", menu.input.c_str(), menu.status.c_str());
-        } else if (!badCurrent.empty() && (SDL_GetTicksNS() - started) / 1e9 > badSince + 10) {
+        } else if (!badCurrent.empty() && (SDL_GetTicksNS() - started) / 1e9 > badSince + 14) {
             return fail("selftest: bad source played: " + badCurrent);
         } else if (badCurrent.empty() && goodPending) {
             goodPending = false;
@@ -1089,7 +1090,8 @@ int main(int argc, char** argv) {
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT && !menu.open && !console.open && !playing() && parser())
                 for (int k = 1; k <= qw::kMaxClients; k++) {
                     int s = (scene.tracked + k + qw::kMaxClients) % qw::kMaxClients;
-                    if (qw::playerCurrent(*parser(), s)) { track = s; break; }
+                    // Live, a player out of sight is a choice too: the server starts sending them once we ask (ptrack).
+                    if (session ? qw::playerPresent(*parser(), s) : qw::playerCurrent(*parser(), s)) { track = s; break; }
                 }
             // A release always runs the "-" half of a "+" bind, whatever is open now, so no button stays held.
             if (ev.type == SDL_EVENT_KEY_UP)
@@ -1334,6 +1336,19 @@ int main(int argc, char** argv) {
                 }
             }
             drive();
+            if (ready && session && !playing()) {  // Cam_Lock: whom we follow decides what the server sends (stats, sounds, what is in sight)
+                const qw::SvcParser& ps = session->parser();
+                if (!qw::playerPresent(ps, track)) {
+                    track = -1;
+                    for (int k = 0; k < qw::kMaxClients && track < 0; k++) if (qw::playerPresent(ps, k)) track = k;
+                }
+                const auto key = std::make_pair(ps.servercount, track);
+                if (key != ptracked) {
+                    ptracked = key;
+                    session->forward(track < 0 ? "ptrack" : "ptrack " + std::to_string(track));
+                }
+                session->follow(qw::playerCurrent(ps, track) ? ps.playerStates[track].origin : nullptr);
+            } else ptracked = {-1, -1};
             if (const bool grab = playing() && !menu.open && !console.open; grab != grabbed) {
                 SDL_SetWindowRelativeMouseMode(win, grab);
                 grabbed = grab;
@@ -1362,7 +1377,7 @@ int main(int argc, char** argv) {
             scene = qw::Scene{};
             std::printf(artChanged ? "qwnext: loading the map again with the other art\n" : "qwnext: map dropped while the next one signs on\n");
         }
-        if (assets) assets->art = art;
+        if (assets && !(assets->art == art)) assets->art = art;  // never while a map loads: its threads read it
         if (ready) {
             const qw::SvcParser& ps = *parser();
             if (ps.models.size() >= 2) {  // first map or a map change
@@ -1384,13 +1399,16 @@ int main(int argc, char** argv) {
                     firstFrameOfMap = true;
                     collision.reset();
                     if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);  // prediction, autoid sight
-                    if (!assets->loadMap(ps.models[1], err, ps.models)) {  // the source is unusable without its map
-                        if (selftest > 0 && badCurrent.empty()) return fail(err);
-                        closeSource(err);
-                        ready = false;
-                    }
+                    assets->beginMap(ps.models[1], ps.models);
                 }
             }
+            // A server goes on while its map loads; a demo waits, or it would play on unseen.
+            do {
+                if (assets->step(err, !session)) continue;  // the source is unusable without its map
+                if (selftest > 0 && badCurrent.empty()) return fail(err);
+                closeSource(err);
+                ready = false;
+            } while (ready && !session && assets->loading());
         }
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
@@ -1418,21 +1436,27 @@ int main(int argc, char** argv) {
                         }
                 }
             } else own.reset();
-            qw::CsqcHost* const module = playing() ? session->csqc() : nullptr;  // ponytail: spectators keep the engine's view
+            qw::CsqcHost* const module = session && session->active() ? session->csqc() : nullptr;
             static const qw::CsqcView kNoView;
             const qw::CsqcView* view = &kNoView;
             if (module && !ps.intermission) {
                 qw::CsqcFrame f;
                 f.motion = &motion;
-                const qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
-                for (int k = 0; k < 3; k++) { f.origin[k] = me.origin[k]; f.velocity[k] = own.velocity[k]; f.angles[k] = play.angles[k]; }
+                // A spectator's module still draws what only it is told of (rockets, spikes, doors), from the last frame's eye.
+                const int who = playing() ? ps.playernum : scene.tracked;
+                const qw::Motion::Pose me = who >= 0 ? motion.player(who, ps.playerStates[who]) : qw::Motion::Pose{};
+                for (int k = 0; k < 3; k++) {
+                    f.origin[k] = who >= 0 ? me.origin[k] : cam.origin[k];
+                    f.velocity[k] = playing() ? own.velocity[k] : me.velocity[k];
+                    f.angles[k] = playing() ? play.angles[k] : cam.angles[k];
+                }
                 f.origin[2] -= own.crouch();
                 f.onground = own.onground;
-                f.track = ps.playernum;
+                f.track = who;
                 SDL_GetWindowSizeInPixels(win, &f.width, &f.height);
                 f.game = !menu.open && !console.open;
                 view = &module->frame(f, session->pending());
-                if (view->drawn && view->moved && ps.stats[0] > 0) {
+                if (playing() && view->drawn && view->moved && ps.stats[0] > 0) {
                     qw::Motion::Pose at = me;
                     for (int k = 0; k < 3; k++) { at.origin[k] = view->origin[k]; own.velocity[k] = view->velocity[k]; }
                     motion.place(ps.playernum, at);
@@ -1498,7 +1522,7 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
                 camMap = mapKey;
             } else if (scene.tracked >= 0) {
-                for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = view->drawn && view->turned ? view->angles[k] : scene.angles[k]; }
+                for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = playing() && view->drawn && view->turned ? view->angles[k] : scene.angles[k]; }
                 camMap = mapKey;
                 // V_CalcBob (cl_bob 0.02, cl_bobcycle 0.6, cl_bobup 0.5): view and weapon rise and fall with the walking speed
                 float bob = 0;
@@ -1591,6 +1615,7 @@ int main(int argc, char** argv) {
             }
             if (wall < centerUntil) hs.center = centerText;
             if (session && !session->active()) hs.center = session->progress();
+            else if (session && assets && assets->loading() && assets->map().empty()) hs.center = "Carregando o mapa...";
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
                 const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));

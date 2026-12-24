@@ -1,5 +1,6 @@
 // Live spectator session (M1 signon, downloads, recording), driven step by step. See docs/modulos/app-spectate.md.
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cctype>
 #include <charconv>
@@ -7,6 +8,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <future>
 #include <memory>
 #include <optional>
 #include <random>
@@ -103,7 +105,9 @@ std::string lowerAscii(std::string s) {
 class Session {
 public:
     explicit Session(Options o) : opt_(std::move(o)) {}
-    bool start();               // resolve, handshake, ask for the signon; false with error()
+    bool start(bool wait);      // resolve, handshake, ask for the signon; false with error(). !wait: step() goes on with it
+    ~Session() { cancel_ = true; }  // joined_ goes first and waits for its thread
+    bool finishStart(bool ok);
     bool step(int maxWaitMs);   // one pass: send due moves, wait up to maxWaitMs for one packet, process it
     void finish();              // drop the connection, close the demo
     int summary();              // M1 report on stdout; the exit code
@@ -146,11 +150,15 @@ public:
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
+    void follow(const float* o) {
+        following_ = o != nullptr;
+        if (o) for (int k = 0; k < 3; k++) follow_[k] = o[k];
+    }
     // record: a QWD from the next serverdata on (the next map). A spawned client cannot ask for the signon again
     // (the server ignores "new"); ezQuake writes a fake signon from its state instead.
     // ponytail: no fake signon; the window reconnects a spectator with LiveOptions::record for an immediate start.
     bool startRecord(const std::string& path) {
-        if (demo_) return false;
+        if (demo_ || joined_.valid()) return false;
         demo_ = std::make_unique<QwdWriter>(path);
         if (!demo_->ok()) { demo_.reset(); return false; }
         opt_.record = path;
@@ -179,6 +187,8 @@ private:
     void fail(const std::string& why) { if (error_.empty()) error_ = why; }
 
     Options opt_;
+    float follow_[3] = {0, 0, 0};
+    bool following_ = false;
     Usercmd cmd_;                                // what the next move carries
     uint8_t tapped_ = 0;                         // buttons down at any time since the last move
     std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
@@ -259,6 +269,8 @@ private:
     Clock::time_point nextPings_{};  // the server tells the pings only when asked
     std::vector<uint8_t> buf_;
     Addr from_{};
+    std::atomic<bool> cancel_{false};
+    std::future<bool> joined_;  // the handshake, on its own thread; last member, so it ends before what it uses
 };
 
 void Session::sendOob(const std::string& s) {
@@ -278,10 +290,10 @@ void Session::stringCmd(const std::string& s) {
 bool Session::handshake() {
     std::vector<uint8_t> buf;
     Addr from;
-    for (int attempt = 0; attempt < 5; ++attempt) {
+    for (int attempt = 0; attempt < 5 && !cancel_; ++attempt) {
         sendOob("getchallenge\n");
         auto until = Clock::now() + std::chrono::seconds(2);
-        while (Clock::now() < until) {
+        while (Clock::now() < until && !cancel_) {
             if (!sock_.recv(buf, from, 200) || !(from == server_) || buf.size() < 5) continue;
             if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
             int t = buf[4];
@@ -319,13 +331,14 @@ bool Session::handshake() {
             sendOob(pkt);
 
             auto until2 = Clock::now() + std::chrono::seconds(3);
-            while (Clock::now() < until2) {
+            while (Clock::now() < until2 && !cancel_) {
                 if (!sock_.recv(buf, from, 200) || !(from == server_) || buf.size() < 5) continue;
                 if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) != 0) continue;
                 if (buf[4] == 'j') { log("signon", "connection accepted"); return true; }
                 if (buf[4] == 'n') {
                     std::string why = oobText(buf, 5);
                     log("server", why);
+                    if (why.find("connecting as spectator") != std::string::npos) continue;  // full: the server lets us in to watch
                     fail("server refused the connection: " + why);
                     return false;
                 }
@@ -592,6 +605,14 @@ void Session::sendMove() {
     writeDeltaUsercmd(w, c1, c2, ms);
     w.buf[checksumIndex] = blockSequenceCrcByte(w.buf.data() + checksumIndex + 1, w.size() - checksumIndex - 1, seq);
 
+    if (active_ && parser_->spectator && following_) {  // Cam_Track: what we see and hear is chosen from where we are
+        w.u8(clc_tmove);
+        for (float x : follow_) {
+            if (parser_->ext.fte & kFteFloatCoords) { uint32_t b; std::memcpy(&b, &x, 4); for (int k = 0; k < 4; k++) w.u8(static_cast<uint8_t>(b >> (8 * k))); }
+            else { const int v = static_cast<int>(x * 8); w.u8(static_cast<uint8_t>(v)); w.u8(static_cast<uint8_t>(v >> 8)); }
+        }
+    }
+
     Frame& f = parser_->frames[seq & kUpdateMask];
     // A base older than the frame ring is gone on both sides: stop asking for it (as ezQuake does).
     // Replacement deltas have no such base: the server repeats what we did not acknowledge.
@@ -617,13 +638,9 @@ void Session::sendMove() {
     ++packetsOut_;
 }
 
-bool Session::start() {
-    auto a = Addr::resolve(opt_.server);
-    if (!a) { fail("cannot resolve " + opt_.server); return false; }
-    server_ = *a;
+bool Session::start(bool wait) {
     qport_ = static_cast<uint16_t>(std::random_device{}() & 0xffff);
     chan_ = std::make_unique<Netchan>(qport_);
-    log("connect", server_.str() + " qport " + std::to_string(qport_));
 
     SvcEvents ev;
     ev.stufftext = [this](const std::string& s) { onStufftext(s); };
@@ -674,7 +691,18 @@ bool Session::start() {
     };
     parser_ = std::make_unique<SvcParser>(ev);
 
-    if (!handshake()) return false;
+    joined_ = std::async(std::launch::async, [this] {
+        const auto a = Addr::resolve(opt_.server);
+        if (!a) { fail("cannot resolve " + opt_.server); return false; }
+        server_ = *a;
+        log("connect", server_.str() + " qport " + std::to_string(qport_));
+        return handshake();
+    });
+    return !wait || finishStart(joined_.get());
+}
+
+bool Session::finishStart(bool ok) {
+    if (!ok) return false;
     if (!opt_.record.empty()) {
         demo_ = std::make_unique<QwdWriter>(opt_.record);
         if (!demo_->ok()) { fail("cannot write " + opt_.record); return false; }
@@ -689,6 +717,10 @@ bool Session::start() {
 }
 
 bool Session::step(int maxWaitMs) {
+    if (joined_.valid()) {
+        if (joined_.wait_for(std::chrono::milliseconds(maxWaitMs)) != std::future_status::ready) return true;
+        if (!finishStart(joined_.get())) return false;
+    }
     if (!error_.empty() || disconnected_) return false;
     std::vector<uint8_t>& buf = buf_;
     Addr& from = from_;
@@ -799,6 +831,7 @@ bool Session::step(int maxWaitMs) {
 }
 
 void Session::finish() {
+    if (joined_.valid()) { cancel_ = true; joined_.wait(); return; }  // not in yet: nothing to leave
     if (!disconnected_) {
         MsgWriter drop;
         drop.u8(clc_stringcmd);
@@ -874,6 +907,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
+void LiveSession::follow(const float* origin) { s_->follow(origin); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
 bool LiveSession::stopRecord() { return s_->stopRecord(); }
 bool LiveSession::recording() const { return s_->recording(); }
@@ -939,7 +973,7 @@ PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& soli
 }
 LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move(o))) {}
 LiveSession::~LiveSession() = default;
-bool LiveSession::start() { return s_->start(); }
+bool LiveSession::start(bool wait) { return s_->start(wait); }
 bool LiveSession::step(int maxWaitMs) { return s_->step(maxWaitMs); }
 void LiveSession::finish() { s_->finish(); }
 int LiveSession::summary() { return s_->summary(); }

@@ -834,6 +834,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }
             if (i < shown) cards.push_back(std::move(c));
         }
+        // Rows a search leaves out stay as empty ones, not shown: taking elements away stops the game for a tenth of a second.
+        if (!home && cards.size() < m.cards.size()) cards.resize(m.cards.size());
         if (cards != m.cards) {
             m.cards = std::move(cards);
             m.menuModel.DirtyVariable("servers");
@@ -1064,11 +1066,12 @@ std::string Screens::optionLine(int dir) const {
 }
 void Screens::moveServer(int by) {
     Impl& m = *impl_;
-    if (m.cards.empty()) return;
+    const int rows = static_cast<int>(std::count_if(m.cards.begin(), m.cards.end(), [](const Card& c) { return !c.addr.empty(); }));
+    if (!rows) return;
     int at = 0;
     for (size_t i = 0; i < m.cards.size(); i++)
         if (m.cards[i].sel) at = static_cast<int>(i);
-    m.selected = m.cards[std::clamp(at + by, 0, static_cast<int>(m.cards.size()) - 1)].addr;
+    m.selected = m.cards[std::clamp(at + by, 0, rows - 1)].addr;
     m.scrollToSel = true;
 }
 const std::string& Screens::selectedServer() const { return impl_->sel.addr; }
