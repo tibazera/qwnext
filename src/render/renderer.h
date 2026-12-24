@@ -139,6 +139,8 @@ public:
     virtual void setDrawFlat(bool on) = 0;
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
     virtual void setWater(float alpha) = 0;
+    // Own colours, linear 0..1 RGB, for water, slime, lava, teleporters and sky; all zero = as the map has them.
+    virtual void setMapColors(const std::array<std::array<float, 3>, 5>& colors) = 0;
     virtual void setFastTurb(bool on) = 0;  // r_fastturb: liquids without the warp, one colour  // r_drawflat: plain world surfaces in their texture's average colour  // r_fastsky: sky surfaces in one flat colour  // 3D scene output ^ g (1 = as is, lower = brighter)
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).
     virtual bool settle() = 0;

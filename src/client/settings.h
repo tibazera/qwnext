@@ -3,6 +3,7 @@
 #pragma once
 
 #include <map>
+#include <array>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,14 @@ struct Settings {
     bool newWorld = true, newWeapons = true, newItems = true, newPlayers = true;
     bool* newArt(const std::string& key);
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
+    // Own colours for parts of the map, "R G B" (0..255) or "off" = as the map has them. r_underwatercolor tints the view
+    // while the eye is in water; the others change the surface. Same names as ezQuake where it has them.
+    static constexpr const char* kColorKeys[] = {"r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor"};
+    std::array<int, 6> mapColors = {-1, -1, -1, -1, -1, -1};  // 0xRRGGBB, -1 = off; in the order of kColorKeys
+    int* mapColor(const std::string& key);                    // nullptr: not one of kColorKeys
+    static bool parseRgb(const std::string& text, int& out);
+    static std::string rgbText(int c);
+    int contentBlend = 50;  // v_contentblend as a percent: how strong the view is tinted inside a liquid (100 = Quake's own)
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     std::vector<std::string> favourites;  // fav_server lines: addresses the server list keeps on top
     static bool address(const std::string& s);  // looks like host:port (letters, digits, . - :)

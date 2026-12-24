@@ -63,7 +63,7 @@
       </div>
     </div>
   </div>
-  <div class="sv-keys"><b>Setas</b> escolher <b>Enter</b> jogar <b>Shift Enter</b> assistir <b>F5</b> atualizar</div>
+  <div class="sv-keys"><b>Setas</b><span>escolher</span><b>Enter</b><span>jogar</span><b>Shift Enter</b><span>assistir</span><b>F5</b><span>atualizar</span></div>
 </div>
 <div id="sv-body"></div>
 </body>

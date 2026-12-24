@@ -3,6 +3,7 @@
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
+<link type="text/template" href="../../rml/settings.rml"/>
 <style>
 /* Theme A "Cinemática": huge left navigation over the blurred map, content on the right. Same data model and ids as
    rml/menu.rml (the classic theme), so the client and its selftests drive every theme alike. */
@@ -54,8 +55,6 @@ chip.on { background-color: #ff8c1a; color: #140800; }
 #cards, #demos { display: block; overflow-y: auto; }
 #cards { height: 400dp; }
 #demos { height: 760dp; }
-#opts { display: block; max-height: 690dp; overflow-y: auto; }
-.set .value { flex: 0 0 216dp; margin-right: 8dp; }
 #home-list { display: block; max-height: 520dp; overflow-y: auto; margin-top: 18dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #ffffff08; }
@@ -78,16 +77,8 @@ demo:hover { background-color: #ff8c1a1c; }
 demo .name { display: block; overflow: hidden; white-space: nowrap; }
 demo .info { display: block; font-size: 13dp; color: #8d97a6; }
 
-.set { display: flex; align-items: center; margin-top: 7dp; }
-.set .label { flex: 1; color: #d0d5dd; }
-.set .value { flex: 0 0 270dp; padding: 9dp 12dp; background-color: #00000070; border: 1dp #ffffff1c; border-radius: 4dp; height: 22dp; overflow: hidden; white-space: nowrap; }
-button.toggle { flex: 0 0 270dp; margin-right: 0; font-family: "DejaVu Sans"; font-weight: normal; letter-spacing: 0; font-size: 15dp; padding: 9dp; }
-button.toggle.on { color: #140800; border-width: 0; background-color: #ff8c1a; }
-button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
-.set .fov { flex: 0 0 178dp; text-align: center; font-family: Oxanium; font-size: 20dp; }
-.soon { display: block; margin-top: 18dp; color: #8d97a6; font-size: 14dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #ff8c1a38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #ff8c1a; }
 #sv card.live .c-state { color: #ff8c1a; }
@@ -95,6 +86,10 @@ button.step { flex: 0 0 46dp; margin-right: 0; padding: 9dp; }
 col1.by { color: #ff8c1a; }
 #sv-search { border-color: #ff8c1a90; }
 .sv-filters chip.on { background-color: #ff8c1a; color: #140800; }
+/* Ajustes (rml/settings.rml) */
+sec.on { background-color: #ff8c1a; color: #140800; }
+.cfg-row.sel { background-color: #ff8c1a30; }
+#cfg button.toggle.on { background-color: #ff8c1a; color: #140800; border-color: #ff8c1a; decorator: none; }
 </style>
 </head>
 <body data-model="menu">
@@ -147,32 +142,7 @@ col1.by { color: #ff8c1a; }
       </demo>
     </div>
   </div>
-  <div class="panel" data-if="page == 'settings'">
-    <h2>Ajustes</h2>
-    <div class="chips">
-      <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
-      <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
-      <chip id="tab-hud" data-class-on="stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</chip>
-      <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
-      <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
-      <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div class="set" data-if="stab == 'jogador'"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
-    <div id="opts">
-      <div class="set" data-for="o : opts" data-if="o.tab == stab">
-        <span class="label">{{ o.label }}</span>
-        <button class="toggle" data-if="o.dec == '' &amp;&amp; o.inc != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
-        <span class="fov" data-if="o.dec != '' &amp;&amp; o.inc != ''">{{ o.value }}</span>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
-        <span class="value" data-if="o.inc == ''">{{ o.value }}</span>
-        <button class="step" data-if="o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
-      </div>
-    </div>
-    <span class="soon" data-if="stab == 'controles'">Binds: no console, bind TECLA COMANDO (ex.: bind f rocket). Padrões de jogo: WASD, espaço pula, mouse1 atira, 1-8 armas.</span>
-    <span class="soon">Salvos em qwnext.cfg. Mais opções (efeitos, HUD, demos, multiview) chegam com cada recurso: docs/estudos/menu-opcoes.md.</span>
-  </div>
+  <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>
 </rml>

@@ -37,6 +37,8 @@ struct ServerInfo {
 std::vector<Addr> parseMasterReply(const uint8_t* data, size_t len);
 bool parseStatusReply(const uint8_t* data, size_t len, ServerInfo& out);
 // Every word of the query is in the name, map, mode, address or a player's name or team, whatever the case.
+// Every word of the query is somewhere in the text; case and Portuguese accents do not count.
+bool wordsMatch(const std::string& text, const std::string& query);
 bool serverMatches(const ServerInfo& s, const std::string& query);
 
 class ServerBrowser {

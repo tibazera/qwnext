@@ -3,6 +3,7 @@
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
+<link type="text/template" href="../../rml/settings.rml"/>
 <style>
 body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -50,8 +51,6 @@ h3 { color: #dfb280; font-size: 16dp; margin-bottom: 6dp; }
 .sub { display: block; color: #d2b797; font-size: 13dp; margin-bottom: 9dp; }
 #status { display: block; color: #ffd08e; font-size: 13dp; }
 .archive { bottom: auto; max-height: 100%; }
-.preferences { padding-top: 9dp; padding-bottom: 4dp; }
-.preferences h2 { margin-bottom: 4dp; }
 .workshop { padding-right: 50%; max-height: 225dp; }
 /* An empty result list has only the heading and the retained data-for template. */
 .home-empty { display: none; }
@@ -97,15 +96,6 @@ badge { display: block; padding: 0 5dp; background-color: #533720; color: #f5cb9
 badge.live { background-color: #9e461e; color: #ffeed1; }
 demo .info { color: #d1af8b; font-size: 12dp; margin-top: 2dp; }
 
-#opts { display: block; max-height: 220dp; overflow-y: auto; }
-.set { display: flex; align-items: center; margin-top: 2dp; padding-bottom: 1dp; border-bottom: 1dp #4d3522; }
-.set .label { flex: 1; color: #f0ddc6; }
-.set .value { flex: 0 0 216dp; padding: 5dp 9dp; margin-right: 8dp; height: 18dp;
-              border: 1dp #715136; background-color: #110c07; overflow: hidden; white-space: nowrap; }
-button.toggle { flex: 0 0 270dp; padding: 5dp; font-family: "DejaVu Sans"; font-weight: normal; font-size: 13dp; letter-spacing: 0; }
-button.step { flex: 0 0 46dp; padding: 5dp; }
-.set .fov { flex: 0 0 166dp; text-align: center; font: bold 16dp Oxanium; }
-.soon { display: block; margin-top: 6dp; color: #d2b797; font-size: 11dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #20150c; }
 scrollbarvertical sliderbar { background-color: #a96a35; }
@@ -121,7 +111,6 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
   #page { left: 20%; right: 20%; bottom: 30.3%; }
   .panel { padding-top: 17dp; }
   #cards { top: 132dp; }
-  #opts { max-height: 290dp; }
   #demos { max-height: 325dp; }
   .workshop { max-height: 300dp; }
 }
@@ -132,10 +121,9 @@ nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21d
 nav.small tab .rivet, nav.small tab .frame { display: none; }
 #page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
 #page.large .panel { max-width: 1000dp; max-height: 100%; bottom: auto; }
-#page.large #opts { max-height: 640dp; }
 #page.large #demos { max-height: 760dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #e0902f38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #e0902f; }
 #sv card.live .c-state { color: #e0902f; }
@@ -143,6 +131,10 @@ nav.small tab .rivet, nav.small tab .frame { display: none; }
 col1.by { color: #e0902f; }
 #sv-search { border-color: #946637; }
 .sv-filters chip.on { background-color: #e0902f; color: #201005; }
+/* Ajustes (rml/settings.rml) */
+sec.on { background-color: #e0962f; color: #221005; }
+.cfg-row.sel { background-color: #e0962f30; }
+#cfg button.toggle.on { background-color: #e0962f; color: #221005; border-color: #e0962f; decorator: none; }
 </style>
 </head>
 <body data-model="menu">
@@ -198,32 +190,7 @@ col1.by { color: #e0902f; }
       </demo>
     </div>
   </div>
-  <div class="panel preferences" data-if="page == 'settings'">
-    <h2>Ajustes</h2>
-    <div class="chips">
-      <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
-      <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
-      <chip id="tab-hud" data-class-on="stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</chip>
-      <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
-      <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
-      <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div class="set" data-if="stab == 'jogador'"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
-    <div id="opts">
-      <div class="set" data-for="o : opts" data-if="o.tab == stab">
-        <span class="label">{{ o.label }}</span>
-        <button class="toggle" data-if="o.dec == '' &amp;&amp; o.inc != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
-        <span class="fov" data-if="o.dec != '' &amp;&amp; o.inc != ''">{{ o.value }}</span>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
-        <span class="value" data-if="o.inc == ''">{{ o.value }}</span>
-        <button class="step" data-if="o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
-      </div>
-    </div>
-    <span class="soon" data-if="stab == 'controles'">Binds: no console, bind TECLA COMANDO (ex.: bind f rocket). Padrões de jogo: WASD, espaço pula, mouse1 atira, 1-8 armas.</span>
-    <span class="soon">Salvos em qwnext.cfg. Mais opções (efeitos, HUD, demos, multiview) chegam com cada recurso: docs/estudos/menu-opcoes.md.</span>
-  </div>
+  <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>
 </rml>

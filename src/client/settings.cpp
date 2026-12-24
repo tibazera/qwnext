@@ -167,6 +167,12 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_msaa") parsePower(value, 8, s.msaa);
         else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
         else if (key == "r_wateralpha") sawWater = parseWaterAlpha(value, s.waterAlpha) || sawWater;
+        else if (int* rgb = s.mapColor(key)) parseRgb(value, *rgb);
+        else if (key == "v_contentblend") {
+            char* e = nullptr;
+            const float v = std::strtof(value.c_str(), &e);
+            if (!value.empty() && !*e && v >= 0 && v <= 1) s.contentBlend = static_cast<int>(v * 100 + 0.5f);
+        }
         else if (key == "r_bloom" && (value == "0" || value == "1")) { s.bloom = value == "1"; sawBloom = true; }
         else if (key == "scr_autoid" && (value == "0" || value == "1")) s.autoId = value == "1";
         else if (key == "con_notifytime" || key == "_con_notifylines") {
@@ -238,7 +244,11 @@ std::string Settings::serialize() const {
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
-           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + (newWorld ? "1" : "0") + "\nr_newart_weapons " + (newWeapons ? "1" : "0") +
+           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
+        std::string t;
+        for (size_t i = 0; i < mapColors.size(); i++) t += std::string("\n") + kColorKeys[i] + " " + rgbText(mapColors[i]);
+        return t;
+    }() + "\nv_contentblend " + pct(contentBlend) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + (newWorld ? "1" : "0") + "\nr_newart_weapons " + (newWeapons ? "1" : "0") +
            "\nr_newart_items " + (newItems ? "1" : "0") + "\nr_newart_players " + (newPlayers ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
@@ -292,6 +302,36 @@ bool qw::Settings::parsePower(const std::string& text, int most, int& out) {
     for (int v = 0; v <= most; v = v ? v * 2 : 1)
         if (text == std::to_string(v)) { out = v; return true; }
     return false;
+}
+
+int* qw::Settings::mapColor(const std::string& key) {
+    for (size_t i = 0; i < mapColors.size(); i++)
+        if (key == kColorKeys[i]) return &mapColors[i];
+    return nullptr;
+}
+
+bool qw::Settings::parseRgb(const std::string& text, int& out) {
+    std::istringstream in(text);
+    std::string word, extra;
+    if (!(in >> word)) return false;
+    if (word == "off") {
+        if (in >> extra) return false;
+        out = -1;
+        return true;
+    }
+    int c = 0;
+    for (int i = 0; i < 3; i++) {
+        if (i && !(in >> word)) return false;
+        if (word.size() > 3 || word.find_first_not_of("0123456789") != std::string::npos || std::stoi(word) > 255) return false;
+        c = c << 8 | std::stoi(word);
+    }
+    if (in >> extra) return false;
+    out = c;
+    return true;
+}
+
+std::string qw::Settings::rgbText(int c) {
+    return c < 0 ? "off" : std::to_string(c >> 16 & 255) + " " + std::to_string(c >> 8 & 255) + " " + std::to_string(c & 255);
 }
 
 bool qw::Settings::parseWaterAlpha(const std::string& text, int& out) {

@@ -7,6 +7,8 @@
 #include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <sstream>
 #include <unordered_map>
 #include <utility>
 
@@ -32,12 +34,51 @@ struct Rule {
 };
 
 // One row of the Ajustes page: a label, the current value and the console lines the - and + (or toggle) buttons run.
+struct Swatch {
+    std::string css, cmd;  // colour shown, console line that chooses it
+    bool on = false;
+    bool operator==(const Swatch&) const = default;
+};
 struct Opt {
     std::string tab, label, value, dec, inc;
     std::string id;    // element id of the toggle button (the command word; selftests click it)
     bool on = false;   // toggles: highlighted when on
+    std::vector<Swatch> swatches = {};  // colours to pick from, in place of the value and its steps
+    std::string cmd = {}, hint = {}, head = {};  // console command, what it does, title of the section it opens in a search
+    bool sel = false;  // the row the arrow keys are on
     bool operator==(const Opt&) const = default;
 };
+
+// One line under a row, where the name does not say enough. nullptr: none.
+const char* optionHint(const std::string& cmd) {
+    static const std::unordered_map<std::string, const char*> kHints = {
+        {"spectator", "Vale para connect e para a página Início. Na lista, Jogar e Assistir decidem."},
+        {"teamcolor", "Pinta todos do seu time com a mesma cor, só na sua tela."},
+        {"enemycolor", "Pinta todos os inimigos com a mesma cor, só na sua tela."},
+        {"gfx_preset", "Muda de uma vez mapa, efeitos e qualidade. Depois você ajusta o que quiser."},
+        {"vsync", "Evita a imagem rasgada, mas aumenta o atraso do mouse."},
+        {"r_lowlatency", "AMD Anti-Lag 2. Diminui o atraso entre o clique e a tela."},
+        {"renderscale", "Abaixo de 100% o mapa é desenhado menor e ampliado: mais fps."},
+        {"r_fsr", "Amplia com mais nitidez quando a resolução 3D está abaixo de 100%."},
+        {"r_msaa", "Alisa as bordas. Valores altos custam fps."},
+        {"r_anisotropy", "Deixa pisos e paredes nítidos à distância. Quase não custa fps."},
+        {"cl_maxfps", "Sem limite dá o menor atraso; um limite deixa o PC mais frio."},
+        {"r_newart_world", "Troca entre a arte nova do QWNext e a original do Quake."},
+        {"r_sky3d", "Nuvens com volume, nas cores do céu do mapa."},
+        {"r_fastsky", "Uma cor só, sem nuvens."},
+        {"r_fastturb", "Água, lava e gosma em uma cor só, sem ondas."},
+        {"r_drawflat", "Paredes em uma cor só, sem textura."},
+        {"r_fullbright", "Tira as sombras do mapa."},
+        {"r_wateralpha", "Em partida, vale até onde o servidor permite (watervis)."},
+        {"r_watercolor", "Superfície da água. Outra cor: r_watercolor R G B no console."},
+        {"r_underwatercolor", "O tom da tela quando você mergulha."},
+        {"r_particles", "Clássicas são os quadradinhos do Quake."},
+        {"r_bloom", "Explosões e luzes fortes espalham brilho em volta."},
+        {"cl_run", "Anda sempre na velocidade máxima."},
+    };
+    const auto it = kHints.find(cmd);
+    return it == kHints.end() ? nullptr : it->second;
+}
 
 // The status bar's weapon strip: QW IT_ bits of stats[15], highlighted on stats[10] (STAT_ACTIVEWEAPON).
 struct Weapon {
@@ -58,6 +99,9 @@ struct Screens::Impl {
     std::vector<DemoFile> demos;
     std::string browse;  // line above the cards: counting or empty
     std::string chosen, command, stab = "jogador", capture;
+    std::string cfgQuery;  // search text of the Ajustes page
+    std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
+    bool scrollToOpt = false;
     std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
@@ -72,6 +116,9 @@ struct Screens::Impl {
         const auto it = tr.find(s);
         return it == tr.end() ? s : it->second;
     }
+    // Before and after a document is closed. RmlUi 6.3 runs the data views of a closed document once more if a variable
+    // changes before the next update; the rows they make leave aliases behind, and later rows show the values of others.
+    void settle() { ui->context().Update(); }
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
@@ -238,6 +285,12 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
+    if (auto s = mc.RegisterStruct<Swatch>()) {
+        s.RegisterMember("css", &Swatch::css);
+        s.RegisterMember("cmd", &Swatch::cmd);
+        s.RegisterMember("on", &Swatch::on);
+    }
+    mc.RegisterArray<std::vector<Swatch>>();
     if (auto o = mc.RegisterStruct<Opt>()) {
         o.RegisterMember("tab", &Opt::tab);
         o.RegisterMember("label", &Opt::label);
@@ -246,10 +299,16 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         o.RegisterMember("inc", &Opt::inc);
         o.RegisterMember("on", &Opt::on);
         o.RegisterMember("id", &Opt::id);
+        o.RegisterMember("swatches", &Opt::swatches);
+        o.RegisterMember("cmd", &Opt::cmd);
+        o.RegisterMember("hint", &Opt::hint);
+        o.RegisterMember("head", &Opt::head);
+        o.RegisterMember("sel", &Opt::sel);
     }
     mc.RegisterArray<std::vector<Opt>>();
     mc.Bind("opts", &m.opts);
     mc.Bind("stab", &m.stab);
+    mc.Bind("cfg_query", &m.cfgQuery);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
@@ -259,7 +318,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         }
         if (a == "stab") {
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
+            ip->cfgQuery.clear();
+            ip->optSel.clear();
             ip->menuModel.DirtyVariable("stab");
+            ip->menuModel.DirtyVariable("cfg_query");
             return;
         }
         if (a == "select") {
@@ -275,8 +337,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             return;
         }
         if (a == "clear-search") {
-            ip->query.clear();
+            (ip->page == "settings" ? ip->cfgQuery : ip->query).clear();
             ip->menuModel.DirtyVariable("query");
+            ip->menuModel.DirtyVariable("cfg_query");
             return;
         }
         if (a == "filter") {  // a view choice, not a client action
@@ -404,6 +467,7 @@ bool Screens::setLanguage(const std::string& lang) {
     m.ui->setTranslations(std::move(table));
     m.lang = lang;
     // Text is translated as documents load: reload all three, keeping what was visible.
+    m.settle();
     auto reload = [&](Rml::ElementDocument*& doc, const std::string& path) {
         Rml::ElementDocument* d = m.ui->context().LoadDocument(path);
         if (!d) return;
@@ -415,6 +479,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     m.conSize = -1;
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    m.settle();
     m.applyFont();
     return true;
 }
@@ -425,11 +490,13 @@ bool Screens::setTheme(const std::string& name) {
     const std::string path = name == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + name + "/menu.rml";
     if (FILE* f = std::fopen(path.c_str(), "rb")) std::fclose(f);
     else return false;  // RmlUi would log an error; a missing theme just keeps the current one
+    m.settle();
     Rml::ElementDocument* doc = m.ui->context().LoadDocument(path);
     if (!doc) return false;
     if (m.menuDoc->IsVisible()) doc->Show();
     m.menuDoc->Close();
     m.menuDoc = doc;
+    m.settle();
     m.theme = name;
     m.applyFont();
     return true;
@@ -478,30 +545,64 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto step = [&m](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
             return Opt{tab, m.t(label), std::move(value), dec, inc, "", false};
         };
-        auto nextColor = [](int c, int d) {  // off, then 0..13 for both halves, wrapping
-            int i = c < 0 ? -1 : (c & 15);
-            i += d;
-            if (i < -1) i = 13;
-            if (i > 13) i = -1;
-            return i < 0 ? std::string("off") : std::to_string(i);
+        auto colors = [&m](const char* tab, const char* label, const char* cmd, std::vector<Swatch> s) {
+            Opt o{tab, m.t(label), "", "", "", "", false};
+            o.swatches = std::move(s);
+            o.cmd = cmd;
+            return o;
+        };
+        // the 14 shirt colours of Quake's palette, one shade of each
+        static const char* const kShirt[14] = {"#ababab", "#6b531f", "#6b6b97", "#4b4b0b", "#5f0000", "#835713", "#bf772f",
+                                               "#a77b5f", "#7f5b6f", "#8b4f6b", "#a3877b", "#4f6357", "#bba70f", "#2323bf"};
+        auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
+            std::vector<Swatch> s;
+            for (int c = 0; c < 14; c++) s.push_back({kShirt[c], line(c), c == now});
+            return s;
+        };
+        const std::string none = "transparent";  // drawn as an empty box: no colour of our own
+        auto teamColors = [&](const std::string& cmd, int now) {
+            std::vector<Swatch> s = quakeColors(now >= 0 && (now >> 4) == (now & 15) ? now & 15 : -1, [&](int c) { return cmd + " " + std::to_string(c); });
+            s.insert(s.begin(), {none, cmd + " off", now < 0});
+            return s;
+        };
+        auto mapColors = [&](const char* label, size_t which) {
+            static const int kChoice[] = {0x145aff, 0x00beDC, 0x28b446, 0x8c8c3c, 0x823cdc, 0xe646a0, 0xd21e1e, 0xff7814, 0xe6b432, 0xffffff, 0x969696, 0x0a0a0a};
+            const std::string cmd = Settings::kColorKeys[which];
+            const int now = settings.mapColors[which];
+            std::vector<Swatch> s = {{none, cmd + " off", now < 0}};
+            bool listed = now < 0;
+            auto add = [&](int c, bool on) {
+                char css[8];
+                std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(c));
+                s.push_back({css, cmd + " " + Settings::rgbText(c), on});
+            };
+            for (int c : kChoice) { add(c, c == now); listed |= c == now; }
+            if (!listed) add(now, true);  // a colour typed in the console
+            return colors("cores", label, cmd.c_str(), std::move(s));
         };
         const float sens = settings.sensitivity, gam = settings.gamma, vol = settings.volume;
         std::vector<Opt> o = {
-            step("jogador", "Nome", settings.sendName(), "edit name " + settings.name, "edit name " + settings.name),
-            step("jogador", "Time", settings.team.empty() ? m.t("Nenhum") : settings.team, "edit team " + settings.team, "edit team " + settings.team),
-            step("jogador", "Skin", settings.skin.empty() ? m.t("Padrão") : settings.skin, "edit skin " + settings.skin, "edit skin " + settings.skin),
-            step("jogador", "Cor da camisa", std::to_string(settings.topColor), "color " + std::to_string((settings.topColor + 13) % 14) + " " + std::to_string(settings.bottomColor),
-                 "color " + std::to_string((settings.topColor + 1) % 14) + " " + std::to_string(settings.bottomColor)),
-            step("jogador", "Cor da calça", std::to_string(settings.bottomColor), "color " + std::to_string(settings.topColor) + " " + std::to_string((settings.bottomColor + 13) % 14),
-                 "color " + std::to_string(settings.topColor) + " " + std::to_string((settings.bottomColor + 1) % 14)),
+            step("jogador", "Nome", settings.sendName(), "", "edit name " + settings.name),
+            step("jogador", "Time", settings.team.empty() ? m.t("Nenhum") : settings.team, "", "edit team " + settings.team),
+            step("jogador", "Skin", settings.skin.empty() ? m.t("Padrão") : settings.skin, "", "edit skin " + settings.skin),
+            colors("jogador", "Cor da camisa", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
+            colors("jogador", "Cor da calça", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             toggle("jogador", "Entrar nos servidores como", "spectator", settings.spectator, "Espectador", "Jogador"),
-            step("jogador", "Cor do time", Settings::colorsText(settings.teamColor), "teamcolor " + nextColor(settings.teamColor, -1),
-                 "teamcolor " + nextColor(settings.teamColor, 1)),
-            step("jogador", "Cor do inimigo", Settings::colorsText(settings.enemyColor), "enemycolor " + nextColor(settings.enemyColor, -1),
-                 "enemycolor " + nextColor(settings.enemyColor, 1)),
-            toggle("jogador", "Skins dos jogadores", "noskins", settings.noSkins, "Desligadas (noskins)", "Ligadas"),
+            colors("time", "Cor do time", "teamcolor", teamColors("teamcolor", settings.teamColor)),
+            colors("time", "Cor do inimigo", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
+            step("time", "Skin do time", settings.teamSkin.empty() ? m.t("Própria") : settings.teamSkin, "", "edit teamskin " + settings.teamSkin),
+            step("time", "Skin do inimigo", settings.enemySkin.empty() ? m.t("Própria") : settings.enemySkin, "", "edit enemyskin " + settings.enemySkin),
+            toggle("time", "Skins dos jogadores", "noskins", settings.noSkins, "Desligadas (noskins)", "Ligadas"),
             step("video", "Predefinição visual", m.t(presetName(settings.gfxPreset)), "gfx_preset " + presetAfter(settings.gfxPreset, -1),
                  "gfx_preset " + presetAfter(settings.gfxPreset, 1)),
+            mapColors("Água", 0),
+            mapColors("Dentro da água", 5),
+            step("cores", "Força da cor dentro dos líquidos", std::to_string(settings.contentBlend) + "%", "v_contentblend " + num(std::max(0, settings.contentBlend - 10) / 100.f, "%.2f"),
+                 "v_contentblend " + num(std::min(100, settings.contentBlend + 10) / 100.f, "%.2f")),
+            mapColors("Céu", 4),
+            mapColors("Gosma", 1),
+            mapColors("Lava", 2),
+            mapColors("Teleporte", 3),
             toggle("video", "Tela cheia", "fullscreen", settings.fullscreen, "Ligada", "Desligada"),
             toggle("video", "V-sync", "vsync", settings.vsync, "Ligado", "Desligado (menor latência)"),
             toggle("video", "Baixa latência (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "Ligada", "Desligada"),
@@ -509,31 +610,31 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Resolução 3D", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
             toggle("video", "Ampliação FSR 1 (abaixo de 100%)", "r_fsr", settings.fsr, "Ligada", "Desligada"),
-            step("video", "Gama (menor = mais claro)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
+            step("video", "Gama (menor clareia)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
-            toggle("video", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
-            toggle("video", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
-            toggle("video", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
-            step("video", "Opacidade da água", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
+            toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
+            toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
+            toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
+            step("mundo", "Opacidade da água", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
                  "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
             step("video", "Antisserrilhado (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Desligado"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             step("video", "Nitidez das texturas", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Desligado"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
-            toggle("video", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
-            toggle("video", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
-            toggle("video", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),
-            toggle("video", "Texturas do mapa", "r_newart_world", settings.newWorld, "Novas", "Do Quake"),
-            toggle("video", "Armas", "r_newart_weapons", settings.newWeapons, "Novas", "Do Quake"),
-            toggle("video", "Itens", "r_newart_items", settings.newItems, "Novos", "Do Quake"),
-            toggle("video", "Jogadores", "r_newart_players", settings.newPlayers, "Novos", "Do Quake"),
-            toggle("video", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
-            toggle("video", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
-            step("video", "Partículas", m.t(settings.particles == 2 ? "Efeitos QWNext" : settings.particles == 1 ? "Clássicas" : "Desligadas"),
+            toggle("mundo", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
+            toggle("mundo", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
+            toggle("mundo", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),
+            toggle("mundo", "Texturas do mapa", "r_newart_world", settings.newWorld, "Novas", "Do Quake"),
+            toggle("mundo", "Armas", "r_newart_weapons", settings.newWeapons, "Novas", "Do Quake"),
+            toggle("mundo", "Itens", "r_newart_items", settings.newItems, "Novos", "Do Quake"),
+            toggle("mundo", "Jogadores", "r_newart_players", settings.newPlayers, "Novos", "Do Quake"),
+            toggle("mundo", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
+            toggle("mundo", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
+            step("efeitos", "Partículas", m.t(settings.particles == 2 ? "Efeitos QWNext" : settings.particles == 1 ? "Clássicas" : "Desligadas"),
                  "r_particles " + std::to_string((settings.particles + 2) % 3), "r_particles " + std::to_string((settings.particles + 1) % 3)),
-            toggle("video", "Brilho (bloom)", "r_bloom", settings.bloom, "Ligado", "Desligado"),
-            toggle("video", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
+            toggle("efeitos", "Brilho (bloom)", "r_bloom", settings.bloom, "Ligado", "Desligado"),
+            toggle("efeitos", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
             toggle("jogador", "Câmera de espectador", "cl_chasecam", settings.chaseCam, "Atrás do jogador", "Primeira pessoa"),
             toggle("hud", "Nomes sobre os jogadores", "scr_autoid", settings.autoId, "Visíveis", "Ocultos"),
             toggle("hud", "Velocímetro", "show_speed", settings.showSpeed, "Visível", "Oculto"),
@@ -599,9 +700,39 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& a : kActions) listed |= line == a.second;
             if (!listed) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
         }
+        // The rows of the section on screen, or in a search those of every section that match it.
+        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Jogador"}, {"time", "Time e inimigo"}, {"video", "Vídeo"}, {"mundo", "Mapa e modelos"},
+            {"cores", "Cores do mapa"}, {"efeitos", "Efeitos"}, {"hud", "HUD"}, {"controles", "Controles"}, {"som", "Som"}, {"interface", "Interface"}};
+        std::vector<Opt> shown;
+        for (const auto& [tab, title] : kSections) {
+            if (m.cfgQuery.empty() && m.stab != tab) continue;
+            bool first = true;
+            for (Opt& row : o) {
+                if (row.tab != tab) continue;
+                if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
+                    std::istringstream line(row.inc.empty() ? row.dec : row.inc);
+                    line >> row.cmd;
+                    if (row.cmd == "capture") std::getline(line >> std::ws, row.cmd);
+                    else if (row.cmd == "edit") line >> row.cmd;
+                    else if (row.cmd == "unbind") row.cmd = row.dec;
+                }
+                if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
+                if (!m.cfgQuery.empty() && !wordsMatch(row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(title), m.cfgQuery)) continue;
+                if (!m.cfgQuery.empty() && first) row.head = m.t(title);
+                first = false;
+                row.sel = !m.optSel.empty() && row.cmd + row.label == m.optSel;
+                shown.push_back(std::move(row));
+            }
+        }
+        o = std::move(shown);
         if (o != m.opts) {
             m.opts = std::move(o);
             m.menuModel.DirtyVariable("opts");
+        }
+        if (m.scrollToOpt) {
+            m.scrollToOpt = false;
+            m.ui->context().Update();
+            if (Rml::Element* e = m.menuDoc->QuerySelector(".cfg-row.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
         }
     }
     if (m.page == "servers" || m.page == "home") {
@@ -835,16 +966,48 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
 std::string Screens::takeChosen() { return std::exchange(impl_->chosen, {}); }
 std::string Screens::takeCommand() { return std::exchange(impl_->command, {}); }
 void Screens::search(const std::string& typed) {
-    if (impl_->query.size() + typed.size() > 64) return;
-    impl_->query += typed;
+    std::string& q = impl_->page == "settings" ? impl_->cfgQuery : impl_->query;
+    if (q.size() + typed.size() > 64) return;
+    q += typed;
     impl_->menuModel.DirtyVariable("query");
+    impl_->menuModel.DirtyVariable("cfg_query");
 }
 bool Screens::searchBack(bool all) {
-    if (impl_->query.empty()) return false;
-    if (all) impl_->query.clear();
-    else popUtf8(impl_->query);
+    std::string& q = impl_->page == "settings" ? impl_->cfgQuery : impl_->query;
+    if (q.empty()) return false;
+    if (all) q.clear();
+    else popUtf8(q);
     impl_->menuModel.DirtyVariable("query");
+    impl_->menuModel.DirtyVariable("cfg_query");
     return true;
+}
+bool Screens::optionsShown() const {
+    Rml::ElementList rows;
+    impl_->menuDoc->QuerySelectorAll(rows, ".cfg-value");
+    if (rows.size() != impl_->opts.size() || rows.empty()) return false;
+    for (size_t i = 0; i < rows.size(); i++)
+        if (rows[i]->GetInnerRML() != impl_->opts[i].value) return false;
+    return true;
+}
+void Screens::moveOption(int by) {
+    Impl& m = *impl_;
+    if (m.opts.empty()) return;
+    int at = by > 0 ? -1 : 0;
+    for (size_t i = 0; i < m.opts.size(); i++)
+        if (m.opts[i].sel) at = static_cast<int>(i);
+    const Opt& o = m.opts[std::clamp(at + by, 0, static_cast<int>(m.opts.size()) - 1)];
+    m.optSel = o.cmd + o.label;
+    m.scrollToOpt = true;
+}
+std::string Screens::optionLine(int dir) const {
+    for (const Opt& o : impl_->opts) {
+        if (!o.sel) continue;
+        const int n = static_cast<int>(o.swatches.size());
+        for (int i = 0; i < n; i++)
+            if (o.swatches[i].on) return o.swatches[(i + dir + n) % n].cmd;
+        return n ? o.swatches[0].cmd : dir < 0 && !o.dec.empty() ? o.dec : o.inc;
+    }
+    return {};
 }
 void Screens::moveServer(int by) {
     Impl& m = *impl_;

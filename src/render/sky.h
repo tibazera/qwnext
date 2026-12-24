@@ -21,6 +21,9 @@ struct SkyTones {
 };
 SkyTones skyTones(const WorldTexture& t, const std::array<uint8_t, 768>& palette);
 
+// The tones in the hue of rgb, each as light as before (world.frag dye()); all zero changes nothing.
+std::array<uint32_t, 4> dyed(std::array<uint32_t, 4> tone, const std::array<float, 3>& rgb);
+
 bool isSky(const std::string& textureName);  // "sky*"
 // Quake's own sky: alpha 0 where the front layer is see-through and 255 elsewhere. Those texels take the clouds' mean
 // colour, so filtered edges fade out instead of going black.

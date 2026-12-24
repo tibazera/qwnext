@@ -187,7 +187,7 @@ int main(int argc, char** argv) {
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
     std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
-    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
+    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
             pageName = argv[++i];
-            if (pageName.rfind("servers:", 0) == 0) { pageQuery = pageName.substr(8); pageName = "servers"; }
+            if (const size_t c = pageName.find(':'); c != std::string::npos) { pageQuery = pageName.substr(c + 1); pageName.resize(c); }
             pageOut = argv[++i];
             if ((pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
         }
@@ -242,6 +242,8 @@ int main(int argc, char** argv) {
         std::error_code ec;
         if (!std::filesystem::create_directory(selftestDir, ec))  // atomic: false when the path already exists
             return fail("selftest-page: cannot create a new directory " + utf8(selftestDir));
+        if (!configPath.empty() && !std::filesystem::copy_file(qw::utf8Path(configPath), selftestDir / "qwnext.cfg", ec))  // --config: a copy of it, for its theme
+            return fail("selftest-page: cannot copy " + configPath);
         configPath = utf8(selftestDir / "qwnext.cfg");
     }
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
@@ -485,7 +487,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -900,6 +902,18 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { if (qw::Settings::parsePower(v, ms ? 8 : 16, now)) saveSettings(); else console.print(ms ? "r_msaa: 0, 2, 4, 8" : "r_anisotropy: 1, 2, 4, 8, 16"); }
             console.print(c + " " + std::to_string(now));
+        } else if (int* rgb = settings.mapColor(c)) {
+            const std::string v = rest();
+            if (!blank(v)) { if (qw::Settings::parseRgb(v, *rgb)) saveSettings(); else console.print(c + ": R G B (0-255) ou off"); }
+            console.print(c + " " + qw::Settings::rgbText(*rgb));
+        } else if (c == "v_contentblend") {
+            const std::string v = rest();
+            char* e = nullptr;
+            const float f = std::strtof(v.c_str(), &e);
+            if (!blank(v)) { if (!*e && f >= 0 && f <= 1) { settings.contentBlend = static_cast<int>(f * 100 + 0.5f); saveSettings(); } else console.print("v_contentblend: 0-1"); }
+            char b[32];
+            std::snprintf(b, sizeof b, "v_contentblend %.2f", settings.contentBlend / 100.0);
+            console.print(b);
         } else if (c == "r_wateralpha") {
             const std::string v = rest();
             if (!blank(v)) { if (qw::Settings::parseWaterAlpha(v, settings.waterAlpha)) saveSettings(); else console.print("r_wateralpha: 0.1-1"); }
@@ -990,6 +1004,8 @@ int main(int argc, char** argv) {
             runCommand(w);
         }
     };
+    const bool settingsLook = pageName == "settings" && !pageQuery.empty();  // only a capture: of a search, or of the section "tab-NAME"
+    int settled = 0;  // frames since the search or the section was asked for
     bool settingsTabbed = false, settingsRebind = false;  // page selftest steps
     int settingsRebindWait = 0;  // page selftest: the Vídeo tab was clicked
 
@@ -1116,9 +1132,9 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                const bool list = menu.open && screens->page() == "servers";
+                const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings";
                 if (ev.key.key == SDLK_ESCAPE) {
-                    if (!ev.key.repeat && !(list && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
+                    if (!ev.key.repeat && !((list || options) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
                 } else if (list) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveServer(ev.key.key == SDLK_DOWN ? 1 : -1);
@@ -1126,12 +1142,13 @@ int main(int argc, char** argv) {
                     if (ev.key.key == SDLK_F5 && !browser.busy()) act(qw::Menu::Action::Refresh);
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && !screens->selectedServer().empty())
                         runBind(((ev.key.mod & SDL_KMOD_SHIFT) ? "observe " : "join ") + screens->selectedServer(), true);
+                } else if (options) {
+                    if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
+                    if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveOption(ev.key.key == SDLK_DOWN ? 1 : -1);
+                    if (ev.key.key == SDLK_LEFT || ev.key.key == SDLK_RIGHT || ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER)
+                        if (const std::string line = screens->optionLine(ev.key.key == SDLK_LEFT ? -1 : 1); !line.empty()) runBind(line, true);
                 } else if (menu.open) {
-                    if (ev.key.key == SDLK_BACKSPACE) {
-                        if (screens->page() == "settings") {
-                            if (!settings.name.empty()) { qw::popUtf8(settings.name); saveSettings(); }
-                        } else if (screens->page() == "home") menu.backspace();
-                    }
+                    if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
                 } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) {
                     if (!ev.key.repeat) runBind(*l, true);
@@ -1148,10 +1165,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
-                if (screens->page() == "settings") {  // the name takes the typing on this page; the server gets it on the next connect
-                    settings.name = qw::Settings::cleanName(settings.name + ev.text.text);
-                    saveSettings();
-                } else if (screens->page() == "servers") screens->search(ev.text.text);
+                if (screens->page() == "servers" || screens->page() == "settings") screens->search(ev.text.text);
                 else if (screens->page() == "home") menu.typed(ev.text.text);
             }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) {
@@ -1551,7 +1565,11 @@ int main(int argc, char** argv) {
         menu.canResume = hasSource();
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
         if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
-        if (!pageQuery.empty() && screens->page() == "servers") {  // typed like a user would, for the next frame
+        if (float tx, ty; settingsLook && pageQuery.rfind("tab-", 0) == 0 && screens->firstCentre(("#" + pageQuery).c_str(), tx, ty)) {
+            act(screens->click(tx, ty));
+            pageQuery.clear();
+        }
+        if (!pageQuery.empty() && pageQuery.rfind("tab-", 0) != 0 && screens->page() == pageName) {  // typed like a user would, for the next frame
             static std::string typed;  // SDL keeps the pointer until the event is read
             typed = std::exchange(pageQuery, {});
             SDL_Event e{};
@@ -1589,7 +1607,8 @@ int main(int argc, char** argv) {
             return false;
         }();
         const bool pageDone = !pageOut.empty() && (pageName == "servers" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
-                                                       : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings");
+                                                       : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
+        if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && pageName.empty() && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "demos" && !demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
         browser.poll(SDL_GetTicksNS() / 1e6);
@@ -1642,6 +1661,28 @@ int main(int argc, char** argv) {
         }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
+        if (collision && hasSource() && settings.contentBlend > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
+            const int in = collision->pointContents(cam.origin);
+            int tint = in == qw::kContentsWater ? 0x825032 : in == qw::kContentsSlime ? 0x001905 : in == qw::kContentsLava ? 0xff5000 : -1;
+            if (in == qw::kContentsWater && settings.mapColors[5] >= 0) tint = settings.mapColors[5];
+            if (tint >= 0) {
+                const float a = (in == qw::kContentsWater ? 128 : 150) * settings.contentBlend / 25500.0f;
+                qw::OverlayVertex v{};
+                for (int k = 0; k < 3; k++) v.color[k] = static_cast<uint8_t>((tint >> (16 - 8 * k) & 255) * a + 0.5f);
+                v.color[3] = static_cast<uint8_t>(a * 255 + 0.5f);
+                const auto base = static_cast<uint32_t>(overlay.vertices.size());
+                qw::OverlayDraw d;
+                d.firstIndex = static_cast<uint32_t>(overlay.indices.size());
+                d.indexCount = 6;
+                for (int i = 0; i < 4; i++) {
+                    v.pos[0] = i & 1 ? 16384.0f : 0.0f;
+                    v.pos[1] = i & 2 ? 16384.0f : 0.0f;
+                    overlay.vertices.push_back(v);
+                }
+                for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
+                overlay.draws.insert(overlay.draws.begin(), d);
+            }
+        }
         if (menu.open && menuSeen) menuDrawn = true;
         if (assets) assets->ownFire = settings.particles == 2;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
@@ -1674,6 +1715,11 @@ int main(int argc, char** argv) {
                 water = std::max(water, vis > 0 ? 1 - std::min(vis, 1.0f) : 1.0f);  // nan and negative count as 0
             }
             r->setWater(water);
+            std::array<std::array<float, 3>, 5> own{};
+            for (size_t i = 0; i < own.size(); i++)
+                if (const int v = settings.mapColors[i]; v >= 0)  // black is 1/255, or it would read as "off"
+                    for (int k = 0; k < 3; k++) own[i][k] = std::max(v >> (16 - 8 * k) & 255, 1) / 255.0f;
+            r->setMapColors(own);
             r->setSmoothing(settings.msaa, settings.anisotropy);
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
@@ -1746,6 +1792,11 @@ int main(int argc, char** argv) {
                     pageChecked = true;
                     quit = true;
                 } else if (++settingsRebindWait > 30) return fail("selftest-page: the Controles capture did not bind j to +jump");
+            } else if (settingsLook) {
+                if (!screens->optionsShown()) return fail("selftest-page: a settings row does not show its own value");
+                if (screens->optionLine(1).empty()) return fail("selftest-page: the arrow keys select no settings row");
+                pageChecked = true;
+                quit = true;
             } else if (pageName == "settings" && !settingsTabbed && screens->firstCentre("#tab-hud", cx, cy)) {
                 act(screens->click(cx, cy));  // themed menus: the HUD toggle sits on the HUD tab
                 settingsTabbed = true;

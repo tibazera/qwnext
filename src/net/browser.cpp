@@ -47,10 +47,6 @@ std::map<std::string, std::string> pairs(std::string_view info) {
     }
     return out;
 }
-std::string lower(std::string s) {
-    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return s;
-}
 int number(const std::string& s, int lo, int hi) {  // whole field, range-checked; anything else is 0
     int v = 0;
     auto [p, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
@@ -148,15 +144,32 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     return true;
 }
 
+namespace {
+std::string plain(const std::string& s) {  // lower case, and the accented Latin-1 letters (UTF-8 C3 80..BF) without the accent
+    static const char base[] = "aaaaaaaceeeeiiiidnooooo*ouuuuypsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++) {
+        const int c = static_cast<unsigned char>(s[i]), next = i + 1 < s.size() ? static_cast<unsigned char>(s[i + 1]) : 0;
+        if (c == 0xC3 && next >= 0x80 && next <= 0xBF) { out += base[next - 0x80]; i++; }
+        else out += static_cast<char>(std::tolower(c));
+    }
+    return out;
+}
+}  // namespace
+
+bool wordsMatch(const std::string& text, const std::string& query) {
+    const std::string all = plain(text);
+    std::istringstream words(plain(query));
+    for (std::string w; words >> w;)
+        if (all.find(w) == std::string::npos) return false;
+    return true;
+}
+
 bool serverMatches(const ServerInfo& s, const std::string& query) {
     std::string all = s.name + '\n' + s.map + '\n' + s.mode + '\n' + s.addr.str();
     if (const auto it = s.rules.find("hostport"); it != s.rules.end()) all += '\n' + it->second;
     for (const auto& p : s.people) all += '\n' + p.name + '\n' + p.team;
-    all = lower(all);
-    std::istringstream words(lower(query));
-    for (std::string w; words >> w;)
-        if (all.find(w) == std::string::npos) return false;
-    return true;
+    return wordsMatch(all, query);
 }
 
 void ServerBrowser::refresh(const std::vector<std::string>& masters) {

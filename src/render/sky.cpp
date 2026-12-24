@@ -89,6 +89,18 @@ std::vector<uint8_t> skyNoise() {
     return out;
 }
 
+std::array<uint32_t, 4> dyed(std::array<uint32_t, 4> tone, const std::array<float, 3>& rgb) {
+    const float sum = rgb[0] + rgb[1] + rgb[2];
+    if (sum <= 0) return tone;
+    for (uint32_t& t : tone) {
+        const float light = static_cast<float>((t & 255) + (t >> 8 & 255) + (t >> 16 & 255));
+        uint32_t out = t & 0xff000000u;
+        for (int k = 0; k < 3; k++) out |= static_cast<uint32_t>(std::min(255.0f, rgb[k] * light / sum + 0.5f)) << (8 * k);
+        t = out;
+    }
+    return tone;
+}
+
 SkyTones skyTones(const WorldTexture& t, const std::array<uint8_t, 768>& pal) {
     SkyTones s;
     if (t.pixels.empty() || t.width < 2 || t.pixels.size() < static_cast<size_t>(t.width) * t.height) return s;

@@ -433,6 +433,7 @@ public:
             texSizes_.clear();
             texKinds_.clear();
             isWater_.clear();
+            colorOf_.clear();
             skies_.clear();
             for (const WorldTexture& t : w.textures) {
                 bool ok = !t.pixels.empty() && t.width && t.height;
@@ -449,8 +450,9 @@ public:
                 {
                     std::string low = t.name;
                     for (char& ch : low) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                    isWater_.push_back(!low.empty() && low[0] == '*' && low.find("lava") == std::string::npos &&
-                                       low.find("slime") == std::string::npos && low.find("tele") == std::string::npos);
+                    const auto has = [&](const char* s) { return low.find(s) != std::string::npos; };
+                    colorOf_.push_back(isSky(t.name) ? 4 : low.empty() || low[0] != '*' ? -1 : has("lava") ? 2 : has("slime") ? 1 : has("tele") ? 3 : 0);
+                    isWater_.push_back(colorOf_.back() == 0);
                 }
                 texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
                                     : isSky(t.name) ? 2.0f : 0.0f);
@@ -896,6 +898,7 @@ public:
     }
     void setDrawFlat(bool on) override { drawFlat_ = on; }
     void setWater(float alpha) override { water_ = alpha; }
+    void setMapColors(const std::array<std::array<float, 3>, 5>& colors) override { mapColors_ = colors; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
     float gamma_ = 1, water_ = 0;
     bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false, sky3d_ = false, skyFailed_ = false;
@@ -1944,6 +1947,8 @@ private:
                 pc.texSize[1] = texSizes_[b.texture][1];
                 pc.lit = b.lit ? 1.0f : 0.0f;
                 pc.ambient = water ? water_ : 1.0f;
+                const int own = static_cast<size_t>(b.texture) < colorOf_.size() ? colorOf_[b.texture] : -1;
+                for (int k = 0; k < 3; k++) pc.tint[k] = own >= 0 ? mapColors_[own][k] : 0.0f;
                 pc.kind = water ? 7.0f : fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
                         : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
@@ -2004,7 +2009,7 @@ private:
                     const Batch& b = batches_[bi];
                     if (!cloudy(b)) continue;
                     static_assert(offsetof(PushConstants, eye) - offsetof(PushConstants, texSize) == sizeof(SkyTones::tone), "sky.frag reads the tones there");
-                    std::memcpy(reinterpret_cast<char*>(&pc) + offsetof(PushConstants, texSize), skies_[b.texture].tone.data(), sizeof(SkyTones::tone));
+                    std::memcpy(reinterpret_cast<char*>(&pc) + offsetof(PushConstants, texSize), dyed(skies_[b.texture].tone, mapColors_[4]).data(), sizeof(SkyTones::tone));
                     vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                     vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
                 }
@@ -2164,6 +2169,8 @@ private:
     // World.
     std::vector<Image> textures_;
     std::vector<std::array<float, 2>> texSizes_;
+    std::array<std::array<float, 3>, 5> mapColors_{};  // setMapColors
+    std::vector<char> colorOf_;  // per map texture: which of them, -1 = none
     std::vector<char> isWater_;  // per map texture: water that setWater draws see-through
     std::vector<float> texKinds_;  // per texture: PushConstants::kind
     std::vector<TextureAnim> texAnims_;  // per texture

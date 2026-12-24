@@ -94,6 +94,7 @@ int main(int argc, char** argv) {
     qw::Effects effects;
     int te = -1;
     float water = 0;
+    std::array<std::array<float, 3>, 5> dyes{};  // --dye
     qw::Assets::NewArt art;
     float teAge = 0;
     std::vector<qw::DrawParticle> particles;
@@ -119,6 +120,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--dye") && need(4) && std::atoi(argv[i + 1]) >= 0 && std::atoi(argv[i + 1]) < 5) {  // 0 water, 1 slime, 2 lava, 3 teleporter, 4 sky, then R G B 0-255
+            auto& d = dyes[std::atoi(argv[++i])];
+            for (float& c : d) c = std::atof(argv[++i]) / 255.0f;
+        }
         else if (!std::strcmp(argv[i], "--sky3d")) sky3d = true;
         else if (!std::strcmp(argv[i], "--msaa") && need(1)) msaa = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--aniso") && need(1)) aniso = std::atoi(argv[++i]);
@@ -230,6 +235,7 @@ int main(int argc, char** argv) {
         std::printf("view: %zu effect particles emitted\n", fresh.size());
     }
     r->setWater(water);
+    r->setMapColors(dyes);
     r->setSky3d(sky3d);
     r->setSmoothing(msaa, aniso);
     if (bloom) r->setBloom(0.55f);

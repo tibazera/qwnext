@@ -3,6 +3,7 @@
 <title>menu</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
 <link type="text/template" href="servers.rml"/>
+<link type="text/template" href="settings.rml"/>
 <style>
 /* Layout concept from the unezQuake menu (top bar + navigation, page panel below), rebuilt in RML/RCSS. */
 body { background-color: #000000a0; }
@@ -57,16 +58,8 @@ card .meta { display: flex; margin-top: 6dp; font-size: 13dp; color: #8a96a3; }
 card .meta span { margin-right: 10dp; }
 badge { display: inline; margin-right: 8dp; padding: 0 5dp; border-radius: 3dp; background-color: #2a3442; color: #c8d0d8; }
 badge.live { background-color: #3cc864; color: #0a0e14; }
-.set { display: flex; align-items: center; margin-top: 10dp; }
-.set .label { flex: 1; color: #c8d0d8; }
-.set .value { flex: 0 0 260dp; padding: 8dp 12dp; background-color: #202630; border-radius: 6dp; height: 22dp; overflow: hidden; white-space: nowrap; }
-button.toggle { flex: 0 0 260dp; margin-right: 0; }
-button.step { flex: 0 0 44dp; margin-right: 0; }
-.set .fov { flex: 0 0 172dp; text-align: center; }
-button.toggle.on { background-color: #28aae6; color: #0a0e14; }
-.soon { display: block; margin-top: 18dp; color: #8a96a3; font-size: 15dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #28aae638; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #28aae6; }
 #sv card.live .c-state { color: #28aae6; }
@@ -74,6 +67,10 @@ button.toggle.on { background-color: #28aae6; color: #0a0e14; }
 col1.by { color: #28aae6; }
 #sv-search { border-color: #28aae690; }
 .sv-filters chip.on { background-color: #28aae6; color: #0a0e14; }
+/* Ajustes (rml/settings.rml) */
+sec.on { background-color: #28aae6; color: #0a0e14; }
+.cfg-row.sel { background-color: #28aae630; }
+#cfg button.toggle.on { background-color: #28aae6; color: #0a0e14; border-color: #28aae6; decorator: none; }
 </style>
 </head>
 <body data-model="menu">
@@ -88,7 +85,7 @@ col1.by { color: #28aae6; }
     <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
   </nav>
 </div>
-<div id="page" data-class-wide="page == 'demos'" data-class-full="page == 'servers'">
+<div id="page" data-class-wide="page == 'demos'" data-class-full="page == 'servers' || page == 'settings'">
   <div data-if="page == 'home'">
     <h2>Assistir</h2>
     <span class="sub">Servidor (host:porta) ou caminho de uma demo .qwd</span>
@@ -111,31 +108,7 @@ col1.by { color: #28aae6; }
       </demo>
     </div>
   </div>
-  <div data-if="page == 'settings'">
-    <h2>Ajustes</h2>
-    <span id="status">{{ status }}</span>
-    <span class="sub">Salvos em qwnext.cfg na pasta base. Digite para mudar o nome (até 15 caracteres).</span>
-    <div class="set"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
-    <div class="set"><span class="label">Tela cheia</span>
-      <button id="fullscreen" class="toggle" data-class-on="fullscreen" data-event-click="action('fullscreen')">{{ fullscreen ? 'Ligada' : 'Desligada' }}</button></div>
-    <div class="set"><span class="label">HUD</span>
-      <button id="hud" class="toggle" data-class-on="show_hud" data-event-click="action('hud')">{{ show_hud ? 'Visível' : 'Oculto' }}</button></div>
-    <div class="set"><span class="label">V-sync</span>
-      <button id="vsync" class="toggle" data-class-on="vsync" data-event-click="action('vsync')">{{ vsync ? 'Ligado' : 'Desligado (menor latência)' }}</button></div>
-    <div class="set"><span class="label">Campo de visão</span>
-      <button id="fov-down" class="step" data-event-click="action('fov-down')">−</button>
-      <span class="fov">{{ fov }}°</span>
-      <button id="fov-up" class="step" data-event-click="action('fov-up')">+</button></div>
-    <div class="set"><span class="label">Resolução 3D</span>
-      <button id="scale-down" class="step" data-event-click="action('scale-down')">−</button>
-      <span class="fov">{{ scale }}%</span>
-      <button id="scale-up" class="step" data-event-click="action('scale-up')">+</button></div>
-    <div class="set"><span class="label">Cor do time</span>
-      <button id="teamcolor" class="toggle" data-event-click="action('teamcolor')">{{ teamcolor == 'off' ? 'Própria' : teamcolor }}</button></div>
-    <div class="set"><span class="label">Cor do inimigo</span>
-      <button id="enemycolor" class="toggle" data-event-click="action('enemycolor')">{{ enemycolor == 'off' ? 'Própria' : enemycolor }}</button></div>
-    <span class="soon">Skins e controles: próximas etapas.</span>
-  </div>
+  <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>
 </rml>

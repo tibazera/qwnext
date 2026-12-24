@@ -53,6 +53,9 @@ public:
     void search(const std::string& typed);  // adds to the query
     bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty
     void moveServer(int by);
+    bool optionsShown() const;                // selftest: every row on the page shows its own value
+    void moveOption(int by);                  // the Ajustes page: arrows choose a row,
+    std::string optionLine(int dir) const;    // left (-1) and right (1) give the console line that changes it, "" without a row
     const std::string& selectedServer() const;  // host:port, "" with an empty list
     void setCapture(const std::string& command);  // Controles: the action waiting for a key ("" = none)  // a console line an Ajustes row asked for, once ("" if none)
     void hover(float x, float y);

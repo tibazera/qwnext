@@ -7,9 +7,14 @@ layout(location = 0) in vec2 uv;
 layout(location = 1) centroid in vec2 lmuv;  // centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
 layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
+// r_watercolor and the like: pc.tint is the colour wanted, the texture keeps its light and dark (all zero: untouched)
+vec3 dye(vec3 c) {
+    float sum = pc.tint.r + pc.tint.g + pc.tint.b;
+    return sum > 0.0 ? min(pc.tint * (c.r + c.g + c.b) / sum, 1.0) : c;
+}
 void main() {
     if (pc.kind > 3.5 && pc.kind < 4.5) {  // r_fastsky: the sky texture's average colour (its smallest mip), no layers
-        color = vec4(pow(textureLod(tex, vec2(0.75, 0.5), 16.0).rgb, vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(textureLod(tex, vec2(0.75, 0.5), 16.0).rgb), vec3(dl.count.y)), 1.0);
         return;
     }
     if (pc.kind > 2.5 && pc.kind < 3.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
@@ -26,7 +31,7 @@ void main() {
         float in_ = 0.5 / float(textureSize(tex, 0).x);  // half a texel inside each half of the texture, or the halves bleed into each other
         vec4 f = textureLod(tex, vec2(clamp(front.x * 0.5, in_, 0.5 - in_), front.y), 0.0);
         vec3 b = textureLod(tex, vec2(0.5 + clamp(back.x * 0.5, in_, 0.5 - in_), back.y), 0.0).rgb;
-        color = vec4(pow(mix(b, f.rgb, f.a), vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(mix(b, f.rgb, f.a)), vec3(dl.count.y)), 1.0);
         return;
     }
     vec2 tc = uv;
@@ -51,9 +56,9 @@ void main() {
         vec2 slope = grad * 0.055 * calm;
         vec3 bent = normalize(n + (an.z > 0.7 ? vec3(slope, 0.0) : an.x > an.y ? vec3(0.0, slope) : vec3(slope.x, 0.0, slope.y)));
         vec2 st = uv * pc.texSize;
-        vec3 body = texture(tex, (st + 8.0 * sin(st.yx * 0.125 + pc.time) + grad * 5.0) / pc.texSize).rgb;
+        vec3 body = dye(texture(tex, (st + 8.0 * sin(st.yx * 0.125 + pc.time) + grad * 5.0) / pc.texSize).rgb);
         float edge = pow(1.0 - clamp(dot(bent, view), 0.0, 1.0), 4.0);  // Fresnel: more mirror than glass at a shallow angle
-        vec3 mean = textureLod(tex, vec2(0.5), 16.0).rgb;
+        vec3 mean = dye(textureLod(tex, vec2(0.5), 16.0).rgb);
         vec3 c = body * (1.1 + 0.45 * dot(grad, vec2(0.4, 0.3))) + mean * edge * 1.5;
         // a light from above that the map does not have: thin bright lines on the crests, in the water's own colour
         float crest = pow(max(dot(bent, normalize(view + vec3(0.35, 0.2, 1.0) * sign(n.z + 0.001))), 0.0), 60.0);
@@ -70,7 +75,7 @@ void main() {
         return;
     }
     if (pc.kind > 5.5) {  // r_fastturb: liquids in one colour, fullbright
-        color = vec4(pow(textureLod(tex, vec2(0.5), 16.0).rgb, vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(textureLod(tex, vec2(0.5), 16.0).rgb), vec3(dl.count.y)), 1.0);
         return;
     }
     if (pc.kind > 0.5 && pc.kind < 1.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
@@ -78,7 +83,8 @@ void main() {
         tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
     }
     vec4 t = pc.kind > 4.5 && pc.kind < 5.5 ? textureLod(tex, vec2(0.5), 16.0) : texture(tex, tc);  // 5: r_drawflat, one colour per texture
-    vec3 light = pc.ambient + pc.tint;  // tint: what coloured lights add to an alias model, per channel
+    if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
+    vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
         light = vec3(texture(lightmap, lmuv).r * 2.0);
         vec3 dyn = vec3(0.0);

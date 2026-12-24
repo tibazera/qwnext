@@ -789,6 +789,14 @@ static void testEffects() {
     const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
     int wa = 0;
     assert(qw::Settings::parseWaterAlpha("0.6", wa) && wa == 60 && !qw::Settings::parseWaterAlpha("0", wa) && !qw::Settings::parseWaterAlpha("nan", wa) && wa == 60);
+    {
+        int c = 5;
+        assert(qw::Settings::parseRgb("255 0 16", c) && c == 0xff0010 && qw::Settings::rgbText(c) == "255 0 16");
+        assert(!qw::Settings::parseRgb("256 0 0", c) && !qw::Settings::parseRgb("1 2", c) && !qw::Settings::parseRgb("1 2 3 4", c) && !qw::Settings::parseRgb("-1 2 3", c) && c == 0xff0010);
+        assert(qw::Settings::parseRgb("off", c) && c == -1);
+        const auto s = qw::Settings::parse(qw::Settings::parse("r_skycolor 1 2 3\nr_underwatercolor 0 0 0\nv_contentblend 0.25\n").serialize());
+        assert(s.mapColors[4] == 0x010203 && s.mapColors[5] == 0 && s.mapColors[0] == -1 && s.contentBlend == 25);
+    }
     assert(old.waterAlpha == 100 && qw::Settings::parse(qw::Settings::parse("r_wateralpha 0.3\n").serialize()).waterAlpha == 30);
     assert(old.particles == 1 && !old.bloom && !old.colorLights && qw::Settings::parse("gfx_preset qwnext\n").colorLights);
     assert(qw::Settings::parse("gfx_preset classico\n").particles == 1 && qw::Settings::parse("").particles == 2);
@@ -1086,6 +1094,7 @@ static void testBrowserParse() {
     assert(si.map == "dm3" && si.name == "QA srv" && si.mode == "4on4" && si.players == 2 && si.maxPlayers == 8 && si.matchStatus == "Standby");
     assert(si.roster == "carl 7 \u00b7 alice 0");  // by frags, spectator left out
     assert(si.people.size() == 3 && si.people[0].name == "carl" && si.people[0].frags == 7 && si.people[0].ping == 50 && si.people[2].spectator && si.people[2].name == "bob");
+    assert(qw::wordsMatch("Opacidade da Água", "agua OPAC") && qw::wordsMatch("Balanço", "balanco") && !qw::wordsMatch("Céu", "ceus"));
     assert(si.rules["teamplay"] == "2" && qw::serverMatches(si, "") && qw::serverMatches(si, "DM3 carl") && !qw::serverMatches(si, "dm3 zoe"));
     const std::string st23 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\mode\\race\\map\\x\n") + "1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n2 S 5 -40 \"\\s\\bob\" \"\" 0 0 \"\"\n3 1 5 \"broken\n";
     qw::ServerInfo s23;

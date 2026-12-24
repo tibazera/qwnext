@@ -3,6 +3,7 @@
 <title>menu</title>
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
+<link type="text/template" href="../../rml/settings.rml"/>
 <style>
 body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -27,7 +28,7 @@ tab.danger:hover { background-color: #52183b; color: #fff0fa; }
 #page { position: absolute; left: 3.33%; right: 3.33%; top: 13%; bottom: 6%; }
 .panel { position: absolute; left: 0; top: 0; height: 100%; box-sizing: border-box; }
 .panel.split { right: 28.6%; }
-.panel.archive, .panel.preferences { height: auto; max-height: 100%; width: 71.4%; max-width: 960dp; padding: 20dp 25dp; border: 1dp #1a3749;
+.panel.archive { height: auto; max-height: 100%; width: 71.4%; max-width: 960dp; padding: 20dp 25dp; border: 1dp #1a3749;
                                       border-radius: 4dp; background-color: #09111bef; overflow-y: auto; }
 h2, h3 { display: block; font-family: Oxanium; font-weight: bold; }
 h2 { font-size: 43dp; line-height: 1.05; margin-bottom: 12dp; }
@@ -99,16 +100,6 @@ demo:hover { border-color: #00e5ff; background-color: #132b3b; }
 demo .name, demo .info { display: block; overflow: hidden; white-space: nowrap; }
 demo .info { color: #9ab6ca; font-size: 13dp; margin-top: 3dp; }
 
-#opts { display: block; max-height: 360dp; overflow-y: auto; }
-.set { display: flex; align-items: center; margin-top: 6dp; padding-bottom: 4dp; border-bottom: 1dp #172b39; }
-.set .label { flex: 1; color: #d4e4ef; }
-.set .value { flex: 0 0 216dp; margin-right: 8dp; padding: 7dp 11dp; height: 20dp; overflow: hidden; white-space: nowrap;
-              border: 1dp #284456; border-radius: 7dp; background-color: #060c14; }
-button.toggle { flex: 0 0 270dp; padding: 7dp; font-family: "DejaVu Sans"; font-weight: normal; font-size: 14dp; letter-spacing: 0; }
-button.toggle.on { color: #041820; border-color: #00e5ff; background-color: #00e5ff; }
-button.step { flex: 0 0 46dp; padding: 7dp; }
-.set .fov { flex: 0 0 162dp; text-align: center; font: bold 17dp Oxanium; }
-.soon { display: block; margin-top: 12dp; color: #a0b8cc; font-size: 13dp; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical slidertrack { background-color: #101d29; }
 scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
@@ -125,7 +116,7 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
   #demos { max-height: 640dp; }
 }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #00e5ff38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #00e5ff; }
 #sv card.live .c-state { color: #00e5ff; }
@@ -133,6 +124,10 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
 col1.by { color: #00e5ff; }
 #sv-search { border-color: #285368; }
 .sv-filters chip.on { background-color: #00e5ff; color: #050b13; }
+/* Ajustes (rml/settings.rml) */
+sec.on { background-color: #00e5ff; color: #041820; }
+.cfg-row.sel { background-color: #00e5ff30; }
+#cfg button.toggle.on { background-color: #00e5ff; color: #041820; border-color: #00e5ff; decorator: none; }
 </style>
 </head>
 <body data-model="menu">
@@ -191,32 +186,7 @@ col1.by { color: #00e5ff; }
       </demo>
     </div>
   </div>
-  <div class="panel preferences" data-if="page == 'settings'">
-    <h2>Ajustes</h2>
-    <div class="chips">
-      <chip id="tab-jogador" data-class-on="stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</chip>
-      <chip id="tab-video" data-class-on="stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</chip>
-      <chip id="tab-hud" data-class-on="stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</chip>
-      <chip id="tab-controles" data-class-on="stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</chip>
-      <chip id="tab-som" data-class-on="stab == 'som'" data-event-click="action('stab', 'som')">Som</chip>
-      <chip id="tab-interface" data-class-on="stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</chip>
-    </div>
-    <span id="status">{{ status }}</span>
-    <div class="set" data-if="stab == 'jogador'"><span class="label">Nome do jogador</span><div id="name" class="value">{{ name }}<span class="accent">|</span></div></div>
-    <div id="opts">
-      <div class="set" data-for="o : opts" data-if="o.tab == stab">
-        <span class="label">{{ o.label }}</span>
-        <button class="toggle" data-if="o.dec == '' &amp;&amp; o.inc != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
-        <span class="fov" data-if="o.dec != '' &amp;&amp; o.inc != ''">{{ o.value }}</span>
-        <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
-        <span class="value" data-if="o.inc == ''">{{ o.value }}</span>
-        <button class="step" data-if="o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
-      </div>
-    </div>
-    <span class="soon" data-if="stab == 'controles'">Binds: no console, bind TECLA COMANDO (ex.: bind f rocket). Padrões de jogo: WASD, espaço pula, mouse1 atira, 1-8 armas.</span>
-    <span class="soon">Salvos em qwnext.cfg. Mais opções (efeitos, HUD, demos, multiview) chegam com cada recurso: docs/estudos/menu-opcoes.md.</span>
-  </div>
+  <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>
 </rml>

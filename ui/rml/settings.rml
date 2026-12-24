@@ -1,0 +1,51 @@
+<template name="settings" content="cfg-body">
+<head>
+<link type="text/rcss" href="../rcss/servers.rcss"/>
+<link type="text/rcss" href="../rcss/settings.rcss"/>
+</head>
+<body>
+<!-- The Ajustes page of every theme. Layout in rcss/settings.rcss, colours in each theme. Typing searches (no focus needed). -->
+<div id="cfg">
+  <div class="sv-tools">
+    <div id="sv-search"><span class="sv-find">Buscar</span><span data-if="cfg_query != ''">{{ cfg_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="cfg_query == ''">digite o nome do ajuste ou do comando</span></div>
+    <button id="cfg-clear" data-if="cfg_query != ''" data-event-click="action('clear-search')">Limpar</button>
+  </div>
+  <div class="cfg-main">
+    <div class="cfg-nav">
+      <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')">Jogador</sec>
+      <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')">Time e inimigo</sec>
+      <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')">Vídeo</sec>
+      <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')">Mapa e modelos</sec>
+      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')">Cores do mapa</sec>
+      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')">Efeitos</sec>
+      <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')">HUD</sec>
+      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')">Controles</sec>
+      <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')">Som</sec>
+      <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')">Interface</sec>
+    </div>
+    <div id="opts">
+      <div class="sv-none" data-if="opts.size == 0">Nenhum ajuste com essas palavras. O console aceita qualquer comando (tecla ').</div>
+      <div class="cfg-item" data-for="o : opts">
+        <div class="cfg-head" data-if="o.head != ''">{{ o.head }}</div>
+        <div class="cfg-row" data-class-sel="o.sel">
+          <div class="cfg-text"><div class="cfg-label">{{ o.label }}</div><div class="cfg-hint" data-if="o.hint != ''">{{ o.hint }}</div></div>
+          <span class="cfg-cmd">{{ o.cmd }}</span>
+          <div class="cfg-ctl">
+            <sw data-for="s : o.swatches"><swatch data-class-on="s.on" data-style-background-color="s.css" data-event-click="action('cmd', s.cmd)">{{ s.css == 'transparent' ? '×' : '' }}</swatch></sw>
+            <button class="toggle" data-if="o.id != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
+            <button class="cfg-edit" data-if="o.id == '' &amp;&amp; o.dec == '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
+            <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
+            <span class="cfg-value" data-if="o.dec != ''">{{ o.value }}</span>
+            <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">+</button>
+            <button class="step" data-if="o.dec != '' &amp;&amp; o.inc == ''" data-event-click="action('cmd', o.dec)">×</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <span id="status">{{ status }}</span>
+  <div class="sv-keys"><b>Setas</b><span>escolher e mudar</span><b>Enter</b><span>mudar</span><b>Clique no campo</b><span>escrever outro valor</span></div>
+</div>
+<div id="cfg-body"></div>
+</body>
+</template>

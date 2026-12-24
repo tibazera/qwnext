@@ -242,6 +242,12 @@ O desenho não usa PVS, então o fundo aparece em qualquer mapa, mesmo sem `vis`
 
 ponytail: sem refração nem reflexo da cena; com opacidade parcial, os efeitos submersos são desenhados depois da água, com força total (o ezQuake usa a mesma ordem); superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
 
+### Cores do mapa (`r_watercolor` e outras)
+
+`Renderer::setMapColors` recebe cinco cores: água, slime, lava, teleporte e céu (negativo = a do mapa). Cada textura sabe a sua (`colorOf_`), a cor vai em `pc.tint` e `dye()` no `world.frag` troca o tom mantendo o claro e escuro do desenho. O céu com volume recebe a cor em `sky.cpp` (`dyed`). `qwnext-view --dye N R G B` mostra uma cor (N de 0 a 4, na ordem acima).
+
+Dentro de um líquido, a tela inteira ganha um tom, desenhado antes do HUD: as cores do Quake, ou `r_underwatercolor` na água. `v_contentblend` controla a força.
+
 ### Luzes coloridas (`r_colorlights`)
 
 Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete alaranjados, clarão de tiro amarelado, quad azul, pentagrama vermelho, os dois juntos roxo. As cores ficam em `buildScene` (`SceneLight::color`) e, para foguetes, em `Assets::lights`. Desligado, todas valem branco e a imagem é a do Quake. Ligado, o ponto de impacto do raio também ilumina (`SceneLight::extra`), o que o Quake não faz. No uniform buffer as cores vêm num segundo vetor (`lightColor[32]`); nos modelos alias, o excesso de cada canal sobre o vermelho vai em `tint` no push constant, que passou a 128 bytes.

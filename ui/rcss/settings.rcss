@@ -1,0 +1,30 @@
+/* Layout of the Ajustes page (rml/settings.rml); the search bar and the key line come from servers.rcss. */
+#cfg { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; font-size: 15dp; }
+.cfg-main { display: flex; flex: 1; min-height: 0; margin-top: 12dp; }
+.cfg-nav { flex: 0 0 210dp; width: 210dp; margin-right: 16dp; background-color: #000000a0; }
+sec { display: block; height: 42dp; line-height: 42dp; padding: 0 16dp; font-size: 16dp; color: #ffffffc0; white-space: nowrap; overflow: hidden; cursor: pointer; }
+sec:hover { background-color: #ffffff14; color: #ffffff; }
+#cfg #opts { display: block; position: relative; flex: 1; width: auto; height: auto; max-height: none; min-height: 0; margin: 0; padding: 0; overflow-y: auto; background-color: #000000a0; }
+#cfg .sv-none { padding: 18dp 20dp; font-size: 16dp; }
+.cfg-item { display: block; }
+.cfg-head { display: block; padding: 18dp 20dp 6dp; font-size: 14dp; font-weight: bold; color: #ffffff; border-bottom: 1dp #ffffff28; }
+.cfg-row { display: flex; align-items: center; min-height: 48dp; padding: 0 20dp; border-bottom: 1dp #ffffff12; }
+.cfg-row:hover { background-color: #ffffff0c; }
+.cfg-text { flex: 1; min-width: 0; padding: 6dp 0; }
+.cfg-label { display: block; font-size: 16dp; line-height: 21dp; color: #ffffffec; }
+.cfg-hint { display: block; font-size: 13dp; line-height: 18dp; color: #ffffffa0; }
+.cfg-cmd { flex: 0 0 170dp; margin: 0 16dp; text-align: right; font-size: 13dp; color: #ffffff80; white-space: nowrap; overflow: hidden; }
+.cfg-ctl { flex: 0 0 420dp; width: 420dp; display: flex; align-items: center; justify-content: flex-end; }
+#cfg .cfg-ctl button { height: 20dp; line-height: 20dp; padding: 6dp 0; margin: 0; font-family: "DejaVu Sans"; font-weight: normal; font-size: 15dp; letter-spacing: 0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; }
+#cfg .cfg-ctl button.toggle, #cfg .cfg-ctl button.cfg-edit { flex: 0 0 268dp; width: 268dp; }
+#cfg .cfg-ctl button.cfg-edit { flex: 0 0 244dp; width: 244dp; padding: 6dp 12dp; text-align: left; background-color: #00000070; decorator: none; }
+#cfg .cfg-ctl button.step { flex: 0 0 44dp; width: 44dp; }
+.cfg-value { flex: 0 0 180dp; width: 180dp; text-align: center; color: #ffffff; white-space: nowrap; overflow: hidden; }
+sw { display: block; flex: 0 0 28dp; width: 28dp; }
+swatch { display: block; width: 20dp; height: 20dp; margin-left: 4dp; line-height: 20dp; font-size: 15dp; text-align: center; color: #ffffffc0; border: 2dp #ffffff30; cursor: pointer; }
+swatch:hover { border-color: #ffffffa0; }
+swatch.on { border-color: #ffffff; }
+#cfg #status { flex: 0 0 auto; margin-top: 6dp; font-size: 14dp; min-height: 0; }
+@media (max-width: 1500dp) {
+  .cfg-cmd { display: none; }
+}
