@@ -36,6 +36,7 @@
 #include "client/effects.h"
 #include "render/sky.h"
 #include <cmath>
+#include "csqc/vm.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -1188,6 +1189,76 @@ static void testPcxSkin() {
     assert(qw::playerSkinName("\\skin\\../x").empty() && qw::playerSkinName("\\skin\\a/b").empty() && qw::playerSkinName("\\skin\\base").empty());
 }
 
+// Assembles a module: f(a, b) { local x; x = a + b; return x; }, loop() { goto itself }, str() { return ftos(1.5) }
+static std::vector<uint8_t> csqcModule() {
+    std::vector<uint8_t> out(60);
+    auto put = [&](auto... x) { ((out.insert(out.end(), reinterpret_cast<const uint8_t*>(&x), reinterpret_cast<const uint8_t*>(&x) + sizeof x)), ...); };
+    auto lump = [&](int n, int count) { const int32_t at[2] = {static_cast<int32_t>(out.size()), count}; std::memcpy(out.data() + 8 + 8 * n, at, 8); };
+    using S = int16_t;
+    const std::string text("\0add\0loop\0str\0ftos\0self\0hp\0poke\0", 33);
+    const int32_t version = 6, fields = 4;
+    std::memcpy(out.data(), &version, 4);
+    std::memcpy(out.data() + 56, &fields, 4);
+    lump(0, 11);
+    put(S{0}, S{0}, S{0}, S{0});
+    put(S{6}, S{28}, S{29}, S{30}, S{43}, S{30}, S{0}, S{0});     // 1: add
+    put(S{61}, S{0}, S{0}, S{0});                                 // 3: loop
+    put(S{31}, S{32}, S{4}, S{0}, S{52}, S{33}, S{0}, S{0}, S{43}, S{1}, S{0}, S{0});  // 4: str
+    put(S{30}, S{4}, S{34}, S{35}, S{37}, S{32}, S{35}, S{0}, S{43}, S{32}, S{0}, S{0}, S{99}, S{0}, S{0}, S{0});  // 7: poke(entity)
+    lump(1, 1);
+    put(uint16_t{4}, uint16_t{31}, int32_t{19});  // entity self
+    lump(2, 1);
+    put(uint16_t{2}, uint16_t{2}, int32_t{24});   // .float hp
+    lump(3, 6);
+    auto fn = [&](int32_t first, int32_t start, int32_t locals, int32_t name, int32_t n) { put(first, start, locals, int32_t{0}, name, int32_t{0}, n, uint8_t{1}, uint8_t{1}, uint8_t{0}, uint8_t{0}, int32_t{0}); };
+    fn(0, 0, 0, 0, 0);
+    fn(1, 28, 3, 1, 2);
+    fn(3, 0, 0, 5, 0);
+    fn(4, 0, 0, 10, 0);
+    fn(-26, 0, 0, 14, 1);
+    fn(7, 0, 0, 27, 0);
+    lump(4, static_cast<int>(text.size()));
+    out.insert(out.end(), text.begin(), text.end());
+    lump(5, 36);
+    for (int k = 0; k < 36; k++) k == 32 ? put(1.5f) : put(int32_t{k == 33 ? 4 : k == 34 ? 2 : 0});
+    return out;
+}
+
+static void testCsqcVm() {
+    using qw::csqc::Vm;
+    const std::vector<uint8_t> file = csqcModule();
+    Vm vm(file);
+    addPureBuiltins(vm);
+    auto fails = [](auto what) { try { what(); } catch (const qw::csqc::VmError&) { return true; } return false; };
+    vm.setF(Vm::arg(0), 2);
+    vm.setF(Vm::arg(1), 40);
+    vm.setF(28, 7);
+    vm.call(vm.function("add"), 2);
+    assert(vm.f(Vm::kReturn) == 42 && vm.f(28) == 7);  // the caller's locals come back
+    vm.call(vm.function("str"));
+    assert(vm.s(Vm::kReturn) == "1.5");
+    assert(fails([&] { vm.call(vm.function("loop")); }) && vm.function("nothing") == 0 && fails([&] { vm.call(0); }));
+    const int e = vm.spawn();
+    vm.setI(Vm::arg(0), e);
+    vm.call(vm.function("poke"));
+    assert(e == 1 && vm.ef(e, vm.field("hp")) == 1.5f && vm.ef(e, -1) == 0);
+    vm.setI(Vm::arg(0), 0);
+    assert(fails([&] { vm.call(vm.function("poke")); }));  // the world is read only
+    vm.setI(Vm::arg(0), 77);
+    assert(fails([&] { vm.call(vm.function("poke")); }) && fails([&] { vm.remove(0); }) && fails([&] { vm.string(1 << 20); }));
+    vm.remove(e);
+    assert(!vm.alive(e) && vm.spawn() == e);
+    for (int k = 0; k < 20000; k++) vm.call(vm.function("str"));
+    assert(vm.strings() < 9000);  // unheld strings are dropped
+    for (size_t cut = 0; cut < file.size(); cut += 3) fails([&] { Vm half({file.begin(), file.begin() + static_cast<ptrdiff_t>(cut)}); });
+    unsigned seed = 1;  // a damaged module is a VmError at worst
+    for (int round = 0; round < 3000; round++) {
+        auto bad = file;
+        for (int k = 0; k < 3; k++) { seed = seed * 1103515245 + 12345; bad[(seed >> 8) % bad.size()] = static_cast<uint8_t>(seed >> 16); }
+        fails([&] { Vm m(bad); addPureBuiltins(m); for (const char* f : {"add", "str", "poke"}) fails([&] { m.call(m.function(f), 2); }); });
+    }
+}
+
 static void testGunzip() {
     SvcParser sp{SvcEvents{}};
     sp.setServerinfo("\"\\teamplay\\2\\map\\dm3\"");
@@ -1760,6 +1831,7 @@ int main() {
     testSound();
     testUsercmd();
     testCollisionRejects();
+    testCsqcVm();
     testGunzip();
     testMvdPlayerinfo();
     testBinds();
