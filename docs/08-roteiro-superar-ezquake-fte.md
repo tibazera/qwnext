@@ -96,10 +96,11 @@ Refazer do zero as texturas e os modelos das armas: fiéis às formas e às core
 |---|---|---|---|
 | A1 | **Feito em 2026-12-24** (`client.md`, "Arte nova"); falta a textura comprimida para 4K. Carregar texturas e modelos externos, com a opção clássico ou novo para mundo, armas, itens e jogadores | M | Com "clássico", imagem idêntica à de hoje |
 | A2 | **Ferramenta pronta** (`arte.md`). Inventário por uso: primeiro o que aparece em dm3, dm6, dm2, dm4 e nos mapas da comunidade | P | Lista gerada dos `.pak`, com contagem |
-| A3 | **Piloto feito, espera a aprovação** (`arte.md`). Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
+| A3 | **Estilo fiel aprovado pelo usuário em 24/12/2026** (`arte.md`). Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
 | A4 | Texturas do mundo com cor, relevo, rugosidade e brilho | G | Sem emendas; 2048 por padrão e 4096 opcional, dentro da memória de vídeo combinada |
 | A5 | Armas em primeira pessoa | G | Mesmas posições e animações das originais |
 | A6 | Itens, projéteis, mochila e jogador | G | Silhueta e tamanho iguais, por justiça no jogo |
+| A7 | Segundo conjunto, totalmente novo: mapas, armas, projéteis e itens (modelos e pinturas) com outra cara, sem seguir o desenho original. Pedido do usuário em 24/12/2026, para depois do conjunto fiel | G | O jogador escolhe entre Quake, fiel e novo; um piloto aprovado antes do resto |
 
 Regra: nada de ampliar ou retocar as texturas originais, que são da id Software. A arte é nova e nossa, para poder ser distribuída.
 
