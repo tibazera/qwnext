@@ -320,3 +320,23 @@ A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando
 | 2560x1440 | 2860 fps | 3530 fps |
 
 O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CPU fica em cerca de 40 µs.
+
+## Nitidez: `r_msaa` e `r_anisotropy`
+
+`Renderer::setSmoothing(msaa, anisotropia)` recebe os dois valores a cada quadro e só trabalha quando mudam. Os dois descem até o que a placa oferece.
+
+- **Anisotropia:** recria o sampler das texturas e reescreve os descriptor sets do mundo, dos modelos e do céu.
+- **MSAA:** a cena vai para `msColor_`/`msDepth_`, com várias amostras, e é resolvida na imagem que receberia a cena sem MSAA. O resto (efeitos, bloom, escala, HUD) continua com uma amostra. Trocar o número de amostras recria os seis pipelines da cena.
+- **Profundidade:** as partículas leem a profundidade, então ela também é resolvida, pela primeira amostra (`SAMPLE_ZERO`, que toda placa tem). Essa escrita acontece no estágio `COLOR_ATTACHMENT_OUTPUT`, e as barreiras contam com isso.
+- **Lightmap:** `lmuv` é `centroid`; sem isso, um pixel na borda da face leria o lightmap da face vizinha no atlas.
+
+Medido em 24/12/2026, RX 6800 XT, 1920x1080, predefinição `qwnext`, `--timedemo` do e1m2, duas rodadas:
+
+| Ajuste | fps |
+|---|---|
+| sem MSAA, anisotropia 1 | 2288, 2323 |
+| sem MSAA, anisotropia 16 | 2297, 2460 |
+| MSAA 2, anisotropia 16 | 1697, 1992 |
+| MSAA 4, anisotropia 16 | 1727, 1712 |
+
+Por isso a predefinição `qwnext` liga a anisotropia em 16 e deixa o MSAA desligado, para o jogador escolher. Não há FXAA.

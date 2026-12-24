@@ -191,6 +191,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_particles 0|1|2`** (Vídeo, "Partículas"): desligadas, clássicas do Quake ou efeitos QWNext (`render.md`).
 - **`r_wateralpha 0.1-1`** (Vídeo, "Opacidade da água"): abaixo de 1, a água própria do QWNext (`render.md`); em 1, a do Quake.
 - **`r_colorlights 0|1`** (Vídeo, "Luzes coloridas"): cor nas luzes dinâmicas (`render.md`). Precisa de `r_dynamic 1`.
+- **`r_msaa 0|2|4|8`** (Vídeo, "Antisserrilhado (MSAA)") e **`r_anisotropy 1|2|4|8|16`** (Vídeo, "Nitidez das texturas"): `render.md`, "Nitidez". O importador traduz `gl_multisamples`, `vid_framebuffer_multisample` e `gl_anisotropy`.
 - **`r_sky3d 0|1`** (Vídeo, "Céu 3D"): nuvens com volume nas cores do céu do mapa (`render.md`). `r_fastsky 1` tem prioridade.
 - **`r_newart_world|weapons|items|players 0|1`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): arte nova dos pacotes ou a do Quake (`client.md`, "Arte nova"). `r_newart 0|1` muda as quatro.
 - **`r_bloom 0|1`** (Vídeo, "Brilho (bloom)"): brilho em volta de fogo, faíscas e texels fullbright.

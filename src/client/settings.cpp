@@ -124,7 +124,7 @@ bool* Settings::newArt(const std::string& key) {
 Settings Settings::parse(const std::string& text) {
     Settings s;
     if (!text.empty()) s.newWorld = s.newWeapons = s.newItems = s.newPlayers = text.find("gfx_preset ") == std::string::npos || text.find("gfx_preset qwnext") != std::string::npos;
-    bool sawBloom = false, sawParticles = false, sawColor = false, sawWater = false, sawSky = false;
+    bool sawBloom = false, sawParticles = false, sawColor = false, sawWater = false, sawSky = false, sawAniso = false;
     std::istringstream in(text);
     std::string line;
     while (std::getline(in, line)) {
@@ -151,6 +151,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_colorlights" && (value == "0" || value == "1")) { s.colorLights = value == "1"; sawColor = true; }
         else if (key == "r_sky3d" && (value == "0" || value == "1")) { s.sky3d = value == "1"; sawSky = true; }
         else if (bool* art = s.newArt(key); art && (value == "0" || value == "1")) *art = value == "1";
+        else if (key == "r_msaa") parsePower(value, 8, s.msaa);
+        else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
         else if (key == "r_wateralpha") sawWater = parseWaterAlpha(value, s.waterAlpha) || sawWater;
         else if (key == "r_bloom" && (value == "0" || value == "1")) { s.bloom = value == "1"; sawBloom = true; }
         else if (key == "scr_autoid" && (value == "0" || value == "1")) s.autoId = value == "1";
@@ -201,6 +203,7 @@ Settings Settings::parse(const std::string& text) {
         }
     }
     if (!text.empty() && !sawColor) s.colorLights = s.gfxPreset == "qwnext";  // same rule as r_bloom below
+    if (!text.empty() && !sawAniso) s.anisotropy = s.gfxPreset == "qwnext" ? 16 : 1;
     if (!text.empty() && !sawSky) s.sky3d = s.gfxPreset == "qwnext";
     if (!text.empty() && !sawWater) s.waterAlpha = s.gfxPreset == "qwnext" ? 60 : 100;
     if (!text.empty() && !sawBloom) {  // a file from before r_bloom: the qwnext preset gains the new effects, others stay as they were
@@ -222,7 +225,7 @@ std::string Settings::serialize() const {
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
-           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_wateralpha " + pct(waterAlpha) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + (newWorld ? "1" : "0") + "\nr_newart_weapons " + (newWeapons ? "1" : "0") +
+           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + (newWorld ? "1" : "0") + "\nr_newart_weapons " + (newWeapons ? "1" : "0") +
            "\nr_newart_items " + (newItems ? "1" : "0") + "\nr_newart_players " + (newPlayers ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
@@ -270,6 +273,12 @@ bool Settings::save(const std::string& path) const {
 }
 
 }  // namespace qw
+
+bool qw::Settings::parsePower(const std::string& text, int most, int& out) {
+    for (int v = 0; v <= most; v = v ? v * 2 : 1)
+        if (text == std::to_string(v)) { out = v; return true; }
+    return false;
+}
 
 bool qw::Settings::parseWaterAlpha(const std::string& text, int& out) {
     char* e = nullptr;

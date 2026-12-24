@@ -61,6 +61,9 @@ struct Settings {
     bool* newArt(const std::string& key);
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
+    int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
+    int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16
+    static bool parsePower(const std::string& text, int most, int& out);  // 0 or 1 (none), 2, 4 ... most
     bool bloom = true;                     // r_bloom: fire, sparks and fullbright texels glow
     int particles = 2;                     // r_particles: 0 off, 1 Quake's own squares, 2 QWNext effects                   // Quake cl_bob: view and weapon bob while walking (0 = still)                // ezQuake scr_clock: local time on the HUD
     int conSize = 45, conAlpha = 95;       // ezQuake scr_consize / scr_conalpha as percents (10..100, 0..100)

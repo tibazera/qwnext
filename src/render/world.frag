@@ -4,7 +4,7 @@ layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
 layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
-layout(location = 1) in vec2 lmuv;
+layout(location = 1) centroid in vec2 lmuv;  // centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
 layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
 void main() {

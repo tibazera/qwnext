@@ -37,7 +37,7 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |
 | Partículas, bloom e água | **Diferencial nosso**, falta comparar lado a lado | Partículas calculadas na GPU (`src/render/fx.vert`). As do ezQuake (`r_particles_qmb.c`) e do FTE (`p_script.c`) são calculadas na CPU |
 | Iluminação e texturas do mapa | **Atrás na luz, em dia nas texturas** | Texturas externas, luma, `.pk3`, MD3 e texturas animadas entraram em 24/12. Sem `.lit` e BSPX. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686` |
-| Nitidez da imagem | **Atrás** | Sem filtro anisotrópico, MSAA e FXAA |
+| Nitidez da imagem | Empate | Filtro anisotrópico e MSAA desde 24/12/2026; sem FXAA |
 | Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
 | Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
 | Desempenho | **Empate com o ezQuake, atrás do FTE** | Mesma demo, 1920x1080, três rodadas, mediana: ezQuake 2324 fps, QWNext clássico 2524, QWNext com todos os efeitos 2552, FTE 3528 (seção 6) |
@@ -79,7 +79,7 @@ Em ordem de diferença a olho nu em dm3, dm6 e aerowalk, na minha estimativa. Po
 |---|---|---|---|
 | V1 | **Feito em 2026-12-24.** `.pk3`, texturas externas e camada luma | M | Libera os pacotes que os jogadores já têm |
 | V2 | Luz colorida do mapa: `.lit` e BSPX (`RGBLIGHTING`, `LIGHTING_E5BGR9`) | M | Base para tudo o que vem depois |
-| V3 | Filtro anisotrópico e antisserrilhado | P | Nitidez no chão e nas bordas. Desligado no competitivo |
+| V3 | **Feito em 2026-12-24** (`render.md`, "Nitidez"). Filtro anisotrópico e antisserrilhado | P | Nitidez no chão e nas bordas. Desligado no competitivo |
 | V4 | Sombra de contato sob jogadores e itens | M | Tira a impressão de que flutuam |
 | V5 | Marcas de explosão, tiro e sangue nas paredes | M | Combina com as partículas novas |
 | V6 | Água com refração, reflexo e espuma na borda; efeitos submersos atenuados | M | Hoje a explosão submersa aparece com força total na água transparente, como no ezQuake |
@@ -95,8 +95,8 @@ Refazer do zero as texturas e os modelos das armas: fiéis às formas e às core
 | ID | Entrega | Esforço | Como provamos |
 |---|---|---|---|
 | A1 | **Feito em 2026-12-24** (`client.md`, "Arte nova"); falta a textura comprimida para 4K. Carregar texturas e modelos externos, com a opção clássico ou novo para mundo, armas, itens e jogadores | M | Com "clássico", imagem idêntica à de hoje |
-| A2 | Inventário por uso: primeiro o que aparece em dm3, dm6, dm2, dm4 e nos mapas da comunidade | P | Lista gerada dos `.pak`, com contagem |
-| A3 | Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
+| A2 | **Ferramenta pronta** (`arte.md`). Inventário por uso: primeiro o que aparece em dm3, dm6, dm2, dm4 e nos mapas da comunidade | P | Lista gerada dos `.pak`, com contagem |
+| A3 | **Piloto feito, espera a aprovação** (`arte.md`). Guia de estilo e uma sala piloto do dm3 aprovada antes do resto | M | Aprovação do usuário |
 | A4 | Texturas do mundo com cor, relevo, rugosidade e brilho | G | Sem emendas; 2048 por padrão e 4096 opcional, dentro da memória de vídeo combinada |
 | A5 | Armas em primeira pessoa | G | Mesmas posições e animações das originais |
 | A6 | Itens, projéteis, mochila e jogador | G | Silhueta e tamanho iguais, por justiça no jogo |
@@ -173,5 +173,5 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 ## 8. Pendências desta análise
 
 - Repetir a medição com a configuração real de um jogador e em tela cheia exclusiva.
-- Rodar a revisão do Astra 6.3 sobre este documento e registrar aqui o que mudou.
+- A revisão deste documento pelo Astra 6.3 foi dispensada pelo usuário em 24/12/2026: a cota do Codex fica para a arte.
 - Comparar as imagens lado a lado com ezQuake e FTE na mesma cena.

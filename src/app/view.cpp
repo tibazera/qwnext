@@ -1,7 +1,7 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
-// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --bench: also the mean GPU time of 2000 such frames.
+// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
 // --te TYPE AGE: a temp entity (TE_* number) AGE seconds old, 160 units ahead of the camera.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
     bool havePos = false;
     int scale = 100;
     bool fx = false, bloom = false, colored = false, bench = false, sky3d = false;
+    int msaa = 0, aniso = 1;
     qw::Effects effects;
     int te = -1;
     float water = 0;
@@ -119,6 +120,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--sky3d")) sky3d = true;
+        else if (!std::strcmp(argv[i], "--msaa") && need(1)) msaa = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--aniso") && need(1)) aniso = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--newart") && need(1)) {
             const std::string s = argv[++i];
             auto has = [&](const char* k) { return s == "all" || s.find(k) != std::string::npos; };
@@ -228,6 +231,7 @@ int main(int argc, char** argv) {
     }
     r->setWater(water);
     r->setSky3d(sky3d);
+    r->setSmoothing(msaa, aniso);
     if (bloom) r->setBloom(0.55f);
     r->setLights(assets.lights(scene, colored));
     cam.time = demoTime;

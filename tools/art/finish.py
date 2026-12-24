@@ -1,0 +1,76 @@
+"""Turns the raw pictures of our own art into the textures the game loads.
+
+usage: python finish.py ID1_DIR RAW_DIR OUT_DIR MAP [MAP...]
+RAW_DIR/NAME.png becomes OUT_DIR/textures/NAME.jpg: the opposite edges are made to meet, and the average colour is moved
+towards the original's, so a map keeps its mood. That average is all that is taken from the original. RAW_DIR/trims.txt
+holds lines "NAME = SOURCE x y w h [turn]": a strip cut from another raw picture, in 1/128 of its side.
+"""
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+from inventory import pak_files, read_map
+
+SIZE = 1024  # for 128 units of map or for a whole smaller texture
+PULL = 0.6   # how far the average colour goes towards the original's
+
+
+def meet(a, axis, band=48):
+    """Spreads the step between two opposite edges over a band on each side."""
+    a = np.moveaxis(a, axis, 0).copy()
+    step = (a[-1] - a[0]) / 2
+    for i in range(band):
+        k = (1 - i / band) ** 2
+        a[i] += step * k
+        a[-1 - i] -= step * k
+    return np.moveaxis(a, 0, axis)
+
+
+def finish(im, w, h, mean):
+    big = max(w, h)
+    im = im.convert("RGB").resize((max(SIZE * w // big, 1), max(SIZE * h // big, 1)), Image.LANCZOS)
+    a = np.asarray(im, dtype=np.float32)
+    for axis in (0, 1):
+        a = meet(a, axis, min(48, a.shape[axis] // 4))
+    if mean is not None:
+        now = a.reshape(-1, 3).mean(0)
+        a = a * ((1 - PULL) + PULL * mean / np.maximum(now, 1))
+    return Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8))
+
+
+def main():
+    files = pak_files(sys.argv[1])
+    raw, out = Path(sys.argv[2]), Path(sys.argv[3]) / "textures"
+    out.mkdir(parents=True, exist_ok=True)
+    pal = np.frombuffer(files["gfx/palette.lmp"][:768], np.uint8).reshape(256, 3).astype(np.float32)
+    info = {}
+    for m in sys.argv[4:]:
+        for name, w, h, px, _, faces in read_map(files["maps/%s.bsp" % m]):
+            if faces:
+                info[name] = (w, h, pal[np.frombuffer(px, np.uint8)].mean(0))
+    art = {p.stem: Image.open(p) for p in raw.glob("*.png")}
+    trims = raw / "trims.txt"
+    for line in trims.read_text().splitlines() if trims.exists() else []:
+        if "=" not in line:
+            continue
+        name, rest = (s.strip() for s in line.split("="))
+        src, x, y, w, h, *turn = rest.split()
+        k = art[src].width / 128
+        x, y, w, h = (float(v) for v in (x, y, w, h))
+        im = art[src].crop((round(x * k), round(y * k), round((x + w) * k), round((y + h) * k)))
+        art[name] = im.transpose(Image.ROTATE_90) if turn else im
+    for name, im in art.items():
+        if name not in info:
+            print("not in these maps:", name)
+            continue
+        finish(im, *info[name]).save(out / (name.replace("*", "#") + ".jpg"), quality=93, subsampling=0)
+    print(len(art), "textures;", "still the original:", " ".join(n for n in info if n not in art))
+
+
+if __name__ == "__main__":
+    a = np.random.default_rng(1).random((64, 64, 3), dtype=np.float32)
+    b = meet(meet(a, 0, 16), 1, 16)
+    assert np.allclose(b[:, 0], b[:, -1], atol=1e-4) and np.allclose(b[0, 16:48], b[-1, 16:48], atol=1e-4)
+    main()

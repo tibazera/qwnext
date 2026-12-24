@@ -819,6 +819,9 @@ static void testSky() {
     t.pixels.clear();
     assert(!skyTones(t, pal).clouds && isSky("SKY1") && isSky("sky4") && !isSky("sk") && !isSky("wsky"));
 
+    const Settings plain = Settings::parse("gfx_preset classico\n"), fine = Settings::parse("gfx_preset qwnext\nr_msaa 3\nr_anisotropy 32\n");
+    assert(plain.msaa == 0 && plain.anisotropy == 1 && fine.msaa == 0 && fine.anisotropy == 16);
+    assert(Settings::parse(Settings::parse("r_msaa 8\nr_anisotropy 2\n").serialize()).msaa == 8 && Settings::parse("r_anisotropy 2\n").anisotropy == 2);
     assert(Settings().sky3d && Settings::parse("gfx_preset qwnext\n").sky3d && !Settings::parse("gfx_preset classico\n").sky3d);
     assert(!Settings::parse(Settings::parse("gfx_preset qwnext\nr_sky3d 0\n").serialize()).sky3d && Settings::parse("gfx_preset minimo\nr_sky3d 1\n").sky3d);
 }
@@ -1213,8 +1216,8 @@ static void testCfgImport() {
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
-        "gl_turbalpha \"0.05\"\nteamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
-    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "r_wateralpha 0.10", "teamskin off", "teamcolor 13 13", "enemycolor off"};
+        "gl_turbalpha \"0.05\"\ngl_anisotropy \"9\"\ngl_multisamples \"0\"\nteamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
+    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "noskins 0", "r_wateralpha 0.10", "r_anisotropy 8", "r_msaa 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
     assert(im.commands == want);
     assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
 }

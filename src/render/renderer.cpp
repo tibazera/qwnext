@@ -206,6 +206,8 @@ public:
         VkPhysicalDeviceVulkan13Features want{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         want.dynamicRendering = VK_TRUE;
         want.synchronization2 = VK_TRUE;
+        VkPhysicalDeviceFeatures base{};
+        base.samplerAnisotropy = f2.features.samplerAnisotropy;
         float prio = 1;
         VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qci.queueFamilyIndex = qfi_;
@@ -234,11 +236,16 @@ public:
         dci.enabledExtensionCount = static_cast<uint32_t>(devExts.size());
         dci.ppEnabledExtensionNames = devExts.data();
         dci.pNext = &want;
+        dci.pEnabledFeatures = &base;
         dci.queueCreateInfoCount = 1;
         dci.pQueueCreateInfos = &qci;
         VK(vkCreateDevice(pd_, &dci, nullptr, &dev_));
         cleanup_.push_back([this] { vkDestroyDevice(dev_, nullptr); });
         vkGetDeviceQueue(dev_, qfi_, 0, &queue_);
+        VkPhysicalDeviceProperties props;
+        vkGetPhysicalDeviceProperties(pd_, &props);
+        if (base.samplerAnisotropy) maxAniso_ = props.limits.maxSamplerAnisotropy;
+        sampleCounts_ = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
 
         VkFormatProperties fp;
         vkGetPhysicalDeviceFormatProperties(pd_, VK_FORMAT_D32_SFLOAT, &fp);
@@ -280,13 +287,10 @@ public:
         }
 
         // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
+        texSampler_ = textureSampler(1);
+        cleanup_.push_back([this] { vkDestroySampler(dev_, texSampler_, nullptr); });
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.magFilter = si.minFilter = VK_FILTER_LINEAR;
-        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-        si.maxLod = VK_LOD_CLAMP_NONE;
-        VK(vkCreateSampler(dev_, &si, nullptr, &texSampler_));
-        cleanup_.push_back([this] { vkDestroySampler(dev_, texSampler_, nullptr); });
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
         si.maxLod = 0;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -344,12 +348,8 @@ public:
             slot = p;
             cleanup_.push_back([this, p] { vkDestroyPipeline(dev_, p, nullptr); });
         };
-        for (int hdr = 0; hdr < 2; hdr++)
-            keep(waterPipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Water, pipeLayout_, hdr ? kHdr : kLdr));
-        for (int hdr = 0; hdr < 2; hdr++)
-            keep(pipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::World, pipeLayout_, hdr ? kHdr : kLdr));
-        for (int hdr = 0; hdr < 2; hdr++)
-            keep(skyPipeline_[hdr], createPipeline(world_vert, sizeof(world_vert), sky_frag, sizeof(sky_frag), Kind::Sky, pipeLayout_, hdr ? kHdr : kLdr));
+        cleanup_.push_back([this] { destroyScenePipelines(); });
+        createScenePipelines();
         cleanup_.push_back([this] { destroy(skyNoise_); });
         keep(uiPipeline_, createPipeline(ui_vert, sizeof(ui_vert), ui_frag, sizeof(ui_frag), Kind::Ui, pipeLayout_, kLdr));
 
@@ -788,6 +788,32 @@ public:
     double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
+    void setSmoothing(int msaa, int anisotropy) override {
+        uint32_t samples = 1;
+        while (samples * 2 <= static_cast<uint32_t>(std::max(msaa, 1)) && (sampleCounts_ & (samples * 2))) samples *= 2;
+        const float aniso = std::clamp(static_cast<float>(anisotropy), 1.0f, maxAniso_);
+        try {
+            if (samples != samples_) {
+                idleOrThrow();
+                destroyScenePipelines();
+                destroyMs();
+                samples_ = samples;
+                createScenePipelines();
+            }
+            if (aniso != aniso_) {
+                idleOrThrow();
+                VkSampler fresh = textureSampler(aniso);
+                vkDestroySampler(dev_, texSampler_, nullptr);
+                texSampler_ = fresh;
+                aniso_ = aniso;
+                for (size_t i = 0; i < texSets_.size(); i++) writeSet(texSets_[i], textures_[i].view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                for (size_t i = 0; i < modelSets_.size(); i++) writeSet(modelSets_[i], modelTextures_[i].view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                if (skyNoise_.img) writeSet(skySet_, skyNoise_.view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+            }
+        } catch (const std::exception& e) {  // only a dying device gets here; the next frame says so to the caller
+            std::fprintf(stderr, "vulkan: smoothing: %s\n", e.what());
+        }
+    }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
     void setBloom(float strength) override { bloom_ = strength; }
     void addFx(const std::vector<FxParticle>& fresh, float clock, bool clear) override {
@@ -941,7 +967,8 @@ private:
         for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) n++;
         return n;
     }
-    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1, uint32_t d = 1) {
+    Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1, uint32_t d = 1,
+                      uint32_t samples = 1) {
         Image im;
         im.w = w;
         im.h = h;
@@ -954,7 +981,7 @@ private:
         ici.extent = {w, h, d};
         ici.mipLevels = mips;
         ici.arrayLayers = 1;
-        ici.samples = VK_SAMPLE_COUNT_1_BIT;
+        ici.samples = static_cast<VkSampleCountFlagBits>(samples);
         ici.tiling = VK_IMAGE_TILING_OPTIMAL;
         ici.usage = usage;
         VK(vkCreateImage(dev_, &ici, nullptr, &im.img));
@@ -1061,7 +1088,52 @@ private:
         destroy(depth_);
         destroy(scene_);
         destroyHdr();
+        destroyMs();
         destroy(readback_);
+    }
+
+    // r_msaa: the scene is drawn to these and resolved into the image it would go to with one sample.
+    void destroyMs() {
+        for (Image& c : msColor_) destroy(c);
+        destroy(msDepth_);
+    }
+    void ensureMs(uint32_t w, uint32_t h, bool hdr) {
+        if (msDepth_.img && (msDepth_.w != w || msDepth_.h != h)) {
+            idleOrThrow();
+            destroyMs();
+        }
+        if (!msDepth_.img) msDepth_ = createImage(w, h, depthFormat_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 1, 1, samples_);
+        if (!msColor_[hdr].img) msColor_[hdr] = createImage(w, h, hdr ? kHdr : kLdr, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, samples_);
+    }
+
+    VkSampler textureSampler(float anisotropy) {
+        VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.maxLod = VK_LOD_CLAMP_NONE;
+        si.anisotropyEnable = anisotropy > 1 ? VK_TRUE : VK_FALSE;
+        si.maxAnisotropy = anisotropy;
+        VkSampler s;
+        VK(vkCreateSampler(dev_, &si, nullptr, &s));
+        return s;
+    }
+
+    // What draws the scene, for samples_ samples per pixel. The first slot of each: 8-bit colour, the second: floating point.
+    void createScenePipelines() {
+        for (int hdr = 0; hdr < 2; hdr++) {
+            const VkFormat f = hdr ? kHdr : kLdr;
+            waterPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Water, pipeLayout_, f);
+            pipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::World, pipeLayout_, f);
+            skyPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), sky_frag, sizeof(sky_frag), Kind::Sky, pipeLayout_, f);
+        }
+    }
+    void destroyScenePipelines() {
+        for (auto* set : {waterPipeline_, pipeline_, skyPipeline_})
+            for (int hdr = 0; hdr < 2; hdr++) {
+                vkDestroyPipeline(dev_, set[hdr], nullptr);
+                set[hdr] = VK_NULL_HANDLE;
+            }
     }
 
     void destroyHdr() {
@@ -1265,7 +1337,7 @@ private:
             rs.frontFace = VK_FRONT_FACE_CLOCKWISE;  // MDL triangles as seen through viewProjection
             rs.lineWidth = 1;
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
-            ms.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+            ms.rasterizationSamples = static_cast<VkSampleCountFlagBits>(world ? samples_ : 1);
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
             ds.depthTestEnable = world || fx ? VK_TRUE : VK_FALSE;
             ds.depthWriteEnable = world && !water ? VK_TRUE : VK_FALSE;
@@ -1349,8 +1421,12 @@ private:
         } else if (sw == width && sh == height && fx) {
             drawWorld(cam, entities, width, height, color_.view, depth_.view, nullptr, Pass::Scene, true);
             drawFx(cam, width, height, color_.view, false, overlay);
-        } else if (sw == width && sh == height) {
+        } else if (sw == width && sh == height && !(vbuf_.buf && samples_ > 1)) {
             drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay);
+        } else if (sw == width && sh == height) {  // the overlay has one sample: a pass of its own after the resolve
+            drawWorld(cam, entities, width, height, color_.view, depth_.view, nullptr);
+            colorBarrier();
+            drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay, Pass::Overlay);
         } else {
             // scene into scene_ (depth_ is full size; only its top-left sw x sh is used), nearest blit up into color_,
             // then the overlay over it at full resolution
@@ -1396,6 +1472,16 @@ private:
                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                      VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
     }
+    void colorBarrier() {  // colour drawn (or resolved) by the pass before, blended over by the next
+        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+        mb.srcStageMask = mb.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        mb.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        mb.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.memoryBarrierCount = 1;
+        di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd_, &di);
+    }
     void toSampled(VkImage img) {
         imageBarrier(img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
@@ -1407,16 +1493,10 @@ private:
     void drawFx(const Camera& cam, uint32_t w, uint32_t h, VkImageView colorView, bool hdr, const Overlay* overlay) {
         const VkPipelineStageFlags2 depthStages = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
         imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL,
-                     depthStages, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, depthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                     depthStages | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,  // where a multisampled depth is resolved
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, depthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                      VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};  // the scene's colour, blended over here
-        mb.srcStageMask = mb.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        mb.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-        mb.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        di.memoryBarrierCount = 1;
-        di.pMemoryBarriers = &mb;
-        vkCmdPipelineBarrier2(cmd_, &di);
+        colorBarrier();
 
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = colorView;
@@ -1702,6 +1782,30 @@ private:
         da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
         da.storeOp = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
         da.clearValue.depthStencil = {1, 0};
+        if (pass == Pass::Scene && vbuf_.buf && samples_ > 1) {
+            ensureMs(w, h, hdr);
+            const VkPipelineStageFlags2 zs = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+            const VkPipelineStageFlags2 out = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;  // resolves run here, the depth's too
+            imageBarrier(msColor_[hdr].img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, out,
+                         VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, out, VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+            imageBarrier(msDepth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, zs | out,
+                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, zs | out,
+                         VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+            ca.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+            ca.resolveImageView = colorView;
+            ca.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+            ca.imageView = msColor_[hdr].view;
+            ca.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+            if (keepDepth) {  // the effects read one depth per pixel: the first sample's (every device can)
+                imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, zs,
+                             VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, out, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+                da.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
+                da.resolveImageView = depthView;
+                da.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+            }
+            da.imageView = msDepth_.view;
+            da.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        }
         VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
         ri.renderArea = {{0, 0}, {w, h}};
         ri.layerCount = 1;
@@ -1899,6 +2003,10 @@ private:
     VkCommandPool cmdPool_ = VK_NULL_HANDLE;
     VkCommandBuffer cmd_ = VK_NULL_HANDLE;
     VkFence fence_ = VK_NULL_HANDLE;
+    float maxAniso_ = 1, aniso_ = 1;
+    VkSampleCountFlags sampleCounts_ = 1;
+    uint32_t samples_ = 1;
+    Image msColor_[2], msDepth_;
     VkSampler texSampler_ = VK_NULL_HANDLE, lmSampler_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;  // set 2: the dynamic light uniform buffer

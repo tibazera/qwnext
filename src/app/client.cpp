@@ -473,7 +473,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_wateralpha", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -663,10 +663,10 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"minimo", "r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_msaa 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
             if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
@@ -842,6 +842,12 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
             console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+        } else if (c == "r_msaa" || c == "r_anisotropy") {
+            const bool ms = c == "r_msaa";
+            int& now = ms ? settings.msaa : settings.anisotropy;
+            const std::string v = rest();
+            if (!blank(v)) { if (qw::Settings::parsePower(v, ms ? 8 : 16, now)) saveSettings(); else console.print(ms ? "r_msaa: 0, 2, 4, 8" : "r_anisotropy: 1, 2, 4, 8, 16"); }
+            console.print(c + " " + std::to_string(now));
         } else if (c == "r_wateralpha") {
             const std::string v = rest();
             if (!blank(v)) { if (qw::Settings::parseWaterAlpha(v, settings.waterAlpha)) saveSettings(); else console.print("r_wateralpha: 0.1-1"); }
@@ -1595,6 +1601,7 @@ int main(int argc, char** argv) {
                 water = std::max(water, vis > 0 ? 1 - std::min(vis, 1.0f) : 1.0f);  // nan and negative count as 0
             }
             r->setWater(water);
+            r->setSmoothing(settings.msaa, settings.anisotropy);
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
             r->setDrawFlat(settings.drawFlat);

@@ -60,6 +60,11 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 char b[24];
                 std::snprintf(b, sizeof b, "r_wateralpha %.2f", std::clamp(std::atof(v.c_str()), 0.1, 1.0));
                 r.commands.push_back(b);
+            } else if ((key == "gl_anisotropy" || key == "gl_multisamples" || key == "vid_framebuffer_multisample") && w.size() > 1) {
+                const bool ani = key == "gl_anisotropy";
+                int n = 1;
+                while (n * 2 <= std::min(std::atoi(v.c_str()), ani ? 16 : 8)) n *= 2;
+                r.commands.push_back((ani ? "r_anisotropy " : "r_msaa ") + std::to_string(!ani && n == 1 ? 0 : n));
             } else if (key == "gl_no24bit" && w.size() > 1) r.commands.push_back(std::string("r_newart ") + (on ? "0" : "1"));
             else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
             else if (key == "noskins" && w.size() > 1) {
