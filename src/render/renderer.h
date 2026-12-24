@@ -113,6 +113,11 @@ public:
     virtual double gpuMicros() const = 0;
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
+    // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
+    // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
+    virtual bool lowLatencyAvailable() const = 0;
+    virtual void setLowLatency(bool on) = 0;
+    virtual void inputPoint() = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
     virtual void setRenderScale(int percent) = 0;
     // r_msaa samples per pixel for the 3D scene (1 = none) and r_anisotropy for its textures (1 = none); both are lowered to

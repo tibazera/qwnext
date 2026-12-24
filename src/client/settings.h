@@ -12,6 +12,7 @@ struct Settings {
     bool fullscreen = false;
     bool showHud = true;
     bool vsync = true;
+    bool lowLatency = true;  // r_lowlatency: AMD Anti-Lag 2 where the driver has it
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 130;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range

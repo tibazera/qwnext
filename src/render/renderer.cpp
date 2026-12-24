@@ -233,6 +233,18 @@ public:
                 want.pNext = &rate;
             }
         }
+        VkPhysicalDeviceAntiLagFeaturesAMD lag{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD};
+        bool antiLag = false;
+        if (wantSwapchain_ && std::any_of(have.begin(), have.end(), [](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, VK_AMD_ANTI_LAG_EXTENSION_NAME); })) {
+            VkPhysicalDeviceFeatures2 q{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+            q.pNext = &lag;
+            vkGetPhysicalDeviceFeatures2(pd_, &q);
+            if ((antiLag = lag.antiLag == VK_TRUE)) {
+                devExts.push_back(VK_AMD_ANTI_LAG_EXTENSION_NAME);
+                lag.pNext = want.pNext;
+                want.pNext = &lag;
+            }
+        }
         dci.enabledExtensionCount = static_cast<uint32_t>(devExts.size());
         dci.ppEnabledExtensionNames = devExts.data();
         dci.pNext = &want;
@@ -242,6 +254,7 @@ public:
         VK(vkCreateDevice(pd_, &dci, nullptr, &dev_));
         cleanup_.push_back([this] { vkDestroyDevice(dev_, nullptr); });
         vkGetDeviceQueue(dev_, qfi_, 0, &queue_);
+        if (antiLag) antiLag_ = reinterpret_cast<PFN_vkAntiLagUpdateAMD>(vkGetDeviceProcAddr(dev_, "vkAntiLagUpdateAMD"));
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(pd_, &props);
         if (base.samplerAnisotropy) maxAniso_ = props.limits.maxSamplerAnisotropy;
@@ -768,6 +781,7 @@ public:
             pi.swapchainCount = 1;
             pi.pSwapchains = &swapchain_;
             pi.pImageIndices = &idx;
+            antiLagStage(VK_ANTI_LAG_STAGE_PRESENT_AMD);
             VkResult pr = vkQueuePresentKHR(queue_, &pi);
             // Queued presents (SUCCESS or SUBOPTIMAL) count toward retirement. Known limit: a present count does not prove
             // the presentation engine released the old chain; maintenance1 present fences would (docs/modulos/render.md).
@@ -787,6 +801,29 @@ public:
 
     double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
+    bool lowLatencyAvailable() const override { return antiLag_ != nullptr; }
+    void setLowLatency(bool on) override {
+        if (on == lowLatency_) return;
+        lowLatency_ = on;
+        if (!antiLag_ || on) return;
+        VkAntiLagDataAMD off{VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD};  // no stage: only tells the driver to stop
+        off.mode = VK_ANTI_LAG_MODE_OFF_AMD;
+        antiLag_(dev_, &off);
+    }
+    void inputPoint() override {
+        lagFrame_++;
+        antiLagStage(VK_ANTI_LAG_STAGE_INPUT_AMD);
+    }
+    void antiLagStage(VkAntiLagStageAMD stage) {
+        if (!antiLag_ || !lowLatency_) return;
+        VkAntiLagPresentationInfoAMD info{VK_STRUCTURE_TYPE_ANTI_LAG_PRESENTATION_INFO_AMD};
+        info.stage = stage;
+        info.frameIndex = lagFrame_;
+        VkAntiLagDataAMD data{VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD};
+        data.mode = VK_ANTI_LAG_MODE_ON_AMD;
+        data.pPresentationInfo = &info;
+        antiLag_(dev_, &data);
+    }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
     void setSmoothing(int msaa, int anisotropy) override {
         uint32_t samples = 1;
@@ -2104,6 +2141,9 @@ private:
     std::vector<VkSemaphore> rendered_;  // per swapchain image: presentation waits on it
     uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
     bool vsync_ = true, swapVsync_ = true;
+    PFN_vkAntiLagUpdateAMD antiLag_ = nullptr;  // null: the driver has no Anti-Lag 2
+    bool lowLatency_ = false;
+    uint64_t lagFrame_ = 0;
     int scale_ = 100;  // render scale, percent
     // Offscreen target.
     Image color_, depth_, scene_;  // scene_: the scaled-down 3D target, only while scale_ < 100

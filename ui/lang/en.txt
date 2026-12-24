@@ -144,6 +144,7 @@ Predefinição visual = Visual preset
 Competitivo = Competitive
 Clássico = Classic
 Mínimo (máximo fps) = Minimal (max fps)
+Baixa latência (Anti-Lag 2) = Low latency (Anti-Lag 2)
 Máximo (mais bonito) = Maximum (best looking)
 Velocímetro = Speedometer
 Zoom (segurar) = Zoom (hold)

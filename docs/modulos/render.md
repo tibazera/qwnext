@@ -341,3 +341,10 @@ Medido em 24/12/2026, RX 6800 XT, 1920x1080, predefinição `qwnext`, `--timedem
 | MSAA 4, anisotropia 16 | 1727, 1712 |
 
 Por isso a predefinição `qwnext` liga a anisotropia em 16 e deixa o MSAA desligado, para o jogador escolher. Não há FXAA.
+
+## Baixa latência (`r_lowlatency`, AMD Anti-Lag 2)
+
+- **O que faz:** usa a extensão `VK_AMD_anti_lag`, sem SDK. `inputPoint()` avisa o driver logo antes de ler teclado e mouse, e o driver pode esperar ali para que nenhum quadro fique na fila da GPU. Outro aviso, com o mesmo número de quadro, vai antes do `vkQueuePresentKHR`.
+- **Onde vale:** só em placas e drivers que oferecem a extensão. Nas outras a chave não tem efeito, e o console avisa. Ligado por padrão; desligado no `--timedemo`.
+- **Nome:** não se chama "antilag" porque no QuakeWorld isso é a compensação de lag do servidor.
+- **Medição (RX 6800 XT, dm3 ao vivo, 1920x1080, MSAA 8x, duas rodadas alternadas):** desligado, 1459 e 1507 fps, 99% em 1,79 e 1,82 ms; ligado, 1923 e 1926 fps, 99% em 1,03 e 1,13 ms. O atraso entre o clique e a tela ainda não foi medido.

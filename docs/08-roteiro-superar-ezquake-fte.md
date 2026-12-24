@@ -176,3 +176,15 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 - Repetir a medição com a configuração real de um jogador e em tela cheia exclusiva.
 - A revisão deste documento pelo Astra 6.3 foi dispensada pelo usuário em 24/12/2026: a cota do Codex fica para a arte.
 - Comparar as imagens lado a lado com ezQuake e FTE na mesma cena.
+
+## Tecnologias das placas de vídeo (pedido do usuário em 24/12/2026)
+
+| Item | O que é | Estado e caminho |
+|---|---|---|
+| T1 | AMD Anti-Lag 2 | **Feito** (`r_lowlatency`, `render.md`). Falta medir do clique até a tela |
+| T2 | NVIDIA Reflex | Pela extensão `VK_NV_low_latency2`, sem SDK, na mesma chave `r_lowlatency`. Precisa de teste numa placa NVIDIA |
+| T3 | FSR 1 | Substitui a ampliação sem filtro usada hoje abaixo de 100% em "Resolução 3D". Código da AMD em licença MIT |
+| T4 | FSR 2 ou posterior, com suavização na resolução nativa | Precisa de vetores de movimento do mundo, das entidades e da arma, e de deslocamento da câmera por quadro. Partir do trabalho no fork do ezQuake |
+| T5 | DLSS | **Bloqueado por licença:** a biblioteca da NVIDIA é fechada, e o QWNext contém código GPLv2+ de terceiros (`pmove`, `chktbl.h`), que não permite distribuir os dois ligados. Exige reescrever essas partes ou autorização dos autores. Também precisa de uma placa RTX para testar |
+
+Geração de quadros (FSR 3, DLSS 3) fica de fora: aumenta o atraso entre o clique e a tela, o contrário do que este cliente busca.

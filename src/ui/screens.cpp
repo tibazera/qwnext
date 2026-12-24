@@ -447,6 +447,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gfx_preset " + presetAfter(settings.gfxPreset, 1)),
             toggle("video", "Tela cheia", "fullscreen", settings.fullscreen, "Ligada", "Desligada"),
             toggle("video", "V-sync", "vsync", settings.vsync, "Ligado", "Desligado (menor latência)"),
+            toggle("video", "Baixa latência (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "Ligada", "Desligada"),
             step("video", "Campo de visão", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
             step("video", "Resolução 3D", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
