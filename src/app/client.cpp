@@ -511,7 +511,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -877,9 +877,9 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": número"); }
             console.print(c + " " + settings.module[c]);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
             bool& b = settings.newArt(c) ? *settings.newArt(c) : c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
-                    : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
+                    : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
                     : c == "cl_chasecam" ? settings.chaseCam
@@ -907,6 +907,10 @@ int main(int argc, char** argv) {
                     if (s.weapon == w.id) line += " " + s.id;
                 console.print(line + ")");
             }
+        } else if (c == "gl_simpleitems_size") {
+            const float v = std::strtof(rest().c_str(), nullptr);
+            if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
+            console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
         } else if (c == "hud_style") {
             if (const std::string v = rest(); v == "placas" || v == "simples") { settings.hudStyle = v; saveSettings(); }
             else if (!blank(v)) console.print("hud_style: placas ou simples");
@@ -1879,7 +1883,7 @@ int main(int argc, char** argv) {
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
-        if (assets) assets->ownFire = fxMode() == 2;
+        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)

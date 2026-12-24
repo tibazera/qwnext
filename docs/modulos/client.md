@@ -73,6 +73,12 @@ O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e c
 
 **Conquista:** `killWeapon` lê a mensagem de morte (KTX e jogo original) e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
 
+## Itens simples (`gl_simpleitems`)
+
+`gl_simpleitems 1` troca cada item por uma imagem virada para a câmera, como no ezQuake; `gl_simpleitems_size` (1 a 16) é metade do lado. `loadSimple` procura as nossas imagens em `textures/qwnext/simple_NOME_SKIN` e as do jogador em `textures/models`, `textures/bmodels` ou `textures`; `r_newart_items` e `r_newart_weapons` dizem quais vêm primeiro. Item sem imagem continua modelo. Jogador e olhos do invisível nunca viram imagem, e a mochila segue o ruleset.
+
+`Assets::simple` monta o quadrado como um sprite do Quake; nas caixas (`maps/b_*.bsp`) o centro vem do próprio BSP. `ponytail:` só existe a orientação 2 do ezQuake (a padrão), sem `gl_simpleitems_orientation`.
+
 ## Rulesets
 
 `ruleset NOME`, só fora de um servidor, com os nomes e as restrições do ezQuake (`src/rulesets.c`) que existem aqui. Valem enquanto se joga; espectador e demo ficam livres.

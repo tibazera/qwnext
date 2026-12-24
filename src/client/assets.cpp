@@ -62,6 +62,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     pending_.clear();
     models_.clear();
     sprites_.clear();
+    simple_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
     moreSkins_.clear();
     body_ = {};
@@ -286,6 +287,37 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
     return models_.insert_or_assign(key, std::make_pair(handle, std::move(from.mdl))).first->second;
 }
 
+// R_DrawTrySimpleItem of ezQuake: a picture that faces the camera, standing on the item's origin.
+const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& model, int skin) {
+    const auto [it, fresh] = simple_.try_emplace({model, skin, simpleItems}, -1, std::array<float, 2>{});
+    if (!fresh) return it->second;
+    const auto pic = loadSimple(vfs_, model, skin, newArt(model));
+    if (!pic) return it->second;
+    MdlModel m;
+    m.flags = kMdlSpriteFlag;
+    m.skinWidth = pic->w;
+    m.skinHeight = pic->h;
+    const float s = simpleItems, w = static_cast<float>(pic->w), h = static_cast<float>(pic->h);
+    const MdlVertex c[4] = {{{0, s, 2 * s}, {0.5f, 0.5f}}, {{0, -s, 2 * s}, {w - 0.5f, 0.5f}}, {{0, -s, 0}, {w - 0.5f, h - 0.5f}}, {{0, s, 0}, {0.5f, h - 0.5f}}};
+    m.poses = {c[0], c[1], c[2], c[0], c[2], c[3]};
+    m.vertsPerPose = 6;
+    std::string err;
+    it->second.first = r_.loadModel(m, palette_, err, &*pic);
+    if (it->second.first < 0) std::fprintf(stderr, "assets: simple item %s: %s\n", model.c_str(), err.c_str());
+    if (model.rfind("maps/", 0) == 0)  // a box has its origin in a corner: half of mins/maxs, first in lump 14
+        if (const auto b = vfs_.read(model); b && b->size() >= 124) {
+            uint32_t at = 0;
+            std::memcpy(&at, &(*b)[4 + 14 * 8], 4);
+            float box[6];
+            if (at <= b->size() && b->size() - at >= sizeof box) {
+                std::memcpy(box, &(*b)[at], sizeof box);
+                for (int k = 0; k < 2; k++)
+                    if (std::isfinite(box[k] + box[k + 3])) it->second.second[k] = (box[k] + box[k + 3]) / 2;
+            }
+        }
+    return it->second;
+}
+
 std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     std::vector<DrawEntity> draw;
     for (const SceneEntity& se : scene.entities) {
@@ -297,6 +329,14 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             de.pose = static_cast<uint32_t>(se.frame);
             draw.push_back(de);
             continue;
+        }
+        if (simpleItems > 0 && !se.inHand) {
+            if (const auto& [sprite, middle] = simple(se.model, std::max(0, se.skinnum)); sprite >= 0) {
+                de.model = sprite;
+                for (int k = 0; k < 2; k++) de.origin[k] += middle[k];
+                draw.push_back(de);
+                continue;
+            }
         }
         if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
             de.brush = ib->second;

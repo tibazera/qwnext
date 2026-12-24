@@ -1962,6 +1962,22 @@ static void testCharset() {
     wad.resize(5000);  // cut short: refused, not read past the end
     std::ofstream(dir / "id1/gfx.wad", std::ios::binary) << wad;
     assert(!loadCharset(Vfs(dir.string(), "id1"), "original"));
+
+    // gl_simpleitems: ours or the player's picture; none for players
+    fs::create_directories(dir / "id1/textures/qwnext");
+    fs::create_directories(dir / "id1/textures/bmodels");
+    auto tga = [&](const std::string& f, char blue) {
+        std::string s(18 + 4, '\0');
+        s[2] = 2, s[12] = 1, s[14] = 1, s[16] = 32, s[17] = 8, s[18] = blue, s[21] = -1;
+        std::ofstream(dir / "id1/textures" / f, std::ios::binary) << s;
+    };
+    tga("qwnext/simple_b_bh10_0.tga", 10);
+    tga("bmodels/simple_b_bh10_0.tga", 20);
+    tga("simple_player_0.tga", 30);
+    const Vfs items(dir.string(), "id1");
+    assert(loadSimple(items, "maps/b_bh10.bsp", 0, true)->rgba[2] == 10 && loadSimple(items, "maps/b_bh10.bsp", 0, false)->rgba[2] == 20);
+    assert(!loadSimple(items, "maps/b_bh10.bsp", 1, true) && !loadSimple(items, "progs/player.mdl", 0, true) && !loadSimple(items, "x", 0, true));
+    assert((importEzCfg("sensitivity 4.5\ngl_simpleitems \"1\"\nskin \"a;b\"\n", {}).commands == std::vector<std::string>{"sensitivity 4.5", "gl_simpleitems 1"}));
     fs::remove_all(dir);
 }
 

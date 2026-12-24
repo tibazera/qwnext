@@ -66,9 +66,9 @@ wpn .a { display: block; font-size: 11dp; line-height: 12dp; }
 slot { position: relative; display: block; width: 81dp; height: 64dp; margin: 0 2dp; decorator: ninepatch(vazio, vazio-m); }
 slot.owned { decorator: ninepatch(slot, slot-m); }
 slot.active { decorator: ninepatch(ativo, ativo-m); }
-slot .pic { position: absolute; left: 7dp; top: 14dp; width: 66dp; height: 30dp; opacity: 0.22; }
-slot.owned .pic { opacity: 1; }
-slot .pic img { display: block; width: 66dp; height: 30dp; }
+#parmas slot .pic { position: absolute; left: 7dp; top: 14dp; width: 66dp; height: 30dp; opacity: 0.22; }
+#parmas slot.owned .pic { opacity: 1; }
+#parmas slot .pic img { display: block; width: 66dp; height: 30dp; }
 slot .k { position: absolute; left: 8dp; top: 5dp; font-size: 11dp; line-height: 12dp; color: #8d96a3; }
 slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; font-weight: bold; font-size: 14dp; line-height: 15dp; color: #8d96a3; }
 slot.owned .k { color: #b6bfcb; }

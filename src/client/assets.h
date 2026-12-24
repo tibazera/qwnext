@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <array>
+#include <tuple>
 #include <future>
 #include <map>
 #include <mutex>
@@ -43,6 +44,7 @@ public:
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
     struct NewArt { bool world = false, weapons = false, items = false, players = false, pack = true; std::map<std::string, std::string> skins = {}; bool operator==(const NewArt&) const = default; } art;
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
+    float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.
@@ -57,6 +59,8 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
+    std::map<std::tuple<std::string, int, float>, std::pair<int, std::array<float, 2>>> simple_;  // model, skin, size -> sprite (-1 = none) and the middle of a box
+    const std::pair<int, std::array<float, 2>>& simple(const std::string& model, int skin);
     std::map<std::string, std::vector<int>> sprites_;  // sprite name -> renderer model per frame (empty = unusable)
     std::optional<BspWorld> world_;
     // Player colours, GLQW style: one translated skin per player slot, rewritten in place when the colours change.

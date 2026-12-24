@@ -704,6 +704,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),
             toggle("mundo", "Texturas do mapa", "r_newart_world", settings.newWorld, "Novas", "Do Quake"),
             toggle("mundo", "Armas", "r_newart_weapons", settings.newWeapons, "Novas", "Do Quake"),
+            toggle("mundo", "Itens simples (imagens)", "gl_simpleitems", settings.simpleItems, "Ligado", "Desligado"),
             toggle("mundo", "Itens", "r_newart_items", settings.newItems, "Novos", "Do Quake"),
             toggle("mundo", "Jogadores", "r_newart_players", settings.newPlayers, "Novos", "Do Quake"),
             toggle("mundo", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),

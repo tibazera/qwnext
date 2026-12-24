@@ -64,6 +64,8 @@ struct Settings {
     bool* newArt(const std::string& key);
     std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
+    bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
+    float simpleSize = 16;                            // gl_simpleitems_size, 1 to 16
     std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons) or simples (text)
     std::string charset = "off";                     // gl_consolefont: see charsetNames in client/textures.h
     std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h

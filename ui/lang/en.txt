@@ -265,3 +265,4 @@ Os charsets do Quake e os da pasta qw/textures/charsets, como no ezQuake. O menu
 Estilo do HUD = HUD style
 Placas de aço = Steel plates
 Simples = Simple
+Itens simples (imagens) = Simple items (pictures)

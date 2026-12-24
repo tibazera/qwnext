@@ -14,6 +14,11 @@ namespace qw {
 // One cfg line into commands: ';' outside quotes separates them, '//' outside quotes starts a comment.
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
+// Settings with the name and the values they have in ezQuake.
+static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "crosshair", "crosshairsize", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky", "r_drawflat",
+                                    "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
+                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend"};
+
 CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known) {
     CfgImport r;
     int colors[4] = {-1, -1, -1, -1};  // teamtop, teambottom, enemytop, enemybottom
@@ -78,6 +83,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 const int i = (key[0] == 'e' ? 2 : 0) + (key.find("bottom") != std::string::npos ? 1 : 0);
                 colors[i] = std::atoi(v.c_str());
                 sawColors[i / 2] = true;
+            } else if (w.size() == 2 && !v.empty() && v.find_first_of(" ;\"\r\n") == std::string::npos && std::find(std::begin(kSame), std::end(kSame), key) != std::end(kSame)) {
+                r.commands.push_back(key + " " + v);
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
