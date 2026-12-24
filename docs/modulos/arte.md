@@ -31,7 +31,7 @@ Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5
 - **Tom:** no jogo a pintura aparece bem mais clara que na prévia. A média final ficou em 24 de 255.
 - **Arquivos do jogo:** `progs/v_rock2.md3`, `textures/models/v_rock2_0.png` e `textures/models/v_rock2_0_luma.png`.
 
-Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original) e sete armas (`v_shot`, `v_shot2`, `v_nail`, `v_nail2`, `v_rock`, `v_rock2`, `v_light`); falta o machado (`v_axe`). Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório. O estilo fiel foi aprovado; a arte não é coberta pela licença do código.
+Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a maior parte das de dm2, dm4, dm6, ztndm3, phantombase e schloss, e sete armas (`v_shot`, `v_shot2`, `v_nail`, `v_nail2`, `v_rock`, `v_rock2`, `v_light`); falta o machado (`v_axe`). Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório. O estilo fiel foi aprovado; a arte não é coberta pela licença do código.
 
 ## Resolução
 
@@ -46,3 +46,9 @@ Conceito C, "Rocket jump", escolhido pelo usuário em 24/12/2026: o arco de fuma
 - `python tools/art/logo.py` refaz `ui/logo.svg` (mestre), `ui/logo.png` (símbolo e nome, usado nos menus) e `src/app/qwnext.ico` (programa, janela e atalho).
 - **Cores:** laranja `#FF7A00` e branco, sobre fundo escuro.
 - **Ícones do menu:** a folha com 16 está em `qwnext-arte/logo/icones_ui.png`; ainda não entrou no cliente.
+
+## Mapas da comunidade
+
+Texturas dos mapas da id e do ztndm3 ficam em `textures/`. Os mapas que usam nomes próprios ou repetidos ficam em `textures/MAPA/` (`textures/schloss/110.jpg`, `textures/phantombase/110.jpg`), que o jogo procura primeiro. O `finish.py` aceita qualquer pasta com `*.pak` e `maps/*.bsp` como raiz. As regras são as mesmas: o gerador recebe só palavras e texturas nossas, nunca as do mapa; logotipos e símbolos do original viram desenhos neutros nossos.
+
+Só ponha em `glow.txt` o que brilha no escuro no original. As cruzes do dm4 (`light3_7`) e a janela do ztndm3 (`window1_3`) parecem lâmpadas, mas só refletem a luz do mapa.
