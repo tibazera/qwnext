@@ -2,7 +2,9 @@
 // qw::HudState through data models. SDL-free: the client forwards pointer positions and clicks.
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,11 @@ public:
     // in ui/fonts/text ("Rajdhani-Bold.ttf" -> "Rajdhani"). False if unknown.
     bool setFont(const std::string& family);
     const std::vector<std::string>& fonts() const;
+    // The game's files, for the HUD's pictures (textures/hud, arsenal/WEAPON/ID/icon.png). Without them the HUD is text.
+    void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
+    // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
+    void setCharset(std::optional<Picture> p);
+    void setCharsets(std::vector<std::string> names);  // those the settings offer
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first

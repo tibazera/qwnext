@@ -148,6 +148,20 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 - **Placar:** aparece com Tab segurado (`+showscores`/`-showscores` também existem como comandos). No topo, o nome do servidor e o mapa, modo e estado da partida (`mode` e `status` do serverinfo). Cada jogador tem frags sobre as cores de camisa e calça, nome, time, minutos no servidor (`svc_updateentertime`), ping e perda de pacotes; ping de 100 ou mais e qualquer perda ficam em vermelho e negrito. Com `teamplay` ligado e dois times, os jogadores ficam sob o time, com frags somados e médias de ping e perda. Embaixo, os espectadores pelo nome. Com mais de 18 linhas elas encolhem. O próprio jogador, ou o acompanhado, fica destacado. `--selftest-scores` abre o placar desde o início, para captura.
 - Com isso, Tab deixou de trocar o jogador acompanhado. Agora isso é feito com o clique esquerdo, como no espectador do ezQuake.
 
+#### Estilo do HUD (`hud_style`)
+
+`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é o HUD de texto. Troca em Ajustes > HUD.
+
+As imagens ficam em `textures/hud/` na pasta do jogo (arte nossa, fora do repositório) e entram no RML como `game:textures/hud/rl.png`, lidas pelo VFS (`RmlUi::setFiles`). Sem elas, vale o HUD simples. Os ícones das armas têm 176x80; uma skin pode trazer o seu em `arsenal/ARMA/ID/icon.png`.
+
+### Charsets do Quake (`gl_consolefont`, `charset.{h,cpp}`)
+
+`gl_consolefont NOME` troca as letras do console, das mensagens e do HUD por um charset: `off` (fonte de texto), `original` (o `conchars` do `gfx.wad` do jogador) ou uma imagem de 16x16 letras em `textures/charsets/`, como no ezQuake. O menu mantém a fonte dele, porque charsets não têm acento.
+
+- `CharsetFont` estende o motor de fontes padrão do RmlUi: a família `charsetN` é nossa, as outras seguem para o FreeType. Cada charset escolhido ganha uma família nova, o que refaz o layout sozinho.
+- A imagem é reduzida para o tamanho exato da letra na tela; ampliada, só em múltiplos inteiros (`charsetAt`).
+- Letras acentuadas usam a forma sem acento (`charsetGlyph`). Imagem sem transparência usa o próprio brilho como transparência.
+
 ### Fonte do texto (como no unezQuake)
 
 Configuração `ui_font` (padrão `DejaVu Sans`), comando de console `ui_font FAMÍLIA` (sem argumento válido, lista as fontes) e linha "Fonte do texto" na aba Interface.

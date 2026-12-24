@@ -170,6 +170,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_colorlights" && (value == "0" || value == "1")) { s.colorLights = value == "1"; sawColor = true; }
         else if (key == "r_sky3d" && (value == "0" || value == "1")) { s.sky3d = value == "1"; sawSky = true; }
         else if (key == "weapon_skin") s.setWeaponSkin(value);
+        else if (key == "hud_style" && (value == "placas" || value == "simples")) s.hudStyle = value;
+        else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
         else if (bool* art = s.newArt(key); art && (value == "0" || value == "1")) *art = value == "1";
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
@@ -291,7 +293,7 @@ std::string Settings::serialize() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
-        b += "ruleset " + ruleset + "\n";
+        b += "ruleset " + ruleset + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";

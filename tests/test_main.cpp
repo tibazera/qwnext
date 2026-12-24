@@ -1934,6 +1934,37 @@ static void testPlayerPresent() {  // whom a spectator may follow
     assert(!playerPresent(p, -1) && !playerPresent(p, 0) && playerPresent(p, 1) && !playerPresent(p, 2) && !playerPresent(p, kMaxClients));
 }
 
+// The original charset out of a WAD2, and the names a player can pick.
+static void testCharset() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "qwnext-charset";
+    fs::remove_all(dir);
+    fs::create_directories(dir / "id1/gfx");
+    fs::create_directories(dir / "id1/textures/charsets");
+    std::string wad(12 + 128 * 128 + 32, '\0');
+    auto put = [&](size_t at, uint32_t v) { for (int k = 0; k < 4; k++) wad[at + k] = static_cast<char>(v >> (8 * k)); };
+    wad.replace(0, 4, "WAD2");
+    put(4, 1);
+    put(8, 12 + 128 * 128);
+    wad[12 + 5] = 7;  // texel 5 has colour 7
+    put(12 + 128 * 128, 12);
+    wad.replace(12 + 128 * 128 + 16, 8, "CONCHARS");
+    std::ofstream(dir / "id1/gfx.wad", std::ios::binary) << wad;
+    std::string pal(768, '\0');
+    pal[21] = 90;
+    std::ofstream(dir / "id1/gfx/palette.lmp", std::ios::binary) << pal;
+    for (const char* n : {"10.png", "2.png"}) std::ofstream(dir / "id1/textures/charsets" / n) << "no picture";
+    const Vfs vfs(dir.string(), "id1");
+    assert((charsetNames(vfs) == std::vector<std::string>{"off", "original", "2", "10"}));
+    const auto p = loadCharset(vfs, "original");
+    assert(p && p->w == 128 && p->rgba[5 * 4] == 90 && p->rgba[5 * 4 + 3] == 255 && p->rgba[3] == 0);
+    assert(!loadCharset(vfs, "2") && !loadCharset(vfs, "nada"));
+    wad.resize(5000);  // cut short: refused, not read past the end
+    std::ofstream(dir / "id1/gfx.wad", std::ios::binary) << wad;
+    assert(!loadCharset(Vfs(dir.string(), "id1"), "original"));
+    fs::remove_all(dir);
+}
+
 static void testArsenal() {
     assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
     assert(killWeapon("bob rides me's rocket", "me") == "rl" && killWeapon("bob accepts me's shaft", "me") == "lg" && killWeapon("bob was nailed by me", "me") == "ng");
@@ -1965,6 +1996,7 @@ static void testArsenal() {
 
 int main() {
     testArsenal();
+    testCharset();
     testPlayerPresent();
     testNewArt();
     for (const char* format : {"\x1d\0\0", "BSP2", "2PSB"}) testBoxCollision(format);

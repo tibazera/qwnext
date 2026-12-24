@@ -1,5 +1,7 @@
 #include "ui/rml.h"
 
+#include "ui/charset.h"
+
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/DecorationTypes.h>
 
@@ -31,6 +33,7 @@ struct Shader {
 class RenderBackend final : public Rml::RenderInterface {
 public:
     explicit RenderBackend(Renderer& r) : r_(r) {}
+    std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
     Overlay* out = nullptr;  // the overlay being filled this frame
 
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> idx) override {
@@ -52,7 +55,10 @@ public:
     // PNG/JPG/TGA/BMP through stb_image, premultiplied for the overlay's blend.
     Rml::TextureHandle LoadTexture(Rml::Vector2i& dim, const Rml::String& source) override {
         int w = 0, h = 0, n = 0;
-        stbi_uc* px = stbi_load(source.c_str(), &w, &h, &n, 4);
+        stbi_uc* px = nullptr;
+        if (source.rfind("game:", 0) == 0) {
+            if (const auto b = files ? files(source.substr(5)) : std::nullopt) px = stbi_load_from_memory(b->data(), static_cast<int>(b->size()), &w, &h, &n, 4);
+        } else px = stbi_load(source.c_str(), &w, &h, &n, 4);
         if (!px) {
             Rml::Log::Message(Rml::Log::LT_WARNING, "image %s: %s", source.c_str(), stbi_failure_reason());
             return 0;
@@ -201,6 +207,10 @@ public:
         if (type <= Rml::Log::LT_WARNING) std::fprintf(stderr, "rmlui: %s\n", message.c_str());
         return true;
     }
+    void JoinPath(Rml::String& out, const Rml::String& document, const Rml::String& path) override {
+        if (path.rfind("game:", 0) == 0) out = path;
+        else SystemInterface::JoinPath(out, document, path);
+    }
     int TranslateString(Rml::String& out, const Rml::String& in) override {
         const auto it = translations.find(in);
         if (it == translations.end()) {
@@ -219,6 +229,7 @@ private:
 }  // namespace
 
 struct RmlUi::Impl {
+    CharsetFont charset;
     std::unique_ptr<RenderBackend> render;
     SystemBackend system;
     Rml::Context* context = nullptr;
@@ -231,6 +242,7 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
     ui->impl_->render = std::make_unique<RenderBackend>(r);
     Rml::SetRenderInterface(ui->impl_->render.get());
     Rml::SetSystemInterface(&ui->impl_->system);
+    Rml::SetFontEngineInterface(ui->impl_->charset.engine());
     if (!Rml::Initialise()) {
         err = "RmlUi failed to initialise";
         return nullptr;
@@ -263,6 +275,10 @@ RmlUi::~RmlUi() {
 }
 
 Rml::Context& RmlUi::context() { return *impl_->context; }
+
+void RmlUi::setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read) { impl_->render->files = std::move(read); }
+
+std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p)); }
 
 void RmlUi::setTranslations(std::unordered_map<std::string, std::string> table) { impl_->system.translations = std::move(table); }
 

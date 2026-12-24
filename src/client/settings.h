@@ -64,6 +64,8 @@ struct Settings {
     bool* newArt(const std::string& key);
     std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
+    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons) or simples (text)
+    std::string charset = "off";                     // gl_consolefont: see charsetNames in client/textures.h
     std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     // Own colours for parts of the map, "R G B" (0..255) or "off" = as the map has them. r_underwatercolor tints the view

@@ -63,7 +63,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
-  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/ui/font.cpp src/ui/hud.cpp src/ui/menu.cpp ${QW_SHADERS})
+  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/menu.cpp ${QW_SHADERS})
   target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
   if(MINGW)  # static FreeType from MSYS2 (plain names + -static pick the .a), with the codecs it pulls in
@@ -90,6 +90,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   FetchContent_MakeAvailable(rmlui)
   target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
+  target_include_directories(qwrender SYSTEM PRIVATE ${rmlui_SOURCE_DIR}/Source/Core/FontEngineDefault)  # charset.cpp extends its engine
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
   # Windowed client: needs SDL3 (system package, or the copy the Windows Vulkan SDK ships).

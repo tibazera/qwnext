@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <exception>
 #include <thread>
 
@@ -58,6 +59,48 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
                     }
                     t[3] = static_cast<uint8_t>(all ? 255 * glow / all : 0);
                 }
+        return p;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> charsetNames(const Vfs& vfs) {
+    std::vector<std::string> out;
+    for (const std::string& f : vfs.folders("textures/charsets", true)) {
+        const size_t dot = f.find_last_of('.');
+        if (dot != std::string::npos && (f.substr(dot) == ".png" || f.substr(dot) == ".tga" || f.substr(dot) == ".jpg") && f.find(' ') == std::string::npos) out.push_back(f.substr(0, dot));
+    }
+    std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });  // 2 before 10
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    out.insert(out.begin(), {"off", "original"});
+    return out;
+}
+
+std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name) {
+    if (name != "original") {
+        auto p = decode(vfs, "textures/charsets/" + name);
+        if (!p || p->w < 16 || p->h < 16) return std::nullopt;
+        bool solid = true;
+        for (size_t i = 3; i < p->rgba.size(); i += 4) solid &= p->rgba[i] == 255;
+        for (size_t i = 0; solid && i < p->rgba.size(); i += 4) p->rgba[i + 3] = std::max({p->rgba[i], p->rgba[i + 1], p->rgba[i + 2]});  // drawn on black
+        return p;
+    }
+    const auto wad = vfs.read("gfx.wad"), pal = vfs.read("gfx/palette.lmp");
+    if (!wad || !pal || pal->size() < 768 || wad->size() < 12 || std::memcmp(wad->data(), "WAD2", 4) != 0) return std::nullopt;
+    auto le = [&](size_t at) { return static_cast<size_t>((*wad)[at] | (*wad)[at + 1] << 8 | (*wad)[at + 2] << 16) | static_cast<size_t>((*wad)[at + 3]) << 24; };
+    const size_t count = le(4), dir = le(8);
+    for (size_t i = 0; i < count && dir + (i + 1) * 32 <= wad->size(); i++) {
+        const size_t e = dir + i * 32, at = le(e);
+        std::string lump(reinterpret_cast<const char*>(&(*wad)[e + 16]), 16);
+        lump.resize(std::strlen(lump.c_str()));
+        for (char& c : lump) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lump != "conchars" || at > wad->size() || wad->size() - at < 128 * 128) continue;
+        Picture p{128, 128, std::vector<uint8_t>(128 * 128 * 4)};
+        for (size_t t = 0; t < 128 * 128; t++)
+            if (const uint8_t c = (*wad)[at + t]) {  // 0 is see-through
+                std::copy_n(&(*pal)[c * size_t{3}], 3, &p.rgba[t * 4]);
+                p.rgba[t * 4 + 3] = 255;
+            }
         return p;
     }
     return std::nullopt;

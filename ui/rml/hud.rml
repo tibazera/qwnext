@@ -43,6 +43,42 @@ wpn .k { display: block; font-size: 10dp; line-height: 12dp; margin-top: 3dp; op
 wpn .n { display: block; font-family: Oxanium; font-weight: bold; font-size: 15dp; line-height: 16dp; }
 wpn .a { display: block; font-size: 11dp; line-height: 12dp; }
 
+/* The HUD of steel plates (hud_style placas): art of textures/hud, which is ours and comes with the game's files. */
+@spritesheet painel { src: game:textures/hud/painel.png; resolution: 2x; painel: 0px 0px 512px 192px; painel-m: 48px 48px 416px 96px; }
+@spritesheet slot { src: game:textures/hud/slot.png; resolution: 2x; slot: 0px 0px 192px 144px; slot-m: 28px 28px 136px 88px; }
+@spritesheet ativo { src: game:textures/hud/slot_ativo.png; resolution: 2x; ativo: 0px 0px 192px 144px; ativo-m: 28px 28px 136px 88px; }
+@spritesheet vazio { src: game:textures/hud/slot_vazio.png; resolution: 2x; vazio: 0px 0px 192px 144px; vazio-m: 28px 28px 136px 88px; }
+.plate { position: absolute; bottom: 16dp; height: 84dp; display: flex; align-items: center; decorator: ninepatch(painel, painel-m); }
+.plate .pic { display: block; width: 64dp; height: 60dp; text-align: center; line-height: 60dp; }
+.plate .pic img { height: 56dp; width: auto; vertical-align: middle; }
+.plate .val { display: block; width: 98dp; text-align: right; font-family: Oxanium; font-weight: bold; font-size: 46dp; line-height: 50dp; color: #f4f6fa; }
+#pvida { left: 20dp; padding: 0 18dp 0 14dp; }
+#pvida .sep { display: block; width: 2dp; height: 48dp; margin: 0 12dp 0 18dp; background-color: #3a4048; }
+#pvida .val.low { color: #ff6a5a; }
+#pvida .val.over { color: #6fc3ff; }
+#pvida .val.green { color: #6fdc80; }
+#pvida .val.yellow { color: #f2c94c; }
+#pvida .val.red { color: #ff7a6b; }
+#pvida .val.none { color: #8d96a3; }
+#pmun { right: 20dp; padding: 0 18dp 0 14dp; }
+#pmun .val.low { color: #ff6a5a; }
+#parmas { left: 50%; margin-left: -352dp; width: 680dp; height: 84dp; padding: 0 12dp; }
+slot { position: relative; display: block; width: 81dp; height: 64dp; margin: 0 2dp; decorator: ninepatch(vazio, vazio-m); }
+slot.owned { decorator: ninepatch(slot, slot-m); }
+slot.active { decorator: ninepatch(ativo, ativo-m); }
+slot .pic { position: absolute; left: 7dp; top: 14dp; width: 66dp; height: 30dp; opacity: 0.22; }
+slot.owned .pic { opacity: 1; }
+slot .pic img { display: block; width: 66dp; height: 30dp; }
+slot .k { position: absolute; left: 8dp; top: 5dp; font-size: 11dp; line-height: 12dp; color: #8d96a3; }
+slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; font-weight: bold; font-size: 14dp; line-height: 15dp; color: #8d96a3; }
+slot.owned .k { color: #b6bfcb; }
+slot.owned .q { color: #f4f6fa; }
+slot.active .k { color: #ffc894; }
+#ppoder { position: absolute; left: 20dp; bottom: 108dp; display: flex; }
+#ppoder pw { display: flex; align-items: center; height: 60dp; padding: 0 16dp 0 8dp; margin-right: 8dp; decorator: ninepatch(painel, painel-m); }
+#ppoder img { height: 46dp; width: auto; }
+#ppoder span { display: block; margin-left: 8dp; font-family: Oxanium; font-weight: bold; font-size: 18dp; color: #f4f6fa; }
+
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; margin-left: -360dp; max-height: 74%; overflow: hidden;
           background-color: #0a0d13f0; border: 1dp #ffffff24; border-radius: 4dp; }
 #scores .title { display: flex; align-items: center; height: 44dp; padding: 0 16dp; background-color: #ffffff0c; }
@@ -100,7 +136,25 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <span id="clock" data-if="clock != ''">{{ clock }}</span>
   <span id="map">{{ map }}</span>
 </div>
-<div id="status" data-if="bar &amp;&amp; health > -1">
+<div data-if="bar &amp;&amp; art &amp;&amp; health > -1">
+  <div id="ppoder"><pw data-for="p : powers"><img data-attr-src="p.icon"/><span>{{ p.name }}</span></pw></div>
+  <div id="pvida" class="plate">
+    <span class="pic"><img data-attr-src="health_icon"/></span>
+    <span class="val" data-class-low="health &lt; 26" data-class-over="health > 100">{{ health }}</span>
+    <span class="sep"></span>
+    <span class="pic"><img data-attr-src="armor_icon" data-style-opacity="armor > 0 ? '1' : '0.25'"/></span>
+    <span class="val" data-attr-class="'val ' + (armor > 0 ? armor_class : 'none')">{{ armor }}</span>
+  </div>
+  <div id="parmas" class="plate">
+    <slot data-for="w : weapons" data-class-owned="w.owned" data-class-active="w.active">
+      <span class="pic"><img data-attr-src="w.icon"/></span><span class="k">{{ w.key }}</span><span class="q">{{ w.ammo }}</span>
+    </slot>
+  </div>
+  <div id="pmun" class="plate" data-if="ammo_icon != ''">
+    <span class="pic"><img data-attr-src="ammo_icon"/></span><span class="val" data-class-low="ammo &lt; 6">{{ ammo }}</span>
+  </div>
+</div>
+<div id="status" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
   <div id="health" class="stat" data-class-low="health &lt; 26">
     <span class="lbl">VIDA</span><div class="num">{{ health }}</div>
     <div class="meter" data-style-width="(health > 100 ? 100 : (health &lt; 0 ? 0 : health)) * 1.6 + 'dp'"></div>

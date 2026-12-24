@@ -22,6 +22,11 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, bool world, bool items);
 
+// Quake charsets, 16x16 glyphs with real transparency: "original" is the game's own (gfx.wad), the others are the pictures of
+// textures/charsets, as in ezQuake. charsetNames: "off", "original" and what there is.
+std::vector<std::string> charsetNames(const Vfs& vfs);
+std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name);
+
 // Where a pack keeps the skin of a model: progs/g_rock.mdl, skin 0 -> textures/models/g_rock_0, textures/g_rock_0.
 std::vector<std::string> skinNames(const std::string& model, int skin);
 

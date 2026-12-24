@@ -54,6 +54,7 @@ const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
         {"spectator", "Vale para connect e para a página Início. Na lista, Jogar e Assistir decidem."},
         {"ruleset", "As do ezQuake. Limita efeitos e modelos enquanto você joga. Só muda fora de um servidor."},
+        {"gl_consolefont", "Os charsets do Quake e os da pasta qw/textures/charsets, como no ezQuake. O menu continua com a fonte dele."},
         {"teamcolor", "Pinta todos do seu time com a mesma cor, só na sua tela."},
         {"enemycolor", "Pinta todos os inimigos com a mesma cor, só na sua tela."},
         {"gfx_preset", "Muda de uma vez mapa, efeitos e qualidade. Depois você ajusta o que quiser."},
@@ -83,7 +84,7 @@ const char* optionHint(const std::string& cmd) {
 
 // The status bar's weapon strip: QW IT_ bits of stats[15], highlighted on stats[10] (STAT_ACTIVEWEAPON).
 struct Weapon {
-    std::string key, name, ammo;
+    std::string key, name, ammo, icon;
     bool owned = false, active = false;
     bool operator==(const Weapon&) const = default;
 };
@@ -127,10 +128,12 @@ struct Screens::Impl {
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "pt-BR", font = "DejaVu Sans";
+    std::string charset;  // its font family, empty = the text font
+    std::vector<std::string> charsets = {"off"};
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
-            if (d) d->SetProperty("font-family", font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+            if (d) d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -158,6 +161,25 @@ struct Screens::Impl {
     bool scores = false;
     std::vector<HudState::Row> rows;
     std::vector<Weapon> weapons;
+    struct Power {
+        std::string icon, name;
+        bool operator==(const Power&) const = default;
+    };
+    std::vector<Power> powers;
+    bool art = false, hasArt = false;  // the HUD of steel plates; whether its pictures are there
+    std::string healthIcon, armorIcon, ammoIcon;
+    std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
+    std::map<std::string, std::string> iconSkins;   // the skins weaponIcons was made for
+    std::map<std::string, std::string> weaponIcons;  // by weapon, "game:..."
+    void findIcons(const std::map<std::string, std::string>& worn) {
+        if (!weaponIcons.empty() && worn == iconSkins) return;
+        iconSkins = worn;
+        for (const WeaponSet& w : qw::weapons()) {
+            const auto it = worn.find(w.id);
+            const std::string skin = it == worn.end() ? "" : "arsenal/" + std::string(w.id) + "/" + it->second + "/icon.png";
+            weaponIcons[w.id] = "game:" + (!skin.empty() && files && files(skin) ? skin : "textures/hud/" + std::string(w.id) + ".png");
+        }
+    }
     std::string armorClass, powerups;  // armorClass: green/yellow/red/""; powerups: "QUAD PENT RING" text
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
@@ -428,11 +450,22 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         w.RegisterMember("key", &Weapon::key);
         w.RegisterMember("name", &Weapon::name);
         w.RegisterMember("ammo", &Weapon::ammo);
+        w.RegisterMember("icon", &Weapon::icon);
         w.RegisterMember("owned", &Weapon::owned);
         w.RegisterMember("active", &Weapon::active);
     }
     hc.RegisterArray<std::vector<Weapon>>();
     hc.Bind("weapons", &m.weapons);
+    if (auto p = hc.RegisterStruct<Screens::Impl::Power>()) {
+        p.RegisterMember("icon", &Screens::Impl::Power::icon);
+        p.RegisterMember("name", &Screens::Impl::Power::name);
+    }
+    hc.RegisterArray<std::vector<Screens::Impl::Power>>();
+    hc.Bind("powers", &m.powers);
+    hc.Bind("art", &m.art);
+    hc.Bind("health_icon", &m.healthIcon);
+    hc.Bind("armor_icon", &m.armorIcon);
+    hc.Bind("ammo_icon", &m.ammoIcon);
     hc.Bind("armor_class", &m.armorClass);
     hc.Bind("powerups", &m.powerups);
     m.hudModel = hc.GetModelHandle();
@@ -477,6 +510,16 @@ bool Screens::setFont(const std::string& family) {
     m.font = family;
     m.applyFont();
     return true;
+}
+void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read) {
+    impl_->files = read;
+    impl_->hasArt = read("textures/hud/painel.png") && read("textures/hud/rl.png");
+    impl_->ui->setFiles(std::move(read));
+}
+void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
+void Screens::setCharset(std::optional<Picture> p) {
+    impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
+    impl_->applyFont();
 }
 const std::vector<std::string>& Screens::fonts() const { return impl_->fonts; }
 
@@ -645,6 +688,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gama (menor clareia)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
+            step("hud", "Estilo do HUD", settings.hudStyle == "simples" || !m.hasArt ? m.t("Simples") : m.t("Placas de aço"),
+                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : "simples"), std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : "simples")),
             toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
             toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
@@ -699,6 +744,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("interface", "Idioma", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
                  std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
             step("interface", "Fonte do texto", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
+            step("interface", "Letras do console e do HUD", settings.charset == "off" ? m.font : settings.charset == "original" ? m.t("Original do Quake") : "Charset " + settings.charset,
+                 "gl_consolefont " + cycle(m.charsets, settings.charset, -1), "gl_consolefont " + cycle(m.charsets, settings.charset, 1)),
             step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
         // Arsenal: a row per weapon. A skin not earned yet can be chosen; the hint says what is missing, and ours shows until then.
@@ -928,16 +975,34 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "rows", m.rows, hud->rows);
         static const struct { int bit; const char* name; int ammo; } kWeapons[] = {
             {4096, "AXE", -1}, {1, "SG", 0}, {2, "SSG", 0}, {4, "NG", 1}, {8, "SNG", 1}, {16, "GL", 2}, {32, "RL", 2}, {64, "LG", 3}};
+        m.findIcons(settings.weaponSkins);
         const int ammoOf[4] = {hud->shells, hud->nails, hud->rockets, hud->cells};
         std::vector<Weapon> ws;
         for (int k = 0; k < 8; k++) {
             const auto& w = kWeapons[k];
-            ws.push_back({std::to_string(k + 1), w.name, w.ammo < 0 ? "" : std::to_string(ammoOf[w.ammo]), k == 0 || (hud->items & w.bit) != 0,
+            std::string id = w.name;
+            for (char& ch : id) ch = static_cast<char>(ch | 32);
+            ws.push_back({std::to_string(k + 1), w.name, w.ammo < 0 ? "" : std::to_string(ammoOf[w.ammo]), m.weaponIcons[id], k == 0 || (hud->items & w.bit) != 0,
                           hud->active == w.bit});
         }
         sync(m.hudModel, "weapons", m.weapons, ws);
         const int it = hud->items;
         sync(m.hudModel, "armor_class", m.armorClass, std::string(it & 32768 ? "red" : it & 16384 ? "yellow" : it & 8192 ? "green" : ""));
+        auto icon = [](const char* n) { return std::string("game:textures/hud/") + n + ".png"; };
+        sync(m.hudModel, "art", m.art, m.hasArt && settings.hudStyle == "placas");
+        sync(m.hudModel, "health_icon", m.healthIcon, icon(hud->health > 100 ? "mega" : "health"));
+        sync(m.hudModel, "armor_icon", m.armorIcon, icon(it & 32768 ? "armor_red" : it & 16384 ? "armor_yellow" : "armor_green"));
+        std::string shot;
+        static const char* const kAmmo[] = {"shells", "nails", "rockets", "cells"};
+        for (const auto& w : kWeapons)
+            if (w.bit == hud->active && w.ammo >= 0) shot = icon(kAmmo[w.ammo]);
+        sync(m.hudModel, "ammo_icon", m.ammoIcon, shot);
+        std::vector<Impl::Power> powers;
+        if (it & 4194304) powers.push_back({icon("quad"), "QUAD"});
+        if (it & 1048576) powers.push_back({icon("pent"), "PENT"});
+        if (it & 524288) powers.push_back({icon("ring"), "RING"});
+        if (it & 2097152) powers.push_back({icon("suit"), "SUIT"});
+        sync(m.hudModel, "powers", m.powers, powers);
         std::string pw;
         if (it & 4194304) pw += "QUAD ";
         if (it & 1048576) pw += "PENT ";

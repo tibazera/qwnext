@@ -1,11 +1,14 @@
 // RmlUi backend: RmlUi documents are drawn into a qw::Overlay, which the renderer composites on top of the scene.
 #pragma once
 
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 
 #include "render/renderer.h"
+#include "world/picture.h"
 
 namespace Rml { class Context; }
 
@@ -25,6 +28,9 @@ public:
     void render(Overlay& out);
     // Source text (Portuguese) -> shown text, applied by RmlUi to document text as it loads; empty = as written.
     // Documents loaded before a change keep their text: reload them.
+    // Pictures named "game:PATH" in a document come from the game's files through this.
+    void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
+    std::string setCharset(Picture p);  // the font family that draws it
     void setTranslations(std::unordered_map<std::string, std::string> table);
 
 private:
