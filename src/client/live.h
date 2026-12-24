@@ -45,6 +45,7 @@ struct LiveOptions {
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool skinDownloads = true;  // ask the server for missing skins/NAME.pcx at the "skins" stage
+    bool csqc = false;  // announce FTE_PEXT_CSQC and fetch the server's module; off until the client can run it
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
     double duration = 1800;
     int msec = 13;  // ~77 packets per second

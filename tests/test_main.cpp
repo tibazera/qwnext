@@ -466,6 +466,23 @@ static void testDownload() {
         assert(d.state() == Download::State::Failed && !fs::exists(base / "ktx/maps/bad.bsp"));
         for (auto& e : fs::directory_iterator(base / "ktx/maps")) assert(e.path().extension() != ".tmp");  // temp removed
     }
+    {   // the CSQC module: named by its checksum, published only when size and checksum match
+        const std::vector<uint8_t> mod(900, 7);
+        std::map<std::string, std::string> info{{"*csprogs", std::to_string(qw::blockChecksum(mod.data(), mod.size()))}, {"*csprogssize", "0x384"}, {"*csprogsname", "../../x.dat"}};
+        auto offer = qw::csqcOffer(info);
+        assert(offer && offer->size == 900 && offer->remote == "csprogs.dat" && offer->matches(mod));
+        info["*csprogsname"] = "ktx-1.dat";
+        assert(qw::csqcOffer(info)->remote == "ktx-1.dat");
+        for (int bad = 1; bad >= 0; --bad) {
+            std::vector<uint8_t> sent = mod;
+            sent[5] ^= static_cast<uint8_t>(bad);
+            Download d(base.string(), "ktx", *offer);
+            DownloadMsg m; m.size = 900; m.percent = 100; m.data = sent.data(); m.len = 900;
+            d.onMessage(m);
+            assert(d.state() == (bad ? Download::State::Failed : Download::State::Done) && fs::exists(base / "ktx" / offer->path()) == !bad);
+        }
+        for (const char* v : {"", "-1", "12x", "0x1ffffffff", " 5", "0"}) { info["*csprogs"] = v; assert(!qw::csqcOffer(info)); }
+    }
     {
         std::vector<uint8_t> v0 = file;  // full header but unsupported version: refused
         v0[0] = 0;

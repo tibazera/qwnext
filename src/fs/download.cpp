@@ -20,6 +20,7 @@
 
 #include "fs/vfs.h"
 #include "demo/qwd.h"  // utf8Path
+#include "proto/checksum.h"
 #include "world/mdl.h"  // loadPcxSkin
 
 namespace qw {
@@ -50,6 +51,39 @@ bool mapDownloadName(const std::string& name) {
     return safeRelativePath(name);
 }
 
+std::string CsqcFile::path() const {
+    char b[64];
+    std::snprintf(b, sizeof b, "csprogsvers/%x_%lld.dat", checksum, static_cast<long long>(size));
+    return b;
+}
+
+bool CsqcFile::matches(const std::vector<uint8_t>& data) const {
+    return static_cast<int64_t>(data.size()) == size && blockChecksum(data.data(), data.size()) == checksum;
+}
+
+std::optional<CsqcFile> csqcOffer(const std::map<std::string, std::string>& serverinfo) {
+    // Both numbers must be whole ("0x5a183265", "209738"); without them nothing could be checked, so nothing is loaded.
+    auto number = [&](const char* key) -> uint32_t {
+        auto it = serverinfo.find(key);
+        if (it == serverinfo.end() || it->second.empty() || !std::isdigit(static_cast<unsigned char>(it->second[0]))) return 0;
+        char* end = nullptr;
+        const unsigned long long v = std::strtoull(it->second.c_str(), &end, 0);
+        return *end || v > 0xffffffffu ? 0 : static_cast<uint32_t>(v);
+    };
+    CsqcFile f;
+    f.checksum = number("*csprogs");
+    f.size = number("*csprogssize");
+    if (!f.checksum || f.size <= 0 || f.size > Download::kMaxSize) return std::nullopt;
+    f.remote = "csprogs.dat";
+    if (auto it = serverinfo.find("*csprogsname"); it != serverinfo.end()) {
+        const std::string& n = it->second;
+        const bool plain = n.size() > 4 && n.size() < 64 && n[0] != '.' && n.compare(n.size() - 4, 4, ".dat") == 0 && n.find("..") == std::string::npos &&
+                           std::all_of(n.begin(), n.end(), [](unsigned char c) { return c < 128 && (std::isalnum(c) || c == '_' || c == '-' || c == '.'); });
+        if (plain) f.remote = n;
+    }
+    return f;
+}
+
 #ifdef _WIN32
 namespace {
 // openat() for Windows: NtCreateFile relative to an open directory handle, never following a reparse point.
@@ -77,8 +111,13 @@ constexpr NTSTATUS kNameCollision = static_cast<NTSTATUS>(0xC0000035L);  // STAT
 }  // namespace
 #endif
 
-Download::Download(const std::string& basedir, const std::string& gamedir, const std::string& name) : name_(name) {
-    if (!mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp and skins/*.pcx)"); return; }
+Download::Download(const std::string& basedir, const std::string& gamedir, const std::string& name) {
+    start(basedir, gamedir, name);
+}
+
+void Download::start(const std::string& basedir, const std::string& gamedir, const std::string& name) {
+    name_ = name;
+    if (!csqc_ && !mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp and skins/*.pcx)"); return; }
     bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos &&
                   gamedir.back() != '.' && gamedir.back() != ' ';  // Windows strips trailing dots and spaces
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
@@ -276,7 +315,9 @@ void Download::finish() {
     if (!readOk) { fail("write error on " + final_.string() + " (temporary)"); return; }
     // The temp stays open (and exclusive on Windows) from validation to publication.
     const bool skin = name_.compare(0, 6, "skins/") == 0;
-    if (skin ? !loadPcxSkin(all, 296, 194) : !validBsp(all)) { fail("downloaded file is not a valid " + std::string(skin ? "PCX skin: " : "BSP: ") + name_); return; }
+    if (csqc_ && !csqc_->matches(all)) { fail("the downloaded CSQC module does not match the server's checksum"); return; }
+    if (csqc_) {
+    } else if (skin ? !loadPcxSkin(all, 296, 194) : !validBsp(all)) { fail("downloaded file is not a valid " + std::string(skin ? "PCX skin: " : "BSP: ") + name_); return; }
     if (!renameTemp()) {
         fail("cannot publish " + final_.string());
         return;

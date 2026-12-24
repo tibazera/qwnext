@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
+#include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +17,16 @@ namespace qw {
 
 // True for "maps/<name>.bsp" or "skins/<name>.pcx" with a name that is safe both as a path and as a protocol argument.
 bool mapDownloadName(const std::string& name);
+
+// The client-side QuakeC module a server offers (*csprogs, *csprogssize, *csprogsname in the serverinfo).
+struct CsqcFile {
+    std::string remote;  // the server's name for it: a plain NAME.dat, only used to ask for it and to look for a local copy
+    uint32_t checksum = 0;  // blockChecksum of the file
+    int64_t size = 0;
+    std::string path() const;  // csprogsvers/<checksum>_<size>.dat, never steered by the server's name
+    bool matches(const std::vector<uint8_t>& data) const;
+};
+std::optional<CsqcFile> csqcOffer(const std::map<std::string, std::string>& serverinfo);
 
 class Download {
 public:
@@ -26,6 +38,8 @@ public:
     // Directories are created one level at a time inside basedir; data goes to an exclusive
     // temp file that is checked as a BSP and only then renamed to the real name.
     Download(const std::string& basedir, const std::string& gamedir, const std::string& name);
+    // The CSQC module: saved as file.path(), and only if size and checksum match.
+    Download(const std::string& basedir, const std::string& gamedir, const CsqcFile& file) : csqc_(file) { start(basedir, gamedir, file.path()); }
     ~Download();
     Download(const Download&) = delete;
     Download& operator=(const Download&) = delete;
@@ -45,6 +59,7 @@ public:
     bool wantsNextdl() { bool w = wantsNextdl_; wantsNextdl_ = false; return w; }
 
 private:
+    void start(const std::string& basedir, const std::string& gamedir, const std::string& name);
     void fail(const std::string& why);
     void finish();
     bool open();
@@ -52,6 +67,7 @@ private:
     bool write(int64_t offset, const uint8_t* data, size_t len);
 
     std::string name_, error_;
+    std::optional<CsqcFile> csqc_;
     std::filesystem::path final_;     // for messages only; all I/O goes through the pinned directory
     std::string finalName_, tempName_;
     // POSIX: a descriptor on the destination directory (all I/O is *at() relative to it).

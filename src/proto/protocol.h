@@ -28,6 +28,7 @@ inline constexpr uint32_t kFteSpawnStatic2 = 0x00400000;
 inline constexpr uint32_t kFte256PacketEntities = 0x01000000;
 inline constexpr uint32_t kFteSoundDbl = 0x00000080;
 inline constexpr uint32_t kFteTeBullet = 0x00000400;
+inline constexpr uint32_t kFteCsqc = 0x40000000;
 inline constexpr uint32_t kFteChunkedDownloads = 0x20000000;  // temp entities 14, 15, 17-21 (decoded unconditionally)
 // FTE_PEXT2_*
 inline constexpr uint32_t kFte2ReplacementDeltas = 0x00000008;

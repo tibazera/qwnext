@@ -198,6 +198,10 @@ private:
     }
     std::string downloaded_;  // last map fetched, to avoid a download loop
     std::vector<std::string> skinQueue_;
+    bool csqcResolved_ = false;  // this signon knows whether it has the server's module
+    std::vector<uint8_t> csqcModule_;  // checked against the serverinfo
+    bool csqcTried_ = false;  // one download per signon
+    bool resolveCsqc();
     std::vector<std::string> skinsTried_;    // per map: names already queued (signon or later), so each is asked once
     std::vector<std::string> skinsArrived_;  // downloaded skins not yet taken by the client (LiveSession::takeArrivedSkins)
     // A player who joins (or changes skin) after the signon: ask for the missing skin while active, no new "begin".
@@ -290,6 +294,7 @@ bool Session::handshake() {
             }
             announced_ = {offered_.fte & kSupported.fte, offered_.fte2 & kSupported.fte2, offered_.mvd1 & kSupported.mvd1};
             if (!opt_.chunked) announced_.fte &= ~kFteChunkedDownloads;
+            if (opt_.csqc) announced_.fte |= offered_.fte & kFteCsqc;
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
@@ -443,6 +448,31 @@ void Session::onModellistDone(int next) {
     stringCmd("prespawn " + std::to_string(parser_->servercount) + " 0 " + sum);
 }
 
+// Looks for the module the server offers and asks for it when no local copy matches (ezQuake CSQC_Client_PreBegin:
+// before "begin", so it exists when the server starts to send entities). False while the download runs.
+bool Session::resolveCsqc() {
+    csqcResolved_ = true;
+    if (!(parser_->ext.fte & kFteCsqc)) return true;
+    const auto offer = csqcOffer(parser_->serverinfo);
+    if (!offer) return true;
+    Vfs vfs(opt_.basedir, parser_->gamedir);
+    for (const std::string& name : {offer->path(), offer->remote, std::string("csprogs.dat")})
+        if (auto data = vfs.read(name); data && offer->matches(*data)) {
+            csqcModule_ = std::move(*data);
+            log("csqc", "module " + name + " (" + std::to_string(offer->size) + " bytes) matches the server's");
+            stringCmd("disablecsqc");  // ponytail: nothing runs it yet; "enablecsqc" once entities and the scene exist
+            return true;
+        }
+    if (csqcTried_) { stringCmd("disablecsqc"); return true; }
+    csqcTried_ = true;
+    csqcResolved_ = false;
+    dl_ = std::make_unique<Download>(opt_.basedir, parser_->gamedir, *offer);
+    if (dl_->state() == Download::State::Failed) { log("download", dl_->error()); dl_.reset(); return resolveCsqc(); }
+    log("download", "CSQC module " + offer->remote + " missing locally, asking the server");
+    stringCmd("download " + offer->remote);
+    return false;
+}
+
 void Session::nextSkin() {
     while (!skinQueue_.empty()) {
         const std::string name = "skins/" + skinQueue_.front() + ".pcx";
@@ -454,6 +484,7 @@ void Session::nextSkin() {
         return;
     }
     if (active_) return;  // a late skin: the game is already running
+    if (!csqcResolved_ && !resolveCsqc()) return;
     begun_ = haveServerdata_;  // only the signon of the current serverdata may go active
     stringCmd("begin " + std::to_string(parser_->servercount));
     log("signon", "begin sent");
@@ -465,7 +496,8 @@ void Session::onDownload(const DownloadMsg& m) {
     if (dl_->onMessage(m)) signonStart_ = Clock::now();  // only real progress keeps the signon alive
     if (dl_->wantsNextdl()) stringCmd("nextdl");
     const bool skin = dl_->name().compare(0, 6, "skins/") == 0;
-    if (dl_->state() == Download::State::Failed && skin) {  // a missing skin is not fatal: the model's skin is used
+    const bool optional = skin || dl_->name().compare(0, 12, "csprogsvers/") == 0;
+    if (dl_->state() == Download::State::Failed && optional) {  // not fatal: the model's skin is used, or no module
         log("download", dl_->error());
         if (m.chunked) stringCmd("stopdownload");  // a transfer we refused may still be running
         dl_.reset();
@@ -482,10 +514,10 @@ void Session::onDownload(const DownloadMsg& m) {
             bool q = v.find("MVDSV") != std::string::npos || v.rfind("EZQUAKE ", 0) == 0;
             stringCmd(q ? "nextdl -1 100 " + std::to_string(chunkNumber_) : std::string("stopdownload"));
         }
-        if (!skin) downloaded_ = dl_->name();
-        else skinsArrived_.push_back(dl_->name().substr(6, dl_->name().size() - 10));  // skins/NAME.pcx -> NAME
+        if (!optional) downloaded_ = dl_->name();
+        else if (skin) skinsArrived_.push_back(dl_->name().substr(6, dl_->name().size() - 10));  // skins/NAME.pcx -> NAME
         dl_.reset();
-        if (skin && !reconnectPending_) nextSkin();
+        if (optional && !reconnectPending_) nextSkin();
         else if (reconnectPending_) {
             // The map changed while we downloaded: the old signon is stale, start the new one.
             log("signon", "download done, applying the deferred reconnect");
@@ -591,6 +623,8 @@ bool Session::start() {
         if (dl_) log("download", "cancelled: new signon");
         dl_.reset();          // a transfer belongs to one signon (one map)
         downloaded_.clear();
+        csqcResolved_ = csqcTried_ = false;
+        csqcModule_.clear();
         // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
         // the handshake before it (pext, realip probe) would stall playback.
         if (demo_ && !demoStarted_) {
@@ -643,6 +677,14 @@ bool Session::step(int maxWaitMs) {
             c.str("pings");
             chan_->queueReliable(c.buf);
             nextPings_ = Clock::now() + std::chrono::seconds(2);
+        }
+        if (!active_ && dl_ && csqcTried_ && !csqcResolved_ && Clock::now() - signonStart_ > std::chrono::seconds(20)) {
+            log("download", "CSQC module: no progress in 20 s, going on without it");
+            stringCmd("stopdownload");
+            dl_.reset();
+            signonStart_ = Clock::now();
+            if (reconnectPending_) requestNew();
+            else nextSkin();
         }
         if (!active_ && Clock::now() - signonStart_ > std::chrono::seconds(20)) {
             fail("signon did not finish in 20 s" + (lastPrint_.empty() ? std::string() : ": " + lastPrint_));
