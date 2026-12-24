@@ -3,3 +3,4 @@
 build/
 dist/
 .multiagents/
+__pycache__/

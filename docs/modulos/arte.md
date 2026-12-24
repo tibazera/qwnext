@@ -31,4 +31,4 @@ Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5
 - **Tom:** no jogo a pintura aparece bem mais clara que na prévia. A média final ficou em 24 de 255.
 - **Arquivos do jogo:** `progs/v_rock2.md3`, `textures/models/v_rock2_0.png` e `textures/models/v_rock2_0_luma.png`.
 
-Estado em 24/12/2026: 45 das 57 texturas do dm3 e uma arma. Imagens brutas, scripts do Blender e arquivos prontos ficam em `E:\Projetos Linux\qwnext-arte`, fora do repositório, até o usuário aprovar o estilo.
+Estado em 24/12/2026: 45 das 57 texturas do dm3 e uma arma. Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório, até o usuário aprovar o estilo.
