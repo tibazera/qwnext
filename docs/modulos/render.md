@@ -32,7 +32,7 @@ Limites atuais (`ponytail:`):
 
 ## `qwnext-view`
 
-Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z --angles P Y R --size WxH --out f.ppm [--validation]`. Só é compilada quando o CMake encontra Vulkan e glslangValidator. Lê o mapa e `gfx/palette.lmp` pelo `Vfs` (paks e arquivos soltos). Com `--validation`, sai com código 1 se houver qualquer mensagem. `--sky3d` liga o céu com volume e `--bench` mede o tempo de GPU da vista. A imagem volta por memória com cache da CPU: sem ela, copiar um quadro de 1920x1080 levava 37 ms. `--model NOME X Y Z YAW QUADRO` (pode repetir) põe um modelo em pé no mapa, para olhar arte nova.
+Ferramenta de captura: `qwnext-view --basedir DIR --map maps/dm2.bsp --pos X Y Z --angles P Y R --size WxH --out f.ppm [--validation]`. Só é compilada quando o CMake encontra Vulkan e glslangValidator. Lê o mapa e `gfx/palette.lmp` pelo `Vfs` (paks e arquivos soltos). Com `--validation`, sai com código 1 se houver qualquer mensagem. `--sky3d` liga o céu com volume e `--bench` mede o tempo de GPU da vista. A imagem volta por memória com cache da CPU: sem ela, copiar um quadro de 1920x1080 levava 37 ms. `--model NOME[#SKIN] X Y Z YAW QUADRO` (pode repetir) põe um modelo em pé no mapa, para olhar arte nova.
 
 Primeira captura: dm2 do pak1, do spawn em (2560, -192, 54) olhando para yaw 180, em 640x480. Saíram 4631 faces, atlas de 512 e 0 mensagens de validação, com texturas, lightmaps e fullbrights corretos. Um BSP de servidor (texturas zeradas) renderiza a geometria, mas com texturas lisas.
 

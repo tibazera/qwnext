@@ -140,6 +140,10 @@ int main(int argc, char** argv) {
             e.angles[1] = std::strtof(argv[++i], nullptr);
             e.frame = std::atoi(argv[++i]);
             if (e.model == "progs/player.mdl") e.colors = 0x44 + static_cast<int>(scene.entities.size() % 3) * 0x99;  // red, blue...
+            if (const size_t at = e.model.find('#'); at != std::string::npos) {  // NAME#SKIN
+                e.skinnum = std::atoi(e.model.c_str() + at + 1);
+                e.model.resize(at);
+            }
             e.number = 900 + static_cast<int>(scene.entities.size());
             precache.push_back(e.model);
             scene.entities.push_back(e);
