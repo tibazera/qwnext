@@ -41,13 +41,17 @@ O atlas do dm2 cabe em 512x512. O teste confere a posição, os valores dos luxe
 ## `mdl.h` / `mdl.cpp`
 
 `loadMdl(bytes)` lê modelos MDL do Quake (IDPO, versão 6):
-- guarda a primeira skin; numa skin em grupo, a primeira do grupo;
+- guarda a primeira skin em `skin` e as outras em `moreSkins`; numa skin em grupo, a primeira do grupo;
 - desenrola os triângulos em 3 vértices por triângulo, para cada pose;
 - quando a face do triângulo é traseira e o vértice está na costura (`onseam`), soma meia largura da skin à coordenada `s`, como no Quake;
 - `st` fica em texels com +0,5, como o GLQuake;
 - uma frame simples vira uma pose; uma frame em grupo vira todas as poses dela, com os intervalos acumulados em `frameTimes`.
 
 `mdlPose(model, frame, t)` escolhe a pose. Uma frame em grupo anima pelo tempo e uma frame fora da faixa cai na 0. Ainda não há interpolação entre poses nem tradução de cores do jogador (`colormap`).
+
+`padSkin(model, skin)` dá a cada texel que nenhum triângulo usa a cor do texel usado mais próximo. O fundo das skins do Quake é azul em volta do fogo e preto em volta dos jogadores, e o filtro e os mipmaps o puxavam para as bordas do modelo visto de longe (as tochas ficavam roxas). O GLQuake e o ezQuake têm um remédio parcial (`Mod_FloodFillSkin`), que não age quando o fundo é preto. `loadMdl` já trata as skins do modelo; o cliente trata também as skins PCX. Nenhum texel usado muda. Um arquivo hostil, com triângulos enormes, fica sem o tratamento em vez de travar o carregamento.
+
+`dropFullbright(model)` tira os triângulos com algum vértice num texel fullbright (índice 224 em diante). No `progs/flame.mdl` são exatamente os do fogo: sobra o cabo da tocha.
 
 Os testes montam um MDL de um triângulo, com uma frame simples e uma em grupo, e conferem:
 - posições escaladas e transladadas;

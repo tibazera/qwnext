@@ -74,6 +74,11 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
     }
 }
 
+int flameKind(const SceneEntity& e) {
+    if (e.number < kRdMaxEdicts) return 0;
+    return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;
+}
+
 int playerColors(const std::string& userinfo) {
     const int top = std::clamp(infoInt(userinfo, "topcolor"), 0, 13), bottom = std::clamp(infoInt(userinfo, "bottomcolor"), 0, 13);
     return top << 4 | bottom;
@@ -156,6 +161,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         for (const EntityState& e : p.frames[p.validSequence & kUpdateMask].entities) {
             SceneEntity se{modelName(e.modelindex), e.frame};
             se.number = e.number;
+            se.skinnum = e.skinnum;
             bodyColors(p, e.modelindex, e.colormap, se);
             effectLight(e.effects, add(std::move(se), e.origin, e.angles).origin, out);
         }
@@ -164,9 +170,18 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
             if (!e.number || e.number <= kMaxClients) continue;  // players come from playerinfo
             SceneEntity se{modelName(e.modelindex), e.frame};
             se.number = e.number;
+            se.skinnum = e.skinnum;
             bodyColors(p, e.modelindex, e.colormap, se);
             effectLight(static_cast<int>(e.effects), add(std::move(se), e.origin, e.angles).origin, out);
         }
+    for (size_t i = 0; i < p.statics.size(); i++) {  // CL_ParseStatic: never move, so Motion has no part in them
+        const EntityState& e = p.statics[i];
+        SceneEntity se{modelName(e.modelindex), e.frame, {e.origin[0], e.origin[1], e.origin[2]}, {e.angles[0], e.angles[1], e.angles[2]}};
+        se.number = kRdMaxEdicts + static_cast<int>(i);
+        se.skinnum = e.skinnum;
+        effectLight(e.effects, e.origin, out);
+        if (!se.model.empty()) out.entities.push_back(std::move(se));
+    }
     for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
         if (!playerCurrent(p, j)) continue;
         const Motion::Pose o = pose(j);
@@ -229,6 +244,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         const Motion::Pose at = pose(j);
         // CL_LinkPlayers: the body pitches a third of the view pitch, the other way.
         SceneEntity se{modelName(o.modelindex), o.frame, {at.origin[0], at.origin[1], at.origin[2]}, {-at.angles[0] / 3, at.angles[1], 0}};
+        se.skinnum = o.skinnum;
         if (o.modelindex == p.playerModel && p.playerModel) {  // a PF_MODEL replacement keeps its own skin, like GLQW
             se.slot = j;
             se.colors = playerColors(p.players[j].userinfo);

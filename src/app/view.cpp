@@ -50,7 +50,8 @@ static bool demoScene(const std::string& path, float time, int track, qw::Scene&
             hulls.reset();
             if (auto bytes = vfs.read(hullMap)) hulls = qw::Collision::load(*bytes);
         }
-        if (time - demo.time() > 4) continue;  // nothing lives that long; feed skips the old events
+        // Nothing lives 4 seconds; feed skips the old events. The odd part of a second lets --time show each moment of a flame.
+        if (time - demo.time() > 4 + time - std::floor(time)) continue;
         fx->feed(p, hulls ? &*hulls : nullptr);
         qw::buildScene(p, track, scene);
         for (const qw::SceneEntity& e : scene.entities)  // no models are loaded here: the two trails that matter, by name
@@ -156,6 +157,7 @@ int main(int argc, char** argv) {
     std::array<std::string, 64> styleArr;
     for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
     if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, false, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
+    assets.ownFire = fx;
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     if (listEntities) {
         const qw::Mat4 m = qw::viewProjection(cam, float(w) / float(h));
@@ -212,6 +214,7 @@ int main(int argc, char** argv) {
     r->setParticles(particles);
     if (fx) {
         bool clear = false;
+        effects.flames(scene, cam.origin, demoTime);
         const std::vector<qw::FxParticle> fresh = effects.take(clear);
         r->addFx(fresh, effects.clock(demoTime), clear);
         std::printf("view: %zu effect particles emitted\n", fresh.size());

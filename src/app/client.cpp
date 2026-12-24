@@ -1555,6 +1555,7 @@ int main(int argc, char** argv) {
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (menu.open && menuSeen) menuDrawn = true;
+        if (assets) assets->ownFire = settings.particles == 2;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
@@ -1572,6 +1573,7 @@ int main(int argc, char** argv) {
             r->setParticles(std::move(dp));
             const bool fxOn = hasSource() && settings.particles == 2;
             if (!fxOn) effects.reset();
+            else effects.flames(scene, cam.origin, scene.now);
             bool fxClear = false;
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
             r->addFx(fresh, effects.clock(scene.now), fxClear);

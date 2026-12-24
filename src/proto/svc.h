@@ -164,7 +164,7 @@ public:
     std::array<Frame, kUpdateBackup> frames{};
     int validSequence = 0;
     std::vector<EntityState> baselines = std::vector<EntityState>(kMaxEdicts);
-    int staticEntities = 0;
+    std::vector<EntityState> statics;  // svc_spawnstatic (torches, flames): drawn for the whole map, cleared by serverdata
     static constexpr int kMaxStaticEntities = 4096;  // ezQuake csqc MAX_STATIC_ENTITIES
     int playerModel = 0;
     // Replacement deltas: persistent state, replaced only by complete frames.
@@ -197,7 +197,7 @@ private:
     void parseTempEntity(MsgReader& r);
     void parseSound(MsgReader& r);
     void parseSoundExtended(MsgReader& r);
-    void addStatic();
+    void addStatic(const EntityState& e);
 public:
     // Also used for the OOB "\\chunk" packets, which carry an svc_download body.
     void parseDownload(MsgReader& r);

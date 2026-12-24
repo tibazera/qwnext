@@ -186,11 +186,13 @@ As partículas clássicas (acima) são o `r_particles 1`. O `2`, padrão da pred
 | `Ring` | onda de choque | soma luz |
 | `Fire` | chama de ruído, miolo mais claro | cobre 88%, para camadas não estourarem no branco |
 | `Drop` | gota com luz de cima | cobre |
+| `Flame` | chama contínua das tochas: em pé, com ruído que sobe, entorta a ponta e solta línguas | cobre 88% |
 
 O alfa é pré-multiplicado, então um pipeline só atende às duas misturas (alfa 0 soma, alfa 1 cobre).
 
 - **Anel de instâncias:** `addFx` escreve em `fxBuf_`, um anel de 32768 partículas em memória do host. `[fxTail_, fxHead_)` é o que pode estar vivo. Um lugar só é reusado quando a partícula morreu **e** nenhum quadro em voo ainda o lê (`fxDrawn_` guarda, por slot, a partícula mais antiga que o quadro lê). Com o anel cheio, as novas são descartadas.
 - **Bordas suaves:** `drawFx` é uma segunda passada, com a profundidade em `DEPTH_READ_ONLY_OPTIMAL`, testada e amostrada ao mesmo tempo. O quad some aos poucos ao encostar numa parede e também perto do olho. Sem partícula viva, essa passada não existe.
+- **Chama (`Flame`):** é a única forma que não nasce e morre aos olhos de quem joga. O `fx.frag` calcula a silhueta e as veias a partir do relógio e da semente da tocha, e por isso ela se move a cada quadro, em qualquer fps. `size0` é a meia largura e `size1` a meia altura; o quad fica em pé e se inclina um pouco para a câmera, para ainda aparecer visto de cima.
 - **Partícula longe:** abaixo de meio pixel, ela mantém a largura e perde força, para não piscar.
 
 ponytail: sem ordenação por distância e sem luz do mapa na fumaça; as faíscas não quicam. Entram se fizerem falta.

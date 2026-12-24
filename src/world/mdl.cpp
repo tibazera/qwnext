@@ -1,7 +1,9 @@
 #include "world/mdl.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 namespace qw {
 
@@ -125,7 +127,7 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
             r.skip(static_cast<size_t>(count) * 4);
         }
         if (!r.have(skinBytes * count)) return std::nullopt;
-        if (s == 0) m.skin.assign(data.begin() + r.p, data.begin() + r.p + skinBytes);
+        (s == 0 ? m.skin : m.moreSkins.emplace_back()).assign(data.begin() + r.p, data.begin() + r.p + skinBytes);
         r.p += skinBytes * count;
     }
     struct St { int32_t onseam, s, t; };
@@ -177,7 +179,59 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
         }
         if (!r.ok) return std::nullopt;
     }
+    padSkin(m, m.skin);
+    for (auto& s : m.moreSkins) padSkin(m, s);
     return m;
+}
+
+void padSkin(const MdlModel& m, std::vector<uint8_t>& skin) {
+    const int w = static_cast<int>(m.skinWidth), h = static_cast<int>(m.skinHeight);
+    if (skin.size() != static_cast<size_t>(w) * h) return;
+    std::vector<uint8_t> used(skin.size());
+    std::vector<int> queue;
+    size_t work = 0;
+    auto take = [&](int i) { if (!used[i]) { used[i] = 1; queue.push_back(i); } };
+    for (uint32_t t = 0; t + 2 < m.vertsPerPose; t += 3) {
+        const float *a = m.poses[t].st, *b = m.poses[t + 1].st, *c = m.poses[t + 2].st;
+        auto range = [&](int k, int size, int& lo, int& hi) {
+            lo = static_cast<int>(std::clamp(std::min({a[k], b[k], c[k]}) - 1, 0.0f, size - 1.0f));
+            hi = static_cast<int>(std::clamp(std::max({a[k], b[k], c[k]}) + 1, 0.0f, size - 1.0f));
+        };
+        int x0, x1, y0, y1;
+        range(0, w, x0, x1);
+        range(1, h, y0, y1);
+        if ((work += static_cast<size_t>(x1 - x0 + 1) * (y1 - y0 + 1)) > size_t{1} << 25) return;  // a hostile file: no padding
+        const float side = (b[0] - a[0]) * (c[1] - a[1]) < (b[1] - a[1]) * (c[0] - a[0]) ? -1.0f : 1.0f;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                bool in = true;  // its middle inside the triangle or within 3/4 of a texel of it
+                for (const auto& [p, q] : {std::pair{a, b}, std::pair{b, c}, std::pair{c, a}}) {
+                    const float ex = q[0] - p[0], ey = q[1] - p[1];
+                    in &= side * (ex * (y + 0.5f - p[1]) - ey * (x + 0.5f - p[0])) >= -0.75f * std::hypot(ex, ey);
+                }
+                if (in) take(y * w + x);
+            }
+    }
+    for (size_t at = 0; at < queue.size(); at++) {  // spreads one texel at a time, so the nearest comes first
+        const int i = queue[at], x = i % w, y = i / w;
+        for (const auto& [ok, j] : {std::pair{x > 0, i - 1}, std::pair{x + 1 < w, i + 1}, std::pair{y > 0, i - w}, std::pair{y + 1 < h, i + w}})
+            if (ok && !used[j]) { skin[j] = skin[i]; take(j); }
+    }
+}
+
+void dropFullbright(MdlModel& m) {
+    std::vector<uint32_t> keep;
+    auto lit = [&](const MdlVertex& v) {
+        const auto x = static_cast<size_t>(std::clamp(v.st[0], 0.0f, m.skinWidth - 1.0f)), y = static_cast<size_t>(std::clamp(v.st[1], 0.0f, m.skinHeight - 1.0f));
+        return m.skin[y * m.skinWidth + x] >= 224;
+    };
+    for (uint32_t i = 0; i + 2 < m.vertsPerPose; i += 3)
+        if (!lit(m.poses[i]) && !lit(m.poses[i + 1]) && !lit(m.poses[i + 2])) keep.insert(keep.end(), {i, i + 1, i + 2});
+    std::vector<MdlVertex> left;
+    for (size_t p = 0; p + m.vertsPerPose <= m.poses.size() && m.vertsPerPose; p += m.vertsPerPose)
+        for (const uint32_t i : keep) left.push_back(m.poses[p + i]);
+    m.vertsPerPose = static_cast<uint32_t>(keep.size());
+    m.poses = std::move(left);
 }
 
 uint32_t mdlPose(const MdlModel& m, int frame, double t) {

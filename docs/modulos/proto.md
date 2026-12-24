@@ -72,7 +72,7 @@ Em entrada inválida, `parse` lança `BadRead` ou `ProtocolError`. Quem chama tr
   - `serverinfo`;
   - anel de frames e `validSequence`;
   - entidades RD e `playerModel`.
-- Também zera a contagem de entidades estáticas. Os contadores de opcodes e *flushes* são cumulativos na sessão.
+- Também esvazia a lista de entidades estáticas (`statics`). Os contadores de opcodes e *flushes* são cumulativos na sessão.
 - Dispara `ev.serverdata`.
 
 ### 3.2 Listas: `svc_modellist`, `svc_soundlist`, `svc_fte_modellistshort`, `svc_fte_soundlistshort`
@@ -104,8 +104,10 @@ Todas são decodificadas e consumidas, mesmo quando o espectador não usa o cont
 - stats, frags, ping, PL e entertime;
 - userinfo, setinfo e serverinfo;
 - lightstyle, sound, stopsound e staticsound;
-- intermission, finale, nails, chokecount, maxspeed, entgravity e setpause;
+- intermission, finale, nails, chokecount, maxspeed, entgravity e setpause; `maxspeed` e `entgravity` entram em `movevars`, usado pela predição, e `setpause` e `intermission` param o movimento (ver [client.md](client.md));
 - as mensagens FTE de efeito: precache, effect/effect2, trail e point particles (ezQuake as aceita sem negociação).
+
+Entidades estáticas: `svc_spawnstatic` e `spawnstatic2`, nos dois formatos, viram `EntityState` em `SvcParser::statics`, na ordem de chegada. São as tochas, as chamas e as paredes falsas (`func_illusionary`, um submodelo `*N`): o servidor as manda uma vez, no `prespawn`, e elas valem até o próximo `serverdata`. Antes eram só contadas, e nenhuma aparecia na tela.
 
 Limites iguais aos do ezQuake `csqc`: no máximo 4096 entidades estáticas (`svc_spawnstatic` e `spawnstatic2`, nos dois formatos) e índice de som < 4096 em `spawnstaticsound2` e `soundextended`. Aceitar mais do que o ezQuake aceita produziria demos que ele não toca.
 

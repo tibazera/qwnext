@@ -35,6 +35,7 @@ void Effects::reset() {
     out_.clear();
     trails_.clear();
     beamNext_.fill(0);
+    flameNext_.clear();
     cleared_ = true;
     epoch_ = now_ = -1;
     seen_ = 0;
@@ -189,6 +190,40 @@ void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen
         emit({S::Glow, 22, 14, 0x80b0ffb0, 0x3050ff00, 0.1f, 0, 0}, end, kNone, now);
         burst({S::Spark, 0.4f, 0.15f, 0xc0e0ffff, 0x4060ffd0, 0.3f, 2, 500}, 4, end, n, 0.9f, 80, 300, now);
         if (rnd() < 0.3f) burst({S::Smoke, 3, 12, 0x60606880, 0x50505800, 0.8f, 2, -40}, 1, end, n, 0.5f, 10, 40, now);
+    }
+}
+
+void Effects::flames(const Scene& s, const float eye[3], double now) {
+    for (const SceneEntity& e : s.entities) {
+        const int kind = flameKind(e);
+        if (!kind) continue;
+        if (epoch_ < 0) epoch_ = now;
+        double& next = flameNext_[e.number];
+        const float d[3] = {e.origin[0] - eye[0], e.origin[1] - eye[1], e.origin[2] - eye[2]};
+        if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 1600.0f * 1600) { next = 0; continue; }
+        const float big = kind == 3 ? 1.9f : 1, foot = kind == 1 ? 1 : -12;
+        constexpr double kStep = 0.125;
+        for (next = std::max(next, now - 1); next <= now; next += kStep) {
+            // The flame itself: it looks the same in every step (fx.frag moves it by the clock), so the steps join.
+            FxParticle f;
+            const float at[3] = {e.origin[0], e.origin[1], e.origin[2] + foot + 15 * big};
+            std::copy(at, at + 3, f.org);
+            f.born = clock(next);
+            f.life = static_cast<float>(kStep);
+            f.size0 = 6.5f * big;
+            f.size1 = 15.5f * big;
+            f.shape = S::Flame;
+            f.seed = static_cast<float>(e.number % 61) / 61;
+            if (out_.size() < 16384) out_.push_back(f);
+            const float low[3] = {at[0], at[1], at[2] - 7 * big}, top[3] = {at[0], at[1], at[2] + 9 * big};
+            emit({S::Glow, 21 * big, 19 * big, 0xff782c1c, 0xff601800, 0.5f, 0, 0}, low, kNone, next);
+            const float rise[3] = {crnd() * 5, crnd() * 5, 26 + 14 * rnd()};
+            if (rnd() < 0.4f) emit({S::Smoke, 2.4f * big, 9 * big, 0x34302c50, 0x2c2a2800, 1.6f, 0.7f, -12}, top, rise, next, 0.7f + 0.6f * rnd());
+            if (rnd() < 0.3f * big) {
+                const float fly[3] = {crnd() * 17, crnd() * 17, 36 + 44 * rnd()};
+                emit({S::Glow, 0.6f, 0.3f, 0xffa040ff, 0xff3000ff, 1.4f, 0.5f, -8}, low, fly, next, 0.6f + 0.7f * rnd());
+            }
+        }
     }
 }
 

@@ -16,11 +16,15 @@ struct SceneEntity {
     int frame = 0;
     float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
     int colors = -1;  // progs/player.mdl bodies: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
-    int number = 0;   // packet entity number (trails follow it), 0 = not a packet entity
+    int number = 0;   // packet entity number (trails follow it), kRdMaxEdicts + n for the n-th static one, 0 = neither
+    int skinnum = 0;  // which of the model's own skins (green, yellow and red armour are one model)
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
     std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
 };
+
+// A fire of the map (a static progs/flame.mdl or flame2.mdl): 1 torch on a wall, 2 flame, 3 large flame; 0 = none.
+int flameKind(const SceneEntity& e);
 
 // The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.
 std::string playerSkinName(const std::string& userinfo);

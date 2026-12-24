@@ -334,7 +334,7 @@ static void testLimits() {
     assert(!rejects(p, st));
     MsgWriter one;
     one.u8(svc_spawnstatic); for (int k = 0; k < 4; ++k) one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0); one.s16(0); one.u8(0);
-    assert(rejects(p, one) && p.staticEntities == SvcParser::kMaxStaticEntities);
+    assert(rejects(p, one) && p.statics.size() == SvcParser::kMaxStaticEntities);
 }
 
 static void testDownload() {
@@ -538,9 +538,11 @@ static std::vector<uint8_t> tinyMdl() {
     for (float v : {2.f, 2.f, 2.f}) f32(v);       // scale
     for (float v : {-1.f, 0.f, 0.f}) f32(v);      // translate
     f32(10); for (int i = 0; i < 3; i++) f32(0);  // radius, eye
-    i32(1); i32(2); i32(2); i32(3); i32(1); i32(2);  // skins, sw, sh, verts, tris, frames
+    i32(3); i32(2); i32(2); i32(3); i32(1); i32(2);  // skins, sw, sh, verts, tris, frames
     i32(0); i32(0); i32(0);                          // sync, flags, size
-    i32(0); for (uint8_t c : {1, 2, 3, 4}) b.push_back(c);  // skin
+    i32(0); for (uint8_t c : {1, 2, 3, 4}) b.push_back(c);  // skin 0
+    i32(0); for (uint8_t c : {5, 6, 7, 8}) b.push_back(c);  // skin 1
+    i32(1); i32(2); f32(0.1f); f32(0.2f); for (uint8_t c : {9, 10, 11, 12, 13, 14, 15, 16}) b.push_back(c);  // skin 2: a group of two
     for (int32_t v : {0, 0, 0, 1, 1, 0, 0, 0, 1}) i32(v);   // st: vert 1 on the seam at s=1
     i32(0); i32(0); i32(1); i32(2);                         // back-facing triangle
     auto pose = [&](uint8_t x) {
@@ -572,6 +574,30 @@ static void testMdl() {
     auto data = tinyMdl();
     auto m = qw::loadMdl(data);
     assert(m && m->skinWidth == 2 && m->skin.size() == 4 && m->skin[3] == 4 && m->vertsPerPose == 3);
+    assert(m->moreSkins == (std::vector<std::vector<uint8_t>>{{5, 6, 7, 8}, {9, 10, 11, 12}}));
+    {  // the skin around the triangles takes their nearest colour, and what they use stays as it was
+        qw::MdlModel m8;
+        m8.skinWidth = m8.skinHeight = 8;
+        m8.vertsPerPose = 3;
+        m8.poses = {{{}, {0.5f, 0.5f}}, {{}, {3.5f, 0.5f}}, {{}, {0.5f, 3.5f}}};
+        std::vector<uint8_t> skin(64, 208);  // a blue background
+        for (int y = 0; y < 5; y++) for (int x = 0; x + y < 5; x++) skin[y * 8 + x] = static_cast<uint8_t>(x ? 100 : 90);
+        const auto before = skin;
+        qw::padSkin(m8, skin);
+        for (int i = 0; i < 64; i++) assert(before[i] == 208 ? skin[i] == 90 || skin[i] == 100 : skin[i] == before[i]);
+        assert(skin[7] == 100 && skin[56] == 90);
+        m8.poses[0].st[0] = 2e9f; m8.poses[1].st[1] = -2e9f;  // a file may say anything
+        qw::padSkin(m8, skin);
+    }
+    {  // a torch without its fire: the triangle goes when a corner is fullbright, in every pose
+        qw::MdlModel cold = *m;
+        qw::dropFullbright(cold);
+        assert(cold.vertsPerPose == 3 && cold.poses.size() == 9);
+        std::fill(cold.skin.begin(), cold.skin.end(), uint8_t{230});
+        qw::dropFullbright(cold);
+        assert(cold.vertsPerPose == 0 && cold.poses.empty());
+        qw::dropFullbright(cold);
+    }
     assert(m->poses.size() == 9 && m->frameFirstPose.size() == 2 && m->frameNumPoses[1] == 2);
     assert(m->poses[0].pos[0] == -1 && m->poses[1].pos[1] == 2);
     assert(m->poses[1].st[0] == 1 + 1 + 0.5f);  // seam vertex on a back-facing triangle shifts by sw/2
@@ -810,6 +836,35 @@ static void testSprite() {
     assert((*sp)[0].flags == qw::kMdlSpriteFlag && (*sp)[0].poses.size() == 6 && (*sp)[0].poses[1].pos[1] == -2 && (*sp)[0].poses[2].pos[2] == -1);
     f.pop_back();
     assert(!qw::loadSprFrames(f));  // truncated
+}
+
+static void testStatics() {
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/x.bsp", "progs/flame.mdl", "*3"};
+    MsgWriter w;
+    for (int m : {2, 3, 0}) {  // a torch, a func_illusionary, and nothing at all
+        w.u8(svc_spawnstatic);
+        for (int v : {m, 1, 0, 2}) w.u8(static_cast<uint8_t>(v));  // model, frame, colormap, skin
+        for (int v : {10, 20, 30}) { w.s16(static_cast<int16_t>(v * 8)); w.u8(64); }
+    }
+    MsgReader r(w.buf.data(), w.size());
+    p.parse(r, 1, 2);
+    Scene s;
+    buildScene(p, -1, s);
+    assert(p.statics.size() == 3 && s.entities.size() == 2 && s.entities[0].model == "progs/flame.mdl" && s.entities[1].model == "*3");
+    const SceneEntity& e = s.entities[0];
+    assert(flameKind(e) == 1 && flameKind(s.entities[1]) == 0);
+    Effects fx;  // it burns without a gap however time is cut up, is burning already when first seen, and not far away
+    bool clear = false;
+    const float eye[3] = {0, 0, 0}, far[3] = {5000, 0, 0};
+    std::vector<float> born;
+    for (const double t : {10.0, 10.01, 10.5, 11.25})
+        { fx.flames(s, eye, t); for (const FxParticle& q : fx.take(clear)) if (q.shape == static_cast<float>(FxParticle::Flame)) born.push_back(q.born); }
+    assert(born.size() == 19 && born.front() == -1);
+    for (size_t i = 1; i < born.size(); i++) assert(born[i] - born[i - 1] == 0.125f);
+    fx.flames(s, far, 13);
+    assert(fx.take(clear).empty());
+    assert(e.frame == 1 && e.skinnum == 2 && e.origin[2] == 30 && e.angles[1] == 90 && e.number != s.entities[1].number && e.number >= kRdMaxEdicts);
 }
 
 static void testLights() {
@@ -1492,6 +1547,7 @@ int main() {
     testMvdPlayerinfo();
     testBinds();
     testLights();
+    testStatics();
     testParticles();
     testEffects();
     testSky();

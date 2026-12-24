@@ -14,6 +14,7 @@
 | `testSafePath` | Travessia de diretórios, caminho absoluto, unidade do Windows, barra invertida e barra dupla |
 | `testStuffFilter` | Separação de comandos, retenção, CRLF, aspas, comentário, macro, teto de 8 KiB |
 | `testLimits` | Índice de som estático, cursor de soundlist e teto de 4096 estáticas: rejeita além do limite e mantém o alinhamento no limite |
+| `testStatics` | `svc_spawnstatic` chega à cena com modelo, quadro, skin e posição, e o modelo 0 fica de fora; a chama das tochas não tem falha em nenhum ritmo de quadros e não é emitida longe |
 | `testReplacementDeltas` | Frame RD completo, delta, remoção de um slot vazio, frame fora de ordem rejeitado com estado preservado |
 | `testDownload` | Download chunked fora de ordem, duplicado, novo pedido, corte do último bloco, recusa, clássico com `nextdl`, traversal, `gamedir` inválido |
 

@@ -24,6 +24,8 @@ public:
     void effect(const TempEvent& e, const Collision* solid);
     // The trail of a moving model (MdlModel::flags) from its last position to org; 200+ units at once start a new one.
     void trail(int number, uint32_t modelFlags, const float org[3], double now);
+    // The map's torches and flames (flameKind) near the eye burn up to now; one just come near is already burning.
+    void flames(const Scene& s, const float eye[3], double now);
     void reset();
     // Particles emitted since the last call, for Renderer::addFx. cleared: drop the ones already there first.
     std::vector<FxParticle> take(bool& cleared);
@@ -43,6 +45,7 @@ private:
     struct Trail { std::array<float, 3> org; float left = 0; int count = 0; };  // left: units still to go to the next puff
     std::map<int, Trail> trails_;
     std::array<double, 32> beamNext_{};
+    std::map<int, double> flameNext_;  // by entity number: when the next lick leaves
     uint32_t seed_ = 1;
 };
 

@@ -182,20 +182,24 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_spawnstatic: {
                 EntityState es;
                 parseBaseline(r, es);
-                addStatic();
+                addStatic(es);
                 break;
             }
             case svc_fte_spawnstatic2: {
                 if (rd()) {  // RD static: a state with no entity reference
                     RdEntity e;
                     parseRdState(r, e, nullptr, nullptr, 0);
-                    addStatic();
+                    EntityState es;
+                    es.modelindex = e.modelindex; es.frame = e.frame; es.colormap = e.colormap; es.skinnum = e.skinnum; es.effects = static_cast<int>(e.effects);
+                    std::copy(e.origin, e.origin + 3, es.origin);
+                    std::copy(e.angles, e.angles + 3, es.angles);
+                    addStatic(es);
                     break;
                 }
                 if (!(ext.fte & kFteSpawnStatic2)) throw ProtocolError("spawnstatic2 without SPAWNSTATIC2");
                 EntityState es;
                 parseDelta(r, EntityState{}, es, r.u16());
-                addStatic();
+                addStatic(es);
                 break;
             }
             case svc_temp_entity: parseTempEntity(r); break;
@@ -359,7 +363,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     serverinfo.clear();
     for (auto& f : frames) f = Frame{};
     validSequence = 0;
-    staticEntities = 0;
+    statics.clear();
     if (ev_.serverdata) ev_.serverdata();
 }
 
@@ -697,9 +701,9 @@ void SvcParser::parseDownload(MsgReader& r) {
     if (ev_.download) ev_.download(d);
 }
 
-void SvcParser::addStatic() {
-    if (staticEntities >= kMaxStaticEntities) throw ProtocolError("too many static entities");
-    ++staticEntities;
+void SvcParser::addStatic(const EntityState& e) {
+    if (statics.size() >= kMaxStaticEntities) throw ProtocolError("too many static entities");
+    statics.push_back(e);
 }
 
 int SvcParser::readEntityRef(MsgReader& r) const {

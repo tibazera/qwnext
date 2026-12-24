@@ -32,6 +32,7 @@ public:
     // Turns scene entities into draws: "*N" submodels and .mdl models (loaded on first sight; a model that
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
+    bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.
     // fullbright (ezQuake r_fullbright): every luxel at normal light, no styles, until turned off
@@ -83,6 +84,7 @@ public:
     }
 private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
+    std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
     struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; };
     std::map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change

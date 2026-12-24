@@ -27,7 +27,7 @@ void main() {
     vec3 p = orgBorn.xyz + velLife.xyz * (motion.x > 0.001 ? (1.0 - decay) / motion.x : t);
     p.z -= 0.5 * motion.y * t * t;
     float grow = look.x == 1.0 || look.x == 3.0 || look.x == 4.0 ? 1.0 - (1.0 - age) * (1.0 - age) : age;  // puffs open fast
-    float size = mix(motion.z, motion.w, grow);
+    float size = look.x == 6.0 ? motion.z : mix(motion.z, motion.w, grow);
     softness = clamp(size * 0.5, 0.5, 16.0);
     vec3 ax = pc.right.xyz, ay = pc.up.xyz;
     if (look.x == 2.0) {  // spark: a streak along the way it moves
@@ -42,6 +42,11 @@ void main() {
         float a = look.y * 6.2831853 + (look.y - 0.5) * 2.0 * t;
         ax = pc.right.xyz * cos(a) + pc.up.xyz * sin(a);
         ay = pc.up.xyz * cos(a) - pc.right.xyz * sin(a);
+    }
+    if (look.x == 6.0) {  // a flame of the map stands up whatever the view, leaning a little so that it shows from above
+        vec3 side = cross(vec3(0.0, 0.0, 1.0), p - pc.eye.xyz);
+        ax = side / max(length(side), 0.001);
+        ay = normalize(vec3(0.0, 0.0, 1.0) + pc.up.xyz * 0.3) * motion.w / motion.z;
     }
     // a particle thinner than about a pixel keeps a pixel's width and dims instead, so far sparks do not flicker
     float d = max(dot(p - pc.eye.xyz, cross(pc.up.xyz, pc.right.xyz)), 1.0);
