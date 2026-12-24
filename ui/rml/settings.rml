@@ -17,6 +17,7 @@
       <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Time e inimigo</span></sec>
       <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Vídeo</span></sec>
       <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Mapa e modelos</span></sec>
+      <sec id="tab-arsenal" data-class-on="cfg_query == '' &amp;&amp; stab == 'arsenal'" data-event-click="action('stab', 'arsenal')"><icon class="i-play"></icon><span>Arsenal</span></sec>
       <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Cores do mapa</span></sec>
       <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Efeitos</span></sec>
       <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>

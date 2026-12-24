@@ -130,8 +130,9 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--newart") && need(1)) {
             const std::string s = argv[++i];
             auto has = [&](const char* k) { return s == "all" || s.find(k) != std::string::npos; };
-            art = {has("world"), has("weapons"), has("items"), has("players")};
+            art.world = has("world"), art.weapons = has("weapons"), art.items = has("items"), art.players = has("players");
         }
+        else if (!std::strcmp(argv[i], "--skin") && need(2)) { art.skins[argv[i + 1]] = argv[i + 2]; i += 2; }  // WEAPON ID, after client/arsenal.h
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
             qw::SceneEntity e;

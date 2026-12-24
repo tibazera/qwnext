@@ -62,6 +62,9 @@ struct Settings {
     // r_newart_*: what takes new art (texture packs, .md3) in place of Quake's own. newArt gives the switch of a key, or null.
     bool newWorld = true, newWeapons = true, newItems = true, newPlayers = true;
     bool* newArt(const std::string& key);
+    std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
+    bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
+    std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
     // Own colours for parts of the map, "R G B" (0..255) or "off" = as the map has them. r_underwatercolor tints the view
     // while the eye is in water; the others change the surface. Same names as ezQuake where it has them.

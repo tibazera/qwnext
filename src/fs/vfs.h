@@ -20,6 +20,7 @@ public:
     Vfs(std::string basedir, std::string gamedir);  // basedir is UTF-8 (non-ASCII folders work on Windows too)
     // The .pk3 files (texture and model packs) come last, so they only add what is missing; packs = they come first.
     std::optional<std::vector<uint8_t>> read(const std::string& path, bool packs = false) const;
+    std::vector<std::string> folders(const std::string& dir) const;  // names of the folders in dir: loose and in .pk3 files, lower case, once each
 
 private:
     struct PakEntry { std::string name; uint32_t pos, len; };

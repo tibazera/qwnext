@@ -53,6 +53,7 @@ struct Opt {
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
         {"spectator", "Vale para connect e para a página Início. Na lista, Jogar e Assistir decidem."},
+        {"ruleset", "As do ezQuake. Limita efeitos e modelos enquanto você joga. Só muda fora de um servidor."},
         {"teamcolor", "Pinta todos do seu time com a mesma cor, só na sua tela."},
         {"enemycolor", "Pinta todos os inimigos com a mesma cor, só na sua tela."},
         {"gfx_preset", "Muda de uma vez mapa, efeitos e qualidade. Depois você ajusta o que quiser."},
@@ -99,6 +100,8 @@ struct Screens::Impl {
     std::vector<DemoFile> demos, allDemos;  // the rows that match the search; every demo found
     std::vector<DemoFile> recent;           // Início: the newest ones
     std::vector<std::string> maps;
+    std::vector<WeaponSkin> skins;
+    std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
     std::string demoQuery, demoSel;         // search text, path of the selected demo
     std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
@@ -615,6 +618,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("jogador", "Skin", settings.skin.empty() ? m.t("Padrão") : settings.skin, "", "edit skin " + settings.skin),
             colors("jogador", "Cor da camisa", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
             colors("jogador", "Cor da calça", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
+            step("jogador", "Regras (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Entrar nos servidores como", "spectator", settings.spectator, "Espectador", "Jogador"),
             colors("time", "Cor do time", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Cor do inimigo", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
@@ -697,6 +701,23 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("interface", "Fonte do texto", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
             step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
+        // Arsenal: a row per weapon. A skin not earned yet can be chosen; the hint says what is missing, and ours shows until then.
+        for (const WeaponSet& w : weapons()) {
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", "QWNext", "", 0}, {w.id, "quake", m.t("Original do Quake"), "", 0}};
+            for (const WeaponSkin& s : m.skins)
+                if (s.weapon == w.id) all.push_back(s);
+            const auto worn = settings.weaponSkins.find(w.id);
+            const size_t n = all.size();
+            size_t at = 0;
+            for (size_t i = 0; i < n; i++)
+                if (worn != settings.weaponSkins.end() && all[i].id == worn->second) at = i;
+            auto line = [&](size_t i) { return std::string("weapon_skin ") + w.id + " " + all[i].id; };
+            Opt row = step("arsenal", w.name, all[at].name, line((at + n - 1) % n), line((at + 1) % n));
+            const int have = m.frags.contains(w.id) ? m.frags.at(w.id) : 0;
+            if (have < all[at].frags) row.hint = m.t("Bloqueada") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
+            else if (!all[at].author.empty()) row.hint = m.t("Autor") + ": " + all[at].author;
+            o.push_back(std::move(row));
+        }
         // Action rows: the keys that run each command now (own binds, else play defaults); clicking waits for a key.
         static const std::pair<const char*, const char*> kActions[] = {
             {"Atacar", "+attack"}, {"Pular", "+jump"}, {"Andar para frente", "+forward"}, {"Andar para trás", "+back"},
@@ -729,7 +750,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (!listed) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
         }
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Jogador"}, {"time", "Time e inimigo"}, {"video", "Vídeo"}, {"mundo", "Mapa e modelos"},
+        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Jogador"}, {"time", "Time e inimigo"}, {"video", "Vídeo"}, {"mundo", "Mapa e modelos"}, {"arsenal", "Arsenal"},
             {"cores", "Cores do mapa"}, {"efeitos", "Efeitos"}, {"hud", "HUD"}, {"controles", "Controles"}, {"som", "Som"}, {"interface", "Interface"}};
         std::vector<Opt> shown;
         for (const auto& [tab, title] : kSections) {
@@ -997,6 +1018,10 @@ void Screens::setDemos(std::vector<DemoFile> demos) {
     const auto& all = impl_->allDemos;
     impl_->recent.assign(all.begin(), all.begin() + static_cast<long>(std::min<size_t>(all.size(), 4)));
     impl_->menuModel.DirtyVariable("recent");
+}
+void Screens::setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, int> frags) {
+    impl_->skins = std::move(skins);
+    impl_->frags = std::move(frags);
 }
 void Screens::setMaps(std::vector<std::string> maps) {
     impl_->maps = std::move(maps);

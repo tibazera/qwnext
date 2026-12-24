@@ -57,6 +57,37 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 
 Conferido no `qwnext-view --newart all|world,weapons,items,players` e ao vivo no dm3, com os pacotes QRP e `models.pk3` do ezQuake.
 
+## Arsenal: skins de arma (`arsenal.{h,cpp}`)
+
+Cada arma tem três fontes: a do Quake, a nossa e as skins. `weapon_skin ARMA ID` escolhe (Ajustes > Arsenal); `quake` é a original e `qwnext` a nossa. Com `r_newart_weapons 0` vale tudo do Quake.
+
+Uma skin é uma pasta `arsenal/ARMA/ID` na pasta do jogo ou num `.pk3`, com ARMA `axe`, `sg`, `ssg`, `ng`, `sng`, `gl`, `rl` ou `lg`:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `skin.txt` | `name Nome na tela`, `author Quem fez`, `frags 100` (quantos frags com a arma a liberam; sem a linha, livre) |
+| `v_rock2.md3` ou `.mdl` | modelo com o nome do original: na mão (`v_`), no chão (`g_`) e o projétil (`missile`, `grenade`, `spike`, `s_spike`) |
+| `v_rock2_0.png`, `v_rock2_0_luma.png` | a pintura e o que brilha. Só a imagem, sem modelo: veste o nosso modelo |
+
+O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e centro do original, para nada tampar a tela nem deixar um projétil mais visível. Um modelo de um quadro só anda com o recuo do original; com outro número de quadros é recusado, com aviso no terminal.
+
+**Conquista:** `killWeapon` lê a mensagem de morte (KTX e jogo original) e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
+
+## Rulesets
+
+`ruleset NOME`, só fora de um servidor, com os nomes e as restrições do ezQuake (`src/rulesets.c`) que existem aqui. Valem enquanto se joga; espectador e demo ficam livres.
+
+| Ruleset | O que muda aqui |
+|---|---|
+| `smackdown`, `smackdrive` | partículas do Quake no lugar dos nossos efeitos (nem desligadas), mochila original |
+| `qcon` | o mesmo, e o modelo original do jogador |
+| `thunderdome` | nada visual: no ezQuake limita scripts e gatilhos, que não temos |
+| `mtfl` | sem `r_drawflat` |
+
+- Nenhum ruleset proíbe modelos de arma. O `f_modified` do ezQuake confere `g_*`, `missile`, `grenade` e os pregos, e quem os troca aparece com a marca `m`; os `v_*`, na mão, nem são conferidos.
+- `r_fullbright` só funciona em demo, como espectador ou com `*cheats` no serverinfo, em qualquer ruleset.
+- O cliente ainda **não** responde `f_ruleset` nem anuncia `*rsn`: dizer "smackdown" depende de combinar antes com as ligas (D2).
+
 ## Lightstyles animados
 
 - O `SvcParser` guarda os padrões de `svc_lightstyle` em `lightstyles[64]`. Índices acima de 63 são lidos e descartados.

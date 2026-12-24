@@ -174,6 +174,29 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool pack
     return packs ? std::nullopt : readZip(want);
 }
 
+std::vector<std::string> Vfs::folders(const std::string& dir) const {
+    std::vector<std::string> out;
+    if (!safeRelativePath(dir)) return out;
+    for (const Source& src : sources_) {
+        if (!src.pakFile.empty()) continue;
+        const fs::path root = src.dir / utf8Path(dir);
+        std::error_code ec;
+        if (!inside(base_, root)) continue;
+        for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code bad;
+            const auto name = it->path().filename().u8string();
+            if (it->is_directory(bad)) out.push_back(lower(std::string(name.begin(), name.end())));
+        }
+    }
+    const std::string start = lower(dir) + "/";
+    for (const auto& [name, entry] : zipEntries_)
+        if (name.starts_with(start))
+            if (const size_t slash = name.find('/', start.size()); slash != std::string::npos) out.push_back(name.substr(start.size(), slash - start.size()));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 bool validBsp(const std::vector<uint8_t>& bsp) {
     constexpr int kLumps = 15;
     if (bsp.size() < 4 + kLumps * 8) return false;

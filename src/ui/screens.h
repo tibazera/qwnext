@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "render/renderer.h"
+#include "client/arsenal.h"
 #include "client/console.h"
 #include "client/settings.h"
 #include "net/browser.h"
@@ -54,6 +55,7 @@ public:
     void search(const std::string& typed);  // adds to the query
     bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty
     void moveServer(int by);
+    void setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, int> frags);  // the Arsenal section of Ajustes
     void setMaps(std::vector<std::string> maps);  // the Início page: maps of this computer to play on
     void moveDemo(int by);                    // the Demos page: arrows choose a row,
     const std::string& selectedDemo() const;  // "" when the list is empty

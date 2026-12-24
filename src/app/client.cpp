@@ -33,6 +33,7 @@
 #include <vector>
 
 #include "app/local_server.h"
+#include "client/arsenal.h"
 #include "client/assets.h"
 #include "client/live.h"
 #include "client/scene.h"
@@ -320,6 +321,16 @@ int main(int argc, char** argv) {
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
+    std::vector<qw::WeaponSkin> skins = qw::findSkins(*vfs);  // those found in the game dirs
+    const std::string fragsPath = utf8(qw::utf8Path(settingsPath).parent_path() / "arsenal.txt");
+    std::map<std::string, int> frags = qw::loadFrags(fragsPath), counted = frags;  // with each weapon, the count that opens skins; counted: as of the last time we did not play
+    screens->setArsenal(skins, frags);
+    auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
+        for (const qw::WeaponSkin& s : skins)
+            if (s.weapon == weapon && s.id == id) return &s;
+        return nullptr;
+    };
+    auto fxMode = [&] { return playing() && qw::rulesetOf(settings.ruleset).classicParticles ? 1 : settings.particles; };
     qw::Particles particles;  // r_particles 1
     qw::Effects effects;      // r_particles 2
     // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
@@ -397,7 +408,7 @@ int main(int argc, char** argv) {
         lo.spectator = std::exchange(joinAsSpectator, std::nullopt).value_or(settings.spectator);
         lo.team = settings.team;
         lo.skin = settings.skin;
-        lo.newPlayers = settings.newPlayers;
+        lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
         lo.topColor = settings.topColor;
         lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
@@ -495,7 +506,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "+attack", "+back", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
@@ -879,6 +890,26 @@ int main(int argc, char** argv) {
             if (v == "0" || v == "1") { settings.newWorld = settings.newWeapons = settings.newItems = settings.newPlayers = v == "1"; saveSettings(); }
             else if (!blank(v)) console.print("r_newart: 0 (arte do Quake) ou 1 (arte nova dos pacotes)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + std::string(*settings.newArt(k) ? " 1" : " 0"));
+        } else if (c == "weapon_skin") {  // weapon_skin rl moderno
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (settings.setWeaponSkin(v)) saveSettings();
+                else console.print("weapon_skin ARMA SKIN: axe, sg, ssg, ng, sng, gl, rl ou lg; qwnext = a nossa, quake = a original");
+            }
+            for (const qw::WeaponSet& w : qw::weapons()) {
+                std::string line = std::string(w.id) + " " + (settings.weaponSkins.contains(w.id) ? settings.weaponSkins.at(w.id) : "qwnext") + "  (qwnext quake";
+                for (const qw::WeaponSkin& s : skins)
+                    if (s.weapon == w.id) line += " " + s.id;
+                console.print(line + ")");
+            }
+        } else if (c == "ruleset") {
+            const std::string v = rest();
+            if (!blank(v)) {
+                if (session) console.print("ruleset: só muda fora de um servidor");  // as in ezQuake
+                else if (std::count(qw::rulesetNames().begin(), qw::rulesetNames().end(), v)) { settings.ruleset = v; saveSettings(); }
+                else console.print("ruleset: default, smackdown, smackdrive, thunderdome, qcon ou mtfl");
+            }
+            console.print("ruleset " + settings.ruleset);
         } else if (c == "cl_fakeshaft") {
             const std::string v = rest();
             if (!blank(v)) {
@@ -1333,6 +1364,14 @@ int main(int argc, char** argv) {
                 for (const std::string& line : session->takePrints()) {  // chat and frags: the console, and a few seconds on screen
                     console.print(line);
                     notifyLines.push_back({wall, line});
+                    if (!playing()) continue;
+                    const std::string with = qw::killWeapon(line, qw::qwReadable(qw::infoStr(session->parser().players[session->parser().playernum].userinfo, "name")));
+                    if (with.empty()) continue;
+                    const int now = ++frags[with];
+                    qw::saveFrags(fragsPath, frags);
+                    for (const qw::WeaponSkin& s : skins)
+                        if (s.weapon == with && s.frags == now) notifyLines.push_back({wall, "Skin liberada: " + s.name});
+                    screens->setArsenal(skins, frags);
                 }
             }
             drive();
@@ -1366,7 +1405,13 @@ int main(int argc, char** argv) {
         }
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
         // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
-        const qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, settings.newPlayers};
+        const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
+        qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, settings.newPlayers && !rules.ownPlayer, !rules.ownPack, settings.weaponSkins};
+        if (!playing()) counted = frags;  // a skin earned in a match shows after it: the change loads the map again
+        std::erase_if(art.skins, [&](const auto& worn) {  // not here, or not earned yet: our own
+            const qw::WeaponSkin* s = skinOf(worn.first, worn.second);
+            return worn.second != "quake" && (!s || (counted.contains(worn.first) ? counted.at(worn.first) : 0) < s->frags);
+        });
         const bool artChanged = assets && !(assets->art == art);  // switched while playing: the same map again, from the other files
         if (assets && !mapKey.empty() && (artChanged || !hasSource() || !ready || parser()->models.size() < 2)) {
             r->unloadWorld();
@@ -1392,6 +1437,8 @@ int main(int argc, char** argv) {
                         resetSound();  // the cached sounds came from the old gamedir
                         assets.reset();
                         vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
+                        skins = qw::findSkins(*vfs);
+                        screens->setArsenal(skins, frags);
                         assets = std::make_unique<qw::Assets>(*vfs, *r);
                         assets->art = art;
                         if (!assets->loadPalette(err)) return fail(err);
@@ -1412,7 +1459,7 @@ int main(int argc, char** argv) {
         }
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
-            if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright, err)) return fail(err);
+            if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright && (!playing() || session->parser().serverinfo.contains("*cheats")), err)) return fail(err);
             // Everything moves on every frame, not only when a packet comes.
             motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp});
             if (playing()) {
@@ -1474,11 +1521,11 @@ int main(int argc, char** argv) {
                 scene.lights.insert(scene.lights.end(), view->lights.begin(), view->lights.end());
                 for (const auto& t : view->trails)
                     for (const float* at : {t.from, t.to}) {
-                        if (settings.particles == 2) effects.trail(t.key, t.flags, at, scene.now);
+                        if (fxMode() == 2) effects.trail(t.key, t.flags, at, scene.now);
                         else particles.trail(t.key, t.flags, at, scene.now);
                     }
             }
-            if (settings.particles == 2) {
+            if (fxMode() == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);
                 std::erase_if(scene.entities, [](const qw::SceneEntity& se) { return se.model == "progs/s_explod.spr"; });  // ours replaces it
             } else particles.feed(ps, scene.now);
@@ -1816,23 +1863,23 @@ int main(int argc, char** argv) {
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
-        if (assets) assets->ownFire = settings.particles == 2;
+        if (assets) assets->ownFire = fxMode() == 2;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
                     if (const uint32_t f = assets->modelFlags(se.model)) {
-                        if (settings.particles == 2) effects.trail(se.number, f, se.origin, scene.now);
+                        if (fxMode() == 2) effects.trail(se.number, f, se.origin, scene.now);
                         else particles.trail(se.number, f, se.origin, scene.now);
                     }
         cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {
             std::vector<qw::DrawParticle> dp;
-            if (hasSource() && settings.particles == 1)
+            if (hasSource() && fxMode() == 1)
                 for (const qw::Particle& p : particles.live()) dp.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
             r->setParticles(std::move(dp));
-            const bool fxOn = hasSource() && settings.particles == 2;
+            const bool fxOn = hasSource() && fxMode() == 2;
             if (!fxOn) effects.reset();
             else effects.flames(scene, cam.origin, scene.now);
             bool fxClear = false;
@@ -1855,7 +1902,7 @@ int main(int argc, char** argv) {
             r->setSmoothing(settings.msaa, settings.anisotropy);
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
-            r->setDrawFlat(settings.drawFlat);
+            r->setDrawFlat(settings.drawFlat && !(playing() && qw::rulesetOf(settings.ruleset).noDrawFlat));
             r->setFastTurb(settings.fastTurb);
             r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights) : std::vector<qw::DrawLight>{});
         }

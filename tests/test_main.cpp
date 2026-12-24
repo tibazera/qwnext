@@ -1,4 +1,5 @@
 #include "net/browser.h"
+#include "client/arsenal.h"
 #include "client/settings.h"
 #include "client/sound.h"
 #include "client/live.h"
@@ -1933,7 +1934,37 @@ static void testPlayerPresent() {  // whom a spectator may follow
     assert(!playerPresent(p, -1) && !playerPresent(p, 0) && playerPresent(p, 1) && !playerPresent(p, 2) && !playerPresent(p, kMaxClients));
 }
 
+static void testArsenal() {
+    assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
+    assert(killWeapon("bob rides me's rocket", "me") == "rl" && killWeapon("bob accepts me's shaft", "me") == "lg" && killWeapon("bob was nailed by me", "me") == "ng");
+    assert(killWeapon("me rips bob a new one", "me") == "rl" && killWeapon("me rides bob's rocket", "me").empty() && killWeapon("bob rides some's rocket", "me").empty());
+    assert(killWeapon("eve: bob rides me's rocket", "me").empty() && killWeapon("bob rides 's rocket", "").empty());
+    const WeaponSkin s = parseSkin("rl", "x", "name Um Dois\r\nfrags 50\nauthor eu\nlixo\nfrags\n");
+    assert(s.name == "Um Dois" && s.frags == 50 && s.author == "eu" && skinId("a_b-1") && !skinId("../a") && !skinId("A") && !skinId(""));
+    Settings c = Settings::parse("weapon_skin rl moderno\nweapon_skin zz a\nweapon_skin lg ../x\nruleset qcon\n");
+    assert(c.weaponSkins.size() == 1 && Settings::parse(c.serialize()).weaponSkins == c.weaponSkins && Settings::parse(c.serialize()).ruleset == "qcon");
+    assert(c.setWeaponSkin("rl qwnext") && c.weaponSkins.empty() && Settings::parse("ruleset nada").ruleset == "default");
+    assert(rulesetOf("qcon").ownPlayer && rulesetOf("smackdown").ownPack && !rulesetOf("thunderdome").classicParticles && rulesetOf("mtfl").noDrawFlat);
+
+    auto model = [](std::vector<std::array<float, 2>> frames) {  // each frame: a box on x from a to b, 2 wide and high
+        MdlModel m;
+        m.vertsPerPose = 3;
+        for (auto [a, b] : frames) {
+            m.frameFirstPose.push_back(static_cast<uint32_t>(m.frameFirstPose.size()));
+            m.frameNumPoses.push_back(1);
+            for (auto p : {std::array<float, 3>{a, -1, -1}, {b, 1, 1}, {(a + b) / 2, 0, 0}}) m.poses.push_back({{p[0], p[1], p[2]}, {}});
+        }
+        return m;
+    };
+    const MdlModel gun = model({{0, 20}, {-4, 16}});
+    MdlModel huge = model({{100, 300}}), same = model({{1, 21}, {0, 20}}), odd = model({{0, 1}, {0, 1}, {0, 1}});
+    assert(fitModel(gun, huge) && huge.frameNumPoses.size() == 2);
+    assert(std::fabs(huge.poses[0].pos[0]) < 0.01f && std::fabs(huge.poses[1].pos[0] - 20) < 0.01f && std::fabs(huge.poses[3].pos[0] + 4) < 0.01f);
+    assert(fitModel(gun, same) && same.poses[0].pos[0] == 1 && !fitModel(gun, odd));
+}
+
 int main() {
+    testArsenal();
     testPlayerPresent();
     testNewArt();
     for (const char* format : {"\x1d\0\0", "BSP2", "2PSB"}) testBoxCollision(format);

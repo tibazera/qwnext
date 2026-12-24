@@ -1,5 +1,7 @@
 #include "client/assets.h"
 
+#include "client/arsenal.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -200,7 +202,8 @@ bool Assets::newArt(const std::string& model) const {
     auto is = [&](std::initializer_list<const char*> starts) {
         return std::any_of(starts.begin(), starts.end(), [&](const char* s) { return n.rfind(s, 0) == 0; });
     };
-    if (is({"eyes."})) return false;
+    if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return false;
+    if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return false;
     if (is({"player.", "h_player.", "gib"})) return art.players;
     return is({"v_", "g_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
 }
@@ -220,6 +223,31 @@ Assets::Loaded Assets::readModel(const std::string& name) const {
     if (!fresh) return l;
     const std::string stem = name.substr(0, name.size() - 4);
     std::string file;
+    const auto worn = art.skins.find(weaponOf(name));
+    if (worn != art.skins.end()) {  // a weapon skin: its own model, its own pictures over ours, or both
+        const std::string own = "arsenal/" + worn->first + "/" + worn->second + "/" + stem.substr(stem.find_last_of('/') + 1);
+        std::optional<MdlModel> m;
+        if (const auto b = vfs_.read(own + ".md3")) m = loadMd3(*b, file);
+        else if (const auto d = vfs_.read(own + ".mdl")) m = loadMdl(*d);
+        auto picture = loadPicture(vfs_, {own + "_0"});
+        if (m && l.mdl && !fitModel(*l.mdl, *m)) {
+            std::fprintf(stderr, "assets: %s has %zu frames and the game's has %zu: not used\n", own.c_str(), m->frameNumPoses.size(), l.mdl->frameNumPoses.size());
+            m.reset();
+            picture.reset();
+        }
+        if (m) {
+            if (l.mdl) m->flags = l.mdl->flags;
+            return {std::move(m), {std::move(picture)}};
+        }
+        file.clear();
+        if (picture)
+            if (const auto b = vfs_.read(stem + ".md3", true))
+                if (auto ours = loadMd3(*b, file)) {
+                    if (l.mdl) ours->flags = l.mdl->flags;
+                    return {std::move(ours), {std::move(picture)}};
+                }
+        file.clear();
+    }
     if (const auto bytes = vfs_.read(stem + ".md3", true))
         if (auto md3 = loadMd3(*bytes, file); md3 && (name != kPlayer || (l.mdl && md3->frameNumPoses.size() == l.mdl->frameNumPoses.size()))) {
             if (!md3->flags && l.mdl) md3->flags = l.mdl->flags;  // spins and leaves a trail as the original does

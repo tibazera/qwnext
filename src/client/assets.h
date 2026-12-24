@@ -41,7 +41,8 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { bool world = false, weapons = false, items = false, players = false; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { bool world = false, weapons = false, items = false, players = false, pack = true; std::map<std::string, std::string> skins = {}; bool operator==(const NewArt&) const = default; } art;
+    // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.

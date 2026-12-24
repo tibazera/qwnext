@@ -12,6 +12,7 @@
 #include <random>
 #include <sstream>
 
+#include "client/arsenal.h"
 #include "client/scene.h"  // safeSkinName
 #include "demo/qwd.h"  // utf8Path
 
@@ -116,6 +117,15 @@ bool Settings::parseSensitivity(const std::string& text, float& out) {
     return true;
 }
 
+bool Settings::setWeaponSkin(const std::string& text) {
+    const size_t sp = text.find(' ');
+    if (sp == std::string::npos) return false;
+    const std::string weapon = text.substr(0, sp), id = text.substr(sp + 1);
+    if (!skinId(id) || std::none_of(weapons().begin(), weapons().end(), [&](const WeaponSet& w) { return weapon == w.id; })) return false;
+    if (id == "qwnext") weaponSkins.erase(weapon); else weaponSkins[weapon] = id;
+    return true;
+}
+
 bool* Settings::newArt(const std::string& key) {
     return key == "r_newart_world" ? &newWorld : key == "r_newart_weapons" ? &newWeapons : key == "r_newart_items" ? &newItems
          : key == "r_newart_players" ? &newPlayers : nullptr;
@@ -159,6 +169,8 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_particles" && value.size() == 1 && value[0] >= '0' && value[0] <= '2') { s.particles = value[0] - '0'; sawParticles = true; }
         else if (key == "r_colorlights" && (value == "0" || value == "1")) { s.colorLights = value == "1"; sawColor = true; }
         else if (key == "r_sky3d" && (value == "0" || value == "1")) { s.sky3d = value == "1"; sawSky = true; }
+        else if (key == "weapon_skin") s.setWeaponSkin(value);
+        else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
         else if (bool* art = s.newArt(key); art && (value == "0" || value == "1")) *art = value == "1";
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
@@ -278,6 +290,8 @@ std::string Settings::serialize() const {
         return std::string(b);
     }() + "\n" + [&] {
         std::string b;
+        for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
+        b += "ruleset " + ruleset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
