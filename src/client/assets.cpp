@@ -28,6 +28,7 @@ bool Assets::loadPalette(std::string& err) {
 }
 
 bool Assets::loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache) {
+    patient_ = true;
     beginMap(map, precache);
     while (loading())
         if (!step(err, true)) return false;
@@ -68,6 +69,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
 void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
     prepared_ = {};  // waits for a load that was still running
     arrived_.reset();
+    coming_.clear();  // so do these
     reading_ = {};
     read_.clear();
     pending_.clear();
@@ -231,13 +233,35 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
     return s.ok ? s.skin : -1;  // -1: the model's own skin
 }
 
-// ezQuake's 24-bit skins: worn as they are, without the player's colours. The remade body has a layout of its own: a skin
-// of one colour dresses it too, shaded by its own picture unless flat; one with a face and clothes does not fit (-1).
+// ezQuake's 24-bit skins end here, and the colours of the remade body: a picture made on a thread of its own, since a big one
+// takes 30 ms and is first asked for when an enemy comes into view. kSkinComing until it is there.
+int Assets::skinOf(const std::string& name, bool ownLayout, std::function<std::optional<Picture>()> make) {
+    const std::pair key(name, ownLayout);
+    const auto [it, fresh] = pictureSkins_.try_emplace(key, kSkinComing);
+    if (fresh)
+        coming_[key] = std::async(std::launch::async, [this, make = std::move(make)]() -> std::pair<bool, std::shared_ptr<Staged>> {
+            const std::optional<Picture> p = make();
+            return {p.has_value(), p ? r_.stagePicture(*p) : nullptr};
+        });
+    const auto c = coming_.find(key);
+    if (c == coming_.end() || (!patient_ && c->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return it->second;
+    const auto [made, staged] = c->second.get();
+    coming_.erase(c);
+    std::string err = "no memory for it";
+    it->second = staged ? r_.createSkin({}, err, staged) : -1;
+    if (made && it->second < 0) std::fprintf(stderr, "assets: skin %s: %s\n", name.c_str(), err.c_str());
+    return it->second;
+}
+
 int Assets::pictureSkin(const std::string& name, bool ownLayout) {
-    const auto [it, fresh] = pictureSkins_.try_emplace({name, ownLayout}, -1);
-    if (!fresh) return it->second;
+    return skinOf(name, ownLayout, [this, name, ownLayout] { return skinPicture(name, ownLayout); });
+}
+
+// ezQuake's 24-bit skins: worn as they are, without the player's colours. The remade body has a layout of its own: a skin
+// of one colour dresses it too, shaded by its own picture unless flat; one with a face and clothes does not fit (nothing).
+std::optional<Picture> Assets::skinPicture(const std::string& name, bool ownLayout) const {
     auto p = loadPicture(vfs_, {"skins/" + name});
-    if (!p) return -1;
+    if (!p) return p;
     if (ownLayout) {
         double sum[3] = {0, 0, 0}, square = 0;
         size_t n = 0, hue[3] = {0, 0, 0};
@@ -251,12 +275,12 @@ int Assets::pictureSkin(const std::string& name, bool ownLayout) {
             square += double(top) * top;
             if (top - low > top / 3) hue[c[0] == top ? 0 : c[1] == top ? 1 : 2]++;
         }
-        if (!n) return -1;
+        if (!n) return std::nullopt;
         double most = 0;
         for (double& c : sum) c /= static_cast<double>(n), most = std::max(most, c);
         const bool flat = n > all * 9 / 10 && square / n - most * most < 400, one = std::max({hue[0], hue[1], hue[2]}) > n * 8 / 10;
-        if (flat || !body_.base) { if (!flat) return -1; }
-        else if (!one) return -1;
+        if (flat || !body_.base) { if (!flat) return std::nullopt; }
+        else if (!one) return std::nullopt;
         else {
             p = *body_.base;
             for (size_t i = 0; i < p->rgba.size(); i += 4) {
@@ -269,57 +293,51 @@ int Assets::pictureSkin(const std::string& name, bool ownLayout) {
             }
         }
     }
-    std::string err;
-    it->second = r_.createSkin(*p, err);
-    if (it->second < 0) std::fprintf(stderr, "assets: skin %s: %s\n", name.c_str(), err.c_str());
-    return it->second;
+    return p;
 }
 
 // Skin_ApplyRGBColor of ezQuake. Mode 0 is the colour alone: one pixel does for any layout.
-// ponytail: the others work out a whole picture on the main thread, once per colour and skin in a map.
 int Assets::tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout) {
     const std::string look = e.tintMode ? "/" + e.skin + "/" + std::to_string(e.colors) : "";  // no name has a '#'
-    const auto [it, fresh] = pictureSkins_.try_emplace({"#" + std::to_string(e.tint) + "/" + std::to_string(e.tintMode) + look, ownLayout}, -1);
-    if (!fresh) return it->second;
-    std::optional<Picture> p;
-    if (!e.tintMode) p = Picture{1, 1, {0, 0, 0, 0}};
-    else if (ownLayout) p = body_.base;
-    else if (!e.skin.empty()) p = loadPicture(vfs_, {"skins/" + e.skin});
-    if (!p) p = Picture{md.skinWidth, md.skinHeight, paletteToRgba(dressed(md, e.colors, e.skin), palette_)};
-    for (size_t i = 0; i < p->rgba.size(); i++) {
-        if (i % 4 == 3) continue;
-        const int tint = e.tint >> (16 - 8 * static_cast<int>(i % 4)) & 255, was = p->rgba[i];
-        p->rgba[i] = static_cast<uint8_t>(e.tintMode == 0 ? tint : e.tintMode == 2 ? tint * (255 - was) / 255 : e.tintMode == 4 ? std::min(255, was + tint) : tint * was / 255);
-    }
-    std::string err;
-    it->second = r_.createSkin(*p, err);
-    if (it->second < 0) std::fprintf(stderr, "assets: skin colour: %s\n", err.c_str());
-    return it->second;
+    const std::string name = "#" + std::to_string(e.tint) + "/" + std::to_string(e.tintMode) + look;
+    if (const auto it = pictureSkins_.find({name, ownLayout}); it != pictureSkins_.end() && it->second != kSkinComing) return it->second;
+    std::vector<uint8_t> plain;  // dressed() keeps a cache of its own: not for a thread
+    if (e.tintMode && !ownLayout && !pictureSkins_.contains({name, ownLayout})) plain = dressed(md, e.colors, e.skin);
+    return skinOf(name, ownLayout, [this, tint = e.tint, mode = e.tintMode, skin = e.skin, ownLayout, plain = std::move(plain), w = md.skinWidth, h = md.skinHeight] {
+        std::optional<Picture> p;
+        if (!mode) p = Picture{1, 1, {0, 0, 0, 0}};
+        else if (ownLayout) p = body_.base;
+        else if (!skin.empty()) p = loadPicture(vfs_, {"skins/" + skin});
+        if (!p) p = Picture{w, h, paletteToRgba(plain, palette_)};
+        for (size_t i = 0; i < p->rgba.size(); i++) {
+            if (i % 4 == 3) continue;
+            const int c = tint >> (16 - 8 * static_cast<int>(i % 4)) & 255, was = p->rgba[i];
+            p->rgba[i] = static_cast<uint8_t>(mode == 0 ? c : mode == 2 ? c * (255 - was) / 255 : mode == 4 ? std::min(255, was + c) : c * was / 255);
+        }
+        return p;
+    });
 }
 
 // FTE's layers: NAME_shirt and NAME_pants, grey, take the player's colours. The grey picks the shade in the palette's row.
 int Assets::bodySkin(int colors) {
-    const auto [it, fresh] = body_.skins.try_emplace(colors, -1);
-    if (!fresh) return it->second;
-    Picture p = *body_.base;
-    for (const auto& [layer, row] : {std::pair{&body_.shirt, colors >> 4 & 15}, std::pair{&body_.pants, colors & 15}}) {
-        if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
-        std::array<std::array<uint8_t, 3>, 256> shade;
-        for (int g = 0; g < 256; g++) {
-            const float at = g / 255.0f * 15;
-            const int a = static_cast<int>(at), b = std::min(15, a + 1);
-            auto entry = [&](int i, int k) { return palette_[static_cast<size_t>((row * 16 + (row < 8 ? i : 15 - i)) * 3 + k)]; };  // rows 8 and up run from light to dark
-            for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(entry(a, k) + (entry(b, k) - entry(a, k)) * (at - a)));
+    return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> {
+        Picture p = *body_.base;
+        for (const auto& [layer, row] : {std::pair{&body_.shirt, colors >> 4 & 15}, std::pair{&body_.pants, colors & 15}}) {
+            if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
+            std::array<std::array<uint8_t, 3>, 256> shade;
+            for (int g = 0; g < 256; g++) {
+                const float at = g / 255.0f * 15;
+                const int a = static_cast<int>(at), b = std::min(15, a + 1);
+                auto entry = [&](int i, int k) { return palette_[static_cast<size_t>((row * 16 + (row < 8 ? i : 15 - i)) * 3 + k)]; };  // rows 8 and up run from light to dark
+                for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(entry(a, k) + (entry(b, k) - entry(a, k)) * (at - a)));
+            }
+            const std::vector<uint8_t>& l = (*layer)->rgba;
+            for (size_t i = 0; i < l.size(); i += 4)
+                if (l[i])
+                    for (int k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(std::min(255, p.rgba[i + k] + shade[l[i]][k]));
         }
-        const std::vector<uint8_t>& l = (*layer)->rgba;
-        for (size_t i = 0; i < l.size(); i += 4)
-            if (l[i])
-                for (int k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(std::min(255, p.rgba[i + k] + shade[l[i]][k]));
-    }
-    std::string err;
-    it->second = r_.createSkin(p, err);
-    if (it->second < 0) std::fprintf(stderr, "assets: player colours %d: %s\n", colors, err.c_str());
-    return it->second;
+        return p;
+    });
 }
 
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
@@ -437,7 +455,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
     if ((key.rfind(kPlayer, 0) == 0 || key.rfind(kEmptyHands, 0) == 0) && handle >= 0 && from.skins.size() == 3) {
-        if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}, {}};
+        if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}};
         body_.models.insert(handle);
     }
     if (from.mdl && handle >= 0) {  // the GPU has them; the first pose stays for padSkin
@@ -559,9 +577,9 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         const bool remade = body_.models.contains(de.model);
         const bool tinted = se.tint >= 0 && se.tintMode != 1 && se.tintMode != 3;  // those two leave the skin as it is
-        if (const int worn = tinted ? tintedSkin(se, *it->second.second, remade) : -1; worn >= 0) de.skin = worn;
-        else if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn >= 0) de.skin = worn;
-        else if (se.colors >= 0 && remade) de.skin = bodySkin(se.colors);
+        if (const int worn = tinted ? tintedSkin(se, *it->second.second, remade) : -1; worn != -1) de.skin = std::max(worn, -1);
+        else if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn != -1) de.skin = std::max(worn, -1);
+        else if (se.colors >= 0 && remade) de.skin = std::max(bodySkin(se.colors), -1);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
         const bool shines = se.model.rfind("progs/bolt", 0) == 0 || se.model.rfind("progs/flame", 0) == 0;

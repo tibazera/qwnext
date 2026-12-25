@@ -2,6 +2,7 @@
 // Shared by qwnext-view and the windowed client.
 #pragma once
 #include <chrono>
+#include <functional>
 #include <algorithm>
 #include <array>
 #include <tuple>
@@ -107,12 +108,16 @@ public:
     }
 private:
     // The remade player (progs/player.md3): a picture, and two grey ones for what takes the shirt's and the trousers' colour.
-    struct Body { std::optional<Picture> base, shirt, pants; std::map<int, int> skins; std::set<int> models; } body_;  // colours -> renderer skin
+    struct Body { std::optional<Picture> base, shirt, pants; std::set<int> models; } body_;
     int bodySkin(int colors);
     std::vector<uint8_t> dressed(const MdlModel& md, int colors, const std::string& name);  // the original skin or skins/NAME.pcx, in those colours
     int tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout);  // e.tint over what they wear
     int pictureSkin(const std::string& name, bool ownLayout);  // skins/NAME.png, .tga or .jpg, -1 = none; ownLayout: for the remade body
-    std::map<std::pair<std::string, bool>, int> pictureSkins_;  // per map
+    static constexpr int kSkinComing = -2;
+    int skinOf(const std::string& name, bool ownLayout, std::function<std::optional<Picture>()> make);  // all three above end here
+    std::optional<Picture> skinPicture(const std::string& name, bool ownLayout) const;
+    std::map<std::pair<std::string, bool>, int> pictureSkins_;  // per map; -1 = none
+    bool patient_ = false;  // loadMap: nothing goes on without its picture (one frame of a viewer)
     FloorLight floor_;
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
@@ -147,6 +152,7 @@ private:
     std::vector<std::pair<std::string, Loaded>> read_;
     std::future<Prepared> prepared_;   // last: their threads use the members above, and a future waits for its thread
     std::future<void> reading_;
+    std::map<std::pair<std::string, bool>, std::future<std::pair<bool, std::shared_ptr<Staged>>>> coming_;
 };
 
 }  // namespace qw

@@ -3246,6 +3246,13 @@ int main(int argc, char** argv) {
             }
             screens->setWatch(ws);
         }
+        if (static bool warm = false; !std::exchange(warm, true) && !menu.open) {  // laid out once unseen while the game starts: the first menu in a match took 60 ms
+            qw::Menu unseen = menu;
+            unseen.open = true;
+            qw::Overlay nowhere;
+            for (const qw::HudState* with : {static_cast<const qw::HudState*>(nullptr), static_cast<const qw::HudState*>(&hs)})
+                screens->frame(unseen, with, browser.servers(), browser.busy(), settings, console, nowhere);
+        }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
