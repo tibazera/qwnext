@@ -15,6 +15,7 @@ struct ScreenMode {
 struct Display {
     ScreenMode now;                 // the screen the window is on, as it runs
     std::vector<ScreenMode> modes;  // what it can do, best first
+    std::vector<std::string> screens;  // the monitors of the PC, by name
     bool tearFree = false;          // the driver can show the newest whole frame with V-sync off
     bool operator==(const Display&) const = default;
 };

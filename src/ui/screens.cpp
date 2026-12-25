@@ -139,6 +139,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_weaponpreselect", "With the shot: the key only chooses, and the weapon comes when you fire. Dying before that drops the smaller one."},
         {"cl_weaponhide", "The shotgun or the axe comes back by itself, so a death does not drop your rocket launcher."},
         {"ignore_flood", "Hides a line that somebody repeats within ignore_flood_duration seconds."},
+        {"vid_flashonactivity", "While you are in another program: somebody wrote, or your match began."},
         {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -1105,6 +1106,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             mapColors("Lava", 2),
             mapColors("Teleporter", 3),
             toggle("video", "Fullscreen", "fullscreen", settings.fullscreen, "On", "Off"),
+            words("video", "Monitor", "vid_displaynumber", [&] {
+                std::vector<Swatch> s{{"transparent", "vid_displaynumber -1", var("vid_displaynumber") == "-1", m.t("Automatic")}};
+                for (size_t i = 0; i < m.display.screens.size(); i++)
+                    s.push_back({"transparent", "vid_displaynumber " + std::to_string(i), var("vid_displaynumber") == std::to_string(i), std::to_string(i + 1) + (m.display.screens[i].empty() ? "" : ": " + m.display.screens[i].substr(0, 14))});
+                return s;
+            }()),
+            toggle("video", "Window frame", "vid_win_borderless", var("vid_win_borderless") != "0", "None", "Normal"),
+            toggle("video", "Window opens where it was", "vid_win_save_pos", var("vid_win_save_pos") != "0", "On", "Off"),
+            toggle("video", "Window opens as large as it was", "vid_win_save_size", var("vid_win_save_size") != "0", "On", "Off"),
+            toggle("video", "Flash on the taskbar", "vid_flashonactivity", var("vid_flashonactivity") != "0", "On", "Off"),
             words("video", "Resolution", "vid_width", [&] {
                 std::vector<Swatch> s{{"transparent", "vid_usedesktopres 1", desk, m.t("As the desktop")}};
                 for (const ScreenMode& d : m.display.modes) {

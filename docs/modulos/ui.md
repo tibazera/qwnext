@@ -356,3 +356,10 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`m_accel`** (Controles, "Mouse acceleration"): valores simples da aceleração clássica. Uma curva (`m_accel_type` 1 a 7) posta no console não marca nenhum botão, e escolher um botão a desliga.
 - **`s_mm1_volume`, `s_mm2_volume`, `s_spec_volume`, `s_otherchat_volume`** (Som).
 - **`cl_confirmquit`** (Interface): 2, o padrão, só no meio de uma partida; 1 sempre; 0 nunca. O próprio botão vira "Really quit?" por quatro segundos e um segundo clique sai. O comando `quit` não pergunta.
+
+### Monitor e janela (Vídeo)
+
+- **`vid_displaynumber`**: -1 deixa com o sistema (padrão), 0 é o primeiro monitor. Troca na hora, também em tela cheia.
+- **`vid_win_borderless 1`**: janela sem moldura.
+- **`vid_win_save_pos`, `vid_win_save_size`** (ligados): a janela volta ao lugar e ao tamanho de antes, guardados em `vid_xpos`, `vid_ypos`, `vid_win_width` e `vid_win_height` um segundo depois da última mudança. O lugar só vale se o monitor ainda existe. `--size` e os testes não usam nem gravam.
+- **`vid_flashonactivity`** (ligado): o botão na barra de tarefas pisca quando alguém escreve ou a partida começa e o jogador está em outro programa.

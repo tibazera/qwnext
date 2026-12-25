@@ -339,8 +339,23 @@ int main(int argc, char** argv) {
     if (std::error_code ec; !sized && gMessageBox && !std::filesystem::exists(qw::utf8Path(settingsPath), ec))
         settings.fullscreen = true;  // first run: the desktop's own resolution, not a small window
     if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");  // a test must not take the keyboard from whoever uses the PC
+    const bool keepsPlace = !sized && selftest <= 0 && pageOut.empty() && !timedemo;  // the window comes back where and as large as it was
+    const auto winVar = [&](const char* n) {
+        const auto it = settings.vars.find(n);
+        return it == settings.vars.end() ? qw::scriptDefaults().at(n) : it->second;
+    };
+    if (keepsPlace && winVar("vid_win_save_size") != "0")
+        if (const int sw = std::atoi(winVar("vid_win_width").c_str()), sh = std::atoi(winVar("vid_win_height").c_str()); sw >= 320 && sh >= 200 && sw <= 16384 && sh <= 16384) w = sw, h = sh;
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    if (keepsPlace && winVar("vid_win_save_pos") != "0" && !winVar("vid_xpos").empty() && !winVar("vid_ypos").empty()) {
+        const SDL_Point at{std::atoi(winVar("vid_xpos").c_str()), std::atoi(winVar("vid_ypos").c_str())}, title{at.x + 100, at.y + 20};
+        int n = 0;
+        SDL_DisplayID* ids = SDL_GetDisplays(&n);
+        for (int i = 0; ids && i < n; i++)  // only while the monitor it was on is there
+            if (SDL_Rect area; SDL_GetDisplayBounds(ids[i], &area) && SDL_PointInRect(&title, &area)) { SDL_SetWindowPosition(win, at.x, at.y); break; }
+        SDL_free(ids);
+    }
     struct WinClose { SDL_Window* w; bool& keep; ~WinClose() { if (!keep) SDL_DestroyWindow(w); } } winClose{win, keepWindow};
 
     Uint32 extCount = 0;
@@ -783,8 +798,46 @@ int main(int argc, char** argv) {
         if (asked != "1" && !own) console.print("no such screen mode: " + asked + "; the desktop's stays");
         if (!SDL_SetWindowFullscreenMode(win, own ? &closest : nullptr)) console.print(std::string("screen mode refused: ") + SDL_GetError());
     };
+    // vid_displaynumber: the monitor, 0 the first; -1 leaves it to the system. vid_win_borderless: a window without frame.
+    int monitorAsked = -1;
+    bool bare = false;
+    auto applyWindow = [&] {
+        if (const int want = cvarInt("vid_displaynumber"); want != monitorAsked) {
+            monitorAsked = want;
+            int n = 0;
+            SDL_DisplayID* ids = SDL_GetDisplays(&n);
+            if (want >= n) console.print("vid_displaynumber: this PC has " + std::to_string(n) + (n == 1 ? " monitor" : " monitors"));
+            else if (ids && want >= 0 && SDL_GetDisplayForWindow(win) != ids[want]) {
+                const int middle = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(ids[want]));
+                if (!SDL_SetWindowPosition(win, middle, middle)) console.print(std::string("the window did not move: ") + SDL_GetError());
+                screenAsked = "1";  // that monitor has modes of its own
+            }
+            SDL_free(ids);
+        }
+        if (const bool want = cvarInt("vid_win_borderless") != 0; want != bare) SDL_SetWindowBordered(win, !(bare = want));
+    };
+    Uint64 windowMoved = 0;
+    auto keepWindowPlace = [&] {  // a second after the last change, so that dragging it does not write the file all the time
+        if (!windowMoved || SDL_GetTicks() - windowMoved < 1000) return;
+        windowMoved = 0;
+        if (SDL_GetWindowFlags(win) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)) return;
+        int x = 0, y = 0, ww = 0, wh = 0;
+        if (cvarInt("vid_win_save_pos") && SDL_GetWindowPosition(win, &x, &y)) settings.vars["vid_xpos"] = std::to_string(x), settings.vars["vid_ypos"] = std::to_string(y);
+        if (cvarInt("vid_win_save_size") && SDL_GetWindowSize(win, &ww, &wh)) settings.vars["vid_win_width"] = std::to_string(ww), settings.vars["vid_win_height"] = std::to_string(wh);
+        saveSettings();
+    };
+    auto callBack = [&] {  // vid_flashonactivity: the button on the taskbar flashes when the game needs the player, who is elsewhere
+        if (cvarInt("vid_flashonactivity") && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) SDL_FlashWindow(win, SDL_FLASH_UNTIL_FOCUSED);
+    };
     auto lookAtDisplay = [&] {
         qw::Display d;
+        int screens = 0;
+        SDL_DisplayID* ids = SDL_GetDisplays(&screens);
+        for (int i = 0; ids && i < screens; i++) {
+            const char* name = SDL_GetDisplayName(ids[i]);
+            d.screens.push_back(name && *name ? name : "");
+        }
+        SDL_free(ids);
         const SDL_DisplayID id = SDL_GetDisplayForWindow(win);
         if (const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(id)) d.now = {m->w, m->h, m->refresh_rate};
         int n = 0;
@@ -845,6 +898,7 @@ int main(int argc, char** argv) {
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
             if (print.level == 3) {
                 const qw::ChatLine said = qw::readChat(plain, names);
+                if (said.kind != qw::ChatLine::kNone && said.slot != me) callBack();
                 const bool watcher = said.slot >= 0 && qw::infoStr(ps.players[static_cast<size_t>(said.slot)].userinfo, "*spectator") == "1";
                 if (const std::string kind = qw::chatSound(said.kind, watcher, cvarInt("s_chat_custom")); !kind.empty()) {
                     static const float here[3] = {0, 0, 0};
@@ -1079,6 +1133,7 @@ int main(int argc, char** argv) {
             if (match.running || match.end) endMatch(!match.end);
             name();
             match.running = true;
+            callBack();
             match.ready = false;
             match.start = wall;
             if (cvarInt("match_auto_record")) {
@@ -2691,6 +2746,7 @@ int main(int argc, char** argv) {
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
+            if (keepsPlace && (ev.type == SDL_EVENT_WINDOW_MOVED || ev.type == SDL_EVENT_WINDOW_RESIZED)) windowMoved = SDL_GetTicks();
             if ((ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || ev.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) &&
                 settings.fullscreen != (ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN)) {  // the window really changed: save it
                 settings.fullscreen = ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN;
@@ -4151,7 +4207,9 @@ int main(int argc, char** argv) {
             if (const Uint64 now = SDL_GetTicks(); !looked || now - looked > 250) {  // the screen: a change in the menu or another monitor
                 looked = now;
                 r->setTearFree(cvarInt("vid_tearfree") != 0);
+                applyWindow();
                 applyScreen();
+                keepWindowPlace();
                 if (menu.open) screens->setDisplay(lookAtDisplay());
             }
             r->setFastSky(settings.fastSky);
