@@ -29,7 +29,7 @@ static bool parseRange(const std::string& text, int lo, int hi, int& out) {
 }
 
 bool Settings::parseFov(const std::string& text, int& out) { return parseRange(text, kFovMin, kFovMax, out); }
-bool Settings::parseScale(const std::string& text, int& out) { return parseRange(text, kScaleMin, 100, out); }
+bool Settings::parseScale(const std::string& text, int& out) { return parseRange(text, kScaleMin, kScaleMax, out); }
 
 bool Settings::parseColors(const std::string& text, int& out) {
     if (text == "off") { out = -1; return true; }

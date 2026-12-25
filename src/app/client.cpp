@@ -579,7 +579,7 @@ int main(int argc, char** argv) {
             saveSettings();
         }
         if (a == qw::Menu::Action::ScaleDown || a == qw::Menu::Action::ScaleUp) {
-            settings.renderScale = std::clamp(settings.renderScale + (a == qw::Menu::Action::ScaleUp ? 5 : -5), qw::Settings::kScaleMin, 100);
+            settings.renderScale = std::clamp(settings.renderScale + (a == qw::Menu::Action::ScaleUp ? 5 : -5), qw::Settings::kScaleMin, qw::Settings::kScaleMax);
             r->setRenderScale(settings.renderScale);
             saveSettings();
         }
@@ -1721,13 +1721,13 @@ int main(int argc, char** argv) {
             console.input = rest();
         } else if (c == "fullscreen") { if (toggleWanted(settings.fullscreen)) act(qw::Menu::Action::ToggleFullscreen); }
         else if (c == "hud") { if (toggleWanted(settings.showHud)) act(qw::Menu::Action::ToggleHud); }
-        else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 100 percent
+        else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 200 percent
             const std::string v = rest();
             char* end = nullptr;
             const double f = std::strtod(v.c_str(), &end);
             if (blank(v) || *end || !(f > 0)) console.print("vid_framebuffer_scale: use a factor such as 0.5");
             else {
-                settings.renderScale = std::clamp(static_cast<int>(f * 100 + 0.5), qw::Settings::kScaleMin, 100);
+                settings.renderScale = std::clamp(static_cast<int>(f * 100 + 0.5), qw::Settings::kScaleMin, qw::Settings::kScaleMax);
                 r->setRenderScale(settings.renderScale);
                 saveSettings();
                 console.print("renderscale " + std::to_string(settings.renderScale));
@@ -1748,7 +1748,7 @@ int main(int argc, char** argv) {
                 if (qw::Settings::parseScale(v, settings.renderScale)) {
                     r->setRenderScale(settings.renderScale);
                     saveSettings();
-                } else console.print("renderscale: use a number from 25 to 100");
+                } else console.print("renderscale: use a number from 25 to 200");
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
         }

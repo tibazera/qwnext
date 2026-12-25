@@ -106,7 +106,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_steadysend", "With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn."},
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
-        {"renderscale", "Below 100% the map is drawn smaller and enlarged: more fps."},
+        {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
         {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
         {"r_msaa", "Smooths edges. High values cost fps."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
@@ -1046,6 +1046,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
             step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
+            words("video", "Upscaling and sharpness", "renderscale", [&] {
+                std::vector<Swatch> s;
+                for (const auto& [name, v] : {std::pair{"Performance", 50}, std::pair{"Balanced", 59}, std::pair{"Quality", 67}, std::pair{"Ultra quality", 77}, std::pair{"Native", 100}, std::pair{"Sharper", 150}, std::pair{"Sharpest", 200}})
+                    s.push_back({"transparent", std::string(v < 100 ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
+                return s;
+            }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
             toggle("video", "FSR 1 upscaling (below 100%)", "r_fsr", settings.fsr, "On", "Off"),

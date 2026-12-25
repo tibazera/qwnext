@@ -236,10 +236,14 @@ public:
         VK(vkEnumeratePhysicalDevices(instance_, &n, pds.data()));
         // Prefer a discrete GPU, then integrated, then anything (lavapipe in CI).
         int best = -1;
+        std::string seen;  // cards with an older Vulkan
         for (VkPhysicalDevice pd : pds) {
             VkPhysicalDeviceProperties p;
             vkGetPhysicalDeviceProperties(pd, &p);
-            if (p.apiVersion < VK_API_VERSION_1_3) continue;
+            if (p.apiVersion < VK_API_VERSION_1_3) {
+                seen += std::string("\n") + p.deviceName + ": Vulkan " + std::to_string(VK_API_VERSION_MAJOR(p.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(p.apiVersion));
+                continue;
+            }
             int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
             uint32_t qn = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, nullptr);
@@ -248,7 +252,7 @@ public:
             for (uint32_t i = 0; i < qn; i++)
                 if ((qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && score > best) { best = score; pd_ = pd; qfi_ = i; }
         }
-        if (!pd_) throw VkError("no Vulkan 1.3 device with a graphics queue");
+        if (!pd_) throw VkError("QWNext needs a graphics card and driver with Vulkan 1.3. Update the video driver first." + seen);
         VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
         VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
         f2.pNext = &f13;
@@ -1083,7 +1087,7 @@ public:
         antiLag_(dev_, &data);
     }
     void setFsr(bool on) override { fsr_ = on; }
-    void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 100); }
+    void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 200); }
     void setSmoothing(int msaa, int anisotropy) override {
         uint32_t samples = 1;
         while (samples * 2 <= static_cast<uint32_t>(std::max(msaa, 1)) && (sampleCounts_ & (samples * 2))) samples *= 2;
@@ -1566,12 +1570,13 @@ private:
     }
 
     void ensureTarget(uint32_t w, uint32_t h) {
-        if (color_.img && color_.w == w && color_.h == h) return;
+        const uint32_t dw = std::max(w, w * scale_ / 100), dh = std::max(h, h * scale_ / 100);  // above 100% the scene is the larger one
+        if (color_.img && color_.w == w && color_.h == h && depth_.w == dw && depth_.h == dh) return;
         idleOrThrow();
         destroyTarget();
         color_ = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                              VK_IMAGE_ASPECT_COLOR_BIT);
-        depth_ = createImage(w, h, depthFormat_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
+        depth_ = createImage(dw, dh, depthFormat_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         writeSet(depthSet_, depth_.view, depthSampler_, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
         readback_ = createBuffer(VkDeviceSize(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
     }
@@ -1811,7 +1816,7 @@ private:
         const uint32_t sw = std::max(1u, width * scale_ / 100), sh = std::max(1u, height * scale_ / 100);
         const bool fx = vbuf_.buf && fxTail_ < fxHead_;
         fxDrawn_[frameIndex_] = fx ? fxTail_ : UINT64_MAX;
-        const bool fsr = fsr_ && vbuf_.buf && (sw != width || sh != height);
+        const bool fsr = fsr_ && vbuf_.buf && (sw < width || sh < height);
         if (!vbuf_.buf) {  // no map yet: make what its first frame will need now, not in the frame that joins the game (50 ms with MSAA)
             if (bloom_ > 0) ensureHdr(sw, sh);
             if (samples_ > 1) ensureMs(sw, sh, bloom_ > 0);
@@ -1859,7 +1864,7 @@ private:
             up.srcOffsets[1] = {static_cast<int32_t>(sw), static_cast<int32_t>(sh), 1};
             up.dstOffsets[1] = {static_cast<int32_t>(width), static_cast<int32_t>(height), 1};
             vkCmdBlitImage(cmd_, scene_.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, color_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &up,
-                           VK_FILTER_NEAREST);
+                           sw > width ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);  // smaller again: linear averages what is there
             imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                          VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
@@ -2623,7 +2628,7 @@ private:
     PFN_vkAntiLagUpdateAMD antiLag_ = nullptr;  // null: the driver has no Anti-Lag 2
     bool lowLatency_ = false;
     uint64_t lagFrame_ = 0;
-    int scale_ = 100;  // render scale, percent
+    int scale_ = 100;  // render scale, percent; above 100 = supersampling
     // Offscreen target.
     Image color_, depth_, scene_;  // scene_: the scaled-down 3D target, only while scale_ < 100
     Buffer readback_;

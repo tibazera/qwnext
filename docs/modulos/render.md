@@ -155,11 +155,35 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 
 ## Escala de renderização
 
-`Renderer::setRenderScale(percent)` (25 a 100). Abaixo de 100, `recordScene` desenha a cena 3D numa imagem menor `scene_` (o `depth_` continua do tamanho cheio; só o canto superior esquerdo é usado), amplia com `vkCmdBlitImage` NEAREST para `color_` (que por isso também tem `TRANSFER_DST`) e desenha o overlay por cima em resolução cheia, numa segunda passada com `LOAD_OP_LOAD`. Em 100 o caminho é o mesmo de antes, sem imagem extra. `scene_` é recriada quando o tamanho muda. Vale para a janela e para `renderOffscreen` (`qwnext-view --scale PERCENT`); validado em 40% sem mensagens de validação. ponytail: só reduz (supersampling acima de 100 fica para quando alguém pedir).
+`Renderer::setRenderScale(percent)` (25 a 200). Abaixo de 100, `recordScene` desenha a cena 3D numa imagem menor `scene_` (o `depth_` continua do tamanho cheio; só o canto superior esquerdo é usado), amplia com `vkCmdBlitImage` NEAREST para `color_` (que por isso também tem `TRANSFER_DST`) e desenha o overlay por cima em resolução cheia, numa segunda passada com `LOAD_OP_LOAD`. Em 100 o caminho é o mesmo de antes, sem imagem extra. `scene_` é recriada quando o tamanho muda. Vale para a janela e para `renderOffscreen` (`qwnext-view --scale PERCENT`); validado em 40% sem mensagens de validação.
+
+**Acima de 100** a cena é desenhada maior que a janela e reduzida com filtro linear (com bloom, na própria composição). `depth_` cresce junto (`ensureTarget`). Serve para monitor que só chega ao Hz mais alto numa resolução baixa: ampliar não ajuda ali, porque o sinal enviado ao monitor já é o pequeno; desenhar em dobro e reduzir tira o serrilhado. O HUD é sempre desenhado na resolução da janela. No menu Vídeo, "Upscaling and sharpness" tem os níveis prontos: 50, 59, 67 e 77% (com FSR), 100%, 150% e 200%. Validado em 150% (MSAA 4x) e 200% (bloom), com troca durante o jogo, sem mensagens de validação.
 
 ### FSR 1 (`r_fsr`, padrão 1)
 
-Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho de fps ainda não foi medido.
+Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho está na tabela seguinte.
+
+### Custo na GPU e placas modestas
+
+RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por quadro (uma execução de 8 s cada; diferenças de poucos µs são ruído):
+
+| Ajuste sobre o "Optimized" | GPU |
+|---|---|
+| nenhum | 223 |
+| MSAA 4x / 8x | 300 / 317 |
+| sem bloom | 190 |
+| anisotropia 1 em vez de 16 | 180 |
+| arte original | 165 |
+| escala 67% com FSR | 228 |
+| escala 50% com FSR / sem FSR | 209 / 162 |
+| escala 200% | 509 |
+| predefinição Medium | 164 |
+| predefinição Competitive / Minimum | 116 / 121 |
+
+- **FSR quase não rende nesta placa a 1080p:** a cena é tão leve que o próprio FSR gasta o que a escala economiza. Pode compensar em 1440p e 4K ou com MSAA; não foi medido.
+- **Nenhuma placa GTX ou RX antiga foi testada.** Quem tem uma deve começar por Medium ou Competitive e só depois baixar a escala.
+- **Memória é o limite mais provável:** na mesma cena, 2081 MB de vídeo com `gl_max_size 2048`, 876 com 1024, 551 com 512 e 249 com a arte original. `textureLimit` já impõe 512 a placas com menos de 3 GB e 1024 abaixo de 5,5 GB.
+- **É preciso Vulkan 1.3.** Sem ele o cliente mostra o nome da placa, a versão que ela oferece e pede para atualizar o driver.
 
 ## Céu e água animados
 
