@@ -8,6 +8,7 @@ mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/
 strip -o "$out/qwnext.exe" build/win/qwnext.exe
 cp build/win/SDL3.dll "$out/"
 cp -r ui "$out/qwnext/ui"
+cp -r maps "$out/qwnext/maps"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
 if [ -d build/win/server ]; then cp -r build/win/server "$out/qwnext/server"; fi  # tools/build-server.sh build/win
 cp docs/LEIAME-piloto.txt "$out/LEIAME.txt"

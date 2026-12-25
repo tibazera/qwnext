@@ -1137,6 +1137,11 @@ static void testDirector() {
 }
 
 static void testChatFilter() {
+    qw::FloodGuard guard;
+    for (int i = 0; i < 4; i++) assert(guard.wait(10 + i * 0.1, 4, 4) == 0), guard.sent(10 + i * 0.1);
+    assert(guard.wait(10.5, 4, 4) > 3 && guard.wait(14.1, 4, 4) == 0 && guard.wait(10.5, 0, 4) == 0);  // the first of the four counts
+    qw::Teamplay known([](const std::string&) { return std::optional<std::string>{}; });
+    for (const std::string& n : qw::Teamplay::macroNames()) assert(known.macro(n));
     using namespace qw;
     const std::vector<std::string> names{"me", "bob", "bob: x", "spec", ""}, teams{"red", "blue", "red", "", ""};
     assert(readChat("bob: hi", names).slot == 1 && readChat("(bob): hi", names).kind == ChatLine::kTeam && readChat("bob: x: hi", names).slot == 2);

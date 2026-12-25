@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "demo/qwd.h"
+#include "fs/vfs.h"
 #include "net/udp.h"
 
 namespace qw {
@@ -41,6 +42,12 @@ public:
         const fs::path mod = utf8Path(basedir) / kMod;
         fs::copy(utf8Path(programDir + "server/" + kMod), mod, fs::copy_options::recursive | fs::copy_options::update_existing, ec);
         if (ec) { err = "cannot copy KTX to the Quake folder: " + ec.message(); return {}; }
+
+        // The server does not read qwnext/, so a map of that folder goes into the copy.
+        if (const fs::path ours = utf8Path(basedir) / kOwnFolder / "maps" / utf8Path(map + ".bsp"); fs::is_regular_file(ours, ec)) {
+            fs::create_directories((mod / "maps" / utf8Path(map)).parent_path(), ec);
+            fs::copy_file(ours, mod / "maps" / utf8Path(map + ".bsp"), fs::copy_options::update_existing, ec);
+        }
 
         const uint16_t port = freeUdpPort();
         if (!port) { err = "no free port for the local server"; return {}; }

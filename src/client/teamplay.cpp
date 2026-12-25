@@ -333,6 +333,14 @@ std::string Teamplay::need(uint32_t& flags, bool rl) const {
     return parts.empty() ? name("nothing") : list(parts);
 }
 
+const std::vector<std::string>& Teamplay::macroNames() {
+    static const std::vector<std::string> names = {
+        "ammo", "armor", "armortype", "bestammo", "bestweapon", "cells", "colored_armor", "colored_powerups", "colored_short_powerups", "date", "dateiso", "deathloc", "droploc",
+        "droptime", "health", "lastloc", "lastpowerup", "ledpoint", "ledstatus", "location", "nails", "need", "point", "pointatloc", "pointloc", "powerups", "qt", "rand",
+        "rockets", "shells", "time", "timestamp", "took", "tookatloc", "tookloc", "tp_powerups", "weapon", "weapons"};
+    return names;
+}
+
 std::optional<std::string> Teamplay::macro(const std::string& n) {
     const int items = stats_[kStatItems];
     const auto stat = [&](int s) { return std::to_string(stats_[static_cast<size_t>(s)]); };

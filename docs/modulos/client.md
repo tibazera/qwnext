@@ -332,6 +332,9 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`describe NOME`** mostra valor, padrão e a explicação do menu. **`aliasedit`, `bindedit`, `cvaredit`** abrem o console com a linha pronta para mudar. **`set_alias_str VAR ALIAS`** e **`set_bind_str VAR TECLA`** copiam o texto para uma variável.
 - **`togglehud ELEMENTO`** mostra ou esconde um elemento do HUD (ou alterna qualquer variável); **`move ELEMENTO [X Y]`** muda a posição; **`hud_fps_min_reset`** recomeça o FPS mínimo. **`ignore_id`, `unignore_id`, `unignoreall`, `unignoreall_team`** e **`serverexec`** são apelidos do que já existia.
 - **`togglespec`** troca entre jogar e assistir no mesmo servidor. **`demo_jump_end`** vai para 2 s antes do fim da demo.
+- **`demo_jump_mark`** pula para o próximo momento marcado na gravação (o `demomark` do KTX); **`demo_jump_mark back`**, que o ezQuake não tem, volta ao anterior.
+- **`macrolist [TEXTO]`** lista os `$nomes` que as mensagens de time entendem, cada um com o valor de agora.
+- **`cl_floodprot 1`** (menu Interface, "Hold back too many messages") segura a mensagem que faria o servidor silenciar o jogador: no máximo `cl_fp_messages` em `cl_fp_persecond` segundos (4 em 4). O console diz quantos segundos faltam. Desligado por padrão, como no ezQuake.
 - **`tempalias NOME COMANDOS`** vale até sair. Se já houver um alias salvo com esse nome, `unalias NOME` volta a expô-lo.
 - **`rate`** aceita de 500 a 300000 bytes por segundo (padrão 25000). A mudança segue para o servidor e vale nas próximas conexões. **`userinfo`** mostra os dados locais sem a senha.
 - **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. A gravação começa na hora. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).
@@ -455,10 +458,10 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 
 ## Galeria de modelos (`gallery.h`, `gallery.cpp`)
 
-`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (de `remaster/`), o novo (os três lugares aparecem sempre; o que não tem arquivo fica vazio com "falta") e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
+O **Museum** (primeiro cartão da Home, `map museum`, ou Settings > Map and models) abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (de `remaster/`), o novo (os três lugares aparecem sempre; o que não tem arquivo fica vazio com "falta") e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
 
 - A última fileira tem as chaves dos três tipos de mapa (`w_`, `m_`, `b_`), em ouro e prata.
-- O mapa é nosso, gerado por `python tools/gallery_map.py CAMINHO/qw/maps/galeria.bsp`. O servidor precisa do mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena (`galleryEntities`).
+- O mapa é nosso, gerado por `python tools/gallery_map.py maps/museum.bsp`, e vai no pacote em `qwnext/maps`. O comando `map` copia para o servidor local qualquer mapa dessa pasta. O servidor precisa do mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena (`galleryEntities`).
 - `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtRemaster`, `kArtNew`, `kArtSkin`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.
 - As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
 - Para incluir um item novo, basta uma linha em `rows()`. `testGallery` confere que tudo cabe no salão e que as colunas batem.

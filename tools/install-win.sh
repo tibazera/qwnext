@@ -10,6 +10,7 @@ if [ -f "$to/qwnext.exe" ]; then mv -f "$to/qwnext.exe" "$to/qwnext-old.exe"; fi
 mv "$to/qwnext-new.exe" "$to/qwnext.exe"
 cmp -s build/win/SDL3.dll "$to/SDL3.dll" || cp build/win/SDL3.dll "$to/"
 cp -r ui "$to/qwnext/"
+cp -r maps "$to/qwnext/"
 if [ -d build/win/server ]; then cp -r build/win/server "$to/qwnext/"; fi
 cp docs/LEIAME-pasta.txt "$to/qwnext/LEIAME.txt"
 echo "installed in $to"

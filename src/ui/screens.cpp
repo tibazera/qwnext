@@ -131,6 +131,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
         {"r_sky3d", "Clouds with volume, in the colors of the map's sky."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
+        {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
         {"cl_update", "Looks for a new version when the client opens. Never during a game; your settings, maps and art stay as they are."},
         {"r_fastsky", "One flat color, no clouds."},
         {"r_fastturb", "Water, lava and slime in one flat color, no waves."},
@@ -1192,7 +1193,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("video", "Texture size", "gl_max_size", var("gl_max_size"), {{"256", "256"}, {"512", "512"}, {"1024", "1024"}, {"Full", "2048"}}),
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
-            step("mundo", "Gallery (old and new models side by side)", m.t("Open"), "", "map galeria"),
+            step("mundo", "The Museum (old and new models side by side)", m.t("Open"), "", "map museum"),
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             pick("mundo", "Without textures", "r_drawflat", var("r_drawflat"), {{"Off", "0"}, {"All", "1"}, {"Floors", "2"}, {"Walls", "3"}}),
@@ -1255,6 +1256,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
+            pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
@@ -1825,6 +1827,7 @@ const std::string& Screens::page() const { return impl_->page; }
 void Screens::Impl::makeMaps(const std::string& typed) {
     struct Known { const char *name, *title, *mode; };
     static const Known kKnown[] = {  // the usual ones first, in this order
+        {"museum", "Old and new models", "models"},  // our own hall (client/gallery.h)
         {"dm3", "The Abandoned Base", "4on4"}, {"dm2", "Claustrophobopolis", "4on4"}, {"e1m2", "Castle of the Damned", "4on4"}, {"schloss", "Schloss Adler, by Zaka", "4on4"}, {"phantombase", "Phantom Base", "4on4"}, {"cmt4", "Andromeda Nine, by Slayer", "4on4"},
         {"aerowalk", "Aerowalk", "1on1"}, {"ztndm3", "Blood Run", "1on1"}, {"dm4", "The Bad Place", "1on1"}, {"dm6", "The Dark Zone", "1on1"}, {"bravado", "Bravado, by foogs", "1on1"}, {"skull", "Skull Hunt, by Zaka", "1on1"}, {"metron", "Megatron, by alice", "1on1"}, {"catalyst", "The Catalyst, by thct", "1on1"},
         {"toxicity", "Toxicity, by thefury", "1on1"}, {"shifter", "Shifter, by foogs", "1on1"}, {"pocket", "Pocket Infinity", "1on1"}, {"povdmm4", "DMM4 Arena, by Povo-Hat", "dmm4"}, {"obsidian", "Obsidian, by queen", "4on4"}, {"dad2", "Dad's Playground 2", "1on1"}, {"sacredb1", "Sacred", ""}, {"rwild", "Running Wild, by qurnel", ""}, {"genocide", "XL Genocide Crush", ""}, {"nova", "Nova, by alice", ""}, {"outpost", "The Outpost, by Bugsy", ""},
@@ -1843,13 +1846,13 @@ void Screens::Impl::makeMaps(const std::string& typed) {
         if (!wordsMatch(name + ' ' + title + ' ' + mode, search)) return;
         Card c;
         c.addr = c.map = name;
-        c.name = *title ? title : id(name) ? "Quake" : t("Custom map");
+        c.name = *title ? t(title) : id(name) ? "Quake" : t("Custom map");
         c.mode = mode;
         out.push_back(std::move(c));
     };
     const auto has = [&](const std::string& n) { return std::find(maps.begin(), maps.end(), n) != maps.end(); };
     for (const Known& k : kKnown)
-        if (has(k.name) && (mapSet != "quake" || !search.empty() || id(k.name))) put(k.name, k.title, k.mode);
+        if (has(k.name) && (mapSet != "quake" || !search.empty() || id(k.name) || &k == kKnown)) put(k.name, k.title, k.mode);
     if (mapSet != "played" || !search.empty())  // a search looks everywhere
         for (const std::string& n : maps)
             if (std::none_of(std::begin(kKnown), std::end(kKnown), [&](const Known& k) { return n == k.name; }) && (mapSet == "all" || !search.empty() || id(n))) put(n, "", "");

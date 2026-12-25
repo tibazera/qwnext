@@ -30,6 +30,7 @@ public:
     bool advance(double dt);
     void setPaused(bool p) { paused_ = p; }
     bool paused() const { return paused_; }
+    int marks() const { return marks_; }  // moments marked in the recording (//demomark) so far
     bool finished() const { return finished_; }  // end of file or the EndOfDemo disconnect
     double time() const { return clock_; }       // seconds since the first record
     const SvcParser& parser() const { return *parser_; }
@@ -53,6 +54,7 @@ private:
     std::vector<ServerPrint> prints_;
     std::set<std::string> printed_;  // those of the moment printTime_
     double printTime_ = -1;
+    int marks_ = 0;
     ItemClock items_;
     QwdReader reader_;
     std::unique_ptr<SvcParser> parser_;

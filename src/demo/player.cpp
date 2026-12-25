@@ -34,6 +34,7 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
     ev.serverdata = [this] { ++serverdatas_; items_.clear(); };
     ev.stufftext = [this](const std::string& s) {  // the commands of a recording that say something about the match
         if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
+        else if (s.rfind("//demomark", 0) == 0) marks_++;
         else if (s.rfind("//ktx ", 0) == 0) items_.read(s, *parser_, parser_->now);
     };
     ev.disconnect = [this](const std::string&) { finished_ = true; };

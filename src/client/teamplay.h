@@ -40,6 +40,7 @@ public:
     std::vector<std::string> frame(const SvcParser& p, const Scene& scene, const float at[3], const float angles[3], const Collision* map,
                                    const std::vector<std::string>& sounds, double now);
 
+    static const std::vector<std::string>& macroNames();  // all that macro knows, for the command macrolist
     std::optional<std::string> macro(const std::string& name);  // lower case, without the '$'
     std::string letters(const std::string& text);               // %h, %l, %a... of a chat line
     // tp_msgreport, tp_msgcoming...: the text to say to the team, still with $names; empty = nothing to say. Nothing = no such command.

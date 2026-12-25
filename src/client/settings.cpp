@@ -351,7 +351,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "log_dir", "sshot_dir", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
         {"interface", {"cl_update", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
-        {"chat", {"tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "k_*"}},
+        {"chat", {"tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
     };
     static const std::map<std::string, size_t> kIndex = [] {
         std::map<std::string, size_t> m;

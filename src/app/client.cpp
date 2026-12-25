@@ -662,7 +662,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "update", "loadsky", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -978,6 +978,7 @@ int main(int argc, char** argv) {
     };
     std::function<void()> runCommands;
     qw::Teamplay team(cvar);
+    qw::FloodGuard flood;
     uint64_t teamSounds = 0;
     int teamSequence = -1;
     auto macro = [&](const std::string& n) -> std::optional<std::string> {
@@ -1545,6 +1546,33 @@ int main(int argc, char** argv) {
             char b[48];
             std::snprintf(b, sizeof b, "use fov %.0f", std::atan(std::tan(old / 2 * 3.14159265358979 / 180) / 1.2) * 360 / 3.14159265358979);
             console.print(old > 0 && old < 180 ? b : "usage: calc_fov OLD_FOV");
+            return;
+        }
+        if (c == "macrolist") {  // macrolist [TEXT]: what a $name says now
+            std::vector<std::string> names = qw::Teamplay::macroNames();
+            for (const char* own : {"weaponnum", "mapname", "gamedir", "serverip", "ping", "latency"}) names.push_back(own);
+            std::sort(names.begin(), names.end());
+            for (const std::string& n : names)
+                if (w.size() < 2 || n.find(qw::lowerName(w[1])) != std::string::npos) console.print("$" + n + "  " + (parser() ? macro(n).value_or("") : ""));
+            return;
+        }
+        if (c == "demo_jump_mark") {  // demo_jump_mark [back]: to the next moment marked in the recording (KTX: the command demomark), or the one before
+            if (!demo) { console.print("demo_jump_mark: during a demo"); return; }
+            const bool back = w.size() > 1 && qw::lowerName(w[1]) == "back";
+            const double from = demo->time();
+            const bool paused = demo->paused();
+            double at = -1;
+            if (back && !openSource(demoFile)) return;
+            int seen = demo->marks();
+            demo->setPaused(false);
+            while (!demo->finished() && (!back || demo->time() < from - 2) && demo->advance(0.05))  // 2 s: from just after a mark to the one before it
+                if (demo->marks() != seen) {
+                    seen = demo->marks(), at = demo->time();
+                    if (!back) break;
+                }
+            demo->setPaused(paused);
+            runCommand({"demo_jump", at < 0 ? qw::numberText(from) : back ? qw::numberText(at) : "+0"});
+            console.print(at < 0 ? back ? "demo_jump_mark: no mark before this" : "demo_jump_mark: no more marks" : "Mark at " + qw::numberText(std::round(at * 10) / 10) + " s");
             return;
         }
         if (c == "demo_jump_end") {
@@ -2242,6 +2270,14 @@ int main(int argc, char** argv) {
         else if (session && session->active()) {  // Cmd_ForwardToServer: say, say_team, ready, join... go to the server
             std::string r = rest();  // chat goes quoted, as ezQuake sends it; the server strips the quotes
             if (c == "say" || c == "say_team") {
+                if (cvarInt("cl_floodprot")) {
+                    const double now = static_cast<double>(SDL_GetTicks()) / 1000;
+                    if (const double wait = flood.wait(now, cvarInt("cl_fp_messages"), cvarFloat("cl_fp_persecond")); wait > 0) {
+                        console.print("Not sent, too many messages: wait " + qw::numberText(std::ceil(wait)) + " s");
+                        return;
+                    }
+                    flood.sent(now);
+                }
                 if (const std::string fake = cvar("cl_fakename").value_or(""); c == "say_team" && !fake.empty()) r = "$\\" + fake + cvar("cl_fakename_suffix").value_or("") + r;
                 r = qw::funChars(team.letters(r), true);
             }

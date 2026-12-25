@@ -1,6 +1,7 @@
 // What to do with a line of the server before it is shown: leave out the chat of ignored players (ignore, ignore_team,
 // ignore_opponents, ignore_spec, ignore_flood) and find the aliases that msg_trigger ties to it. No UI, no network.
 #pragma once
+#include <algorithm>
 #include <deque>
 #include <functional>
 #include <set>
@@ -9,6 +10,22 @@
 #include <vector>
 
 namespace qw {
+
+// cl_floodprot: at most `most` messages in `span` seconds, so that the server does not silence the player.
+class FloodGuard {
+public:
+    double wait(double now, int most, double span) const {  // seconds until the next one may go; 0: now
+        if (most <= 0 || span <= 0 || sent_.size() < static_cast<size_t>(most)) return 0;
+        return std::max(0.0, sent_[sent_.size() - static_cast<size_t>(most)] + span * 1.02 - now);
+    }
+    void sent(double now) {
+        sent_.push_back(now);
+        if (sent_.size() > 32) sent_.pop_front();
+    }
+
+private:
+    std::deque<double> sent_;
+};
 
 struct ServerPrint {
     int level = 2;  // 0 pickups, 1 deaths, 2 important, 3 chat

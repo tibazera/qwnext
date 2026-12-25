@@ -1,5 +1,5 @@
-"""Writes maps/galeria.bsp: an empty lit hall of our own (BSP 29), where the client lays out every model, Quake's next to
-ours (src/client/gallery.cpp). python tools/gallery_map.py GAME/qw/maps/galeria.bsp"""
+"""Writes maps/museum.bsp: an empty lit hall of our own (BSP 29), where the client lays out every model, Quake's next to
+ours (src/client/gallery.cpp). python tools/gallery_map.py maps/museum.bsp"""
 import math, random, struct, sys
 
 X0, X1, Y0, Y1, Z0, Z1 = -1056, 1056, -672, 672, 0, 288

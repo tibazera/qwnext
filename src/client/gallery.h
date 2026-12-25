@@ -1,4 +1,4 @@
-// The model gallery (map galeria, made by tools/gallery_map.py): every model we have remade, in a hall one can walk in,
+// The model gallery (map museum, made by tools/gallery_map.py): every model we have remade, in a hall one can walk in,
 // with Quake's, the remastered, the new one and an arsenal skin side by side. The server knows nothing of them: the client adds them to the scene.
 #pragma once
 #include <map>
@@ -10,7 +10,7 @@
 
 namespace qw {
 
-inline constexpr const char* kGalleryMap = "maps/galeria.bsp";
+inline constexpr const char* kGalleryMap = "maps/museum.bsp";
 
 struct GalleryLabel {
     std::string text;
