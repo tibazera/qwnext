@@ -49,7 +49,8 @@ def read_map(bsp):
             out.append(["", 0, 0, b"", 0.0, 0])
             continue
         name, w, h, mip = struct.unpack_from("<16sIII", tex, off)
-        out.append([name.split(b"\0")[0].decode("latin-1").lower(), w, h, tex[off + mip:off + mip + w * h], 0.0, 0])
+        # a texture without a name goes by its place in the file, as in the game
+        out.append([name.split(b"\0")[0].decode("latin-1").lower() or "unnamed_%d" % len(out), w, h, tex[off + mip:off + mip + w * h], 0.0, 0])
     for _, _, first, count, ti, *_ in struct.iter_unpack("<HHiHH4Bi", lump(7)):
         poly = [verts[edges[e][0] if e >= 0 else edges[-e][1]] for e in surfedges[first:first + count]]
         out[info[ti]][4] += polygon_area(poly)

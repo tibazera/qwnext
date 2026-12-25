@@ -2201,6 +2201,11 @@ static void testNewArt() {
     assert(map[0].picture.w == 4 && map[0].picture.h == 2 && map[0].picture.rgba.size() == 32 && map[0].width == 16);
     assert(map[0].picture.rgba[0] == 100 && map[0].picture.rgba[1] == 150 && map[0].picture.rgba[2] == 40 && map[0].picture.rgba[3] == 255 * 140 / 290);
     assert(map[1].picture.rgba == (std::vector<uint8_t>{250, 0, 0, 0}) && map[2].picture.rgba.empty() && map[4].picture.rgba.empty());
+    {  // a texture without a name goes by its place in the BSP
+        fs::copy_file(base / "qw/textures/dm9/wall.tga", base / "qw/textures/dm9/unnamed_1.tga");
+        std::vector<WorldTexture> n = {named("none"), named("")};
+        assert(replaceTextures(v, "maps/dm9.bsp", n, true, false) == 1 && !n[1].picture.rgba.empty());
+    }
     assert(replaceTextures(v, "maps/dm9.bsp", t, false, true) == 2);
     assert(t[0].picture.rgba.empty() && t[4].picture.rgba[0] == 7 && t[5].picture.rgba[0] == 1);  // a box does not use the map's folder
     assert(loadPicture(v, {"textures/none", "textures/dm9/wall"}, false)->rgba[3] == 0 && !loadPicture(v, {"textures/none"}));

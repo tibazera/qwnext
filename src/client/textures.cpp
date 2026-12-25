@@ -190,8 +190,8 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
     std::atomic<size_t> found{0};
     parallel(textures.size(), [&](size_t i) {
         WorldTexture& t = textures[i];
-        if (t.name.empty() || !(t.item ? items : world) || isSky(t.name)) return;
-        std::string name = t.name;
+        if ((t.name.empty() && t.item) || !(t.item ? items : world) || isSky(t.name)) return;
+        std::string name = t.name.empty() ? "unnamed_" + std::to_string(i) : t.name;  // some maps have them: by place in the file
         if (name[0] == '*') name[0] = '#';
         std::vector<std::string> names;
         for (const std::string& folder : artFolders(t.item ? items : world)) {
