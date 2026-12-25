@@ -472,6 +472,8 @@ int main(int argc, char** argv) {
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         lo.csqc = settings.module["cl_csqc"] != "0";
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
+        const auto probe = settings.vars.find("cl_portpingprobe_enable");
+        lo.findRoute = probe != settings.vars.end() && probe->second != "0";
         const auto patience = settings.vars.find("cl_timeout");
         const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;
         lo.timeout = seconds > 0 ? std::min(seconds, 86400) : 60;

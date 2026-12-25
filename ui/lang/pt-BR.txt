@@ -561,3 +561,5 @@ Glowing cracks, burns and blood that the new looks leave for a few seconds. = Ra
 Teammates (health, armor, weapon, place) = Companheiros (vida, armadura, arma, local)
 On the left = À esquerda
 On the right = À direita
+Look for the best route when connecting = Procurar a melhor rota ao conectar
+Tries 24 ports of yours for less than a second and keeps the one with the lowest ping. = Testa 24 portas suas em menos de um segundo e fica com a de menor ping.

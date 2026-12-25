@@ -1493,6 +1493,19 @@ static void testSettings() {
     assert(blank.sendName() == "qwnext");
 }
 
+// Routes: the port that answers sooner wins, a gain under 1 ms or a server that does not answer changes nothing.
+static void testRoutes() {
+    using qw::Routes;
+    assert(Routes::choose({20, 19.5f, 21}) == 0 && Routes::choose({20, 15, 12, 0}) == 2 && Routes::choose({0, 30, 0}) == 1 && Routes::choose({0, 0}) == 0);
+    const std::atomic<bool> cancel{false};
+    qw::UdpSocket sock;
+    const uint16_t port = qw::freeUdpPort();
+    const auto nobody = qw::Addr::resolve("127.0.0.1:" + std::to_string(port));
+    assert(nobody);
+    const Routes silent = Routes::best(sock, *nobody, 3, 2, cancel);
+    assert(silent.answered == 0 && silent.after == 0);
+}
+
 static void testBrowserParse() {
     // public, private (10/8), loopback, multicast, zero: only the public one survives
     const uint8_t m[] = {0xff, 0xff, 0xff, 0xff, 'd', '\n', 8, 0, 0, 1, 0x6b, 0x6c, 10, 0, 0, 1, 0x6b, 0x6c, 127, 0, 0, 1, 0x6b, 0x6c,
@@ -2755,6 +2768,7 @@ int main() {
     testVwep();
     testCfgImport();
     testPcxSkin();
+    testRoutes();
     testBrowserParse();
     testSettings();
     testPlayerColors();

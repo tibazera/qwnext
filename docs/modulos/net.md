@@ -13,7 +13,16 @@
 | `send(to, data, len)` | `sendto`. Erros são ignorados, porque UDP já é com perda |
 | `recv(out, from, timeoutMs)` | Espera um datagrama com `poll`. Devolve `false` se o tempo esgotar |
 
-Hoje só existe a versão POSIX (Linux, inclusive o WSL). Windows e IPv6 entram junto com o cliente gráfico.
+Funciona em Linux e Windows; IPv6 não existe.
+
+### Melhor rota (`Routes`, `cl_portpingprobe_enable`)
+
+Roteadores no caminho dividem os pacotes entre vários enlaces conforme endereço e porta. Por isso a mesma máquina pode ter pings diferentes para o mesmo servidor, só mudando a porta local. Com `cl_portpingprobe_enable 1` (menu Player, "Look for the best route when connecting"; padrão 0), a thread da conexão testa antes de pedir o desafio:
+
+- 24 portas, 4 rodadas de A2A_PING, uma porta por milissegundo. Antes delas vai uma rodada que não conta, porque o primeiro pacote paga o aquecimento do caminho. São no máximo 120 pacotes. O ezQuake faz de 500 a 1000 sondas, com um pacote por porta por padrão, e assim uma medida de sorte pode vencer.
+- Vale a **média** das 4, e só de portas que responderam a todas. A porta de sempre só perde se a outra ganhar 1 ms ou mais, porque menos que isso é ruído.
+- O console diz o que achou. Servidor que não responde ao ping custa meio segundo e nada muda.
+- As variáveis `cl_portpingprobe_probes`, `_port_probes` e `_delay` do ezQuake não têm efeito.
 
 ## 2. `netchan`: o canal do QuakeWorld
 

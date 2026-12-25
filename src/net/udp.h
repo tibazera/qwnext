@@ -4,7 +4,9 @@
 #include <winsock2.h>
 #endif
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,12 +32,25 @@ public:
     // Waits up to timeoutMs for a datagram. Returns false on timeout.
     bool recv(std::vector<uint8_t>& out, Addr& from, int timeoutMs);
 
+    void swap(UdpSocket& o) { std::swap(fd_, o.fd_); }
+
 private:
+    friend struct Routes;
 #ifdef _WIN32
     SOCKET fd_ = INVALID_SOCKET;
 #else
     int fd_ = -1;
 #endif
+};
+
+// Routers on the way share packets out among several paths by address and port: from another port of ours the same server can
+// be nearer. Pings `to` from the socket given and from `ports` - 1 more, `rounds` times each, and keeps the best in `sock`.
+struct Routes {
+    float before = 0, after = 0;  // mean ping in ms of the first socket (0 = it lost packets) and of the one chosen
+    int answered = 0;             // ports that answered every time; 0 = the server does not answer pings, and nothing changed
+    static Routes best(UdpSocket& sock, const Addr& to, int ports, int rounds, const std::atomic<bool>& cancel);
+    // Which to keep, by the mean of each (0 = lost packets): the first unless another gains a whole ms on it.
+    static size_t choose(const std::vector<float>& means);
 };
 
 // A UDP port that is free on 127.0.0.1 now, 0 if none.

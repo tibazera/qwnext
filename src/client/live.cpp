@@ -118,8 +118,8 @@ public:
     std::string progress() const {
         if (active_) return {};
         if (!downloading()) return haveServerdata_ ? "Joining the game..." : "Connecting to " + opt_.server + "...";
-        std::string s = "Baixando " + dl_->name() + ": " + std::to_string(dl_->percent()) + "%";
-        if (dl_->total() > 0) s += " de " + std::to_string(std::max<int64_t>(1, dl_->total() >> 20)) + " MB";
+        std::string s = "Downloading " + dl_->name() + ": " + std::to_string(dl_->percent()) + "%";
+        if (dl_->total() > 0) s += " of " + std::to_string(std::max<int64_t>(1, dl_->total() >> 20)) + " MB";
         return s;
     }
     const std::string& error() const { return error_; }
@@ -225,6 +225,7 @@ private:
     std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
     Clock::time_point start_ = Clock::now();
     UdpSocket sock_;
+    std::string route_;  // what findRoute found, for the console
     Addr server_{};
     uint16_t qport_ = 0;
     std::unique_ptr<Netchan> chan_;
@@ -324,6 +325,15 @@ void Session::stringCmd(const std::string& s) {
 bool Session::handshake() {
     std::vector<uint8_t> buf;
     Addr from;
+    if (opt_.findRoute) {
+        const Routes r = Routes::best(sock_, server_, 24, 4, cancel_);
+        char t[128] = "Best route: this server does not answer pings";
+        if (r.answered && r.after < r.before) std::snprintf(t, sizeof t, "Best route: %.1f ms, down from %.1f (%d ports tried)", r.after, r.before, r.answered);
+        else if (r.answered && r.before <= 0) std::snprintf(t, sizeof t, "Best route: %.1f ms; the usual port was losing packets", r.after);
+        else if (r.answered) std::snprintf(t, sizeof t, "Best route: %.1f ms, the usual port is as good as any (%d tried)", r.after, r.answered);
+        route_ = t;
+        log("route", route_);
+    }
     for (int attempt = 0; attempt < 5 && !cancel_; ++attempt) {
         sendOob("getchallenge\n");
         auto until = Clock::now() + std::chrono::seconds(2);
@@ -805,6 +815,7 @@ bool Session::catchUp(int sequence) {
 
 bool Session::finishStart(bool ok) {
     if (!ok) return false;
+    if (!route_.empty()) prints_.push_back({2, route_ + "\n"});
     if (!opt_.record.empty()) {
         demo_ = std::make_unique<QwdWriter>(opt_.record);
         if (!demo_->ok()) { fail("cannot write " + opt_.record); return false; }
