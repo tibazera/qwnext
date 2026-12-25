@@ -82,6 +82,8 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 |---|---|
 | `cl_deadbodyfilter` | 1 esconde corpos já parados (último quadro de cada morte), 2 e 3 todos |
 | `cl_gibfilter`, `cl_backpackfilter` | 1 esconde pedaços de corpos, mochilas |
+| `cl_hidenails`, `cl_hiderockets` | 1 esconde pregos, foguetes (o rastro e a luz ficam, como no ezQuake) |
+| `gl_custom_rocket_color`, `_grenade_`, `_spike_`, `_lg_` | Cor lisa "R G B" do que voa; vazia, o padrão, é a do modelo. `_fullbright` 1 brilha sem depender da luz do mapa; com 0 vale a luz do lugar. ponytail: com 0 o ezQuake multiplica a pele pela cor, aqui a cor é lisa; `gl_custom_rlpack_color` e `_lgpack_color` (só em demo) não existem |
 | `cl_muzzleflash`, `r_powerupglow` | 0 sem luz, 1 todos, 2 menos a do jogador da câmera |
 | `r_rocketlight`, `r_explosionlight` | 0 a 1, tamanho da luz |
 | `r_rockettrail`, `r_grenadetrail` | 0 nenhum, 1 o próprio, 2 o do outro. ponytail: os tipos 3 a 13 do ezQuake saem como 1 |

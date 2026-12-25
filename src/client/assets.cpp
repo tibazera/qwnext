@@ -545,14 +545,15 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         const bool remade = body_.models.contains(de.model);
-        const bool tinted = isBody(se.model) && se.tint >= 0 && se.tintMode != 1 && se.tintMode != 3;  // those two leave the skin as it is
+        const bool tinted = se.tint >= 0 && se.tintMode != 1 && se.tintMode != 3;  // those two leave the skin as it is
         if (const int worn = tinted ? tintedSkin(se, *it->second.second, remade) : -1; worn >= 0) de.skin = worn;
         else if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn >= 0) de.skin = worn;
         else if (se.colors >= 0 && remade) de.skin = bodySkin(se.colors);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
         const bool shines = se.model.rfind("progs/bolt", 0) == 0 || se.model.rfind("progs/flame", 0) == 0;
-        if (!shines && !fullbright_) de.light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f);
+        if (se.shines) de.fullLight = true;
+        else if (!shines && !fullbright_) de.light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f);
         if (isBody(se.model) && se.colors >= 0) {  // r_fullbrightSkins
             de.light = std::max(de.light, (8 + 120 * skinLight) / 128);
             de.fullLight = skinLight >= 1;

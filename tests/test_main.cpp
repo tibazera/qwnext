@@ -1194,6 +1194,15 @@ static void testVisualCvars() {
     };
     assert(left({}) == 6 && left({1}) == 5 && left({2}) == 4 && left({0, true}) == 5 && left({0, false, true}) == 5 && left({3, true, true, true}) == 2);
 
+    s.entities.clear();
+    for (const char* m : {"progs/spike.mdl", "progs/s_spike.mdl", "progs/missile.mdl", "progs/bolt2.mdl", "progs/grenade.mdl"}) s.entities.push_back({m, 0});
+    qw::colorProjectiles({{0x112233, false}, {0x445566}, {}, {0x778899}}, s);
+    assert(s.entities[0].tint == 0x778899 && s.entities[1].tint == 0x778899 && s.entities[2].tint == 0x445566 && s.entities[2].shines && s.entities[3].tint == 0x112233 && !s.entities[3].shines && s.entities[4].tint == -1);
+    qw::SceneFilter hide;
+    hide.nails = hide.rockets = true;
+    qw::filterScene(hide, s);
+    assert(s.entities.size() == 2);
+
     SvcParser p{SvcEvents{}};
     p.now = 10;
     p.explosions[0].start = 10;

@@ -325,6 +325,8 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     }
 }
 
+static bool isNail(const std::string& model) { return model == "progs/spike.mdl" || model == "progs/s_spike.mdl"; }
+
 void filterScene(const SceneFilter& f, Scene& s) {
     std::erase_if(s.entities, [&](const SceneEntity& e) {
         if (e.inHand) return false;
@@ -335,8 +337,17 @@ void filterScene(const SceneFilter& f, Scene& s) {
         }
         if (f.gibs && (e.model == "progs/h_player.mdl" || e.model == "progs/gib1.mdl" || e.model == "progs/gib2.mdl" || e.model == "progs/gib3.mdl")) return true;
         if (f.backpacks && e.model == "progs/backpack.mdl") return true;
+        if (f.nails && isNail(e.model)) return true;
+        if (f.rockets && e.model == "progs/missile.mdl") return true;
         return f.flames && flameKind(e) != 0;
     });
+}
+
+void colorProjectiles(const ProjectileColors& c, Scene& s) {
+    for (SceneEntity& e : s.entities) {
+        const ProjectileColor* p = e.model.rfind("progs/bolt", 0) == 0 ? &c.lightning : e.model == "progs/missile.mdl" ? &c.rocket : e.model == "progs/grenade.mdl" ? &c.grenade : isNail(e.model) ? &c.spike : nullptr;
+        if (p && p->color >= 0) e.tint = p->color, e.tintMode = 0, e.shines = p->shines;
+    }
 }
 
 }  // namespace qw

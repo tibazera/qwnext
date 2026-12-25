@@ -2623,7 +2623,14 @@ int main(int argc, char** argv) {
                         else particles.trail(t.key, t.flags, at, scene.now);
                     }
             }
-            qw::filterScene({cvarInt("cl_deadbodyfilter"), cvarInt("cl_gibfilter") != 0, cvarInt("cl_backpackfilter") != 0, cvarInt("r_drawflame") == 0}, scene);
+            qw::filterScene({cvarInt("cl_deadbodyfilter"), cvarInt("cl_gibfilter") != 0, cvarInt("cl_backpackfilter") != 0, cvarInt("r_drawflame") == 0, cvarInt("cl_hidenails") != 0, cvarInt("cl_hiderockets") != 0}, scene);
+            {
+                const auto flies = [&](const std::string& what) {
+                    int rgb = -1;
+                    return qw::ProjectileColor{qw::Settings::parseRgb(cvar("gl_custom_" + what + "_color").value_or(""), rgb) ? rgb : -1, cvarInt("gl_custom_" + what + "_fullbright") != 0};
+                };
+                qw::colorProjectiles({flies("lg"), flies("rocket"), flies("grenade"), flies("spike")}, scene);
+            }
             if (assets && assets->map() == qw::kGalleryMap) {
                 std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model.ends_with("_key.mdl"); });  // KTX marks the spawn points with keys
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);

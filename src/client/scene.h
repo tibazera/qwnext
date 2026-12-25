@@ -29,6 +29,7 @@ struct SceneEntity {
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
     float alpha = 1;      // r_shaftalpha
     int tint = -1, tintMode = 0;  // r_teamskincolor, r_enemyskincolor: 0xRRGGBB over the skin and r_skincolormode; -1 = none
+    bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
 };
 
@@ -109,8 +110,19 @@ struct SceneOptions {
 struct SceneFilter {
     int deadBodies = 0;
     bool gibs = false, backpacks = false, flames = false;
+    bool nails = false, rockets = false;  // cl_hidenails, cl_hiderockets
 };
 void filterScene(const SceneFilter& f, Scene& s);
+
+// gl_custom_lg|rocket|grenade|spike_color and _fullbright: what flies in one plain colour, 0xRRGGBB, -1 = as it is.
+struct ProjectileColor {
+    int color = -1;
+    bool shines = true;
+};
+struct ProjectileColors {
+    ProjectileColor lightning, rocket, grenade, spike;
+};
+void colorProjectiles(const ProjectileColors& c, Scene& s);
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.

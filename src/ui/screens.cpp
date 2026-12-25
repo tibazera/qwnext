@@ -969,6 +969,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
             step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
+            tints("efeitos", "Color of rockets", "gl_custom_rocket_color"),
+            tints("efeitos", "Color of grenades", "gl_custom_grenade_color"),
+            tints("efeitos", "Color of nails", "gl_custom_spike_color"),
+            tints("efeitos", "Color of the lightning", "gl_custom_lg_color"),
+            toggle("efeitos", "Nails in flight", "cl_hidenails", var("cl_hidenails") != "0", "Hidden", "Shown"),
+            toggle("efeitos", "Rockets in flight", "cl_hiderockets", var("cl_hiderockets") != "0", "Hidden", "Shown"),
             pick("efeitos", "Blood", "r_blood", num(std::strtof(var("r_blood").c_str(), nullptr), "%g"), {{"Off", "0"}, {"1x", "1"}, {"2x", "2"}, {"3x", "3"}}),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
