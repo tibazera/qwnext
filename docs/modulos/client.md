@@ -385,7 +385,7 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 
 ## Galeria de modelos (`gallery.h`, `gallery.cpp`)
 
-`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (quando existe em `remaster/`), o novo e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
+`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (de `remaster/`), o novo (os três lugares aparecem sempre; o que não tem arquivo fica vazio com "falta") e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
 
 - O mapa é nosso, gerado por `python tools/gallery_map.py CAMINHO/qw/maps/galeria.bsp`. O servidor precisa do mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena (`galleryEntities`).
 - `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtRemaster`, `kArtNew`, `kArtSkin`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.

@@ -39,20 +39,22 @@ void each(const Gallery& g, F&& f) {
     for (size_t r = 0; r < rows().size(); r++)
         for (size_t i = 0; i < rows()[r].size(); i++) {
             const Item& it = rows()[r][i];
-            std::vector<int> arts = {kArtQuake};
-            if (g.remastered.contains(it.model)) arts.push_back(kArtRemaster);
-            arts.push_back(kArtNew);
+            std::vector<int> arts = {kArtQuake, kArtRemaster, kArtNew};
             if (g.skins.contains(weaponOf(it.model))) arts.push_back(kArtSkin);
             const float x = -864 + 240 * static_cast<float>(i), y = -448 + 224 * static_cast<float>(r);
             const float n = static_cast<float>(arts.size()), step = n > 3 ? 56.0f : 64.0f;
             for (size_t a = 0; a < arts.size(); a++) f(it, arts[a], x - step * (static_cast<float>(a) - (n - 1) / 2), x, y);  // seen from the front: Quake's on the left
         }
 }
+bool there(const Gallery& g, const Item& it, int art) {
+    return art == kArtRemaster ? g.remastered.contains(it.model) : art != kArtNew || g.fresh.contains(it.model);
+}
 }  // namespace
 
 std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
     std::vector<SceneEntity> out;
     each(g, [&](const Item& it, int art, float x, float, float y) {
+        if (!there(g, it, art)) return;
         SceneEntity e;
         e.model = it.model;
         e.art = art;
@@ -93,7 +95,9 @@ std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english) {
     each(g, [&](const Item& it, int art, float x, float middle, float y) {
         const float top = it.model == std::string(kPlayerModel) ? 64.0f : it.lift + 44;
         if (art == kArtQuake) out.push_back({english ? it.english : it.name, {middle, y, top + 20}});
-        out.push_back({art == kArtQuake ? "Quake" : art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(it.model)), {x, y, top}});
+        std::string text = art == kArtQuake ? "Quake" : art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(it.model));
+        if (!there(g, it, art)) text += english ? ": none" : ": falta";
+        out.push_back({std::move(text), {x, y, there(g, it, art) ? top : it.lift + 24}});
     });
     return out;
 }

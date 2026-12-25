@@ -1114,7 +1114,7 @@ static void testVwep() {
 }
 
 static void testGallery() {
-    const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, true};
+    const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, {"progs/armor.mdl", "progs/quaddama.mdl"}, true};
     const auto all = qw::galleryEntities(0, skins);
     std::set<int> numbers;
     int quake = 0, ours = 0, third = 0, held = 0;
@@ -1125,8 +1125,8 @@ static void testGallery() {
         (e.art == qw::kArtQuake ? quake : e.art == qw::kArtNew ? ours : third)++;
         assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
     }
-    assert(numbers.size() == all.size() && quake == ours && held == 2 && third == 3 + 4);  // rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
-    assert(qw::galleryLabels(skins, false).size() == all.size() - 2 + static_cast<size_t>(quake));
+    assert(numbers.size() == all.size() && ours == 4 && held == 1 && third == 3 + 4);  // rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
+    assert(qw::galleryLabels(skins, false).size() == static_cast<size_t>(4 * quake + 3));
 }
 
 static void testVisualCvars() {

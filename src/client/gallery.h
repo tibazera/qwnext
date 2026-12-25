@@ -19,7 +19,8 @@ struct GalleryLabel {
 // What there is to show beside Quake's own and the new ones.
 struct Gallery {
     std::map<std::string, std::string> skins = {};  // weapon -> the arsenal skin of the last column
-    std::set<std::string> remastered = {};          // models with a remastered version: a column between Quake's and the new one
+    std::set<std::string> remastered = {};          // models with a remastered version; the others leave that place empty, and say so
+    std::set<std::string> fresh = {};               // models with a new version, likewise
     bool vwep = false;                              // the player shows the weapons in his hands too, one after the other
 };
 std::vector<SceneEntity> galleryEntities(double t, const Gallery& g);

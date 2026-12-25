@@ -82,8 +82,13 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     if (map == kGalleryMap) {
         gallery.vwep = vfs_.read(kEmptyHands).has_value();
         gallery.remastered.clear();
-        for (const SceneEntity& e : galleryEntities(26, gallery))
-            if (vfs_.read(artFolders(1)[0] + e.model.substr(0, e.model.size() - 4) + ".md3", true)) gallery.remastered.insert(e.model);
+        gallery.fresh.clear();
+        for (const SceneEntity& e : galleryEntities(26, gallery)) {
+            const std::string stem = e.model.substr(0, e.model.size() - 4);
+            std::string folder;
+            if (vfs_.read(artFolders(1)[0] + stem + ".md3", true)) gallery.remastered.insert(e.model);
+            if (findMd3(stem, 2, &folder) && folder != artFolders(1)[0]) gallery.fresh.insert(e.model);
+        }
         for (int second = 0; second <= 24; second += 3)  // every weapon that the player there shows
             for (const SceneEntity& e : galleryEntities(second, gallery))
                 if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
