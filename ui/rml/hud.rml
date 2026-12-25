@@ -62,18 +62,18 @@ slot.active .k { color: #ffc894; }
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; margin-left: -360dp; max-height: 74%; overflow: hidden;
           background-color: #0a0d13f0; border: 1dp #ffffff24; border-radius: 4dp; }
 #scores .title { display: flex; align-items: center; height: 44dp; padding: 0 16dp; background-color: #ffffff0c; }
-#scores .title b { display: block; flex: 1; overflow: hidden; white-space: nowrap; font-family: Oxanium; font-weight: bold; font-size: 20dp; color: #f4f6fa; }
+#scores .title b { display: block; flex: 1; overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 20dp; color: #f4f6fa; }
 #scores .title i { display: block; margin-left: 16dp; white-space: nowrap; color: #c3cad5; font-size: 15dp; }
 srow { display: flex; align-items: center; height: 30dp; padding: 0 16dp; font-size: 16dp; color: #eef1f6; }
 .dense srow { height: 23dp; font-size: 14dp; }
 srow.head { height: 26dp; color: #a9b2c0; font-size: 13dp; }
-srow.team { margin-top: 6dp; height: 38dp; border-top: 1dp #ffffff24; color: #ffffff; font-family: Oxanium; font-weight: bold; font-size: 20dp; }
+srow.team { margin-top: 6dp; height: 38dp; border-top: 1dp #ffffff24; color: #ffffff; font-weight: bold; font-size: 20dp; }
 .dense srow.team { height: 28dp; font-size: 17dp; margin-top: 2dp; }
 srow.me { background-color: #ff8c1a3c; }
 srow .frags { position: relative; display: block; width: 52dp; height: 22dp; line-height: 22dp; margin-right: 16dp; text-align: center;
-              font-family: Oxanium; font-weight: bold; font-size: 18dp; color: #ffffff; }
+              font-weight: bold; font-size: 18dp; color: #ffffff; }
 .dense srow .frags { height: 18dp; line-height: 18dp; font-size: 15dp; }
-srow.head .frags { color: #a9b2c0; font-family: "DejaVu Sans"; font-weight: normal; font-size: 13dp; }
+srow.head .frags { color: #a9b2c0; font-weight: normal; font-size: 13dp; }
 srow.team .frags { font-size: 26dp; }
 .dense srow.team .frags { font-size: 20dp; }
 srow .frags sw { position: absolute; left: 0; right: 0; height: 50%; display: block; }
@@ -85,6 +85,12 @@ srow .tm { display: block; width: 110dp; overflow: hidden; white-space: nowrap; 
 srow .n { display: block; width: 66dp; text-align: right; font-size: 15dp; color: #c3cad5; }
 srow.head .n { font-size: 13dp; color: #a9b2c0; }
 srow .n.bad { color: #ff8f7d; font-weight: bold; }
+.plain #scores .title b, .plain srow.team, .plain srow .frags { font-family: Oxanium; }
+.plain srow.head .frags { font-family: "DejaVu Sans"; }
+.charset srow.team, .charset #scores .title b { font-size: 17dp; }
+.charset srow .frags { font-size: 15dp; }
+.charset srow.head .frags { font-size: 13dp; }
+.charset srow.team .frags { font-size: 18dp; }
 #scores .none { display: block; padding: 14dp 16dp; color: #c3cad5; font-size: 15dp; }
 #specs { display: block; margin-top: 8dp; padding: 9dp 16dp; border-top: 1dp #ffffff24; color: #c3cad5; font-size: 14dp; }
 #rtc { position: absolute; top: 36dp; left: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #e8edf4;

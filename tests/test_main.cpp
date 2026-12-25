@@ -603,6 +603,20 @@ static void testBspWorld() {
         assert(atlas.pixels[2 * 256 + 4] == 70);
         assert(qw::lightstyleScale("m", 0) == 1.0f && qw::lightstyleScale("az", 0.1) == 25 * 22 / 264.0f);
     }
+    {  // a face without light in a lit map is black, and dynamic lights still reach it
+        auto wa = *w;
+        wa.faces[0].lightofs = -1;
+        wa.faces[0].lmW = wa.faces[0].lmH = 1;
+        std::array<float, 64> one; one.fill(1.0f);
+        const auto atlas = qw::buildLightmapAtlas(wa, one);
+        assert(atlas.pixels[0] == 0 && atlas.pixels[1] == 0);
+        auto dark = bsp;
+        uint32_t faces;
+        std::memcpy(&faces, &dark[4 + 7 * 8], 4);
+        std::fill_n(dark.begin() + faces + 16, 4, uint8_t{255});  // its lightofs
+        const auto d = qw::loadBspWorld(dark);
+        assert(d && d->faces[0].lmW == 1 && d->faces[0].lightofs == -1);
+    }
     auto bad = bsp; bad[0] = 30;  // Half-Life BSP is refused
     assert(!qw::loadBspWorld(bad));
     if (const char* path = std::getenv("QWNEXT_BSP")) {  // optional: a real map

@@ -21,6 +21,7 @@ Renderizador do M2 em Vulkan 1.3 direto (decisão M2-D1): dynamic rendering, syn
   - agrupa as faces por (textura, iluminada), cada grupo vira um draw;
   - vértices e índices ficam em memória host-visible mapeada (`ponytail:` copiar para memória do dispositivo quando aparecer em profiling).
 - `updateLightmap(atlas, err)`: reenvia os luxels para a animação de lightstyles.
+- Face sem luz gravada (`lightofs` -1) num mapa que tem luz é preta, não acesa: ganha um lightmap de 1x1 com zero, e as luzes dinâmicas ainda somam nela.
 - `renderOffscreen(camera, w, h, rgba, err)`: desenha num alvo próprio (RGBA8 mais profundidade D32, ou D24S8 quando D32 não existe) e lê de volta com as barreiras cópia → host. Devolve RGBA com linhas compactas, a de cima primeiro.
 
 Erros viram `VkError` dentro do módulo e saem como `false` e texto em `err`. Objetos parcialmente criados são destruídos: a pilha `cleanup_` e as funções `destroy` tratam o caso.

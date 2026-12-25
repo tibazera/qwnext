@@ -21,7 +21,7 @@ static void compose(LightmapAtlas& a, const BspWorld& w, const std::array<float,
         for (size_t y = 0; y < f.lmH; y++)
             for (size_t x = 0; x < f.lmW; x++) {
                 float sum = 0;
-                for (int s = 0; s < 4 && f.styles[s] != 255; s++)
+                for (int s = 0; s < 4 && f.lightofs >= 0 && f.styles[s] != 255; s++)
                     sum += w.lighting[f.lightofs + s * area + y * f.lmW + x] * (f.styles[s] < 64 ? scale[f.styles[s]] : 1.0f);
                 a.pixels[(a.facePos[fi][1] + y) * a.size + a.facePos[fi][0] + x] =
                     static_cast<uint8_t>(std::min(255.0f, sum + 0.5f));

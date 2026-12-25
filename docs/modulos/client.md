@@ -231,6 +231,8 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 - **Relógio:** a chegada dos pacotes é alisada, para o tremor da rede não virar tremor na tela. As entidades usam a hora da física do servidor (`FTE_PEXT_ACCURATETIMINGS`, stat 17).
 - **`cl_nolerp 1`:** jogadores e entidades só mudam quando chega pacote.
 - **Raio (`cl_fakeshaft`, padrão 1):** o servidor só diz onde o raio está 10 vezes por segundo. Com 1, o raio de cada jogador segue a mira dele em todo quadro e para no mapa; com 0, vai aonde o servidor disse. A chave `fakeshaft` do serverinfo limita o valor.
+- **Impacto do raio:** só quando ele termina numa parede (`surfaceNormal` diz se há uma). Clarão, faíscas e um ponto quente de 0,7 s nascem 3 unidades para fora dela; no ar não há impacto.
+- **Balanço da vista (`cl_bob`):** fora do chão (pulo, nado) fica no último valor, como no `V_CalcBob` do ezQuake. Os `gfx_preset` não mexem nele.
 - **Entrada:** o comando leva as teclas e a mira do próprio quadro. Um toque mais curto que 13 ms (roda do mouse) não se perde.
 - **Fim de partida:** `svc_intermission` fixa a câmera e mostra o placar.
 - **Demos:** num `.qwd` de jogador a mira vem dos registros `dem_cmd`; as nossas gravações agora os preenchem.

@@ -180,7 +180,7 @@ struct Screens::Impl {
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
-            if (d) d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+            if (d) d->SetClass("charset", d != menuDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {

@@ -17,6 +17,7 @@ unsigned char charsetGlyph(char32_t c) {
     static const char kLatin[] =  // U+00C0 to U+00FF
         "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPsaaaaaaaceeeeiiiidnooooo/ouuuuypy";
     if (c >= 32 && c < 127) return static_cast<unsigned char>(c);
+    if (c >= 0xE000 && c <= 0xE0FF) return static_cast<unsigned char>(c);  // qwGlyphs
     if (c >= 0xC0 && c <= 0xFF) return static_cast<unsigned char>(kLatin[c - 0xC0]);
     if (c == 0xA0) return ' ';
     if (c == 0xB7 || c == 0x2022) return 5;  // Quake's own dot

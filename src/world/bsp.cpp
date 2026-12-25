@@ -143,6 +143,9 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
                 face.lightofs = lightofs;
                 for (size_t i = base; i < w.vertices.size(); i++)
                     for (int a = 0; a < 2; a++) w.vertices[i].lm[a] = w.vertices[i].st[a] / 16 - bmin[a] + 0.5f;
+            } else if (!(flags & 1) && !w.lighting.empty()) {  // no light reaches it in a map that is lit: black, not fullbright
+                face.lmW = face.lmH = 1;
+                for (size_t i = base; i < w.vertices.size(); i++) w.vertices[i].lm[0] = w.vertices[i].lm[1] = 0.5f;
             }
 
             for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan

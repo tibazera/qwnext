@@ -182,6 +182,7 @@ As imagens ficam em `textures/hud/` na pasta do jogo (arte nossa, fora do reposi
 - `CharsetFont` estende o motor de fontes padrão do RmlUi: a família `charsetN` é nossa, as outras seguem para o FreeType. Cada charset escolhido ganha uma família nova, o que refaz o layout sozinho.
 - A imagem é reduzida para o tamanho exato da letra na tela; ampliada, só em múltiplos inteiros (`charsetAt`).
 - Letras acentuadas usam a forma sem acento (`charsetGlyph`). Imagem sem transparência usa o próprio brilho como transparência.
+- Placar: com charset ligado, tudo usa o charset, e os nomes mantêm as letras especiais e coloridas do Quake (`qwGlyphs`, U+E000 + byte). Sem charset, `qwReadable`.
 
 ### Fonte do texto (como no unezQuake)
 

@@ -21,4 +21,15 @@ inline std::string qwReadable(std::string_view s) {
     return o;
 }
 
+// The same text for a charset, which has every glyph: those that are not ASCII go as U+E000 + byte (the charset font draws them).
+inline std::string qwGlyphs(std::string_view s) {
+    std::string o;
+    for (unsigned char c : s) {
+        if (c == 10 || c == 13) continue;
+        if (c >= 32 && c < 127) o += static_cast<char>(c);
+        else { o += '\xEE'; o += static_cast<char>(0x80 | c >> 6); o += static_cast<char>(0x80 | (c & 63)); }
+    }
+    return o;
+}
+
 }  // namespace qw

@@ -11,9 +11,9 @@ using S = FxParticle::Shape;
 constexpr float kUp[3] = {0, 0, 1}, kNone[3] = {0, 0, 0};
 
 // Which way is out of the wall at p: 14 points around it vote with the map's contents. Up when they cannot tell.
-void surfaceNormal(const Collision* solid, const float p[3], float n[3]) {
+bool surfaceNormal(const Collision* solid, const float p[3], float n[3]) {
     n[0] = n[1] = 0; n[2] = 1;
-    if (!solid) return;
+    if (!solid) return false;
     float sum[3] = {0, 0, 0};
     for (int x = -1; x <= 1; x++)
         for (int y = -1; y <= 1; y++)
@@ -28,6 +28,7 @@ void surfaceNormal(const Collision* solid, const float p[3], float n[3]) {
     const float len = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
     if (len > 0.5f)
         for (int k = 0; k < 3; k++) n[k] = sum[k] / len;
+    return len > 0.5f;
 }
 }  // namespace
 
@@ -192,10 +193,12 @@ void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen
         beamNext_[i] = now + 0.04;
         const float* end = seen && i < seen->beamEnds.size() ? seen->beamEnds[i].data() : b.end;
         float n[3];
-        surfaceNormal(solid, end, n);
-        emit({S::Glow, 22, 14, 0x80b0ffb0, 0x3050ff00, 0.1f, 0, 0}, end, kNone, now);
-        burst({S::Spark, 0.4f, 0.15f, 0xc0e0ffff, 0x4060ffd0, 0.3f, 2, 500}, 4, end, n, 0.9f, 80, 300, now);
-        if (rnd() < 0.3f) burst({S::Smoke, 3, 12, 0x60606880, 0x50505800, 0.8f, 2, -40}, 1, end, n, 0.5f, 10, 40, now);
+        if (!surfaceNormal(solid, end, n)) continue;  // it ends in the air or in a player: nothing to burn
+        const float at[3] = {end[0] + n[0] * 3, end[1] + n[1] * 3, end[2] + n[2] * 3};  // out of the wall, or it hides half of it
+        emit({S::Glow, 34, 20, 0x90c0ffd0, 0x3050ff00, 0.1f, 0, 0}, at, kNone, now);
+        emit({S::Glow, 7, 3, 0xffc890ff, 0xff401000, 0.7f, 0, 0}, at, kNone, now);  // the spot stays hot: a trail where the bolt went
+        burst({S::Spark, 0.6f, 0.2f, 0xe0f0ffff, 0x4060ffd0, 0.4f, 2, 600}, 7, at, n, 0.8f, 120, 380, now);
+        if (rnd() < 0.5f) burst({S::Smoke, 3, 14, 0x70707890, 0x50505800, 0.9f, 2, -40}, 1, at, n, 0.5f, 15, 50, now);
     }
 }
 

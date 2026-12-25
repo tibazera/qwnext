@@ -1239,13 +1239,13 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_msaa 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"medio", "r_msaa 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"alto", "r_msaa 4; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"maximo", "r_msaa 8; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_msaa 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0"},
+                {"medio", "r_msaa 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"alto", "r_msaa 4; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"maximo", "r_msaa 8; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1"}};
             static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}};
             const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
@@ -2472,8 +2472,10 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = playing() && view->drawn && view->turned ? view->angles[k] : scene.angles[k]; }
                 camMap = mapKey;
                 // V_CalcBob (cl_bob 0.02, cl_bobcycle 0.6, cl_bobup 0.5): view and weapon rise and fall with the walking speed
-                float bob = 0;
-                if (settings.viewBob) {
+                static float bob = 0;
+                if (!settings.viewBob) bob = 0;
+                else if (playing() && !own.onground) cam.origin[2] += bob;  // in the air and swimming it stays as it was
+                else {
                     const float* v = playing() ? own.velocity : ps.playerStates[scene.tracked].velocity;
                     const double t = SDL_GetTicksNS() / 1e9, kCycle = 0.6, kUp = 0.5;
                     double c = std::fmod(t, kCycle) / kCycle;
@@ -2654,7 +2656,8 @@ int main(int argc, char** argv) {
                 if (hs.scores) {
                     const int me = playing() ? parser()->playernum : scene.tracked;
                     const qw::SvcParser& ps = *parser();
-                    auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };
+                    const auto shownName = [&](const std::string& s) { return settings.charset == "off" ? qw::qwReadable(s) : qw::qwGlyphs(s); };
+                    auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : shownName(it->second); };
                     hs.scoreTitle = info("hostname");
                     hs.scoreInfo = ps.models.size() > 1 && ps.models[1].size() > 9 ? ps.models[1].substr(5, ps.models[1].size() - 9) : "";
                     for (const std::string& more : {info("mode"), info("status")}) if (!more.empty()) hs.scoreInfo += ", " + more;
@@ -2663,11 +2666,11 @@ int main(int argc, char** argv) {
                     std::vector<std::pair<int, qw::HudState::Row>> rows;
                     for (int k = 0; k < qw::kMaxClients; k++) {
                         const qw::PlayerInfo& pi = ps.players[k];
-                        const std::string name = qw::qwReadable(qw::infoStr(pi.userinfo, "name"));
+                        const std::string name = shownName(qw::infoStr(pi.userinfo, "name"));
                         if (name.empty()) continue;
                         if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) { hs.spectators += (hs.spectators.empty() ? "" : ", ") + name; continue; }
                         const int c = qw::playerColors(pi.userinfo);
-                        qw::HudState::Row r{name, qw::qwReadable(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
+                        qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
                                             std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
                         r.lagging = pi.ping >= 100;
                         r.losing = pi.pl > 0;
