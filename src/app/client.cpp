@@ -1987,13 +1987,13 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
-                {"qwnext", "r_msaa 0; r_shadows 0; gl_caustics 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0"},
-                {"medio", "r_msaa 0; r_shadows 0; gl_caustics 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"alto", "r_msaa 4; r_shadows 1; gl_caustics 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"maximo", "r_msaa 8; r_shadows 1; gl_caustics 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
-                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1"}};
+                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"qwnext", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0"},
+                {"medio", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"alto", "r_msaa 4; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"maximo", "r_msaa 8; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1"}};
             static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}};
             const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
@@ -4190,6 +4190,7 @@ int main(int argc, char** argv) {
             if (!fxOn) effects.reset();
             else {
                 effects.flames(scene, cam.origin, scene.now);
+                effects.coronas(assets->mapLamps(), cam.origin, scene.now, cvarFloat("gl_coronas"));
                 if (collision) effects.rain(*collision, assets->skyFaces(), cam.origin, scene.now, cvarFloat("gl_weather_rain"));
             }
             bool fxClear = false;

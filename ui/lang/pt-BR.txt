@@ -830,3 +830,5 @@ Rain under the open sky = Chuva a céu aberto
 Steady = Constante
 Heavy = Forte
 It falls only where the map has sky straight above. = Só cai onde o mapa tem céu logo acima.
+Glow around lamps = Brilho em volta das lâmpadas
+A halo in front of the lamps in the walls and ceilings of the map. = Um halo na frente das lâmpadas das paredes e do teto do mapa.

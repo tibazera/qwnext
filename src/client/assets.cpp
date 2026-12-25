@@ -66,6 +66,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
     if (const auto hulls = Collision::load(*bsp)) markWet(*p.world, *hulls);
+    p.sky = skyTriangles(*p.world);
     fillBlankTextures(vfs_, map, p.world->textures);
     const bool gallery = map == kGalleryMap;
     std::vector<std::string> boxes = precache;
@@ -81,6 +82,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (stop_) return p;
     if (art.world || art.items || !art.texturePack.empty()) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack);
     if (stop_) return p;
+    p.lamps = lamps(*p.world, palette_.data());
     std::array<float, 64> normal;
     normal.fill(1.0f);
     p.atlas = buildLightmapAtlas(*p.world, normal);
@@ -170,7 +172,8 @@ bool Assets::step(std::string& err, bool wait) {
         std::vector<Picture> sent;  // on the GPU now; freeing them takes Windows 5 ms, so another thread does
         for (WorldTexture& t : world_->textures) sent.push_back(std::exchange(t.picture, {}));
         floor_ = FloorLight(*world_);
-        sky_ = skyTriangles(*world_);
+        sky_ = std::move(p.sky);
+        lamps_ = std::move(p.lamps);
         map_ = next_;
         faces_ = world_->faces.size();
         atlasSize_ = atlas_.size;

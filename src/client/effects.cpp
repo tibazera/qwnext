@@ -54,7 +54,7 @@ bool nearestWall(const Collision* solid, const float p[3], float reach, float at
 void Effects::reset() {
     out_.clear();
     rain_.clear();
-    rainAt_ = 0;
+    rainAt_ = haloAt_ = 0;
     trails_.clear();
     beamNext_.fill(0);
     flameNext_.clear();
@@ -442,6 +442,26 @@ void Effects::rain(const Collision& solid, const std::vector<SkyTriangle>& sky, 
         if (far < 450) flat(S::Wave, 0.5f, 5, 0x8fa4c050, 0x50607000, 0.3f, p, up, true, rainAt_ + life);
         rain_.insert(rain_.end(), out_.begin() + static_cast<std::ptrdiff_t>(since), out_.end());
         out_.resize(since);
+    }
+}
+
+void Effects::coronas(const std::vector<Lamp>& lamps, const float eye[3], double now, float strength) {
+    constexpr double kStep = 0.25;  // a halo looks the same in every step, so the steps join
+    if (!(strength > 0) || lamps.empty() || now < haloAt_) return;
+    if (epoch_ < 0) epoch_ = now;
+    const double from = now - haloAt_ < kStep ? haloAt_ : now;
+    haloAt_ = from + kStep;
+    for (const Lamp& l : lamps) {
+        const float d[3] = {l.pos[0] - eye[0], l.pos[1] - eye[1], l.pos[2] - eye[2]};
+        if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > 1600.0f * 1600) continue;
+        FxParticle p;
+        for (int k = 0; k < 3; k++) p.org[k] = l.pos[k], p.vel[k] = l.normal[k], p.color0[k] = p.color1[k] = static_cast<uint8_t>(l.rgb >> (16 - 8 * k));
+        p.color0[3] = p.color1[3] = static_cast<uint8_t>(std::min(strength, 2.0f) * 127);
+        p.born = clock(from);
+        p.life = static_cast<float>(kStep);
+        p.size0 = p.size1 = l.size;
+        p.shape = S::Halo;
+        rain_.push_back(p);
     }
 }
 

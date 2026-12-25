@@ -30,7 +30,7 @@ void main() {
     hot = color0.rgb;
     if (age < 0.0 || age >= 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }  // not born yet or dead: clipped away
     float decay = exp(-motion.x * t);
-    bool still = look.x > 8.5 && look.x < 12.5;  // Wave, Scar, Ribbon, Stain
+    bool still = look.x > 8.5 && look.x < 12.5 || look.x > 14.5;  // Wave, Scar, Ribbon, Stain, Halo
     vec3 p = orgBorn.xyz;
     if (!still) p += velLife.xyz * (motion.x > 0.001 ? (1.0 - decay) / motion.x : t);
     if (!still) p.z -= 0.5 * motion.y * t * t;
@@ -38,6 +38,12 @@ void main() {
     float size = look.x == 6.0 ? motion.z : mix(motion.z, motion.w, grow);
     softness = clamp(size * 0.5, 0.5, 16.0);
     vec3 ax = pc.right.xyz, ay = pc.up.xyz;
+    if (look.x > 14.5) {  // halo: pulled towards the eye, out of the wall, and gone when the lamp is seen from the side
+        vec3 to = pc.eye.xyz - p;
+        float far = max(length(to), 0.1);
+        tint.a *= smoothstep(0.0, 0.6, abs(dot(velLife.xyz, to / far))) * smoothstep(40.0, 140.0, far) * smoothstep(1600.0, 1100.0, far);
+        p += to / far * min(size * 0.7, far * 0.5);
+    }
     if (look.x == 14.0) {  // mote: its way winds more and more, and it turns
         float w = min(t * 1.6, 1.0) * 5.0, h = look.y * 40.0;
         p += vec3(sin(t * 3.1 + h) + sin(t * 5.3 + h * 1.7) * 0.5, cos(t * 2.7 + h * 1.3) + sin(t * 4.9 + h) * 0.5, sin(t * 2.3 + h * 2.1)) * w;

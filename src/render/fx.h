@@ -6,7 +6,7 @@
 namespace qw {
 
 struct FxParticle {
-    enum Shape { Glow, Smoke, Spark, Ring, Fire, Drop, Flame, Plasma, Shell, Wave, Scar, Ribbon, Stain, Thread, Mote };  // fx.frag draws each one; Glow, Spark, Ring and Fire add light
+    enum Shape { Glow, Smoke, Spark, Ring, Fire, Drop, Flame, Plasma, Shell, Wave, Scar, Ribbon, Stain, Thread, Mote, Halo };  // fx.frag draws each one; Glow, Spark, Ring and Fire add light
     float org[3] = {0, 0, 0};
     float born = 0;                // seconds on the effects clock (Effects::clock); may lie ahead (a delayed puff)
     float vel[3] = {0, 0, 0};
@@ -20,6 +20,7 @@ struct FxParticle {
 // Plasma and Shell are balls, worked out inside their quad. Wave (a ring) and Scar (hot cracks) lie flat and do not move: vel is
 // the way they face, gravity 1 keeps them to the wall behind them. Ribbon is a piece of a trail: it goes from org to org + vel,
 // Stain lies flat like Scar; Thread is a drop drawn out along its way.
+// Halo stands still in front of a lamp, whose way of facing is in vel.
 // Mote is a sliver of light that wanders off, turning and twinkling.
 // Ribbon: drag and gravity are how far along the whole trail its two ends are, so that the pieces join.
 static_assert(sizeof(FxParticle) == 64, "matches the instance attributes in renderer.cpp");

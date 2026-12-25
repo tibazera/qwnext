@@ -27,6 +27,7 @@ namespace qw {
 class Assets {
 public:
     const std::vector<SkyTriangle>& skyFaces() const { return sky_; }  // the map's, for rain
+    const std::vector<Lamp>& mapLamps() const { return lamps_; }
     Assets(const Vfs& vfs, Renderer& r) : vfs_(vfs), r_(r) {}
     // Reads gfx/palette.lmp. Call once before loadMap.
     bool loadPalette(std::string& err);
@@ -126,6 +127,7 @@ private:
     bool patient_ = false;  // loadMap: nothing goes on without its picture (one frame of a viewer)
     FloorLight floor_;
     std::vector<SkyTriangle> sky_;
+    std::vector<Lamp> lamps_;
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
     static int newArt(const std::string& model, const NewArt& a);
@@ -147,7 +149,7 @@ private:
     LightmapAtlas atlas_;
     bool fullbright_ = false;
     std::array<float, 64> styles_{};
-    struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; std::vector<std::shared_ptr<Staged>> ready; };
+    struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; std::vector<std::shared_ptr<Staged>> ready; std::vector<SkyTriangle> sky; std::vector<Lamp> lamps; };
     Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
     std::optional<Prepared> arrived_;  // its textures are on their way to the GPU, some each frame: the first sent_
     size_t sent_ = 0;

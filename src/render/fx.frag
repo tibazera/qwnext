@@ -77,6 +77,9 @@ void main() {
         float d = clamp(body * 2.0, 0.0, 1.0) * smoothstep(age * 0.8, age * 0.8 + 0.35, n + body * 0.35) * a;
         vec3 hot = mix(tint.rgb * (0.25 + 1.1 * n), min(tint.rgb * 1.2 + 0.22, vec3(1.0)), smoothstep(0.55, 1.0, d * n * 1.6) * (1.0 - age));
         color = vec4(hot * d * mix(1.0, pc.misc.y, 0.4 * (1.0 - age)), d * 0.88);
+    } else if (vlook.x > 14.5) {  // halo: a bright middle and a wide veil
+        float d = max(1.0 - r, 0.0);
+        color = vec4(tint.rgb * (d * d * 0.55 + pow(d, 6.0) * 0.6) * a, 0.0);
     } else if (vlook.x > 13.5) {  // mote: a sliver, sharp at both ends
         float d = max(1.0 - abs(quad.x) - quad.y * quad.y, 0.0);
         color = vec4((heatOf(0.85 - age * 0.8) + vec3(d * d * 0.6)) * smoothstep(0.0, 0.25, d) * a * (1.0 - age * age) * pc.misc.y * 1.3, 0.0);

@@ -45,6 +45,8 @@ public:
     void flames(const Scene& s, const float eye[3], double now);
     // gl_weather_rain: drops around the eye wherever the sky is straight above, with rings where they land.
     void rain(const Collision& solid, const std::vector<SkyTriangle>& sky, const float eye[3], double now, float amount);
+    // gl_coronas: a halo around each lamp of the map near the eye.
+    void coronas(const std::vector<Lamp>& lamps, const float eye[3], double now, float strength);
     void reset();
     // Particles emitted since the last call, for Renderer::addFx. cleared: drop the ones already there first.
     std::vector<FxParticle> take(bool& cleared);
@@ -65,7 +67,7 @@ private:
     float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
     float crnd() { return rnd() * 2 - 1; }
     std::vector<FxParticle> out_, rain_;  // rain_: not touched by fx_amount and the like (a drop that lived longer would fall through the floor)
-    double rainAt_ = 0;
+    double rainAt_ = 0, haloAt_ = 0;
     bool cleared_ = true;
     double epoch_ = -1, now_ = -1;
     uint64_t seen_ = 0;

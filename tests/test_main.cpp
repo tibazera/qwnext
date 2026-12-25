@@ -3020,6 +3020,14 @@ int main() {
         w.faces[1].firstIndex = 6, w.faces[1].indexCount = 3, w.faces[1].texture = 1;
         w.models.resize(1);
         w.models[0].firstFace = 0, w.models[0].numFaces = 2;
+        w.textures[1].name = "tLight1", w.textures[1].width = w.textures[1].height = 32, w.textures[1].pixels.assign(1024, 230);
+        w.vertices[1].st[0] = w.vertices[2].st[1] = 64, w.vertices[3] = w.vertices[2];
+        uint8_t pal[768] = {};
+        pal[690] = 200, pal[691] = 100;
+        const auto lit = qw::lamps(w, pal);  // the middle of the picture falls three times on that triangle, two on its long side
+        assert(lit.size() == 3 && lit[0].pos[0] == 16 && lit[0].pos[1] == 16 && lit[0].rgb == 0xff7f00 && std::fabs(lit[0].normal[2]) == 1);
+        w.textures[1].pixels.assign(1024, 100);
+        assert(qw::lamps(w, pal).empty());  // off
         const auto sky = qw::skyTriangles(w);
         assert(sky.size() == 2 && sky[0][3] == 64 && sky[0][7] == 64);
     }

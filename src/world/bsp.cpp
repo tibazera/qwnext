@@ -349,4 +349,73 @@ std::vector<SkyTriangle> skyTriangles(const BspWorld& w) {
     return out;
 }
 
+// The colour of what shines by itself in rows from..to (0..1) of the picture that is drawn; 0 = a lamp that is off.
+static uint32_t brightColor(const WorldTexture& t, const uint8_t* palette, float from, float to) {
+    const bool own = !t.picture.rgba.empty();
+    const size_t wide = own ? t.picture.w : t.width, high = own ? t.picture.h : t.height, all = own ? t.picture.rgba.size() / 4 : t.pixels.size();
+    const size_t end = std::min(all, static_cast<size_t>(to * static_cast<float>(high)) * wide), step = std::max<size_t>(1, wide * high / 16384) | 1;
+    float sum[3] = {}, most = 0;
+    size_t seen = 0, lit = 0;
+    for (size_t i = static_cast<size_t>(from * static_cast<float>(high)) * wide; i < end; i += step) {
+        const uint8_t* q = own ? &t.picture.rgba[i * 4] : palette + t.pixels[i] * 3;
+        const float shine = own ? static_cast<float>(q[3]) / 255 : t.pixels[i] >= 224 && t.pixels[i] != 255 ? 1.0f : 0.0f;
+        const float bright = static_cast<float>(q[0] + q[1] + q[2]) / 765, weight = bright * bright * shine;
+        seen++, lit += shine > 0.3f;
+        for (int k = 0; k < 3; k++) sum[k] += weight * static_cast<float>(q[k]);
+    }
+    if (lit * 100 < seen || !(most = std::max({sum[0], sum[1], sum[2]}))) return 0;
+    uint32_t rgb = 0;
+    for (const float k : sum) rgb = rgb << 8 | static_cast<uint32_t>(k / most * 255);
+    return rgb;
+}
+
+std::vector<Lamp> lamps(const BspWorld& w, const uint8_t* palette) {
+    std::vector<Lamp> out;
+    if (w.models.empty()) return out;
+    for (uint32_t fi = w.models[0].firstFace; fi < w.models[0].firstFace + w.models[0].numFaces; fi++) {
+        const WorldFace& f = w.faces[fi];
+        if (f.texture < 0 || f.indexCount < 3) continue;
+        const WorldTexture& t = w.textures[static_cast<size_t>(f.texture)];
+        std::string name = t.name;
+        for (char& c : name) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+        if (name.find("light") == std::string::npos || !t.width || !t.height || name.rfind("sky", 0) == 0 || name[0] == '*') continue;
+        const auto at = [&](uint32_t i) -> const WorldVertex& { return w.vertices[w.indices[f.firstIndex + i]]; };
+        // The lamp is in the middle of the picture, or of each half of a tall one: where that falls on the face, for each time that it repeats.
+        const float tw = static_cast<float>(t.width), th = static_cast<float>(t.height);
+        const bool two = t.height >= t.width * 4;
+        const float part = two ? th / 2 : th;
+        const uint32_t color[2] = {brightColor(t, palette, 0, two ? 0.5f : 1.0f), brightColor(t, palette, two ? 0.5f : 0.0f, 1)};
+        for (uint32_t i = 0; i + 2 < f.indexCount; i += 3) {
+            const WorldVertex &a = at(i), &b = at(i + 1), &c = at(i + 2);
+            const float us = b.st[0] - a.st[0], ut = b.st[1] - a.st[1], vs = c.st[0] - a.st[0], vt = c.st[1] - a.st[1], area = us * vt - ut * vs;
+            if (std::fabs(area) < 0.01f) continue;
+            float n[3], len = 0;
+            for (int k = 0; k < 3; k++) {
+                const int p = (k + 1) % 3, q = (k + 2) % 3;
+                n[k] = (b.pos[p] - a.pos[p]) * (c.pos[q] - a.pos[q]) - (b.pos[q] - a.pos[q]) * (c.pos[p] - a.pos[p]);
+                len += n[k] * n[k];
+            }
+            len = std::sqrt(len);
+            const float s0 = std::min({a.st[0], b.st[0], c.st[0]}), s1 = std::max({a.st[0], b.st[0], c.st[0]});
+            const float t0 = std::min({a.st[1], b.st[1], c.st[1]}), t1 = std::max({a.st[1], b.st[1], c.st[1]});
+            for (float s = (std::floor(s0 / tw) + 0.5f) * tw; s < s1; s += tw)
+                for (float v = (std::floor(t0 / part) + 0.5f) * part; v < t1; v += part) {
+                    const float x = s - a.st[0], y = v - a.st[1], g = (x * vt - y * vs) / area, h = (us * y - ut * x) / area;
+                    if (g < 0 || h < 0 || g + h > 1 || !(len > 0)) continue;
+                    Lamp l{};
+                    for (int k = 0; k < 3; k++) l.pos[k] = a.pos[k] + g * (b.pos[k] - a.pos[k]) + h * (c.pos[k] - a.pos[k]), l.normal[k] = n[k] / len;
+                    bool twice = false;  // on the line between two triangles
+                    for (const Lamp& o : out) twice = twice || (std::fabs(o.pos[0] - l.pos[0]) + std::fabs(o.pos[1] - l.pos[1]) + std::fabs(o.pos[2] - l.pos[2]) < 4);
+                    if (twice) continue;
+                    l.size = std::clamp(std::sqrt(tw * part) * 0.75f, 20.0f, 48.0f);
+                    l.rgb = color[static_cast<size_t>(std::fabs(std::floor(v / part))) % 2];
+                    if (!l.rgb) continue;
+                    out.push_back(l);
+                    if (out.size() >= 1024) return out;
+                }
+        }
+    }
+    return out;
+}
+
 }  // namespace qw

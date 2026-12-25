@@ -43,6 +43,8 @@ int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double
 
 using SkyTriangle = std::array<float, 9>;
 struct BspWorld;
+struct Lamp { float pos[3], normal[3], size; uint32_t rgb; };  // a light drawn in a wall's texture: 0xRRGGBB, half width of its halo
+std::vector<Lamp> lamps(const BspWorld& w, const uint8_t* palette);  // of the map itself (gl_coronas); palette: 768 bytes
 std::vector<SkyTriangle> skyTriangles(const BspWorld& w);  // of the map itself (rain)
 
 struct BspWorld {
