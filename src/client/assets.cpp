@@ -3,6 +3,7 @@
 
 #include "client/arsenal.h"
 
+#include <utility>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -122,13 +123,15 @@ bool Assets::step(std::string& err, bool wait) {
         styles_.fill(1.0f);  // until animateLights sees the server's patterns
         fullbright_ = false;
         if (!r_.loadWorld(*world_, atlas_, palette_, err, p.ready)) { err = next_ + ": " + err; return false; }
-        for (WorldTexture& t : world_->textures) t.picture = {};  // on the GPU now
+        std::vector<Picture> sent;  // on the GPU now; freeing them takes Windows 5 ms, so another thread does
+        for (WorldTexture& t : world_->textures) sent.push_back(std::exchange(t.picture, {}));
         floor_ = FloorLight(*world_);
         map_ = next_;
         faces_ = world_->faces.size();
         atlasSize_ = atlas_.size;
         pending_ = {names_.begin(), names_.end()};
-        reading_ = std::async(std::launch::async, [this] {
+        reading_ = std::async(std::launch::async, [this, sent = std::move(sent)]() mutable {
+            sent = {};
             parallel(names_.size(), [this](size_t i) {
                 Loaded l = readModel(names_[i]);
                 if (l.mdl) {

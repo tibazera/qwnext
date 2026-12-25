@@ -1170,7 +1170,7 @@ private:
         VkFence fence = VK_NULL_HANDLE;
         Buffer staging;
     };
-    static constexpr uint32_t kUploads = 3;
+    static constexpr uint32_t kUploads = 10;
     Upload uploads_[kUploads];
     uint32_t uploadIndex_ = 0;
     class UploadScope {  // cmd_ is the upload's while it lives

@@ -346,6 +346,7 @@ int main(int argc, char** argv) {
     } play;
     bool grabbed = false;  // relative mouse mode is on
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
+    std::future<std::optional<qw::Collision>> hulls;  // the same, being read
     qw::Motion motion;  // everything between packets
     qw::Mouse mouse;
     std::vector<std::string> vwep;  // of this map, those with a file
@@ -432,6 +433,7 @@ int main(int argc, char** argv) {
         demo.reset();
         if (session) { session->finish(); session.reset(); }
         if (what != localServer.address()) localServer.stop();
+        hulls = {};
         assets.reset();
         r->unloadWorld();  // nothing of the old source stays on screen
         assets = std::make_unique<qw::Assets>(*vfs, *r);
@@ -2298,7 +2300,9 @@ int main(int argc, char** argv) {
                     SDL_Event e{};
                     e.type = SDL_EVENT_MOUSE_WHEEL;
                     e.wheel.y = static_cast<float>(n);
+#if SDL_VERSION_ATLEAST(3, 2, 12)
                     e.wheel.integer_y = n;
+#endif
                     e.wheel.windowID = SDL_GetWindowID(win);
                     SDL_PushEvent(&e);
                 } else runBind(line, true);
@@ -2479,6 +2483,7 @@ int main(int argc, char** argv) {
                     own.reset();
                     if (!ps.gamedir.empty() && ps.gamedir != vfsGame) {  // the files live in the gamedir the server (or the recording) names
                         vfsGame = ps.gamedir;
+                        hulls = {};  // waits for its thread, which reads from the old one
                         resetSound();  // the cached sounds came from the old gamedir
                         assets.reset();
                         hudPainter.reload();  // its threads read from the old one
@@ -2491,7 +2496,10 @@ int main(int argc, char** argv) {
                     }
                     firstFrameOfMap = true;
                     collision.reset();
-                    if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);  // prediction, autoid sight
+                    hulls = std::async(std::launch::async, [&files = *vfs, map = ps.models[1]] {  // prediction, autoid sight
+                        const auto bytes = files.read(map);
+                        return bytes ? qw::Collision::load(*bytes) : std::nullopt;
+                    });
                     const auto locs = vfs->read("locs/" + std::filesystem::path(ps.models[1]).stem().string() + ".loc");
                     team.locs = locs ? qw::readLocs(std::string(locs->begin(), locs->end())) : std::vector<qw::LocPoint>();
                     assets->gallery = {};
@@ -2502,6 +2510,7 @@ int main(int argc, char** argv) {
                     assets->beginMap(ps.models[1], names);
                 }
             }
+            if (hulls.valid() && (!session || hulls.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) collision = hulls.get();
             // A server goes on while its map loads; a demo waits, or it would play on unseen.
             do {
                 if (assets->step(err, !session)) continue;  // the source is unusable without its map

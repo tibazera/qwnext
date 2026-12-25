@@ -382,4 +382,10 @@ Por isso a predefinição `qwnext` liga a anisotropia em 16 e deixa o MSAA desli
 
 ### Alvos da cena antes do mapa
 
-Enquanto não há mapa, o `recordScene` já cria as imagens do bloom (`ensureHdr`) e do MSAA (`ensureMs`). Criadas no primeiro quadro do mundo, elas custavam 51 ms na hora de entrar no servidor; agora esse custo fica no primeiro quadro da janela. Medido no dm4 em 1920x1080: o quadro que recebe o mapa foi de 69 para 18 ms (os 17 restantes são do loop do cliente).
+Enquanto não há mapa, o `recordScene` já cria as imagens do bloom (`ensureHdr`) e do MSAA (`ensureMs`). Criadas no primeiro quadro do mundo, elas custavam 51 ms na hora de entrar no servidor; agora esse custo fica no primeiro quadro da janela. Medido no dm4 em 1920x1080: o quadro que recebe o mapa foi de 69 para 18 ms (os 17 restantes eram do loop do cliente).
+
+Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostra), também no dm4, com três mudanças:
+
+- `kUploads` passou de 3 para 10: com três cópias em andamento, a paleta, o lightmap e os vértices esperavam as texturas do mapa terminarem de copiar (5 ms).
+- As imagens já enviadas são liberadas na thread que lê os modelos (`Assets::step`); no Windows, liberar isso no loop custava 5 ms.
+- As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo o cliente espera por elas.
