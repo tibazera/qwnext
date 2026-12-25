@@ -4,6 +4,7 @@
 #include "client/obituary.h"
 #include "client/sbar.h"
 #include "client/ezhud.h"
+#include "client/crosshair.h"
 #include "client/fchecks.h"
 #include "client/viewkick.h"
 #include "client/gallery.h"
@@ -1197,9 +1198,22 @@ static void testVisualCvars() {
 
     using qw::Settings;
     assert(Settings::crossColorOf("3") == 3 && Settings::crossColorOf("6") == -1 && Settings::crossColorOf("off") == -1);
+    assert(Settings::parse("crosshairsize 3\n").crossSize == 1.5f && Settings::parse("crosshairsize 3.00\n").crossSize == 3);  // a file of before, and one of now
+    assert(Settings::parse(Settings::parse("crosshairsize 1\n").serialize()).crossSize == 0.5f);
+    {  // the drawn crosshair: a cross with a hole in the middle, the same on each side, and its outline around it
+        std::map<std::string, std::string> v{{"crosshairvec_ring", "0"}, {"crosshairvec_outline", "0.1"}};
+        for (const char* n : {"up", "down", "left", "right", "gap", "thickness"}) v[std::string("crosshairvec_") + n] = "0.25";
+        const auto name = [&](bool rim) { return qw::vectorCrossName([&](const std::string& n) { return v.count(n) ? v[n] : "0"; }, 64, rim); };
+        const auto shape = qw::vectorCross(name(false)), rim = qw::vectorCross(name(true));
+        const auto at = [](const auto& p, int x, int y) { return int(p->rgba[size_t(y * 64 + x) * 4 + 3]); };
+        assert(shape && rim && at(shape, 32, 32) == 0 && at(shape, 32, 20) == 255 && at(shape, 20, 32) == 255 && at(rim, 32, 20) == 0 && at(rim, 38, 20) == 255);
+        for (int y = 0; y < 64; y++) for (int x = 0; x < 64; x++) assert(at(shape, x, y) == at(shape, 63 - x, y) && at(shape, x, y) == at(shape, y, x));
+        v["crosshairvec_up"] = "0";
+        assert(at(qw::vectorCross(name(false)), 32, 20) == 0 && !qw::vectorCross("crosshairs/7") && !qw::vectorCross("crossvec/64/x"));
+    }
     assert(Settings::parse(Settings::parse("crosshaircolor 255 20 20\n").serialize()).crossColor == (Settings::kOwnColor | 0xff1414));
     const auto im = importEzCfg("crosshairsize 1\ncrosshair 4\ncrosshaircolor \"255 20 20\"\ncrosshairimage 7\ncl_gibfilter 1\n", {}).commands;
-    assert((im == std::vector<std::string>{"crosshairsize 2", "crosshair 1", "crosshaircolor 255 20 20", "set crosshairimage \"7\"", "set cl_gibfilter \"1\""}));
+    assert((im == std::vector<std::string>{"crosshairsize 1", "crosshair 1", "crosshaircolor 255 20 20", "set crosshairimage \"7\"", "set cl_gibfilter \"1\""}));
 }
 
 static void testBeams() {

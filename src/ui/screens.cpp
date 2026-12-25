@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "client/sbar.h"
+#include "client/crosshair.h"
 #include "client/script.h"
 #include "ui/font.h"
 #include "ui/rml.h"
@@ -800,6 +801,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     };
      if (m.page == "settings") {
        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
+       const bool built = std::atoi(var("crosshairvec").c_str()) != 0;
         auto num = [](float v, const char* fmt) {
             char b[32];
             std::snprintf(b, sizeof b, fmt, v);
@@ -1015,18 +1017,41 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
             words("mira", "Crosshair", "crosshair", [&] {
                 std::vector<Swatch> s;
-                for (int n = 0; n < 4; n++) s.push_back({"transparent", "crosshair " + std::to_string(n) + (n ? "; crosshairimage \"\"" : ""), settings.crosshair == n && (!n || crossImage.empty()), m.t(kCrossName[n])});
+                for (int n = 0; n < 4; n++) s.push_back({"transparent", "crosshairvec 0; crosshair " + std::to_string(n) + (n ? "; crosshairimage \"\"" : ""), !built && settings.crosshair == n && (!n || crossImage.empty()), m.t(kCrossName[n])});
                 return s;
             }()),
             words("mira", "Crosshair picture", "crosshairimage", [&] {
                 std::vector<Swatch> s;
                 for (const auto& [name, file] : m.crossFiles)
-                    s.push_back({"transparent", "crosshairimage \"" + name + "\"" + (settings.crosshair ? "" : "; crosshair 1"), settings.crosshair && crossImage == name, "", false, file, "mark"});
+                    s.push_back({"transparent", "crosshairvec 0; crosshairimage \"" + name + "\"" + (settings.crosshair ? "" : "; crosshair 1"), !built && settings.crosshair && crossImage == name, "", false, file, "mark"});
                 return s;
             }()),
             words("mira", "Crosshair size", "crosshairsize", [&] {
                 std::vector<Swatch> s;
-                for (int n = 1; n < 5; n++) s.push_back({"transparent", "crosshairsize " + std::to_string(n), settings.crossSize == n, std::to_string(n * 50) + "%"});
+                for (const int n : {50, 75, 100, 150, 200, 300}) s.push_back({"transparent", "crosshairsize " + num(static_cast<float>(n) / 100, "%.2f"), std::lround(settings.crossSize * 100) == n, std::to_string(n) + "%"});
+                return s;
+            }()),
+            words("mira", "Built crosshair", "crosshairvec", [&] {  // the shapes to start from; the rows below change any of them
+                static const std::pair<const char*, std::vector<const char*>> kShapes[] = {  // lines, gap, thickness, dot, ring, inner ring, rotate, segments, segment gap, segment rotate
+                    {"", {"0.4", "0.2", "0.125", "0", "0", "0", "0", "0", "0.4", "0"}}, {"", {"0.4", "0.3", "0.125", "0.2", "0", "0", "0", "0", "0.4", "0"}},
+                    {"", {"0", "0.2", "0.125", "0.4", "0", "0", "0", "0", "0.4", "0"}}, {"", {"0", "0", "0.125", "0.2", "0.75", "0", "0", "0", "0.4", "0"}},
+                    {"", {"0.25", "0.5", "0.125", "0", "0.75", "0", "0", "0", "0.4", "0"}}, {"", {"0.4", "0.3", "0.125", "0.2", "0", "0", "45", "0", "0.4", "0"}},
+                    {"", {"0", "0", "0.15", "0.2", "0.75", "0", "0", "4", "0.4", "45"}}, {"", {"0", "0", "0.15", "0.2", "0.75", "0", "0", "3", "0.5", "30"}}};
+                static constexpr const char* kNumbers[] = {"gap", "thickness", "dot", "ring", "innerring", "rotate", "segments", "segmentgap", "segmentrotate"};
+                std::vector<Swatch> s;
+                bool known = false;
+                for (const auto& shape : kShapes) {
+                    std::map<std::string, std::string> v{{"outline", "0"}};
+                    for (const char* side : {"up", "down", "left", "right"}) v[side] = shape.second[0];
+                    for (size_t i = 0; i < std::size(kNumbers); i++) v[kNumbers[i]] = shape.second[i + 1];
+                    const std::string file = "wad:" + vectorCrossName([&](const std::string& n) { return v[n.substr(13)]; }, 96, false);
+                    std::string cmd = "crosshairvec 1";
+                    bool on = built;
+                    for (const auto& [n, value] : v) if (n != "outline") cmd += "; crosshairvec_" + n + " " + value, on = on && std::atof(var("crosshairvec_" + n).c_str()) == std::atof(value.c_str());
+                    known = known || on;
+                    s.push_back({"transparent", std::move(cmd), on, "", false, file, "mark"});
+                }
+                if (built && !known) s.push_back({"transparent", "crosshairvec 1", true, m.t("Mine"), false, "wad:" + vectorCrossName(var, 96, false), "mark"});
                 return s;
             }()),
             colors("mira", "Crosshair color", "crosshaircolor", [&] {
@@ -1052,6 +1077,27 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
         };
+        if (built) {  // its numbers, only while it is the one in use
+            const auto part = [&](const char* label, const std::vector<std::string>& names, float by, float most, bool whole = false) {
+                const float v = std::strtof(var("crosshairvec_" + names[0]).c_str(), nullptr);
+                const auto to = [&](float next) {
+                    std::string cmd;
+                    for (const std::string& n : names) cmd += (cmd.empty() ? "" : "; ") + ("crosshairvec_" + n) + " " + num(std::clamp(next, 0.0f, most), "%.3g");
+                    return cmd;
+                };
+                o.push_back(step("mira", label, whole ? num(v, "%.0f") : num(v * 100, "%.0f%%"), to(v - by), to(v + by)));
+            };
+            part("Lines", {"up", "down", "left", "right"}, 0.05f, 1);
+            part("Gap in the middle", {"gap"}, 0.05f, 0.95f);
+            part("Thickness", {"thickness"}, 0.025f, 1);
+            part("Dot", {"dot"}, 0.05f, 1);
+            part("Ring", {"ring"}, 0.05f, 1);
+            part("Inner ring", {"innerring"}, 0.05f, 1);
+            part("Ring cut into", {"segments"}, 1, 64, true);
+            part("Rotation", {"rotate"}, 15, 360, true);
+            part("Rotation of the ring", {"segmentrotate"}, 15, 360, true);
+            part("Outline of the crosshair", {"outline"}, 0.0125f, 0.5f);
+        }
         // Arsenal: the look of all the weapons, then a row for each with every skin it has in sight. One not earned yet can be
         // chosen; the hint says what is missing, and the common look shows until then.
         m.findIcons(settings.weaponSkins);
@@ -1294,7 +1340,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
-        sync(m.hudModel, "crosssize", m.crossSize, std::to_string(11 * std::clamp(settings.crossSize, 1, 4)) + "dp");
+        sync(m.hudModel, "crosssize", m.crossSize, std::to_string(std::lround(22 * std::clamp(settings.crossSize, 0.2f, 10.0f))) + "dp");
         sync(m.hudModel, "crosscolor", m.crossColor, settings.crossColor > 5 ? rgbCss(settings.crossColor) : std::string(kCrossColor[settings.crossColor]));
         sync(m.hudModel, "cross", m.cross, std::string(menu.open || hud->crossDrawn ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);

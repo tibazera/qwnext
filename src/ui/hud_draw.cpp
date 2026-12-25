@@ -64,6 +64,15 @@ void HudPainter::reload() {
     pictures_.clear();
 }
 
+void HudPainter::forget(const std::string& name) {
+    std::erase_if(textures_, [&](const auto& t) {
+        if (t.first.first != name) return false;
+        if (t.second >= 0) r_.releaseOverlayTexture(t.second);
+        return true;
+    });
+    pictures_.erase(name);
+}
+
 const std::optional<Picture>& HudPainter::picture(const std::string& name) {
     auto [pic, fresh] = pictures_.try_emplace(name);
     if (fresh) {

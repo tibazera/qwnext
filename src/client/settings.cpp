@@ -255,7 +255,11 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
-        else if (key == "crosshairsize" && value.size() == 1 && value[0] >= '1' && value[0] <= '4') s.crossSize = value[0] - '0';
+        else if (key == "crosshairsize") {
+            const float f = std::strtof(value.c_str(), nullptr);
+            if (value.find('.') == std::string::npos) { if (f >= 1 && f <= 4) s.crossSize = f / 2; }  // files of before: steps of 50%
+            else if (f >= 0.1f && f <= 20) s.crossSize = f;
+        }
         else if (key == "crosshaircolor") { if (const int c = crossColorOf(value); c >= 0) s.crossColor = c; }
         else if (key == "crosshair" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') s.crosshair = value[0] - '0';
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);

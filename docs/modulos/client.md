@@ -91,7 +91,8 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 | `r_telesplash`, `r_drawflame`, `cl_staticsounds` | 0 tira o efeito do teleporte, as chamas do mapa, os sons do ambiente |
 | `r_viewmodelsize` | 0 a 1: a arma na mão vai de metade a todo o comprimento, só no eixo do cano |
 | `r_viewmodeloffset` | `"direita baixo frente"`, em unidades |
-| `crosshairimage` | figura de `crosshairs/`, no lugar da mira desenhada; `crosshairsize 2` mostra pixel por pixel |
+| `crosshairimage` | figura de `crosshairs/`, no lugar da mira desenhada; `crosshairsize 1` mostra pixel por pixel |
+| `crosshairvec` | 1: mira desenhada por números, como no unezQuake, nítida em qualquer tamanho; vale mais que `crosshair` e `crosshairimage`. `crosshairvec_up/_down/_left/_right`, `_gap`, `_thickness`, `_dot`, `_ring`, `_innerring` e `_outline` são frações de meia mira; `_rotate` e `_segmentrotate`, graus; `_segments` corta os anéis, com `_segmentgap` de vão; `_outline_color` é `R G B A`. O tamanho é 8 x 2^`crosshairscale` x `crosshairsize`, vezes largura/320 (sem isso com `crosshairscalemethod 1`). `src/client/crosshair.cpp` |
 | `crosshairalpha`, `cl_crossx`, `cl_crossy` | transparência e deslocamento em pixels, só da figura |
 | `crosshaircolor` | 0 a 5, ou `R G B` |
 

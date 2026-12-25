@@ -290,7 +290,7 @@ Fica na aba HUD. Mostra a velocidade horizontal de quem está sendo seguido, em 
 
 ### Tamanho da mira (`crosshairsize`)
 
-`crosshairsize 1-4` deixa a mira com 50%, 100%, 150% ou 200% do tamanho; o padrão é 2. No menu fica na aba HUD. A posição de `#cross` agora usa `transform: translate(-50%, -50%)`, então a mira fica no centro da tela em qualquer tamanho.
+`crosshairsize` multiplica o tamanho da mira, de 0.1 a 20, com o mesmo sentido do ezQuake (padrão 1). Os `qwnext.cfg` antigos guardavam 1 a 4 em passos de 50%; um número sem ponto no arquivo ainda é lido assim, e o que gravamos sempre tem ponto. No menu fica na aba da mira, junto das formas prontas de `crosshairvec` e, com ela ligada, uma linha para cada medida. A posição de `#cross` agora usa `transform: translate(-50%, -50%)`, então a mira fica no centro da tela em qualquer tamanho.
 
 ### Ping (`show_ping`)
 

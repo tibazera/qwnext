@@ -35,6 +35,7 @@
 #include <vector>
 
 #include "app/local_server.h"
+#include "client/crosshair.h"
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
 #include "client/arsenal.h"
@@ -361,7 +362,7 @@ int main(int argc, char** argv) {
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
     screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
-    screens->setPictures([&vfs](const std::string& name, bool packed) { return qw::loadWadPicture(*vfs, name, packed); });
+    screens->setPictures([&vfs](const std::string& name, bool packed) { if (auto p = qw::vectorCross(name)) return p; return qw::loadWadPicture(*vfs, name, packed); });
     screens->setCharsets(qw::charsetNames(*vfs));
     {  // hud_pictures: ours, the game's own and every textures/hud_NAME
         std::vector<std::string> sets{"wad", "original"};
@@ -620,13 +621,14 @@ int main(int argc, char** argv) {
     struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0; };
     std::map<std::string, Tally> tally;  // by name, out of the death messages: of this match, or since we came
     struct { int server = -1; double now = 0; bool standby = false; } tallied;
-    std::string hudFolder;
+    std::string hudFolder, crossNow[2];  // the drawn crosshair and its outline, by the names of their pictures
     qw::HudPainter hudPainter(*r, [&](const std::string& name) -> std::optional<qw::Picture> {
         if (name == "#") {
             if (settings.charset != "off")
                 if (auto p = qw::loadCharset(*vfs, settings.charset)) return p;
             return qw::loadCharset(*vfs, "original");
         }
+        if (auto p = qw::vectorCross(name)) return p;
         if (name.rfind("crosshairs/", 0) == 0) return qw::loadCrosshair(*vfs, name.substr(11));
         return qw::loadWadPicture(*vfs, name, hudFolder != "original", hudFolder.find("..") == std::string::npos ? hudFolder : "wad");
     });
@@ -1668,11 +1670,13 @@ int main(int argc, char** argv) {
             if (v.size() == 1 && v[0] >= '0' && v[0] <= '2') { settings.particles = v[0] - '0'; saveSettings(); }
             else if (!blank(v)) console.print("r_particles: 0-2");
             console.print("r_particles " + std::to_string(settings.particles));
-        } else if (c == "crosshairsize") {  // 1-4: 50%, 100%, 150%, 200%
+        } else if (c == "crosshairsize") {  // times its own size
             const std::string v = rest();
-            if (v.size() == 1 && v[0] >= '1' && v[0] <= '4') { settings.crossSize = v[0] - '0'; saveSettings(); }
-            else if (!blank(v)) console.print("crosshairsize: 1-4");
-            console.print("crosshairsize " + std::to_string(settings.crossSize));
+            if (const float f = std::strtof(v.c_str(), nullptr); f >= 0.1f && f <= 20) { settings.crossSize = f; saveSettings(); }
+            else if (!blank(v)) console.print("crosshairsize: 0.1-20");
+            char b[32];
+            std::snprintf(b, sizeof b, "crosshairsize %g", settings.crossSize);
+            console.print(b);
         } else if (c == "crosshaircolor") {  // 0 white, 1 red, 2 green, 3 yellow, 4 cyan, 5 pink
             const std::string v = rest();
             if (const int n = qw::Settings::crossColorOf(v); n >= 0) { settings.crossColor = n; saveSettings(); }
@@ -3009,10 +3013,22 @@ int main(int argc, char** argv) {
         }
         if (!tags.empty()) hudPainter.draw(overlay, qw::nameTags(tags, settings.autoId, cvar), static_cast<float>(wantedScale(ph)));
         if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
-        if (const std::string image = cvar("crosshairimage").value_or(""); hasSource() && ready && !menu.open && settings.crosshair && !image.empty()) {
-            const std::string pic = "crosshairs/" + image;
+        const std::string image = cvar("crosshairimage").value_or("");
+        if (const bool drawn = cvarInt("crosshairvec") != 0; hasSource() && ready && !menu.open && (drawn || (settings.crosshair && !image.empty()))) {
+            std::string pic = "crosshairs/" + image, rim;
+            if (drawn) {  // as many pixels as it takes on screen, so its edges stay sharp
+                const float wide = static_cast<float>(8 << std::clamp(cvarInt("crosshairscale"), 0, 5)) * (cvarInt("crosshairscalemethod") ? 1 : static_cast<float>(pw) / 320) * settings.crossSize;
+                const auto read = [&](const std::string& n) { return cvar(n).value_or("0"); };
+                const int pixels = static_cast<int>(std::clamp(wide + 0.5f, 8.0f, 512.0f));
+                pic = qw::vectorCrossName(read, pixels, false);
+                if (cvarFloat("crosshairvec_outline") > 0) rim = qw::vectorCrossName(read, pixels, true);
+                if (pic != crossNow[0] || rim != crossNow[1]) {
+                    for (const std::string& old : crossNow) if (!old.empty()) hudPainter.forget(old);
+                    crossNow[0] = pic; crossNow[1] = rim;
+                }
+            }
             if (const auto [iw, ih] = hudPainter.size(pic); iw && ih) {  // pixel for pixel at 100%, in the middle of the view
-                const float s = static_cast<float>(settings.crossSize) / 2, wide = std::round(static_cast<float>(iw) * s), high = std::round(static_cast<float>(ih) * s);
+                const float s = drawn ? 1 : settings.crossSize, wide = std::round(static_cast<float>(iw) * s), high = std::round(static_cast<float>(ih) * s);
                 static constexpr int kPalette[] = {0xffffff, 0xff3b3b, 0x3bff6a, 0xffe23b, 0x3bd8ff, 0xff3bd8};  // the ones of the drawn crosshair
                 const int rgb = settings.crossColor >= qw::Settings::kOwnColor ? settings.crossColor : kPalette[std::clamp(settings.crossColor, 0, 5)];
                 const float a = std::clamp(cvarFloat("crosshairalpha"), 0.0f, 1.0f);
@@ -3023,6 +3039,14 @@ int main(int argc, char** argv) {
                 q.w = wide; q.h = high;
                 for (size_t k = 0; k < 3; k++) q.rgba[k] = static_cast<uint8_t>(rgb >> (16 - 8 * k) & 255);
                 q.rgba[3] = static_cast<uint8_t>(a * 255 + 0.5f);
+                if (!rim.empty()) {
+                    qw::HudQuad o = q;
+                    o.pic = rim;
+                    int c[4] = {0, 0, 0, 255};
+                    std::sscanf(cvar("crosshairvec_outline_color").value_or("").c_str(), "%d %d %d %d", c, c + 1, c + 2, c + 3);
+                    for (size_t k = 0; k < 4; k++) o.rgba[k] = static_cast<uint8_t>(static_cast<float>(std::clamp(c[k], 0, 255)) * (k == 3 ? a : 1));
+                    hudPainter.draw(overlay, {o}, 1);
+                }
                 hudPainter.draw(overlay, {q}, 1);
                 hs.crossDrawn = true;
             }

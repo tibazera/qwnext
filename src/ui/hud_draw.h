@@ -23,6 +23,7 @@ public:
     HudPainter(const HudPainter&) = delete;
     HudPainter& operator=(const HudPainter&) = delete;
     void reload();  // other pictures or another charset from now on
+    void forget(const std::string& name);  // a picture that will not be asked for again
     void draw(Overlay& o, const std::vector<HudQuad>& quads, float scale);  // scale: pixels of a 2D unit
     std::pair<uint32_t, uint32_t> size(const std::string& name);  // of a picture, 0 = there is none
 
