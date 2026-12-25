@@ -71,7 +71,8 @@ def main():
     for m in sys.argv[4:]:
         for name, w, h, px, _, faces in read_map(files["maps/%s.bsp" % m]):
             if faces:
-                info[name] = (w, h, pal[np.frombuffer(px, np.uint8)].mean(0))
+                at = np.frombuffer(px, np.uint8)
+                info[name] = (w, h, pal[at[at != 255] if name.startswith("{") and (at != 255).any() else at].mean(0))  # not the holes' pink
     art = {p.stem.replace("#", "*"): Image.open(p) for p in raw.glob("*.png")}
     trims = raw / "trims.txt"
     for line in trims.read_text().splitlines() if trims.exists() else []:
