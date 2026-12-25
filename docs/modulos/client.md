@@ -336,6 +336,7 @@ Testes: `testScript`, `testTeamplay`.
 
 - **Na tela:** quem matou, o ícone da arma (com a skin em uso) e quem morreu. Verde: frag nosso ou do time; vermelho: morte nossa ou do time; amarelo: fogo amigo.
 - **Ajustes:** `r_tracker` (1), `r_tracker_frags` (2 todos, 1 só os nossos), `r_tracker_messages` (20), `r_tracker_time` (4 s), `r_tracker_align_right` (1).
+- **Aparência:** `r_tracker_scale` (0,5 a 3), `r_tracker_reverse 1` (o mais novo em cima), `r_tracker_name_width` (corta os nomes; 0 não corta, e o ezQuake também usa isso para alinhar, aqui não) e `r_tracker_string_teammate`. As cores vêm de `r_tracker_color_good`, `_bad`, `_tkgood`, `_tkbad`, `_myfrag`, `_fragonme` e `_suicide`, como "090" (cada dígito de 0 a 9) ou "R G B"; vazias, o padrão, valem as nossas. `trackerColor` escolhe qual. Diferente do ezQuake, a cor pinta os dois nomes, porque a arma é uma figura. O menu (HUD) tem o tamanho, a ordem e as duas cores que mais importam.
 - **Sequências (`r_tracker_streaks`, 0 como no ezQuake; no menu, HUD):** frags seguidos sem morrer, com os nomes do ezQuake, avisados aos 5, 10, 15, 20, 50 e 100 e quando acabam (com quem acabou). Vale o que foi visto desde que se entrou. Os sons do ezQuake para isso não existem aqui.
 - **`con_fragmessages`:** 1 mostra a frase do servidor no console e na tela, 2 só no console, 0 em lugar nenhum.
 - ponytail: a tabela está no código e o `fragfile.dat` não é lido, então mods com outras armas (TF) ficam só com a frase; sem bandeiras e `r_tracker_pickups`.

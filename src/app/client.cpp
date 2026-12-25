@@ -758,6 +758,13 @@ int main(int argc, char** argv) {
                 kills.push_back({wall, {o->killer, o->weapon, o->victim.empty() ? "teammate" : o->victim, look}});
                 if (o->killer.empty() && o->teamkill) kills.back().second.killer = "teammate";
                 if (o->suicide) kills.back().second.look = ours(o->victim) ? "bad self" : "self";
+                const bool killerUs = !myName.empty() && o->killer == myName, victimUs = !myName.empty() && o->victim == myName;
+                if (const std::string kind = qw::trackerColor(*o, ours(o->killer), ours(o->victim), killerUs, victimUs); !kind.empty())
+                    if (const std::string css = qw::trackerRgb(cvar("r_tracker_color_" + kind).value_or("")); !css.empty()) kills.back().second.left = kills.back().second.right = css;
+                const std::string mate = cvar("r_tracker_string_teammate").value_or("teammate");
+                for (std::string* n : {&kills.back().second.killer, &kills.back().second.victim})
+                    if (*n == "teammate") *n = mate;
+                    else if (const int most = std::abs(cvarInt("r_tracker_name_width")); most) n->resize(std::min(n->size(), static_cast<size_t>(most)));
             }
             // r_tracker_streaks: frags in a row without dying, told at 5, 10, 15, 20, 50 and 100 and when they end
             const std::string dead = o->victim.empty() && o->suicide ? o->killer : o->victim;
@@ -2827,7 +2834,16 @@ int main(int argc, char** argv) {
             const int most = std::clamp(cvarInt("r_tracker_messages"), 0, 30);
             const double keep = std::atof(cvar("r_tracker_time").value_or("4").c_str());
             while (!kills.empty() && (kills.size() > static_cast<size_t>(most) || wall - kills.front().first > keep || wall < kills.front().first)) kills.pop_front();
-            for (const auto& [t, k] : kills) hs.kills.push_back(k);
+            for (const auto& [t, k] : kills) {
+                hs.kills.push_back(k);
+                const auto has = [&look = k.look](const char* w) { return look.find(w) != std::string::npos; };
+                auto& row = hs.kills.back();
+                const char* a = has("team") ? "#f2d15c" : has("bad") ? "#ff8f7d" : has("good") || has("us") ? "#7cf07c" : "#e8edf4";
+                if (row.left.empty()) row.left = a;
+                if (row.right.empty()) row.right = has("team") || has("bad") ? a : "#e8edf4";
+            }
+            if (cvarInt("r_tracker_reverse")) std::reverse(hs.kills.begin(), hs.kills.end());
+            hs.killsScale = std::clamp(cvarFloat("r_tracker_scale"), 0.5f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;

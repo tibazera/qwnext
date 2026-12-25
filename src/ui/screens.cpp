@@ -242,11 +242,11 @@ struct Screens::Impl {
         bool operator==(const Piece&) const = default;
     };
     struct Kill {
-        std::string killer, icon, how, victim, look;  // icon: the weapon's picture, or how: the death in words
+        std::string killer, icon, how, victim, look, left, right;  // icon: the weapon's picture, or how: the death in words
         bool operator==(const Kill&) const = default;
     };
     std::vector<Kill> kills;
-    std::string killsSide = "right";
+    std::string killsSide = "right", killsSize = "15dp";
     std::vector<Piece> pieces;
     std::vector<HudState::Frags> best;
     int heldItems = -1;  // to see which weapons are new
@@ -624,10 +624,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         p.RegisterMember("how", &Screens::Impl::Kill::how);
         p.RegisterMember("victim", &Screens::Impl::Kill::victim);
         p.RegisterMember("look", &Screens::Impl::Kill::look);
+        p.RegisterMember("left", &Screens::Impl::Kill::left);
+        p.RegisterMember("right", &Screens::Impl::Kill::right);
     }
     hc.RegisterArray<std::vector<Screens::Impl::Kill>>();
     hc.Bind("kills", &m.kills);
     hc.Bind("kills_side", &m.killsSide);
+    hc.Bind("kills_size", &m.killsSize);
     if (auto p = hc.RegisterStruct<HudState::Frags>()) {
         p.RegisterMember("frags", &HudState::Frags::frags);
         p.RegisterMember("top", &HudState::Frags::top);
@@ -859,7 +862,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (int c = 0; c < 14; c++) s.push_back({kShirt[c], line(c), c == now});
             return s;
         };
-        const auto tints = [&](const char* label, const std::string& cmd) {
+        const auto tints = [&](const char* tab, const char* label, const std::string& cmd) {
             const std::string now = var(cmd);
             std::vector<Swatch> s{{"transparent", cmd + " \"\"", now.empty()}};
             bool known = now.empty();
@@ -870,7 +873,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 s.push_back({rgbCss(rgb), cmd + " \"" + c + "\"", now == c});
             }
             if (int rgb = -1; !known && Settings::parseRgb(now, rgb) && rgb >= 0) s.push_back({rgbCss(rgb), cmd + " \"" + now + "\"", true});
-            return colors("time", label, cmd.c_str(), std::move(s));
+            return colors(tab, label, cmd.c_str(), std::move(s));
         };
         const std::string none = "transparent";  // drawn as an empty box: no colour of our own
         auto teamColors = [&](const std::string& cmd, int now) {
@@ -905,8 +908,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
             pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
-            tints("Team in one color", "r_teamskincolor"),
-            tints("Enemies in one color", "r_enemyskincolor"),
+            tints("time", "Team in one color", "r_teamskincolor"),
+            tints("time", "Enemies in one color", "r_enemyskincolor"),
             pick("time", "How that color is put on", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
             wear("Team skin", "teamskin", settings.teamSkin),
             wear("Enemy skin", "enemyskin", settings.enemySkin),
@@ -997,8 +1000,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             pick("mundo", "Without textures", "r_drawflat", var("r_drawflat"), {{"Off", "0"}, {"All", "1"}, {"Floors", "2"}, {"Walls", "3"}}),
-            tints("Color of the floors", "r_floorcolor"),
-            tints("Color of the walls", "r_wallcolor"),
+            tints("cores", "Color of the floors", "r_floorcolor"),
+            tints("cores", "Color of the walls", "r_wallcolor"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
             art("Map textures", "r_newart_world", settings.newWorld),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
@@ -1014,6 +1017,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
             pick("hud", "Over players", "scr_autoid", std::to_string(settings.autoId), {{"Nothing", "0"}, {"Name", "1"}, {"+ bars", "2"}, {"+ armor", "3"}, {"+ RL", "4"}, {"+ weapon", "5"}}),
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
+            pick("hud", "Size of the frag list", "r_tracker_scale", var("r_tracker_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.4"}, {"Huge", "2"}}),
+            toggle("hud", "Newest frag", "r_tracker_reverse", var("r_tracker_reverse") != "0", "On top", "At the bottom"),
+            tints("hud", "Color of our frags", "r_tracker_color_myfrag"),
+            tints("hud", "Color when we are fragged", "r_tracker_color_fragonme"),
             toggle("hud", "Frag streaks in the frag list", "r_tracker_streaks", var("r_tracker_streaks") != "0", "Shown", "Hidden"),
             toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
             toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
@@ -1431,9 +1438,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 const auto w = m.weaponIcons.find(k.weapon);
                 const auto how = kHow.find(k.weapon);
                 const bool pic = m.hasArt && w != m.weaponIcons.end();
-                kills.push_back({k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, k.victim, k.look});
+                kills.push_back({k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, k.victim, k.look, k.left, k.right});
             }
         sync(m.hudModel, "kills", m.kills, kills);
+        sync(m.hudModel, "kills_size", m.killsSize, std::to_string(static_cast<int>(15 * hud->killsScale + 0.5f)) + "dp");
         sync(m.hudModel, "kills_side", m.killsSide, std::string(hud->killsRight ? "right" : "left"));
         std::vector<Weapon> ws;
         for (int k = 0; k < 8; k++) {

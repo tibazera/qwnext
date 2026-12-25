@@ -2540,6 +2540,13 @@ static void testArsenal() {
     assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
     const std::vector<std::string> who{"me", "bob", "", "bob rides", "chris"};
     const auto o = [&](const char* line) { const auto r = readObituary(line, who); return r ? r->killer + ">" + r->weapon + ">" + r->victim + (r->suicide ? "!" : "") + (r->teamkill ? "=" : "") : "none"; };
+    {
+        const Obituary frag{"ann", "bob", "rl"}, mate{"ann", "bob", "team", false, true}, self{"", "bob", "lava", true};
+        assert(trackerColor(frag, true, false, true, false) == std::string("myfrag") && trackerColor(frag, true, true, false, true) == std::string("fragonme"));
+        assert(trackerColor(frag, true, false, false, false) == std::string("good") && !*trackerColor(frag, false, false, false, false));
+        assert(trackerColor(mate, false, false, false, false) == std::string("tkgood") && trackerColor(self, false, true, false, true) == std::string("suicide"));
+        assert(trackerRgb("090") == "#00ff00" && trackerRgb("255 128 0") == "#ff8000" && trackerRgb("").empty() && trackerRgb("0a0").empty());
+    }
     assert(streakName(4, false).empty() && streakName(5, true) == "on a killing spree" && streakName(6, true).empty() && streakName(12, false) == "on a rampage");
     assert(o("bob rides me's rocket") == "me>rl>bob" && o("bob accepts me's shaft") == "me>lg>bob" && o("bob was nailed by me") == "me>ng>bob" && o("bob was axed to pieces by me!") == "me>axe>bob");
     assert(o("me rips bob a new one") == "me>rl>bob" && o("me rides chris' rocket") == "chris>rl>me" && o("bob rides some's rocket") == "none");

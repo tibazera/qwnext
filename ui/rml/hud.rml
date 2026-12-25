@@ -102,18 +102,14 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
        font-family: Oxanium; font-size: 15dp; }
 #notify { position: absolute; top: 64dp; left: 10dp; width: 60%; }
 #notify .nl { display: block; color: #e8edf4; font-size: 15dp; font-effect: outline(1dp #000000d0); white-space: pre; }
-#kills { position: absolute; top: 64dp; display: flex; flex-direction: column; }
+#kills { font-size: 15dp; position: absolute; top: 64dp; display: flex; flex-direction: column; }
 #kills.right { right: 10dp; align-items: flex-end; }
 #kills.left { left: 10dp; top: 200dp; align-items: flex-start; }
-#kills kl { display: flex; align-items: center; height: 28dp; padding: 0 10dp; margin-bottom: 3dp; background-color: #0a0e14a8; border-radius: 4dp; font-size: 15dp; color: #e8edf4; }
-#kills img { height: 20dp; width: 44dp; margin: 0 9dp; }
-#kills i { display: block; margin: 0 9dp; color: #c3cad5; font-size: 14dp; }
+#kills kl { display: flex; align-items: center; height: 1.87em; padding: 0 0.67em; margin-bottom: 0.2em; background-color: #0a0e14a8; border-radius: 4dp; color: #e8edf4; }
+#kills img { height: 1.33em; width: 2.93em; margin: 0 0.6em; }
+#kills i { display: block; margin: 0 0.6em; color: #c3cad5; }
 #kills .self i, #kills .self img { margin-left: 0; }
-#kills .good b { color: #7cf07c; }
-#kills .bad b, #kills .bad span { color: #ff8f7d; }
 #kills .streak i { color: #ffb347; }
-#kills .us b { color: #7cf07c; }
-#kills .team b, #kills .team span { color: #f2d15c; }
 #center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
 #center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }
 .aid { position: absolute; width: 200px; text-align: center; font-size: 14dp; color: #f0f3f8; font-effect: outline(1dp #000000d0); }
@@ -128,7 +124,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="fps" data-if="fps != ''">{{ fps }}</div>
 <div id="rtc" data-if="rtc != ''">{{ rtc }}</div>
 <div id="notify"><div class="nl" data-for="l : notify"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
-<div id="kills" data-attr-class="kills_side"><kl data-for="k : kills" data-attr-class="k.look"><b data-if="k.killer != ''">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon"/><i data-if="k.how != ''">{{ k.how }}</i><span>{{ k.victim }}</span></kl></div>
+<div id="kills" data-attr-class="kills_side" data-style-font-size="kills_size"><kl data-for="k : kills" data-attr-class="k.look"><b data-if="k.killer != ''" data-style-color="k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon"/><i data-if="k.how != ''">{{ k.how }}</i><span data-style-color="k.right">{{ k.victim }}</span></kl></div>
 <div data-for="a : labels"><div class="aid" data-style-left="a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>

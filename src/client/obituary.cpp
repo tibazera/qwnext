@@ -1,5 +1,9 @@
 #include "client/obituary.h"
 
+#include "client/settings.h"
+
+#include <cstdio>
+
 #include <utility>
 
 namespace qw {
@@ -60,6 +64,25 @@ std::optional<Obituary> readObituary(const std::string& line, const std::vector<
         }
     }
     return std::nullopt;
+}
+
+const char* trackerColor(const Obituary& o, bool killerOurs, bool victimOurs, bool killerUs, bool victimUs) {
+    if (o.suicide) return victimUs || (o.victim.empty() && killerUs) ? "suicide" : victimOurs || (o.victim.empty() && killerOurs) ? "bad" : "good";
+    if (o.teamkill) return killerOurs || victimOurs ? "tkbad" : "tkgood";
+    if (killerUs) return "myfrag";
+    if (victimUs) return "fragonme";
+    return killerOurs ? "good" : victimOurs ? "bad" : "";
+}
+
+std::string trackerRgb(const std::string& text) {
+    int rgb = -1;
+    if (text.size() == 3 && text.find_first_not_of("0123456789") == std::string::npos) {
+        rgb = 0;
+        for (const char c : text) rgb = rgb << 8 | (c - '0') * 255 / 9;
+    } else if (!Settings::parseRgb(text, rgb) || rgb < 0) return "";
+    char out[8];
+    std::snprintf(out, sizeof out, "#%06x", static_cast<unsigned>(rgb) & 0xffffffu);
+    return out;
 }
 
 std::string streakName(int frags, bool exact) {
