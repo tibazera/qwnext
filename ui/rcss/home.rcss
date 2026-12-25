@@ -32,3 +32,9 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .d-date { display: block; flex: 0 0 136dp; text-align: right; white-space: nowrap; color: #ffffffa0; }
 .hm-me { flex: 0 0 auto; display: flex; align-items: center; margin-top: 12dp; padding: 8dp 0; font-size: 15dp; color: #ffffffc0; border-top: 1dp #ffffff18; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .hm-me b { color: #ffffff; font-weight: normal; margin-left: 6dp; }
+.hm-you { flex: 0 0 auto; display: block; text-align: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.hm-you b { display: block; font-size: 28dp; font-weight: bold; line-height: 34dp; color: #ffffff; }
+.hm-you span { display: block; font-size: 15dp; line-height: 20dp; color: #ffffffa0; }
+.hm-you:hover b { color: #ffb05a; }
+#hm-figure { flex: 0 0 400dp; height: 400dp; margin: 6dp 0 4dp; decorator: radial-gradient( ellipse farthest-side at 50% 60%, #ffffff26, #ffffff00 ); }
+@media (max-height: 800px) { #hm-figure { flex: 0 0 250dp; height: 250dp; } }

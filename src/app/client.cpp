@@ -53,6 +53,7 @@
 #include "client/effects.h"
 #include "client/director.h"
 #include "client/gallery.h"
+#include "client/figure.h"
 #include "client/viewkick.h"
 #include "client/fchecks.h"
 #include "client/csqc_host.h"
@@ -522,6 +523,7 @@ int main(int argc, char** argv) {
     if (!audio) std::fprintf(stderr, "qwnext: no sound: %s\n", SDL_GetError());
     struct AudioClose { SDL_AudioStream*& a; ~AudioClose() { if (a) SDL_DestroyAudioStream(a); } } audioClose{audio};  // stops the callback before mixer goes
     bool menuSeen = false, menuDrawn = false;
+    qw::Figure figure;  // the player on the Home page
     unsigned sourceFrames = 0;
     int uiStep = 0;
     double uiClock = 0;
@@ -4212,6 +4214,9 @@ int main(int argc, char** argv) {
         }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
+        if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
+            figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), settings.skin, qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
+                        x, y, w, h, cvarInt("menu_player") == 1, wall);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
             qw::OverlayVertex v{};
             for (int k = 0; k < 3; k++) v.color[k] = static_cast<uint8_t>((rgb >> (16 - 8 * k) & 255) * a + 0.5f);

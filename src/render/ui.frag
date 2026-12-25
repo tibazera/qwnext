@@ -6,7 +6,7 @@ layout(location = 1) in vec2 vuv;
 layout(location = 2) in vec2 vpos;
 layout(location = 0) out vec4 color;
 void main() {
-    if (pc.mode.x < 0.5) { color = vcolor * texture(tex, vuv); return; }
+    if (pc.mode.x < 0.5) { color = vcolor * texture(tex, vuv) * (1.0 - pc.mode.y); return; }
     float t;
     vec2 v = vpos - pc.geo.xy;
     if (pc.mode.x < 1.5) t = dot(v, pc.geo.zw) / max(dot(pc.geo.zw, pc.geo.zw), 1e-6);

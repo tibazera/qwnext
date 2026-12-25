@@ -1798,6 +1798,7 @@ private:
                 attr[0] = {0, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, pos)};
                 attr[1] = {1, 0, VK_FORMAT_R8G8B8A8_UNORM, offsetof(OverlayVertex, color)};
                 attr[2] = {2, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(OverlayVertex, uv)};
+                attr[3] = {3, 0, VK_FORMAT_R32_SFLOAT, offsetof(OverlayVertex, z)};
             }
             if (fx) {
                 bind[0] = {0, sizeof(FxParticle), VK_VERTEX_INPUT_RATE_INSTANCE};
@@ -1811,7 +1812,7 @@ private:
             VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
             vin.vertexBindingDescriptionCount = post ? 0 : world ? 2 : 1;
             vin.pVertexBindingDescriptions = bind;
-            vin.vertexAttributeDescriptionCount = post ? 0 : ui ? 3 : fx ? 6 : 4;
+            vin.vertexAttributeDescriptionCount = post ? 0 : ui ? 4 : fx ? 6 : 4;
             vin.pVertexAttributeDescriptions = attr;
             VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
             ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1843,9 +1844,10 @@ private:
             VkPipelineColorBlendStateCreateInfo cb{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
             cb.attachmentCount = 1;
             cb.pAttachments = &cba;
-            VkDynamicState dyn[3] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
+            VkDynamicState dyn[5] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
+            if (ui) dyn[2] = VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, dyn[3] = VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, dyn[4] = VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;
             VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-            dy.dynamicStateCount = world ? 3 : 2;
+            dy.dynamicStateCount = ui ? 5 : world ? 3 : 2;
             dy.pDynamicStates = dyn;
             VkPipelineRenderingCreateInfo pr{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
             pr.colorAttachmentCount = 1;
@@ -2228,6 +2230,8 @@ private:
         vkCmdBindVertexBuffers(cmd_, 0, 1, &uiVerts_.buf, &zero);
         vkCmdBindIndexBuffer(cmd_, uiIdx_.buf, 0, VK_INDEX_TYPE_UINT32);
         const VkRect2D full{{0, 0}, {w, h}};
+        int solid = -1;
+        vkCmdSetDepthCompareOp(cmd_, VK_COMPARE_OP_LESS_OR_EQUAL);
         for (const OverlayDraw& d : o.draws) {
             if (!d.indexCount || uint64_t(d.firstIndex) + d.indexCount > o.indices.size()) continue;
             int t = d.texture < 0 ? 0 : d.texture;
@@ -2240,9 +2244,20 @@ private:
                 sc = {{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
             }
             vkCmdSetScissor(cmd_, 0, 1, &sc);
+            if (const int now = d.depth != OverlayDraw::Flat; now != solid) {
+                solid = now;
+                vkCmdSetDepthTestEnable(cmd_, now);
+                vkCmdSetDepthWriteEnable(cmd_, now);
+            }
+            if (d.depth == OverlayDraw::First) {
+                VkClearAttachment none{VK_IMAGE_ASPECT_DEPTH_BIT, 0, {}};
+                none.clearValue.depthStencil = {1, 0};
+                const VkClearRect at{sc, 0, 1};
+                vkCmdClearAttachments(cmd_, 1, &none, 1, &at);
+            }
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &uiTextures_[t].set, 0, nullptr);
             float pc[sizeof(PushConstants) / sizeof(float)] = {2.0f / w, 2.0f / h, d.translate[0], d.translate[1],
-                                                               d.mode[0], d.mode[1], d.mode[2], d.mode[3],
+                                                               d.mode[0], d.mode[0] < 0.5f ? 1 - d.alpha : d.mode[1], d.mode[2], d.mode[3],
                                                                d.geo[0], d.geo[1], d.geo[2], d.geo[3]};
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(PushConstants), pc);
             vkCmdDrawIndexed(cmd_, d.indexCount, 1, d.firstIndex, 0, 0);

@@ -352,25 +352,26 @@ int Assets::tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout)
 }
 
 // FTE's layers: NAME_shirt and NAME_pants, grey, take the player's colours. The grey picks the shade in the palette's row.
-int Assets::bodySkin(int colors) {
-    return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> {
-        Picture p = *body_.base;
-        for (const auto& [layer, color] : {std::pair{&body_.shirt, topOf(colors)}, std::pair{&body_.pants, bottomOf(colors)}}) {
-            if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
-            std::array<std::array<uint8_t, 3>, 256> shade;
-            for (int g = 0; g < 256; g++) {
-                const float at = g / 255.0f * 15;
-                const int a = static_cast<int>(at), b = std::min(15, a + 1);
-                const auto low = colorShade(color, a, palette_.data()), high = colorShade(color, b, palette_.data());
-                for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(low[k] + (high[k] - low[k]) * (at - a)));
-            }
-            const std::vector<uint8_t>& l = (*layer)->rgba;
-            for (size_t i = 0; i < l.size(); i += 4)
-                if (l[i])
-                    for (int k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(std::min(255, p.rgba[i + k] + shade[l[i]][k]));
+Picture dressBody(Picture p, const std::optional<Picture>& shirt, const std::optional<Picture>& pants, int colors, const std::array<uint8_t, 768>& palette) {
+    for (const auto& [layer, color] : {std::pair{&shirt, topOf(colors)}, std::pair{&pants, bottomOf(colors)}}) {
+        if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
+        std::array<std::array<uint8_t, 3>, 256> shade;
+        for (int g = 0; g < 256; g++) {
+            const float at = g / 255.0f * 15;
+            const int a = static_cast<int>(at), b = std::min(15, a + 1);
+            const auto low = colorShade(color, a, palette.data()), high = colorShade(color, b, palette.data());
+            for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(low[k] + (high[k] - low[k]) * (at - a)));
         }
-        return p;
-    });
+        const std::vector<uint8_t>& l = (*layer)->rgba;
+        for (size_t i = 0; i < l.size(); i += 4)
+            if (l[i])
+                for (int k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(std::min(255, p.rgba[i + k] + shade[l[i]][k]));
+    }
+    return p;
+}
+
+int Assets::bodySkin(int colors) {
+    return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> { return dressBody(*body_.base, body_.shirt, body_.pants, colors, palette_); });
 }
 
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see

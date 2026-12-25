@@ -882,3 +882,9 @@ In the scoreboard: (chat) has the console, the menu or a message open, (afk) is 
 The same mark beside your own name, on the screens of the others. = A mesma marca ao lado do seu nome, na tela dos outros.
 Time of day = Horário
 Beside the FPS = Junto do FPS
+My player on Home = Meu jogador na Início
+Your player turning on the Home page, in your colors and skin, with your name. = O seu jogador girando na página Início, com as suas cores, a sua skin e o seu nome.
+Turning = Girando
+Still = Parado
+Weapon on Home = Arma na Início
+What your player holds on the Home page, with the skin chosen in Arsenal. = O que o seu jogador segura na página Início, com a skin escolhida no Arsenal.

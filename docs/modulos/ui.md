@@ -222,6 +222,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 ### Relógio e console
 
 - **`scr_clock 0|1`** (HUD, "Time of day"; desligado por padrão): hora local (HH:MM), discreta e sem caixa. **`scr_clock_place`**: `fps` (padrão, na mesma linha do contador; sem contador, embaixo à direita), `topleft`, `topright`, `bottomleft` ou `bottomright`.
+- **Jogador na Início** (`src/client/figure.{h,cpp}`; Interface, "My player on Home"): **`menu_player`** 0 não mostra, 1 gira devagar (padrão), 2 fica parado. **`menu_player_weapon`** `axe|sg|ssg|ng|sng|gl|rl|lg` diz o que ele segura, com a skin escolhida no Arsenal. O corpo segue `r_newart_players`, `color` e `skin`; o nome fica em cima. Não usa mapa nem `.dat`: os arquivos são lidos em outra thread (`Assets::readModel`, `vwplayer` mais `w_*`; sem eles, `player.mdl`) e o desenho entra no overlay da interface, com profundidade (`OverlayDraw::depth`) e oito passadas finas para suavizar a borda.
 - **`scr_consize 0.1-1`** e **`scr_conalpha 0-1`** (Interface, "Altura do console" e "Opacidade do console"): mesmas frações do ezQuake, guardadas como porcentagem. `Screens::frame` aplica `height` e `background-color` em `#con` quando mudam, e de novo depois de recarregar o documento.
 
 ### Balanço ao andar (`cl_bob`)

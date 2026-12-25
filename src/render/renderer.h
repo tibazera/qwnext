@@ -53,6 +53,7 @@ struct OverlayVertex {
     float pos[2];
     uint8_t color[4];
     float uv[2];
+    float z = 0;  // 0 near to 1 far, for draws with depth
 };
 struct OverlayDraw {
     uint32_t firstIndex = 0, indexCount = 0;
@@ -65,6 +66,8 @@ struct OverlayDraw {
     // The texture is then the 256x1 colour ramp, looked up per pixel.
     float mode[4] = {0, 0, 0, 1};
     float geo[4] = {0, 0, 0, 0};
+    enum Depth : uint8_t { Flat, First, With } depth = Flat;  // First forgets the depth inside clip, With goes on with it. Textured only.
+    float alpha = 1;                                          // textured draws
 };
 struct Overlay {
     std::vector<OverlayVertex> vertices;

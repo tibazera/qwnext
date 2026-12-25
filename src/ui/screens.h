@@ -82,6 +82,7 @@ public:
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
     std::string takeCommand();
+    bool figureBox(float& x, float& y, float& w, float& h) const;  // where the Home page leaves room for the player, in pixels
     // The Servidores page's keyboard: typing searches, arrows move the selection.
     void search(const std::string& typed);  // adds to the query
     bool searchBack(bool all);              // removes its last letter, or all of it; false if it was empty

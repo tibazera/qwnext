@@ -155,6 +155,8 @@ const char* optionHint(const std::string& cmd) {
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
+        {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Arsenal."},
+        {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
         {"cl_update", "Looks for a new version when the client opens. Never during a game; your settings, maps and art stay as they are."},
@@ -320,6 +322,8 @@ struct Screens::Impl {
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
+    bool myPlayer = true;
+    std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
     bool bar = false;  // a source is open: the status bar shows
@@ -540,6 +544,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("map_first", &m.mapFirst);
     mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
+    mc.Bind("my_player", &m.myPlayer);
+    mc.Bind("my_team", &m.myTeam);
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
@@ -1378,6 +1384,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
+            pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
+            pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
+                 {{"Axe", "axe"}, {"SG", "sg"}, {"SSG", "ssg"}, {"NG", "ng"}, {"SNG", "sng"}, {"GL", "gl"}, {"RL", "rl"}, {"LG", "lg"}}),
             toggle("interface", "Tell others when I am", "cl_chatstatus", var("cl_chatstatus") != "0", "On", "Off"),
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
@@ -1789,6 +1798,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         if (!home && up.size() > kShown) browse += " (" + m.t("showing") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
+    sync(m.menuModel, "my_player", m.myPlayer, var("menu_player") != "0");
+    sync(m.menuModel, "my_team", m.myTeam, settings.team);
     sync(m.menuModel, "me", m.me, settings.name + (settings.team.empty() ? "" : "  ·  " + settings.team));
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
@@ -2329,6 +2340,14 @@ bool centre(Rml::Element* e, float& x, float& y) {
     return true;
 }
 }  // namespace
+
+bool Screens::figureBox(float& x, float& y, float& w, float& h) const {
+    Rml::Element* e = impl_->menuDoc->IsVisible() ? impl_->menuDoc->GetElementById("hm-figure") : nullptr;
+    if (!e || !e->IsVisible(true)) return false;
+    const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
+    x = p.x, y = p.y, w = size.x, h = size.y;
+    return w > 1 && h > 1;
+}
 
 bool Screens::buttonCentre(Menu::Action a, float& x, float& y) {
     return impl_->menuDoc->IsVisible() && centre(impl_->menuDoc->GetElementById(actionId(a)), x, y);

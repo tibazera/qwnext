@@ -24,6 +24,9 @@
 
 namespace qw {
 
+// The remade body in a player's colours: a picture, and two grey ones for what takes the shirt's and the trousers' colour.
+Picture dressBody(Picture base, const std::optional<Picture>& shirt, const std::optional<Picture>& pants, int colors, const std::array<uint8_t, 768>& palette);
+
 class Assets {
 public:
     const std::vector<SkyTriangle>& skyFaces() const { return sky_; }  // the map's, for rain
@@ -134,12 +137,14 @@ private:
     bool hasNewBox(const std::string& name) const;
     std::optional<std::vector<uint8_t>> findMd3(const std::string& stem, int which, std::string* folder = nullptr) const;  // artFolders
     NewArt artOf(int which) const;  // SceneEntity::art
+public:
     struct Loaded {
         std::optional<MdlModel> mdl;
         std::vector<std::optional<Picture>> skins;    // from a pack, by number
         std::vector<std::shared_ptr<Staged>> ready;  // the model with skin 0, then the others: what the renderer prepared
     };
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery
+private:
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
