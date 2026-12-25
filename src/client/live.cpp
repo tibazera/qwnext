@@ -470,6 +470,8 @@ void Session::onStufftext(const std::string& text) {
             parser_->readTeamInfo(line);
         } else if (c == "//spi") {
             parser_->readSpectatorInfo(line);
+        } else if (c == "//ktx" && rest.rfind("di ", 0) == 0) {
+            parser_->readDamageDone(line);
         } else if (c == "alias" && !rest.empty()) {  // KTX: alias ready "cmd 012"... the client runs them by name
             const size_t sp = rest.find(' ');
             std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);

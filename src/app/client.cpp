@@ -397,6 +397,7 @@ int main(int argc, char** argv) {
             if (auto bytes = vfs->read("sound/" + name)) it->second = qw::loadWav(*bytes);
         return it->second ? &*it->second : nullptr;
     };
+    uint64_t hitBeeps = 0, damageShown = 0;  // for the selftest
     auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = tempSeen = 0; staticsKey.clear(); };
     SDL_AudioStream* audio = nullptr;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
@@ -1818,6 +1819,12 @@ int main(int argc, char** argv) {
         return wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5);
     };
     // hud_style ezquake: what the elements show, then their quads, under the menus.
+    const auto walking = [&](const qw::SvcParser& ps, int who) {  // the velocity of who is watched
+        const auto& state = ps.playerStates[static_cast<size_t>(who)];
+        const auto pose = motion.player(who, state);  // MVD carries positions instead of velocity
+        const float* v = playing() ? own.velocity : ps.mvd ? pose.velocity : state.velocity;
+        return std::array<float, 3>{v[0], v[1], v[2]};
+    };
     auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
         if (settings.hudStyle != "ezquake" || !settings.showHud) { pickups = {}; return; }
         const std::string folder = cvar("hud_pictures").value_or("wad");
@@ -1886,9 +1893,7 @@ int main(int argc, char** argv) {
             s.spectator = ps.spectator;
             s.network = session && session->active();
             if (ezHud.shown("speed") && who >= 0 && (playing() || qw::playerCurrent(ps, who))) {
-                const auto& state = ps.playerStates[static_cast<size_t>(who)];
-                const auto pose = motion.player(who, state);  // MVD carries positions instead of velocity
-                const float* v = playing() ? own.velocity : ps.mvd ? pose.velocity : state.velocity;
+                const auto v = walking(ps, who);
                 s.speed = static_cast<int>(std::hypot(v[0], v[1]) + .5f);
                 s.speed3d = static_cast<int>(std::hypot(v[0], v[1], v[2]) + .5f);
             }
@@ -2723,7 +2728,7 @@ int main(int argc, char** argv) {
                 if (!settings.viewBob) bob = 0;
                 else if (playing() && !own.onground) cam.origin[2] += bob;  // in the air and swimming it stays as it was
                 else {
-                    const float* v = playing() ? own.velocity : ps.playerStates[scene.tracked].velocity;
+                    const auto v = walking(ps, scene.tracked);
                     const double t = SDL_GetTicksNS() / 1e9, kCycle = 0.6, kUp = 0.5;
                     double c = std::fmod(t, kCycle) / kCycle;
                     c = c < kUp ? 3.14159265 * c / kUp : 3.14159265 + 3.14159265 * (c - kUp) / (1 - kUp);
@@ -2746,7 +2751,7 @@ int main(int argc, char** argv) {
                     if (ps.kickCount > kickShot && !ps.mvd) viewKick.shot(ps.kickBig);
                     kickHurt = ps.damageCount;
                     kickShot = ps.kickCount;
-                    const float* v = playing() ? own.velocity : ps.playerStates[scene.tracked].velocity;
+                    const auto v = walking(ps, scene.tracked);
                     const qw::ViewKick::Out o = viewKick.step(v[0] * rt[0] + v[1] * rt[1] + v[2] * rt[2], static_cast<float>(std::clamp(wall - kickAt, 0.0, 0.1)), k);
                     kickAt = wall;
                     if (o.pitch != 0 || o.roll != 0 || o.forward != 0) {
@@ -2870,7 +2875,7 @@ int main(int argc, char** argv) {
             if (session && !session->active()) hs.center = session->progress();
             else if (hasSource() && assets && assets->loading() && assets->map().empty()) hs.center = "Loading the map...";
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
-                const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
+                const auto v = walking(*parser(), scene.tracked);
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
             }
             const bool customNotify = settings.hudStyle == "ezquake" && settings.showHud && cvarInt("hud_notify_show") == 1;
@@ -3115,19 +3120,67 @@ int main(int argc, char** argv) {
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         const auto f1 = Clock::now();
         const bool gallery = assets && assets->map() == qw::kGalleryMap;
-        std::vector<qw::NameTag> tags;
-        if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
-            const float d2r = 3.14159265f / 180, p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
+        const auto project = [&, d2r = 3.14159265f / 180](const float at[3], float& sx, float& sy, float side = 0) {  // to pixels; SIDE: units to the right. The depth
+            const float p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
             const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
             const float rt[3] = {std::sin(y), -std::cos(y), 0};
             const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
             const float focal = (pw / 2.f) / std::tan((zoomed ? 50 : settings.fov) * d2r / 2);
+            const float d[3] = {at[0] - cam.origin[0] + rt[0] * side, at[1] - cam.origin[1] + rt[1] * side, at[2] - cam.origin[2]};
+            const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+            sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
+            sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
+            return z;
+        };
+        {  // scr_damage_floating, scr_damage_hitbeep: how much we took from whom
+            struct Leap { double when; uint64_t turn; float nearness; float at[3]; std::string text; };
+            static std::deque<Leap> leaps;
+            static uint64_t seen = 0;
+            const qw::SvcParser* ps = hasSource() ? parser() : nullptr;
+            const bool numbers = cvarInt("scr_damage_floating") != 0, beep = cvarInt("scr_damage_hitbeep") != 0;
+            if ((numbers || beep) && session && session->active() && !settings.info.contains("di")) runCommand({"setinfo", "di", "1"});  // KTX tells it only to who asks
+            if (!ps || ps->damageDoneCount < seen) seen = ps ? ps->damageDoneCount : 0, leaps.clear();
+            if (ps && ps->damageDoneCount > seen) {
+                const size_t fresh = static_cast<size_t>(std::min<uint64_t>(ps->damageDoneCount - seen, ps->damageDone.size()));
+                bool heard = false;
+                for (size_t i = ps->damageDone.size() - fresh; i < ps->damageDone.size(); ++i) {
+                    const auto& d = ps->damageDone[i];
+                    if (ps->now - d.when > 0.5) continue;  // a demo jumped over it
+                    heard = true;
+                    if (!numbers) continue;
+                    Leap l{wall, seen + i, std::clamp(std::hypot(d.at[0] - cam.origin[0], d.at[1] - cam.origin[1], d.at[2] - cam.origin[2]) / 300, 0.1f, 1.0f),
+                           {d.at[0], d.at[1], d.at[2] + 28 + cvarFloat(playing() ? "scr_damage_offset_ingame" : "scr_damage_offset_spectator")},
+                           (d.team ? "&cf55" : d.splash ? "&cff5" : "&c7f7") + std::to_string(d.damage)};
+                    leaps.push_back(std::move(l));
+                    if (leaps.size() > qw::SvcParser::kMaxDamageDone) leaps.pop_front();
+                }
+                seen = ps->damageDoneCount;
+                static const float here[3] = {0, 0, 0};
+                if (heard && beep) {
+                    const qw::Wav* w = wav("dmg-notification.wav");
+                    if (!w) w = wav("misc/menu2.wav");  // ezQuake brings no file of its own either
+                    if (w) mixer.start(-1, 0, w, 1, 0, here), ++hitBeeps;
+                }
+            }
+            while (!leaps.empty() && wall - leaps.front().when >= 1.5) leaps.pop_front();
+            if (numbers && ps && !ps->intermission && !menu.open) {
+                const float unit = static_cast<float>(wantedScale(ph));
+                std::vector<qw::DamageTag> shown;
+                for (const Leap& l : leaps) {
+                    float move[2] = {0, 0}, sx = 0, sy = 0;
+                    const float alpha = qw::damageLeap(static_cast<float>(wall - l.when), l.turn, l.nearness, move);
+                    const float at[3] = {l.at[0], l.at[1], l.at[2] + move[1]};
+                    if (alpha > 0 && project(at, sx, sy, move[0]) > 4) shown.push_back({sx / unit, sy / unit, l.text, alpha}), ++damageShown;
+                }
+                if (!shown.empty()) hudPainter.draw(overlay, qw::damageTags(shown, cvarFloat("scr_damage_scale")), unit);
+            }
+        }
+        std::vector<qw::NameTag> tags;
+        if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
+            float sx = 0, sy = 0;
             if (gallery)
                 for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en")) {
-                    const float d[3] = {l.at[0] - cam.origin[0], l.at[1] - cam.origin[1], l.at[2] - cam.origin[2]};
-                    const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
-                    if (z < 16 || z > 260) continue;  // those of the next row would lie over these
-                    const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal, sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
+                    if (const float z = project(l.at, sx, sy); z < 16 || z > 260) continue;  // those of the next row would lie over these
                     hs.labels.push_back({l.text, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
                 }
             const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
@@ -3138,15 +3191,11 @@ int main(int argc, char** argv) {
                 if (e.slot < 0 || e.number || !qw::isBody(e.model) || e.slot == scene.tracked ||
                     e.slot >= static_cast<int>(parser()->players.size())) continue;
                 const float head[3] = {e.origin[0], e.origin[1], e.origin[2] + 36};
-                const float d[3] = {head[0] - cam.origin[0], head[1] - cam.origin[1], head[2] - cam.origin[2]};
-                const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
-                if (z < 16 || z > 2000) continue;
+                if (const float z = project(head, sx, sy); z < 16 || z > 2000) continue;
                 if (collision) {
                     const qw::Collision::Trace t = collision->traceLine({qw::Collision::Physent{}}, cam.origin, head);
                     if (t.fraction < 1) continue;
                 }
-                const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
-                const float sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
                 const std::string& ui = parser()->players[e.slot].userinfo;
                 const auto slot = static_cast<size_t>(e.slot);
                 const auto& live = parser()->teamInfo[slot];
@@ -3512,6 +3561,7 @@ int main(int argc, char** argv) {
     if (scriptsChanged) saveSettings();
     smoothPlayers.report("other players");
     smoothEntities.report("entities");
+    if (hitBeeps || damageShown) std::printf("qwnext: %llu hit sounds, %llu damage numbers drawn\n", static_cast<unsigned long long>(hitBeeps), static_cast<unsigned long long>(damageShown));
     std::printf("qwnext: sound %s, %u started (%u of impacts), %u of messages, %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, impactSounds, chatSounds, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {

@@ -95,6 +95,12 @@ struct NameTag {
 };
 std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const Lookup& cvar);
 
+// scr_damage_floating: the number that leaps from whom we hit, AGE seconds after. K: the side it leaps to, 0 to 3 in turn;
+// NEARNESS: the distance to them / 300, 0.1 to 1. AT gets where it is (right and up from the hit), the result is its alpha.
+float damageLeap(float age, uint64_t k, float nearness, float at[2]);
+struct DamageTag { float x = 0, y = 0; std::string text; float alpha = 1; };
+std::vector<HudQuad> damageTags(const std::vector<DamageTag>& tags, float scale);
+
 // Every cvar of the elements that exist here, with ezQuake's defaults (part of scriptDefaults).
 const std::map<std::string, std::string>& hudDefaults();
 

@@ -168,6 +168,38 @@ static int letters(const std::string& s) {
 }
 enum : int { kShells = 256, kNails = 512, kRockets = 1024, kCells = 2048, kGreen = 8192, kYellow = 16384, kRed = 32768, kRing = 524288, kPent = 1048576, kQuad = 4194304 };
 // SCR_DrawAutoID and SCR_DrawAutoIDStatus (hud_autoid.c)
+// Quake's characters 8 K wide, with ezQuake's &cRGB colours in them.
+static void writeText(std::vector<HudQuad>& out, const std::string& t, float x, float y, float k, float alpha = 1) {
+    Rgba tint{255, 255, 255, static_cast<uint8_t>(alpha * 255 + 0.5f)};
+    for (size_t i = 0; i < t.size(); i++) {
+        if (colourCode(t, i)) {
+            for (size_t c = 0; c < 3; c++) tint[c] = static_cast<uint8_t>(std::stoi(t.substr(i + 2 + c, 1), nullptr, 16) * 17);
+            i += 4;
+            continue;
+        }
+        const auto c = static_cast<unsigned char>(t[i]);
+        const float u = static_cast<float>(c & 15) / 16, v = static_cast<float>(c >> 4) / 16;
+        if ((c & 127) != 32) out.push_back({"#", x, y, 8 * k, 8 * k, {u, v, u + 1 / 16.f, v + 1 / 16.f}, tint, {}});
+        x += 8 * k;
+    }
+}
+
+// SCR_DamageInit and SCR_SetupDamageIndicators. ezQuake drops the number at half its 1.5 s; here it fades over the other half.
+float damageLeap(float age, uint64_t k, float nearness, float at[2]) {
+    if (age < 0 || age >= 1.5f) return 0;
+    static constexpr float kSide[] = {250, -250, 250 / 3.f, -250 / 3.f};
+    at[0] = kSide[k % 4] * nearness * age;
+    at[1] = 200 * nearness * age - 200 * age * age;  // gravity 400
+    return std::min(1.0f, 2 - 2 * age / 1.5f);
+}
+
+std::vector<HudQuad> damageTags(const std::vector<DamageTag>& tags, float scale) {
+    std::vector<HudQuad> out;
+    const float k = scale > 0 ? std::min(scale, 8.0f) : 1;
+    for (const DamageTag& t : tags) writeText(out, t.text, t.x - 4 * k * static_cast<float>(letters(t.text)), t.y - 8 * k, k, t.alpha);
+    return out;
+}
+
 std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const Lookup& cvar) {
     static const char* const kPic[] = {"inv_shotgun", "inv_sshotgun", "inv_nailgun", "inv_snailgun", "inv_rlaunch", "inv_srlaunch", "inv_lightng"};
     static const char* const kShort[] = {"SG", "BS", "NG", "SN", "GL", "RL", "LG"};
@@ -178,20 +210,7 @@ std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const
     const double wanted = std::atof(text("_scale").c_str());
     const float k = wanted > 0 ? static_cast<float>(std::min(wanted, 8.0)) : 1;
     const auto fill = [&](float x, float y, float w, Rgba c) { if (w > 0 && c[3]) out.push_back({"", x, y, w, 4 * k, {0, 0, 1, 1}, c, {}}); };
-    const auto write = [&](const std::string& t, float x, float y) {
-        Rgba tint{255, 255, 255, 255};
-        for (size_t i = 0; i < t.size(); i++) {
-            if (colourCode(t, i)) {
-                for (size_t c = 0; c < 3; c++) tint[c] = static_cast<uint8_t>(std::stoi(t.substr(i + 2 + c, 1), nullptr, 16) * 17);
-                i += 4;
-                continue;
-            }
-            const auto c = static_cast<unsigned char>(t[i]);
-            const float u = static_cast<float>(c & 15) / 16, v = static_cast<float>(c >> 4) / 16;
-            if ((c & 127) != 32) out.push_back({"#", x, y, 8 * k, 8 * k, {u, v, u + 1 / 16.f, v + 1 / 16.f}, tint, {}});
-            x += 8 * k;
-        }
-    };
+    const auto write = [&](const std::string& t, float x, float y) { writeText(out, t, x, y, k); };
     const auto middle = [&](const std::string& t, float x, float y) { write(t, x - 4 * k * static_cast<float>(letters(t)), y); };
     const auto shortened = [](std::string n, int most) { if (most > 0 && n.size() > static_cast<size_t>(most)) n.resize(static_cast<size_t>(most)); return n; };
     const float nameUp = static_cast<float>(8 + num("_yoffset")) * k;

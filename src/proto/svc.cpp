@@ -1,4 +1,5 @@
 // Decoders follow ezQuake's cl_parse.c / cl_ents.c / cl_tent.c field by field.
+#include "client/scene.h"
 #include "proto/svc.h"
 #include "csqc/module.h"
 
@@ -1026,6 +1027,50 @@ bool SvcParser::readSpectatorInfo(const std::string& line) {
     if (std::sscanf(line.c_str(), "//spi %d %d", &spectator, &player) != 2 || spectator < 0 || spectator >= kMaxClients) return false;
     following[static_cast<size_t>(spectator)] = player >= 0 && player < kMaxClients ? player : -1;
     return true;
+}
+
+void SvcParser::addDamageDone(const DamageDone& d) {
+    if (d.damage <= 0) return;
+    damageDone.push_back(d);
+    damageDone.back().when = now;
+    if (damageDone.size() > kMaxDamageDone) damageDone.pop_front();
+    ++damageDoneCount;
+}
+
+bool SvcParser::readDamageDone(const std::string& line) {
+    DamageDone d;
+    int how = 0, splash = 0, team = 0;
+    if (std::sscanf(line.c_str(), "//ktx di %f %f %f %d %d %d %d", &d.at[0], &d.at[1], &d.at[2], &how, &d.damage, &splash, &team) != 7) return false;
+    d.splash = splash != 0;
+    d.team = team != 0;
+    addDamageDone(d);
+    return true;
+}
+
+void SvcParser::readHidden(const uint8_t* data, size_t len) {  // CL_ParseHiddenDataMessage: size, type, payload, again and again
+    const auto u16 = [&](size_t at) { return data[at] | data[at + 1] << 8; };
+    for (size_t at = 0; at + 6 <= len;) {
+        uint32_t size;
+        std::memcpy(&size, data + at, 4);
+        const int type = u16(at + 4);
+        at += 6;
+        if (size > len - at) return;  // also -1, the end
+        if (type == 7 && size == 8) {  // mvdhidden_dmgdone
+            const int by = u16(at + 2), to = u16(at + 4);
+            if (by == watched_ + 1 && to != by && to >= 1 && to <= kMaxClients) {
+                DamageDone d;
+                const auto slot = static_cast<size_t>(to - 1);
+                std::copy_n(playerStates[slot].origin, 3, d.at);
+                d.damage = static_cast<int16_t>(u16(at + 6));
+                d.splash = u16(at) & 0x8000;
+                const auto tp = serverinfo.find("teamplay");
+                const std::string ours = infoStr(players[static_cast<size_t>(watched_)].userinfo, "team");
+                d.team = tp != serverinfo.end() && std::atoi(tp->second.c_str()) && !ours.empty() && ours == infoStr(players[slot].userinfo, "team");
+                addDamageDone(d);
+            }
+        }
+        at += size;
+    }
 }
 
 void SvcParser::setServerinfo(std::string info) {

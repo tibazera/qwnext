@@ -2380,6 +2380,13 @@ static void testEzHud() {
         t.mate = true;
         assert(nameTags({t}, 5, cvar).size() == 6 + 6);  // "50/150" over "abc rlg", whose space is not drawn
     }
+    {  // the number of a hit: up and to alternate sides, gone after 1.5 s
+        float a[2], b[2];
+        assert(damageLeap(0.3f, 0, 1, a) == 1 && damageLeap(0.3f, 1, 1, b) == 1 && a[0] == 75 && b[0] == -75 && a[1] == 42);
+        assert(damageLeap(1.5f, 0, 1, a) == 0 && damageLeap(1.2f, 0, 1, a) < 0.5f);
+        const auto q = damageTags({{100, 100, "&c7f798", 0.5f}}, 2);
+        assert(q.size() == 2 && q[0].x == 84 && q[1].x == 100 && q[0].y == 84 && q[0].rgba[0] == 119 && q[0].rgba[3] == 128);
+    }
     EzHud hud;
     hud.configure(cvar);
     EzHudState s;
@@ -2453,6 +2460,13 @@ static void testEzHud() {
     assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);
     assert(p.readSpectatorInfo("//spi 5 3") && p.following[5] == 3 && p.readSpectatorInfo("//spi 5 -1") && p.following[5] == -1 && !p.readSpectatorInfo("//spi 32 1") && !p.readSpectatorInfo("//spi 1"));
     assert(!p.readTeamInfo("//tinfo 32 1 1 1 1 1 1 \"x\"") && !p.readTeamInfo("//tinfo 1 1 1 1 1 1 1 \"x") && !p.readTeamInfo("//tinfo 1 2"));
+
+    assert(p.readDamageDone("//ktx di 10 -20 30 7 98 1 0") && p.damageDone.back().damage == 98 && p.damageDone.back().at[1] == -20 && p.damageDone.back().splash && !p.damageDone.back().team);
+    assert(!p.readDamageDone("//ktx di 1 2") && p.readDamageDone("//ktx di 1 2 3 7 0 0 0") && p.damageDoneCount == 1);  // no damage: nothing to show
+    p.watch(2);  // the demo's: 50 from player 3 to player 6, and to themself; a block of another kind before; cut short after
+    const uint8_t demo[] = {2, 0, 0, 0, 1, 0, 9, 9, 8, 0, 0, 0, 7, 0, 7, 0x80, 3, 0, 6, 0, 50, 0, 8, 0, 0, 0, 7, 0, 7, 0, 3, 0, 3, 0, 50, 0, 8, 0, 0, 0, 7, 0, 7};
+    p.readHidden(demo, sizeof demo);
+    assert(p.damageDoneCount == 2 && p.damageDone.back().damage == 50 && p.damageDone.back().splash);
 }
 
 static void testTeamplay() {

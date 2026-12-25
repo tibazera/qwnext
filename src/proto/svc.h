@@ -175,6 +175,14 @@ public:
     // KTX's "//spi SPECTATOR PLAYER": whom each spectator follows, -1 = nobody or not told.
     std::array<int, kMaxClients> following = [] { std::array<int, kMaxClients> a; a.fill(-1); return a; }();
     bool readSpectatorInfo(const std::string& line);
+    // Damage the watched player did to another: KTX's "//ktx di" before a match, the hidden messages of an MVD.
+    struct DamageDone { float at[3] = {0, 0, 0}; int damage = 0; bool splash = false, team = false; double when = 0; };
+    std::deque<DamageDone> damageDone;  // the newest kMaxDamageDone
+    uint64_t damageDoneCount = 0;
+    static constexpr size_t kMaxDamageDone = 15;
+    bool readDamageDone(const std::string& line);           // "//ktx di X Y Z DEATHTYPE DAMAGE SPLASH TEAM"
+    void readHidden(const uint8_t* data, size_t len);       // the payload of a dem_multiple to nobody
+    void addDamageDone(const DamageDone& d);
     // Every stat as the CSQC module asks for it (getstatf, getstats): the server may send up to 256, as numbers or text.
     std::array<float, 256> statNumbers{};
     std::map<int, std::string> statTexts;

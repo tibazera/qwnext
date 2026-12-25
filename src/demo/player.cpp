@@ -52,7 +52,7 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
         mvdData_ = gunzip(std::move(mvdData_));
         mvd_ = parser_->mvd = true;
         // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),
-        // MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody, skipped).
+        // MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody: SvcParser::readHidden).
         parser_->announced.fte2 |= 0x1 | 0x2;
         parser_->announced.mvd1 |= 0x2 | 0x20;
     }
@@ -131,6 +131,10 @@ bool DemoPlayer::advanceMvd() {
             return false;
         }
         mvdPos_ = at + len;
+        if (hidden) {
+            parser_->now = mvdTime_;
+            parser_->readHidden(mvdData_.data() + at, len);
+        }
         if (hidden || !len) continue;
         try {
             MsgReader r(mvdData_.data() + at, len);
