@@ -665,6 +665,10 @@ int main(int argc, char** argv) {
     bool showScores = selftestScores;  // Tab held (+showscores)
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
+    static const std::map<std::string, std::string> kSameHere = {
+        {"gl_externaltextures_world", "r_newart_world"}, {"gl_loadlitfiles", "r_colorlights"}, {"gl_anisotropy", "r_anisotropy"},
+        {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
+        {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
@@ -2283,7 +2287,18 @@ int main(int argc, char** argv) {
             screens->showConsole(console);
         } else if (c == "clear") console.clear();
         else if (c == "quit") quit = true;
-        else if (session && session->active()) {  // Cmd_ForwardToServer: say, say_team, ready, join... go to the server
+        else if (const auto same = kSameHere.find(c); same != kSameHere.end()) {  // an ezQuake graphics name in the player's own aliases
+            const std::string v = rest(), now = valueOf(same->second).value_or("");
+            if (blank(v)) console.print(c + ": here it is " + same->second + " " + now);
+            else if (const bool on = std::atof(v.c_str()) != 0; same->second == "r_anisotropy") {
+                int n = 1;
+                while (n * 2 <= std::min(std::atoi(v.c_str()), 16)) n *= 2;
+                runCommand({"r_anisotropy", std::to_string(n)});
+            } else if (on != (now != "0")) runCommand({same->second, on ? "1" : "0"});  // the look chosen here stays when it is on already
+        } else if (qw::graphicsName(c)) {
+            // ezQuake's, with no use here: not a word for the server, where a handful at once counts as flooding
+            if (w.size() < 2) console.print(c + ": a setting of ezQuake that QWNext does not have");
+        } else if (session && session->active()) {  // Cmd_ForwardToServer: say, say_team, ready, join... go to the server
             std::string r = rest();  // chat goes quoted, as ezQuake sends it; the server strips the quotes
             if (c == "say" || c == "say_team") {
                 if (cvarInt("cl_floodprot")) {
@@ -4098,7 +4113,7 @@ int main(int argc, char** argv) {
                 r->setOutline(outlines() & 1 ? wide * std::clamp(cvarFloat("gl_outline_scale_model"), 0.0f, 1.0f) : 0,
                               outlines() & 2 ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
             }
-            r->setSmoothing(settings.msaa, settings.anisotropy);
+            r->setSmoothing(settings.msaa, settings.anisotropy, qw::lowerName(cvar("gl_texturemode").value_or("")).rfind("gl_nearest", 0) == 0, cvarInt("gl_miptexlevel"));
             static Uint64 looked = 0;
             if (const Uint64 now = SDL_GetTicks(); !looked || now - looked > 250) {  // the screen: a change in the menu or another monitor
                 looked = now;

@@ -146,8 +146,9 @@ public:
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
     virtual void setRenderScale(int percent) = 0;
     // r_msaa samples per pixel for the 3D scene (1 = none) and r_anisotropy for its textures (1 = none); both are lowered to
-    // what the device can. Cheap when nothing changes.
-    virtual void setSmoothing(int msaa, int anisotropy) = 0;
+    // what the device can. pixels: texels keep their hard edges up close; skip: world textures leave out that many of their
+    // sharpest levels (0..3). Cheap when nothing changes.
+    virtual void setSmoothing(int msaa, int anisotropy, bool pixels = false, int skip = 0) = 0;
     // Particles for the next present/renderOffscreen (kept until replaced). Needs a loaded world (palette texture).
     virtual void setParticles(std::vector<DrawParticle> particles) = 0;
     // QWNext effects (render/fx.h): adds particles, which then live on the GPU until they die. clear drops the live

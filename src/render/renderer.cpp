@@ -364,8 +364,10 @@ public:
         }
 
         // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
-        texSampler_ = textureSampler(1);
+        texSampler_ = textureSampler(1, false, 0);
         cleanup_.push_back([this] { vkDestroySampler(dev_, texSampler_, nullptr); });
+        worldSampler_ = textureSampler(1, false, 0);
+        cleanup_.push_back([this] { vkDestroySampler(dev_, worldSampler_, nullptr); });
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
         si.magFilter = si.minFilter = VK_FILTER_LINEAR;
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
@@ -563,7 +565,7 @@ public:
             dpi.pPoolSizes = &ps;
             VK(vkCreateDescriptorPool(dev_, &dpi, nullptr, &descPool_));
             texSets_.resize(textures_.size());
-            for (size_t i = 0; i < textures_.size(); i++) texSets_[i] = makeSet(textures_[i].view, texSampler_);
+            for (size_t i = 0; i < textures_.size(); i++) texSets_[i] = makeSet(textures_[i].view, worldSampler_);
             texAnims_ = textureAnims(w.textures);
             texAnims_.resize(textures_.size());
             lmSet_ = makeSet(lightmap_.view, lmSampler_);
@@ -1091,7 +1093,7 @@ public:
     }
     void setFsr(bool on) override { fsr_ = on; }
     void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 200); }
-    void setSmoothing(int msaa, int anisotropy) override {
+    void setSmoothing(int msaa, int anisotropy, bool pixels, int skip) override {
         uint32_t samples = 1;
         while (samples * 2 <= static_cast<uint32_t>(std::max(msaa, 1)) && (sampleCounts_ & (samples * 2))) samples *= 2;
         const float aniso = std::clamp(static_cast<float>(anisotropy), 1.0f, maxAniso_);
@@ -1103,13 +1105,19 @@ public:
                 samples_ = samples;
                 createScenePipelines();
             }
-            if (aniso != aniso_) {
+            skip = std::clamp(skip, 0, 3);
+            if (aniso != aniso_ || pixels != pixels_ || skip != skip_) {
                 idleOrThrow();
-                VkSampler fresh = textureSampler(aniso);
+                VkSampler fresh = textureSampler(aniso, pixels, 0), world = VK_NULL_HANDLE;
+                try { world = textureSampler(aniso, pixels, skip); } catch (...) { vkDestroySampler(dev_, fresh, nullptr); throw; }
                 vkDestroySampler(dev_, texSampler_, nullptr);
+                vkDestroySampler(dev_, worldSampler_, nullptr);
                 texSampler_ = fresh;
+                worldSampler_ = world;
                 aniso_ = aniso;
-                for (size_t i = 0; i < texSets_.size(); i++) writeSet(texSets_[i], textures_[i].view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+                pixels_ = pixels;
+                skip_ = skip;
+                for (size_t i = 0; i < texSets_.size(); i++) writeSet(texSets_[i], textures_[i].view, worldSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                 for (size_t i = 0; i < modelSets_.size(); i++) writeSet(modelSets_[i], modelTextures_[i].view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                 if (skyBox_.img) writeSet(boxSet_, skyBox_.view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
                 if (skyNoise_.img) writeSet(skySet_, skyNoise_.view, texSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -1514,10 +1522,12 @@ private:
         if (!msColor_[hdr].img) msColor_[hdr] = createImage(w, h, hdr ? kHdr : kLdr, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, samples_);
     }
 
-    VkSampler textureSampler(float anisotropy) {
+    VkSampler textureSampler(float anisotropy, bool pixels, int skip) {
         VkSamplerCreateInfo si{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
-        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.magFilter = pixels ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
+        si.minFilter = VK_FILTER_LINEAR;  // far away squares would only shimmer
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
+        si.minLod = static_cast<float>(skip);
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.maxLod = VK_LOD_CLAMP_NONE;
         si.anisotropyEnable = anisotropy > 1 ? VK_TRUE : VK_FALSE;
@@ -2506,7 +2516,9 @@ private:
     VkSampleCountFlags sampleCounts_ = 1;
     uint32_t samples_ = 1;
     Image msColor_[2], msDepth_;
-    VkSampler texSampler_ = VK_NULL_HANDLE, lmSampler_ = VK_NULL_HANDLE;
+    bool pixels_ = false;
+    int skip_ = 0;  // what the samplers were made with
+    VkSampler worldSampler_ = VK_NULL_HANDLE, texSampler_ = VK_NULL_HANDLE, lmSampler_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout setLayout_ = VK_NULL_HANDLE;
     VkDescriptorSetLayout lightLayout_ = VK_NULL_HANDLE;  // set 2: the dynamic light uniform buffer
     VkDescriptorPool lightPool_ = VK_NULL_HANDLE;

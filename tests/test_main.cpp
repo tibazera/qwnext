@@ -1047,6 +1047,16 @@ static void testSky() {
     }
     assert(!skyTones(t, pal).clouds && isSky("SKY1") && isSky("sky4") && !isSky("sk") && !isSky("wsky"));
 
+    {   // a free map takes the pixels it lacks from the player's own copy, by name and size
+        std::vector<WorldTexture> bare(3), full(3);
+        bare[0].name = "Wall1", bare[1].name = "wall2", bare[2].name = "wall3";
+        full[0].name = "wall1", full[1].name = "wall2", full[2].name = "wall3";
+        for (auto& t : bare) t.width = t.height = 2, t.pixels = {7, 7, 7, 7};
+        for (auto& t : full) t.width = t.height = 2, t.pixels = {1, 2, 3, 4};
+        bare[1].pixels = {5, 6, 5, 6}, full[2].width = 4, full[2].pixels.resize(8);
+        assert(borrowTextures(bare, full) == 1 && bare[0].pixels == full[0].pixels && bare[1].pixels[1] == 6 && bare[2].pixels[0] == 7);
+    }
+    assert(graphicsName("gl_caustics") && graphicsName("vid_restart") && !graphicsName("ready") && !graphicsName("say") && !graphicsName("rpickup"));
     const Settings plain = Settings::parse("gfx_preset classico\n"), fine = Settings::parse("gfx_preset qwnext\nr_msaa 3\nr_anisotropy 32\n");
     assert(plain.msaa == 0 && plain.anisotropy == 1 && fine.msaa == 0 && fine.anisotropy == 16);
     assert(Settings::parse(Settings::parse("r_msaa 8\nr_anisotropy 2\n").serialize()).msaa == 8 && Settings::parse("r_anisotropy 2\n").anisotropy == 2);

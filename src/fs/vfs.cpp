@@ -158,7 +158,7 @@ std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) c
     return out;
 }
 
-std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool packs) const {
+std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool packs, int copy) const {
     if (!safeRelativePath(path)) return std::nullopt;
     std::string want = lower(path);
     if (packs)
@@ -166,13 +166,13 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool pack
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
-            if (fs::is_regular_file(f) && inside(base_, f)) return slurp(f);
+            if (fs::is_regular_file(f) && inside(base_, f) && copy-- <= 0) return slurp(f);
             continue;
         }
         for (auto& e : src.entries)
-            if (e.name == want) return slurp(src.pakFile, e.pos, e.len);
+            if (e.name == want && copy-- <= 0) return slurp(src.pakFile, e.pos, e.len);
     }
-    return packs ? std::nullopt : readZip(want);
+    return packs || copy > 0 ? std::nullopt : readZip(want);
 }
 
 std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const {

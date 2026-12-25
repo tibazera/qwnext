@@ -65,6 +65,8 @@ std::string printLine(int level, const std::string& raw);
 
 // cvars that exist only for scripts and messages, with ezQuake's defaults.
 const std::map<std::string, std::string>& scriptDefaults();
+// A name that only ezQuake's own settings have (gl_..., vid_...): never a command of the server.
+bool graphicsName(const std::string& name);
 
 // The first weapon (1 axe to 8 lightning) of the list that the player has with ammunition for a shot, or `otherwise`.
 using WeaponOrder = std::array<int, 10>;

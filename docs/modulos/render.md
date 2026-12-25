@@ -424,6 +424,8 @@ O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CP
 `Renderer::setSmoothing(msaa, anisotropia)` recebe os dois valores a cada quadro e só trabalha quando mudam. Os dois descem até o que a placa oferece.
 
 - **Anisotropia:** recria o sampler das texturas e reescreve os descriptor sets do mundo, dos modelos e do céu.
+- **`gl_texturemode`** (Vídeo, "Texture pixels"; padrão `gl_linear_mipmap_linear`): qualquer valor que comece com `gl_nearest` deixa os pontos da textura quadrados de perto. De longe a redução continua suave, para não cintilar.
+- **`gl_miptexlevel 0..3`** (Mundo, "Texture detail"): o mundo deixa de usar os níveis mais nítidos (`minLod` num sampler só do mundo; modelos e céu ficam inteiros).
 - **MSAA:** a cena vai para `msColor_`/`msDepth_`, com várias amostras, e é resolvida na imagem que receberia a cena sem MSAA. O resto (efeitos, bloom, escala, HUD) continua com uma amostra. Trocar o número de amostras recria os seis pipelines da cena.
 - **Profundidade:** as partículas leem a profundidade, então ela também é resolvida, pela primeira amostra (`SAMPLE_ZERO`, que toda placa tem). Essa escrita acontece no estágio `COLOR_ATTACHMENT_OUTPUT`, e as barreiras contam com isso.
 - **Lightmap:** `lmuv` é `centroid`; sem isso, um pixel na borda da face leria o lightmap da face vizinha no atlas.
@@ -458,3 +460,7 @@ Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostr
 - Medido em 25/12/2026: os quadros de 15 a 20 ms perto de 0,4 s depois de abrir o jogo vêm do `present` e aparecem também no menu, sem mapa: são da janela nova, não da carga.
 - Tela cheia exclusiva (`VK_EXT_full_screen_exclusive`) testada e deixada de fora: permitida ou proibida, três medidas de cada na demo 4on4 da dm2 deram 1604 a 1687 fps, contra 1600 a 1635 sem a extensão, ou seja, nenhum ganho.
 - As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo também não se espera, só no `--timedemo`.
+
+## Mapas livres (GPL) sem textura
+
+O `gpl_maps` do nQuake traz os mapas da id com texturas de uma cor só; um `dm3.bsp` desses solto em `qw/maps` passa na frente do que está no `pak1.pak`. `fillBlankTextures` procura as outras cópias do mesmo mapa (`Vfs::read(..., copy)`) e pega delas os pixels, por nome e tamanho. Geometria, luz e checksum continuam os do mapa usado. Sem outra cópia (Quake sem `pak1.pak`), as paredes seguem lisas.

@@ -9,6 +9,7 @@
 
 #include <stb_image.h>
 
+#include "client/script.h"  // lowerName
 #include "render/sky.h"  // isSky
 
 namespace qw {
@@ -222,6 +223,30 @@ std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, b
         return p;
     }
     return wadPicture(vfs, name, 8);
+}
+
+static bool blank(const WorldTexture& t) {
+    return !t.pixels.empty() && std::all_of(t.pixels.begin(), t.pixels.end(), [&](uint8_t p) { return p == t.pixels[0]; });
+}
+
+size_t borrowTextures(std::vector<WorldTexture>& textures, const std::vector<WorldTexture>& from) {
+    size_t n = 0;
+    for (WorldTexture& t : textures) {
+        if (!blank(t)) continue;
+        const auto it = std::find_if(from.begin(), from.end(), [&](const WorldTexture& o) { return lowerName(o.name) == lowerName(t.name) && o.width == t.width && o.height == t.height && !o.pixels.empty() && !blank(o); });
+        if (it != from.end()) t.pixels = it->pixels, n++;
+    }
+    return n;
+}
+
+size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures) {
+    size_t n = 0;
+    for (int copy = 1; copy < 8 && std::any_of(textures.begin(), textures.end(), blank); copy++) {
+        const auto bytes = vfs.read(map, false, copy);
+        if (!bytes) break;
+        if (const auto other = loadBspWorld(*bytes)) n += borrowTextures(textures, other->textures);
+    }
+    return n;
 }
 
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items) {

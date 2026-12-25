@@ -30,6 +30,12 @@ struct Skybox { uint32_t size = 0; std::vector<uint8_t> faces; };
 std::optional<Skybox> loadSkybox(const Vfs& vfs, const std::string& name);
 std::vector<std::string> skyNames(const Vfs& vfs);
 
+// The free (GPL) versions of id's maps come with textures of a single colour. Each such one takes the pixels of the texture of
+// the same name and size in `from`; how many did.
+size_t borrowTextures(std::vector<WorldTexture>& textures, const std::vector<WorldTexture>& from);
+// The same from the other copies of the map in the Quake folder: a free dm3 in qw/maps hides the one of the player's pak1.pak.
+size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures);
+
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items);

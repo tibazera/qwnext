@@ -42,6 +42,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (!bsp) { p.err = "cannot read " + map; return p; }
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
+    fillBlankTextures(vfs_, map, p.world->textures);
     const bool gallery = map == kGalleryMap;
     std::vector<std::string> boxes = precache;
     if (gallery) for (const SceneEntity& e : galleryEntities(0, {})) if (e.art == kArtQuake) boxes.push_back(e.model);

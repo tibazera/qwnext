@@ -22,7 +22,8 @@ class Vfs {
 public:
     Vfs(std::string basedir, std::string gamedir);  // basedir is UTF-8 (non-ASCII folders work on Windows too)
     // The .pk3 files (texture and model packs) come last, so they only add what is missing; packs = they come first.
-    std::optional<std::vector<uint8_t>> read(const std::string& path, bool packs = false) const;
+    // copy: 0 is the file the game uses, 1 the next one of the same name behind it (loose and .pak files only), and so on.
+    std::optional<std::vector<uint8_t>> read(const std::string& path, bool packs = false, int copy = 0) const;
     // Names of the folders (or files) in dir: loose, in .pak and in .pk3 files, lower case, once each.
     std::vector<std::string> folders(const std::string& dir, bool files = false) const;
 

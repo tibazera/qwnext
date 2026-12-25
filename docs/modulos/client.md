@@ -483,3 +483,9 @@ Movimento da tela (`viewkick.h`, nomes e contas do ezQuake): `cl_rollangle`, `cl
 - **`r_shaftalpha`** (0 a 1): opacidade do raio da LG. Abaixo de 1 o renderer desenha o modelo depois de tudo que é sólido, misturado e sem escrever profundidade (`DrawEntity::alpha`).
 - **`r_shaftglow`** (0 a 1; 0.3): brilho do raio com bloom. Diminui a luz extra do modelo (`DrawEntity::glow`), a luz que ele joga na parede e o clarão do impacto. Com 1 o raio perto da mira vira uma faixa branca. No menu: Effects, "Glow of the lightning gun".
 - **`r_viewmodellastfired 1`**: nas demos mostra a última arma que o jogador atirou, e não a que está na mão.
+
+## Aliases gráficos do ezQuake
+
+Aliases como `eyecandy` e `originalquake` usam nomes do ezQuake. Os que têm um igual aqui são traduzidos (`kSameHere`): `gl_externaltextures_world` (`r_newart_world`), `gl_loadlitfiles` (`r_colorlights`), `gl_anisotropy`, `gl_part_explosions|trails|gunshots|blood|telesplash` e `gl_lightning` (`fx_*`). Ligar algo que já está ligado não troca o visual escolhido.
+
+Os demais nomes `gl_`, `vid_`, `r_`, `scr_`, `hud_`, `con_`, `sys_` e `cl_` que não existem aqui (`graphicsName`) são ignorados em silêncio. Antes iam para o servidor como comando, e um alias mandava uns vinte de uma vez, o que conta como flood.
