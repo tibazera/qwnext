@@ -53,6 +53,8 @@ bool nearestWall(const Collision* solid, const float p[3], float reach, float at
 
 void Effects::reset() {
     out_.clear();
+    rain_.clear();
+    rainAt_ = 0;
     trails_.clear();
     beamNext_.fill(0);
     flameNext_.clear();
@@ -65,7 +67,12 @@ std::vector<FxParticle> Effects::take(bool& cleared) {
     cleared = cleared_;
     cleared_ = false;
     std::vector<FxParticle> all = std::exchange(out_, {});
-    if (amount == 1 && size == 1 && time == 1) return all;
+    const auto wet = [&](std::vector<FxParticle> v) {
+        v.insert(v.end(), rain_.begin(), rain_.end());
+        rain_.clear();
+        return v;
+    };
+    if (amount == 1 && size == 1 && time == 1) return wet(std::move(all));
     std::vector<FxParticle> kept;
     for (FxParticle p : all) {
         const int shape = static_cast<int>(p.shape);
@@ -78,7 +85,7 @@ std::vector<FxParticle> Effects::take(bool& cleared) {
             kept.push_back(p);
         }
     }
-    return kept;
+    return wet(std::move(kept));
 }
 
 void Effects::emit(const Look& k, const float org[3], const float vel[3], double when, float lifeScale) {
@@ -397,6 +404,44 @@ void Effects::flames(const Scene& s, const float eye[3], double now) {
                 emit({S::Glow, 0.6f, 0.3f, 0xffa040ff, 0xff3000ff, 1.4f, 0.5f, -8}, low, fly, next, 0.6f + 0.7f * rnd());
             }
         }
+    }
+}
+
+void Effects::rain(const Collision& solid, const std::vector<SkyTriangle>& sky, const float eye[3], double now, float much) {
+    if (!(much > 0) || sky.empty()) return;
+    if (epoch_ < 0) epoch_ = now;
+    constexpr float kFall = 900, kReach = 700;
+    const double step = 1 / (1200.0 * std::min(much, 4.0f));
+    for (rainAt_ = std::max(rainAt_, now - 0.25); rainAt_ <= now; rainAt_ += step) {
+        const float way = rnd() * 6.2831853f, far = kReach * std::sqrt(rnd());
+        float p[3] = {eye[0] + std::cos(way) * far, eye[1] + std::sin(way) * far, eye[2] + 40};
+        if (solid.pointContents(p) != kContentsEmpty) continue;
+        const float from = p[2];
+        float roof = 1e9f;  // the lowest sky above. Many maps have no sky in their contents, only faces painted on solid
+        for (const SkyTriangle& t : sky) {
+            const float ux = t[3] - t[0], uy = t[4] - t[1], vx = t[6] - t[0], vy = t[7] - t[1], x = p[0] - t[0], y = p[1] - t[1];
+            const float area = ux * vy - uy * vx;
+            if (std::fabs(area) < 0.01f) continue;  // upright
+            const float a = (x * vy - y * vx) / area, b = (ux * y - uy * x) / area;
+            const float z = t[2] + a * (t[5] - t[2]) + b * (t[8] - t[2]);
+            if (a >= 0 && b >= 0 && a + b <= 1 && z > from) roof = std::min(roof, z);
+        }
+        if (roof > from + 4096) continue;
+        while (p[2] < roof - 2 && solid.pointContents(p) == kContentsEmpty) p[2] += 16;
+        if (p[2] < roof - 2) continue;  // something is in between
+        const float top = std::min(roof - 2, from + 320);
+        p[2] = from;
+        int in = kContentsEmpty;
+        while (in == kContentsEmpty && p[2] > from - 1200) p[2] -= 16, in = solid.pointContents(p);
+        for (int k = 0; in != kContentsEmpty && k < 8; k++) p[2] += 2, in = solid.pointContents(p);
+        const float life = (top - p[2]) / kFall;
+        if (life <= 0.02f) continue;
+        const size_t since = out_.size();
+        const float start[3] = {p[0], p[1], top}, down[3] = {0, 0, -kFall}, up[3] = {0, 0, 1};
+        emit({S::Spark, 0.32f, 0.32f, 0xa0b4cc80, 0xa0b4cc80, life, 0, 0}, start, down, rainAt_);
+        if (far < 450) flat(S::Wave, 0.5f, 5, 0x8fa4c050, 0x50607000, 0.3f, p, up, true, rainAt_ + life);
+        rain_.insert(rain_.end(), out_.begin() + static_cast<std::ptrdiff_t>(since), out_.end());
+        out_.resize(since);
     }
 }
 

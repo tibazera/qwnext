@@ -4188,7 +4188,10 @@ int main(int argc, char** argv) {
             r->setParticles(std::move(dp));
             const bool fxOn = hasSource() && fxMode() == 2;
             if (!fxOn) effects.reset();
-            else effects.flames(scene, cam.origin, scene.now);
+            else {
+                effects.flames(scene, cam.origin, scene.now);
+                if (collision) effects.rain(*collision, assets->skyFaces(), cam.origin, scene.now, cvarFloat("gl_weather_rain"));
+            }
             bool fxClear = false;
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
             r->addFx(fresh, effects.clock(scene.now), fxClear);

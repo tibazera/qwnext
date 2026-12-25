@@ -376,3 +376,5 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`fx_explosion_color`, `fx_trail_color`, `fx_blood_color`** ("R G B", vazio = como feito): `dye` troca só a parte colorida. O branco do calor e o cinza da fumaça continuam.
 - **`cl_bob`** agora usa os números do Quake (0 a 0,1; padrão 0,02), com `cl_bobcycle` e `cl_bobup`. O antigo `cl_bob 1` vale 0,02.
 - Só agem com `r_particles 2`; o conjunto clássico segue o Quake.
+- **`gl_weather_rain`** (0 desligada; 1 são 1200 tentativas de gota por segundo): `Effects::rain` sorteia pontos a até 700 unidades do olho, procura a face de céu logo acima (`skyTriangles`: os mapas da id não têm céu no conteúdo, só faces pintadas no sólido), confere que nada está no meio e desce até o chão ou a água. A gota morre onde toca e deixa um anel. Não passa por `fx_amount` nem `fx_time`.
+- **Importação da cfg:** `r_explosion_color` e `gl_particle_blood_color` viram as cores acima (o roxo padrão do unezQuake é ignorado), `r_part_density` vira `fx_amount` e `r_part_rain` vira a chuva. Os outros `gl_part_*` e `gl_particle_*` escolhem entre desenhos do ezQuake que não existem aqui.

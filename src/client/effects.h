@@ -11,6 +11,7 @@
 #include "client/scene.h"
 #include "proto/svc.h"
 #include "render/fx.h"
+#include "world/bsp.h"
 #include "world/pmove.h"
 
 namespace qw {
@@ -42,6 +43,8 @@ public:
     void trail(int number, uint32_t modelFlags, const float org[3], double now);
     // The map's torches and flames (flameKind) near the eye burn up to now; one just come near is already burning.
     void flames(const Scene& s, const float eye[3], double now);
+    // gl_weather_rain: drops around the eye wherever the sky is straight above, with rings where they land.
+    void rain(const Collision& solid, const std::vector<SkyTriangle>& sky, const float eye[3], double now, float amount);
     void reset();
     // Particles emitted since the last call, for Renderer::addFx. cleared: drop the ones already there first.
     std::vector<FxParticle> take(bool& cleared);
@@ -61,7 +64,8 @@ private:
     void recolour(size_t since, bool green);  // the fire emitted after out_[since]: blue instead of orange, or green
     float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
     float crnd() { return rnd() * 2 - 1; }
-    std::vector<FxParticle> out_;
+    std::vector<FxParticle> out_, rain_;  // rain_: not touched by fx_amount and the like (a drop that lived longer would fall through the floor)
+    double rainAt_ = 0;
     bool cleared_ = true;
     double epoch_ = -1, now_ = -1;
     uint64_t seen_ = 0;

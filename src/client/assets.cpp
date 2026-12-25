@@ -170,6 +170,7 @@ bool Assets::step(std::string& err, bool wait) {
         std::vector<Picture> sent;  // on the GPU now; freeing them takes Windows 5 ms, so another thread does
         for (WorldTexture& t : world_->textures) sent.push_back(std::exchange(t.picture, {}));
         floor_ = FloorLight(*world_);
+        sky_ = skyTriangles(*world_);
         map_ = next_;
         faces_ = world_->faces.size();
         atlasSize_ = atlas_.size;

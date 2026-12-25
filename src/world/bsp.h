@@ -41,6 +41,10 @@ struct TextureAnim { std::vector<int32_t> own, other; };
 std::vector<TextureAnim> textureAnims(const std::vector<WorldTexture>& textures);
 int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double time);
 
+using SkyTriangle = std::array<float, 9>;
+struct BspWorld;
+std::vector<SkyTriangle> skyTriangles(const BspWorld& w);  // of the map itself (rain)
+
 struct BspWorld {
     std::vector<WorldVertex> vertices;
     std::vector<uint32_t> indices;

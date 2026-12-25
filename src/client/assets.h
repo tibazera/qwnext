@@ -26,6 +26,7 @@ namespace qw {
 
 class Assets {
 public:
+    const std::vector<SkyTriangle>& skyFaces() const { return sky_; }  // the map's, for rain
     Assets(const Vfs& vfs, Renderer& r) : vfs_(vfs), r_(r) {}
     // Reads gfx/palette.lmp. Call once before loadMap.
     bool loadPalette(std::string& err);
@@ -124,6 +125,7 @@ private:
     std::map<std::pair<std::string, bool>, int> pictureSkins_;  // per map; -1 = none
     bool patient_ = false;  // loadMap: nothing goes on without its picture (one frame of a viewer)
     FloorLight floor_;
+    std::vector<SkyTriangle> sky_;
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
     static int newArt(const std::string& model, const NewArt& a);

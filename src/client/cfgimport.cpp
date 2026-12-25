@@ -69,6 +69,12 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 for (size_t i = 1; i < w.size(); ++i) names += (i > 1 ? " " : "") + lowerName(w[i]);
                 r.commands.push_back("set " + key + " " + quote(names));
             } else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
+            else if ((key == "gl_particle_blood_color" || key == "r_explosion_color") && w.size() == 2) {  // "90 47 207" is only its default
+                int rgb = -1;
+                if (v.find(' ') != std::string::npos && v != "90 47 207" && Settings::parseRgb(v, rgb) && rgb >= 0)
+                    r.commands.push_back((key[0] == 'g' ? "set fx_blood_color " : "set fx_explosion_color ") + quote(v));
+            } else if (key == "r_part_density" && w.size() == 2) r.commands.push_back("set fx_amount " + quote(v));
+            else if (key == "r_part_rain" && w.size() == 2) r.commands.push_back(std::string("set gl_weather_rain ") + (on ? "\"1\"" : "\"0\""));
             else if (key == "scr_newhud" && w.size() == 2) { if (on) r.commands.push_back("hud_style ezquake"); }
             else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
             else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own

@@ -3008,6 +3008,25 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // the sky's faces of the map, for rain
+        qw::BspWorld w;
+        w.textures.resize(2);
+        w.textures[0].name = "sky4", w.textures[1].name = "wall";
+        w.vertices.resize(4);
+        w.vertices[1].pos[0] = w.vertices[2].pos[1] = 64;
+        w.indices = {0, 1, 2, 0, 2, 3, 0, 1, 3};
+        w.faces.resize(2);
+        w.faces[0].indexCount = 6, w.faces[0].texture = 0;
+        w.faces[1].firstIndex = 6, w.faces[1].indexCount = 3, w.faces[1].texture = 1;
+        w.models.resize(1);
+        w.models[0].firstFace = 0, w.models[0].numFaces = 2;
+        const auto sky = qw::skyTriangles(w);
+        assert(sky.size() == 2 && sky[0][3] == 64 && sky[0][7] == 64);
+    }
+    {  // ezQuake's particle names
+        const auto r = qw::importEzCfg("r_explosion_color \"90 47 207\"\ngl_particle_blood_color \"0 255 0\"\nr_part_density 0.5\n", {});
+        assert(r.commands.size() == 2 && r.commands[0] == "set fx_blood_color \"0 255 0\"" && r.commands[1] == "set fx_amount \"0.5\"");
+    }
     {  // fx_amount, fx_size, fx_time and the colours
         const auto blast = [](float amount, int color) {
             qw::Effects fx;

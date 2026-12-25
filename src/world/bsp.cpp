@@ -332,4 +332,21 @@ std::optional<BspWorld::Spawn> findSpawn(const std::string& ents) {
     return start ? start : dm;
 }
 
+std::vector<SkyTriangle> skyTriangles(const BspWorld& w) {
+    std::vector<SkyTriangle> out;
+    if (w.models.empty()) return out;
+    for (uint32_t fi = w.models[0].firstFace; fi < w.models[0].firstFace + w.models[0].numFaces; fi++) {
+        const WorldFace& f = w.faces[fi];
+        if (f.texture < 0) continue;
+        const std::string& t = w.textures[static_cast<size_t>(f.texture)].name;
+        if (t.rfind("sky", 0) != 0 && t.rfind("SKY", 0) != 0) continue;
+        for (uint32_t i = 0; i + 2 < f.indexCount; i += 3) {
+            SkyTriangle tri;
+            for (size_t k = 0; k < 9; k++) tri[k] = w.vertices[w.indices[f.firstIndex + i + k / 3]].pos[k % 3];
+            out.push_back(tri);
+        }
+    }
+    return out;
+}
+
 }  // namespace qw

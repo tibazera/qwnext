@@ -826,3 +826,7 @@ Color of explosions = Cor das explosões
 Color of rocket and grenade trails = Cor do rastro de foguete e granada
 Color of blood = Cor do sangue
 Sparks, smoke, fire and drops. Fewer show more of the enemy and cost less. = Faíscas, fumaça, fogo e gotas. Com menos se vê melhor o inimigo e o custo cai.
+Rain under the open sky = Chuva a céu aberto
+Steady = Constante
+Heavy = Forte
+It falls only where the map has sky straight above. = Só cai onde o mapa tem céu logo acima.
