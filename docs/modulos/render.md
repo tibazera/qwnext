@@ -422,6 +422,18 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
   - **maximo:** o `qwnext` com MSAA 8x e a cena na resolução inteira da janela. Troca fps por imagem.
   - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.
 
+**Ao lado dos quatro modos do ezQuake** (`misc/cfg/gfx_gl_*.cfg`):
+
+| ezQuake | O que muda lá | Aqui |
+|---|---|---|
+| fastest | paredes lisas, texturas mínimas, sem partículas, luzes nem arma | `minimo` (`fastest`) |
+| faithful | pontos quadrados, clarão e luz dos tiros, texturas suaves | `classico` (`faithful`) |
+| eyecandy | fogo, faíscas e rastros; **sem** clarão da arma, luz de foguete ou de explosão, nem tela colorida | `eyecandy` |
+| high eyecandy | o mesmo com todas as luzes, halos, cáusticas e contorno dos poderes | `higheyecandy` |
+| não tem | efeitos de plasma, brilho (bloom), céu 3D | `medio`, `qwnext`, `alto`, `maximo` |
+
+`eyecandy` e `higheyecandy` usam a aparência "Fogo e fumaça" (`fx_* 2`); os quatro nossos usam a de plasma (`fx_* 1`). Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `eyecandy` devolver as luzes. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
+
 ### Resolução alvo dos benchmarks
 
 > **Correção de 2026-12-24:** as medições desta página feitas com `--selftest` não são 1920x1080 puro. Esse modo toca a 4x, pausa, abre o menu e encolhe a janela para 3/4 na metade do tempo. Servem para comparar versões entre si, não com outros clientes. A medição oficial agora é `--timedemo` (`testes.md`).

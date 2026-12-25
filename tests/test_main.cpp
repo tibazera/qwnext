@@ -3010,6 +3010,7 @@ static void testArsenal() {
 int main() {
     {  // r_drawviewmodel: how see-through the weapon is
         const auto half = qw::Settings::parse("r_drawviewmodel 0.5\n"), odd = qw::Settings::parse("r_drawviewmodel 7\n");
+        assert(qw::Settings::parse("gfx_preset higheyecandy\n").gfxPreset == "higheyecandy");
         assert(half.drawViewModel == 0.5f && qw::Settings::parse(half.serialize()).drawViewModel == 0.5f && odd.drawViewModel == 1);
     }
     {  // the sky's faces of the map, for rain

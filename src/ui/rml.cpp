@@ -2,6 +2,10 @@
 
 #include "ui/charset.h"
 
+#include <mutex>
+#include <map>
+#include <future>
+#include <atomic>
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/DecorationTypes.h>
 
@@ -36,6 +40,18 @@ public:
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
     std::function<std::optional<Picture>(const std::string&, bool)> pictures;
     Overlay* out = nullptr;  // the overlay being filled this frame
+    ~RenderBackend() override { stop_ = true; }
+
+    void prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> list, int most) {
+        decoding_.push_back(std::async(std::launch::async, [this, list = std::move(list), most] {
+            for (const auto& [name, bytes] : list) {
+                if (stop_) return;
+                Picture p = decoded(stbi_load_from_memory, most, bytes.data(), static_cast<int>(bytes.size()));
+                const std::lock_guard<std::mutex> lock(mutex_);
+                if (p.w) ahead_["game:" + name] = std::move(p);
+            }
+        }));
+    }
 
     Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> v, Rml::Span<const int> idx) override {
         auto* g = new Geometry;
@@ -64,21 +80,47 @@ public:
             dim = {static_cast<int>(p->w), static_cast<int>(p->h)};
             return GenerateTexture({p->rgba.data(), p->rgba.size()}, dim);
         }
-        int w = 0, h = 0, n = 0;
-        stbi_uc* px = nullptr;
-        if (source.rfind("game:", 0) == 0) {
-            if (const auto b = files ? files(source.substr(5)) : std::nullopt) px = stbi_load_from_memory(b->data(), static_cast<int>(b->size()), &w, &h, &n, 4);
-        } else px = stbi_load(source.c_str(), &w, &h, &n, 4);
-        if (!px) {
+        Picture p;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (const auto it = ahead_.find(source); it != ahead_.end()) p = std::move(it->second), ahead_.erase(it);
+        }
+        if (p.w) {}
+        else if (source.rfind("game:", 0) == 0) {
+            if (const auto b = files ? files(source.substr(5)) : std::nullopt) p = decoded(stbi_load_from_memory, 0, b->data(), static_cast<int>(b->size()));
+        } else p = decoded(stbi_load, 0, source.c_str());
+        if (!p.w) {
             Rml::Log::Message(Rml::Log::LT_WARNING, "image %s: %s", source.c_str(), stbi_failure_reason());
             return 0;
         }
-        for (size_t i = 0; i < size_t(w) * h * 4; i += 4)
-            for (int c = 0; c < 3; c++) px[i + c] = static_cast<stbi_uc>((px[i + c] * px[i + 3] + 127) / 255);
-        dim = {w, h};
-        const Rml::TextureHandle t = GenerateTexture({px, size_t(w) * h * 4}, dim);
+        dim = {static_cast<int>(p.w), static_cast<int>(p.h)};
+        return GenerateTexture({p.rgba.data(), p.rgba.size()}, dim);
+    }
+    // Premultiplied, and made smaller to at most `most` rows (0 = as it is); empty when it cannot be read.
+    template <class Load, class... From>
+    static Picture decoded(Load load, int most, From... from) {
+        int w = 0, h = 0, n = 0;
+        Picture p;
+        stbi_uc* px = load(from..., &w, &h, &n, 4);
+        if (!px) return p;
+        const size_t by = most > 0 && h > most ? static_cast<size_t>((h + most - 1) / most) : 1, wide = static_cast<size_t>(w);
+        p.w = static_cast<uint32_t>(std::max<size_t>(1, wide / by));
+        p.h = static_cast<uint32_t>(static_cast<size_t>(h) / by);
+        p.rgba.resize(size_t{p.w} * p.h * 4);
+        const size_t across = std::min(by, wide);
+        for (size_t y = 0; y < p.h; y++)
+            for (size_t x = 0; x < p.w; x++) {
+                size_t sum[4] = {};
+                for (size_t j = 0; j < by; j++)
+                    for (size_t i = 0; i < across; i++) {
+                        const stbi_uc* q = px + ((y * by + j) * wide + x * by + i) * 4;
+                        for (int c = 0; c < 3; c++) sum[c] += static_cast<size_t>((q[c] * q[3] + 127) / 255);
+                        sum[3] += q[3];
+                    }
+                for (size_t c = 0; c < 4; c++) p.rgba[(y * p.w + x) * 4 + c] = static_cast<uint8_t>(sum[c] / (by * across));
+            }
         stbi_image_free(px);
-        return t;
+        return p;
     }
     Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte> src, Rml::Vector2i dim) override {
         std::string err;
@@ -230,6 +272,10 @@ private:
     }
 
     Renderer& r_;
+    std::atomic<bool> stop_{false};
+    std::mutex mutex_;  // guards ahead_
+    std::map<std::string, Picture> ahead_;
+    std::vector<std::future<void>> decoding_;  // last: they use the members above
     bool mask_ = false;
     int maskBox_[4] = {0, 0, 0, 0};  // left, top, right, bottom
     bool hasTransform_ = false;
@@ -317,6 +363,7 @@ RmlUi::~RmlUi() {
 Rml::Context& RmlUi::context() { return *impl_->context; }
 
 void RmlUi::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->render->pictures = std::move(read); }
+void RmlUi::prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> files, int most) { impl_->render->prefetch(std::move(files), most); }
 void RmlUi::setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read) { impl_->render->files = std::move(read); }
 
 std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p)); }

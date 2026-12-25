@@ -32,6 +32,9 @@ public:
     // "wad:NAME" and "wad0:NAME": pictures of the status bar, new ones allowed and the game's own.
     void setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read);
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
+    // Files that a page will show as "game:PATH", decoded on another thread so that opening it does not stop the game.
+    // Those higher than most rows are made smaller by a whole number; 0 = as they are.
+    void prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> files, int most);
     std::string setCharset(Picture p);  // the font family that draws it
     void setTranslations(std::unordered_map<std::string, std::string> table);
 

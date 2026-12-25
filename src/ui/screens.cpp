@@ -169,7 +169,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_smartspawn", "The attack key brings you back without a shot on arrival."},
         {"vid_minimize_on_focus_loss", "For full screen, when another window takes the keyboard."},
         {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
-        {"fx_explosions", "The first version is fire, smoke and sparks; the new one is plasma and waves."},
+        {"fx_explosions", "Plasma: glowing balls and waves. Fire and smoke: flames, smoke and sparks."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
@@ -239,6 +239,7 @@ struct Screens::Impl {
     std::string demoQuery, demoSel;         // search text, path of the selected demo
     std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
+        optsFresh = 4;
         for (const char* v : {"query", "cfg_query", "demo_query"}) menuModel.DirtyVariable(v);
         if (page == "demos") filterDemos();
     }
@@ -257,6 +258,23 @@ struct Screens::Impl {
     std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
     bool scrollToOpt = false;
     std::vector<Opt> opts;
+    bool noOpts = false;
+    int optsFresh = 0;  // frames in which the rows are worked out whatever the clock says: something was just clicked or typed
+    std::chrono::steady_clock::time_point optsAt{};
+    bool optsDue() {
+        const auto now = std::chrono::steady_clock::now();
+        if (optsFresh <= 0 && now - optsAt < std::chrono::milliseconds(100)) return false;
+        if (optsFresh > 0) optsFresh--;
+        optsAt = now;
+        return true;
+    }
+    // The rows of the settings page are elements made here, each with only what it shows. As a data-for, with every kind of
+    // control hidden in each button, changing section took up to 0.3 s.
+    struct RowClick : Rml::EventListener {
+        Impl* m = nullptr;
+        void ProcessEvent(Rml::Event& ev) override;
+    } rowClick;
+    void showRows(std::vector<Opt> now);
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
@@ -365,7 +383,7 @@ struct Screens::Impl {
 };
 
 namespace {
-const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Minimum"}, {"competitivo", "Competitive"}, {"medio", "Medium"}, {"qwnext", "Optimized"}, {"alto", "High"}, {"maximo", "Maximum"}, {"classico", "Classic"}};
+const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Minimum"}, {"competitivo", "Competitive"}, {"medio", "Medium"}, {"qwnext", "Optimized"}, {"alto", "High"}, {"maximo", "Maximum"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"classico", "Classic"}};
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
 static std::string rgbCss(int c) {
     char css[8];
@@ -515,36 +533,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("map_first", &m.mapFirst);
     mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
-    if (auto s = mc.RegisterStruct<Swatch>()) {
-        s.RegisterMember("css", &Swatch::css);
-        s.RegisterMember("cmd", &Swatch::cmd);
-        s.RegisterMember("on", &Swatch::on);
-        s.RegisterMember("text", &Swatch::text);
-        s.RegisterMember("locked", &Swatch::locked);
-        s.RegisterMember("img", &Swatch::img);
-        s.RegisterMember("look", &Swatch::look);
-        s.RegisterMember("pics", &Swatch::pics);
-        s.RegisterMember("font", &Swatch::font);
-    }
-    mc.RegisterArray<std::vector<Swatch>>();
-    if (auto o = mc.RegisterStruct<Opt>()) {
-        o.RegisterMember("tab", &Opt::tab);
-        o.RegisterMember("label", &Opt::label);
-        o.RegisterMember("value", &Opt::value);
-        o.RegisterMember("dec", &Opt::dec);
-        o.RegisterMember("inc", &Opt::inc);
-        o.RegisterMember("on", &Opt::on);
-        o.RegisterMember("id", &Opt::id);
-        o.RegisterMember("swatches", &Opt::swatches);
-        o.RegisterMember("icon", &Opt::icon);
-        o.RegisterMember("wide", &Opt::wide);
-        o.RegisterMember("cmd", &Opt::cmd);
-        o.RegisterMember("hint", &Opt::hint);
-        o.RegisterMember("head", &Opt::head);
-        o.RegisterMember("sel", &Opt::sel);
-    }
-    mc.RegisterArray<std::vector<Opt>>();
-    mc.Bind("opts", &m.opts);
+    mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
     mc.Bind("demo_query", &m.demoQuery);
@@ -588,6 +577,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
             return;
         }
+        ip->optsFresh = 4;
         if (a == "stab") {
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
             ip->cfgQuery.clear();
@@ -815,30 +805,54 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
     for (const std::string& n : names)
         for (const char* ext : {".png", ".tga", ".jpg"})
-            if (impl_->files && impl_->files("skins/" + n + ext)) { impl_->skinFiles.push_back({n, "game:skins/" + n + ext}); break; }
+            if (auto b = impl_->files ? impl_->files("skins/" + n + ext) : std::nullopt) {
+                impl_->skinFiles.push_back({n, "game:skins/" + n + ext});
+                ahead.emplace_back("skins/" + n + ext, std::move(*b));
+                break;
+            }
+    impl_->ui->prefetch(std::move(ahead), 256);  // shown in a small button
 }
 void Screens::setTexturePacks(std::vector<TexturePack> packs) { impl_->packs = std::move(packs); }
 void Screens::setSkies(std::vector<std::string> names) { impl_->skies = std::move(names); }
 void Screens::setCrosshairs(std::vector<std::string> names) {
     impl_->crossFiles.clear();
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
     for (const std::string& n : names)
         for (const char* ext : {".png", ".tga", ".jpg"})
-            if (!n.empty() && impl_->files && impl_->files("crosshairs/" + n + ext)) { impl_->crossFiles.push_back({n, "game:crosshairs/" + n + ext}); break; }
+            if (auto b = !n.empty() && impl_->files ? impl_->files("crosshairs/" + n + ext) : std::nullopt) {
+                impl_->crossFiles.push_back({n, "game:crosshairs/" + n + ext});
+                ahead.emplace_back("crosshairs/" + n + ext, std::move(*b));
+                break;
+            }
+    impl_->ui->prefetch(std::move(ahead), 256);
 }
 void Screens::setHudPictures(std::vector<std::string> names) {
     Impl& m = *impl_;
     m.hudPictures = std::move(names);
     m.hudSamples.clear();
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
     for (const std::string& set : m.hudPictures)
         for (const char* pic : {"sb_armor3", "num_1", "num_0", "face1", "sb_rocket", "inv2_srlaunch", "inv2_sshotgun", "inv2_nailgun"}) {
             if (set == "original") { m.hudSamples[set].push_back(std::string("wad0:") + pic); continue; }
             for (const char* ext : {".png", ".tga"})
-                if (const std::string path = "textures/" + set + "/" + pic + ext; m.files && m.files(path)) { m.hudSamples[set].push_back("game:" + path); break; }
+                if (const std::string path = "textures/" + set + "/" + pic + ext; auto b = m.files ? m.files(path) : std::nullopt) {
+                    m.hudSamples[set].push_back("game:" + path);
+                    ahead.emplace_back(path, std::move(*b));
+                    break;
+                }
         }
+    m.ui->prefetch(std::move(ahead), 0);
 }
-void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
+void Screens::setCharsets(std::vector<std::string> names) {
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
+    for (const std::string& n : names)
+        if (auto b = impl_->files ? impl_->files("textures/charsets/" + n + ".png") : std::nullopt) ahead.emplace_back("textures/charsets/" + n + ".png", std::move(*b));
+    impl_->ui->prefetch(std::move(ahead), 0);
+    impl_->charsets = std::move(names);
+}
 void Screens::setCharset(std::optional<Picture> p) {
     impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
     impl_->applyFont();
@@ -934,7 +948,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const auto it = scriptDefaults().find(n);
         return it == scriptDefaults().end() ? std::string() : it->second;
     };
-     if (m.page == "settings") {
+     if (m.page == "settings" && m.optsDue()) {
        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
        const bool desk = var("vid_usedesktopres") != "0";  // the fullscreen mode is the desktop's
        const int wide = desk ? m.display.now.w : std::atoi(var("vid_width").c_str()), high = desk ? m.display.now.h : std::atoi(var("vid_height").c_str());
@@ -978,10 +992,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
                 "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
-                "New art and effects, without glow and colored lights.",
-                "Our look at high FPS: new art and effects, glow, colored lights, moving sky.",
-                "Optimized with smooth edges (MSAA 4x). Lower FPS.",
-                "Optimized with the smoothest edges (MSAA 8x). The heaviest.",
+                "New art and plasma effects, without glow and colored lights.",
+                "Our look at high FPS: new art, plasma effects, glow, colored lights, moving sky.",
+                "Optimized with smooth edges, halos, shadows and moving light. Lower FPS.",
+                "Like High, with the smoothest edges (MSAA 8x). The heaviest.",
+                "Fire, smoke and sparks, with no lights that flash: easy on the eyes. Medium cost.",
+                "Fire, smoke and sparks with glow, halos, shadows and moving light. Lower FPS.",
                 "As Quake was: its art, dots as particles, its sky and water, no glow."};
             const auto& [id, name] = kPresets[k];
             const bool now = settings.gfxPreset == id;
@@ -1097,7 +1113,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Team skin with pentagram", "teampentskin"),
             power("Enemy skin with pentagram", "enemypentskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
-            presetRow(0), presetRow(1), presetRow(2), presetRow(3), presetRow(4), presetRow(5), presetRow(6),
+            presetRow(0), presetRow(1), presetRow(2), presetRow(3), presetRow(4), presetRow(5), presetRow(6), presetRow(7), presetRow(8),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 3; n++)
@@ -1189,7 +1205,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
             words("efeitos", "Look of all the effects", "fx_*", [&] {
                 std::vector<Swatch> s;
-                for (const auto& [name, v] : {std::pair{"New", "1"}, std::pair{"Fire and smoke", "2"}}) {
+                for (const auto& [name, v] : {std::pair{"Plasma", "1"}, std::pair{"Fire and smoke", "2"}}) {
                     Swatch w{"transparent", "", settings.particles == 2, m.t(name)};
                     for (const char* c : {"fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}) {
                         w.cmd += std::string(c) + " " + v + "; ";
@@ -1200,12 +1216,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 }
                 return s;
             }()),
-            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"First version", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Rocket and grenade trail look", "fx_trails", var("fx_trails"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Shots on walls", "fx_impacts", var("fx_impacts"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"Plasma", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Rocket and grenade trail look", "fx_trails", var("fx_trails"), {{"Plasma", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Shots on walls", "fx_impacts", var("fx_impacts"), {{"Plasma", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Teleport look", "fx_teleports", var("fx_teleports"), {{"New", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Lightning on walls", "fx_lightning", var("fx_lightning"), {{"New", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Teleport look", "fx_teleports", var("fx_teleports"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Lightning on walls", "fx_lightning", var("fx_lightning"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
             pick("efeitos", "Particles: how many", "fx_amount", var("fx_amount"), {{"Few", "0.3"}, {"Less", "0.6"}, {"Normal", "1"}, {"Double", "2"}, {"Triple", "3"}}),
             pick("efeitos", "Particles: size", "fx_size", var("fx_size"), {{"Tiny", "0.4"}, {"Small", "0.7"}, {"Normal", "1"}, {"Large", "1.5"}}),
             pick("efeitos", "Particles: how long", "fx_time", var("fx_time"), {{"Brief", "0.4"}, {"Shorter", "0.7"}, {"Normal", "1"}, {"Longer", "1.6"}}),
@@ -1600,10 +1616,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }
         }
         o = std::move(shown);
-        if (o != m.opts) {
-            m.opts = std::move(o);
-            m.menuModel.DirtyVariable("opts");
-        }
+        m.showRows(std::move(o));
         if (m.scrollToOpt) {
             m.scrollToOpt = false;
             m.ui->context().Update();
@@ -2038,7 +2051,104 @@ void Screens::Impl::makeMaps(const std::string& typed) {
 
 const std::string& Screens::firstMap() const { return impl_->mapFirst; }
 
-void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", impl_->page, page); }
+// A row as RML. What was clicked is found by its place in the page and by "n": inc, dec or the number of the button.
+static std::string rowRml(const Opt& o) {
+    const auto e = [](std::string t) {
+        for (size_t at = 0; (at = t.find("{{", at)) != std::string::npos;) t.insert(++at, " ");  // no data expressions from a name
+        return Rml::StringUtilities::EncodeRml(t);
+    };
+    const auto cls = [](std::initializer_list<std::pair<const char*, bool>> all) {
+        std::string c;
+        for (const auto& [name, on] : all) if (on) c += (c.empty() ? "" : " ") + std::string(name);
+        return c.empty() ? c : " class=\"" + c + "\"";
+    };
+    std::string r;
+    if (!o.head.empty()) r += "<div class=\"cfg-head\">" + e(o.head) + "</div>";
+    r += "<div" + cls({{"cfg-row", true}, {"sel", o.sel}, {"wide", o.wide}}) + ">";
+    if (!o.icon.empty()) r += "<img class=\"cfg-icon\" src=\"" + e(o.icon) + "\"/>";
+    r += "<div class=\"cfg-text\"><div class=\"cfg-label\">" + e(o.label) + "</div>";
+    if (!o.hint.empty()) r += "<div class=\"cfg-hint\">" + e(o.hint) + "</div>";
+    r += "</div>";
+    if (!o.wide) r += "<span class=\"cfg-cmd\">" + e(o.cmd) + "</span>";
+    r += "<div class=\"cfg-ctl\">";
+    for (size_t i = 0; i < o.swatches.size(); i++) {
+        const Swatch& s = o.swatches[i];
+        const std::string n = " n=\"" + std::to_string(i) + "\"";
+        const bool gun = s.look == "gun";
+        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}}) + ">";
+        if (gun || s.look == "hud") {
+            r += "<hudset" + n + cls({{"gun", gun}, {"locked", s.locked}, {"on", s.on}}) + "><pics>";
+            for (const std::string& p : s.pics) r += "<piece><img src=\"" + e(p) + "\"/></piece>";
+            r += "</pics><b>" + e(s.text) + "</b></hudset>";
+        }
+        if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/></glyphs>";
+        if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + " style=\"font-family: " + e(s.font) + ";\">" + e(s.font) + "</chip>";
+        if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + e(s.text) + "</chip>";
+        if (s.look.empty() && s.text.empty())
+            r += "<swatch" + n + cls({{"on", s.on}}) + " style=\"background-color: " + (s.css.empty() ? "transparent" : e(s.css)) + ";\">" + (s.css == "transparent" ? "×" : "") + "</swatch>";
+        r += "</sw>";
+    }
+    const std::string value = e(o.value);
+    if (!o.id.empty()) r += "<button n=\"inc\" id=\"" + e(o.id) + "\"" + cls({{"toggle", true}, {"on", o.on}}) + ">" + value + "</button>";
+    else if (o.dec.empty() && !o.inc.empty()) r += "<button n=\"inc\" class=\"cfg-edit\">" + value + "</button>";
+    if (!o.dec.empty() && !o.inc.empty()) r += "<button n=\"dec\" class=\"step\">−</button>";
+    if (!o.dec.empty()) r += "<span class=\"cfg-value\">" + value + "</span>";
+    if (!o.dec.empty()) r += o.inc.empty() ? "<button n=\"dec\" class=\"step\">×</button>" : "<button n=\"inc\" class=\"step\">+</button>";
+    return r + "</div></div>";
+}
+
+void Screens::Impl::RowClick::ProcessEvent(Rml::Event& ev) {
+    Rml::Element *host = ev.GetCurrentElement(), *at = ev.GetTargetElement();
+    std::string n;
+    for (; at && at->GetParentNode() != host; at = at->GetParentNode())
+        if (n.empty()) n = at->GetAttribute<Rml::String>("n", "");
+    if (!at || n.empty()) return;
+    for (int i = 0; i < host->GetNumChildren() && i < static_cast<int>(m->opts.size()); i++) {
+        if (host->GetChild(i) != at) continue;
+        const Opt& o = m->opts[static_cast<size_t>(i)];
+        const size_t k = static_cast<size_t>(std::atoi(n.c_str()));
+        m->command = n == "inc" ? o.inc : n == "dec" ? o.dec : k < o.swatches.size() ? o.swatches[k].cmd : std::string();
+        m->optsFresh = 4;
+        return;
+    }
+}
+
+void Screens::Impl::showRows(std::vector<Opt> now) {
+    Rml::Element* host = menuDoc->GetElementById("cfg-rows");
+    if (!host) return;
+    if (!host->HasAttribute("wired")) {  // the first time, or another theme's page
+        host->SetAttribute("wired", true);
+        rowClick.m = this;
+        host->AddEventListener("click", &rowClick);
+    }
+    const bool fresh = host->GetNumChildren() != static_cast<int>(opts.size());
+    while (host->GetNumChildren() > static_cast<int>(now.size())) host->RemoveChild(host->GetLastChild());
+    for (size_t i = 0; i < now.size(); i++) {
+        const bool made = static_cast<int>(i) < host->GetNumChildren();
+        if (made && !fresh && i < opts.size() && opts[i] == now[i]) continue;
+        Rml::Element* item = made ? host->GetChild(static_cast<int>(i)) : host->AppendChild(menuDoc->CreateElement("div"));
+        item->SetClassNames("cfg-item");
+        if (made && !fresh && i < opts.size()) {  // only another choice in the same row: its button changes colour, nothing is made again
+            Opt same = opts[i];
+            same.sel = now[i].sel;
+            bool alike = same.swatches.size() == now[i].swatches.size() && !same.swatches.empty();
+            for (size_t k = 0; alike && k < same.swatches.size(); k++) same.swatches[k].on = now[i].swatches[k].on, same.swatches[k].cmd = now[i].swatches[k].cmd;
+            Rml::ElementList buttons;
+            if (alike && same == now[i]) item->GetElementsByTagName(buttons, "sw");
+            if (alike && buttons.size() == same.swatches.size()) {
+                for (size_t k = 0; k < buttons.size(); k++)
+                    if (Rml::Element* b = buttons[k]->GetFirstChild()) b->SetClass("on", now[i].swatches[k].on);
+                if (Rml::Element* row = item->QuerySelector(".cfg-row")) row->SetClass("sel", now[i].sel);
+                continue;
+            }
+        }
+        item->SetInnerRML(rowRml(now[i]));
+    }
+    opts = std::move(now);
+    sync(menuModel, "no_opts", noOpts, opts.empty());
+}
+
+void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
 
 void Screens::setDemos(std::vector<DemoFile> demos) {
     impl_->allDemos = std::move(demos);
@@ -2106,11 +2216,17 @@ bool Screens::searchBack(bool all) {
     return true;
 }
 bool Screens::optionsShown() const {
-    Rml::ElementList rows;
-    impl_->menuDoc->QuerySelectorAll(rows, ".cfg-value");
-    if (rows.size() != impl_->opts.size() || rows.empty()) return false;
-    for (size_t i = 0; i < rows.size(); i++)
-        if (rows[i]->GetInnerRML() != impl_->opts[i].value) return false;
+    Rml::Element* host = impl_->menuDoc->GetElementById("cfg-rows");
+    if (!host || host->GetNumChildren() != static_cast<int>(impl_->opts.size()) || impl_->opts.empty()) return false;
+    for (size_t i = 0; i < impl_->opts.size(); i++) {
+        const Opt& o = impl_->opts[i];
+        Rml::Element* row = host->GetChild(static_cast<int>(i));
+        Rml::ElementList all;
+        row->GetElementsByTagName(all, "sw");
+        if (all.size() != o.swatches.size()) return false;
+        const Rml::Element* v = row->QuerySelector(".cfg-value, .toggle, .cfg-edit");
+        if (v ? v->GetInnerRML() != Rml::StringUtilities::EncodeRml(o.value) : !o.value.empty()) return false;
+    }
     return true;
 }
 void Screens::moveOption(int by) {
@@ -2122,6 +2238,7 @@ void Screens::moveOption(int by) {
     const Opt& o = m.opts[std::clamp(at + by, 0, static_cast<int>(m.opts.size()) - 1)];
     m.optSel = o.cmd + o.label;
     m.scrollToOpt = true;
+    m.optsFresh = 4;
 }
 std::string Screens::optionLine(int dir) const {
     for (const Opt& o : impl_->opts) {

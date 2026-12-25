@@ -387,3 +387,10 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`cl_smartspawn 1`**: morto, o botão de tiro é enviado como pulo, então renasce sem disparar.
 - **`sshot_autoname 1`** põe o mapa na frente do nome da captura. **`vid_minimize_on_focus_loss`**: vazio deixa o SDL decidir.
 - Controles lista também `+left`, `+right`, `+lookup`, `+lookdown` e `centerview`.
+
+### Linhas de Ajustes (desempenho)
+
+- As linhas são elementos criados por `Impl::showRows` dentro de `#cfg-rows`, cada uma só com o que mostra (`rowRml`). Linha igual não é tocada; se mudou só a escolha, troca-se a classe `on`. Os cliques passam por um ouvinte só (`RowClick`), que acha a linha pela posição e o botão pelo atributo `n`.
+- Antes era um `data-for` com todos os tipos de controle escondidos em cada botão. Trocar de aba levava até 299 ms (Time e inimigo), 234 (HUD) e 197 (Vídeo); agora fica em 1 a 4 ms (dm3, 1920x1080, uma execução).
+- As linhas só são recalculadas a cada 100 ms, ou nos 4 quadros seguintes a um clique ou tecla: montar todas custa 3 ms e era feito em todo quadro.
+- `RmlUi::prefetch` decodifica em outra thread as imagens de skins, miras, HUD e charsets, e reduz as grandes. A primeira abertura da aba Time caiu de 277 para 30 ms.
