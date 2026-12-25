@@ -13,6 +13,12 @@ A arte é nossa. O gerador de imagens nunca recebe uma textura da id Software: r
 3. **Acabamento:** `python tools/art/finish.py ID1 BRUTO PRONTO dm3` faz as bordas opostas se encontrarem, puxa a cor média 80% na direção da original, para o mapa manter o clima, e grava `textures/NOME.jpg` com o lado maior em 1024. Os frisos (`tech04_*`) são tiras cortadas de outra textura nossa, listadas em `BRUTO/trims.txt`. Lâmpadas ficam em `BRUTO/glow.txt` e saem em `NOME_luma.jpg`, para brilharem sozinhas.
 4. **Conferência:** cada ponto de nascimento do mapa, arte do Quake contra a nossa, no `qwnext-view --newart all`.
 
+## Texturas compostas por programa
+
+`python tools/art/compose.py PRONTAS SAIDA [NOME...]` monta texturas inteiras sem gerador de imagens: pedra, tijolo, chapa, madeira, frisos e rebites são contas (altura, luz e cor), e o grão vem de texturas nossas já prontas em `PRONTAS`. Da textura do jogo entram só nome, tamanho e a disposição medida. A saída passa pelo `finish.py` como qualquer outra. Os caixotes levam a letra N, nossa.
+
+`python tools/art/coverage.py BASEDIR [MAPA...]` diz quanto da área visível de cada mapa tem textura nossa e o que mais falta. As 74 primeiras compostas levaram o e1m2 de 0,4% para 97,6%, dm5 de 12% para 99%, dm1 de 50% para 97%, aerowalk de 57% para 91%, e2m2, e3m7, end e start para mais de 95%.
+
 ## Estilo
 
 Metal, pedra e cabos com aparência real, envelhecidos e foscos; vista plana e de frente, luz só de cima e suave, sem sombra projetada; mesma disposição de chapas e rebites do original, para paredes vizinhas casarem.

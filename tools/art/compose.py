@@ -1,0 +1,592 @@
+"""Makes textures of ours without an image generator: a layout drawn here (blocks, planks, stones, plates, rivets) becomes a
+relief, the relief is lit from above, and the surface comes from materials we already have (our own finished textures).
+
+usage: python compose.py MATERIALS_DIR OUT_DIR [NAME...]     (then finish.py, as for any other raw picture)
+Everything repeats at the edges. Units are the map's: a 64x64 texture is drawn in 0..64.
+"""
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+SIDE = 1536
+
+
+class Canvas:
+    def __init__(self, name, w, h, src):
+        self.src, self.w, self.h = src, w, h
+        k = SIDE / max(w, h)
+        self.k, self.nx, self.ny = k, round(w * k), round(h * k)
+        self.y, self.x = np.meshgrid((np.arange(self.ny) + .5) / k, (np.arange(self.nx) + .5) / k, indexing="ij")
+        self.y, self.x = self.y.astype(np.float32), self.x.astype(np.float32)
+        self.rng = np.random.default_rng(sum(ord(c) * (i + 7) for i, c in enumerate(name)))
+        self.height = np.zeros((self.ny, self.nx), np.float32)  # units
+        self.color = np.zeros((self.ny, self.nx, 3), np.float32)
+        self.shine = np.zeros_like(self.height)
+
+    # repeating noise, about 0 with deviation 1; size in units, stretch > 1 longer along y
+    def noise(self, size, stretch=1.0, rough=1.6):
+        f = np.fft.rfft2(self.rng.standard_normal((self.ny, self.nx)).astype(np.float32))
+        fy = np.fft.fftfreq(self.ny)[:, None] * self.k * stretch
+        fx = np.fft.rfftfreq(self.nx)[None] * self.k
+        r = np.hypot(fx, fy) * size
+        n = np.fft.irfft2(f * (1 + r * r) ** (-rough), s=(self.ny, self.nx)).astype(np.float32)
+        return (n - n.mean()) / max(n.std(), 1e-6)
+
+    def blur(self, a, size):
+        fy, fx = np.fft.fftfreq(self.ny)[:, None] * self.k, np.fft.rfftfreq(self.nx)[None] * self.k
+        return np.fft.irfft2(np.fft.rfft2(a) * np.exp(-2 * (np.pi * size) ** 2 * (fx * fx + fy * fy)), s=a.shape).astype(np.float32)
+
+    # light and dark of one of our finished textures, about 1, `times` repeats across the width
+    def grain(self, name, times=1, turn=0, amount=1.0):
+        im = Image.open(self.src / (name + ".jpg")).convert("RGB")
+        if turn:
+            im = im.rotate(90 * turn, expand=True)
+        side = max(round(self.nx / times), 8)
+        im = im.resize((side, side), Image.LANCZOS)
+        a = np.asarray(im, np.float32).mean(2)
+        a = np.tile(a, (-(-self.ny // side), -(-self.nx // side)))[:self.ny, :self.nx]
+        a = a / max(a.mean(), 1)
+        return np.clip(1 + (a - 1) * amount, .15, 2.6)
+
+    def fill(self, color, grain=None, mask=None):
+        c = np.array(color, np.float32) * (1 if grain is None else grain[..., None])
+        self.color = c * np.ones_like(self.color) if mask is None else self.color * (1 - mask[..., None]) + c * mask[..., None]
+
+    def wrap(self, d, size):
+        return (d + size / 2) % size - size / 2
+
+    # distance inside a rectangle (positive inside), wrapping; r = corner radius
+    def rect(self, x, y, w, h, r=0.0):
+        dx = np.abs(self.wrap(self.x - x - w / 2, self.w)) - w / 2 + r
+        dy = np.abs(self.wrap(self.y - y - h / 2, self.h)) - h / 2 + r
+        return r - np.hypot(np.maximum(dx, 0), np.maximum(dy, 0)) - np.minimum(np.maximum(dx, dy), 0)
+
+    # nearest of random points: (distance to the border between cells, cell number)
+    def cells(self, nx, ny, jitter=.8, shift=0.0, warp=0.0):
+        gx, gy = np.meshgrid(np.arange(nx), np.arange(ny))
+        px = ((gx + .5 + (gy % 2) * shift + (self.rng.random(gx.shape) - .5) * jitter) * self.w / nx).ravel()
+        py = ((gy + .5 + (self.rng.random(gx.shape) - .5) * jitter) * self.h / ny).ravel()
+        x, y = self.x, self.y
+        if warp:
+            x, y = x + self.noise(8) * warp, y + self.noise(8) * warp
+        ax, ay = nx / self.w, ny / self.h  # cells as wide as their share of the picture
+        scale = min(self.w / nx, self.h / ny)
+        first = np.full_like(x, 1e9); second = first.copy(); which = np.zeros(x.shape, np.int32)
+        for i, (qx, qy) in enumerate(zip(px, py)):
+            d = np.hypot(self.wrap(x - qx, self.w) * ax, self.wrap(y - qy, self.h) * ay)
+            near = d < first
+            second = np.where(near, first, np.minimum(second, d))
+            which[near] = i
+            first = np.where(near, d, first)
+        return (second - first) * scale / 2, which
+
+    def each(self, which, spread):  # one random value about 1 per block
+        v = 1 + (self.rng.random(int(which.max()) + 1).astype(np.float32) - .5) * 2 * spread
+        return v[which]
+
+    def blocks(self, rects, gap, bevel, rough=.0, radius=1.0):
+        """Raised blocks. Returns (mask of the blocks, number of the block at each point)."""
+        edge = self.noise(5) * rough
+        best, which = np.full_like(self.x, -1e9), np.zeros(self.x.shape, np.int32)
+        for i, (x, y, w, h) in enumerate(rects):
+            d = self.rect(x, y, w, h, radius) - gap / 2 + edge
+            which[d > best] = i
+            best = np.maximum(best, d)
+        up = np.clip(best / bevel, 0, 1)
+        self.height += np.sqrt(up * (2 - up)) * bevel
+        return np.clip(best * self.k / 2 + .5, 0, 1), which
+
+    def rivets(self, points, r, color=None):
+        for x, y in points:
+            d = np.hypot(self.wrap(self.x - x, self.w), self.wrap(self.y - y, self.h))
+            dome = np.sqrt(np.clip(1 - (d / r) ** 2, 0, 1))
+            self.height += dome * r * .75
+            self.height -= np.exp(-((d - r * 1.12) / (r * .16)) ** 2) * r * .16
+            if color is not None:
+                self.fill(color, None, np.clip((r - d) * self.k / 2, 0, 1) * .8)
+            self.shine += np.clip((r - d) * self.k / 2, 0, 1) * .5
+
+    def save(self, path, depth=1.0, wear=.35, dirt=.5):
+        h = self.height * depth
+        gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * self.k / 2
+        gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * self.k / 2
+        n = 1 / np.sqrt(1 + gx * gx + gy * gy)
+        light = (.62 * gy + .28 * gx + .9) * n / .9  # from above, a little from the left
+        light = np.clip(light, .18, 2.1)
+        near, wide = h - self.blur(h, .7), h - self.blur(h, 2.6)
+        hollow = np.exp(np.minimum(near, 0) * 1.3 + np.minimum(wide, 0) * .55)
+        edge = np.clip(near * 1.4, 0, 1)
+        c = self.color * (light * hollow)[..., None]
+        grime = np.clip(self.noise(14) * .5 + .35, 0, 1) * dirt * np.clip(.35 - wide, 0, 1)
+        c *= (1 - .6 * grime)[..., None]
+        c += c * (edge * wear)[..., None] + (self.shine * np.clip(light - 1.05, 0, 1) * 90)[..., None]
+        c *= (1 + .10 * self.noise(20))[..., None]
+        a = c / max(np.percentile(c, 99.7) / 235, .6)
+        Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).save(path)
+
+
+# ---- what each kind of surface looks like ----
+
+STONE, BROWN, GREY, BLUE, RUST, GREEN, WOOD = (150, 135, 110), (140, 110, 70), (140, 140, 138), (105, 115, 145), (140, 85, 55), (110, 120, 50), (150, 100, 60)
+
+
+def masonry(c, rects, color, src="city5_3", gap=2.2, bevel=2.0, rough=.35, pits=.35, moss=None, tint=.16, mortar=.42, amount=1.0):
+    on, which = c.blocks(rects, gap, bevel, rough)
+    c.height += (c.noise(6) * .35 + c.noise(1.6, rough=1.2) * .16) * pits * 2 * on
+    c.height += (c.each(which, 1) - 1) * .5 * on
+    g = c.grain(src, 1, 0, amount) * c.each(which, tint)
+    c.fill(np.array(color) * mortar, c.grain("ground1_2", 2))
+    c.fill(color, g, on)
+    if moss is not None:
+        m = np.clip(c.noise(11) * .9 + c.noise(2) * .35 - .1 + (1 - on) * .8, 0, 1)
+        c.fill(moss, c.grain("ground1_6", 1), m * .8)
+
+
+def rocks(c, nx, ny, color, src="city5_3", gap=.9, bevel=3.5, shift=.5, warp=.7, tint=.2, mortar=.3, jitter=.85, amount=1.0, flat=1.0):
+    d, which = c.cells(nx, ny, jitter, shift, warp)
+    up = np.clip((d - gap / 2) / bevel, 0, 1)
+    c.height += np.sqrt(up * (2 - up)) * bevel * flat
+    tilt = c.each(which, 1) - 1
+    c.height += up * (tilt * .9 + c.noise(5) * .4 + c.noise(1.5, rough=1.2) * .16)
+    on = np.clip((d - gap / 2) * c.k / 3, 0, 1)
+    c.fill(np.array(color) * mortar, c.grain("ground1_5", 1))
+    c.fill(color, c.grain(src, 1, 0, amount) * c.each(which, tint), on)
+    return on
+
+
+def wood(c, planks, color, gap=.7, tint=.2, turn=False, knots=True, joints=()):
+    """planks: the left edges, in units; joints: (plank, y)."""
+    x, y, w = (c.y, c.x, c.h) if turn else (c.x, c.y, c.w)
+    edges = list(planks) + [planks[0] + w]
+    which = np.zeros(x.shape, np.int32)
+    d = np.full_like(x, 1e9)
+    for i, (a, b) in enumerate(zip(edges, edges[1:])):
+        inside = ((x - a) % w) < (b - a)
+        which[inside] = i
+        d = np.where(inside, np.minimum((x - a) % w, (b - x) % w), d)
+    for i, at in joints:
+        d = np.where(which == i, np.minimum(d, np.abs(c.wrap(y - at, c.w if turn else c.h))), d)
+    n = (lambda s, st, r=1.6: c.noise(s, st, r)) if not turn else (lambda s, st, r=1.6: c.noise(s * st, 1 / st, r))
+    bend = n(7, 5) * 1.4
+    rings = np.sin((x + bend + c.each(which, 9)) * 3.1) * .5 + np.sin((x * 1.9 + bend * 2.3) * 4.3) * .3
+    fibre = n(.5, 22, 1.0)
+    crack = np.clip(n(1.1, 14, 1.3) - 1.5, 0, 1)
+    up = np.clip((d - gap / 2) / 1.1, 0, 1)
+    c.height += np.sqrt(up * (2 - up)) * 1.1 + rings * .09 + fibre * .07 - crack * .8
+    g = (1 + rings * .13 + fibre * .15 - crack * .4) * c.each(which, tint)
+    c.fill(color, np.clip(g, .2, 2) * np.where(d > gap / 2, 1, .3))
+
+
+def metal(c, color, src="metal2_2", times=1, amount=1.1, rust=.35, hammer=.0, grid=0):
+    c.height += c.noise(9) * .10 + c.noise(.8, rough=1.1) * .03 + (c.noise(2.6) * hammer if hammer else 0)
+    c.fill(color, c.grain(src, times, 0, amount))
+    if rust:
+        r = np.clip(c.noise(12) * .8 + c.noise(1.6) * .4 - .55, 0, 1) * rust * 2
+        c.fill(RUST, c.grain("metal2_2", 1), np.clip(r, 0, .9))
+        c.height -= np.clip(r, 0, 1) * .12
+
+
+def plate(c, x, y, w, h, up=1.0, bevel=.7, r=.6):
+    d = c.rect(x, y, w, h, r)
+    c.height += np.clip(d / bevel, 0, 1) * up
+    c.height -= np.exp(-((d + .35) / .3) ** 2) * .5
+    return np.clip(d * c.k / 2 + .5, 0, 1)
+
+
+def row(x0, y0, x1, y1, n):
+    return [(x0 + (x1 - x0) * i / max(n - 1, 1), y0 + (y1 - y0) * i / max(n - 1, 1)) for i in range(n)]
+
+
+def bond(rows, cols, w=64, h=64, shift=.5):
+    a, b = w / cols, h / rows
+    return [((i + (j % 2) * shift) * a, j * b, a, b) for j in range(rows) for i in range(cols)]
+
+
+def skulls(c, y, n, r, color):  # a frieze of plain domes with two sockets: ours, not a copy of anybody's skull
+    for i in range(n):
+        x = (i + .5) * c.w / n
+        c.rivets([(x, y)], r, color)
+        for s in (-1, 1):
+            d = np.hypot(c.wrap(c.x - x - s * r * .42, c.w), (c.y - y - r * .15) * .8)
+            c.height -= np.clip(1 - d / (r * .3), 0, 1) * r * .8
+            c.fill((12, 10, 8), None, np.clip((r * .27 - d) * c.k / 2, 0, 1))
+
+
+def water(c, color, streak=1.0):
+    a = c.noise(9, .6) + c.noise(4) * .4
+    c.fill(color, np.clip(1 + (.38 * a + .16 * np.abs(c.noise(7))) * streak, .3, 2))
+
+
+T = {}
+
+
+def tex(name, w=64, h=64, **save):
+    def keep(f):
+        T[name] = (w, h, f, save)
+        return f
+    return keep
+
+
+# e1m2, e2m2, start: the wizard's castle
+tex("wbrick1_5")(lambda c: masonry(c, [(0, 0, 64, 33), (-30, 33, 64, 31)], BROWN, gap=2.0))
+tex("wiz1_4")(lambda c: masonry(c, [(-32, 0, 64, 32), (2, 32, 64, 32)], (190, 160, 135), "city5_3", gap=2.4))
+tex("wswamp2_1")(lambda c: masonry(c, [(0, 0, 64, 33), (-30, 33, 64, 31)], BROWN, gap=2.0, moss=(95, 105, 35)))
+tex("wswamp2_2")(lambda c: masonry(c, [(0, 0, 64, 33), (-30, 33, 64, 31)], (120, 120, 55), gap=1.6, moss=(105, 115, 35)))
+tex("bricka2_4")(lambda c: masonry(c, [(-1, 0, 64, 33), (-32, 33, 33, 31), (1, 33, 31, 31)], (150, 120, 75), gap=3, bevel=3.4, rough=.5, pits=.6))
+tex("wall14_5")(lambda c: masonry(c, [(0, 0, 64, 32), (-30, 32, 34, 32), (4, 32, 30, 32)], (150, 150, 160), "city5_3", gap=3, bevel=3, rough=.4, pits=.6))
+tex("church1_2")(lambda c: masonry(c, [(0, -8, 38, 22), (38, -8, 26, 22), (-6, 20, 64, 28)] , (170, 110, 80), "city5_3", gap=5, bevel=5, rough=.45, pits=.7))
+tex("city2_3")(lambda c: masonry(c, bond(8, 3), (145, 125, 80), "city2_8", gap=1.3, bevel=1.0, rough=.25, tint=.28, amount=.6))
+tex("city4_1")(lambda c: masonry(c, HERRING, (110, 110, 35), "city4_2", gap=1.2, bevel=1.0, rough=.15, tint=.2))
+tex("city4_6")(lambda c: masonry(c, HERRING, (90, 78, 60), "city4_2", gap=1.2, bevel=1.0, rough=.15, tint=.2))
+HERRING = [(0, 0, 32, 16), (32, 0, 16, 16), (48, 0, 16, 32), (0, 16, 16, 32), (16, 16, 32, 16), (16, 32, 16, 32), (32, 32, 32, 16), (0, 48, 16, 16), (32, 48, 32, 16)]
+tex("city1_4")(lambda c: (masonry(c, bond(8, 3), (150, 115, 70), "city5_3", gap=.5, bevel=.6, rough=.5, tint=.1, mortar=.7)))
+
+
+@tex("afloor1_8")
+def _(c):
+    masonry(c, [(0, 0, 32, 32), (32, 0, 32, 32), (0, 32, 32, 32), (32, 32, 32, 32)], (185, 135, 60), "city5_3", gap=2.2, bevel=1.4, rough=.2, tint=.0)
+    c.color *= np.where((c.x < 32) == (c.y < 32), .72, 1.18)[..., None]
+
+
+@tex("city3_4", depth=1.2)
+def _(c):
+    c.height += c.noise(5) * .4 + c.noise(1.2, rough=1.2) * .15
+    hole = np.clip(c.noise(3.2) - 1.1, 0, 1)
+    c.height -= hole * 2.2
+    c.fill((160, 120, 65), c.grain("city5_3") * (1 - hole * .5))
+
+
+tex("rock3_8")(lambda c: rocks(c, 7, 3, (165, 105, 80), "city5_3", gap=.6, bevel=2.4, warp=.7, tint=.3))
+tex("rock3_7")(lambda c: rocks(c, 3, 4, (180, 105, 85), "city5_3", gap=1.0, bevel=4, tint=.2))
+tex("rock4_1", 128, 128)(lambda c: rocks(c, 9, 15, (125, 105, 65), gap=1.2, bevel=3, tint=.3))
+tex("rock4_2", 128, 128)(lambda c: rocks(c, 11, 10, (140, 115, 75), gap=1.0, bevel=4, tint=.25, jitter=1.0, warp=1.5))
+tex("rock5_2", 128, 128)(lambda c: rocks(c, 8, 9, (100, 80, 70), "ground1_5", gap=1.0, bevel=2, tint=.18, warp=1.2))
+tex("bricka2_2")(lambda c: rocks(c, 4, 5, (150, 110, 70), gap=1.4, bevel=4, tint=.2, warp=1.2))
+tex("afloor1_3")(lambda c: rocks(c, 4, 4, (165, 125, 70), gap=1.4, bevel=1.1, tint=.15, mortar=.35, warp=.5))
+tex("bricka2_1")(lambda c: (rocks(c, 4, 5, (110, 78, 50), gap=.4, bevel=4, tint=.2, warp=1.2),
+                           c.fill((190, 120, 45), c.grain("city5_3"), np.clip(1.0 - c.height * .8, 0, 1) * .8)))
+
+
+@tex("wgrnd1_6")
+def _(c):
+    c.fill((95, 100, 30), c.grain("ground1_6"))
+    d, which = c.cells(4, 4, .9, .5, .8)
+    big = c.each(which, 1) > .85
+    up = np.clip((d - 1.6) / 3, 0, 1) * big
+    c.height += np.sqrt(up * (2 - up)) * 4 + c.noise(1.2, rough=1.1) * .25
+    c.fill((95, 75, 65), c.grain("city5_3"), np.clip(up * 6, 0, 1))
+
+
+@tex("wgrass1_1")
+def _(c):
+    d, which = c.cells(6, 6, 1.0, .5, 2)
+    t = c.each(which, 1) * 3
+    blade = np.sin((c.x * np.round(np.cos(t) * 3) + c.y * np.round(np.sin(t) * 3 + 1)) * 2 * np.pi / 64 * 6 + c.noise(4) * .8)
+    c.height += blade * .5 + np.clip(d, 0, 3) * .7
+    c.fill((125, 120, 50), c.grain("ground1_6") * (1 + .25 * blade))
+
+
+@tex("wswamp1_2", depth=1.1)
+def _(c):  # roots over a mossy net
+    d, _w = c.cells(4, 4, .9, .5, 1.5)
+    root = np.exp(-(d / 1.7) ** 2)
+    e, _w = c.cells(7, 7, 1.0, .5, 1)
+    vine = np.exp(-(e / .7) ** 2)
+    c.height += np.sqrt(root) * 5 + vine * 1.5 + c.noise(1.5, rough=1.2) * .2
+    c.fill((45, 38, 18), c.grain("ground1_5"))
+    c.fill((125, 130, 30), c.grain("ground1_6"), np.clip(vine + root * .5, 0, 1))
+    c.fill((130, 95, 60), c.grain("city5_3"), np.clip(root * 1.8 - .8, 0, 1))
+
+
+# wood
+tex("wizwood1_5")(lambda c: (wood(c, [0, 16, 32.5, 48.5], (165, 70, 35), joints=((0, 32), (2, 32))), c.rivets([(x, y) for x in (3, 13, 35.5, 45.5) for y in (29.5, 34.5)], .7, (60, 50, 45))))
+tex("wizwood1_3")(lambda c: wood(c, [0], (105, 75, 48), gap=.01))
+tex("wizwood1_8")(lambda c: wood(c, [0, 8, 18, 28, 33, 48, 53], (110, 78, 48), joints=((0, 32), (4, 33))))
+tex("wwood1_7")(lambda c: wood(c, [0], (175, 125, 70), gap=.01))
+tex("wood1_1")(lambda c: wood(c, [0, 11, 21, 32, 43, 53], (160, 115, 65), gap=.35))
+tex("az1_6", 32, 64)(lambda c: (wood(c, [0], (160, 110, 60), gap=.01), c.blocks([(0, 0, 32, 64)], .8, 1.4)))
+
+
+@tex("woodflr1_4")
+def _(c):
+    wood(c, [0, 16, 32, 48], (165, 120, 60), gap=.5)
+    h1, c1 = c.height.copy(), c.color.copy()
+    c.height[:] = 0
+    wood(c, [0, 16, 32, 48], (125, 88, 45), gap=.5)
+    even = (c.x < 32) == (c.y < 32)
+    c.height, c.color = np.where(even, h1, c.height), np.where(even[..., None], c1, c.color)
+    c.blocks([(0, 0, 32, 32), (32, 0, 32, 32), (0, 32, 32, 32), (32, 32, 32, 32)], .6, .8)
+
+
+def banded(c, planks, color, top, bottom, band=(110, 115, 140)):
+    wood(c, planks, color)
+    for y, h in ((0, top), (64 - bottom, bottom)):
+        if h:
+            on = plate(c, -8, y, 80, h, 2.2)
+            c.fill(band, c.grain("metal2_2", 1), on)
+            c.rivets([(4 + 8 * i, y + h * .5) for i in range(8)], 1.5, (130, 135, 160))
+
+
+tex("wizwood1_4")(lambda c: banded(c, [0, 32.5], (165, 70, 35), 8, 8))
+tex("wwood1_5")(lambda c: banded(c, [0, 14, 24, 33, 46, 57], (170, 125, 75), 15, 0))
+
+
+@tex("metal5_6")
+def _(c):
+    wood(c, [0, 8, 16, 24, 32, 40, 48, 56], (105, 72, 42))
+    reach = 17 + 8 * np.sqrt(np.clip(1 - (c.wrap(c.x - 8, 16) / 8) ** 2, 0, 1))
+    d = reach - c.y
+    on = np.clip(d * c.k / 2, 0, 1)
+    c.height += np.clip(d, 0, 1) * 1.6 + on * c.noise(2) * .1
+    c.fill((95, 88, 90), c.grain("metal1_6"), on)
+    c.rivets([(8 + 16 * i, 20) for i in range(4)] + [(4 + 8 * i, 4) for i in range(8)], 1.2, (120, 115, 115))
+
+
+# metal
+tex("wizmet1_2")(lambda c: (metal(c, (95, 85, 85), rust=.7), c.rivets([(8 + 16 * i, 8 + 16 * j) for i in range(4) for j in range(4)], 2.3, (75, 78, 100))))
+tex("wizmet1_6")(lambda c: (metal(c, (100, 105, 130), rust=.12), mesh(c, 16, .55)))
+tex("wizmet1_8")(lambda c: (metal(c, (125, 95, 65), "metal2_2", rust=.2), mesh(c, 12, .7)))
+tex("wizmet1_7")(lambda c: (metal(c, (120, 80, 55), "metal2_2", rust=.5, hammer=.12), c.blocks([(0, 0, 64, 64)], 1.4, 1.2)))
+tex("wizmet1_1")(lambda c: (metal(c, (95, 95, 105), rust=.2), c.blocks([(0, 0, 64, 64)], 2, 2), scratches(c)))
+tex("wiz1_1")(lambda c: (metal(c, (62, 66, 90), rust=.08), c.blocks([(0, 0, 64, 64)], 1.5, 2.2), c.rivets([(8, 8), (56, 8), (8, 56), (56, 56)], 2.4, (90, 95, 125))))
+tex("nmetal2_6")(lambda c: metal(c, (100, 105, 130), "metal1_6", rust=.12, hammer=.1))
+tex("m5_8")(lambda c: metal(c, (100, 105, 130), "metal1_6", rust=.05, amount=.6))
+tex("wmet4_5")(lambda c: (metal(c, (100, 100, 85), "metal4_5", rust=.3), streaks(c, .22)))
+tex("wmet4_4")(lambda c: (metal(c, (100, 100, 85), "metal4_5", rust=.3), streaks(c, .15), c.blocks([(0, 0, 64, 32), (0, 32, 64, 32)], 1.3, 1.6)))
+tex("cop1_6")(lambda c: (metal(c, (105, 65, 50), "cop1_1", rust=.2), c.rivets([(4 + 8 * i, y) for i in range(8) for y in (4, 60)] + [(x, 4 + 8 * i) for i in range(1, 7) for x in (4, 60)], 1.6, (80, 55, 50))))
+tex("cop1_5")(lambda c: (metal(c, (130, 85, 60), "cop1_1", rust=.2), c.rivets([(8, 8), (56, 8)], 2.0, (90, 70, 60))))
+tex("tech10_2", 128, 128)(lambda c: (metal(c, (155, 110, 58), "metal2_2", rust=.1, amount=.7), c.rivets([(x, 8 + 16 * i) for i in range(8) for x in (6, 122)], 2.3, (140, 110, 80))))
+
+
+def mesh(c, n, deep):  # a pressed honeycomb of dimples
+    s = 64 / n
+    u, v = c.x / s, c.y / s * 1.0
+    a = np.sin(2 * np.pi * u) * np.sin(np.pi * 2 * v * .5)
+    c.height += a * deep * .7
+
+
+def scratches(c):
+    c.height -= np.clip(np.abs(np.sin((c.x + c.y) * 2 * np.pi / 64 * 9 + c.noise(9) * 1.5)) * -4 + .7, 0, 1) * .35
+
+
+def streaks(c, amount):
+    s = c.noise(.9, 6, 1.1)
+    c.height += s * amount
+    c.color *= np.clip(1 + s * amount, .4, 1.8)[..., None]
+
+
+@tex("wizmet1_3")
+def _(c):  # corrugated bars
+    for a, b in ((0, 6), (8, 12), (16, 25), (27, 31), (33, 38), (41, 50), (52, 57), (59, 63)):
+        t = np.clip(((c.x - a) / (b - a)), 0, 1)
+        c.height += np.where((t > 0) & (t < 1), np.sqrt(np.maximum(1 - (2 * t - 1) ** 2, 0)) * (b - a) * .45, 0)
+    bars = c.height.copy()
+    metal(c, (100, 105, 135), rust=.4)
+    streaks(c, .15)
+    c.color *= np.clip(.25 + bars, 0, 1)[..., None]
+
+
+@tex("metal2_4")
+def _(c):
+    metal(c, (125, 85, 65), "metal2_2", rust=.6)
+    for r in ((0, 0, 44, 28), (44, 0, 20, 14), (44, 14, 20, 26), (8, 28, 36, 36), (44, 40, 20, 24), (-20 + 64, 40, 28, 24)):
+        plate(c, *r, up=float(c.rng.random()) * .9 + .5)
+    c.rivets([(3.5, 3.5), (40.5, 3.5), (3.5, 24.5), (40.5, 24.5), (47.5, 4), (60, 4), (47.5, 17.5), (60, 36), (11.5, 31.5), (40.5, 31.5), (11.5, 60.5), (40.5, 60.5), (60, 60)], 1.7, (130, 100, 85))
+
+
+@tex("metal5_4")
+def _(c):  # fish scales: each row over the one below
+    c.fill((85, 105, 95), c.grain("cop1_2", 1, 0, .8))
+    top = np.zeros_like(c.x)
+    shade = np.ones_like(c.x)
+    for j in range(7):  # from the top row down, later rows lie under
+        cy = j * 16 - 16
+        dx = c.wrap(c.x - (j % 2) * 16, 32)
+        d = 17.2 - np.hypot(dx, (c.y - cy))
+        new = (d > 0) & (top == 0) & (c.y >= cy - 1)
+        lift = np.sqrt(np.clip(d / 3, 0, 1)) * 2.6 + np.clip(c.y - cy, 0, 17) * .06
+        top = np.where(new, lift + .01, top)
+        shade = np.where(new, np.clip(.35 + d / 2.0, .35, 1), shade)
+    c.height += top + c.noise(1.5, rough=1.1) * .12
+    c.color *= shade[..., None]
+
+
+@tex("m5_5")
+def _(c):
+    metal(c, (100, 105, 130), "metal1_6", rust=.05, amount=.6)
+    edge = 14 + np.abs(c.wrap(c.x, 16)) * 1.0
+    d = edge - c.y
+    on = np.clip(d * c.k / 2, 0, 1)
+    c.height += np.clip(d, 0, 1.2) * 1.6
+    c.fill((110, 85, 65), c.grain("metal2_2"), on)
+    c.rivets([(8 + 16 * i, 12) for i in range(4)], 1.9, (70, 65, 65))
+
+
+@tex("wmet4_3")
+def _(c):
+    metal(c, (100, 100, 85), "metal4_5", rust=.3)
+    streaks(c, .2)
+    c.fill((120, 105, 75), c.grain("metal2_2"), plate(c, -8, 0, 80, 19, 1.6))
+    skulls(c, 8, 5, 5, (150, 130, 90))
+
+
+def dado(c, y):  # the frieze over the bigger walls
+    c.fill((125, 105, 75), c.grain("metal2_2"), plate(c, -8, 0, 80, y, 2.0))
+    skulls(c, y * .48, 4, y * .3, (155, 130, 85))
+    c.rivets([(4 + 8 * i, y - 2.4) for i in range(8)], 1.1, (110, 100, 90))
+
+
+tex("metal4_2")(lambda c: (metal(c, (100, 100, 115), "metal1_6", rust=.2), dado(c, 30)))
+@tex("metalt2_7")
+def _(c):
+    rocks(c, 4, 4, (125, 90, 90), gap=.7, bevel=2.5)
+    c.height *= np.clip((c.y - 30) * c.k / 2, 0, 1)  # the frieze starts from a flat plate
+    dado(c, 30)
+
+
+@tex("metalt1_1")
+def _(c):
+    metal(c, (105, 105, 115), "metal1_6", rust=.35)
+    for cx in (16, 48):
+        r = np.hypot(c.x - cx, c.y - 42)
+        for q in (13, 9):
+            c.height += np.sqrt(np.clip(1 - ((r - q) / 1.5) ** 2, 0, 1)) * 1.6
+        a = np.arctan2(c.y - 42, c.x - cx)
+        spiral = np.abs(((r - (a / (2 * np.pi)) * 8) + 4) % 8 - 4)
+        c.height += np.sqrt(np.clip(1 - (spiral / 1.1) ** 2, 0, 1)) * (r < 8) * 1.3
+    dado(c, 20)
+
+
+@tex("metal5_3")
+def _(c):  # a key pattern in old copper
+    metal(c, (150, 80, 55), "cop1_1", rust=.2)
+    cell = ["11111100", "10000100", "10110100", "10100100", "10111100", "10000000", "11111111", "00000000"]
+    p = np.array([[int(v) for v in r] for r in cell], np.float32)
+    p = np.kron(np.ones((2, 2)), p)
+    m = p[(c.y / 4).astype(int) % 16, (c.x / 4).astype(int) % 16]
+    m = np.clip(c.blur(m, .35) * 2 - .5, 0, 1).astype(np.float32)
+    c.height += m * 1.8
+    c.fill((70, 115, 95), c.grain("cop1_2"), m * .85)
+
+
+@tex("m5_3")
+def _(c):  # bronze rings, open to the dark
+    c.fill((62, 62, 70), c.grain("metal1_6"))
+    m = np.zeros_like(c.x)
+    for cx, cy in ((0, 0), (64, 0), (0, 64), (64, 64), (32, 32)):
+        r = np.hypot(c.x - cx, c.y - cy)
+        m = np.maximum(m, np.clip(6.5 - np.abs(r - 26), 0, 2) / 2)
+    c.height += m * 4
+    c.fill((160, 120, 60), c.grain("metal2_2"), np.clip(m * 3, 0, 1))
+
+
+@tex("ceiling1_3")
+def _(c):
+    metal(c, (150, 95, 75), "cop1_1", rust=.2)
+    d = np.abs(c.x - 32) + np.abs(c.y - 32)
+    q = np.maximum(np.abs(c.x - 32), np.abs(c.y - 32))
+    for r in (60, 50, 40, 31):
+        c.height += np.sqrt(np.clip(1 - ((d - r) / 2.2) ** 2, 0, 1)) * 1.8 * (q > 17)
+    for r in (16, 11, 6):
+        c.height += np.clip(r - q, 0, 1) * 1.6
+    c.fill((65, 110, 90), c.grain("cop1_2"), np.clip(c.noise(7) * .4 + .3 - c.height * .12, 0, .8))
+
+
+# aerowalk's plates
+def panel(c, cuts, color=(155, 110, 58)):
+    metal(c, color, "metal2_2", rust=.1, amount=.7)
+    for y, h in cuts:
+        plate(c, -8, y, 144, h, 1.6, 1.0)
+
+
+@tex("pwall3", 128, 256)
+def _(c):
+    panel(c, ((0, 64), (66, 124), (192, 64)))
+    c.rivets([(8 + 16 * i, y) for i in range(8) for y in (56, 74, 182, 200)], 2.0, (140, 110, 80))
+
+
+def vee(c, y0, y1, side, slats):  # the funnel of rivets between two bays
+    t = np.clip((c.y - y0) / (y1 - y0), 0, 1)
+    half = 38 - 24 * t
+    d = np.abs(c.x - 64) - half
+    on = np.clip(d * c.k / 3, 0, 1) * np.clip((c.y - y0) * c.k / 3, 0, 1) * np.clip((y1 + 14 - c.y - np.clip(24 - d, 0, 24) * 0) * c.k / 3, 0, 1)
+    c.height -= c.blur(on, .5) * 3
+    c.fill(side, c.grain("sfloor3_2" if slats else "metal2_2"), on)
+    if slats:
+        c.height += on * np.sin(c.y * 2 * np.pi / 6) * 1.0
+    c.rivets([(64 + s * (30 - 22 * i / 6), y0 + 6 + (y1 - y0 - 8) * i / 6) for i in range(7) for s in (-1, 1)], 2.0, (140, 110, 80))
+
+
+tex("techp_2", 128, 256)(lambda c: (panel(c, ((0, 62), (190, 66))), vee(c, 82, 174, (110, 78, 45), False), c.rivets([(8 + 16 * i, y) for i in range(8) for y in (55, 200, 246)], 2.0, (140, 110, 80))))
+tex("pwall2", 128, 192)(lambda c: (panel(c, ((0, 64),)), vee(c, 78, 158, (200, 165, 145), True), c.rivets([(8 + 16 * i, y) for i in range(8) for y in (8, 56)], 2.0, (140, 110, 80))))
+tex("tech08_1", 128, 128)(lambda c: (panel(c, ()), vee(c, 20, 100, (200, 165, 145), True)))
+tex("pwall1", 128, 128)(lambda c: (panel(c, ((0, 62), (64, 64))), c.rivets([(8 + 16 * i, y) for i in range(8) for y in (8, 56, 72, 120)], 2.0, (140, 110, 80))))
+
+
+@tex("twall2_6")
+def _(c):  # pipes
+    c.fill((60, 55, 55), c.grain("comp1_1"))
+    for y, r in ((5, 5), (31, 5.5), (38.5, 3), (50, 4), (58, 5)):
+        t = c.wrap(c.y - y, 64) / r
+        on = np.abs(t) < 1
+        c.height += np.where(on, np.sqrt(np.maximum(1 - t * t, 0)) * r * .8, 0)
+        c.fill((165, 125, 110), c.grain("tech01_2", 1), np.clip((1 - np.abs(t)) * r * c.k / 2, 0, 1))
+    c.rivets([(8 + 16 * i, 31) for i in range(4)], 1.6)
+
+
+tex("qstairs4", 64, 16)(lambda c: (c.fill((120, 120, 120), c.grain("city5_3") * np.where(c.y < 8, 1, .3)), c.blocks([(0, 0, 64, 8), (0, 8, 64, 8)], .5, 1)))
+tex("113", 128, 128)(lambda c: (c.fill((40, 40, 42), c.grain("city5_3")), c.blocks([(0, 0, 128, 128)], .01, .5)))
+tex("fb_blue_l", 16, 16)(lambda c: c.fill((215, 250, 255)))
+tex("#04water1")(lambda c: water(c, (95, 70, 38)))
+tex("#04water2")(lambda c: water(c, (85, 65, 38)))
+tex("#water2")(lambda c: water(c, (60, 62, 88)))
+
+
+def crate(c, tone):
+    wood(c, [0, 12, 26, 39, 52], tone, turn=True, gap=.5)
+    c.height *= .7
+    for r in ((-4, 0, 72, 10), (-4, 52, 72, 12), (0, 0, 6, 64), (58, 0, 6, 64)):
+        on = plate(c, *r, up=2.0)
+        c.fill((95, 66, 45), c.grain("metal2_2", 1), on)
+    c.rivets([(3, 5), (61, 5), (3, 57), (61, 57), (3, 31), (61, 31)] + [(14 + 12 * i, y) for i in range(4) for y in (5, 58)], 1.2, (130, 100, 75))
+    r = np.hypot(c.x - 32, c.y - 31)  # our own mark: the N arrow in a ring
+    mark = np.clip(1.3 - np.abs(r - 13), 0, 1)
+    arrow = (np.abs(c.x - 32 + (31 - c.y) * .55) < 1.8) & (np.abs(c.y - 31) < 8) | (np.abs(c.x - 27) < 1.5) & (np.abs(c.y - 31) < 8) | (np.abs(c.x - 37) < 1.5) & (np.abs(c.y - 31) < 8)
+    c.fill((40, 26, 18), None, np.clip(np.maximum(mark, arrow) * (.75 + .2 * c.noise(1)), 0, .9))
+
+
+tex("crate1_side")(lambda c: crate(c, (140, 105, 55)))
+tex("crate0_side")(lambda c: crate(c, (120, 95, 60)))
+
+
+def gate(c, tone):  # crossed bars over the dark
+    c.fill((14, 11, 9))
+    m = np.maximum(np.clip(5 - np.abs(c.wrap(c.x, 16)), 0, 1.5), np.clip(4 - np.abs(c.wrap(c.y - 0, 16)), 0, 1.5)) / 1.5
+    c.height += m * 2.5
+    c.fill(tone, c.grain("metal2_2"), np.clip(m * 2, 0, 1))
+    c.rivets([(16 * i, 16 * j) for i in range(2) for j in range(2)], 1.6, tone)
+
+
+tex("door03_5", 32, 32)(lambda c: gate(c, (100, 75, 45)))
+tex("door03_3", 32, 32)(lambda c: gate(c, (170, 95, 65)))
+
+
+def make(job):
+    name, src, out = job
+    w, h, f, save = T[name]
+    c = Canvas(name, w, h, src)
+    f(c)
+    c.save(out / (name + ".png"), **save)
+    return name
+
+
+if __name__ == "__main__":
+    src, out = Path(sys.argv[1]), Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    names = sys.argv[3:] or list(T)
+    with ProcessPoolExecutor(4) as pool:
+        for n in pool.map(make, [(n, src, out) for n in names]):
+            print(n, flush=True)
