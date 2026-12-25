@@ -2,7 +2,7 @@
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); light: xyz origin, w radius (MAX_DLIGHTS)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast; light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) centroid in vec2 lmuv;  // centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
 layout(location = 2) in vec3 wpos;
@@ -18,13 +18,13 @@ void main() {
         return;
     }
     if (pc.kind > 3.5 && pc.kind < 4.5) {  // r_fastsky: the sky texture's average colour (its smallest mip), no layers
-        color = vec4(pow(dye(textureLod(tex, vec2(0.75, 0.5), 16.0).rgb), vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(textureLod(tex, vec2(0.75, 0.5), 16.0).rgb), vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
     if (pc.kind > 2.5 && pc.kind < 3.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
         vec4 s = texture(tex, uv);
         if (s.a < 0.5) discard;
-        color = vec4(pow(s.rgb, vec3(dl.count.y)), 1.0);
+        color = vec4(pow(s.rgb, vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
     if (pc.kind > 1.5 && pc.kind < 2.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, alpha 0 see-through
@@ -35,7 +35,7 @@ void main() {
         float in_ = 0.5 / float(textureSize(tex, 0).x);  // half a texel inside each half of the texture, or the halves bleed into each other
         vec4 f = textureLod(tex, vec2(clamp(front.x * 0.5, in_, 0.5 - in_), front.y), 0.0);
         vec3 b = textureLod(tex, vec2(0.5 + clamp(back.x * 0.5, in_, 0.5 - in_), back.y), 0.0).rgb;
-        color = vec4(pow(dye(mix(b, f.rgb, f.a)), vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(mix(b, f.rgb, f.a)), vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
     vec2 tc = uv;
@@ -75,11 +75,11 @@ void main() {
             glint += dl.lightColor[i].rgb * power * (pow(max(dot(bent, h), 0.0), 90.0) * 0.9 + 0.12 * mean);
         }
         float a = clamp(mix(pc.ambient, min(pc.ambient + 0.35, 1.0), edge), 0.0, 1.0);
-        color = vec4(pow(max(c, vec3(0.0)), vec3(dl.count.y)) * a + glint, a);
+        color = vec4(pow(max(c, vec3(0.0)), vec3(dl.count.y)) * dl.look.x * a + glint, a);
         return;
     }
     if (pc.kind > 5.5) {  // r_fastturb: liquids in one colour, fullbright
-        color = vec4(pow(dye(textureLod(tex, vec2(0.5), 16.0).rgb), vec3(dl.count.y)), 1.0);
+        color = vec4(pow(dye(textureLod(tex, vec2(0.5), 16.0).rgb), vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
     if (pc.kind > 0.5 && pc.kind < 1.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
@@ -107,5 +107,5 @@ void main() {
         if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
-    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
+    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
 }

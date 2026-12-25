@@ -762,3 +762,16 @@ With the shot: the key only chooses, and the weapon comes when you fire. Dying b
 The shotgun or the axe comes back by itself, so a death does not drop your rocket launcher. = A espingarda ou o machado volta sozinho, e quem mata você não ganha seu lança-foguetes.
 Hides a line that somebody repeats within ignore_flood_duration seconds. = Esconde a linha que alguém repete dentro de ignore_flood_duration segundos.
 1on1, or if firing = 1on1, ou se atira
+Really quit? = Sair mesmo?
+Quit asks again = Confirmar ao sair
+Never = Nunca
+During a match = Durante a partida
+Contrast = Contraste
+More = Mais
+Mouse acceleration = Aceleração do mouse
+Volume of everybody's messages = Volume das mensagens gerais
+Volume of team messages = Volume das mensagens do time
+Volume of spectators' messages = Volume das mensagens de espectadores
+Volume of other messages = Volume das outras mensagens
+Low = Baixo
+Half = Metade

@@ -628,8 +628,19 @@ int main(int argc, char** argv) {
         menu.status = "could not save " + settingsPath;
         return false;
     };
+    Uint64 quitAskedAt = 0;
     auto act = [&](qw::Menu::Action a) {
-        if (a == qw::Menu::Action::Quit) quit = true;
+        if (a == qw::Menu::Action::Quit) {  // cl_confirmquit: 1 asks every time, 2 only during a match of ours
+            const auto own = settings.vars.find("cl_confirmquit");
+            const int ask = std::atoi((own == settings.vars.end() ? qw::scriptDefaults().at("cl_confirmquit") : own->second).c_str());
+            bool match = false;
+            if (ask == 2 && playing()) {
+                const auto st = parser()->serverinfo.find("status");
+                match = st != parser()->serverinfo.end() && qw::lowerName(st->second) != "standby";
+            }
+            if (!menu.quitAsked && (ask == 1 || match)) menu.quitAsked = true, quitAskedAt = SDL_GetTicks();
+            else quit = true;
+        }
         if (a == qw::Menu::Action::ToggleFullscreen) {
             // request the opposite of what the window is now; the setting follows the confirmed SDL events below
             const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
@@ -4133,6 +4144,8 @@ int main(int argc, char** argv) {
                 r->setOutline(outlines() & 1 ? wide * std::clamp(cvarFloat("gl_outline_scale_model"), 0.0f, 1.0f) : 0,
                               outlines() & 2 ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
             }
+            if (menu.quitAsked && (!menu.open || SDL_GetTicks() - quitAskedAt > 4000)) menu.quitAsked = false;
+            r->setContrast(cvarFloat("v_contrast"));
             r->setSmoothing(settings.msaa, settings.anisotropy, qw::lowerName(cvar("gl_texturemode").value_or("")).rfind("gl_nearest", 0) == 0, cvarInt("gl_miptexlevel"));
             static Uint64 looked = 0;
             if (const Uint64 now = SDL_GetTicks(); !looked || now - looked > 250) {  // the screen: a change in the menu or another monitor

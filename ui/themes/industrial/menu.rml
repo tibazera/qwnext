@@ -120,7 +120,7 @@ sec.on { background-color: #e0962f; color: #221005; }
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Demos</tab>
   <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Broadcast</tab>
   <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Settings</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Quit</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>{{ quit_text }}</tab>
 </nav>
 
 <div class="ticker"><div id="session">{{ session }}</div>

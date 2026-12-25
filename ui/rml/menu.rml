@@ -70,7 +70,7 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
     <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
     <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
     <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
-    <tab id="quit" class="danger" data-event-click="action('quit')">Quit</tab>
+    <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
   </nav>
 </div>
 <div id="page" class="full">

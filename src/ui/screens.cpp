@@ -253,6 +253,7 @@ struct Screens::Impl {
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
+    std::string quitText = "Quit";
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
@@ -424,6 +425,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("can_resume", &m.canResume);
     mc.Bind("page", &m.page);
     mc.Bind("session", &m.session);
+    mc.Bind("quit_text", &m.quitText);
     mc.Bind("browse", &m.browse);
     mc.Bind("name", &m.name);
     mc.Bind("fullscreen", &m.fullscreen);
@@ -1297,17 +1299,24 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("controles", "Left and right held together", "cl_socd", var("cl_socd"), {{"Stop", "0"}, {"Last one wins", "1"}, {"Left wins", "2"}, {"Right wins", "3"}}),
             step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(sens + 0.5f, "%.1f")),
+            pick("controles", "Mouse acceleration", "m_accel", var("m_accel") + "; m_accel_type " + var("m_accel_type"), {{"Off", "0; m_accel_type 0"}, {"A little", "0.05; m_accel_type 0"}, {"Medium", "0.15; m_accel_type 0"}, {"Strong", "0.4; m_accel_type 0"}}),
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
+            pick("som", "Volume of everybody's messages", "s_mm1_volume", var("s_mm1_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
+            pick("som", "Volume of team messages", "s_mm2_volume", var("s_mm2_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
+            pick("som", "Volume of spectators' messages", "s_spec_volume", var("s_spec_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
+            pick("som", "Volume of other messages", "s_otherchat_volume", var("s_otherchat_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
+            pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
+            pick("video", "Contrast", "v_contrast", var("v_contrast"), {{"Normal", "1"}, {"A little", "1.2"}, {"More", "1.5"}, {"Strong", "2"}}),
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
@@ -1710,6 +1719,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
     const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("no source");
     sync(m.menuModel, "session", m.session, session);
+    sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
     if (hud) {
         std::string rtc;
         if (settings.showClock) {

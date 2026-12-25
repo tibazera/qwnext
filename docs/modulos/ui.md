@@ -349,3 +349,10 @@ As linhas largas (`words` em `screens.cpp`) mostram todas as opções como botõ
 Controles: `cl_weaponpreselect` (0 a 4), `cl_weaponhide` e `cl_weaponhide_axe`, `cl_smartjump` e as teclas das demais mensagens de time (`tp_msg*`). Efeitos: `v_damagecshift`, `cl_bonusflash`, `r_powerupglow`, `cl_backpackfilter`. Interface: `ignore_spec`, `ignore_opponents`, `ignore_flood`.
 
 A linha de uma ação mostra também a tecla que chega nela por um alias do jogador (`leads`, até três níveis): `weapon 7 3`, `+fire 7` ou `+rl` contam como a tecla do lança-foguetes.
+
+### Contraste, aceleração, volumes de chat e confirmação ao sair
+
+- **`v_contrast 1..3`** (Vídeo): multiplica a cena 3D depois da gama (`look.x` no buffer de luzes dos shaders); HUD e partículas ficam de fora.
+- **`m_accel`** (Controles, "Mouse acceleration"): valores simples da aceleração clássica. Uma curva (`m_accel_type` 1 a 7) posta no console não marca nenhum botão, e escolher um botão a desliga.
+- **`s_mm1_volume`, `s_mm2_volume`, `s_spec_volume`, `s_otherchat_volume`** (Som).
+- **`cl_confirmquit`** (Interface): 2, o padrão, só no meio de uma partida; 1 sempre; 0 nunca. O próprio botão vira "Really quit?" por quatro segundos e um segundo clique sai. O comando `quit` não pergunta.

@@ -159,6 +159,7 @@ public:
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;
+    virtual void setContrast(float c) = 0;  // v_contrast: what the scene is multiplied by, 1 = as it is
     virtual void setFastSky(bool on) = 0;
     // Six square pictures of size x size RGBA8, one after the other: ft, bk, up, dn, rt and lf, the order of a cube's faces (loadSkybox); size 0 = none.
     virtual void setSkybox(const uint8_t* faces, uint32_t size) = 0;
