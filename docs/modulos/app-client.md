@@ -184,3 +184,6 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 ## Idioma
 
 Inglês é o idioma do código, do console e dos documentos RML (`language en`, padrão). `language pt-BR` carrega `ui/lang/pt-BR.txt` ("English = Português"), que traduz menu e HUD; as mensagens do console ficam em inglês. Texto novo: escreva em inglês no RML ou em `screens.cpp` e acrescente a linha em `pt-BR.txt`.
+
+## Instalar numa pasta do Quake
+`sh tools/install-win.sh /c/qwnext` põe o programa, o menu e o servidor local numa pasta que já tenha `id1`, e serve também para atualizar. Não mexe em ajustes, arte, mapas nem demos. Um cliente aberto não atrapalha: o programa antigo vira `qwnext-old.exe`.
