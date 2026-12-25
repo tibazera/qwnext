@@ -266,7 +266,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
-            if (ks != std::string::npos && keyName(k) && value.find_first_not_of(' ', ks) != std::string::npos) s.binds[k] = value.substr(ks + 1);
+            if (keyName(k)) s.binds[k] = ks == std::string::npos || value.find_first_not_of(' ', ks) == std::string::npos ? "" : value.substr(ks + 1);  // empty: a default key that does nothing
         }
     }
     if (!text.empty() && !sawColor) s.colorLights = ownLook(s.gfxPreset);  // same rule as r_bloom below

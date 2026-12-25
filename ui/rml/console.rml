@@ -9,13 +9,13 @@
 #log { position: absolute; left: 12dp; right: 12dp; top: 8dp; bottom: 34dp; overflow-y: auto; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical sliderbar { background-color: #2a3442; }
-#log span { display: block; white-space: pre-wrap; color: #c8d0d8; }
+#log .ln { display: block; min-height: 18dp; white-space: pre-wrap; color: #c8d0d8; }
 #in { position: absolute; left: 12dp; right: 12dp; bottom: 8dp; height: 20dp; white-space: pre; overflow: hidden; }
 </style>
 </head>
 <body data-model="console">
 <div id="con">
-  <div id="log"><span data-for="l : lines">{{ l }}</span></div>
+  <div id="log"><div class="ln" data-for="l : lines"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
   <div id="in"><span class="accent">] </span>{{ input }}<span class="accent">_</span></div>
 </div>
 </body>

@@ -641,8 +641,9 @@ int main(int argc, char** argv) {
             const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
             return n == myName || (teamGame && at < teams.size() && teams[at] == myTeam);
         };
-        for (const std::string& line : lines) {
-            const auto o = qw::readObituary(line, names);
+        for (const std::string& coloured : lines) {
+            const std::string plain = qw::plainText(coloured), &line = cvarInt("scr_coloredText") ? coloured : plain;
+            const auto o = qw::readObituary(plain, names);
             const int where = o ? cvarInt("con_fragmessages") : 1;  // 2: only in the console
             if (where) console.print(line);
             if (where == 1) notifyLines.push_back({wall, line});
@@ -810,7 +811,8 @@ int main(int argc, char** argv) {
         if (c == "echo") { 
             const std::string text = rest();  // UTF-8 text is not Quake's characters
             const bool utf8Text = std::any_of(text.begin(), text.end(), [](char ch) { return static_cast<unsigned char>(ch) >= 0x80; });
-            console.print(qw::plainText(utf8Text ? text : qw::qwReadable(qw::funChars(text, false))));
+            const std::string shown = utf8Text ? text : qw::qwReadable(qw::funChars(text, false));
+            console.print(cvarInt("scr_coloredText") ? shown : qw::plainText(shown));
             return; }
         if (c == "if") {
             const auto then = qw::ifCommand(w);
@@ -1791,10 +1793,14 @@ int main(int argc, char** argv) {
                                 : ev.button.button <= 5 ? quakeMouseName(ev.button.button) : "";
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) key.clear();  // cancel
                 else if (key.empty()) continue;  // a key with no Quake name: keep waiting
+                const bool clear = key == "backspace";  // no key for this action; its default key does nothing then
+                if (clear)
+                    for (const auto& [k, line] : qw::Settings::defaultBinds())
+                        if (line == captureCmd && !settings.binds.contains(k)) settings.binds[k] = "";
                 if (!key.empty()) {
                     for (auto it = settings.binds.begin(); it != settings.binds.end();)  // one key per action, like ezQuake's menu
                         it = it->second == captureCmd ? settings.binds.erase(it) : std::next(it);
-                    settings.binds[key] = captureCmd;
+                    if (!clear) settings.binds[key] = captureCmd;
                     saveSettings();
                 }
                 captureCmd.clear();
@@ -2377,7 +2383,8 @@ int main(int argc, char** argv) {
                 for (size_t a = 0, e; a <= raw.size(); a = e + 1) {
                     e = raw.find('\n', a);
                     if (e == std::string::npos) e = raw.size();
-                    centerText += (a ? "\n" : "") + qw::qwReadable(std::string_view(raw).substr(a, e - a));
+                    const std::string part = qw::qwReadable(std::string_view(raw).substr(a, e - a));
+                    centerText += (a ? "\n" : "") + (cvarInt("scr_coloredText") ? part : qw::plainText(part));
                 }
                 centerUntil = wall + 2;
             }

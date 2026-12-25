@@ -2068,6 +2068,10 @@ static void testNewArt() {
     for (size_t n = 0; n < m.size(); n++) for (uint8_t x : {0x01, 0x80, 0xff}) { auto bad = m; bad[n] ^= x; loadMd3(bad, file); }
 
     // The switches: with the preset in an older file, kept when saved, off with ezQuake's gl_no24bit.
+    Settings cleared;
+    cleared.binds["w"] = "";
+    const Settings kept = Settings::parse(cleared.serialize());
+    assert(kept.binds.contains("w") && kept.binds.at("w").empty());  // a cleared key stays cleared
     const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());
     assert(d.newWorld && d.newWeapons && d.newItems && d.newPlayers && Settings::parse("gfx_preset qwnext\nfov 100\n").newWorld);
     assert(!old.newWorld && !old.newWeapons && old.newItems && !old.newPlayers && !again.newWorld && again.newItems && !again.newPlayers);
@@ -2096,6 +2100,8 @@ static void testScript() {
     assert(cond("if (1 = 1 and 2 = 3) then x else z") == "z" && !cond("if (1 = 1 then x") && !cond("if () x"));
     assert(calculate({"6", "/", "4"}) == "1.5" && calculate({"7", "div", "2"}) == "3" && calculate({"0.022"}) == "0.022" && !calculate({"1", "/", "0"}) && !calculate({"a"}));
     assert(funChars("$[ok$] $x8d$R ^a $$", false) == "\x10ok\x11 \x8d\x87 \xe1 $" && funChars("^a $", true) == "^a $");
+    const std::vector<TextRun> runs = colorRuns("a&cf13rl&r b&c0f0", "n");
+    assert((runs == std::vector<TextRun>{{"n", "a"}, {"#ff1133", "rl"}, {"n", " b"}}) && colorRuns("", "n").size() == 1 && colorRuns("&cfg0", "n")[0].text == "&cfg0");
     assert(plainText("{&cf13rl&cfff} no {ra} &r&cx") == "rl no ra &cx");
     assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
 

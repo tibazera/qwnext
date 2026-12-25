@@ -148,14 +148,28 @@ std::string funChars(const std::string& s, bool chat) {
     return out;
 }
 
-std::string plainText(const std::string& s) {
-    std::string out;
+std::vector<TextRun> colorRuns(const std::string& s, const std::string& normal) {
+    std::vector<TextRun> out{{normal, ""}};
+    const auto colour = [&](const std::string& css) {
+        if (out.back().text.empty()) out.back().css = css;
+        else if (out.back().css != css) out.push_back({css, ""});
+    };
     for (size_t i = 0; i < s.size(); ++i) {
         const auto hex = [&](size_t k) { return k < s.size() && std::isxdigit(static_cast<unsigned char>(s[k])); };
-        if (s[i] == '&' && i + 1 < s.size() && s[i + 1] == 'c' && hex(i + 2) && hex(i + 3) && hex(i + 4)) i += 4;
-        else if (s[i] == '&' && i + 1 < s.size() && s[i + 1] == 'r') ++i;
-        else if (s[i] != '{' && s[i] != '}') out += s[i];
+        if (s[i] == '&' && i + 1 < s.size() && s[i + 1] == 'c' && hex(i + 2) && hex(i + 3) && hex(i + 4)) {
+            colour({'#', s[i + 2], s[i + 2], s[i + 3], s[i + 3], s[i + 4], s[i + 4]});
+            i += 4;
+        } else if (s[i] == '&' && i + 1 < s.size() && s[i + 1] == 'r') colour(normal), ++i;
+        else out.back().text += s[i];
     }
+    if (out.size() > 1 && out.back().text.empty()) out.pop_back();
+    return out;
+}
+
+std::string plainText(const std::string& s) {
+    std::string out;
+    for (const TextRun& r : colorRuns(s, "")) out += r.text;
+    std::erase_if(out, [](char c) { return c == '{' || c == '}'; });
     return out;
 }
 
@@ -176,7 +190,7 @@ std::string printLine(int level, const std::string& s) {
     if (level == 3) {  // a carriage return: a nick in place of the name
         if (raw.find("#inlay#") != std::string::npos) return {};  // ezQuake's table of the team, sent as chat
         if (const size_t cr = raw.rfind('\r'); cr != std::string::npos && raw.find_first_not_of("\r\n", cr) != std::string::npos) raw.erase(0, cr + 1);
-        raw = plainText(raw);
+        std::erase_if(raw, [](char c) { return c == '{' || c == '}'; });
     }
     return qwReadable(raw);  // drops the line breaks too
 }
@@ -204,7 +218,7 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = [] {
     std::map<std::string, std::string> all = {
-        {"cl_novweps", "0"}, {"r_drawvweps", "1"}, {"m_filter", "0"}, {"m_accel", "0"}, {"m_accel_offset", "0"}, {"m_accel_power", "2"}, {"m_accel_senscap", "0"}, {"m_accel_type", "0"}, {"m_accel_legacy", "0"},
+        {"scr_coloredText", "1"}, {"cl_novweps", "0"}, {"r_drawvweps", "1"}, {"m_filter", "0"}, {"m_accel", "0"}, {"m_accel_offset", "0"}, {"m_accel_power", "2"}, {"m_accel_senscap", "0"}, {"m_accel_type", "0"}, {"m_accel_legacy", "0"},
         {"m_accel_classic_offset", "0"}, {"m_accel_classic_accel", "0"}, {"m_accel_classic_exponent", "2.0"}, {"m_accel_classic_cap", "0"}, {"m_accel_linear_offset", "0"}, {"m_accel_linear_accel", "0"}, {"m_accel_linear_cap", "0"},
         {"m_accel_natural_offset", "0"}, {"m_accel_natural_accel", "0"}, {"m_accel_natural_limit", "2.0"}, {"m_accel_jump_input", "0"}, {"m_accel_jump_output", "2.0"}, {"m_accel_jump_smooth", "0.5"},
         {"m_accel_sync_speed", "6.0"}, {"m_accel_sync_motivity", "1.5"}, {"m_accel_sync_smooth", "0.5"}, {"m_accel_sync_gamma", "1.0"}, {"m_accel_sync_min", "0.1"}, {"m_accel_sync_max", "5.0"},

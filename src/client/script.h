@@ -35,6 +35,13 @@ std::string funChars(const std::string& s, bool chat);
 // The text without its colour codes: &cRGB, &r and the {} around coloured words. For what cannot show them.
 std::string plainText(const std::string& s);
 
+// The text in pieces of one colour: &cRGB starts one, &r ends it. css: "#rrggbb", or normal where there is none. Never empty.
+struct TextRun {
+    std::string css, text;
+    bool operator==(const TextRun&) const = default;
+};
+std::vector<TextRun> colorRuns(const std::string& s, const std::string& normal);
+
 // The commands of an alias with %1..%9 (its arguments), %0 (its name), %* (all of them) filled in.
 std::string aliasArguments(const std::string& body, const std::vector<std::string>& words);
 
@@ -42,7 +49,7 @@ std::string aliasArguments(const std::string& body, const std::vector<std::strin
 // and the powerup held, by its bit in STAT_ITEMS. strength: the v_...cshift settings.
 std::array<float, 4> screenTint(int items, double damage, bool armour, double bonus, const std::function<double(const char*)>& strength);
 
-// A line of the server as shown: level 3 (chat) starts again at a carriage return and loses its colour codes; "" = not to be shown.
+// A line of the server as shown: level 3 (chat) starts again at a carriage return and loses its {}; the colour codes stay (colorRuns, plainText); "" = not to be shown.
 std::string printLine(int level, const std::string& raw);
 
 // cvars that exist only for scripts and messages, with ezQuake's defaults.

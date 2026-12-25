@@ -41,6 +41,25 @@ struct Swatch {
     bool on = false;
     bool operator==(const Swatch&) const = default;
 };
+// Lines with ezQuake's colour codes, as the documents draw them.
+std::vector<std::vector<TextRun>> runsOf(const std::vector<std::string>& lines, const char* normal) {
+    std::vector<std::vector<TextRun>> out;
+    for (const std::string& l : lines) out.push_back(colorRuns(l, normal));
+    return out;
+}
+std::vector<std::vector<TextRun>> consoleTail(const Console& console) {
+    const auto& all = console.lines();
+    return runsOf({all.size() > 40 ? all.end() - 40 : all.begin(), all.end()}, "#c8d0d8");
+}
+void registerRuns(Rml::DataModelConstructor& c) {
+    if (auto r = c.RegisterStruct<TextRun>()) {
+        r.RegisterMember("css", &TextRun::css);
+        r.RegisterMember("text", &TextRun::text);
+    }
+    c.RegisterArray<std::vector<TextRun>>();
+    c.RegisterArray<std::vector<std::vector<TextRun>>>();
+}
+
 struct Opt {
     std::string tab, label, value, dec, inc;
     std::string id;    // element id of the toggle button (the command word; selftests click it)
@@ -162,7 +181,7 @@ struct Screens::Impl {
     Rml::ElementDocument* hudDoc = nullptr;
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
-    std::vector<std::string> conLines, notify, center;
+    std::vector<std::vector<TextRun>> conLines, notify, center;  // lines of coloured pieces
     std::vector<HudState::Label> labels;
     std::string scoreTitle, scoreInfo;
     bool grouped = false, dense = false;
@@ -482,7 +501,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
                              {"shells", &m.shells}, {"nails", &m.nails}, {"rockets", &m.rockets}, {"cells", &m.cells}})
         hc.Bind(name, ptr);
     hc.Bind("scores", &m.scores);
-    hc.RegisterArray<std::vector<std::string>>();
+    registerRuns(hc);
     hc.Bind("notify", &m.notify);
     hc.Bind("center", &m.center);
     if (auto l = hc.RegisterStruct<HudState::Label>()) {
@@ -564,7 +583,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.hudModel = hc.GetModelHandle();
 
     Rml::DataModelConstructor cc = ctx.CreateDataModel("console");
-    cc.RegisterArray<std::vector<std::string>>();
+    registerRuns(cc);
     cc.Bind("lines", &m.conLines);
     cc.Bind("input", &m.conInput);
     m.conModel = cc.GetModelHandle();
@@ -898,7 +917,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Super shotgun", "impulse 3"}, {"Nailgun", "impulse 4"}, {"Super nailgun", "impulse 5"}, {"Grenade launcher", "impulse 6"},
             {"Rocket launcher", "impulse 7"}, {"Thunderbolt", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
             {"Zoom (hold)", "+zoom"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
-            {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"}};
+            {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
+            {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
+            {"Team: report status", "tp_msgreport"}, {"Team: item taken", "tp_msgtook"}, {"Team: lost the place", "tp_msglost"}, {"Team: point at", "tp_msgpoint"},
+            {"Team: safe", "tp_msgsafe"}, {"Team: help", "tp_msghelp"}, {"Team: coming", "tp_msgcoming"}, {"Team: I need", "tp_msgneed"}, {"Team: enemy powerup", "tp_msgenemypwr"}};
+        const std::string waitText = m.t("Press a key (Esc cancels, Backspace clears)");
         auto keysFor = [&](const std::string& cmd) {
             std::string keys;
             auto add = [&](const std::string& k) { keys += (keys.empty() ? "" : ", ") + k; };
@@ -914,11 +937,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (char& c : id)
                 if (c == ' ' || c == '+') c = c == ' ' ? '-' : 'x';
             const bool waiting = m.capture == cmd;
-            o.push_back({"controles", m.t(label), waiting ? m.t("Press a key (Esc cancels)") : keysFor(cmd), "",
+            o.push_back({"controles", m.t(label), waiting ? waitText : keysFor(cmd), "",
                          std::string("capture ") + cmd, id, waiting});
         }
+        if (!m.cfgQuery.empty())  // any command at all: what was typed in the search
+            o.push_back({"controles", m.t("Bind a key to this command"), m.capture == m.cfgQuery ? waitText : keysFor(m.cfgQuery), "", "capture " + m.cfgQuery, "bind-typed", m.capture == m.cfgQuery});
         for (const auto& [key, line] : settings.binds) {
-            bool listed = false;
+            bool listed = line.empty();
             for (const auto& a : kActions) listed |= line == a.second;
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
@@ -1070,11 +1095,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "cross", m.cross, std::string(menu.open || hud->crossDrawn ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
         {
-            std::vector<std::string> lines;
+            std::vector<std::vector<TextRun>> lines;
             for (size_t a = 0, b; !menu.open && a < hud->center.size(); a = b + 1) {
                 b = hud->center.find('\n', a);
                 if (b == std::string::npos) b = hud->center.size();
-                lines.push_back(hud->center.substr(a, b - a));
+                lines.push_back(colorRuns(hud->center.substr(a, b - a), "#f4f6fa"));
             }
             sync(m.hudModel, "center", m.center, lines);
         }
@@ -1085,7 +1110,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "dense", m.dense, hud->rows.size() > 18);
         sync(m.hudModel, "spectators", m.spectators, hud->spectators);
         sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
-        sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::string>{} : hud->notify);
+        sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::vector<TextRun>>{} : runsOf(hud->notify, "#e8edf4"));
         sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);
         sync(m.hudModel, "clock", m.clock, hud->clock);
@@ -1172,8 +1197,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (console.open) {
         sync(m.conModel, "input", m.conInput, console.input);
         // ponytail: the last 40 lines are shown, no scrollback paging yet
-        const auto& all = console.lines();
-        std::vector<std::string> tail(all.size() > 40 ? all.end() - 40 : all.begin(), all.end());
+        const auto tail = consoleTail(console);
         newLines = tail != m.conLines;
         sync(m.conModel, "lines", m.conLines, tail);
     }
@@ -1198,8 +1222,7 @@ void Screens::showConsole(const Console& console) {
         return;
     }
     // opening: current lines, layout, then the newest line, all before the rest of this event batch is routed
-    const auto& all = console.lines();
-    std::vector<std::string> tail(all.size() > 40 ? all.end() - 40 : all.begin(), all.end());
+    const auto tail = consoleTail(console);
     sync(m.conModel, "lines", m.conLines, tail);
     sync(m.conModel, "input", m.conInput, console.input);
     if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);

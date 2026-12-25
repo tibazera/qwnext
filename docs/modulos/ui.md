@@ -246,6 +246,7 @@ Ligado por padrão (Vídeo, "Nomes sobre os jogadores").
 
 ### Mensagens na tela e m_yaw
 
+- **`scr_coloredText 0|1`**: `&cRGB` e `&r` pintam o chat, o console e o texto central, também com as charsets (`colorRuns` divide a linha em pedaços de uma cor). 0 tira as cores.
 - **`con_notifytime 1-20`** e **`_con_notifylines 0-16`** (Interface): quanto tempo e quantas mensagens do servidor ficam na tela.
 - **`m_yaw`**: graus por pixel no eixo horizontal, por unidade de sensibilidade; o padrão é 0.022 e negativo inverte.
 

@@ -356,6 +356,8 @@ Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e
 
 - **`+zoom`:** enquanto a tecla está apertada, o fov vai para 50, e os nomes sobre os jogadores usam o mesmo fov.
 - **Ações novas que dá para trocar de tecla em Controles:** zoom, placar, chat (T), chat do time (Y), nadar para cima e nadar para baixo.
+- **Lista de ações:** jogo, console, captura, KTX (`ready`, `break`) e mensagens de time (`tp_msg*`). Clicar espera a tecla; Esc cancela e Backspace tira a tecla da ação (um bind vazio, que também cala a tecla padrão).
+- **Qualquer comando:** o que se digita na busca dos Ajustes ganha a linha "Bind a key to this command", que o liga à próxima tecla.
 - **Tab:** agora é um bind padrão (`+showscores`), então aparece na lista e pode ser trocado.
 
 ## Armas nas mãos dos outros (vwep)
