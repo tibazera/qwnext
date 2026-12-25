@@ -55,6 +55,7 @@ struct HudState {
         bool me = false;                                  // the tracked or own player
         bool head = false;                                // a team: its name, frags, mean ping and loss
         std::string kills, deaths, mates, self, fill = "transparent";
+        std::string mark, markColor = "#eef1f6", nameColor = markColor;  // of who is logged in at the server; hud.rml's own color otherwise ("inherit" keeps the last one)
         bool lagging = false, losing = false;             // ping of 100 or more; any packet loss
         bool operator==(const Row&) const = default;
     };

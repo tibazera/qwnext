@@ -63,7 +63,7 @@ slot.active .k { color: #ffc894; }
           background-color: #0a0d13f0; border: 1dp #ffffff24; border-radius: 4dp; }
 #scores .title { display: flex; align-items: center; height: 44dp; padding: 0 16dp; background-color: #ffffff0c; }
 #scores .title b { display: block; flex: 1; overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 20dp; color: #f4f6fa; }
-#scores .title i { display: block; margin-left: 16dp; white-space: nowrap; color: #c3cad5; font-size: 15dp; }
+#scores .title i { display: block; flex-shrink: 0; margin-left: 16dp; white-space: nowrap; color: #c3cad5; font-size: 15dp; }
 srow { display: flex; align-items: center; height: 30dp; padding: 0 16dp; font-size: 16dp; color: #eef1f6; }
 .dense srow { height: 23dp; font-size: 14dp; }
 srow.head { height: 26dp; color: #a9b2c0; font-size: 13dp; }
@@ -170,7 +170,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
     </srow>
     <srow data-if="!r.head" data-style-background-color="r.fill">
       <span class="frags"><sw class="t" data-style-background-color="r.top"></sw><sw class="b" data-style-background-color="r.bottom"></sw><b>{{ r.frags }}</b></span>
-      <span class="name">{{ r.name }}</span><span class="tm" data-if="!grouped">{{ r.team }}</span>
+      <span class="name"><span data-if="r.mark != ''" data-style-color="r.mark_color">{{ r.mark }}</span><span data-style-color="r.name_color">{{ r.name }}</span></span><span class="tm" data-if="!grouped">{{ r.team }}</span>
       <span class="n k" data-if="stats">{{ r.kills }}</span><span class="n k" data-if="stats">{{ r.deaths }}</span><span class="n k" data-if="stats">{{ r.mates }}</span><span class="n k" data-if="stats">{{ r.self }}</span>
       <span class="n">{{ r.minutes }}</span><span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>

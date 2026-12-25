@@ -2948,7 +2948,8 @@ int main(int argc, char** argv) {
                     char move[96];
                     std::snprintf(move, sizeof move, "translate(%.0fpx, %.0fpx) scale(%.2f)", static_cast<double>(cvarFloat("scr_scoreboard_posx") * unit), static_cast<double>(cvarFloat("scr_scoreboard_posy") * unit),
                                   static_cast<double>(size > 0 ? std::clamp(size, 0.3f, 3.0f) : 1.0f));
-                    hs.scoreMove = move;
+                    // ponytail: "none" at the usual place and size, since rml.cpp has no clip mask and a transform leaves long names uncut
+                    if (const std::string s = move; s != "translate(0px, 0px) scale(1.00)") hs.scoreMove = s;
                     if (const float dark = std::clamp(cvarFloat("scr_scoreboard_fadescreen"), 0.0f, 1.0f); dark > 0) {
                         std::snprintf(fill, sizeof fill, "#000000%02x", static_cast<unsigned>(dark * 255 + 0.5f));
                         hs.scoreFade = fill;
@@ -2964,9 +2965,12 @@ int main(int argc, char** argv) {
                         const std::string own = qw::infoStr(pi.userinfo, "name");
                         std::string name = shownName(own);
                         if (name.empty()) continue;
+                        const std::string account = shownName(qw::infoStr(pi.userinfo, "*auth"));  // logged in at the server
+                        const bool byLogin = !account.empty() && cvarInt("scr_scoreboard_login_names");
+                        if (byLogin) name = account;
                         if (const int chat = std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()); chat && cvarInt("scr_scoreboard_afk") && !(chat & 2 && cvarInt("scr_scoreboard_afk_style") == 1 && pi.userinfo.find("\\*spectator\\1") == std::string::npos)) name += chat & 2 ? " (afk)" : " (chat)";
                         if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) {
-                            hs.spectators += (hs.spectators.empty() ? "" : ", ") + name;
+                            hs.spectators += (hs.spectators.empty() ? "" : ", ") + (account.empty() ? "" : qw::plainText(cvar("scr_scoreboard_login_indicator").value_or(""))) + name;
                             const int seen = !cvarInt("scr_scoreboard_showtracking") ? -1 : k == ps.playernum && ps.spectator ? scene.tracked : ps.following[k];  // the server tells of the others only
                             if (seen >= 0 && ps.players[seen].userinfo.find("\\*spectator\\1") == std::string::npos)
                                 if (const std::string who = shownName(qw::infoStr(ps.players[seen].userinfo, "name")); !who.empty()) hs.spectators += " (" + who + ")";
@@ -2977,13 +2981,22 @@ int main(int argc, char** argv) {
                         qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
                                             std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
                         if (cvarInt("scr_scoreboard_afk") && cvarInt("scr_scoreboard_afk_style") == 1 && std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()) & 2) r.minutes = "afk";
+                        if (!account.empty()) {
+                            const qw::TextRun mark = qw::colorRuns(cvar("scr_scoreboard_login_indicator").value_or(""), r.nameColor)[0];
+                            r.mark = mark.text, r.markColor = mark.css;
+                        }
+                        if (int rgb = 0; byLogin && qw::Settings::parseRgb(cvar("scr_scoreboard_login_color").value_or(""), rgb)) {
+                            char css[8];
+                            std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(rgb) & 0xffffff);
+                            r.nameColor = css;
+                        }
                         r.lagging = pi.ping >= 100;
                         r.losing = pi.pl > 0;
                         if (const auto t = tally.find(qw::qwReadable(own)); hs.stats && t != tally.end())
                             r.kills = std::to_string(t->second.kills), r.deaths = std::to_string(t->second.deaths), r.mates = std::to_string(t->second.mates), r.self = std::to_string(t->second.self);
                         else if (hs.stats) r.kills = r.deaths = r.mates = r.self = "0";
                         const bool lit = r.me && cvarInt("scr_scoreboard_highlightself");
-                        if (cvarInt("scr_scoreboard_fillcolored")) r.fill = r.top + (lit ? "80" : "38");
+                        if (const int how = cvarInt("scr_scoreboard_fillcolored"); how && (how != 2 || cvarInt("scr_scoreboard_teamsort"))) r.fill = r.top + (lit ? "80" : "38");
                         else if (lit) r.fill = "#ff8c1a3c";
                         Sum& s = teams[r.team];
                         s.frags += pi.frags; s.players++; s.ping += pi.ping; s.pl += pi.pl;

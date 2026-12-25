@@ -584,6 +584,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         r.RegisterMember("mates", &HudState::Row::mates);
         r.RegisterMember("self", &HudState::Row::self);
         r.RegisterMember("fill", &HudState::Row::fill);
+        r.RegisterMember("mark", &HudState::Row::mark);
+        r.RegisterMember("mark_color", &HudState::Row::markColor);
+        r.RegisterMember("name_color", &HudState::Row::nameColor);
         r.RegisterMember("head", &HudState::Row::head);
         r.RegisterMember("lagging", &HudState::Row::lagging);
         r.RegisterMember("losing", &HudState::Row::losing);
@@ -1041,6 +1044,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "Player colors on the scoreboard", "scr_scoreboard_forcecolors", var("scr_scoreboard_forcecolors") != "0", "Team and enemy colors", "As each player chose"),
             pick("hud", "Scoreboard size", "scr_scoreboard_scale", var("scr_scoreboard_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),
             pick("hud", "Darker view behind the scoreboard", "scr_scoreboard_fadescreen", var("scr_scoreboard_fadescreen"), {{"Off", "0"}, {"A little", "0.4"}, {"Much", "0.75"}}),
+            toggle("hud", "Names of logged in players", "scr_scoreboard_login_names", var("scr_scoreboard_login_names") != "0", "Of the account", "Of the game"),
+            tints("hud", "Color of logged in names", "scr_scoreboard_login_color"),
             toggle("hud", "Whom each spectator follows", "scr_scoreboard_showtracking", var("scr_scoreboard_showtracking") != "0", "Shown", "Hidden"),
             toggle("hud", "Time of day on the scoreboard", "scr_scoreboard_showclock", var("scr_scoreboard_showclock") != "0", "Shown", "Hidden"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
