@@ -108,3 +108,5 @@ Atraso médio de cada movimento, em servidor local (25/12/2026):
 | 1078 | 0,64 ms | 0,50 ms |
 
 Sem limite não há espera, e fica em 0,30 ms. Com V-sync ligado e sem `cl_maxfps`, quem segura o laço é o driver, e isto não ajuda. A medida sai no fim do `--selftest` ao vivo ("moves sent"); com `--capped` o selftest obedece ao limite.
+
+**Troca de mapa:** o servidor manda `changing` e `reconnect`. Quem estava jogando pede o mapa novo (`new`) na hora; só quem ainda estava entrando espera até 1,5 s, porque um comando já a caminho faz o servidor recomeçar sozinho e um `new` a mais daria duas entradas.

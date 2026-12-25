@@ -277,6 +277,7 @@ private:
         if (!skinQueue_.empty()) nextSkin();
     }  // "skins" stage: missing skins/NAME.pcx still to ask for, then "begin"
     void nextSkin();
+    bool settled_ = false;           // the session was in play when "changing" arrived
     bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
     bool idle_ = false;              // the last step found no packet
     bool newPending_ = false;        // "new" sent, its serverdata not yet received
@@ -513,10 +514,13 @@ void Session::onStufftext(const std::string& text) {
             // settles it; if none comes, send "new" (deadline checked in the main loop).
             // ponytail: fixed wait, ~1.5 s covers a 225 ms route; derive from measured RTT if needed.
             log("signon", "server asked to reconnect (map change)");
+            const bool idle = active_ || settled_;  // in play when the map changed: no such command is on its way, so ask at once
+            settled_ = false;
             leaveActive();
             reconnectPending_ = true;
-            reconnectDeadline_ = Clock::now() + std::chrono::milliseconds(1500);
+            reconnectDeadline_ = Clock::now() + std::chrono::milliseconds(idle ? 0 : 1500);
         } else if (c == "changing") {
+            settled_ = active_;
             leaveActive();
             log("signon", "map is changing");
         } else if (c == "fullserverinfo") {

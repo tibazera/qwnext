@@ -53,24 +53,28 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
     }
+    if (stop_) return p;
     if (art.world || art.items) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery);
+    if (stop_) return p;
     std::array<float, 64> normal;
     normal.fill(1.0f);
     p.atlas = buildLightmapAtlas(*p.world, normal);
     if (!p.atlas.size) { p.err = map + ": lightmaps do not fit a 4096 atlas"; return p; }
     p.ready.resize(p.world->textures.size());
     parallel(p.ready.size(), [&](size_t i) {
-        p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
+        if (!stop_) p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
     });
     for (const BspWorld::Model& m : p.world->models) p.world->creases.push_back(worldCreases(*p.world, m));
     return p;
 }
 
 void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
-    prepared_ = {};  // waits for a load that was still running
+    stop_ = true;
+    prepared_ = {};  // waits for a load that was still running to leave
     arrived_.reset();
     coming_.clear();  // so do these
     reading_ = {};
+    stop_ = false;
     read_.clear();
     pending_.clear();
     models_.clear();
@@ -148,6 +152,7 @@ bool Assets::step(std::string& err, bool wait) {
         reading_ = std::async(std::launch::async, [this, sent = std::move(sent)]() mutable {
             sent = {};
             parallel(names_.size(), [this](size_t i) {
+                if (stop_) return;
                 Loaded l = readModel(names_[i]);
                 if (l.mdl) {
                     weld(*l.mdl);

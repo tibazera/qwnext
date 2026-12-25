@@ -212,6 +212,8 @@ struct Screens::Impl {
     std::chrono::steady_clock::time_point freeUntil{}, aimedAt{};
     bool aiming = false;
     void makeMaps(const std::string& typed);
+    void showShots();
+    size_t shotsNext = 0;
     std::vector<WeaponSkin> skins;
     std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
@@ -1494,7 +1496,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (Rml::Element* e = m.menuDoc->QuerySelector(".cfg-row.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
         }
     }
-    if (m.page == "home") m.makeMaps(menu.input);
+    if (m.page == "home") m.makeMaps(menu.input), m.showShots();
     if (m.page == "servers" || m.page == "cast") {
         const bool cast = m.page == "cast", home = cast;  // the broadcast page lists where people are playing, whatever the search says
         auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
@@ -1858,6 +1860,14 @@ void Screens::setFps(const std::string& text) { sync(impl_->hudModel, "fps", imp
 const std::string& Screens::page() const { return impl_->page; }
 
 // The Início page: a picture of each map of this computer.
+// The pictures of the map cards come two a frame: reading all 48 at once held the first menu of a match for 0.13 s.
+void Screens::Impl::showShots() {
+    if (shotsNext >= mapTiles.size()) return;
+    for (int k = 0; k < 2 && shotsNext < mapTiles.size(); k++, shotsNext++)
+        if (!mapTiles[shotsNext].map.empty()) mapTiles[shotsNext].shot = shotOf(mapTiles[shotsNext].map);
+    menuModel.DirtyVariable("maps");
+}
+
 void Screens::Impl::makeMaps(const std::string& typed) {
     struct Known { const char *name, *title, *mode; };
     static const Known kKnown[] = {  // the usual ones first, in this order
@@ -1898,12 +1908,13 @@ void Screens::Impl::makeMaps(const std::string& typed) {
     const int more = std::max(0, static_cast<int>(out.size()) - mapsShown);
     out.resize(out.size() - static_cast<size_t>(more));
     for (Card& c : out) {
-        c.shot = shotOf(c.map);
         const size_t h = std::hash<std::string>{}(c.map);
         char tint[8];
         std::snprintf(tint, sizeof tint, "#%02x%02x%02x", static_cast<unsigned>(24 + h % 40), static_cast<unsigned>(24 + h / 40 % 32), static_cast<unsigned>(30 + h / 1280 % 40));
         c.tint = tint;
     }
+    const size_t shown = std::exchange(shotsNext, 0);  // the cards that stay keep theirs
+    for (size_t k = 0; k < out.size() && k < shown && out[k].map == mapTiles[k].map; k++) out[k].shot = mapTiles[k].shot, shotsNext = k + 1;
     if (out.size() < mapTiles.size()) out.resize(mapTiles.size());  // as in the server list: an empty one is only hidden
     sync(menuModel, "maps", mapTiles, out);
     sync(menuModel, "map_first", mapFirst, first);

@@ -246,6 +246,10 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`sys_inactivesound 0|1`** (Som): com 0, o mixer fica em volume 0 enquanto a janela não tem o foco do teclado e volta ao `volume` quando o foco retorna.
 - **`cl_run 0|1`** (Controles, "Sempre correr"): velocidade de 400 para frente, para os lados e para cima com 1, e 200 com 0. Ainda não há o `+speed` para correr só enquanto uma tecla está apertada.
 
+### Fotos dos mapas no Home
+
+`showShots` põe duas fotos por quadro nos cartões: ler as 48 de uma vez segurava em 0,13 s o primeiro menu aberto numa partida.
+
 ### Placar (`scr_scoreboard_*`)
 
 - **`showfrags`** (1): colunas de mortes feitas, mortes, companheiros mortos e suicídios, contadas pelas mensagens de morte. A conta zera na troca de mapa e quando a partida começa; quem entra no meio conta dali em diante. Voltar uma demo também recomeça a conta.

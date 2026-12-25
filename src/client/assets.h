@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <tuple>
+#include <atomic>
 #include <future>
 #include <map>
 #include <mutex>
@@ -33,6 +34,7 @@ public:
     bool loadMap(const std::string& map, std::string& err, const std::vector<std::string>& precache = {});
     // The same without stopping the window: files are read and unpacked on other threads, and each step hands the
     // renderer what is ready, one model at a time. map() is empty until the world is up. false with err: no map.
+    ~Assets() { stop_ = true; }  // a load still running leaves at once
     void beginMap(const std::string& map, const std::vector<std::string>& precache);
     bool step(std::string& err, bool wait = false);
     // SvcParser::vwep with "" in place of what no file has; empty if the body is one of those.
@@ -151,6 +153,7 @@ private:
     std::string next_;                 // the map being loaded
     std::vector<std::string> names_;   // its models
     std::set<std::string> pending_;    // those not in the renderer yet: resolve leaves them out
+    std::atomic<bool> stop_{false};    // another map is wanted, or none: the threads leave what they have not begun
     std::mutex mutex_;                 // guards read_
     std::vector<std::pair<std::string, Loaded>> read_;
     std::future<Prepared> prepared_;   // last: their threads use the members above, and a future waits for its thread
