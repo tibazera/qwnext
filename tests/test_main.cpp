@@ -1147,6 +1147,7 @@ static void testDirector() {
 }
 
 static void testChatFilter() {
+    assert(qw::withoutColors("&cf00red&r {white} a & b &c") == "red white a & b &c" && qw::withoutColors("&cxyz") == "&cxyz");
     qw::FloodGuard guard;
     for (int i = 0; i < 4; i++) assert(guard.wait(10 + i * 0.1, 4, 4) == 0), guard.sent(10 + i * 0.1);
     assert(guard.wait(10.5, 4, 4) > 3 && guard.wait(14.1, 4, 4) == 0 && guard.wait(10.5, 0, 4) == 0);  // the first of the four counts

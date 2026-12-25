@@ -27,6 +27,18 @@ private:
     std::deque<double> sent_;
 };
 
+// cl_sayfilter_coloredtext: a message without its colours ("&cf00", "&r" and the "{ }" of white letters).
+inline std::string withoutColors(const std::string& s) {
+    std::string out;
+    for (size_t i = 0; i < s.size(); i++) {
+        if (s[i] == '{' || s[i] == '}') continue;
+        if (s[i] == '&' && i + 4 < s.size() && s[i + 1] == 'c' && s.find_first_not_of("0123456789abcdefABCDEF", i + 2) >= i + 5) { i += 4; continue; }
+        if (s[i] == '&' && i + 1 < s.size() && s[i + 1] == 'r') { i++; continue; }
+        out += s[i];
+    }
+    return out;
+}
+
 struct ServerPrint {
     int level = 2;  // 0 pickups, 1 deaths, 2 important, 3 chat
     std::string text;

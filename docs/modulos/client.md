@@ -338,6 +338,7 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`demo_jump_mark`** pula para o próximo momento marcado na gravação (o `demomark` do KTX); **`demo_jump_mark back`**, que o ezQuake não tem, volta ao anterior.
 - **`macrolist [TEXTO]`** lista os `$nomes` que as mensagens de time entendem, cada um com o valor de agora.
 - **`cl_floodprot 1`** (menu Interface, "Hold back too many messages") segura a mensagem que faria o servidor silenciar o jogador: no máximo `cl_fp_messages` em `cl_fp_persecond` segundos (4 em 4). O console diz quantos segundos faltam. Desligado por padrão, como no ezQuake.
+- **`cl_sayfilter_coloredtext 1`** tira os códigos de cor (`&cf00`, `&r`, `{ }`) das mensagens enviadas. **`cl_window_caption`** (ligado) põe mapa e jogadores no nome da janela, atualizado uma vez por segundo. **`cfg_backup`** (ligado) copia o `qwnext.cfg` para `qwnext.cfg.bak` ao abrir, no máximo uma vez por dia, para um ajuste ruim não substituir a cópia boa. Os três estão no menu Interface.
 - **`tempalias NOME COMANDOS`** vale até sair. Se já houver um alias salvo com esse nome, `unalias NOME` volta a expô-lo.
 - **`rate`** aceita de 500 a 300000 bytes por segundo (padrão 25000). A mudança segue para o servidor e vale nas próximas conexões. **`userinfo`** mostra os dados locais sem a senha.
 - **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. A gravação começa na hora. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).

@@ -329,6 +329,14 @@ int main(int argc, char** argv) {
     bool updateAsked = false;
     qw::Updater::State updateSeen = qw::Updater::State::Idle;
     qw::Settings settings = qw::Settings::load(settingsPath);
+    if (const auto it = settings.vars.find("cfg_backup"); selftest <= 0 && !timedemo && pageOut.empty() && (it == settings.vars.end() || it->second != "0")) {
+        std::error_code ec;  // as it was when the game opened, once a day at most: a bad evening does not replace the good copy
+        const auto file = qw::utf8Path(settingsPath), copy = qw::utf8Path(settingsPath + ".bak");
+        const auto old = std::filesystem::last_write_time(copy, ec);
+        const bool due = ec || std::filesystem::file_time_type::clock::now() - old > std::chrono::hours(24);
+        if (due && std::filesystem::file_size(file, ec) > 0 && !ec && std::filesystem::copy_file(file, copy, std::filesystem::copy_options::overwrite_existing, ec))
+            std::filesystem::last_write_time(copy, std::filesystem::file_time_type::clock::now(), ec);
+    }
     if (settings.vars.contains("rate") && !qw::validRate(settings.vars.at("rate"))) settings.vars.erase("rate");
     for (auto it = settings.info.begin(); it != settings.info.end();) {
         if (qw::lowerName(it->first) == "rate") {
@@ -2284,7 +2292,7 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) {
                 const float f = std::strtof(v.c_str(), nullptr);
-                if (std::fabs(f) >= 0.001f && std::fabs(f) <= 1) { settings.invertMouse = f < 0; settings.mPitch = std::fabs(f); saveSettings(); }
+                if (std::fabs(f) >= 0.0001f && std::fabs(f) <= 1) { settings.invertMouse = f < 0; settings.mPitch = std::fabs(f); saveSettings(); }
                 else console.print(c + ": value out of range");
             }
             char b[32];
@@ -2412,6 +2420,7 @@ int main(int argc, char** argv) {
                 }
                 if (const std::string fake = cvar("cl_fakename").value_or(""); c == "say_team" && !fake.empty()) r = "$\\" + fake + cvar("cl_fakename_suffix").value_or("") + r;
                 r = qw::funChars(team.letters(r), true);
+                if (cvarInt("cl_sayfilter_coloredtext")) r = qw::withoutColors(r);
             }
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
         } else console.print("unknown command: " + c + " (help lists the commands)");
@@ -4123,6 +4132,17 @@ int main(int argc, char** argv) {
             for (const qw::HudState* with : {static_cast<const qw::HudState*>(nullptr), static_cast<const qw::HudState*>(&hs)})
                 screens->frame(unseen, with, browser.servers(), browser.busy(), settings, console, nowhere);
         }
+        if (static double titleAt = -1; wall - titleAt > 1 || wall < titleAt) {  // cl_window_caption: what the taskbar says while you are elsewhere
+            titleAt = wall;
+            std::string now = "QWNext";
+            if (const qw::SvcParser* ps = parser(); ps && cvarInt("cl_window_caption") && ps->models.size() > 1) {
+                const auto in = std::count_if(ps->players.begin(), ps->players.end(), [](const qw::PlayerInfo& p) { return !p.userinfo.empty() && qw::infoStr(p.userinfo, "*spectator") != "1"; });
+                now = std::filesystem::path(ps->models[1]).stem().string() + "  " + std::to_string(in);
+                if (const auto most = ps->serverinfo.find("maxclients"); most != ps->serverinfo.end()) now += "/" + most->second;
+                now += " - QWNext";
+            }
+            if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
+        }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
@@ -4438,7 +4458,7 @@ int main(int argc, char** argv) {
         if (selftest <= 0 || capped) {  // under 600 fps for five seconds of play: a line in configs/slow-fps.txt says where the time went
             static struct { double at = 0, loop = 0, ui = 0, present = 0; unsigned n = 0; int lines = 0; } seen;
             const double t = SDL_GetTicksNS() / 1e9;
-            if (menu.open || !worldUp || timedemo || (selftest <= 0 && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) seen.at = 0;
+            if (menu.open || !worldUp || timedemo || SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED || (selftest <= 0 && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) seen.at = 0;
             else if (seen.at == 0) seen.at = t, seen.loop = tLoop, seen.ui = tUi, seen.present = tPresent, seen.n = frames;
             else if (t - seen.at >= 5) {
                 const double n = frames - seen.n, fps = n / (t - seen.at);
