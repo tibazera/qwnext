@@ -573,6 +573,28 @@ public:
                 modelBatches_.push_back({start, static_cast<uint32_t>(batches_.size())});
             }
             if (w.vertices.empty() || indices.empty()) throw VkError("world has no geometry");
+            std::vector<WorldVertex> ends[2];  // the map's edges, four corners each: this end of the line and the other
+            std::vector<uint32_t> corners;
+            for (const BspWorld::Model& bm : w.models) {
+                const uint32_t start = static_cast<uint32_t>(corners.size());
+                for (const std::array<float, 6>& e : worldCreases(w, bm)) {
+                    const uint32_t at = static_cast<uint32_t>(ends[0].size());
+                    for (int c = 0; c < 4; c++) {
+                        WorldVertex a{}, b{};
+                        std::memcpy(a.pos, &e[c < 2 ? 0 : 3], sizeof a.pos);
+                        std::memcpy(b.pos, &e[c < 2 ? 3 : 0], sizeof b.pos);
+                        a.st[0] = c == 0 || c == 3 ? 1.0f : -1.0f;  // seen from the other end the sides swap
+                        ends[0].push_back(a);
+                        ends[1].push_back(b);
+                    }
+                    for (const uint32_t c : {0, 1, 2, 2, 1, 3}) corners.push_back(at + c);
+                }
+                modelLines_.push_back({start, static_cast<uint32_t>(corners.size()) - start});
+            }
+            if (!corners.empty()) {
+                for (int k = 0; k < 2; k++) lineEnds_[k] = createStaticBuffer(ends[k].data(), ends[k].size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+                lineCorners_ = createStaticBuffer(corners.data(), corners.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            }
             vbuf_ = createStaticBuffer(w.vertices.data(), w.vertices.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             ibuf_ = createStaticBuffer(indices.data(), indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             return true;
@@ -594,7 +616,7 @@ public:
             for (size_t i = 0; i < v.size(); i++) {
                 std::memcpy(v[i].pos, m.poses[i].pos, sizeof v[i].pos);
                 std::memcpy(v[i].st, m.poses[i].st, sizeof v[i].st);
-                v[i].lm[0] = v[i].lm[1] = 0;
+                std::memcpy(v[i].lm, m.poses[i].normal, sizeof v[i].lm);  // nothing else needs that place: a model has no lightmap
             }
             // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
             auto own = skin ? std::vector<uint8_t>() : paletteToRgba(m.skin, pal);
@@ -991,6 +1013,7 @@ public:
     }
     void setDrawFlat(bool on) override { drawFlat_ = on; }
     void setWater(float alpha) override { water_ = alpha; }
+    void setOutline(float models, float world, int worldColor) override { outlineModels_ = models; outlineWorld_ = world; outlineColor_ = worldColor; }
     void setMapColors(const std::array<std::array<float, 3>, 5>& colors) override { mapColors_ = colors; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
     float gamma_ = 1, water_ = 0;
@@ -1248,6 +1271,9 @@ private:
         destroy(lightmap_);
         destroy(vbuf_);
         destroy(ibuf_);
+        for (Buffer& b : lineEnds_) destroy(b);
+        destroy(lineCorners_);
+        modelLines_.clear();
         if (descPool_ && !idleFailed_) vkDestroyDescriptorPool(dev_, descPool_, nullptr);
         descPool_ = VK_NULL_HANDLE;
         texSets_.clear();
@@ -2082,6 +2108,31 @@ private:
         for (const DrawEntity& e : entities)
             if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
                 drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), e.pose != 0);
+        const float pixel = 2 * std::tan(cam.fovX * 3.14159265358979f / 360) / float(w);  // how much of the world it covers one unit away
+        const auto paint = [&](int rgb) { for (int k = 0; k < 3; k++) pc.tint[k] = std::pow(float(rgb >> (16 - 8 * k) & 255) / 255.0f, gamma_); };
+        const auto drawLines = [&](uint32_t bspModel, const Mat4& mvp) {
+            if (bspModel >= modelLines_.size() || !modelLines_[bspModel].second) return;
+            std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+            vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+            vkCmdDrawIndexed(cmd_, modelLines_[bspModel].second, 1, modelLines_[bspModel].first, 0, 0);
+        };
+        if (outlineWorld_ > 0 && lineCorners_.buf) {
+            const VkBuffer both[2] = {lineEnds_[0].buf, lineEnds_[1].buf};
+            vkCmdBindVertexBuffers(cmd_, 0, 2, both, zeros);
+            vkCmdBindIndexBuffer(cmd_, lineCorners_.buf, 0, VK_INDEX_TYPE_UINT32);
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &texSets_[0], 0, nullptr);
+            pc.kind = 9;
+            pc.ambient = outlineWorld_ / 2;
+            pc.texSize[0] = 2 / float(w);
+            pc.texSize[1] = 2 / float(h);
+            paint(outlineColor_);
+            drawLines(0, m);
+            for (const DrawEntity& e : entities)
+                if (e.model < 0 && e.brush > 0) drawLines(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)));
+            for (float& t : pc.tint) t = 0;
+            vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
+            vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
+        }
         // Alias models.
         const auto drawModels = [&](bool seeThrough) {
           for (const DrawEntity& e : entities) {
@@ -2120,6 +2171,16 @@ private:
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
+            if (e.outline >= 0 && outlineModels_ > 0 && !seeThrough && !md.sprite && !e.inHand) {  // its far side, a little larger, in one colour
+                const float light = pc.ambient;
+                pc.kind = 8;
+                pc.ambient = outlineModels_ * pixel;
+                paint(e.outline);
+                vkCmdSetCullMode(cmd_, VK_CULL_MODE_FRONT_BIT);
+                vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+                vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
+                pc.ambient = light;
+            }
             if (e.inHand) setView(w, h);
           }
         };
@@ -2355,7 +2416,10 @@ private:
     Image lightmap_;
     VkDescriptorSet lmSet_ = VK_NULL_HANDLE;
     VkDescriptorPool descPool_ = VK_NULL_HANDLE;
-    Buffer vbuf_, ibuf_;
+    Buffer vbuf_, ibuf_, lineEnds_[2], lineCorners_;
+    std::vector<std::pair<uint32_t, uint32_t>> modelLines_;  // first index and count in lineCorners_, per BSP model
+    float outlineModels_ = 0, outlineWorld_ = 0;             // setOutline
+    int outlineColor_ = 0;
     std::vector<Batch> batches_;
     std::vector<std::pair<uint32_t, uint32_t>> modelBatches_;  // [begin, end) into batches_ per BSP model
     // Alias models (freed with the world: their descriptor sets live in its pool).

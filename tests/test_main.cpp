@@ -708,6 +708,26 @@ static void testMdl() {
         apart.poses[6 + 3].pos[2] = 5;
         qw::weld(two);
         assert(two.vertsPerPose == 4 && two.poses.size() == 8 && (two.indices == std::vector<uint32_t>{0, 1, 2, 0, 2, 3}) && two.poses[7].pos[1] == 1 && two.poses[7].pos[2] == 1);
+        const float n0[3] = {-0.6f, 0.0f, -0.8f};
+        float octa[2], n1[3];
+        qw::packNormal(n0, octa);
+        qw::unpackNormal(octa, n1);
+        for (int k = 0; k < 3; k++) assert(std::fabs(n0[k] - n1[k]) < 1e-5f);
+        qw::BspWorld room;  // a floor of 64, a wall along half of its far edge, more floor along the rest: only the wall makes a line
+        const auto face = [&](std::vector<std::array<float, 3>> c) {
+            qw::WorldFace f;
+            f.firstIndex = static_cast<uint32_t>(room.indices.size());
+            const uint32_t at = static_cast<uint32_t>(room.vertices.size());
+            for (const auto& p : c) room.vertices.push_back({{p[0], p[1], p[2]}, {}, {}});
+            for (uint32_t i = 1; i + 1 < c.size(); i++) for (const uint32_t v : {at, at + i, at + i + 1}) room.indices.push_back(v);
+            f.indexCount = static_cast<uint32_t>(room.indices.size()) - f.firstIndex;
+            room.faces.push_back(f);
+        };
+        face({{0, 0, 0}, {0, 64, 0}, {64, 64, 0}, {64, 0, 0}});
+        face({{0, 64, 0}, {0, 64, 64}, {32, 64, 64}, {32, 64, 0}});
+        face({{32, 64, 0}, {32, 128, 0}, {64, 128, 0}, {64, 64, 0}});
+        const auto creases = qw::worldCreases(room, {0, 3});
+        assert(creases.size() == 1 && creases[0][0] == 0 && creases[0][3] == 32 && creases[0][1] == 64 && creases[0][4] == 64 && creases[0][2] == 0);
         qw::weld(apart);
         assert(apart.vertsPerPose == 5 && apart.indices[3] == 3);
         std::fill(cold.skin.begin(), cold.skin.end(), uint8_t{230});

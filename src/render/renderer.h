@@ -28,6 +28,7 @@ struct DrawEntity {
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x
+    int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
     float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
 
@@ -145,6 +146,8 @@ public:
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
     virtual void setWater(float alpha) = 0;
     // Own colours, linear 0..1 RGB, for water, slime, lava, teleporters and sky; all zero = as the map has them.
+    // gl_outline: how wide the lines are, in pixels, around the models that ask for one and along the map's edges (0 = none).
+    virtual void setOutline(float models, float world, int worldColor) = 0;
     virtual void setMapColors(const std::array<std::array<float, 3>, 5>& colors) = 0;
     virtual void setFastTurb(bool on) = 0;  // r_fastturb: liquids without the warp, one colour  // r_drawflat: plain world surfaces in their texture's average colour  // r_fastsky: sky surfaces in one flat colour  // 3D scene output ^ g (1 = as is, lower = brighter)
     // Waits for the device; false if it never went idle (then teardown leaves every Vulkan object, surface included).

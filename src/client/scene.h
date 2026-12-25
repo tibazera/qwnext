@@ -28,6 +28,7 @@ struct SceneEntity {
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
     float alpha = 1;      // r_shaftalpha
+    int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.
@@ -76,6 +77,9 @@ struct ForcedLooks {
 ForcedLooks allowedLooks(ForcedLooks f, int fpd);
 // Bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get the team looks, the rest the enemy ones.
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);
+
+// gl_outline 1: a line around every model but eyes, fire and lightning. team and enemy: of the players, -1 = as the rest.
+void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s);
 
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);

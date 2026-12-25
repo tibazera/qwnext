@@ -1,6 +1,7 @@
 #include "world/mdl.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
@@ -284,6 +285,57 @@ void padSkin(const MdlModel& m, std::vector<uint8_t>& skin) {
     }
 }
 
+void packNormal(const float n[3], float out[2]) {
+    const float sum = std::fabs(n[0]) + std::fabs(n[1]) + std::fabs(n[2]);
+    out[0] = out[1] = 0;
+    if (!(sum > 0)) return;
+    const float x = n[0] / sum, y = n[1] / sum;
+    out[0] = n[2] >= 0 ? x : (1 - std::fabs(y)) * (x >= 0 ? 1.0f : -1.0f);
+    out[1] = n[2] >= 0 ? y : (1 - std::fabs(x)) * (y >= 0 ? 1.0f : -1.0f);
+}
+
+void unpackNormal(const float in[2], float n[3]) {
+    n[2] = 1 - std::fabs(in[0]) - std::fabs(in[1]);
+    const float t = std::max(-n[2], 0.0f);
+    for (int k = 0; k < 2; k++) n[k] = in[k] + (in[k] >= 0 ? -t : t);
+    const float len = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    for (int k = 0; k < 3; k++) n[k] /= len;
+}
+
+// One normal for each place, whatever the skin does there, so a hull pushed along them has no holes.
+static void findNormals(MdlModel& m) {
+    const uint32_t n = m.vertsPerPose;
+    std::vector<uint64_t> key(n, 1469598103934665603u);
+    for (size_t p = 0; p < m.poses.size(); p++) {
+        uint32_t bits[3];
+        std::memcpy(bits, m.poses[p].pos, sizeof bits);
+        for (const uint32_t b : bits) key[p % n] = (key[p % n] ^ b) * 1099511628211u, key[p % n] ^= key[p % n] >> 29;
+    }
+    std::unordered_map<uint64_t, uint32_t> seen;
+    std::vector<uint32_t> place(n);
+    for (uint32_t i = 0; i < n; i++) place[i] = seen.try_emplace(key[i], static_cast<uint32_t>(seen.size())).first->second;
+    std::vector<std::array<float, 3>> sum(seen.size());
+    float side = 0;
+    for (size_t p = 0; p < m.poses.size(); p += n) {
+        std::fill(sum.begin(), sum.end(), std::array<float, 3>{});
+        double volume = 0;
+        for (size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+            const float *a = m.poses[p + m.indices[t]].pos, *b = m.poses[p + m.indices[t + 1]].pos, *c = m.poses[p + m.indices[t + 2]].pos;
+            const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+            const float cross[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+            volume += a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2];
+            for (int q = 0; q < 3; q++)
+                for (int k = 0; k < 3; k++) sum[place[m.indices[t + q]]][k] += cross[k];
+        }
+        if (side == 0) side = volume < 0 ? -1.0f : 1.0f;  // whichever way round the triangles go, outwards
+        for (uint32_t i = 0; i < n; i++) {
+            const std::array<float, 3>& s = sum[place[i]];
+            const float out[3] = {s[0] * side, s[1] * side, s[2] * side};
+            packNormal(out, m.poses[p + i].normal);
+        }
+    }
+}
+
 void weld(MdlModel& m) {
     const uint32_t n = m.vertsPerPose;
     if (!n || !m.indices.empty() || m.poses.size() % n) return;
@@ -307,6 +359,7 @@ void weld(MdlModel& m) {
     m.poses.resize(out);
     m.poses.shrink_to_fit();
     m.vertsPerPose = static_cast<uint32_t>(keep.size());
+    findNormals(m);
 }
 
 void dropFullbright(MdlModel& m) {

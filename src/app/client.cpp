@@ -654,6 +654,7 @@ int main(int argc, char** argv) {
         return std::clamp(std::strtof(cvar("r_fullbrightskins").value_or("1").c_str(), nullptr), 0.0f, most);
     };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
+    auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
     auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail: 0 none, 1 its own, 2 the other's
         if (!(f & 3)) return f;
         const int kind = cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail");
@@ -2585,6 +2586,11 @@ int main(int argc, char** argv) {
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            qw::allowedLooks({settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins, cvarInt("teamforceskins"), cvarInt("enemyforceskins"),
                             {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")}}, demo || ps.spectator ? 0 : std::atoi(ps.serverinfo.contains("fpd") ? ps.serverinfo.at("fpd").c_str() : "0")), scene);
+            if (outlines() & 1) {
+                const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
+                qw::outlineModels(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, rgb("gl_outline_color_model", 0), rgb("gl_outline_color_team", -1),
+                                  rgb("gl_outline_color_enemy", -1), scene);
+            }
             if (ps.intermission) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
                 camMap = mapKey;
@@ -3092,6 +3098,13 @@ int main(int argc, char** argv) {
                 if (const int v = settings.mapColors[i]; v >= 0)  // black is 1/255, or it would read as "off"
                     for (int k = 0; k < 3; k++) own[i][k] = std::max(v >> (16 - 8 * k) & 255, 1) / 255.0f;
             r->setMapColors(own);
+            {
+                const float wide = static_cast<float>(ph) / 720;  // 1.5 pixels at 1080 lines
+                int color = 0;
+                if (!qw::Settings::parseRgb(cvar("gl_outline_color_world").value_or(""), color) || color < 0) color = 0;
+                r->setOutline(outlines() & 1 ? wide * std::clamp(cvarFloat("gl_outline_scale_model"), 0.0f, 1.0f) : 0,
+                              outlines() & 2 ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
+            }
             r->setSmoothing(settings.msaa, settings.anisotropy);
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);

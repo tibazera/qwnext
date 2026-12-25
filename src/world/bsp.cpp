@@ -214,6 +214,76 @@ uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
     return static_cast<uint32_t>(w.models.size() - 1);
 }
 
+std::vector<std::array<float, 6>> worldCreases(const BspWorld& w, const BspWorld::Model& m) {
+    using V = std::array<double, 3>;
+    const auto dot = [](const V& a, const V& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+    struct Part { double from, to; V normal; };
+    struct Line { V dir, base; std::vector<Part> parts; };
+    std::map<std::array<int64_t, 6>, Line> lines;
+    for (uint32_t fi = m.firstFace; fi < m.firstFace + m.numFaces && fi < w.faces.size(); fi++) {
+        const WorldFace& f = w.faces[fi];
+        if (f.indexCount < 3) continue;
+        if (f.texture >= 0 && static_cast<size_t>(f.texture) < w.textures.size()) {
+            const std::string& t = w.textures[f.texture].name;
+            if (t.empty() || t[0] == '*' || t.rfind("sky", 0) == 0 || t.rfind("SKY", 0) == 0) continue;
+        }
+        const uint32_t first = w.indices[f.firstIndex], count = f.indexCount / 3 + 2;  // a fan: its vertices lie in a row
+        const auto at = [&](uint32_t i) { const float* p = w.vertices[first + i % count].pos; return V{p[0], p[1], p[2]}; };
+        V n{};  // Newell's: right even where three corners are in line
+        for (uint32_t i = 0; i < count; i++) {
+            const V a = at(i), b = at(i + 1);
+            for (int k = 0; k < 3; k++) n[k] += (a[(k + 1) % 3] - b[(k + 1) % 3]) * (a[(k + 2) % 3] + b[(k + 2) % 3]);
+        }
+        const double nl = std::sqrt(dot(n, n));
+        if (!(nl > 0)) continue;
+        for (double& k : n) k /= nl;
+        for (uint32_t i = 0; i < count; i++) {
+            const V a = at(i), b = at(i + 1);
+            V d = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+            const double len = std::sqrt(dot(d, d));
+            if (!(len > 0.1)) continue;
+            const double big = std::fabs(d[0]) > 0.01 * len ? d[0] : std::fabs(d[1]) > 0.01 * len ? d[1] : d[2];
+            for (double& k : d) k /= big < 0 ? -len : len;  // the same way whichever face it belongs to
+            const double along = dot(a, d);
+            const V base = {a[0] - d[0] * along, a[1] - d[1] * along, a[2] - d[2] * along};
+            std::array<int64_t, 6> key;
+            for (int k = 0; k < 3; k++) key[k] = std::llround(d[k] * 512), key[k + 3] = std::llround(base[k] * 2);
+            Line& line = lines.try_emplace(key, Line{d, base, {}}).first->second;
+            const double end = dot(b, d);
+            line.parts.push_back({std::min(along, end), std::max(along, end), n});
+        }
+    }
+    std::vector<std::array<float, 6>> out;
+    for (const auto& [key, line] : lines) {
+        std::vector<double> stops;
+        for (const Part& p : line.parts) stops.push_back(p.from), stops.push_back(p.to);
+        std::sort(stops.begin(), stops.end());
+        double from = 0, to = -1;  // the crease being followed
+        const auto put = [&] {
+            if (to - from < 0.5) return;
+            std::array<float, 6> e;
+            for (int k = 0; k < 3; k++) e[k] = static_cast<float>(line.base[k] + line.dir[k] * from), e[k + 3] = static_cast<float>(line.base[k] + line.dir[k] * to);
+            out.push_back(e);
+        };
+        for (size_t i = 0; i + 1 < stops.size(); i++) {
+            const double middle = (stops[i] + stops[i + 1]) / 2;
+            if (stops[i + 1] - stops[i] < 0.05) continue;
+            const Part* one = nullptr;
+            bool sharp = false;
+            for (const Part& p : line.parts)
+                if (p.from < middle && p.to > middle) {
+                    if (one) sharp |= dot(one->normal, p.normal) < 0.99;
+                    else one = &p;
+                }
+            if (!sharp) continue;
+            if (stops[i] - to > 0.1) put(), from = stops[i];
+            to = stops[i + 1];
+        }
+        put();
+    }
+    return out;
+}
+
 std::optional<BspWorld::Spawn> findSpawn(const std::string& ents) {
     // Entities are { "key" "value" ... } blocks. Take the first info_player_start, else the first deathmatch spot.
     std::optional<BspWorld::Spawn> start, dm;

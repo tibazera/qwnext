@@ -39,6 +39,7 @@ struct Ruleset {
     bool ownPlayer = false;         // the player's model too
     bool noDrawFlat = false;
     bool noTriggers = false;        // msg_trigger, for a player
+    bool noOutline = false;         // gl_outline
 };
 const std::vector<std::string>& rulesetNames();
 Ruleset rulesetOf(const std::string& name);

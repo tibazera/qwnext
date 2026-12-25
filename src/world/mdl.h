@@ -11,6 +11,7 @@ namespace qw {
 struct MdlVertex {
     float pos[3];  // model space (scale * packed + translate)
     float st[2];   // texels; onseam back-face corners already shifted by half the skin width
+    float normal[2] = {0, 0};  // octahedral, outwards and smooth across the skin's seams; weld works it out
 };
 
 struct MdlModel {
@@ -48,6 +49,10 @@ std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& d
 // Gives each texel no triangle uses the colour of the nearest one in use. The rest of a skin is a background (blue around
 // flames, black around players) that filtering and mipmaps pull into the model's edges from afar. loadMdl does its own skins.
 void padSkin(const MdlModel& m, std::vector<uint8_t>& skin);
+
+// The unit vector as two numbers, and back (world.vert has the same).
+void packNormal(const float n[3], float out[2]);
+void unpackNormal(const float in[2], float n[3]);
 
 // Joins the corners that are the same vertex in every pose (a quarter to a sixth is left) and fills `indices`. The last step:
 // the other functions here want whole triangles, except padSkin.

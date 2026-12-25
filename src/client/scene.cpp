@@ -107,6 +107,18 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
     }
 }
 
+void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s) {
+    const std::string mine = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
+    for (SceneEntity& e : s.entities) {
+        if (!e.model.ends_with(".mdl") && !e.model.ends_with(".bsp")) continue;
+        if (e.model == "progs/eyes.mdl" || e.model.rfind("progs/flame", 0) == 0 || e.model.rfind("progs/bolt", 0) == 0) continue;
+        const int slot = e.slot >= 0 ? e.slot : e.holder;
+        const bool mate = slot >= 0 && slot < kMaxClients && (slot == refSlot || (!mine.empty() && infoStr(p.players[slot].userinfo, "team") == mine));
+        const int own = slot < 0 ? -1 : mate ? team : enemy;
+        e.outline = own >= 0 ? own : color;
+    }
+}
+
 int flameKind(const SceneEntity& e) {
     if (e.number < kRdMaxEdicts) return 0;
     return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;

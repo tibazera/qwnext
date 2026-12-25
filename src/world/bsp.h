@@ -54,6 +54,10 @@ struct BspWorld {
     std::optional<Spawn> spawn;
 };
 
+// The edges where two faces of a model meet at an angle, as "from, to" pairs: the lines of gl_outline 2. Faces share
+// only parts of their edges, so it is worked out along whole lines. Liquids and sky have none.
+std::vector<std::array<float, 6>> worldCreases(const BspWorld& w, const BspWorld::Model& m);
+
 // Appends model 0 of `item` (a pickup BSP such as maps/b_shell0.bsp) to `world` as one more brush model, with its
 // textures and lighting rebased. Returns the new model index. Call before building the lightmap atlas.
 uint32_t appendBspModel(BspWorld& world, const BspWorld& item);

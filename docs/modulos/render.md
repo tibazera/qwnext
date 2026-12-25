@@ -259,6 +259,8 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 
 **Lightmap sem parar a GPU.** `updateLightmap` só guarda as linhas que mudaram; `flushLightmap` as copia no command buffer do próximo quadro, a partir de um buffer do slot. Antes, cada passo dos lightstyles (10 por segundo) recompunha o atlas inteiro e esperava a GPU ficar parada. `updateLightmapAtlas` agora refaz só as faces cujo estilo mudou.
 
+**Contornos (`setOutline`).** O ezQuake acha as arestas do mapa filtrando a imagem pronta. Aqui são geometria: `worldCreases` (`world/bsp`) percorre cada reta onde faces se encontram em ângulo e guarda só os trechos vivos, e o `world.vert` (kind 9) abre cada um numa faixa de 1,5 pixel. O MSAA suaviza as linhas. Nos modelos (kind 8), o lado de trás é desenhado de novo, empurrado pelas normais que `weld` calcula. Tudo passa pelo teste de profundidade: nada aparece através de parede. No 4on4 da dm3, ligar os dois não mudou o fps medido.
+
 **Uploads sem espera.** `UploadScope` copia texturas e geometria num command buffer próprio (`kUploads = 3`, com a memória de staging mantida entre usos). Nenhum quadro espera por ele e ele não espera quadro nenhum: a fila executa na ordem. Antes, cada textura parava a GPU e pedia memória nova ao Windows.
 
 **Modelos indexados.** `weld` (`world/mdl`) junta os cantos de triângulos que são o mesmo vértice em todas as poses; `loadModel` manda também os índices. O corpo do jogador novo, com 57 mil cantos por pose, ocupava 156 MB. Na CPU fica só a primeira pose, que o `padSkin` usa.
