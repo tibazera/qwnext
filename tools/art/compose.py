@@ -574,6 +574,235 @@ tex("door03_5", 32, 32)(lambda c: gate(c, (100, 75, 45)))
 tex("door03_3", 32, 32)(lambda c: gate(c, (170, 95, 65)))
 
 
+# ztndm4, ztndm6
+def shutter(c, color, y0, y1, step, src="metal2_2"):  # a rolled shutter between y0 and y1
+    metal(c, color, src, rust=.35)
+    on = np.clip((c.y - y0) * c.k / 3, 0, 1) * np.clip((y1 - c.y) * c.k / 3, 0, 1)
+    wave = np.abs(np.sin(c.y * np.pi / step))
+    c.height += on * np.sqrt(wave) * step * .32
+    c.color *= (1 - on * .55 * (1 - wave) ** 2)[..., None]
+
+
+def slots(c, boxes, color, lit=False):  # sunk openings: dark bars, or lamps
+    for x, y, w, h in boxes:
+        on = np.clip(c.rect(x, y, w, h, min(w, h) * .3) * c.k / 2, 0, 1)
+        c.height -= c.blur(on, .25) * 1.6
+        c.fill(color, None if lit else c.grain("metal1_6"), on)
+
+
+STEEL, DARK = (100, 105, 130), (62, 66, 90)
+
+
+def bay(c, lit):
+    shutter(c, (125, 100, 55), 24, 100, 4)
+    for y, h in ((0, 24), (100, 28)):
+        c.fill(DARK, c.grain("metal1_6"), plate(c, -8, y, 144, h, 1.8, 1.0))
+    slots(c, [(5.5 + 6 * i, 4, 3.4, 9) for i in range(20)], (120, 125, 150))
+    for x in (20, 53, 86):
+        slots(c, [(x, y, 25, 4.2) for y in ((106, 113) if lit else (105, 110, 115))], (255, 225, 190) if lit else (105, 110, 135), lit)
+    if lit:
+        c.color *= np.where(c.color.max(2) > 240, 1, .42)[..., None]  # beside its lamps
+    c.rivets([(6, 105), (122, 105), (6, 122), (122, 122), (6, 19), (122, 19)], 1.8, (90, 95, 125))
+
+
+tex("ztn_pn1", 128, 128)(lambda c: bay(c, True))
+tex("head_mt6", 128, 128)(lambda c: bay(c, False))
+tex("ztn_pn2")(lambda c: (shutter(c, (125, 95, 60), 9, 57, 4), c.fill(DARK, c.grain("metal1_6"), plate(c, -8, 58, 80, 8, 1.2)), c.fill(DARK, c.grain("metal1_6"), plate(c, -8, -2, 80, 9, 1.2)), c.rivets([(8 + 16 * i, 61) for i in range(4)], 1.6, STEEL)))
+tex("iktkfl02")(lambda c: shutter(c, (150, 72, 40), 0, 64, 32 / 7))
+tex("iktkfl01")(lambda c: shutter(c, (72, 78, 42), 0, 64, 32 / 7))
+tex("head_mt7")(lambda c: (metal(c, (95, 70, 60), rust=.4), plate(c, 1, 1, 62, 62, 1.2), slots(c, [(7, 6 + 8 * i, 50, 2.6) for i in range(7)], (8, 7, 7)), c.rivets([(4, 4), (60, 4), (4, 60), (60, 60)], 1.5, STEEL)))
+
+
+def banded_brick(c, bands):  # bricks with riveted bands of iron
+    masonry(c, bond(16, 4, 64, 128), (165, 90, 52), "city2_8", gap=1.1, bevel=.9, rough=.25, tint=.22, amount=.7)
+    for y, h, rows in bands:
+        c.height *= 1 - np.clip(c.rect(-8, y, 80, h) * c.k / 2 + .5, 0, 1)  # the bricks do not show through
+        on = plate(c, -8, y, 80, h, 2.8, .8)
+        c.fill((72, 66, 68), c.grain("metal1_6"), on)
+        c.rivets([(8 + 16 * i, r) for i in range(4) for r in rows], 2.1, (78, 80, 105))
+
+
+tex("zmet01a", 64, 128)(lambda c: banded_brick(c, ((0, 16, (8,)), (63, 33, (72, 88)))))
+tex("zmet02a", 64, 128)(lambda c: banded_brick(c, ((95, 33, (104, 120)),)))
+tex("zmet03a", 64, 128)(lambda c: banded_brick(c, ((47, 33, (56, 72)),)))
+
+
+# bravado
+tex("wtbb5_2", 128, 256)(lambda c: (panel(c, ((0, 30), (32, 14), (48, 14), (64, 126), (192, 64))), c.rivets([(8 + 16 * i, y) for i in range(8) for y in (39, 74, 180)], 1.8, (140, 110, 80))))
+
+
+@tex("wtbb5_3", 128, 256)
+def _(c):
+    panel(c, ((0, 64), (194, 62)))
+    vee(c, 78, 158, (205, 175, 155), True)
+    c.rivets([(8 + 16 * i, y) for i in range(8) for y in (8, 56, 202, 248)], 1.8, (140, 110, 80))
+    slots(c, [(-8, 181, 64, 5), (72, 181, 64, 5)], (185, 225, 255), True)
+
+
+@tex("wtbb5_1", 128, 128)
+def _(c):
+    panel(c, ((0, 62),))
+    d = np.abs(((c.x + c.y * .9) % 64) - 32)  # a leaning trench of machinery, twice across
+    on = np.clip((11 - d) * c.k / 3, 0, 1) * np.clip((c.y - 70) * c.k / 3, 0, 1) * np.clip((118 - c.y) * c.k / 3, 0, 1)
+    c.height -= c.blur(on, .5) * 4
+    c.fill((75, 72, 85), c.grain("comp1_1", 2), on)
+    c.rivets([(8 + 16 * i, y) for i in range(8) for y in (8, 55)], 2.0, (140, 110, 80))
+
+
+@tex("sf45bb5", 128, 128)
+def _(c):  # a tread plate between two gutters
+    metal(c, (95, 82, 70), "metal2_2", rust=.2)
+    c.height += np.maximum(np.sin(c.x * np.pi / 2) * np.sin(c.y * np.pi / 2), 0) * .8
+    c.blocks([(16 + 32 * i, 32 * j, 32, 32) for i in range(3) for j in range(4)], 1.2, 1.0, radius=.5)
+    for x in (0, 112):
+        c.fill((160, 118, 62), c.grain("metal2_2"), plate(c, x, -8, 16, 144, 2.2, 1.5))
+
+
+@tex("grad", 16, 16)
+def _(c):
+    c.fill((70, 50, 38))
+    d = np.abs(c.y - 7.5)
+    c.fill((62, 64, 150), None, np.clip(1.6 - d / 2.6, 0, 1))
+    c.fill((190, 190, 255), None, np.clip(1.5 - d, 0, 1))
+
+
+# cmt4, cmt5b
+tex("wmet4_2")(lambda c: (metal(c, (110, 100, 80), "metal4_5", rust=.3), streaks(c, .22), dado(c, 30)))
+tex("ecop1_1")(lambda c: (metal(c, (120, 75, 50), "cop1_1", rust=.2), c.fill((45, 85, 65), c.grain("cop1_2"), np.clip(c.noise(8) * .6 + .1, 0, .85))))
+tex("egypt19")(lambda c: (masonry(c, [(0, 64 / 10 * i, 64, 64 / 10) for i in range(10)], (165, 128, 78), "city5_3", gap=1.5, bevel=1.8, rough=.35, tint=.1)))
+tex("dungwood3")(lambda c: wood(c, [0, 32], (110, 92, 78), tint=.12))
+tex("#04mwat1")(lambda c: water(c, (88, 64, 34)))
+tex("#b_water")(lambda c: water(c, (70, 72, 108), 1.3))
+
+
+# start, e1m2, e2m2, e3m7, dm1
+tex("cop2_3")(lambda c: (metal(c, (135, 85, 58), "cop1_1", rust=.3), c.fill((60, 110, 95), c.grain("cop1_2"), np.clip(c.noise(9) * .6 + .2, 0, .85))))
+tex("cop2_5")(lambda c: (metal(c, (115, 88, 62), "cop1_1", rust=.2), c.fill((70, 88, 82), c.grain("cop1_2"), np.clip(c.noise(9) * .5 + .1, 0, .7))))
+tex("wall9_8")(lambda c: (masonry(c, [(0, 0, 32, 32), (32, 0, 32, 32), (0, 32, 32, 32), (32, 32, 32, 32)], (110, 85, 68), "metal2_2", gap=1.8, bevel=2.2, rough=.1, tint=0, pits=.2),
+                          c.color.__imul__(np.where(((c.x < 32) == (c.y < 32))[..., None], (1.05, 1, .95), (.55, .68, 1.1)).astype(np.float32))))
+
+
+@tex("+0slip")
+def _(c):
+    metal(c, (150, 120, 105), "metal2_2", rust=.15)
+    on = np.clip(c.rect(8, 8, 48, 48, 4) * c.k / 2, 0, 1)
+    c.height -= c.blur(on, .3) * 3
+    c.fill((175, 22, 16), None, on)
+    for i in range(4):
+        p = plate(c, 10.5 + 11 * i, 11, 8.5, 42, 2.4, .8)
+        c.fill((95, 78, 55), c.grain("metal2_2"), p)
+        slots(c, [(12 + 11 * i, 19, 5.5, 4)], (225, 180, 95), True)
+        slots(c, [(12 + 11 * i, 28 + 3 * k, 5.5, 1.4) for k in range(5)], (30, 24, 20))
+    c.rivets([(4, 4), (60, 4), (4, 60), (60, 60)], 2.2, (150, 125, 112))
+
+
+@tex("metal6_4", 32, 32)
+def _(c):  # a plate with a ring
+    metal(c, (105, 95, 90), "metal1_6", rust=.3)
+    plate(c, 1, 1, 30, 30, 1.0, .8)
+    r = np.hypot(c.x - 16, c.y - 16)
+    on = np.sqrt(np.clip(1 - ((r - 7) / 2) ** 2, 0, 1))
+    c.height += on * 2
+    c.fill((165, 130, 108), c.grain("metal2_2"), np.clip(on * 3, 0, 1))
+    c.rivets([(5, 5), (27, 5), (5, 27), (27, 27)], 1.8, (150, 115, 95))
+
+
+@tex("door04_1", 128, 192)
+def _(c):  # two iron leaves under an arch, with a wheel over the seam
+    metal(c, (165, 95, 65), "metal2_2", rust=.4)
+    x, y = np.abs(c.x - 64), c.y
+    top = np.hypot(x, np.maximum(64 - y, 0))  # 64 at the arch
+    leaf = np.clip((58 - top) * c.k / 3, 0, 1) * np.clip((184 - y) * c.k / 3, 0, 1)
+    bar = np.maximum(np.clip(3.4 - np.abs(((x - 3) % 11) - 0) , 0, 1), np.clip(3.2 - np.abs(((y - 6) % 15) - 7.5), 0, 1))
+    hole = leaf * (1 - np.clip(bar, 0, 1)) * np.clip((x - 4) * c.k / 3, 0, 1)
+    c.height -= c.blur(hole, .4) * 3.5
+    c.fill((30, 20, 15), c.grain("metal1_6"), hole * .9)
+    for y0 in (56, 100, 150):
+        c.fill((150, 85, 58), c.grain("metal2_2"), plate(c, 6, y0, 116, 10, 2.2) )
+        c.rivets([(12 + 104 / 9 * i, y0 + 5) for i in range(10)], 1.8, (175, 110, 80))
+    r = np.hypot(x, y - 108)
+    c.height += np.sqrt(np.clip(1 - ((r - 13) / 3) ** 2, 0, 1)) * 4
+    a = np.arctan2(y - 108, c.x - 64)
+    c.height += np.clip(np.cos(a * 8) * 3, 0, 1) * np.clip((21 - r), 0, 1) * np.clip(r - 14, 0, 1) * 2.4
+    c.fill((180, 110, 78), c.grain("metal2_2"), np.clip((16 - np.abs(r - 8)) * c.k / 3, 0, 1) * np.clip((21 - r) * c.k / 3, 0, 1) * np.clip((r - 9) * c.k / 3, 0, 1))
+    c.height -= np.clip(1.2 - x, 0, 1) * 4  # the seam
+    c.color *= (1 - .7 * np.clip(1.4 - x, 0, 1))[..., None]
+
+
+@tex("slip1", 128, 192)
+def _(c):  # the inside of a machine: boards, ducts, slots and one screen
+    metal(c, (150, 98, 66), "comp1_1", rust=.2)
+    left = [(4, 4, 120, 184)]
+    while left:  # cut into boxes until they are small
+        bx, by, bw, bh = left.pop()
+        if max(bw, bh) > 34 and min(bw, bh) > 8 or bw * bh > 1500:
+            k = .35 + .3 * c.rng.random()
+            if bw * (.7 + .6 * c.rng.random()) > bh:
+                left += [(bx, by, bw * k, bh), (bx + bw * k, by, bw * (1 - k), bh)]
+            else:
+                left += [(bx, by, bw, bh * k), (bx, by + bh * k, bw, bh * (1 - k))]
+            continue
+        tone = [(165, 105, 70), (120, 80, 58), (140, 110, 80), (100, 75, 62)][int(c.rng.integers(4))]
+        c.fill(tone, c.grain("metal2_2"), plate(c, bx + .8, by + .8, bw - 1.6, bh - 1.6, 1 + 2 * float(c.rng.random())))
+        what, inner = int(c.rng.integers(4)), (bx + 3, by + 3, bw - 6, bh - 6)
+        if min(inner[2:]) < 3:
+            continue
+        if what == 0:
+            slots(c, [(inner[0], inner[1] + 3 * i, inner[2], 1.5) for i in range(int(inner[3] // 3))], (22, 16, 14))
+        elif what == 1:
+            slots(c, [(inner[0] + 3.4 * i, inner[1], 1.8, inner[3]) for i in range(int(inner[2] // 3.4))], (120, 28, 18))
+        elif what == 2:
+            c.rivets([(inner[0] + 4 * i + 2, inner[1] + 4 * j + 2) for i in range(int(inner[2] // 4)) for j in range(int(inner[3] // 4))], 1.1, (170, 125, 85))
+    on = plate(c, 68, 64, 46, 30, 3.4)
+    c.fill((150, 95, 68), c.grain("metal2_2"), on)
+    slots(c, [(72, 68, 38, 22)], (115, 40, 28))
+
+
+def glass(c, colour):  # leaded glass; colour(x, y, r) gives each piece its colour from its middle
+    d, which = c.cells(12, 36, .9, .5)
+    n = int(which.max()) + 1
+    spot = np.zeros(n, np.int64)
+    order = np.argsort(d.ravel(), kind="stable")
+    spot[which.ravel()[order]] = order  # the deepest point of each piece
+    px, py = c.x.ravel()[spot], c.y.ravel()[spot]
+    tones = np.array([colour(float(a), float(b), float(c.rng.random())) for a, b in zip(px, py)], np.float32)
+    lead = np.clip((.55 - d) * c.k / 2, 0, 1)
+    c.color = tones[which] * (1 + .12 * c.noise(3))[..., None] * (.75 + .25 * np.clip(d / 1.5, 0, 1))[..., None]
+    c.fill((26, 24, 24), None, lead)
+    c.height += np.sqrt(np.clip(1 - (d / .8) ** 2, 0, 1)) * .9
+    c.shine += (1 - lead) * .25
+
+
+def shade(tone, r):
+    return [v * (.7 + .6 * r) for v in tone]
+
+
+def flame(x, y, r):  # tongues of fire on a violet night
+    wide = 3 + 3 * np.sin(y / 7) + 19 * np.sin(np.clip((y - 20) / 172, 0, 1) * np.pi * .8) ** 1.3
+    k = abs(x - 32) / max(wide, 1)
+    return shade((255, 190, 70) if k < .35 else (215, 60, 25) if k < .7 else (150, 14, 12) if k < 1 else (92, 62, 78), r)
+
+
+def river(x, y, r):  # two blue streams that part and meet between grey hills
+    k = abs(abs(x - 32) - 13 * np.sin(y / 26 + .6) ** 2) / (4 + y / 40)
+    return shade((95, 120, 245) if k < .45 else (38, 46, 165) if k < 1 else (150, 145, 140) if k < 2.6 and y < 150 else (120, 66, 38), r)
+
+
+def rays(x, y, r):  # the sun low, with rays
+    dx, dy = x - 32, 158 - y
+    far, a = np.hypot(dx, dy), np.arctan2(dx, dy)
+    if far < 13:
+        return shade((255, 215, 90), r)
+    if far < 21:
+        return shade((225, 150, 40), r)
+    return shade((165, 14, 10) if np.cos(a * 26) > 0 else (190, 88, 52), r)
+
+
+tex("window01_1", 64, 192)(lambda c: glass(c, flame))
+tex("window01_2", 64, 192)(lambda c: glass(c, river))
+tex("window01_4", 64, 192)(lambda c: glass(c, rays))
+
+
 def make(job):
     name, src, out = job
     w, h, f, save = T[name]
