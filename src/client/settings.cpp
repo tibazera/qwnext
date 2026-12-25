@@ -254,7 +254,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "cl_fakeshaft") { const float f = std::strtof(value.c_str(), nullptr); if (f >= 0 && f <= 1) s.fakeShaft = f; }
         else if (key == "scr_clock" && (value == "0" || value == "1")) s.showClock = value == "1";
         else if (key == "scr_consize" || key == "scr_conalpha") parseConsole(key, value, s);
-        else if (key == "r_drawviewmodel" && (value == "0" || value == "1")) s.drawViewModel = value == "1";
+        else if (key == "r_drawviewmodel") { const float f = std::strtof(value.c_str(), nullptr); if (f >= 0 && f <= 1) s.drawViewModel = f; }
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
         else if (key == "crosshairsize") {
@@ -313,7 +313,7 @@ bool Settings::setModule(const std::string& key, const std::string& value) {
 
 std::string Settings::moduleCvar(const std::string& name) const {
     if (const auto it = module.find(name); it != module.end()) return it->second;
-    if (name == "r_drawviewmodel") return drawViewModel ? "1" : "0";
+    if (name == "r_drawviewmodel") return bobText(drawViewModel);
     if (name == "cl_nolerp") return noLerp ? "1" : "0";
     if (name == "r_drawviewmodelinvis") return "1";
     if (name == "cl_weaponpreselect" || name == "r_viewpreselgun")
@@ -405,7 +405,7 @@ std::string Settings::lines() const {
         for (size_t i = 0; i < mapColors.size(); i++) t += std::string("\n") + kColorKeys[i] + " " + rgbText(mapColors[i]);
         return t;
     }() + "\nv_contentblend " + pct(contentBlend) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + std::to_string(newWorld) + "\nr_newart_weapons " + std::to_string(newWeapons) +
-           "\nr_newart_items " + std::to_string(newItems) + "\nr_newart_players " + std::to_string(newPlayers) + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
+           "\nr_newart_items " + std::to_string(newItems) + "\nr_newart_players " + std::to_string(newPlayers) + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + bobText(drawViewModel) + "\ninvertmouse " + (invertMouse ? "1" : "0") +
            "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + crossColorText(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);

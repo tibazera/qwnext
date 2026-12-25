@@ -379,3 +379,11 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`gl_weather_rain`** (0 desligada; 1 são 1200 tentativas de gota por segundo): `Effects::rain` sorteia pontos a até 700 unidades do olho, procura a face de céu logo acima (`skyTriangles`: os mapas da id não têm céu no conteúdo, só faces pintadas no sólido), confere que nada está no meio e desce até o chão ou a água. A gota morre onde toca e deixa um anel. Não passa por `fx_amount` nem `fx_time`.
 - **Importação da cfg:** `r_explosion_color` e `gl_particle_blood_color` viram as cores acima (o roxo padrão do unezQuake é ignorado), `r_part_density` vira `fx_amount` e `r_part_rain` vira a chuva. Os outros `gl_part_*` e `gl_particle_*` escolhem entre desenhos do ezQuake que não existem aqui.
 - **`gl_coronas`** (0 a 2; High e Maximum usam 1): `lamps()` acha no mapa as texturas com "light" no nome e o ponto da parede onde cai o meio de cada repetição delas (nas compridas, o meio de cada metade); a cor vem da parte que brilha sozinha na imagem desenhada, original ou nova. Sem ao menos 1% assim, a lâmpada está apagada e não ganha halo. `Effects::coronas` põe ali uma partícula `Halo`, refeita a cada 0,25 s, puxada para perto do olho para não entrar na parede. Some quando a lâmpada é vista de lado, de muito perto ou a mais de 1600 unidades. Só com `r_particles 2`.
+
+### Arma, câmera e janela (nomes do ezQuake)
+
+- **`r_drawviewmodel`** agora vai de 0 a 1: abaixo de 1 a arma na mão fica transparente (a transparência do poder do anel continua valendo se for maior).
+- **`v_viewheight`** ganhou linha em Efeitos. Diferente de 0, substitui o balanço.
+- **`cl_smartspawn 1`**: morto, o botão de tiro é enviado como pulo, então renasce sem disparar.
+- **`sshot_autoname 1`** põe o mapa na frente do nome da captura. **`vid_minimize_on_focus_loss`**: vazio deixa o SDL decidir.
+- Controles lista também `+left`, `+right`, `+lookup`, `+lookdown` e `centerview`.

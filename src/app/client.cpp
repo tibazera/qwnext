@@ -808,6 +808,8 @@ int main(int argc, char** argv) {
     int monitorAsked = -1;
     bool bare = false;
     auto applyWindow = [&] {
+        static std::string minimize;  // vid_minimize_on_focus_loss: empty = as SDL sees fit
+        if (const std::string want = cvar("vid_minimize_on_focus_loss").value_or(""); want != minimize) SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, (minimize = want).empty() ? "auto" : want.c_str());
         if (const int want = cvarInt("vid_displaynumber"); want != monitorAsked) {
             monitorAsked = want;
             int n = 0;
@@ -1767,7 +1769,9 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "screenshot") {  // screenshot [NAME]: qwnext/screenshots/NAME.png
-            std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
+            std::string mapPart;  // sshot_autoname
+            if (cvarInt("sshot_autoname") && hasSource() && parser()->models.size() > 1) mapPart = std::filesystem::path(parser()->models[1]).stem().string() + "_";
+            std::string n = w.size() == 2 ? w[1] : mapPart + *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
             if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("usage: screenshot [NAME] (no folder or extension)"); return; }
             shotPath = basedir + "/" + gameFolder("sshot_dir", "qwnext/screenshots") + "/" + n + "." + shotKind();
             return;
@@ -2201,10 +2205,13 @@ int main(int argc, char** argv) {
             if (v.size() == 1 && v[0] >= '0' && v[0] <= '6') { settings.autoId = v[0] - '0'; saveSettings(); }
             else if (!blank(v)) console.print(c + ": 0 nothing, 1 names, 2 bars, 3 armor, 4 rocket launchers, 5 best weapon");
             console.print(c + " " + std::to_string(settings.autoId));
+        } else if (c == "r_drawviewmodel") {
+            if (w.size() > 1) { settings.drawViewModel = std::clamp(std::strtof(w[1].c_str(), nullptr), 0.0f, 1.0f); saveSettings(); }
+            console.print("r_drawviewmodel " + qw::bobText(settings.drawViewModel));
         } else if (c == "cl_bob") {
             if (w.size() > 1) { settings.viewBob = qw::bobSize(w[1]); saveSettings(); }
             console.print("cl_bob " + qw::bobText(settings.viewBob));
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "scr_clock" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
@@ -2213,7 +2220,7 @@ int main(int argc, char** argv) {
                     : c == "r_fastsky" ? settings.fastSky
                     : c == "r_fastturb" ? settings.fastTurb
                     : c == "show_speed" ? settings.showSpeed
-                    : c == "show_ping" ? settings.showPing : settings.drawViewModel;
+                    : settings.showPing;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "r_newart" || settings.newArt(c)) {  // all four at once, or one
@@ -3109,6 +3116,7 @@ int main(int argc, char** argv) {
             if (!menu.open && !console.open && !hudEditing) {
                 keys(c);
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
+                if (c.buttons & 1 && stats()[0] <= 0 && cvarInt("cl_smartspawn")) c.buttons = 2;  // dead: the attack key brings back without shooting
             }
             play.tapped = 0;
             c.impulse = std::exchange(play.impulse, std::exchange(play.after, uint8_t{0}));
@@ -3524,7 +3532,7 @@ int main(int argc, char** argv) {
                     const int best = qw::bestWeapon(weaponOrder, stats(), qw::heldWeapon(stats()));
                     if (const auto it = std::find(ps.models.begin(), ps.models.end(), kViews[std::clamp(best, 0, 8)]); best && it != ps.models.end()) wm = static_cast<int>(it - ps.models.begin());
                 }
-                if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
+                if (settings.drawViewModel > 0 && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
                     scene.entities.push_back({ps.models[wm], gunFrame,
@@ -3553,6 +3561,7 @@ int main(int argc, char** argv) {
                     qw::angleVectors(cam.angles, fw, rt, up);
                     for (qw::SceneEntity& gun : scene.entities) {
                         if (!gun.inHand) continue;
+                        gun.alpha = std::min(gun.alpha, settings.drawViewModel);
                         gun.length = 0.5f + std::clamp(cvarFloat("r_viewmodelsize"), 0.0f, 1.0f) / 2;
                         for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
                     }
