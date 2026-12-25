@@ -253,6 +253,10 @@ ponytail: sem balanço da arma, sem cl_forwardspeed configurável.
 - **Raio (`cl_fakeshaft`, padrão 1):** o servidor só diz onde o raio está 10 vezes por segundo. Com 1, o raio de cada jogador segue a mira dele em todo quadro e para no mapa; com 0, vai aonde o servidor disse. A chave `fakeshaft` do serverinfo limita o valor.
 - **Impacto do raio:** só quando ele termina numa parede (`surfaceNormal` diz se há uma). Clarão, faíscas e um ponto quente de 0,7 s nascem 3 unidades para fora dela; no ar não há impacto.
 - **Balanço da vista (`cl_bob`):** fora do chão (pulo, nado) fica no último valor, como no `V_CalcBob` do ezQuake. Os `gfx_preset` não mexem nele.
+- **Itens que sobem e descem (`cl_model_bobbing`, 1):** o que gira também oscila 10 unidades, como no ezQuake; com 0 fica parado, `cl_model_height` (0 a 10) mais alto. Vale para as figuras de `gl_simpleitems`; caixas não giram nem oscilam.
+- **Tons na tela:** `gl_polyblend 0` tira os de dano, bônus, poderes e líquidos; `gl_cshiftpercent` (100) diminui todos.
+- **`r_viewpreselgun 1`:** com `cl_weaponpreselect`, a mão mostra a arma que o próximo tiro vai usar, exceto durante a animação de tiro.
+- **`cl_timeout` (60):** segundos sem pacotes até desistir do servidor. **`gl_gamma`** é o mesmo que `gamma`, e o `importcfg` o traz.
 - **Entrada:** o comando leva as teclas e a mira do próprio quadro. Um toque mais curto que 13 ms (roda do mouse) não se perde.
 - **Fim de partida:** `svc_intermission` fixa a câmera e mostra o placar.
 - **Demos:** num `.qwd` de jogador a mira vem dos registros `dem_cmd`; as nossas gravações agora os preenchem.

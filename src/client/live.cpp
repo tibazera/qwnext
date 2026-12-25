@@ -858,7 +858,7 @@ bool Session::step(int maxWaitMs) {
         int wait = std::min(maxWaitMs, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend_ - Clock::now()).count()));
         idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
         if (idle_) {
-            if (Clock::now() - lastRecv_ > std::chrono::seconds(15)) fail("timeout: nothing from the server for 15 s");
+            if (Clock::now() - lastRecv_ > std::chrono::seconds(opt_.timeout)) fail("timeout: nothing from the server for " + std::to_string(opt_.timeout) + " s");
             return true;
         }
         if (!(from == server_) || buf.size() < 4) return true;

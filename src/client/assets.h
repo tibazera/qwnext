@@ -50,6 +50,8 @@ public:
     struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; bool operator==(const NewArt&) const = default; } art;
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
     Gallery gallery;  // its skins are set before its map loads, the rest is found then
+    bool itemBob = false;    // cl_model_bobbing: what spins also rises and falls; if not, it stands itemHeight higher (cl_model_height)
+    float itemHeight = 0;
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
     float skinLight = 1;     // r_fullbrightSkins: 0 players lit by the place, 1 fully lit
     bool simpleOurs = true;  // gl_simpleitems_ours 0: the player's own pictures, even while our art is on

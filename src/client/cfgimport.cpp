@@ -83,7 +83,11 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 if (c != f) r.notes.push_back("fov " + v + " -> " + std::to_string(c));
                 r.commands.push_back("fov " + std::to_string(c));
             } else if (key == "vid_vsync" && w.size() > 1) r.commands.push_back(std::string("vsync ") + (on ? "1" : "0"));
-            else if (key == "vid_fullscreen" && w.size() > 1) r.commands.push_back(std::string("fullscreen ") + (on ? "1" : "0"));
+            else if (key == "gl_gamma" && w.size() > 1) {
+                char b[16];
+                std::snprintf(b, sizeof b, "gamma %.2f", std::clamp(std::atof(v.c_str()), 0.3, 1.0));
+                r.commands.push_back(b);
+            } else if (key == "vid_fullscreen" && w.size() > 1) r.commands.push_back(std::string("fullscreen ") + (on ? "1" : "0"));
             else if ((key == "volume" || key == "s_volume") && w.size() > 1) {
                 const float f = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1.0f);
                 char b[16];

@@ -471,6 +471,9 @@ int main(int argc, char** argv) {
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         lo.csqc = settings.module["cl_csqc"] != "0";
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
+        const auto patience = settings.vars.find("cl_timeout");
+        const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;
+        lo.timeout = seconds > 0 ? std::min(seconds, 86400) : 60;
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start(false)) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
@@ -593,7 +596,7 @@ int main(int argc, char** argv) {
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::string shotPath;       // screenshot: the file for the frame being made
     std::future<bool> shotDone;  // written by another thread, so the game does not stop
@@ -1299,7 +1302,7 @@ int main(int argc, char** argv) {
             console.print("menu_theme " + settings.menuTheme);
             return;
         }
-        if (c == "gamma") {
+        if (c == "gamma" || c == "gl_gamma") {
             const std::string v = rest();
             if (!blank(v)) {
                 if (qw::Settings::parseGamma(v, settings.gamma)) { r->setGamma(settings.gamma); saveSettings(); }
@@ -2814,6 +2817,11 @@ int main(int argc, char** argv) {
                     if (!wm || ps.playerStates[scene.tracked].weaponframe || lastFired.first != scene.tracked || !lastFired.second) lastFired = {scene.tracked, wm};
                     else wm = lastFired.second;
                 }
+                if (playing() && cvarInt("r_viewpreselgun") && cvarInt("cl_weaponpreselect") && !ps.playerStates[scene.tracked].weaponframe) {  // the one that the next shot would use
+                    static const char* const kViews[] = {"", "progs/v_axe.mdl", "progs/v_shot.mdl", "progs/v_shot2.mdl", "progs/v_nail.mdl", "progs/v_nail2.mdl", "progs/v_rock.mdl", "progs/v_rock2.mdl", "progs/v_light.mdl"};
+                    const int best = qw::bestWeapon(weaponOrder, stats(), qw::heldWeapon(stats()));
+                    if (const auto it = std::find(ps.models.begin(), ps.models.end(), kViews[std::clamp(best, 0, 8)]); best && it != ps.models.end()) wm = static_cast<int>(it - ps.models.begin());
+                }
                 if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
@@ -3353,6 +3361,7 @@ int main(int argc, char** argv) {
             for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
             overlay.draws.insert(overlay.draws.begin(), d);
         };
+        const float tints = cvarInt("gl_polyblend") ? std::clamp(cvarFloat("gl_cshiftpercent"), 0.0f, 100.0f) / 100 : 0;
         if (const qw::SvcParser* ps = hasSource() ? parser() : nullptr; ps && !ps->mvd) {  // V_ParseDamage, V_BonusFlash_f, V_CalcPowerupCshift
             const auto strength = [&](const char* n) { return std::atof(cvar(n).value_or("0").c_str()); };
             const double past = std::max(0.0, wall - hurtAt);
@@ -3364,19 +3373,19 @@ int main(int argc, char** argv) {
             hurtSeen = ps->damageCount;
             bonusSeen = ps->bonusCount;
             const auto t = qw::screenTint(ps->stats[0] > 0 ? ps->stats[15] : 0, hurt, ps->damageArmor > 0, bonus, strength);
-            if (t[3] > 0) tintView(static_cast<int>(t[0] * 255) << 16 | static_cast<int>(t[1] * 255) << 8 | static_cast<int>(t[2] * 255), t[3]);
+            if (const float a = t[3] * tints; a > 0) tintView(static_cast<int>(t[0] * 255) << 16 | static_cast<int>(t[1] * 255) << 8 | static_cast<int>(t[2] * 255), a);
         } else hurt = bonus = 0, hurtSeen = bonusSeen = 0;
-        if (collision && hasSource() && settings.contentBlend > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
+        if (collision && hasSource() && settings.contentBlend > 0 && tints > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
             const int in = collision->pointContents(cam.origin);
             int tint = in == qw::kContentsWater ? 0x825032 : in == qw::kContentsSlime ? 0x001905 : in == qw::kContentsLava ? 0xff5000 : -1;
             if (in == qw::kContentsWater && settings.mapColors[5] >= 0) tint = settings.mapColors[5];
             if (tint >= 0) {
-                tintView(tint, (in == qw::kContentsWater ? 128 : 150) * settings.contentBlend / 25500.0f);
+                tintView(tint, (in == qw::kContentsWater ? 128 : 150) * settings.contentBlend / 25500.0f * tints);
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
         const bool simpleOurs = cvarInt("gl_simpleitems_ours") != 0;
-        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
+        if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)

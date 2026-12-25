@@ -1258,6 +1258,7 @@ static void testVisualCvars() {
         assert(at(qw::vectorCross(name(false)), 32, 20) == 0 && !qw::vectorCross("crosshairs/7") && !qw::vectorCross("crossvec/64/x"));
     }
     assert(Settings::parse(Settings::parse("crosshaircolor 255 20 20\n").serialize()).crossColor == (Settings::kOwnColor | 0xff1414));
+    assert(importEzCfg("gl_gamma \"0.5\"\ncl_model_bobbing 0\n", {}).commands == (std::vector<std::string>{"gamma 0.50", "set cl_model_bobbing \"0\""}));
     const auto im = importEzCfg("crosshairsize 1\ncrosshair 4\ncrosshaircolor \"255 20 20\"\ncrosshairimage 7\ncl_gibfilter 1\n", {}).commands;
     assert((im == std::vector<std::string>{"crosshairsize 1", "crosshair 1", "crosshaircolor 255 20 20", "set crosshairimage \"7\"", "set cl_gibfilter \"1\""}));
 }

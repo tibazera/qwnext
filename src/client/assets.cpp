@@ -498,6 +498,8 @@ const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& mo
 
 std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     std::vector<DrawEntity> draw;
+    const double turn = std::fmod(t * 100, 360);
+    const float lift = itemBob ? static_cast<float>(std::sin(turn / 90 * 3.14159265358979) * 5 + 5) : std::clamp(itemHeight, 0.0f, 10.0f);
     for (const SceneEntity& se : scene.entities) {
         DrawEntity de;
         for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
@@ -516,6 +518,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             if (const auto& [sprite, middle] = simple(se.model, std::max(0, se.skinnum)); sprite >= 0) {
                 de.model = sprite;
                 for (int k = 0; k < 2; k++) de.origin[k] += middle[k];
+                if (se.model.rfind("maps/", 0) != 0) de.origin[2] += lift;  // boxes do not spin
                 draw.push_back(de);
                 continue;
             }
@@ -572,7 +575,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             de.pose2 = l.prev;
             de.lerp = static_cast<float>(std::min(1.0, (t - l.since) / 0.1));
         }
-        if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
+        if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(turn), de.origin[2] += lift;  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         const bool remade = body_.models.contains(de.model);

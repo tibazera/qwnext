@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
     uint32_t w = 640, h = 480;
     bool havePos = false;
     int scale = 100;
+    float itemHeight = 0;
     bool fx = false, bloom = false, colored = false, bench = false, sky3d = false;
     int msaa = 0, aniso = 1;
     qw::Effects effects;
@@ -135,6 +136,7 @@ int main(int argc, char** argv) {
             art.world = has("world"), art.weapons = has("weapons"), art.items = has("items"), art.players = has("players");
         }
         else if (!std::strcmp(argv[i], "--skin") && need(2)) { art.skins[argv[i + 1]] = argv[i + 2]; i += 2; }  // WEAPON ID, after client/arsenal.h
+        else if (!std::strcmp(argv[i], "--item-height") && need(1)) itemHeight = std::strtof(argv[++i], nullptr);  // cl_model_height; below 0: cl_model_bobbing
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
             qw::SceneEntity e;
@@ -192,6 +194,8 @@ int main(int argc, char** argv) {
     for (size_t i = 0; i < lightstyles.size() && i < styleArr.size(); i++) styleArr[i] = lightstyles[i];
     if (!lightstyles.empty() && !assets.animateLights(styleArr, demoTime, false, err)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     assets.ownFire = fx;
+    assets.itemBob = itemHeight < 0;
+    assets.itemHeight = itemHeight;
     std::vector<qw::DrawEntity> draw = assets.resolve(scene, demoTime);
     if (listEntities) {
         const qw::Mat4 m = qw::viewProjection(cam, float(w) / float(h));

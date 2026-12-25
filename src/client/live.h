@@ -42,6 +42,7 @@ struct LiveOptions {
     std::string name = "qwnext-m1";
     std::string record;
     bool recordLate = false;  // qwnext-spectate: startRecord in the middle of the session instead
+    int timeout = 15;       // cl_timeout: seconds without a packet before it gives up
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..13
