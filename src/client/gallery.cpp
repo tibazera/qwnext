@@ -30,6 +30,8 @@ const std::vector<std::vector<Item>>& rows() {
          {"Nailgun na mão", "Nailgun in hand", "progs/v_nail.mdl", 0, 56}, {"Super nailgun na mão", "Super nailgun in hand", "progs/v_nail2.mdl", 0, 56},
          {"Lança-granadas na mão", "Grenade launcher in hand", "progs/v_rock.mdl", 0, 56}, {"Lança-foguetes na mão", "Rocket launcher in hand", "progs/v_rock2.mdl", 0, 56},
          {"Raio na mão", "Lightning gun in hand", "progs/v_light.mdl", 0, 56}},
+        {{"Chave de ouro", "Gold key", "progs/w_g_key.mdl"}, {"Chave de prata", "Silver key", "progs/w_s_key.mdl"}, {"Chave rúnica de ouro", "Gold rune key", "progs/m_g_key.mdl"},
+         {"Chave rúnica de prata", "Silver rune key", "progs/m_s_key.mdl"}, {"Cartão de ouro", "Gold key card", "progs/b_g_key.mdl"}, {"Cartão de prata", "Silver key card", "progs/b_s_key.mdl"}},
     };
     return all;
 }
@@ -41,7 +43,7 @@ void each(const Gallery& g, F&& f) {
             const Item& it = rows()[r][i];
             std::vector<int> arts = {kArtQuake, kArtRemaster, kArtNew};
             if (g.skins.contains(weaponOf(it.model))) arts.push_back(kArtSkin);
-            const float x = -864 + 240 * static_cast<float>(i), y = -448 + 224 * static_cast<float>(r);
+            const float x = -864 + 240 * static_cast<float>(i), y = -520 + 200 * static_cast<float>(r);
             const float n = static_cast<float>(arts.size()), step = n > 3 ? 56.0f : 64.0f;
             for (size_t a = 0; a < arts.size(); a++) f(it, arts[a], x - step * (static_cast<float>(a) - (n - 1) / 2), x, y);  // seen from the front: Quake's on the left
         }
