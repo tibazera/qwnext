@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
     uint32_t w = 640, h = 480;
     bool havePos = false;
     int scale = 100;
+    int playerColor = -1;
     float itemHeight = 0;
     bool fx = false, bloom = false, colored = false, bench = false, sky3d = false;
     int msaa = 0, aniso = 1;
@@ -138,13 +139,18 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--skin") && need(2)) { art.skins[argv[i + 1]] = argv[i + 2]; i += 2; }  // WEAPON ID, after client/arsenal.h
         else if (!std::strcmp(argv[i], "--item-height") && need(1)) itemHeight = std::strtof(argv[++i], nullptr);  // cl_model_height; below 0: cl_model_bobbing
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
+        else if (!std::strcmp(argv[i], "--color") && need(1)) playerColor = std::clamp(std::atoi(argv[++i]), 0, qw::kLastColor);  // of the next --model progs/player.mdl
         else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
             qw::SceneEntity e;
             e.model = argv[++i];
             for (float& v : e.origin) v = std::strtof(argv[++i], nullptr);
             e.angles[1] = std::strtof(argv[++i], nullptr);
             e.frame = std::atoi(argv[++i]);
-            if (e.model == "progs/player.mdl") e.colors = 0x44 + static_cast<int>(scene.entities.size() % 3) * 0x99;  // red, blue...
+            if (e.model == "progs/player.mdl") {
+                static constexpr int kSome[] = {4, 13, 22};
+                const int c = playerColor >= 0 ? playerColor : kSome[scene.entities.size() % 3];
+                e.colors = qw::colorPair(c, c), e.slot = static_cast<int>(scene.entities.size());
+            }
             if (const size_t at = e.model.find('#'); at != std::string::npos) {  // NAME#SKIN
                 e.skinnum = std::atoi(e.model.c_str() + at + 1);
                 e.model.resize(at);

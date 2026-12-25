@@ -1291,7 +1291,7 @@ static void testPlayerColorScene() {
     w.u8(svc_setinfo); w.u8(3); w.str("bottomcolor"); w.str("9");
     MsgReader r(w.buf.data(), w.size());
     p.parse(r, 1, 2);
-    assert(qw::playerColors(p.players[3].userinfo) == (2 << 4 | 9));
+    assert(qw::playerColors(p.players[3].userinfo) == qw::colorPair(2, 9));
     p.models = {"", "maps/dm2.bsp", "progs/player.mdl", "progs/eyes.mdl"};
     p.playerModel = 2;
     p.validSequence = 5;
@@ -1306,7 +1306,7 @@ static void testPlayerColorScene() {
     qw::Scene sc;
     qw::buildScene(p, -1, sc);
     assert(sc.entities.size() == 3);
-    assert(sc.entities[0].slot == 3 && sc.entities[0].colors == (2 << 4 | 9));
+    assert(sc.entities[0].slot == 3 && sc.entities[0].colors == qw::colorPair(2, 9));
     assert(sc.entities[1].colors == -1 && sc.entities[2].colors == -1);
     p.players[0].userinfo = "\\team\\red";
     p.players[3].userinfo += "\\team\\red";
@@ -1408,11 +1408,11 @@ static void testSettings() {
     qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\nvsync 0\nfov 110\nfov 20\nfov 9x\n");
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud && !s.vsync && s.fov == 110);
     { int f = 0; assert(qw::Settings::parseFov("090", f) && f == 90 && !qw::Settings::parseFov("131", f) && !qw::Settings::parseFov(" 90", f) && f == 90); }
-    { int c = -1; assert(qw::Settings::parseColors("4 13", c) && c == (4 << 4 | 13) && !qw::Settings::parseColors("4 14", c) && qw::Settings::parseColors("4", c) && c == (4 << 4 | 4) && !qw::Settings::parseColors("4 1x", c) && qw::Settings::parseColors("off", c) && c == -1); }
+    { int c = -1; assert(qw::Settings::parseColors("4 13", c) && c == qw::colorPair(4, 13) && !qw::Settings::parseColors("4 35", c) && qw::Settings::parseColors("17 34", c) && c == qw::colorPair(17, 34) && qw::Settings::parseColors("4", c) && c == qw::colorPair(4, 4) && !qw::Settings::parseColors("4 1x", c) && qw::Settings::parseColors("off", c) && c == -1); }
     { int v = 100; assert(qw::Settings::parseScale("50", v) && v == 50 && !qw::Settings::parseScale("24", v) && !qw::Settings::parseScale("101", v) && v == 50); }
     s.renderScale = 60;
     assert(qw::Settings::parse(s.serialize()).renderScale == 60);
-    s.teamColor = 4 << 4 | 13;
+    s.teamColor = qw::colorPair(22, 13);
     s.noSkins = true;
     s.enemySkin = "red";
     assert(qw::Settings::parse(s.serialize()).noSkins && qw::Settings::parse(s.serialize()).enemySkin == "red");
@@ -1492,21 +1492,23 @@ static void testBrowserParse() {
 }
 
 static void testPlayerColors() {
-    assert(qw::playerColors("\\name\\topcolor\\bottomcolor\\99\\topcolor\\12") == (12 << 4 | 13));  // a value named like a key is skipped
+    assert(qw::playerColors("\\name\\topcolor\\bottomcolor\\99\\topcolor\\12") == qw::colorPair(12, 13));  // a value named like a key is skipped
     assert(qw::playerColors("\\name\\x") == 0);
-    assert(qw::playerColors("\\topcolor\\99999999999999999999\\bottomcolor\\-5") == (13 << 4 | 0));
+    assert(qw::playerColors("\\topcolor\\99999999999999999999\\bottomcolor\\-5") == qw::colorPair(13, 0));
     std::string info = "\\name\\a\\topcolor\\4\\team\\red";
     qw::setInfoKey(info, "topcolor", "11");
     assert(info == "\\name\\a\\team\\red\\topcolor\\11");
     assert(!qw::setInfoKey(info, "topcolor", "1\\name\\x") && !qw::setInfoKey(info, "a\"b", "1") && !qw::setInfoKey(info, "k", std::string(64, 'x')));
     { std::string full = "\\k\\" + std::string(190, 'x'), was = full; assert(!qw::setInfoKey(full, "t", "1") && full == was); }
     info = "\\name\\a\\team\\red\\topcolor\\11";
-    assert(qw::playerColors("\\topcolor\\  12") == (12 << 4));
+    assert(qw::playerColors("\\topcolor\\  12") == qw::colorPair(12, 0));
     qw::setInfoKey(info, "team", "");
     assert(info == "\\name\\a\\topcolor\\11");
-    std::vector<uint8_t> skin = {0, 16, 31, 96, 111, 200};
-    qw::translateSkin(skin, 4 << 4 | 12);
-    assert((skin == std::vector<uint8_t>{0, 64, 79, 207, 192, 200}));
+    std::array<uint8_t, 768> pal;
+    for (size_t i = 0; i < pal.size(); i++) pal[i] = static_cast<uint8_t>(i / 3);
+    const auto worn = qw::playerPalette(pal, qw::colorPair(4, 12)), lime = qw::playerPalette(pal, qw::colorPair(17, 1));
+    assert(worn[16 * 3] == 64 && worn[31 * 3] == 79 && worn[96 * 3] == 207 && worn[111 * 3] == 192 && worn[200 * 3] == 200 && worn[0] == 0);
+    assert(lime[31 * 3] == 191 && lime[31 * 3 + 1] == 255 && lime[31 * 3 + 2] == 0 && lime[96 * 3] == 16 && qw::playerPalette(pal, -1) == pal);
 }
 
 static void testPcxSkin() {

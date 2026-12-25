@@ -112,7 +112,7 @@ private:
     // The remade player (progs/player.md3): a picture, and two grey ones for what takes the shirt's and the trousers' colour.
     struct Body { std::optional<Picture> base, shirt, pants; std::set<int> models; } body_;
     int bodySkin(int colors);
-    std::vector<uint8_t> dressed(const MdlModel& md, int colors, const std::string& name);  // the original skin or skins/NAME.pcx, in those colours
+    std::vector<uint8_t> dressed(const MdlModel& md, const std::string& name);  // the original skin or skins/NAME.pcx, in those colours
     int tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout);  // e.tint over what they wear
     int pictureSkin(const std::string& name, bool ownLayout);  // skins/NAME.png, .tga or .jpg, -1 = none; ownLayout: for the remade body
     static constexpr int kSkinComing = -2;

@@ -201,7 +201,7 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     return first >= last || r_.updateLightmap(atlas_, err, first, last);
 }
 
-std::vector<uint8_t> Assets::dressed(const MdlModel& md, int colors, const std::string& name) {
+std::vector<uint8_t> Assets::dressed(const MdlModel& md, const std::string& name) {
     std::vector<uint8_t> skin = md.skin;
     if (!name.empty()) {
         auto [it, fresh] = pcxSkins_.try_emplace(name);
@@ -210,7 +210,6 @@ std::vector<uint8_t> Assets::dressed(const MdlModel& md, int colors, const std::
                 if ((it->second = loadPcxSkin(*bytes, md.skinWidth, md.skinHeight))) padSkin(md, *it->second);
         if (it->second) skin = *it->second;  // missing or bad: the model's skin, like QW falls back to base
     }
-    translateSkin(skin, colors);
     return skin;
 }
 
@@ -218,11 +217,11 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
     if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
     SlotSkin& s = slotSkins_[slot];
     if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
-    const std::vector<uint8_t> skin = dressed(md, colors, name);
+    const std::vector<uint8_t> skin = dressed(md, name);
     std::string err;
-    if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, palette_, err);
+    if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, playerPalette(palette_, colors), err);
     else {  // first use of the slot (only progs/player.mdl is coloured, so one skin per slot per map)
-        const int made = r_.createSkin(model, skin, palette_, err);
+        const int made = r_.createSkin(model, skin, playerPalette(palette_, colors), err);
         s.ok = made >= 0;
         if (s.ok) s.skin = made;
     }
@@ -302,13 +301,13 @@ int Assets::tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout)
     const std::string name = "#" + std::to_string(e.tint) + "/" + std::to_string(e.tintMode) + look;
     if (const auto it = pictureSkins_.find({name, ownLayout}); it != pictureSkins_.end() && it->second != kSkinComing) return it->second;
     std::vector<uint8_t> plain;  // dressed() keeps a cache of its own: not for a thread
-    if (e.tintMode && !ownLayout && !pictureSkins_.contains({name, ownLayout})) plain = dressed(md, e.colors, e.skin);
-    return skinOf(name, ownLayout, [this, tint = e.tint, mode = e.tintMode, skin = e.skin, ownLayout, plain = std::move(plain), w = md.skinWidth, h = md.skinHeight] {
+    if (e.tintMode && !ownLayout && !pictureSkins_.contains({name, ownLayout})) plain = dressed(md, e.skin);
+    return skinOf(name, ownLayout, [this, tint = e.tint, mode = e.tintMode, skin = e.skin, colors = e.colors, ownLayout, plain = std::move(plain), w = md.skinWidth, h = md.skinHeight] {
         std::optional<Picture> p;
         if (!mode) p = Picture{1, 1, {0, 0, 0, 0}};
         else if (ownLayout) p = body_.base;
         else if (!skin.empty()) p = loadPicture(vfs_, {"skins/" + skin});
-        if (!p) p = Picture{w, h, paletteToRgba(plain, palette_)};
+        if (!p) p = Picture{w, h, paletteToRgba(plain, playerPalette(palette_, colors))};
         for (size_t i = 0; i < p->rgba.size(); i++) {
             if (i % 4 == 3) continue;
             const int c = tint >> (16 - 8 * static_cast<int>(i % 4)) & 255, was = p->rgba[i];
@@ -322,14 +321,14 @@ int Assets::tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout)
 int Assets::bodySkin(int colors) {
     return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> {
         Picture p = *body_.base;
-        for (const auto& [layer, row] : {std::pair{&body_.shirt, colors >> 4 & 15}, std::pair{&body_.pants, colors & 15}}) {
+        for (const auto& [layer, color] : {std::pair{&body_.shirt, topOf(colors)}, std::pair{&body_.pants, bottomOf(colors)}}) {
             if (!*layer || (*layer)->rgba.size() != p.rgba.size()) continue;
             std::array<std::array<uint8_t, 3>, 256> shade;
             for (int g = 0; g < 256; g++) {
                 const float at = g / 255.0f * 15;
                 const int a = static_cast<int>(at), b = std::min(15, a + 1);
-                auto entry = [&](int i, int k) { return palette_[static_cast<size_t>((row * 16 + (row < 8 ? i : 15 - i)) * 3 + k)]; };  // rows 8 and up run from light to dark
-                for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(entry(a, k) + (entry(b, k) - entry(a, k)) * (at - a)));
+                const auto low = colorShade(color, a, palette_.data()), high = colorShade(color, b, palette_.data());
+                for (int k = 0; k < 3; k++) shade[g][k] = static_cast<uint8_t>(std::lround(low[k] + (high[k] - low[k]) * (at - a)));
             }
             const std::vector<uint8_t>& l = (*layer)->rgba;
             for (size_t i = 0; i < l.size(); i += 4)

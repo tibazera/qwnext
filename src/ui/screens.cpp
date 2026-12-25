@@ -1,3 +1,4 @@
+#include "client/colors.h"
 #include "ui/screens.h"
 
 #include <RmlUi/Core.h>
@@ -21,8 +22,11 @@
 namespace qw {
 
 // the 14 shirt colours of Quake's palette, one shade of each
-static const char* const kShirt[14] = {"#ababab", "#6b531f", "#6b6b97", "#4b4b0b", "#5f0000", "#835713", "#bf772f",
-                                       "#a77b5f", "#7f5b6f", "#8b4f6b", "#a3877b", "#4f6357", "#bba70f", "#2323bf"};
+static std::string shirtCss(int color) {
+    char css[8];
+    std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(kPlayerColors[std::clamp(color, 0, kLastColor)].rgb));
+    return css;
+}
 // Servidores page, right side: a player and a serverinfo line of the selected server.
 struct Person {
     std::string name, team, frags, ping, top = {}, bottom = {};  // shirt and trousers; none for a line that is not a player
@@ -51,6 +55,7 @@ struct Swatch {
     std::string look = {};  // "letters" (a charset's), "mark" (a crosshair) or "font" (its name written in it)
     std::string font = "DejaVu Sans";
     std::vector<std::string> pics = {};  // look "hud" (a set of HUD pictures) and "gun" (a weapon skin): side by side over the text
+    std::string name = {};  // of the colour: the row says which one is on
     bool operator==(const Swatch&) const = default;
 };
 // Lines with ezQuake's colour codes, as the documents draw them.
@@ -836,6 +841,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         auto colors = [&m](const char* tab, const char* label, const char* cmd, std::vector<Swatch> s) {
             Opt o{tab, m.t(label), "", "", "", "", false};
+            for (const Swatch& w : s)
+                if (w.on && !w.name.empty()) o.label += ": " + m.t(w.name);
             o.swatches = std::move(s);
             o.cmd = cmd;
             return o;
@@ -867,7 +874,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
             std::vector<Swatch> s;
-            for (int c = 0; c < 14; c++) s.push_back({kShirt[c], line(c), c == now});
+            for (int c = 0; c <= kLastColor; c++) {
+                s.push_back({shirtCss(c), line(c), c == now});
+                s.back().name = kPlayerColors[c].name;
+            }
             return s;
         };
         const auto tints = [&](const char* tab, const char* label, const std::string& cmd) {
@@ -880,12 +890,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 known = known || now == c;
                 s.push_back({rgbCss(rgb), cmd + " \"" + c + "\"", now == c});
             }
+            for (int c = 17; c <= kLastColor; c++) {  // unezQuake's
+                const std::string v = Settings::rgbText(static_cast<int>(kPlayerColors[c].rgb));
+                if (std::any_of(s.begin(), s.end(), [&](const Swatch& w) { return w.cmd == cmd + " \"" + v + "\""; })) continue;
+                known = known || now == v;
+                s.push_back({shirtCss(c), cmd + " \"" + v + "\"", now == v});
+            }
             if (int rgb = -1; !known && Settings::parseRgb(now, rgb) && rgb >= 0) s.push_back({rgbCss(rgb), cmd + " \"" + now + "\"", true});
             return colors(tab, label, cmd.c_str(), std::move(s));
         };
         const std::string none = "transparent";  // drawn as an empty box: no colour of our own
         auto teamColors = [&](const std::string& cmd, int now) {
-            std::vector<Swatch> s = quakeColors(now >= 0 && (now >> 4) == (now & 15) ? now & 15 : -1, [&](int c) { return cmd + " " + std::to_string(c); });
+            std::vector<Swatch> s = quakeColors(now >= 0 && topOf(now) == bottomOf(now) ? topOf(now) : -1, [&](int c) { return cmd + " " + std::to_string(c); });
             s.insert(s.begin(), {none, cmd + " off", now < 0});
             return s;
         };
@@ -1318,7 +1334,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                    std::to_string(s->pingMs) + " ms", s->roster, s->matchStatus, w ? std::to_string(w) : "",
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
             c.pingColor = s->pingMs < 40 ? "#5fd38a" : s->pingMs < 80 ? "#bfd159" : s->pingMs < 140 ? "#f2a640" : "#ff6b5e";
-            const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), kShirt[p.top], kShirt[p.bottom]}; };
+            const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), shirtCss(p.top), shirtCss(p.bottom)}; };
             if (tiles || isSel) c.shot = m.shotOf(s->map);
             if (tiles) {
                 char tint[8];

@@ -131,20 +131,20 @@ int flameKind(const SceneEntity& e) {
 }
 
 int playerColors(const std::string& userinfo) {
-    const int top = std::clamp(infoInt(userinfo, "topcolor"), 0, 13), bottom = std::clamp(infoInt(userinfo, "bottomcolor"), 0, 13);
-    return top << 4 | bottom;
+    const auto known = [&](const char* key) { const int c = std::max(infoInt(userinfo, key), 0); return c > kLastColor ? 13 : c; };
+    return colorPair(known("topcolor"), known("bottomcolor"));
 }
 
-void translateSkin(std::vector<uint8_t>& skin, int colors) {
-    if (colors < 0) return;
-    uint8_t map[256];
-    for (int i = 0; i < 256; i++) map[i] = static_cast<uint8_t>(i);
-    const int top = (colors >> 4) * 16, bottom = (colors & 15) * 16;
-    for (int i = 0; i < 16; i++) {  // rows past 7 run the other way (they are drawn bright to dark)
-        map[16 + i] = static_cast<uint8_t>(top < 128 ? top + i : top + 15 - i);
-        map[96 + i] = static_cast<uint8_t>(bottom < 128 ? bottom + i : bottom + 15 - i);
-    }
-    for (uint8_t& c : skin) c = map[c];
+// The palette a player's skin is drawn with: its rows 1 (shirt) and 6 (trousers) are what the skins paint them with.
+std::array<uint8_t, 768> playerPalette(std::array<uint8_t, 768> palette, int colors) {
+    if (colors < 0) return palette;
+    const std::array<uint8_t, 768> own = palette;
+    for (const auto& [row, color] : {std::pair{1, topOf(colors)}, std::pair{6, bottomOf(colors)}})
+        for (int i = 0; i < 16; i++) {
+            const auto c = colorShade(color, i, own.data());
+            std::copy(c.begin(), c.end(), palette.begin() + (row * 16 + i) * 3);
+        }
+    return palette;
 }
 
 // A player body left as a packet entity (dead body, KTX bots) points at its player by colormap 1..32.

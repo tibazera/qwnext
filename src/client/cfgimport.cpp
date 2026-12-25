@@ -125,8 +125,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
         const std::string cmd = k ? "enemycolor" : "teamcolor";
         int t = colors[2 * k], b = colors[2 * k + 1];
         if (t < 0 && b < 0) { r.commands.push_back(cmd + " off"); continue; }
-        t = std::clamp(t < 0 ? b : t, 0, 13);  // ezQuake keeps -1 per half; QWNext forces both halves
-        b = std::clamp(b < 0 ? t : b, 0, 13);
+        t = std::clamp(t < 0 ? b : t, 0, kLastColor);  // ezQuake keeps -1 per half; QWNext forces both halves
+        b = std::clamp(b < 0 ? t : b, 0, kLastColor);
         if (t != colors[2 * k] || b != colors[2 * k + 1])
             r.notes.push_back(cmd + " " + std::to_string(colors[2 * k]) + " " + std::to_string(colors[2 * k + 1]) + " -> " + std::to_string(t) + " " + std::to_string(b));
         r.commands.push_back(cmd + " " + std::to_string(t) + " " + std::to_string(b));

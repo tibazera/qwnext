@@ -70,7 +70,7 @@ std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
         if (e.model == kPlayerModel) {  // stands for 6 s, then every frame it has, ten a second; in two colours
             const int hands = g.vwep ? 240 : 0;  // before that, 3 s with each weapon
             int step = static_cast<int>(t * 10) % (hands + 203);
-            e.colors = 4 << 4 | 13;
+            e.colors = colorPair(4, 13);
             e.slot = kMaxClients - 1;
             if (step < hands) {
                 static const char* const kHeld[] = {"w_axe", "w_shot", "w_shot2", "w_nail", "w_nail2", "w_rock", "w_rock2", "w_light"};

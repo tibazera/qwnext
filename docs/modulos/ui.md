@@ -208,7 +208,7 @@ Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e apar
 
 - **`team NOME`**: no máximo 4 caracteres, mesmas regras do nome; `off` apaga.
 - **`skin NOME`**: só nomes seguros de skin; `off` apaga.
-- **`color TOPO [BAIXO]`**: cores de 0 a 13.
+- **`color TOPO [BAIXO]`**: cores de 0 a 34 (tabela em `client.md`, "Cores dos jogadores"). O menu mostra todas e escreve o nome da escolhida.
 
 Vão no userinfo da conexão seguinte (`\team`, `\skin`, `\topcolor`, `\bottomcolor`). Nas linhas de texto (Nome, Time, Skin), clicar roda `edit COMANDO VALOR`, que abre o console com a linha já digitada: basta editar e dar Enter. As cores da camisa e da calça andam de 0 a 13 pelas setas.
 

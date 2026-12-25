@@ -571,7 +571,7 @@ int main(int argc, char** argv) {
         }
         if (a == qw::Menu::Action::TeamColor || a == qw::Menu::Action::EnemyColor) {
             int& c = a == qw::Menu::Action::TeamColor ? settings.teamColor : settings.enemyColor;
-            c = c < 0 ? 0 : (c & 15) >= 13 ? -1 : ((c & 15) + 1) * 17;  // off, 0 0, 1 1 .. 13 13, off
+            c = c < 0 ? 0 : qw::bottomOf(c) >= qw::kLastColor ? -1 : qw::colorPair(qw::bottomOf(c) + 1, qw::bottomOf(c) + 1);  // off, 0 0, 1 1 and so on, off
             saveSettings();
         }
         if (a == qw::Menu::Action::ToggleVsync) {
@@ -1442,9 +1442,9 @@ int main(int argc, char** argv) {
                 if (session) session->forward("setinfo \"" + c + "\" \"" + (c == "team" ? settings.team : settings.skin) + "\"");
             }
             console.print(c + ": " + (c == "team" ? settings.team : settings.skin));
-        } else if (c == "color") {  // Quake: color TOP [BOTTOM], 0..13
+        } else if (c == "color") {  // Quake: color TOP [BOTTOM], 0..kLastColor
             int col;
-            if (w.size() >= 2 && qw::Settings::parseColors(rest(), col) && col >= 0) { settings.topColor = col >> 4; settings.bottomColor = col & 15; saveSettings();
+            if (w.size() >= 2 && qw::Settings::parseColors(rest(), col) && col >= 0) { settings.topColor = qw::topOf(col); settings.bottomColor = qw::bottomOf(col); saveSettings();
                 if (session) for (const auto& [k, v] : {std::pair{"topcolor", settings.topColor}, std::pair{"bottomcolor", settings.bottomColor}})
                     session->forward(std::string("setinfo \"") + k + "\" \"" + std::to_string(v) + "\""); }
             console.print("color " + std::to_string(settings.topColor) + " " + std::to_string(settings.bottomColor));
@@ -1850,7 +1850,7 @@ int main(int argc, char** argv) {
             const std::string a = rest();
             if (!blank(a)) {
                 if (qw::Settings::parseColors(a, v)) saveSettings();
-                else console.print(c + ": use off or TOP BOTTOM (0 to 13)");
+                else console.print(c + ": use off or TOP BOTTOM (0 to 34)");
             }
             console.print(c + " " + qw::Settings::colorsText(v));
         }
@@ -1876,6 +1876,11 @@ int main(int argc, char** argv) {
     };
     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+    const auto colorCss = [](int c) {
+        char css[8];
+        std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(qw::kPlayerColors[std::clamp(c, 0, qw::kLastColor)].rgb));
+        return c >= 0 && c < 14 ? std::string(kColor[c]) : std::string(css);
+    };
     auto wantedScale = [&](int ph) {
         const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());
         return wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5);
@@ -2007,15 +2012,15 @@ int main(int argc, char** argv) {
                 const std::string name = qw::infoStr(pi.userinfo, "name");
                 if (name.empty() || pi.userinfo.find("\\*spectator\\1") != std::string::npos) continue;
                 const int c = qw::playerColors(pi.userinfo);
-                const auto rgb = [&](int n) { return static_cast<uint32_t>(std::strtoul(kColor[n % 14] + 1, nullptr, 16)); };
+                const auto rgb = [&](int n) { return static_cast<uint32_t>(std::strtoul(colorCss(n).c_str() + 1, nullptr, 16)); };
                 const std::string on = qw::infoStr(pi.userinfo, "team");
-                s.players.push_back({name, pi.frags, k == who, rgb(c >> 4), rgb(c & 15)});
+                s.players.push_back({name, pi.frags, k == who, rgb(qw::topOf(c)), rgb(qw::bottomOf(c))});
                 if (radar && qw::playerCurrent(ps, k)) {
                     const auto& p = ps.playerStates[static_cast<size_t>(k)];
-                    s.radar.push_back({p.origin[0], p.origin[1], rgb(c & 15), k == who});
+                    s.radar.push_back({p.origin[0], p.origin[1], rgb(qw::bottomOf(c)), k == who});
                 }
                 auto t = std::find_if(s.teams.begin(), s.teams.end(), [&](const auto& x) { return x.name == on; });
-                if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(c >> 4), rgb(c & 15)});
+                if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(qw::topOf(c)), rgb(qw::bottomOf(c))});
                 else t->frags += pi.frags;
                 const qw::SvcParser::TeamInfo& live = ps.teamInfo[static_cast<size_t>(k)];
                 qw::EzHudState::Mate m{name, on};
@@ -3031,7 +3036,7 @@ int main(int argc, char** argv) {
                     for (const auto& [f, n] : order) {
                         const int c = qw::playerColors(parser()->players[n].userinfo);
                         const bool mine = n == (playing() ? parser()->playernum : scene.tracked);
-                        hs.best.push_back({(mine ? "[" : "") + std::to_string(-f) + (mine ? "]" : ""), kColor[(c >> 4) % 14], kColor[(c & 15) % 14]});
+                        hs.best.push_back({(mine ? "[" : "") + std::to_string(-f) + (mine ? "]" : ""), colorCss(qw::topOf(c)), colorCss(qw::bottomOf(c))});
                     }
                 }
                 hs.scores = showScores || parser()->intermission;
@@ -3096,7 +3101,7 @@ int main(int argc, char** argv) {
                         const bool mate = k == me || (!myTeam.empty() && qw::infoStr(pi.userinfo, "team") == myTeam);
                         const int look = !cvarInt("scr_scoreboard_forcecolors") ? -1 : mate ? forced.teamColors : forced.enemyColors, c = look >= 0 ? look : qw::playerColors(pi.userinfo);
                         qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
-                                            std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
+                                            std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), colorCss(qw::topOf(c)), colorCss(qw::bottomOf(c)), k == me};
                         if (cvarInt("scr_scoreboard_afk") && cvarInt("scr_scoreboard_afk_style") == 1 && std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()) & 2) r.minutes = "afk";
                         if (!account.empty()) {
                             const qw::TextRun mark = qw::colorRuns(cvar("scr_scoreboard_login_indicator").value_or(""), r.nameColor)[0];

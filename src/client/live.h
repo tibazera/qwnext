@@ -45,7 +45,7 @@ struct LiveOptions {
     int timeout = 15;       // cl_timeout: seconds without a packet before it gives up
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
-    int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..13
+    int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..kLastColor
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
     std::string info;  // more of the userinfo, "\\key\\value" pairs (setinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none

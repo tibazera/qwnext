@@ -4,6 +4,7 @@
 #include <array>
 #include <string>
 #include <vector>
+#include "client/colors.h"
 #include "proto/svc.h"
 
 namespace qw {
@@ -17,7 +18,7 @@ struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
     int frame = 0;
     float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
-    int colors = -1;  // progs/player.mdl bodies: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
+    int colors = -1;  // progs/player.mdl bodies: colorPair of their shirt and trousers; -1 = skin as is
     int number = 0;   // packet entity number (trails follow it), kRdMaxEdicts + n for the n-th static one, 0 = neither
     int effects = 0;  // of a living player: 64 quad, 128 pent (teamquadskin and the like)
     int skinnum = 0;  // which of the model's own skins (green, yellow and red armour are one model)
@@ -44,10 +45,10 @@ std::string playerSkinName(const std::string& userinfo);
 std::string infoStr(const std::string& info, const std::string& key);  // a \\key\\value userinfo field, "" if absent
 std::string safeSkinName(std::string name);  // the same rules for any name: the name, or empty
 
-// QW userinfo colours of a player: topcolor << 4 | bottomcolor, each clamped to 0..13 like the original client.
+// QW userinfo colours of a player: colorPair. Above the ones we know: 13, like the original client.
 int playerColors(const std::string& userinfo);
 // The 16-entry shirt (16..31) and pants (96..111) palette rows of a skin, moved to the player's colours (R_TranslatePlayerSkin).
-void translateSkin(std::vector<uint8_t>& skin, int colors);
+std::array<uint8_t, 768> playerPalette(std::array<uint8_t, 768> palette, int colors);
 
 // A dynamic light (Quake dlight): lights the world and alias models within radius units.
 struct SceneLight {

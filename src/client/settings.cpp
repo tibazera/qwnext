@@ -1,3 +1,4 @@
+#include "client/colors.h"
 #include "client/settings.h"
 
 #include <algorithm>
@@ -41,13 +42,13 @@ bool Settings::parseColors(const std::string& text, int& out) {
         auto [q, ec2] = std::from_chars(p + 1, end, b);
         if (ec2 != std::errc() || q != end) return false;
     }
-    if (t < 0 || t > 13 || b < 0 || b > 13) return false;
-    out = t << 4 | b;
+    if (t < 0 || t > kLastColor || b < 0 || b > kLastColor) return false;
+    out = colorPair(t, b);
     return true;
 }
 
 std::string Settings::colorsText(int c) {
-    return c < 0 ? "off" : std::to_string(c >> 4) + " " + std::to_string(c & 15);
+    return c < 0 ? "off" : std::to_string(topOf(c)) + " " + std::to_string(bottomOf(c));
 }
 
 std::string Settings::cleanName(const std::string& s) {
@@ -193,7 +194,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "noskins" && (value == "0" || value == "1")) s.noSkins = value == "1";
         else if (key == "team") s.team = cleanName(value).substr(0, 4);
         else if (key == "skin") s.skin = safeSkinName(value);
-        else if (key == "color") { int c; if (parseColors(value, c) && c >= 0) { s.topColor = c >> 4; s.bottomColor = c & 15; } }
+        else if (key == "color") { int c; if (parseColors(value, c) && c >= 0) { s.topColor = topOf(c); s.bottomColor = bottomOf(c); } }
         else if (key == "show_fps" && (value == "0" || value == "1")) s.showFps = value == "1";
         else if ((key == "r_dynamic" || key == "r_fullbright") && (value == "0" || value == "1"))
             (key == "r_dynamic" ? s.dynamicLights : s.fullbright) = value == "1";

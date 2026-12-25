@@ -24,8 +24,8 @@ struct Settings {
     static bool parseScale(const std::string& text, int& out);
     bool noSkins = false;                  // ezQuake noskins: model skin for everyone
     std::string teamSkin, enemySkin;       // forced skins/NAME.pcx, empty = off (safe names only)
-    int teamColor = -1, enemyColor = -1;  // forced top << 4 | bottom (0..13 each), -1 = off (ezQuake teamcolor/enemycolor)
-    static bool parseColors(const std::string& text, int& out);  // "off", "TOP BOTTOM" or "BOTH", each 0..13
+    int teamColor = -1, enemyColor = -1;  // forced colorPair, -1 = off (ezQuake teamcolor/enemycolor)
+    static bool parseColors(const std::string& text, int& out);  // "off", "TOP BOTTOM" or "BOTH", each 0..kLastColor
     static std::string colorsText(int c);  // inverse of parseColors
     float volume = 0.7f;  // master sound volume 0..1 (ezQuake "volume")
     static bool parseVolume(const std::string& text, float& out);  // a number 0..1
@@ -38,7 +38,7 @@ struct Settings {
     std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
     std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
-    int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..13 (Quake "color TOP BOTTOM")
+    int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..kLastColor (Quake "color TOP BOTTOM")
     bool showFps = true;
     bool showClock = false;
     bool viewBob = true;
