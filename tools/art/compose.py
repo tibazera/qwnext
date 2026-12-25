@@ -3269,6 +3269,325 @@ def _(c):
         cover(c, x, y, w, 6.4)
         c.fill(np.array(CHAR) * (.85 + .35 * c.rng.random()), c.grain("city5_3"), plate(c, x + .3, y + .3, w - .6, 5.8, 1.6, 1.0, 1))
 
+# steam, thor, sabbath, qube, cpm3a, cpm3qw, efdm8, fmc
+RED2, YELLOW, SOOT, DARK = (184, 102, 96), (208, 152, 78), (112, 108, 108), (104, 98, 98)
+
+
+def peeled(c, much=.5):  # paint gone in runs: the concrete below shows
+    on = np.clip((c.noise(4, 3.5) + .5 * c.noise(1.4, 2) - 1.5 + much) * 2.5, 0, 1)
+    c.height -= c.blur(on, .15) * .35
+    c.fill((136, 130, 128), c.grain("city5_3", 1, 0, .4), on * .85)
+
+
+def lined(c, tone, coat=concrete):  # ledges crowding towards the top
+    coat(c, tone, .2, .2)
+    ledges(c, [(0, 1.6, .6), (3, 1.2, .5), (6, 1.2, .5), (12, 1.2, .5), (24, .8, .4), (32, .8, .4), (48, .8, .4), (55, .8, .4), (72, .8, .4), (88, .8, .4), (103, .8, .4), (119, 1.2, .5), (122, 1.2, .5), (125, 2, .7)])
+
+
+for _n, _t, _p in (("blk2", SOOT, 0), ("red2", RED2, .5), ("ylw", YELLOW, .45)):
+    tex("conc_c01_" + _n, 128, 128)(lambda c, t=_t, p=_p: (concrete(c, t, .3, .2), p and peeled(c, p)))
+for _n, _t, _p in (("blk", COAL, 0), ("blk2", SOOT, 0), ("gry3", (142, 135, 133), 0), ("red2", RED2, .5), ("ylw", YELLOW, .4), ("blu2", (110, 120, 170), .4), ("orng1", (190, 118, 70), .4), ("prpl1", (140, 104, 150), .4)):
+    tex("conc_t02_" + _n, 128, 128)(lambda c, t=_t, p=_p: (lined(c, t), p and peeled(c, p)))
+for _n, _t in (("blk", COAL), ("blk2", SOOT)):
+    tex("conc_w04_" + _n, 128, 128)(lambda c, t=_t: masonry(c, bond(4, 1, 128, 128), t, "city5_3", gap=.7, bevel=.5, rough=.25, pits=.25, tint=.05, mortar=.45, amount=.6))
+for _n, _t, _p in (("blk", COAL, 0), ("ylw", YELLOW, .3), ("red2", RED2, .3), ("grn", (118, 140, 104), .3)):
+    tex("conc_w_16_" + _n, 128, 128)(lambda c, t=_t, p=_p: (masonry(c, uneven(c, 16, 10), t, "city5_3", gap=.8, bevel=.6, rough=.5, pits=.35, tint=.12, mortar=.45, amount=.7), p and peeled(c, p)))
+for _n, _t, _p in (("red2", RED2, .4), ("ylw", YELLOW, .4), ("blk", COAL, 0)):
+    tex("conc_t01_" + _n, 128, 128)(lambda c, t=_t, p=_p: (T["conc_t01_gry3"][2](c), c.color.__imul__(np.array(t, np.float32) / 142), p and peeled(c, p)))
+
+
+@tex("urb_st06_blk", 128, 128)
+def _(c):  # coarse tar and grit
+    c.fill((116, 108, 106), c.grain("city5_3", 1, 0, .4) * (1 + .1 * c.noise(1, rough=1.1)))
+    c.height += c.noise(.9, rough=1.1) * .22 + c.noise(5) * .15
+
+
+@tex("conc_f04_blk", 128, 128)
+def _(c):  # squares of dots between plain bands
+    concrete(c, COAL, .2, .15)
+    for i in range(4):
+        for j in range(4):
+            d = c.rect(32 * i + 5, 32 * j + 5, 22, 22)
+            c.height -= np.exp(-(d / .35) ** 2) * .8
+            for k in range(8):
+                for m in range(8):
+                    q = np.hypot(c.wrap(c.x - 32 * i - 7.2 - 2.5 * k, 128), c.wrap(c.y - 32 * j - 7.2 - 2.5 * m, 128))
+                    c.height -= np.exp(-(q / .4) ** 2) * .7
+
+
+def hexes(c, tone, n, gap=.35):  # six-sided stones: n across, n rows
+    w, h = c.w / n, c.h / n
+    c.fill(tone, c.grain("city5_3", 1, 0, .6))
+    first = np.full_like(c.x, 1e9); second = first.copy(); which = np.zeros(c.x.shape, np.int32)
+    for j in range(n):
+        for i in range(n):
+            q = np.hypot(c.wrap(c.x - (i + .5 * (j % 2) + .25) * w, c.w), c.wrap(c.y - (j + .5) * h, c.h) * 1.12)
+            near = q < first
+            second = np.where(near, first, np.minimum(second, q)); which[near] = j * n + i; first = np.where(near, q, first)
+    up = np.clip((second - first) / 2 / gap - .4 + c.noise(4) * .25, 0, 1)
+    c.height += np.sqrt(up * (2 - up)) * .8 + c.noise(1.2, rough=1.2) * .08
+    c.color *= ((.45 + .55 * up) * c.each(which, .12))[..., None]
+
+
+tex("conc_f05_blk2", 128, 128)(lambda c: hexes(c, SOOT, 8))
+tex("stn_f05_blk1", 128, 128)(lambda c: hexes(c, DARK, 12, .5))
+tex("stn_c07_blk1", 128, 128)(lambda c: concrete(c, DARK, .3, .3))
+tex("stn_t01b_blk1", 128, 128)(lambda c: lined(c, DARK))
+tex("stn_t01a_blk1", 128, 128)(lambda c: lined(c, DARK))
+tex("stn_w08_blk1", 128, 128)(lambda c: masonry(c, uneven(c, 16, 11), DARK, "city5_3", gap=.5, bevel=.4, rough=.4, pits=.3, tint=.13, mortar=.6, amount=.7))
+tex("stn_w04_blk1", 128, 128)(lambda c: masonry(c, uneven(c, 21, 9), DARK, "city5_3", gap=.6, bevel=.6, rough=.35, pits=.35, tint=.12, mortar=.35, amount=.7))
+tex("stn_w11_blk1", 128, 128)(lambda c: masonry(c, bond(4, 2, 128, 128), DARK, "city5_3", gap=.9, bevel=.8, rough=.4, pits=.4, tint=.06, mortar=.4, amount=.8))
+tex("stn_c03_red2", 128, 128)(lambda c: masonry(c, uneven(c, 12, 12), (186, 100, 96), "city5_3", gap=.5, bevel=.6, rough=.4, pits=.35, tint=.18, mortar=.5, amount=.8))
+
+
+def chequer(c, n, one, two, gap=.4, luck=None):  # square stones of two colours
+    s = c.w / n
+    masonry(c, [(s * i, s * j, s, s) for j in range(n) for i in range(n)], one, "city5_3", gap=gap, bevel=.4, rough=.25, pits=.25, tint=.12, mortar=.45, amount=.7)
+    i, j = (c.x // s).astype(int) % n, (c.y // s).astype(int) % n
+    pick = (i + j) % 2 == 1 if luck is None else (c.rng.random((n, n)) < luck)[j, i]
+    c.color *= np.where(pick[..., None], np.array(two, np.float32) / np.array(one, np.float32), 1)
+
+
+tex("stn_f02b_red2", 128, 128)(lambda c: chequer(c, 16, (92, 88, 88), (170, 92, 88)))
+tex("stn_f13_blk1", 128, 128)(lambda c: chequer(c, 16, (96, 92, 94), (138, 84, 84), luck=.4))
+
+
+@tex("mrbl_orn1_3", 128, 128)
+def _(c):  # marble cut in squares set on their corners inside squares
+    c.fill((118, 118, 122), c.grain("ground1_5", 1, 0, .3) * (1 + .16 * c.noise(9)))
+    for ox, oy in ((0, 0), (64, 0), (0, 64), (64, 64)):
+        dx, dy = np.abs(c.wrap(c.x - ox - 32, 128)), np.abs(c.wrap(c.y - oy - 32, 128))
+        for d in (32 - np.maximum(dx, dy), (32 - dx - dy) * .7, 16 - np.maximum(dx, dy), (48 - dx - dy) * .7):
+            line = np.exp(-(d / .3) ** 2)
+            c.height -= line * .5
+            c.color *= (1 - .45 * line)[..., None]
+        c.color *= np.where((dx + dy < 32) & (np.maximum(dx, dy) > 16), .84, 1)[..., None]
+
+
+def rusty(c, tone, much=.3, runs=3):  # bare sheet with rust running down it
+    c.fill(tone, c.grain("metal1_6", 1, 0, .9))
+    c.height += c.noise(7) * .15 + c.noise(1, rough=1.2) * .05
+    c.fill((158, 92, 54), c.grain("metal2_2"), np.clip((c.noise(5, runs) + .4 * c.noise(1.5) - 1.2 + much) * 1.6, 0, .85))
+
+
+def channel(c, tone, rust):  # panels around a stack of dark boxes, a red lamp on one
+    rusty(c, tone, rust)
+    for x, y, w, h in ((-8, 0, 64, 62), (76, 0, 60, 62), (-8, 74, 40, 62), (34, 74, 32, 54), (68, 66, 60, 62)):
+        d = c.rect(x, y, w, h, 1.5)
+        for q in (0, 6):
+            seam = np.exp(-((d - q) / .4) ** 2)
+            c.height -= seam * (1.2 if q == 0 else .5)
+            c.fill((120, 74, 48), None, np.exp(-((d - q) / 1.0) ** 2) * .5)
+    cover(c, 57, -8, 18, 72)
+    c.fill((62, 60, 62), c.grain("metal2_2"), np.clip(c.rect(57, -8, 18, 72) * c.k / 2, 0, 1))
+    for x, y, w, h in ((58, 1, 16, 9), (58, 11, 7, 10), (66, 11, 8, 10), (58, 22, 16, 8), (58, 31, 7, 16), (66, 31, 8, 7), (66, 39, 8, 8), (58, 48, 16, 14)):
+        c.fill((104, 98, 98), c.grain("metal2_2"), plate(c, x, y, w, h, 1.5, .6))
+    cover(c, 0, 64, 32, 8)
+    for i in range(4):
+        c.fill((92, 86, 86), c.grain("metal2_2"), plate(c, 8 * i + .5, 64.5, 7, 7, 1.4, .6))
+    d = np.hypot(c.x - 72, c.y - 58)
+    c.fill((225, 40, 34), None, np.clip((1.3 - d) * c.k / 2, 0, 1))
+
+
+tex("twall3sm_rust1", 128, 128)(lambda c: channel(c, (176, 108, 78), .3))
+tex("twall3sm_rust3", 128, 128)(lambda c: channel(c, (158, 152, 152), .05))
+tex("twall4sm_rust3", 128, 128)(lambda c: channel(c, (166, 158, 156), .1))
+tex("twall4sm_blk1", 128, 128)(lambda c: channel(c, (112, 104, 104), -.2))
+tex("techwall3_red1", 128, 128)(lambda c: octagons(c, (172, 96, 80)))
+tex("ind_dp01_grey1", 128, 128)(lambda c: meshed(c, (142, 132, 132), 1, False))
+tex("techflat1_rst3", 128, 128)(lambda c: rusty(c, (150, 140, 138), .25, 6))
+tex("techflat2_rst3", 128, 128)(lambda c: (rusty(c, (150, 144, 144), .1, 1), [pit(c, -8, y, 144, .7) for y in (3, 16, 32, 63, 110)]))
+for _n, _t in (("rst2b", (112, 98, 100)), ("rst3", (142, 130, 128))):
+    tex("ind_t02_" + _n, 128, 128)(lambda c, t=_t: (rusty(c, t, -.1, 1), ledges(c, [(y, 1, .5) for y in (0, 4, 7, 12, 24, 31, 47, 55, 72, 88, 104, 119, 122, 125)]), [c.fill((150, 88, 52), None, np.exp(-(c.wrap(c.y - y - 1.4, 128) / .5) ** 2) * .7) for y in (0, 4, 7, 12, 24, 31, 47, 55, 72, 88, 104, 119, 122, 125)]))
+
+
+def tread(c, tone, step, size=(3.0, .9), rust=0.0):  # raised lozenges, turned one against the next
+    c.fill(tone, c.grain("metal1_6", 1, 0, .8))
+    n = round(c.w / step)
+    for j in range(n):
+        for i in range(n):
+            u, v = c.wrap(c.x - (i + .5) * step, c.w), c.wrap(c.y - (j + .5) * step, c.h)
+            near = np.maximum(np.abs(u), np.abs(v)) < step
+            s = 1 if (i + j) % 2 else -1
+            a, b = (u + s * v) * .707, (u - s * v) * .707
+            q = np.clip(1 - np.hypot(a / size[0], b / size[1]), 0, 1) * near
+            c.height += np.minimum(q * 3, 1) * .8
+            c.shine += np.minimum(q * 3, 1) * .15
+    if rust:
+        c.fill((140, 84, 52), None, np.clip(c.noise(6) * .4 - .3 + rust, 0, .5))
+
+
+tex("clang_floor2", 128, 128)(lambda c: tread(c, (118, 100, 92), 8, (3.4, 1.0), .15))
+tex("techflr4_rst2b", 128, 128)(lambda c: tread(c, (120, 96, 88), 4, (1.8, .6), .2))
+
+
+@tex("mtqp2_1", 128, 128)
+def _(c):  # mesh in squares with rusted seams
+    meshed(c, (136, 132, 130), 8, False)
+    d = np.minimum(np.abs(c.wrap(c.x, 16)), np.abs(c.wrap(c.y, 16)))
+    c.fill((156, 106, 78), None, np.exp(-(d / .5) ** 2) * .7)
+
+
+@tex("conc_w09_gry3", 128, 128)
+def _(c):  # slabs of concrete laid in and out of one another
+    concrete(c, (118, 112, 110), .3, .2)
+    for _k in range(170):
+        w, h = [float(v) for v in c.rng.choice((6, 9, 14, 20, 28), 2)]
+        x, y, up = float(c.rng.integers(32) * 4), float(c.rng.integers(32) * 4), .4 + 2.6 * float(c.rng.random())
+        cover(c, x, y, w, h)
+        t = .86 + .28 * float(c.rng.random())
+        c.fill([v * t for v in (146, 138, 136)], c.grain("city5_3", 1, 0, .7), plate(c, x, y, w, h, up, .5, .2))
+        if min(w, h) > 12 and c.rng.random() < .25:
+            pit(c, x + 2, y + h - 4, w - 4, 1.6)
+
+
+@tex("conc_w14_gry3", 128, 128)
+def _(c):  # long slabs with bolted lips
+    concrete(c, (146, 138, 136), .4, .3)
+    for y, h in ((3, 14), (18, 9), (35, 17), (62, 6), (69, 18), (93, 7), (112, 12)):
+        on = plate(c, -8, y, 144, h, 1.0, .6, .2)
+        c.color *= (1 + .08 * on)[..., None]
+        for x in (27, 91):
+            c.fill((104, 96, 94), c.grain("metal2_2"), plate(c, x, y + h - 1, 10, 2.2, 1.2, .5))
+
+
+@tex("conc_t05_blk1", 128, 128)
+def _(c):  # beams over rows of dark blocks
+    masonry(c, [(32 * i, y, 32, h) for y, h in ((58, 14), (74, 14), (89, 14), (105, 14)) for i in range(4)], (104, 100, 100), "city5_3", gap=1.0, bevel=.8, rough=.3, pits=.3, mortar=.35, amount=.7)
+    for y, h in ((0, 3), (5, 3), (10, 3), (15, 4), (21, 4), (28, 5), (36, 5), (44, 5), (52, 5), (71, 4), (86, 4), (102, 4), (119, 9)):
+        c.fill((136, 130, 130), c.grain("city5_3"), plate(c, -8, y, 144, h, 1.8, .7, .3))
+
+
+@tex("conc_b06_gry1", 128, 128)
+def _(c):  # sills of concrete around deep dark windows
+    concrete(c, (166, 158, 156), .3, .3)
+    for y in (2, 34, 66, 98):
+        for i in range(4):
+            d = c.rect(32 * i + 4, y + 2, 24, 24, 3)
+            c.height += np.clip(1 - np.abs(d + 1) / 1.6, 0, 1) * 1.4
+            on = np.clip(d * c.k / 2, 0, 1)
+            c.height -= c.blur(on, .3) * 3
+            c.fill((44, 44, 54), 1 + .35 * np.sin(c.x * 2 * np.pi / 2), on)
+
+
+def cyan(c, tone, line):  # a dark square quartered by a paler line
+    c.fill(tone, 1 + .04 * c.noise(6))
+    d = np.minimum(np.abs(c.wrap(c.x, 32)), np.abs(c.wrap(c.y, 32)))
+    c.fill(line, None, np.clip((1.1 - d) * c.k / 2, 0, 1))
+
+
+tex("64_cyan_3")(lambda c: cyan(c, (100, 126, 100), (150, 210, 170)))
+
+
+@tex("glsc1_1", 128, 128)
+def _(c):  # slate split along a slant
+    fy, fx = np.fft.fftfreq(c.ny)[:, None] * c.k, np.fft.rfftfreq(c.nx)[None] * c.k
+    f = np.fft.rfft2(c.rng.standard_normal((c.ny, c.nx)).astype(np.float32))
+    a, b = (fx - fy) * .707, (fx + fy) * .707
+    slant = np.fft.irfft2(f * (1 + (a * 26) ** 2 + (b * 2.2) ** 2) ** -1.4, s=(c.ny, c.nx)).astype(np.float32)
+    slant = (slant - slant.mean()) / slant.std()
+    c.height += slant * .5
+    c.fill((150, 150, 150), 1 + .14 * slant + .5 * np.clip(slant - 1.4, 0, 1))
+
+
+tex("e8_mtlwall1", 128, 128)(lambda c: (c.fill((116, 118, 122), c.grain("metal1_6", 1, 0, .8)), [plate(c, -8, 21.333 * i + 6, 144, 14, 1.6, 2.0, .3) for i in range(6)], [pit(c, -8, 21.333 * i + 3, 144, .7) for i in range(6)]))
+tex("base_flat_med", 128, 128)(lambda c: (c.fill((160, 160, 160), 1 + .06 * c.noise(3, 12) + .06 * c.noise(1, .08) + .05 * c.noise(12)), c.height.__iadd__(c.noise(1.5) * .06)))
+tex("e8basictrim2_bl", 128, 64)(lambda c: (c.fill((92, 92, 150), c.grain("metal1_6", 1, 0, .5)), [c.fill((120, 120, 122), c.grain("metal1_6"), plate(c, -8, y, 144, 7.5, 1.8, .8, .3)) for y in (0, 56.5)]))
+
+
+@tex("flr_tmtl_drk", 128, 128)
+def _(c):  # small lozenges between rusted lines
+    c.fill((96, 102, 78), c.grain("metal1_6", 1, 0, .7))
+    a, b = np.abs(c.wrap(c.x + c.y, 8)), np.abs(c.wrap(c.x - c.y, 8))
+    line = np.exp(-(np.minimum(a, b) / .7) ** 2)
+    c.height -= line * .9
+    c.fill((84, 56, 40), None, line * .8)
+
+
+@tex("city4_8")
+def _(c):  # big blocks of worn sandstone
+    masonry(c, [(-32, 0, 64, 16), (32, 0, 16, 16), (48, 0, 16, 16), (16, 16, 48, 16), (0, 16, 16, 16), (0, 32, 32, 16), (32, 32, 32, 16), (-16, 48, 32, 16), (16, 48, 32, 16)], (150, 118, 66), "city5_3", gap=1.6, bevel=1.4, rough=.4, pits=.5, tint=.12)
+
+
+tex("wizwood1_2")(lambda c: wood(c, [0, 16, 32, 48], (150, 84, 44), gap=.4, tint=.14))
+
+
+def bolted(c, tone, stripe=False):  # an old rusted plate, bolts down both sides
+    rusty(c, tone, .45, 2)
+    d = c.rect(0, 0, 128, 128)
+    c.height -= np.exp(-(d / .8) ** 2) * 1.4
+    if stripe:
+        band = np.clip(c.rect(-8, 86, 144, 16) * c.k / 2, 0, 1)
+        c.fill((176, 140, 62), c.grain("metal1_6"), band * ((c.x + c.y) % 32 < 16) * .85)
+        c.fill((70, 60, 52), c.grain("metal1_6"), band * ((c.x + c.y) % 32 >= 16) * .7)
+    c.rivets([(x, y) for x in (10, 118) for y in (14, 47, 79, 111)], 3.2, (112, 96, 80))
+
+
+tex("crypto1", 128, 128)(lambda c: bolted(c, (132, 114, 92)))
+tex("e2u3metl10_2", 128, 128)(lambda c: bolted(c, (132, 108, 76), True))
+tex("crypto_roof")(lambda c: rusty(c, (108, 98, 84), .3, 1))
+
+
+def lozenges(c, tone, step):  # a plate scored in lozenges
+    rusty(c, tone, .1, 1)
+    d = np.minimum(np.abs(c.wrap(c.x + c.y, step)), np.abs(c.wrap(c.x - c.y, step)))
+    c.height -= np.exp(-(d / .6) ** 2) * .9
+    c.color *= (1 - .5 * np.exp(-(d / .8) ** 2))[..., None]
+
+
+tex("crypto_floor1")(lambda c: lozenges(c, (138, 112, 78), 16))
+tex("crypto_floor2")(lambda c: lozenges(c, (118, 100, 76), 16))
+
+
+@tex("htek04_1", 128, 128)
+def _(c):  # a pale rolled shutter between two brass rails
+    c.fill((170, 134, 114), c.grain("metal1_6", 1, 0, .6))
+    c.height += np.abs(np.sin(c.y * np.pi / 6.4)) * 1.6
+    for y, h in ((0, 19), (118, 10)):
+        cover(c, -8, y, 144, h)
+        c.fill((128, 98, 48), c.grain("metal2_2"), plate(c, -8, y, 144, h, 2.0, 1.0, .3))
+    teethrow(c, 20.5, 2.6, 64, 1.0)
+    teethrow(c, 114, 2.6, 64, 1.0)
+
+
+tex("rock0_2", 256, 128)(lambda c: rocks(c, 12, 6, (134, 84, 50), "city5_3", gap=.8, bevel=4, warp=1.0, tint=.18))
+
+
+@tex("ob477", 128, 128)
+def _(c):  # pipes and boxes over the dark
+    c.fill((40, 36, 32), c.grain("metal2_2"))
+    for _k in range(130):
+        x, y, n = float(c.rng.integers(32) * 4), float(c.rng.integers(32) * 4), float(c.rng.choice((16, 24, 36, 48)))
+        up = c.rng.random() < .65
+        w, h = (3.2, n) if up else (n, 3.2)
+        d = c.rect(x, y, w, h, 1.5)
+        dome = np.sqrt(np.clip(1 - (1 - np.clip(d / 1.6, 0, 1)) ** 2, 0, 1))
+        on = np.clip(d * c.k / 2, 0, 1)
+        c.height = c.height * (1 - on) + on * (1 + dome * 1.6)
+        c.fill((104, 98, 86) if _k % 3 else (84, 96, 84), c.grain("metal2_2"), on)
+    for _k in range(9):
+        x, y, w = float(c.rng.integers(16) * 8), float(c.rng.integers(16) * 8), float(c.rng.choice((9, 12)))
+        cover(c, x, y, w, w)
+        c.fill((112, 96, 70), c.grain("metal2_2"), plate(c, x, y, w, w, 4, .9, .6))
+        teethrow(c, y + 3, w - 6, 3, 1.2, x + 1, x + w - 1)
+
+
+def circuit(c, line, glass):  # glowing outlines of plates of glass
+    c.fill([v * .3 for v in glass], None)
+    for _k in range(230):
+        w, h = [float(v) for v in c.rng.choice((4, 6, 8, 12, 16), 2)]
+        x, y = float(c.rng.integers(64) * 2), float(c.rng.integers(64) * 2)
+        dx, dy = np.abs(c.wrap(c.x - x - w / 2, 128)), np.abs(c.wrap(c.y - y - h / 2, 128))
+        d = np.minimum(np.minimum(w / 2 - dx, h / 2 - dy), (w / 2 + h / 2 - 2 - dx - dy) * .7)
+        on = np.clip(d * c.k / 2, 0, 1)
+        t = .35 + .5 * float(c.rng.random())
+        c.fill([v * t for v in glass], None, on)
+        c.fill(line, None, np.exp(-(d / .32) ** 2))
+
+
+for _n, _l, _g in (("blu2", (210, 235, 255), (120, 120, 200)), ("orng2", (255, 225, 170), (200, 120, 50)), ("grn1", (215, 255, 205), (90, 170, 80))):
+    tex("techlzr_" + _n, 128, 128)(lambda c, l=_l, g=_g: circuit(c, l, g))
+
 
 def make(job):
     name, src, out = job
