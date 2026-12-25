@@ -854,7 +854,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_simples" ? m.t("Simple remade") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p});
+                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p});
                 return s;
             }()),
             toggle("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, "Visible", "Hidden"),
