@@ -68,6 +68,9 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
 col1.by { color: #00e5ff; }
 #sv-search { border-color: #285368; }
 .sv-filters chip.on { background-color: #00e5ff; color: #050b13; }
+#sv card.tile.sel, #sv card.tile.sel:hover { border-color: #00e5ff; }
+tag.mode { background-color: #00e5ff; color: #050b13; }
+full { background-color: #00e5ff; }
 /* Ajustes (rml/settings.rml) */
 sec.on { background-color: #00e5ff; color: #041820; }
 .cfg-row.sel { background-color: #00e5ff30; }

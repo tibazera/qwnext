@@ -1998,7 +1998,7 @@ private:
             // Without culling the inside of a model shows where the near plane cuts it (the view weapon).
             vkCmdSetCullMode(cmd_, md.sprite ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
             float level[3] = {e.light, e.light, e.light};
-            for (size_t i = 0; i < nLights; i++) {  // R_DrawAliasModel: each dlight in reach adds (radius - distance)
+            for (size_t i = 0; i < nLights && !e.fullLight; i++) {  // R_DrawAliasModel: each dlight in reach adds (radius - distance)
                 const float dx = e.origin[0] - lights_[i].origin[0], dy = e.origin[1] - lights_[i].origin[1], dz = e.origin[2] - lights_[i].origin[2];
                 const float add = lights_[i].radius - std::sqrt(dx * dx + dy * dy + dz * dz);
                 if (add > 0)

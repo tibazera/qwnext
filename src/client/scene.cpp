@@ -77,6 +77,8 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
         if (const int c = mate ? f.teamColors : f.enemyColors; c >= 0) e.colors = c;
         if (f.noSkins) e.skin.clear();
         if (const std::string& k = mate ? f.teamSkin : f.enemySkin; !k.empty()) e.skin = k;
+        const int power = (e.effects & 64 ? 1 : 0) + (e.effects & 128 ? 2 : 0);
+        if (const auto& all = mate ? f.teamPower : f.enemyPower; power && !all[power - 1].empty()) e.skin = all[power - 1];
     }
 }
 
@@ -256,6 +258,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
             se.slot = j;
             se.colors = playerColors(p.players[j].userinfo);
             se.skin = playerSkinName(p.players[j].userinfo);
+            se.effects = p.playerStates[j].effects;
         }
         if (opt.vwep && !opt.vwep->empty() && !opt.vwep->front().empty() && o.modelindex == p.playerModel && p.playerModel) {  // CL_AddVWepModel
             int held = o.weapon;

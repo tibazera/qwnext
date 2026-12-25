@@ -25,7 +25,7 @@ swatch { display: block; width: 20dp; height: 20dp; margin-left: 4dp; line-heigh
 swatch:hover { border-color: #ffffffa0; }
 swatch.on { border-color: #ffffff; }
 /* Words to pick from, all in sight (Arsenal). */
-.cfg-row.wide { min-height: 64dp; }
+.cfg-row.wide { min-height: 64dp; align-items: flex-start; padding: 8dp 20dp; }
 .cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
 .cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; margin: 3dp 0; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }

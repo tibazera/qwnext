@@ -71,6 +71,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     moreSkins_.clear();
     body_ = {};
     pcxSkins_.clear();
+    pictureSkins_.clear();
     itemBrushes_.clear();
     map_.clear();
     world_.reset();
@@ -117,6 +118,7 @@ bool Assets::step(std::string& err, bool wait) {
         fullbright_ = false;
         if (!r_.loadWorld(*world_, atlas_, palette_, err)) { err = next_ + ": " + err; return false; }
         for (WorldTexture& t : world_->textures) t.picture = {};  // on the GPU now
+        floor_ = FloorLight(*world_);
         map_ = next_;
         faces_ = world_->faces.size();
         atlasSize_ = atlas_.size;
@@ -195,6 +197,50 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
     s.colors = colors;
     s.name = name;
     return s.ok ? s.skin : -1;  // -1: the model's own skin
+}
+
+// ezQuake's 24-bit skins: worn as they are, without the player's colours. The remade body has a layout of its own: a skin
+// of one colour dresses it too, shaded by its own picture unless flat; one with a face and clothes does not fit (-1).
+int Assets::pictureSkin(const std::string& name, bool ownLayout) {
+    const auto [it, fresh] = pictureSkins_.try_emplace({name, ownLayout}, -1);
+    if (!fresh) return it->second;
+    auto p = loadPicture(vfs_, {"skins/" + name});
+    if (!p) return -1;
+    if (ownLayout) {
+        double sum[3] = {0, 0, 0}, square = 0;
+        size_t n = 0, hue[3] = {0, 0, 0};
+        const size_t all = p->rgba.size() / 4;
+        for (size_t i = 0; i < p->rgba.size(); i += 4) {
+            const uint8_t* c = &p->rgba[i];
+            const int top = std::max({c[0], c[1], c[2]}), low = std::min({c[0], c[1], c[2]});
+            if (top < 48) continue;  // the black around the figure
+            n++;
+            for (int k = 0; k < 3; k++) sum[k] += c[k];
+            square += double(top) * top;
+            if (top - low > top / 3) hue[c[0] == top ? 0 : c[1] == top ? 1 : 2]++;
+        }
+        if (!n) return -1;
+        double most = 0;
+        for (double& c : sum) c /= static_cast<double>(n), most = std::max(most, c);
+        const bool flat = n > all * 9 / 10 && square / n - most * most < 400, one = std::max({hue[0], hue[1], hue[2]}) > n * 8 / 10;
+        if (flat || !body_.base) { if (!flat) return -1; }
+        else if (!one) return -1;
+        else {
+            p = *body_.base;
+            for (size_t i = 0; i < p->rgba.size(); i += 4) {
+                int grey = std::max({p->rgba[i], p->rgba[i + 1], p->rgba[i + 2]});
+                for (const auto* layer : {&body_.shirt, &body_.pants})
+                    if (*layer && (*layer)->rgba.size() == p->rgba.size()) grey = std::max<int>(grey, (*layer)->rgba[i]);
+                const double shade = (0.45 + 0.75 * grey / 255) * 255 / most;
+                for (int k = 0; k < 3; k++) p->rgba[i + k] = static_cast<uint8_t>(std::min(255.0, sum[k] * std::min(shade, 255 / most)));
+                p->rgba[i + 3] = 0;
+            }
+        }
+    }
+    std::string err;
+    it->second = r_.createSkin(*p, err);
+    if (it->second < 0) std::fprintf(stderr, "assets: skin %s: %s\n", name.c_str(), err.c_str());
+    return it->second;
 }
 
 // FTE's layers: NAME_shirt and NAME_pants, grey, take the player's colours. The grey picks the shade in the palette's row.
@@ -449,8 +495,17 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
-        if (se.colors >= 0 && body_.models.contains(de.model)) de.skin = bodySkin(se.colors);
+        const bool remade = body_.models.contains(de.model);
+        if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn >= 0) de.skin = worn;
+        else if (se.colors >= 0 && remade) de.skin = bodySkin(se.colors);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
+        // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
+        const bool shines = se.model.rfind("progs/bolt", 0) == 0 || se.model.rfind("progs/flame", 0) == 0;
+        if (!shines && !fullbright_) de.light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f);
+        if (isBody(se.model) && se.colors >= 0) {  // r_fullbrightSkins
+            de.light = std::max(de.light, (8 + 120 * skinLight) / 128);
+            de.fullLight = skinLight >= 1;
+        }
         draw.push_back(de);
     }
     return draw;

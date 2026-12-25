@@ -24,6 +24,7 @@ struct DrawEntity {
     float origin[3] = {0, 0, 0};
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll as the entity carries them (Quake convention)
     float light = 1.0f;  // flat light level, 1 = texture as is
+    bool fullLight = false;  // that level whatever lights are near (fullbright skins)
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x

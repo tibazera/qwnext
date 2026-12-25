@@ -97,6 +97,9 @@ nav.small tab .rivet, nav.small tab .frame { display: none; }
 col1.by { color: #e0902f; }
 #sv-search { border-color: #946637; }
 .sv-filters chip.on { background-color: #e0902f; color: #201005; }
+#sv card.tile.sel, #sv card.tile.sel:hover { border-color: #e0902f; }
+tag.mode { background-color: #e0902f; color: #201005; }
+full { background-color: #e0902f; }
 /* Ajustes (rml/settings.rml) */
 sec.on { background-color: #e0962f; color: #221005; }
 .cfg-row.sel { background-color: #e0962f30; }

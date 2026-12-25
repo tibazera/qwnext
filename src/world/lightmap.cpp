@@ -72,4 +72,66 @@ void updateLightmapAtlas(LightmapAtlas& a, const BspWorld& w, const std::array<f
     if (a.size) compose(a, w, scale);
 }
 
+static int column(float v) { return static_cast<int>(std::floor(std::clamp(v, -32768.0f, 32768.0f) / 128)); }
+
+FloorLight::FloorLight(const BspWorld& w) {
+    if (w.lighting.empty() || w.models.empty()) return;
+    int x1 = -1000, y1 = -1000;
+    x0_ = y0_ = 1000;
+    for (uint32_t fi = w.models[0].firstFace; fi < w.models[0].firstFace + w.models[0].numFaces; fi++) {
+        const WorldFace& f = w.faces[fi];
+        if (!f.lmW) continue;
+        for (uint32_t i = 0; i + 2 < f.indexCount; i += 3) {
+            Tri t;
+            for (int k = 0; k < 3; k++) {
+                const WorldVertex& v = w.vertices[w.indices[f.firstIndex + i + k]];
+                std::copy(v.pos, v.pos + 3, t.p[k]);
+                std::copy(v.lm, v.lm + 2, t.lm[k]);
+            }
+            const float area = (t.p[1][0] - t.p[0][0]) * (t.p[2][1] - t.p[0][1]) - (t.p[1][1] - t.p[0][1]) * (t.p[2][0] - t.p[0][0]);
+            if (std::fabs(area) < 0.01f) continue;  // a wall
+            tris_.push_back(t);
+            for (int k = 0; k < 3; k++) {
+                x0_ = std::min(x0_, column(t.p[k][0])), x1 = std::max(x1, column(t.p[k][0]));
+                y0_ = std::min(y0_, column(t.p[k][1])), y1 = std::max(y1, column(t.p[k][1]));
+            }
+        }
+    }
+    if (tris_.empty()) return;
+    w_ = x1 - x0_ + 1, h_ = y1 - y0_ + 1;
+    cells_.resize(static_cast<size_t>(w_) * h_);
+    for (uint32_t i = 0; i < tris_.size(); i++) {
+        const auto& p = tris_[i].p;
+        const auto [ax, bx] = std::minmax({p[0][0], p[1][0], p[2][0]});
+        const auto [ay, by] = std::minmax({p[0][1], p[1][1], p[2][1]});
+        for (int y = column(ay); y <= column(by); y++)
+            for (int x = column(ax); x <= column(bx); x++) cells_[static_cast<size_t>(y - y0_) * w_ + (x - x0_)].push_back(i);
+    }
+}
+
+float FloorLight::at(const LightmapAtlas& a, const float* p) const {
+    if (cells_.empty() || !a.size) return 1;
+    const int x = column(p[0]) - x0_, y = column(p[1]) - y0_;
+    if (x < 0 || y < 0 || x >= w_ || y >= h_) return 0;
+    float best = -1e9f, u = 0, v = 0;
+    for (const uint32_t i : cells_[static_cast<size_t>(y) * w_ + x]) {
+        const Tri& t = tris_[i];
+        const float ax = t.p[1][0] - t.p[0][0], ay = t.p[1][1] - t.p[0][1], bx = t.p[2][0] - t.p[0][0], by = t.p[2][1] - t.p[0][1];
+        const float cx = p[0] - t.p[0][0], cy = p[1] - t.p[0][1], area = ax * by - ay * bx;
+        const float s = (cx * by - cy * bx) / area, r = (ax * cy - ay * cx) / area;
+        if (s < -0.001f || r < -0.001f || s + r > 1.001f) continue;
+        const float z = t.p[0][2] + s * (t.p[1][2] - t.p[0][2]) + r * (t.p[2][2] - t.p[0][2]);
+        if (z > p[2] + 1 || z <= best) continue;
+        best = z;
+        u = t.lm[0][0] + s * (t.lm[1][0] - t.lm[0][0]) + r * (t.lm[2][0] - t.lm[0][0]);
+        v = t.lm[0][1] + s * (t.lm[1][1] - t.lm[0][1]) + r * (t.lm[2][1] - t.lm[0][1]);
+    }
+    if (best < -1e8f) return 0;
+    const float px = std::clamp(u * a.size - 0.5f, 0.0f, a.size - 1.001f), py = std::clamp(v * a.size - 0.5f, 0.0f, a.size - 1.001f);
+    const uint32_t ix = static_cast<uint32_t>(px), iy = static_cast<uint32_t>(py);
+    const float fx = px - ix, fy = py - iy;
+    const uint8_t* l = &a.pixels[static_cast<size_t>(iy) * a.size + ix];
+    return ((l[0] * (1 - fx) + l[1] * fx) * (1 - fy) + (l[a.size] * (1 - fx) + l[a.size + 1] * fx) * fy) / 128;
+}
+
 }  // namespace qw

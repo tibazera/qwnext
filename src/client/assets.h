@@ -49,6 +49,7 @@ public:
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
     Gallery gallery;  // its skins are set before its map loads, the rest is found then
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
+    float skinLight = 1;     // r_fullbrightSkins: 0 players lit by the place, 1 fully lit
     bool simpleOurs = true;  // gl_simpleitems_ours 0: the player's own pictures, even while our art is on
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
@@ -106,6 +107,9 @@ private:
     // The remade player (progs/player.md3): a picture, and two grey ones for what takes the shirt's and the trousers' colour.
     struct Body { std::optional<Picture> base, shirt, pants; std::map<int, int> skins; std::set<int> models; } body_;  // colours -> renderer skin
     int bodySkin(int colors);
+    int pictureSkin(const std::string& name, bool ownLayout);  // skins/NAME.png, .tga or .jpg, -1 = none; ownLayout: for the remade body
+    std::map<std::pair<std::string, bool>, int> pictureSkins_;  // per map
+    FloorLight floor_;
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
     static int newArt(const std::string& model, const NewArt& a);

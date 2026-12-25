@@ -161,6 +161,12 @@ Rastros (`Particles::trail`, `R_RocketTrail`): o cliente passa cada entidade de 
 
 Aparência forçada (como `teamcolor`/`enemycolor`, `teamskin`/`enemyskin` e `noskins` do ezQuake): `forceLooks` roda depois de `buildScene`. `noskins 1` tira a skin por nome de todos; `teamskin`/`enemyskin` (nomes seguros, `off` desliga) entram por cima. A referência é o jogador seguido; sem ninguém seguido, o próprio `playernum` quando não é espectador. Corpo do mesmo time (chave `team` igual e não vazia, ou o próprio slot de referência) recebe `teamcolor`, os outros `enemycolor`; `off` mantém as cores do jogador. ponytail: não olha `teamplay` do servidor; em FFA sem `team` todos viram inimigos, que é o uso normal. Botões em Ajustes ficam para a tela de opções completa.
 
+Com quad ou pentagrama, `teamquadskin`, `teampentskin` e `teambothskin` (e os `enemy...`) trocam a skin; vazios, vale a de sempre.
+
+Skins de 24 bits: `skins/NOME.tga`, `.png` ou `.jpg` têm preferência sobre o `.pcx` e são vestidas como estão, sem as cores do jogador, como no ezQuake (`Assets::pictureSkin`). Elas são desenhadas para o corpo do Quake. No corpo novo, uma skin de uma cor só (lisa ou sombreada, como `2_blue`) pinta o corpo inteiro; uma com rosto e roupa não encaixa e ficam as cores do jogador. Em Settings > Team and enemy as skins aparecem em figuras.
+
+`r_fullbrightskins` (0 a 1, padrão 1, nome do ezQuake `r_fullbrightSkins`): quanto os jogadores brilham no escuro. Jogando, o servidor limita (`fbskins` no serverinfo; 0 no Team Fortress) e a mudança é avisada no chat, como no ezQuake. Só vale para o corpo: os olhos de quem está invisível seguem a luz do lugar.
+
 Skin por nome: a chave `skin` do userinfo (`playerSkinName`: só letras, dígitos, `-`, `_` e `.`, sem `..`, até 32 bytes; `base` e nomes inválidos ficam com a skin do modelo) carrega `skins/NOME.pcx` pelo VFS. `loadPcxSkin` decodifica PCX de 8 bits com RLE, recorta ou completa com 0 no tamanho da skin do modelo e recusa 320x200 ou maior, como o `Skin_Cache` do QW. Arquivo ausente ou inválido usa a skin do modelo; o resultado fica em cache por mapa. As cores são aplicadas por cima. ponytail: só skins locais; baixar skins do servidor fica para depois.
 
 `Assets` guarda uma skin traduzida por slot de jogador (estilo GLQW): `Renderer::createSkin` na primeira vez, `updateSkin` reescreve a mesma imagem quando as cores mudam. No máximo 32 skins extras por mapa; o renderer as libera com o mundo. Uma falha fica marcada para aquelas cores e o corpo usa a skin própria do modelo, sem nova tentativa a cada quadro.

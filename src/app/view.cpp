@@ -207,7 +207,7 @@ int main(int argc, char** argv) {
     if (hud) {
         font = std::make_unique<qw::Font>(*r, qw::defaultFontPath(), 18);
         if (!font->ok()) { std::fprintf(stderr, "view: %s\n", font->error().c_str()); return 1; }
-        qw::HudState hs{map, demo.empty() ? "camera livre" : "demo " + demo, demo.empty() ? "view" : "playing", "", ""};
+        qw::HudState hs{false, map, demo.empty() ? "camera livre" : "demo " + demo, demo.empty() ? "view" : "playing", "", ""};
         qw::buildHud(overlay, *font, hs, static_cast<int>(w), static_cast<int>(h));
         if (menu) {
             qw::Menu m;

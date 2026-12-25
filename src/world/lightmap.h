@@ -25,4 +25,17 @@ LightmapAtlas buildLightmapAtlas(BspWorld& world, const std::array<float, 64>& s
 // Recomposes the luxels for new style scales without moving anything (lightstyle animation).
 void updateLightmapAtlas(LightmapAtlas& atlas, const BspWorld& world, const std::array<float, 64>& styleScale);
 
+// R_LightPoint: the light of the floor under a point, 1 = normal. Triangles of model 0 by 128-unit column, seen from above.
+class FloorLight {
+public:
+    FloorLight() = default;
+    explicit FloorLight(const BspWorld& w);  // after buildLightmapAtlas, for the lightmap coordinates
+    float at(const LightmapAtlas& a, const float* p) const;  // 1 in a map without lights, 0 with nothing below
+private:
+    struct Tri { float p[3][3], lm[3][2]; };
+    std::vector<Tri> tris_;
+    std::vector<std::vector<uint32_t>> cells_;
+    int x0_ = 0, y0_ = 0, w_ = 0, h_ = 0;
+};
+
 }  // namespace qw

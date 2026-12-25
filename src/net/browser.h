@@ -24,7 +24,7 @@ struct ServerInfo {
     std::string name, map, mode, matchStatus;
     struct Person {
         std::string name, team;
-        int frags = 0, ping = 0;
+        int frags = 0, ping = 0, top = 0, bottom = 0;  // colours of shirt and trousers, 0 to 13
         bool spectator = false;
     };
     std::vector<Person> people;                // players by frags, then spectators

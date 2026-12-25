@@ -1224,6 +1224,24 @@ static void testPlayerColorScene() {
     assert(sc.entities[0].colors == (13 << 4 | 13) && sc.entities[0].skin.empty());
     qw::forceLooks(p, 0, {-1, -1, "", "red", true}, sc);
     assert(sc.entities[0].skin == "red");
+    sc.entities[0].effects = 64;
+    qw::forceLooks(p, 0, {-1, -1, "", "red", true, {}, {"pink", "", ""}}, sc);
+    assert(sc.entities[0].skin == "pink");  // enemyquadskin
+    // the light under a point: a floor of 32 x 32 at z 0, dark on one side and bright on the other
+    qw::BspWorld lit;
+    lit.lighting = {0, 128, 0, 128};
+    for (const auto& c : {std::array{0.f, 0.f}, {0.f, 32.f}, {32.f, 32.f}, {32.f, 0.f}}) lit.vertices.push_back({{c[0], c[1], 0}, {c[0], c[1]}, {c[0] / 32 + 0.5f, c[1] / 32 + 0.5f}});
+    lit.indices = {0, 1, 2, 0, 2, 3};
+    qw::WorldFace lf;
+    lf.indexCount = 6, lf.lmW = lf.lmH = 2, lf.lightofs = 0, lf.styles = {0, 255, 255, 255};
+    lit.faces = {lf};
+    lit.models = {{0, 1}};
+    std::array<float, 64> one;
+    one.fill(1);
+    const qw::LightmapAtlas la = qw::buildLightmapAtlas(lit, one);
+    const qw::FloorLight fl(lit);
+    const float dark[3] = {0, 16, 20}, middle[3] = {16, 16, 20}, under[3] = {16, 16, -20}, away[3] = {500, 0, 20};
+    assert(fl.at(la, dark) < 0.02f && std::fabs(fl.at(la, middle) - 0.5f) < 0.02f && fl.at(la, under) == 0 && fl.at(la, away) == 0);
 }
 
 static void testConsole() {
@@ -1347,6 +1365,7 @@ static void testBrowserParse() {
     assert(si.map == "dm3" && si.name == "QA srv" && si.mode == "4on4" && si.players == 2 && si.maxPlayers == 8 && si.matchStatus == "Standby");
     assert(si.roster == "carl 7 \u00b7 alice 0");  // by frags, spectator left out
     assert(si.people.size() == 3 && si.people[0].name == "carl" && si.people[0].frags == 7 && si.people[0].ping == 50 && si.people[2].spectator && si.people[2].name == "bob");
+    assert(si.people[0].top == 1 && si.people[1].bottom == 4);  // colours come after the skin
     assert(qw::wordsMatch("Opacidade da Água", "agua OPAC") && qw::wordsMatch("Balanço", "balanco") && !qw::wordsMatch("Céu", "ceus"));
     assert(si.rules["teamplay"] == "2" && qw::serverMatches(si, "") && qw::serverMatches(si, "DM3 carl") && !qw::serverMatches(si, "dm3 zoe"));
     const std::string st23 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\mode\\race\\map\\x\n") + "1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n2 S 5 -40 \"\\s\\bob\" \"\" 0 0 \"\"\n3 1 5 \"broken\n";

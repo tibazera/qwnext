@@ -52,7 +52,43 @@ col1:hover { color: #ffffff; }
 .r-value { flex: 1; text-align: right; white-space: nowrap; overflow: hidden; color: #ffffffe0; }
 .sv-keys { flex: 0 0 24dp; height: 24dp; margin-top: 10dp; line-height: 24dp; font-size: 13dp; color: #ffffff98; }
 .sv-keys b { color: #ffffff; font-weight: normal; margin: 0 4dp 0 14dp; }
+/* Cards view: a picture of the map with who is on it. */
+.sv-tools button#sv-quick { flex: 0 0 auto; width: auto; padding: 10dp 18dp; white-space: nowrap; }
+#sv-quick b { font-weight: bold; margin: 0 6dp; }
+.sv-count { margin-right: 14dp; }
+.sv-tiles { flex: 1; min-width: 0; min-height: 0; display: flex; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }
+#sv card.tile { display: block; flex: 0 0 330dp; width: 330dp; height: 260dp; box-sizing: border-box; margin: 0 12dp 12dp 0; padding: 0; line-height: 20dp; background-color: #15181ce8; border: 2dp #ffffff1c; border-radius: 8dp; overflow: hidden; }
+#sv card.tile:hover { background-color: #22262ce8; border-color: #ffffff70; }
+shot { display: block; position: relative; width: 326dp; height: 183dp; overflow: hidden; }
+shot img { display: block; position: absolute; left: 0; top: 0; width: 326dp; height: 183dp; }
+shade { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 96dp; decorator: vertical-gradient( #00000000 #000000d8 ); }
+tags { display: flex; position: absolute; left: 9dp; right: 9dp; top: 9dp; height: 22dp; }
+tag { display: block; flex: 0 0 auto; margin-right: 6dp; padding: 0 8dp; height: 22dp; line-height: 22dp; font-size: 13dp; font-weight: bold; border-radius: 4dp; background-color: #000000b8; color: #ffffff; }
+tag.live { background-color: #c82828; }
+tag.ping { margin-right: 0; }
+gap { display: block; flex: 1; }
+crew { display: flex; position: absolute; left: 9dp; top: 38dp; padding: 5dp 4dp 5dp 9dp; background-color: #000000a8; border-radius: 6dp; }
+side { display: block; }
+who { display: flex; height: 20dp; line-height: 20dp; margin-right: 10dp; font-size: 14dp; color: #ffffff; }
+shirt { display: block; flex: 0 0 9dp; width: 9dp; height: 14dp; margin: 3dp 7dp 0 0; }
+shirt i { display: block; height: 7dp; }
+nick { display: block; max-width: 124dp; white-space: nowrap; overflow: hidden; }
+mapname { display: block; position: absolute; left: 11dp; bottom: 6dp; font-family: Oxanium; font-weight: bold; font-size: 25dp; line-height: 32dp; color: #ffffff; }
+go { display: none; position: absolute; right: 9dp; bottom: 8dp; }
+card.tile:hover go, card.tile.sel go { display: flex; }
+go button { flex: 0 0 auto; width: 58dp; height: 18dp; line-height: 18dp; margin: 0 0 0 6dp; padding: 6dp 4dp; font-size: 14dp; letter-spacing: 0; text-align: center; }
+host { display: block; margin: 8dp 11dp 0; height: 21dp; line-height: 21dp; font-size: 15dp; color: #ffffff; white-space: nowrap; overflow: hidden; }
+facts { display: block; margin: 0 11dp; height: 20dp; font-size: 14dp; color: #ffffffb8; white-space: nowrap; overflow: hidden; }
+facts b { color: #ffffff; }
+facts u { margin-left: 4dp; }
+facts u.state { margin-left: 12dp; color: #ffffff; }
+bar { display: block; margin: 6dp 11dp 0; height: 4dp; background-color: #ffffff28; border-radius: 2dp; }
+full { display: block; height: 4dp; border-radius: 2dp; }
+.sv-shot { display: block; flex: 0 0 202dp; width: 360dp; height: 202dp; margin-bottom: 12dp; border-radius: 6dp; }
+.sv-person shirt { margin-top: 5dp; }
+#sv card .c-ping { font-weight: bold; }
 @media (max-width: 1500dp) {
+  .sv-shot { width: 290dp; height: 163dp; flex: 0 0 163dp; }
   .c-watch { display: none; }
   .c-state { flex: 0 0 110dp; }
   .c-map { flex: 0 0 110dp; }

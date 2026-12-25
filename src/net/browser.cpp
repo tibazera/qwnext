@@ -109,11 +109,13 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         if (e == std::string_view::npos) e = s.size();
         const std::string_view line = s.substr(i, e - i);
         const size_t q = line.find('"');
+        std::string colors;
         std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 23") team
         for (size_t a = q; a != std::string_view::npos && quoted.size() < 3;) {
             const size_t b = line.find('"', a + 1);
             if (b == std::string_view::npos) break;
             quoted.emplace_back(line.substr(a + 1, b - a - 1));
+            if (quoted.size() == 2) colors = std::string(line.substr(b + 1, 16));  // after the skin
             a = line.find('"', b + 1);
         }
         if (q != 0 && !quoted.empty() && out.people.size() < 64) {
@@ -123,6 +125,8 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
             if (quoted.size() > 2) p.team = printable(quoted[2]);
             const std::string head(line.substr(0, q));
             std::sscanf(head.c_str(), "%*d %d %*d %d", &p.frags, &p.ping);  // a spectator's frags may be an "S": both stay 0
+            if (std::sscanf(colors.c_str(), "%d %d", &p.top, &p.bottom) == 2) p.top = std::clamp(p.top, 0, 13), p.bottom = std::clamp(p.bottom, 0, 13);
+            else p.top = p.bottom = 0;
             out.people.push_back(std::move(p));
         }
         // well-formed rows only: a quoted name after the numbers

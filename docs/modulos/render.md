@@ -61,7 +61,7 @@ Conferido com `pub1b.qwd` (servidor público na França, gravado no M1): em t=60
 - monta a matriz do modelo como o `R_RotateForEntity` do GLQuake: yaw em z, -pitch em y, roll em x, depois a origem;
 - aplica uma luz plana (`light`, push constant `ambient`); fullbrights continuam acesos.
 
-Ainda não há luz por ponto (`R_LightPoint`), interpolação nem cores do jogador.
+A luz de cada modelo vem do chão embaixo dele (`FloorLight` em `world/lightmap`, o `R_LightPoint` do Quake): triângulos do mundo em colunas de 128 unidades, amostrados no atlas já animado. Fica entre 0,3 e 1; fogo e raio brilham sempre. `DrawEntity::fullLight` ignora também as luzes dinâmicas.
 
 No `qwnext-view --demo`:
 - as entidades vêm do último quadro válido de packet entities;

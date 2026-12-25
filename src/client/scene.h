@@ -19,10 +19,11 @@ struct SceneEntity {
     float origin[3] = {0, 0, 0}, angles[3] = {0, 0, 0};
     int colors = -1;  // progs/player.mdl bodies: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
     int number = 0;   // packet entity number (trails follow it), kRdMaxEdicts + n for the n-th static one, 0 = neither
+    int effects = 0;  // of a living player: 64 quad, 128 pent (teamquadskin and the like)
     int skinnum = 0;  // which of the model's own skins (green, yellow and red armour are one model)
     int holder = -1;  // the player slot whose hands hold this weapon (vwep), -1 = not such a weapon
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
-    std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
+    std::string skin;  // userinfo "skin" (skins/NAME.png, .tga, .jpg or .pcx), empty or unsafe = the model's own skin
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
@@ -67,6 +68,7 @@ struct ForcedLooks {
     int teamColors = -1, enemyColors = -1;  // -1 = the player's own
     std::string teamSkin, enemySkin;        // safe skin names (playerSkinName rules), empty = the player's own
     bool noSkins = false;                   // every body uses the model's skin (before team/enemy skins)
+    std::array<std::string, 3> teamPower = {}, enemyPower = {};  // team/enemy quadskin, pentskin and bothskin, empty = as without them
 };
 // Bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get the team looks, the rest the enemy ones.
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);

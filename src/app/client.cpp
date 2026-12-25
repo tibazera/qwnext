@@ -364,6 +364,7 @@ int main(int argc, char** argv) {
         std::vector<std::string> cross = qw::pictureNames(*vfs, "crosshairs");
         cross.insert(cross.begin(), "");
         screens->setCrosshairs(std::move(cross));
+        screens->setSkins(qw::pictureNames(*vfs, "skins"));
     }
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
@@ -637,6 +638,16 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
+    auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
+    auto fullSkins = [&] {  // r_fullbrightSkins, up to what the server allows (fbskins; none in Team Fortress)
+        float most = 1;
+        if (session && !session->parser().spectator) {
+            const auto& info = session->parser().serverinfo;
+            if (const auto it = info.find("fbskins"); it != info.end() && !it->second.empty()) most = std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f);
+            else if (const auto dir = info.find("*gamedir"); dir != info.end() && dir->second == "fortress") most = 0;
+        }
+        return std::clamp(std::strtof(cvar("r_fullbrightskins").value_or("1").c_str(), nullptr), 0.0f, most);
+    };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail: 0 none, 1 its own, 2 the other's
         if (!(f & 3)) return f;
@@ -666,7 +677,7 @@ int main(int argc, char** argv) {
         };
         const bool triggers = cvarInt("tp_msgtriggers") && (playing() ? !qw::rulesetOf(settings.ruleset).noTriggers : !cvarInt("cl_restrictions"));
         for (const qw::ServerPrint& print : lines) {
-            const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredText") ? print.text : plain;
+            const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredtext") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
             if (print.level == 3 && playing() && session)  // f_version and the like, asked aloud: one answer to each in 20 s
                 if (const qw::ChatLine said = qw::readChat(plain, names); said.kind == qw::ChatLine::kAll || said.kind == qw::ChatLine::kSpec)
@@ -858,6 +869,10 @@ int main(int argc, char** argv) {
             if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
             else settings.vars[n] = v;
             if (n == "rate" && session) session->forward("setinfo rate " + v);
+            if (n == "r_fullbrightskins" && playing()) {  // the others are told, as in ezQuake
+                const int part = static_cast<int>(fullSkins() * 100);
+                runCommand(part > 0 ? std::vector<std::string>{"say", "all", "skins", std::to_string(part) + "%", "fullbright"} : std::vector<std::string>{"say", "not", "using", "fullbright", "skins"});
+            }
             scriptsChanged = hudStale = true;
         };
         if (c == "userinfo") {
@@ -897,7 +912,7 @@ int main(int argc, char** argv) {
             const std::string text = rest();  // UTF-8 text is not Quake's characters
             const bool utf8Text = std::any_of(text.begin(), text.end(), [](char ch) { return static_cast<unsigned char>(ch) >= 0x80; });
             const std::string shown = utf8Text ? text : qw::qwReadable(qw::funChars(text, false));
-            console.print(cvarInt("scr_coloredText") ? shown : qw::plainText(shown));
+            console.print(cvarInt("scr_coloredtext") ? shown : qw::plainText(shown));
             return; }
         if (c == "if") {
             const auto then = qw::ifCommand(w);
@@ -2464,7 +2479,8 @@ int main(int argc, char** argv) {
                 tempSeen = ps.tempEventCount;
             }
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
-                           {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins}, scene);
+                           {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins,
+                            {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")}}, scene);
             if (ps.intermission) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
                 camMap = mapKey;
@@ -2606,7 +2622,7 @@ int main(int argc, char** argv) {
                     e = raw.find('\n', a);
                     if (e == std::string::npos) e = raw.size();
                     const std::string part = qw::qwReadable(std::string_view(raw).substr(a, e - a));
-                    centerText += (a ? "\n" : "") + (cvarInt("scr_coloredText") ? part : qw::plainText(part));
+                    centerText += (a ? "\n" : "") + (cvarInt("scr_coloredtext") ? part : qw::plainText(part));
                 }
                 centerUntil = wall + 2;
             }
@@ -2929,7 +2945,7 @@ int main(int argc, char** argv) {
         }
         if (menu.open && menuSeen) menuDrawn = true;
         const bool simpleOurs = cvarInt("gl_simpleitems_ours") != 0;
-        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs;
+        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)

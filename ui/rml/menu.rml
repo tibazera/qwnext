@@ -51,6 +51,9 @@ card.live { border-left: 3dp #3cc864; }
 col1.by { color: #28aae6; }
 #sv-search { border-color: #28aae690; }
 .sv-filters chip.on { background-color: #28aae6; color: #0a0e14; }
+#sv card.tile.sel, #sv card.tile.sel:hover { border-color: #28aae6; }
+tag.mode { background-color: #28aae6; color: #0a0e14; }
+full { background-color: #28aae6; }
 /* Ajustes (rml/settings.rml) */
 sec.on { background-color: #28aae6; color: #0a0e14; }
 .cfg-row.sel { background-color: #28aae630; }
