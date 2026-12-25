@@ -116,7 +116,7 @@ public:
     bool active() const { return active_; }
     std::string progress() const {
         if (active_) return {};
-        if (!downloading()) return haveServerdata_ ? "Entrando no jogo..." : "Conectando a " + opt_.server + "...";
+        if (!downloading()) return haveServerdata_ ? "Joining the game..." : "Connecting to " + opt_.server + "...";
         std::string s = "Baixando " + dl_->name() + ": " + std::to_string(dl_->percent()) + "%";
         if (dl_->total() > 0) s += " de " + std::to_string(std::max<int64_t>(1, dl_->total() >> 20)) + " MB";
         return s;

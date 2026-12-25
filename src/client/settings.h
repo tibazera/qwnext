@@ -33,7 +33,7 @@ struct Settings {
     static bool parseGamma(const std::string& text, float& out);
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
     static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
-    std::string language = "pt-BR";  // UI language: pt-BR (as written) or en (ui/lang/en.txt)
+    std::string language = "en";  // UI language: en (as written) or pt-BR (ui/lang/pt-BR.txt)
     std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
     std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none

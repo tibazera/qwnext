@@ -151,7 +151,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 </div>
 <div id="scores" data-if="scores" data-class-dense="dense">
   <div class="title"><b>{{ score_title }}</b><i>{{ score_info }}</i></div>
-  <srow class="head"><span class="frags">Frags</span><span class="name">Jogador</span><span class="tm" data-if="!grouped">Time</span><span class="n">Minutos</span><span class="n">Ping</span><span class="n">Perda</span></srow>
+  <srow class="head"><span class="frags">Frags</span><span class="name">Player</span><span class="tm" data-if="!grouped">Team</span><span class="n">Minutes</span><span class="n">Ping</span><span class="n">Loss</span></srow>
   <div data-for="r : rows">
     <srow class="team" data-if="r.head">
       <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span>
@@ -163,8 +163,8 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
       <span class="n">{{ r.minutes }}</span><span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>
   </div>
-  <div class="none" data-if="rows.size == 0">Ninguém jogando agora.</div>
-  <div id="specs" data-if="spectators != ''"><span>Espectadores:</span> {{ spectators }}</div>
+  <div class="none" data-if="rows.size == 0">Nobody is playing right now.</div>
+  <div id="specs" data-if="spectators != ''"><span>Spectators:</span> {{ spectators }}</div>
 </div>
 </body>
 </rml>

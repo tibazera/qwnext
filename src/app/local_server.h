@@ -36,19 +36,19 @@ public:
         const std::string exe = programDir + "server/mvdsv";
 #endif
         std::error_code ec;
-        if (!fs::is_regular_file(utf8Path(exe), ec)) { err = "falta o servidor local: " + exe; return {}; }
+        if (!fs::is_regular_file(utf8Path(exe), ec)) { err = "the local server is missing: " + exe; return {}; }
         // MVDSV reads the mod from the Quake folder. Our copy has its own name, so a KTX the user already has stays as it is.
         const fs::path mod = utf8Path(basedir) / kMod;
         fs::copy(utf8Path(programDir + "server/" + kMod), mod, fs::copy_options::recursive | fs::copy_options::update_existing, ec);
-        if (ec) { err = "não foi possível copiar o KTX para a pasta do Quake: " + ec.message(); return {}; }
+        if (ec) { err = "cannot copy KTX to the Quake folder: " + ec.message(); return {}; }
 
         const uint16_t port = freeUdpPort();
-        if (!port) { err = "nenhuma porta livre para o servidor local"; return {}; }
+        if (!port) { err = "no free port for the local server"; return {}; }
         const std::string portText = std::to_string(port), address = "127.0.0.1:" + portText;
         const std::vector<const char*> args = {exe.c_str(), "-basedir", basedir.c_str(), "-game", kMod, "-ip", "127.0.0.1", "-port", portText.c_str(),
                                                "-minimize", "-noerrormsgbox", "+set", "k_defmap", map.c_str(), "+map", map.c_str(), nullptr};  // k_defmap: KTX goes there while the server is empty
         process_ = SDL_CreateProcess(args.data(), false);
-        if (!process_) { err = std::string("o servidor local não abriu: ") + SDL_GetError(); return {}; }
+        if (!process_) { err = std::string("the local server did not start: ") + SDL_GetError(); return {}; }
 
         const auto to = Addr::resolve(address);
         UdpSocket probe;
@@ -57,12 +57,12 @@ public:
         static const uint8_t ask[] = "\xff\xff\xff\xffstatus\n";
         for (const Uint64 end = SDL_GetTicks() + 5000; to && SDL_GetTicks() < end;) {
             int code = 0;
-            if (SDL_WaitProcess(process_, false, &code)) { err = "o servidor local fechou ao abrir " + map; stop(); return {}; }
+            if (SDL_WaitProcess(process_, false, &code)) { err = "the local server closed while opening " + map; stop(); return {}; }
             probe.send(*to, ask, sizeof ask - 1);
             if (probe.recv(reply, from, 50) && from == *to) return address_ = address;
             SDL_Delay(20);
         }
-        err = "o servidor local não respondeu";
+        err = "the local server did not answer";
         stop();
         return {};
     }

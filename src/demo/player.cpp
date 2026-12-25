@@ -27,7 +27,7 @@ std::vector<uint8_t> gunzip(std::vector<uint8_t> f) {
     return n == static_cast<int>(size) ? out : f;
 }
 
-DemoPlayer::DemoPlayer(const std::string& path) : reader_(path) {
+DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
     SvcEvents ev;
     ev.serverdata = [this] { ++serverdatas_; };
     ev.stufftext = [this](const std::string& s) {  // the only command of a recording that says something about the match
@@ -56,6 +56,34 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path) {
         parser_->announced.fte2 |= 0x1 | 0x2;
         parser_->announced.mvd1 |= 0x2 | 0x20;
     }
+}
+
+double DemoPlayer::length() {
+    if (length_ >= 0) return length_;
+    length_ = 0;
+    if (mvd_) {  // the records as advanceMvd reads them
+        for (size_t at = 0; at + 2 <= mvdData_.size();) {
+            length_ += mvdData_[at] * 0.001;
+            const int type = mvdData_[at + 1] & 7;
+            at += 2;
+            if (type == 2) { at += 8; continue; }
+            if (type == 3) at += 4;
+            if (type < 1 || type > 6 || at + 4 > mvdData_.size()) break;
+            uint32_t len;
+            std::memcpy(&len, mvdData_.data() + at, 4);
+            if (len > 65536) break;
+            at += 4 + len;
+        }
+        return length_;
+    }
+    QwdReader all(path_);
+    QwdRecord rec;
+    float first = -1;
+    while (all.next(rec)) {
+        if (first < 0) first = rec.time;
+        length_ = rec.time - first;
+    }
+    return length_;
 }
 
 bool DemoPlayer::advanceMvd() {

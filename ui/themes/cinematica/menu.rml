@@ -6,6 +6,8 @@
 <link type="text/template" href="../../rml/settings.rml"/>
 <link type="text/template" href="../../rml/home.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
+<link type="text/template" href="../../rml/watch.rml"/>
+<link type="text/template" href="../../rml/cast.rml"/>
 <style>
 /* Theme A "Cinemática": huge left navigation over the blurred map, content on the right. Same data model and ids as
    rml/menu.rml (the classic theme), so the client and its selftests drive every theme alike. */
@@ -56,7 +58,7 @@ card.live { border-color: #ff3b3b60; }
 
 
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #ff8c1a38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #ff8c1a; }
 #sv card.live .c-state { color: #ff8c1a; }
@@ -80,19 +82,21 @@ sec.on { background-color: #ff8c1a; color: #140800; }
 <div id="session">{{ session }}</div>
 
 <nav>
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Início</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servidores</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servers</tab>
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Ajustes</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">Quit</tab>
 </nav>
 
-<div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
+<div id="keys"><b>ESC</b><span>back</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>fullscreen</span></div>
 
 <div id="page">
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

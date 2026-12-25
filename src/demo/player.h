@@ -30,6 +30,7 @@ public:
     void watch(int slot) { parser_->watch(slot); }  // MVD: whose stats parser().stats are
     double nextTime() const;                     // clock value at which the next record is due; time() when unknown
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
+    double length();  // seconds of the whole recording, read from its records the first time it is asked
     int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)
 
 private:
@@ -46,7 +47,8 @@ private:
     QwdReader reader_;
     std::unique_ptr<SvcParser> parser_;
     std::optional<QwdRecord> pending_;  // next record, read ahead to know its time
-    std::string error_;
+    std::string error_, path_;
+    double length_ = -1;
     double clock_ = 0;
     float start_ = -1;
     int outgoing_ = 0, serverdatas_ = 0;

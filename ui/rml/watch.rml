@@ -1,0 +1,24 @@
+<template name="watch" content="wt-body">
+<head>
+<link type="text/rcss" href="../rcss/watch.rcss"/>
+</head>
+<body>
+<!-- Side panel of Demos and Transmissão: whom the camera follows. A click on a player goes to that player. -->
+<div class="wt" data-if="watch.on">
+  <div class="hm-sec"><icon class="i-eye"></icon><span>Cameras</span></div>
+  <div class="wt-cams">
+    <wtbtn data-class-on="watch.auto_on" data-event-click="action('cmd', 'autotrack')">Automatic</wtbtn>
+    <wtbtn data-class-on="watch.free" data-event-click="action('cmd', 'track off')">Free</wtbtn>
+    <wtbtn data-event-click="action('cmd', 'track prev')">Previous</wtbtn>
+    <wtbtn data-event-click="action('cmd', 'track next')">Next</wtbtn>
+  </div>
+  <div class="wt-head"><span class="w-name">Player</span><span class="w-num">Frags</span><span class="w-num">Health</span><span class="w-num">Armour</span><span class="w-arm">Weapons</span></div>
+  <div class="wt-list">
+    <wtrow data-for="p : watch_players" data-class-on="p.on" data-class-head="p.head" data-class-dead="p.dead" data-event-click="action('cmd', p.cmd)">
+      <span class="w-name">{{ p.name }}</span><span class="w-num">{{ p.frags }}</span><span class="w-num">{{ p.health }}</span><span class="w-num">{{ p.armor }}</span><span class="w-arm">{{ p.arms }}</span>
+    </wtrow>
+  </div>
+</div>
+<div id="wt-body"></div>
+</body>
+</template>

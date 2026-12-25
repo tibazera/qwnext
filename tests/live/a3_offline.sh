@@ -33,7 +33,7 @@ log=$(unshare -rn sh -ec '
 
 printf '%s\n' "$log" | grep -E '^A3 OFFLINE:|^qwnext: state |PASS'
 order=$(printf '%s\n' "$log" | sed -n 's/^qwnext: state .* -> \([a-z]*\) at.*/\1/p' | paste -sd ' ' -)
-if [ "$order" != 'rodando pausado rodando fim' ]; then
+if [ "$order" != 'playing paused playing end' ]; then
     echo "A3 OFFLINE: FAIL: state order '$order'"
     exit 1
 fi

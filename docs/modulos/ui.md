@@ -120,7 +120,7 @@ Uma página só para os quatro temas: `ui/rml/settings.rml` (template `settings`
 
 ### Idioma (EN / PT-BR)
 
-O texto é escrito em português nos documentos e no código. `ui/lang/en.txt` mapeia cada texto (`Português = English`, um por linha) para o inglês.
+O texto é escrito em inglês nos documentos e no código, e inglês é o padrão. `ui/lang/pt-BR.txt` mapeia cada texto (`English = Português`, um por linha) para `language pt-BR`; texto sem linha ali aparece em inglês. A troca recarrega os documentos na hora.
 
 - Como o RmlUi aplica a tabela: `SystemInterface::TranslateString` (em `rml.cpp`) troca um nó de texto inteiro quando ele bate com uma chave. Por isso, texto traduzível fica num nó próprio (`<span>`), sem espaços ou outros textos grudados.
 - Como `screens.cpp` aplica a tabela: os rótulos que ele monta passam por `Impl::t()`, que usa a mesma tabela.

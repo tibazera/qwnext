@@ -171,3 +171,16 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - `key [Ctrl+|Shift+]NOME` e `wheel N` mandam uma tecla (nome do SDL) e a roda do mouse; servem para testar o editor do HUD.
 - `--selftest-do SEGUNDOS:key+w` e `key-w` apertam e soltam a tecla de verdade, pelo SDL.
 - Jogando ou assistindo, o cliente pede `pings` a cada 2 s, como o ezQuake com o placar aberto: o servidor só informa ping e perda a quem pede.
+
+## Demos e Transmissão: páginas separadas
+
+- **Demos** (`demos.rml`, comando `demo_viewer`): lista de gravações e, com uma aberta, o painel dela: linha do tempo (40 trechos, clique para saltar), pausa, ±10 s, velocidade e câmeras.
+- **Transmissão** (`cast.rml`, comando `broadcast_viewer`): partidas ao vivo; um clique entra como espectador (`observe`) e o painel passa a mostrar as câmeras.
+- As câmeras são o mesmo modelo nas duas (`watch.rml`): jogadores por time com frags, vida, armadura, RL/LG e poderes; clique segue; botões Automática, Livre, Anterior e Próxima. `Screens::setWatch` recebe o estado a cada quadro em que uma das páginas está aberta.
+- Comandos novos: `autotrack`, `pause` (na demo, ou pedida ao servidor), `track next`, `track prev`.
+- `DemoPlayer::length()` lê os registros do arquivo uma vez para saber a duração.
+- Falta, do PR 54 do unezQuake: lista de mortes, minimapa, mapa de calor, tela dividida e HUD de transmissão.
+
+## Idioma
+
+Inglês é o idioma do código, do console e dos documentos RML (`language en`, padrão). `language pt-BR` carrega `ui/lang/pt-BR.txt` ("English = Português"), que traduz menu e HUD; as mensagens do console ficam em inglês. Texto novo: escreva em inglês no RML ou em `screens.cpp` e acrescente a linha em `pt-BR.txt`.

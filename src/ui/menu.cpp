@@ -32,7 +32,7 @@ void Menu::build(Overlay& o, const Font& f, int width, int height) {
     float y = py + pad;
     f.draw(o, px + pad, y, "QWNext", white);
     y += lh * 1.6f;
-    f.draw(o, px + pad, y, "Servidor (host:porta) ou demo (.qwd)", dim);
+    f.draw(o, px + pad, y, "Server (host:port) or demo (.qwd)", dim);
     y += lh + 8;
     overlayRect(o, px + pad, y, pw - 2 * pad, bh, field);
     f.draw(o, px + pad + 10, y + 9, input + "_", white);

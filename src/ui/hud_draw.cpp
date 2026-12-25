@@ -179,7 +179,7 @@ void HudPanel::draw(Overlay& o, const Font& font, const EzHud& hud, const HudEdi
 
     const float pw = kColumn * kColumns * u, x0 = left ? 0 : static_cast<float>(w) - pw;
     rect(o, -1, x0, 0, pw, (kTop + kRow * static_cast<float>(rowsOf(hud))) * u, {10, 13, 19, 235}, kFull);
-    text(x0 + 12 * u, 8 * u, english ? "HUD elements" : "Elementos do HUD", orange);
+    text(x0 + 12 * u, 8 * u, english ? "HUD elements" : "HUD elements", orange);
     text(x0 + 12 * u, 30 * u, english ? "Tab: other side" : "Tab: outro lado", dim);
     const auto names = hud.names();
     for (size_t k = 0; k < names.size(); k++) {

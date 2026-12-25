@@ -11,14 +11,14 @@
 namespace qw {
 
 const std::vector<WeaponSet>& weapons() {
-    static const std::vector<WeaponSet> w = {{"axe", "Machado", {"v_axe"}},
-                                          {"sg", "Espingarda", {"v_shot"}},
-                                          {"ssg", "Espingarda dupla", {"v_shot2", "g_shot"}},
-                                          {"ng", "Pregadora", {"v_nail", "g_nail", "spike"}},
-                                          {"sng", "Super pregadora", {"v_nail2", "g_nail2", "s_spike"}},
-                                          {"gl", "Lança-granadas", {"v_rock", "g_rock", "grenade"}},
-                                          {"rl", "Lança-foguetes", {"v_rock2", "g_rock2", "missile"}},
-                                          {"lg", "Raio", {"v_light", "g_light"}}};
+    static const std::vector<WeaponSet> w = {{"axe", "Axe", {"v_axe"}},
+                                          {"sg", "Shotgun", {"v_shot"}},
+                                          {"ssg", "Super shotgun", {"v_shot2", "g_shot"}},
+                                          {"ng", "Nailgun", {"v_nail", "g_nail", "spike"}},
+                                          {"sng", "Super nailgun", {"v_nail2", "g_nail2", "s_spike"}},
+                                          {"gl", "Grenade launcher", {"v_rock", "g_rock", "grenade"}},
+                                          {"rl", "Rocket launcher", {"v_rock2", "g_rock2", "missile"}},
+                                          {"lg", "Lightning gun", {"v_light", "g_light"}}};
     return w;
 }
 

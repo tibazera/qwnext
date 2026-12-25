@@ -1,0 +1,26 @@
+/* Camera panel (rml/watch.rml) and the transport of the Demos page. */
+.wt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.wt-cams { flex: 0 0 auto; display: flex; flex-wrap: wrap; margin-bottom: 8dp; }
+wtbtn { display: block; flex: 0 0 auto; height: 34dp; line-height: 34dp; padding: 0 14dp; margin: 0 6dp 6dp 0; font-size: 15dp; color: #ffffffd8; background-color: #ffffff18; cursor: pointer; white-space: nowrap; }
+wtbtn:hover { color: #ffffff; background-color: #ffffff38; }
+wtbtn.on { color: #101010; background-color: #ffffffe0; }
+.wt-head { flex: 0 0 26dp; height: 26dp; line-height: 26dp; display: flex; padding: 0 8dp; font-size: 13dp; color: #ffffffa0; border-bottom: 1dp #ffffff28; }
+.wt-list { flex: 1; min-height: 0; overflow-y: auto; }
+wtrow { display: flex; height: 28dp; line-height: 28dp; padding: 0 8dp; font-size: 15dp; color: #ffffffd8; cursor: pointer; }
+wtrow:hover { background-color: #ffffff18; }
+wtrow.on { color: #101010; background-color: #ffffffe0; }
+wtrow.dead { color: #ffffff70; }
+wtrow.head { font-weight: bold; color: #ffffff; margin-top: 8dp; cursor: arrow; border-bottom: 1dp #ffffff28; }
+wtrow.head:hover { background-color: #ffffff00; }
+wtrow span, .wt-head span { display: block; white-space: nowrap; overflow: hidden; }
+.w-name { flex: 1; min-width: 0; }
+.w-num { flex: 0 0 62dp; text-align: right; }
+.w-arm { flex: 0 0 78dp; text-align: right; }
+.wt-now { flex: 0 0 auto; font-size: 17dp; line-height: 24dp; max-height: 48dp; overflow: hidden; color: #ffffff; margin-bottom: 8dp; }
+.wt-time { flex: 0 0 auto; display: flex; font-size: 14dp; color: #ffffffc0; margin: 4dp 0 10dp; }
+.wt-time span { display: block; flex: 1; }
+.wt-time span:last-child { text-align: right; }
+.wt-line { flex: 0 0 22dp; height: 22dp; display: flex; }
+wtseg { display: block; flex: 1; height: 22dp; border-right: 1dp #00000080; background-color: #ffffff28; cursor: pointer; }
+wtseg.past { background-color: #ffffffb0; }
+wtseg:hover { background-color: #ffffff; }

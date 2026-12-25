@@ -24,6 +24,19 @@ struct DemoFile {
     bool operator==(const DemoFile&) const = default;
 };
 
+// What is being watched, for the Demos and Transmissão pages.
+struct WatchState {
+    struct Player {
+        std::string name, cmd, frags, health, armor, arms;
+        bool on = false, head = false, dead = false;  // followed; the line of a team
+        bool operator==(const Player&) const = default;
+    };
+    bool live = false, demo = false, automatic = false, free = false, paused = false;
+    std::string title;
+    double time = 0, length = 0, speed = 1;  // of a demo
+    std::vector<Player> players;
+};
+
 class Screens {
 public:
     // uiDir: the folder holding rml/ and rcss/. Returns nullptr and fills err on failure.
@@ -40,7 +53,7 @@ public:
     void setPage(const std::string& page);
     // Swaps the menu document for ui/themes/NAME/menu.rml ("classico": ui/rml/menu.rml). False (old menu kept) if missing.
     bool setTheme(const std::string& name);
-    // "en" loads ui/lang/en.txt ("Português = English" lines) and reloads the documents; "pt-BR" shows the text as
+    // "pt-BR" loads ui/lang/pt-BR.txt ("English = Português" lines) and reloads the documents; "en" shows the text as
     // written. False if the language file is missing.
     bool setLanguage(const std::string& lang);
     // Text font for every document (font-family on each body). Families: "DejaVu Sans", "Oxanium" and one per file stem
@@ -67,6 +80,7 @@ public:
     void moveServer(int by);
     void setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, int> frags);  // the Arsenal section of Ajustes
     void setMaps(std::vector<std::string> maps);  // the Início page: maps of this computer to play on
+    void setWatch(const WatchState& w);  // each frame the menu is open
     void moveDemo(int by);                    // the Demos page: arrows choose a row,
     const std::string& selectedDemo() const;  // "" when the list is empty
     bool optionsShown() const;                // selftest: every row on the page shows its own value

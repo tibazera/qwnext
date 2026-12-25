@@ -6,6 +6,8 @@
 <link type="text/template" href="settings.rml"/>
 <link type="text/template" href="home.rml"/>
 <link type="text/template" href="demos.rml"/>
+<link type="text/template" href="watch.rml"/>
+<link type="text/template" href="cast.rml"/>
 <style>
 /* Layout concept from the unezQuake menu (top bar + navigation, page panel below), rebuilt in RML/RCSS. */
 body { background-color: #000000a0; }
@@ -41,7 +43,7 @@ card { display: block; float: left; width: 252dp; height: 92dp; margin: 0 8dp 8d
 card:hover { background-color: #1f2a38; border-left: 3dp #28aae6; }
 card.live { border-left: 3dp #3cc864; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #28aae638; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #28aae6; }
 #sv card.live .c-state { color: #28aae6; }
@@ -60,17 +62,19 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
   <span id="logo" aria-label="QWNEXT"></span>
   <span id="session">{{ session }}</span>
   <nav>
-    <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Início</tab>
-    <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servidores</tab>
+    <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
+    <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servers</tab>
     <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
-    <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Ajustes</tab>
-    <tab id="quit" class="danger" data-event-click="action('quit')">Sair</tab>
+    <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
+    <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
+    <tab id="quit" class="danger" data-event-click="action('quit')">Quit</tab>
   </nav>
 </div>
 <div id="page" class="full">
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

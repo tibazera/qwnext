@@ -96,11 +96,11 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (key == "gl_no24bit" && w.size() > 1) r.commands.push_back(std::string("r_newart ") + (on ? "0" : "1"));
             else if (key == "vid_framebuffer_scale" && w.size() > 1) r.commands.push_back("vid_framebuffer_scale " + v);
             else if (key == "noskins" && w.size() > 1) {
-                if (v == "2") r.notes.push_back("noskins 2 -> 0 (o QWNext não separa \"mostrar\" de \"baixar\")");
+                if (v == "2") r.notes.push_back("noskins 2 -> 0 (QWNext does not separate \"show\" from \"download\")");
                 r.commands.push_back(std::string("noskins ") + (v == "1" ? "1" : "0"));
             } else if (key == "teamskin" || key == "enemyskin") {
                 const std::string n = safeSkinName(v);
-                if (!v.empty() && n.empty()) r.notes.push_back(key + " " + quote(v) + " -> off (nome inválido)");
+                if (!v.empty() && n.empty()) r.notes.push_back(key + " " + quote(v) + " -> off (invalid name)");
                 r.commands.push_back(key + " " + (n.empty() ? "off" : n));
             } else if (key == "teamtopcolor" || key == "teambottomcolor" || key == "enemytopcolor" || key == "enemybottomcolor") {
                 const int i = (key[0] == 'e' ? 2 : 0) + (key.find("bottom") != std::string::npos ? 1 : 0);

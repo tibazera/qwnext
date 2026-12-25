@@ -1,24 +1,26 @@
 <template name="demos" content="dm-body">
 <head>
 <link type="text/rcss" href="../rcss/servers.rcss"/>
+<link type="text/rcss" href="../rcss/home.rcss"/>
+<link type="text/rcss" href="../rcss/watch.rcss"/>
 </head>
 <body>
 <!-- The Demos page of every theme: same table as Servidores (rcss/servers.rcss). Typing searches (no focus needed). -->
 <div id="sv">
   <div class="sv-tools">
-    <div id="sv-search"><span class="sv-find">Buscar</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">digite parte do nome, da pasta ou da data</span></div>
-    <button data-if="demo_query != ''" data-event-click="action('clear-search')">Limpar</button>
+    <div id="sv-search"><span class="sv-find">Search</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">type part of the name, folder or date</span></div>
+    <button data-if="demo_query != ''" data-event-click="action('clear-search')">Clear</button>
   </div>
   <div class="sv-main dm-main">
     <div class="sv-list">
       <div class="sv-head">
         <span class="c-name">Demo</span>
-        <span class="c-state">Pasta</span>
-        <span class="c-state">Gravada em</span>
-        <span class="c-num">Tamanho</span>
+        <span class="c-state">Folder</span>
+        <span class="c-state">Recorded</span>
+        <span class="c-num">Size</span>
       </div>
-      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query != ''">Nenhuma demo com essas palavras.</div>
-      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>Nenhuma demo ainda. Coloque arquivos .qwd ou .mvd na pasta qw/demos do jogo e aperte F5.</p><p>Para gravar a sua: record NOME no console, antes de entrar em um servidor.</p></div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query != ''">No demo matches these words.</div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>No demos yet. Put .qwd or .mvd files in the game's qw/demos folder and press F5.</p><p>To record your own: record NAME in the console, before joining a server.</p></div>
       <div id="cards" class="dm-list">
         <card data-for="d : demos" data-class-sel="d.sel" data-event-click="action('pick', d.path)">
           <span class="c-name">{{ d.name }}</span>
@@ -28,9 +30,25 @@
         </card>
       </div>
     </div>
+    <div class="sv-side" data-if="watch.demo">
+      <div class="wt-now">{{ watch.title }}</div>
+      <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"></wtseg></div>
+      <div class="wt-time"><span>{{ watch.time }}</span><span>{{ watch.length }}</span></div>
+      <div class="wt-cams">
+        <wtbtn data-event-click="action('cmd', 'demo_jump -10')">-10 s</wtbtn>
+        <wtbtn data-class-on="watch.paused" data-event-click="action('cmd', 'pause')">Pause</wtbtn>
+        <wtbtn data-event-click="action('cmd', 'demo_jump +10')">+10 s</wtbtn>
+        <wtbtn data-event-click="action('cmd', 'cl_demospeed 0.5')">0.5x</wtbtn>
+        <wtbtn data-event-click="action('cmd', 'cl_demospeed 1')">1x</wtbtn>
+        <wtbtn data-event-click="action('cmd', 'cl_demospeed 2')">2x</wtbtn>
+        <wtbtn data-event-click="action('cmd', 'cl_demospeed 4')">4x</wtbtn>
+        <wtbtn data-event-click="action('resume')">Watch the demo</wtbtn>
+      </div>
+      <div class="wt"><template src="watch"/></div>
+    </div>
   </div>
   <span id="status">{{ status }}</span>
-  <div class="sv-keys"><b>Setas</b><span>escolher</span><b>Enter</b><span>assistir</span><b>F5</b><span>atualizar</span></div>
+  <div class="sv-keys"><b>Arrows</b><span>select</span><b>Enter</b><span>watch</span><b>F5</b><span>refresh</span></div>
 </div>
 <div id="dm-body"></div>
 </body>

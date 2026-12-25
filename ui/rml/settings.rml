@@ -8,25 +8,25 @@
 <!-- The Ajustes page of every theme. Layout in rcss/settings.rcss, colours in each theme. Typing searches (no focus needed). -->
 <div id="cfg">
   <div class="sv-tools">
-    <div id="sv-search"><span class="sv-find">Buscar</span><span data-if="cfg_query != ''">{{ cfg_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="cfg_query == ''">digite o nome do ajuste ou do comando</span></div>
-    <button id="cfg-clear" data-if="cfg_query != ''" data-event-click="action('clear-search')">Limpar</button>
+    <div id="sv-search"><span class="sv-find">Search</span><span data-if="cfg_query != ''">{{ cfg_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="cfg_query == ''">type the name of a setting or a command</span></div>
+    <button id="cfg-clear" data-if="cfg_query != ''" data-event-click="action('clear-search')">Clear</button>
   </div>
   <div class="cfg-main">
     <div class="cfg-nav">
-      <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Jogador</span></sec>
-      <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Time e inimigo</span></sec>
-      <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Vídeo</span></sec>
-      <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Mapa e modelos</span></sec>
+      <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Player</span></sec>
+      <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Team and enemy</span></sec>
+      <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Video</span></sec>
+      <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Map and models</span></sec>
       <sec id="tab-arsenal" data-class-on="cfg_query == '' &amp;&amp; stab == 'arsenal'" data-event-click="action('stab', 'arsenal')"><icon class="i-play"></icon><span>Arsenal</span></sec>
-      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Cores do mapa</span></sec>
-      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Efeitos</span></sec>
+      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Map colors</span></sec>
+      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Effects</span></sec>
       <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>
-      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controles</span></sec>
-      <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Som</span></sec>
+      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controls</span></sec>
+      <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Sound</span></sec>
       <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')"><icon class="i-gear"></icon><span>Interface</span></sec>
     </div>
     <div id="opts">
-      <div class="sv-none" data-if="opts.size == 0">Nenhum ajuste com essas palavras. O console aceita qualquer comando (tecla ').</div>
+      <div class="sv-none" data-if="opts.size == 0">No setting matches these words. The console takes any command (key ').</div>
       <div class="cfg-item" data-for="o : opts">
         <div class="cfg-head" data-if="o.head != ''">{{ o.head }}</div>
         <div class="cfg-row" data-class-sel="o.sel">
@@ -46,7 +46,7 @@
     </div>
   </div>
   <span id="status">{{ status }}</span>
-  <div class="sv-keys"><b>Setas</b><span>escolher e mudar</span><b>Enter</b><span>mudar</span><b>Clique no campo</b><span>escrever outro valor</span></div>
+  <div class="sv-keys"><b>Arrows</b><span>choose and change</span><b>Enter</b><span>change</span><b>Click a field</b><span>type another value</span></div>
 </div>
 <div id="cfg-body"></div>
 </body>

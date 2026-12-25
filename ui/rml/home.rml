@@ -8,27 +8,27 @@
 <div id="sv" class="hm">
   <div class="sv-main">
     <div class="sv-list">
-      <div class="hm-title"><icon class="i-people"></icon><span>Com gente agora</span><span class="hm-count">{{ browse }}</span></div>
-      <div class="sv-head"><span class="c-name">Servidor</span><span class="c-map">Mapa</span><span class="c-mode">Modo</span><span class="c-state">Partida</span><span class="c-num">Jogadores</span><span class="c-ping">Ping</span></div>
-      <div class="sv-none" data-if="crowd.size == 0">Ninguém jogando nos servidores que responderam. Escolha um vazio em Servidores ou jogue neste computador.</div>
+      <div class="hm-title"><icon class="i-people"></icon><span>Playing now</span><span class="hm-count">{{ browse }}</span></div>
+      <div class="sv-head"><span class="c-name">Server</span><span class="c-map">Map</span><span class="c-mode">Mode</span><span class="c-state">Match</span><span class="c-num">Players</span><span class="c-ping">Ping</span></div>
+      <div class="sv-none" data-if="crowd.size == 0">Nobody is playing on the servers that answered. Pick an empty one in Servers or play on this computer.</div>
       <div id="cards" class="hm-list">
         <card data-for="s : crowd" data-if="s.addr != ''" data-class-busy="s.busy" data-class-live="s.live" data-class-fav="s.fav" data-event-click="action('pick', s.addr)">
           <span class="c-name">{{ s.name }}</span><span class="c-map">{{ s.map }}</span><span class="c-mode">{{ s.mode }}</span><span class="c-state">{{ s.state }}</span><span class="c-num">{{ s.players }}</span><span class="c-ping">{{ s.ping }}</span>
         </card>
       </div>
-      <div class="hm-all" data-event-click="page = 'servers'">Ver todos os servidores</div>
+      <div class="hm-all" data-event-click="page = 'servers'">See every server</div>
     </div>
     <div class="sv-side hm-side">
-      <button id="resume" class="primary" data-if="can_resume" data-event-click="action('resume')">Voltar ao jogo</button>
-      <div class="hm-sec"><icon class="i-globe"></icon><span>Entrar por endereço</span></div>
-      <div class="hm-go"><div id="field"><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">servidor:porta ou uma demo</span></div><button id="open" class="primary" data-event-click="action('open')">Entrar</button></div>
+      <button id="resume" class="primary" data-if="can_resume" data-event-click="action('resume')">Back to the game</button>
+      <div class="hm-sec"><icon class="i-globe"></icon><span>Join by address</span></div>
+      <div class="hm-go"><div id="field"><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">server:port or a demo</span></div><button id="open" class="primary" data-event-click="action('open')">Join</button></div>
       <span id="status">{{ status }}</span>
-      <div class="hm-sec" data-if="maps.size > 0"><icon class="i-play"></icon><span>Jogar neste computador</span></div>
+      <div class="hm-sec" data-if="maps.size > 0"><icon class="i-play"></icon><span>Play on this computer</span></div>
       <div class="hm-maps"><mapbtn data-for="n : maps" data-event-click="action('cmd', 'map ' + n)">{{ n }}</mapbtn></div>
-      <div class="hm-sec"><icon class="i-film"></icon><span>Últimas demos</span></div>
-      <div class="sv-none" data-if="recent.size == 0">Nenhuma demo na pasta qw/demos.</div>
+      <div class="hm-sec"><icon class="i-film"></icon><span>Latest demos</span></div>
+      <div class="sv-none" data-if="recent.size == 0">No demos in the qw/demos folder.</div>
       <div class="hm-demos"><demo data-for="d : recent" data-event-click="action('pick', d.path)"><span class="d-name">{{ d.name }}</span><span class="d-date">{{ d.date }}</span></demo></div>
-      <div class="hm-me" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>Você joga como</span><b>{{ me }}</b></div>
+      <div class="hm-me" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>You play as</span><b>{{ me }}</b></div>
     </div>
   </div>
 </div>

@@ -44,6 +44,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "client/director.h"
 #include "client/gallery.h"
 #include "client/csqc_host.h"
 #include "client/motion.h"
@@ -226,7 +227,7 @@ int main(int argc, char** argv) {
             pageName = argv[++i];
             if (const size_t c = pageName.find(':'); c != std::string::npos) { pageQuery = pageName.substr(c + 1); pageName.resize(c); }
             pageOut = argv[++i];
-            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
+            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "cast" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
@@ -243,7 +244,7 @@ int main(int argc, char** argv) {
     gMessageBox = selftest <= 0 && !timedemo && pageName.empty() && uiSource.empty();
     if (basedir.empty()) basedir = findBasedir();
     if (basedir.empty())
-        return fail("Não achei id1/pak0.pak. Coloque o QWNext na pasta do Quake (a que tem id1/) ou use --basedir PASTA.");
+        return fail("id1/pak0.pak not found. Put QWNext in the Quake folder (the one with id1/) or use --basedir FOLDER.");
 
     if (!SDL_Init(SDL_INIT_VIDEO)) return fail(std::string("SDL_Init: ") + SDL_GetError());
     // A device that never went idle keeps its surface (the renderer leaves it to process exit): then the window and
@@ -330,6 +331,8 @@ int main(int argc, char** argv) {
     qw::Motion motion;  // everything between packets
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
+    bool autoTrack = false;    // autotrack: the director chooses whom to follow
+    qw::Director director;
     bool flying = false;       // watching with the camera free, following nobody
     float flySpeed[3] = {0, 0, 0};
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
@@ -469,6 +472,23 @@ int main(int argc, char** argv) {
         return false;
     };
 
+    double directedAt = 0;
+    // Everyone who plays in what we watch. Without what they carry (KTX's //tinfo not sent), health is -1000.
+    auto watchedNow = [&] {
+        std::vector<qw::Watched> out;
+        const qw::SvcParser& ps = *parser();
+        for (int k = 0; k < qw::kMaxClients; k++) {
+            const auto at = static_cast<size_t>(k);
+            if (!qw::playerPresent(ps, k)) continue;
+            qw::Watched p{k, -1000, 0, 0, ps.players[at].frags};
+            if (ps.mvd) { const auto& x = ps.playerStats[at]; p.health = x[0]; p.armor = x[4]; p.items = x[15]; }
+            else if (const auto& i = ps.teamInfo[at]; ps.now - i.when < 5) { p.health = i.health; p.armor = i.armor; p.items = i.items; }
+            else if (k == (demo ? ps.playernum : track)) { p.health = ps.stats[0]; p.armor = ps.stats[4]; p.items = ps.stats[15]; }
+            out.push_back(p);
+        }
+        return out;
+    };
+
     // A7 in one process: each bad source goes through the menu path, must leave a message and no source,
     // and the good source opened next must work in the same client.
     // A7 in one process: bad sources go through the frame loop like a user's, one after the other; each must end
@@ -487,7 +507,7 @@ int main(int argc, char** argv) {
     };
     SDL_StartTextInput(win);
     qw::Console console;
-    console.print("QWNext: console. Digite help para os comandos.");
+    console.print("QWNext: console. Type help for the commands.");
     std::string lastStatus;
 
     Uint64 last = SDL_GetTicksNS(), started = last;
@@ -503,7 +523,7 @@ int main(int argc, char** argv) {
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     auto saveSettings = [&] {
         if (settings.save(settingsPath)) return true;
-        menu.status = "não foi possível salvar " + settingsPath;
+        menu.status = "could not save " + settingsPath;
         return false;
     };
     auto act = [&](qw::Menu::Action a) {
@@ -511,7 +531,7 @@ int main(int argc, char** argv) {
         if (a == qw::Menu::Action::ToggleFullscreen) {
             // request the opposite of what the window is now; the setting follows the confirmed SDL events below
             const bool now = (SDL_GetWindowFlags(win) & SDL_WINDOW_FULLSCREEN) != 0;
-            if (!SDL_SetWindowFullscreen(win, !now)) menu.status = std::string("tela cheia recusada: ") + SDL_GetError();
+            if (!SDL_SetWindowFullscreen(win, !now)) menu.status = std::string("fullscreen refused: ") + SDL_GetError();
         }
         if (a == qw::Menu::Action::FovDown || a == qw::Menu::Action::FovUp) {
             settings.fov = std::clamp(settings.fov + (a == qw::Menu::Action::FovUp ? 5 : -5), qw::Settings::kFovMin, qw::Settings::kFovMax);
@@ -546,7 +566,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -691,7 +711,7 @@ int main(int argc, char** argv) {
         auto toggleWanted = [&](bool now) {
             const std::string v = rest();
             if (blank(v)) return true;
-            if (v != "0" && v != "1") { console.print(c + ": use 0 ou 1"); return false; }
+            if (v != "0" && v != "1") { console.print(c + ": use 0 or 1"); return false; }
             return (v == "1") != now;
         };
         auto held = [&](const std::string& n) -> bool* {  // +forward / -forward and friends
@@ -704,26 +724,39 @@ int main(int argc, char** argv) {
         if (watching() && (c == "+attack" || c == "+fire" || c == "+fire_ar")) {
             if (!flying) flying = true;
             else if (track >= 0 && (session ? qw::playerPresent(*parser(), track) : qw::playerCurrent(*parser(), track))) flying = false;
-            else if (!followNext(1)) console.print("ninguém para seguir");
+            else if (!followNext(1)) console.print("nobody to follow");
             return;
         }
         if (watching() && !flying && (c == "+jump" || c == "+movedown")) { followNext(c == "+jump" ? 1 : -1); return; }
         if (c == "track") {  // track NAME or its number in "users"; track off: the free camera
-            if (!watching()) { console.print("track: só assistindo"); return; }
+            if (!watching()) { console.print("track: only while watching"); return; }
             const std::string who = rest();
+            autoTrack = false;  // whoever chooses a camera takes it from the director
             if (who == "off") { flying = true; return; }
+            if (who == "next" || who == "prev") { followNext(who == "next" ? 1 : -1); return; }
             for (int k = 0; !who.empty() && k < qw::kMaxClients; k++)
                 if (const auto& p = parser()->players[k]; qw::playerPresent(*parser(), k) && (std::to_string(p.userid) == who || qw::qwReadable(qw::infoStr(p.userinfo, "name")) == who)) {
                     track = k;
                     flying = false;
                     return;
                 }
-            console.print("track NOME, track NÚMERO (veja em users) ou track off");
+            console.print("track NAME, track NUMBER (see users), track next, track prev or track off");
+            return;
+        }
+        if (c == "autotrack") {
+            autoTrack = w.size() > 1 ? w[1] != "0" : !autoTrack;
+            if (autoTrack) director.reset(), flying = false;
+            console.print(autoTrack ? "automatic camera on" : "automatic camera off");
+            return;
+        }
+        if (c == "pause") {
+            if (demo) demo->setPaused(!demo->paused());
+            else if (session) session->forward("pause");
             return;
         }
         if (c == "+fire" || c == "-fire" || c == "+fire_ar" || c == "-fire_ar") {  // +fire W1 W2...: the best of these, and attack
             // ponytail: +fire_ar (two fire keys held at once) is the same as +fire
-            if (c[0] == '+' && !qw::readWeapons(w, stats(), weaponOrder)) { console.print("uso: +fire ARMA [ARMA...]"); return; }
+            if (c[0] == '+' && !qw::readWeapons(w, stats(), weaponOrder)) { console.print("usage: +fire WEAPON [WEAPON...]"); return; }
             if (c[0] == '+') play.impulse = static_cast<uint8_t>(pickWeapon());
             play.attack = c[0] == '+';
             if (play.attack) play.tapped |= 1;
@@ -746,11 +779,11 @@ int main(int argc, char** argv) {
             int n = 0;
             if (w.size() == 2 && parseIntIn(w[1], 1, 255, n)) play.impulse = static_cast<uint8_t>(n);
             else if (w.size() > 2 && qw::readWeapons(w, stats(), weaponOrder)) play.impulse = static_cast<uint8_t>(pickWeapon());
-            else console.print("impulse: use um número de 1 a 255");
+            else console.print("impulse: use a number from 1 to 255");
             return;
         }
         if (c == "weapon") {
-            if (!qw::readWeapons(w, stats(), weaponOrder)) { console.print("uso: weapon ARMA [ARMA...] (1 a 8; 10 próxima, 12 anterior)"); return; }
+            if (!qw::readWeapons(w, stats(), weaponOrder)) { console.print("usage: weapon WEAPON [WEAPON...] (1 to 8; 10 next, 12 previous)"); return; }
             const int mode = weaponMode("cl_weaponpreselect", 3), best = pickWeapon();
             if (!mode || (mode == 2 && play.attack)) play.impulse = static_cast<uint8_t>(best);
             return;
@@ -763,9 +796,9 @@ int main(int argc, char** argv) {
             return it == all.end() ? std::nullopt : std::optional(it->second);
         };
         auto setVar = [&](const std::string& n, const std::string& v) {
-            if (!qw::Settings::scriptName(n) || v.find_first_of("\"\r\n") != std::string::npos || v.size() > 1024) { console.print(c + ": nome ou valor inválido"); return; }
+            if (!qw::Settings::scriptName(n) || v.find_first_of("\"\r\n") != std::string::npos || v.size() > 1024) { console.print(c + ": invalid name or value"); return; }
             if (!cvar(n) && settings.cvars().contains(n)) { runCommand({n, v}); return; }
-            if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: variáveis demais"); return; }
+            if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: too many variables"); return; }
             if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
             else settings.vars[n] = v;
             scriptsChanged = hudStale = true;
@@ -778,7 +811,7 @@ int main(int argc, char** argv) {
             return; }
         if (c == "if") {
             const auto then = qw::ifCommand(w);
-            if (!then) console.print("uso: if A OPERADOR B then COMANDO [else COMANDO] (= != > < >= <= isin !isin =~ !~)");
+            if (!then) console.print("usage: if A OPERATOR B then COMMAND [else COMMAND] (= != > < >= <= isin !isin =~ !~)");
             else queueText(*then, true);
             return;
         }
@@ -804,18 +837,18 @@ int main(int argc, char** argv) {
                 sum = c == "inc" ? std::vector<std::string>{now, "+", w.size() == 3 ? w[2] : "1"} : std::vector<std::string>{std::atof(now.c_str()) != 0 ? "0" : "1"};
             }
             if (const auto v = qw::calculate(sum)) setVar(n, *v);
-            else console.print(c + ": conta inválida");
+            else console.print(c + ": invalid sum");
             return;
         }
         if (c == "unalias") { if (w.size() == 2) scriptsChanged |= settings.aliases.erase(qw::lowerName(w[1])) > 0; return; }
         if (c == "viewalias" && w.size() == 2) {
             const auto it = settings.aliases.find(qw::lowerName(w[1]));
-            console.print(it == settings.aliases.end() ? "viewalias: não existe " + w[1] : it->first + " : \"" + it->second + "\"");
+            console.print(it == settings.aliases.end() ? "viewalias: there is no " + w[1] : it->first + " : \"" + it->second + "\"");
             return;
         }
         if (c == "setinfo") {
             if (w.size() == 1) for (const auto& [k, v] : settings.info) console.print(k + " " + v);
-            else if (w.size() > 3 || !qw::Settings::scriptName(w[1]) || w[1][0] == '*' || (w.size() == 3 && !qw::Settings::infoText(w[2]))) console.print("uso: setinfo CHAVE \"VALOR\"");
+            else if (w.size() > 3 || !qw::Settings::scriptName(w[1]) || w[1][0] == '*' || (w.size() == 3 && !qw::Settings::infoText(w[2]))) console.print("usage: setinfo KEY \"VALUE\"");
             else if (w[1] == "name" || w[1] == "team" || w[1] == "skin") runCommand({w[1], w.size() == 3 ? w[2] : ""});
             else {
                 const std::string v = w.size() == 3 ? w[2] : "";
@@ -832,31 +865,31 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "reconnect") {
-            if (liveServer.empty()) console.print("reconnect: nenhum servidor ainda");
+            if (liveServer.empty()) console.print("reconnect: no server yet");
             else runCommand({"connect", liveServer});
             return;
         }
         if (c == "tp_point" || c.rfind("tp_msg", 0) == 0) {  // ezQuake's ready-made messages to the team
             const auto text = team.message(c);
-            if (!text) console.print("comando desconhecido: " + c);
+            if (!text) console.print("unknown command: " + c);
             else if (!text->empty()) queueText("say_team " + *text, true);
             return;
         }
         if (c == "loadloc") {
             const auto text = w.size() == 2 && w[1].find("..") == std::string::npos ? vfs->read("locs/" + w[1] + (w[1].ends_with(".loc") ? "" : ".loc")) : std::nullopt;
             if (text) team.locs = qw::readLocs(std::string(text->begin(), text->end()));
-            console.print(text ? "loadloc: " + std::to_string(team.locs.size()) + " lugares" : "uso: loadloc MAPA (qw/locs/MAPA.loc)");
+            console.print(text ? "loadloc: " + std::to_string(team.locs.size()) + " places" : "usage: loadloc MAP (qw/locs/MAP.loc)");
             return;
         }
         if (c == "password") {  // for this run only; "none" or nothing takes it away
             joinPassword = rest() == "none" || !qw::Settings::infoText(rest()) ? std::string() : rest();
-            console.print(joinPassword.empty() ? "password: nenhuma" : "password: guardada até fechar o jogo (vale na próxima conexão)");
+            console.print(joinPassword.empty() ? "password: none" : "password: kept until the game closes (used from the next connection)");
             return;
         }
         if (c == "rcon") {
             const std::string pass = cvar("rcon_password").value_or("");
-            if (!session || w.size() < 2) console.print("uso: rcon COMANDO (conectado, com rcon_password definida)");
-            else if (pass.empty()) console.print("rcon: defina rcon_password");
+            if (!session || w.size() < 2) console.print("usage: rcon COMMAND (connected, with rcon_password set)");
+            else if (pass.empty()) console.print("rcon: set rcon_password first");
             else session->rcon(pass, rest());
             return;
         }
@@ -869,20 +902,26 @@ int main(int argc, char** argv) {
                 screens->showConsole(console);
                 hudUndo.clear();
                 hudEdit = {};
-            } else if (!hasSource()) console.print("hud_editor: entre num servidor ou abra um demo antes, para ver o HUD no lugar");
+            } else if (!hasSource()) console.print("hud_editor: join a server or open a demo first, to see the HUD in place");
             saveSettings();
             return;
         }
         if (c == "screenshot") {  // screenshot [NAME]: qw/screenshots/NAME.png
             std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
-            if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("uso: screenshot [NOME] (sem pasta nem extensão)"); return; }
+            if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("usage: screenshot [NAME] (no folder or extension)"); return; }
             shotPath = basedir + "/qw/screenshots/" + n + ".png";
             return;
         }
         if (c == "toggleconsole") { console.open = !console.open; swallowText = console.open; return; }
+        if (c == "demo_viewer" || c == "broadcast_viewer") {  // unezQuake's names: the menu on that page, or back to the game
+            const std::string page = c[0] == 'd' ? "demos" : "cast";
+            menu.open = !menu.open || screens->page() != page;
+            if (menu.open) screens->setPage(page);
+            return;
+        }
         if (c == "togglemenu") { menu.open = !menu.open; return; }
         if (c == "serverinfo" || c == "users") {
-            if (!session) console.print(c + ": sem servidor");
+            if (!session) console.print(c + ": no server");
             else if (c == "serverinfo") for (const auto& [k, v] : session->parser().serverinfo) console.print(k + "  " + qw::qwReadable(v));
             else for (const auto& p : session->parser().players)
                 if (!p.userinfo.empty()) console.print(std::to_string(p.userid) + "  " + qw::qwReadable(qw::infoStr(p.userinfo, "name")) + "  " + qw::qwReadable(qw::infoStr(p.userinfo, "team")));
@@ -890,7 +929,7 @@ int main(int argc, char** argv) {
         }
         if (c == "spectator") {
             if (toggleWanted(settings.spectator)) { settings.spectator = !settings.spectator; saveSettings(); }
-            console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (vale na próxima conexão)");
+            console.print(std::string("spectator ") + (settings.spectator ? "1" : "0") + " (from the next connection)");
             return;
         }
         if (c == "+showscores" || c == "-showscores" || c == "+showteamscores" || c == "-showteamscores") { showScores = c[0] == '+'; return; }
@@ -907,7 +946,7 @@ int main(int argc, char** argv) {
                 else {
                     std::string list;
                     for (const std::string& f : screens->fonts()) list += (list.empty() ? "" : ", ") + f;
-                    console.print("ui_font: fontes disponíveis: " + list);
+                    console.print("ui_font: fonts available: " + list);
                 }
             }
             console.print("ui_font " + settings.uiFont);
@@ -917,7 +956,7 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) {
                 if ((v == "en" || v == "pt-BR") && screens->setLanguage(v)) { settings.language = v; saveSettings(); }
-                else console.print("language: en ou pt-BR");
+                else console.print("language: en or pt-BR");
             }
             console.print("language " + settings.language);
             return;
@@ -927,7 +966,7 @@ int main(int argc, char** argv) {
             if (!blank(v)) {
                 std::string t;
                 if (qw::Settings::parseTheme(v, t) && screens->setTheme(t)) { settings.menuTheme = t; saveSettings(); }
-                else console.print("menu_theme: tema não encontrado (cinematica, esports, industrial, classico)");
+                else console.print("menu_theme: no such theme (cinematica, esports, industrial, classico)");
             }
             console.print("menu_theme " + settings.menuTheme);
             return;
@@ -936,7 +975,7 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) {
                 if (qw::Settings::parseGamma(v, settings.gamma)) { r->setGamma(settings.gamma); saveSettings(); }
-                else console.print("gamma: use um número de 0.3 (claro) a 1 (original)");
+                else console.print("gamma: use a number from 0.3 (bright) to 1 (original)");
             }
             char b[32];
             std::snprintf(b, sizeof b, "gamma %g", settings.gamma);
@@ -947,18 +986,18 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) {
                 if (qw::Settings::parseSensitivity(v, settings.sensitivity)) saveSettings();
-                else console.print("sensitivity: use um número de 0.1 a 50");
+                else console.print("sensitivity: use a number from 0.1 to 50");
             }
             char b[32];
             std::snprintf(b, sizeof b, "sensitivity %g", settings.sensitivity);
             console.print(b);
             return;
         }
-        if (c == "help") console.print("comandos: map NOME, connect HOST:PORTA, playdemo ARQUIVO.qwd/.mvd, disconnect, name NOME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NOME], noskins [0|1], importcfg ARQUIVO [apply], bind TECLA [COMANDO], unbind TECLA, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], servers, clear, quit");
+        if (c == "help") console.print("commands: map NAME, connect HOST:PORT, playdemo FILE.qwd/.mvd, disconnect, name NAME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NAME], noskins [0|1], importcfg FILE [apply], bind KEY [COMMAND], unbind KEY, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], observe HOST:PORT, track NAME, autotrack, pause, servers, clear, quit");
         else if (c == "map") {  // as in Quake: a game on this computer
             const std::string map = w.size() >= 2 ? w[1] : std::string();
-            if (!qw::LocalServer::safeMap(map)) { console.print("map NOME: abre o mapa neste computador (ex.: map dm3)"); return; }
-            if (!vfs->read("maps/" + map + ".bsp")) { std::fprintf(stderr, "qwnext: map: no maps/%s.bsp\n", map.c_str()); console.print("map: não achei maps/" + map + ".bsp"); return; }
+            if (!qw::LocalServer::safeMap(map)) { console.print("map NAME: opens the map on this computer (e.g. map dm3)"); return; }
+            if (!vfs->read("maps/" + map + ".bsp")) { std::fprintf(stderr, "qwnext: map: no maps/%s.bsp\n", map.c_str()); console.print("map: cannot find maps/" + map + ".bsp"); return; }
             std::string why;
             const char* dir = SDL_GetBasePath();
             const std::string address = localServer.start(dir ? dir : "", basedir, map, why);
@@ -983,20 +1022,20 @@ int main(int argc, char** argv) {
         } else if ((c == "connect" || c == "playdemo") && w.size() >= 2) {
             const std::string what = rest();
             if (blank(what)) {
-                console.print(c + ": falta o destino");
+                console.print(c + ": where to?");
                 return;
             }
             if (isQwd(what) != (c == "playdemo")) {  // checked before the current source is touched
-                console.print(c == "playdemo" ? "playdemo: precisa de um arquivo .qwd ou .mvd" : "connect: use playdemo para demos");
+                console.print(c == "playdemo" ? "playdemo: needs a .qwd or .mvd file" : "connect: use playdemo for demos");
                 return;
             }
             menu.input = what;
             act(qw::Menu::Action::Open);
-            if (hasSource() && !menu.open) console.print("abrindo " + what);
+            if (hasSource() && !menu.open) console.print("opening " + what);
             else menu.open = true;  // the old source is gone either way: the menu shows the error and stays reachable
         } else if (c == "disconnect") {
             if (hasSource()) closeSource("desconectado pelo console");
-            else console.print("nenhuma origem aberta");
+            else console.print("nothing is open");
         } else if (c == "name") {
             if (w.size() >= 2) {
                 settings.name = qw::Settings::cleanName(rest());
@@ -1024,7 +1063,7 @@ int main(int argc, char** argv) {
             else {
                 std::string b;
                 for (size_t i = 2; i < w.size(); ++i) b += (i > 2 ? " " : "") + w[i];
-                if (!qw::Settings::scriptName(w[1]) || b.find_first_of("\r\n") != std::string::npos || b.size() > 4096 || settings.aliases.size() >= 4096) console.print("alias: nome ou comandos inválidos");
+                if (!qw::Settings::scriptName(w[1]) || b.find_first_of("\r\n") != std::string::npos || b.size() > 4096 || settings.aliases.size() >= 4096) console.print("alias: invalid name or commands");
                 else settings.aliases[qw::lowerName(w[1])] = b, scriptsChanged = true;
             }
         } else if (const auto mine = settings.aliases.find(c), theirs = aliases.find(c); mine != settings.aliases.end() || theirs != aliases.end()) {
@@ -1034,22 +1073,22 @@ int main(int argc, char** argv) {
             if (w.size() > 1) setVar(c, rest());
             else console.print(c + " \"" + *var + "\"");
         } else if (c == "record") {  // record NAME: qw/NAME.qwd from the server's next signon
-            if (!session) console.print("record: só durante uma conexão ao vivo");
-            else if (w.size() != 2 || w[1].find_first_of("/\\:.") != std::string::npos) console.print("uso: record NOME (sem extensão nem pasta)");
+            if (!session) console.print("record: only while connected to a server");
+            else if (w.size() != 2 || w[1].find_first_of("/\\:.") != std::string::npos) console.print("usage: record NAME (no extension or folder)");
             else {
                 std::filesystem::create_directories(qw::utf8Path(basedir + "/qw"));
                 const std::string path = basedir + "/qw/" + w[1] + ".qwd";
-                if (session->recording()) console.print("record: já gravando (stop encerra)");
+                if (session->recording()) console.print("record: already recording (stop ends it)");
                 else if (session->parser().spectator) {  // a spectator loses nothing: reconnect, recording from the signon
                     recordNext = path;
-                    console.print(openSource(liveServer) ? "gravando " + path + " (reconectado)" : "record: falhou ao reconectar");
+                    console.print(openSource(liveServer) ? "recording " + path + " (reconnected)" : "record: could not reconnect");
                 } else
-                    console.print(session->startRecord(path) ? "gravação de " + path + " começa na próxima troca de mapa"
-                                                             : "record: não deu para criar " + path);
+                    console.print(session->startRecord(path) ? "recording of " + path + " starts at the next map change"
+                                                             : "record: cannot create " + path);
             }
         } else if (c == "stop") {
-            if (session && session->recording()) console.print(session->stopRecord() ? "demo gravada" : "stop: erro ao gravar a demo");
-            else console.print("stop: nada sendo gravado");
+            if (session && session->recording()) console.print(session->stopRecord() ? "demo recorded" : "stop: error writing the demo");
+            else console.print("stop: nothing is being recorded");
         } else if (c == "con_notifytime" || c == "_con_notifylines" || c == "m_yaw") {  // settings parse validates the value
             if (w.size() == 2) {
                 qw::Settings t = qw::Settings::parse(c + " " + w[1]);
@@ -1057,7 +1096,7 @@ int main(int argc, char** argv) {
                 if (c == "m_yaw" ? t.mYaw != d.mYaw || w[1] == "0.022" : c == "con_notifytime" ? t.notifyTime != d.notifyTime || w[1] == "4" : t.notifyLines != d.notifyLines || w[1] == "4") {
                     if (c == "m_yaw") settings.mYaw = t.mYaw; else if (c == "con_notifytime") settings.notifyTime = t.notifyTime; else settings.notifyLines = t.notifyLines;
                     saveSettings();
-                } else console.print(c + ": valor fora da faixa");
+                } else console.print(c + ": value out of range");
             }
             char b[48];
             if (c == "m_yaw") std::snprintf(b, sizeof b, "m_yaw %g", settings.mYaw);
@@ -1071,7 +1110,7 @@ int main(int argc, char** argv) {
                 {"maximo", "r_msaa 8; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
                 {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
             const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
-            if (it == presets.end()) { console.print("uso: gfx_preset competitivo | classico | qwnext | maximo | minimo"); return; }
+            if (it == presets.end()) { console.print("usage: gfx_preset competitivo | classico | qwnext | maximo | minimo"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             settings.gfxPreset = it->first;
             saveSettings();
@@ -1081,7 +1120,7 @@ int main(int argc, char** argv) {
             std::snprintf(b, sizeof b, "cl_demospeed %g", demoSpeed);
             console.print(b);
         } else if (c == "demo_jump") {  // demo_jump +S / -S (relative) or S (absolute seconds)
-            if (!demo || w.size() != 2) { console.print("uso: demo_jump [+|-]SEGUNDOS (durante uma demo)"); return; }
+            if (!demo || w.size() != 2) { console.print("usage: demo_jump [+|-]SECONDS (during a demo)"); return; }
             const double v = std::atof(w[1].c_str());
             double target = w[1][0] == '+' || w[1][0] == '-' ? demo->time() + v : v;
             if (target < 0) target = 0;
@@ -1117,7 +1156,7 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             char* end = nullptr;
             const double f = std::strtod(v.c_str(), &end);
-            if (blank(v) || *end || !(f > 0)) console.print("vid_framebuffer_scale: use um fator como 0.5");
+            if (blank(v) || *end || !(f > 0)) console.print("vid_framebuffer_scale: use a factor such as 0.5");
             else {
                 settings.renderScale = std::clamp(static_cast<int>(f * 100 + 0.5), qw::Settings::kScaleMin, 100);
                 r->setRenderScale(settings.renderScale);
@@ -1130,7 +1169,7 @@ int main(int argc, char** argv) {
             if (!blank(v)) {
                 if (qw::Settings::parseFov(v, settings.fov)) {
                     saveSettings();
-                } else console.print("fov: use um número de 60 a 130");
+                } else console.print("fov: use a number from 60 to 130");
             }
             console.print("fov " + std::to_string(settings.fov));
         }
@@ -1140,7 +1179,7 @@ int main(int argc, char** argv) {
                 if (qw::Settings::parseScale(v, settings.renderScale)) {
                     r->setRenderScale(settings.renderScale);
                     saveSettings();
-                } else console.print("renderscale: use um número de 25 a 100");
+                } else console.print("renderscale: use a number from 25 to 100");
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
         }
@@ -1152,35 +1191,35 @@ int main(int argc, char** argv) {
                     std::ifstream f(qw::utf8Path(dir + w[1]), std::ios::binary);
                     if (f) { text.assign(std::istreambuf_iterator<char>(f), {}); found = text.size() <= (1u << 20); break; }
                 }
-            if (!found) console.print("exec: não consegui ler " + (w.size() > 1 ? w[1] : std::string("(arquivo)")));
+            if (!found) console.print("exec: cannot read " + (w.size() > 1 ? w[1] : std::string("(file)")));
             else queueText(text, true);
         } else if (c == "importcfg") {  // ezQuake config.cfg: report first, "apply" runs the translated lines
             const bool apply = w.size() > 2 && w[2] == "apply";
             std::ifstream f(qw::utf8Path(w.size() > 1 ? w[1] : std::string()), std::ios::binary);
             std::string text;
             if (f) text.assign(std::istreambuf_iterator<char>(f), {});
-            if (w.size() < 2 || w.size() > 3 || (w.size() == 3 && !apply)) console.print("uso: importcfg ARQUIVO [apply]");
-            else if (!f || text.size() > (4u << 20)) console.print("importcfg: não consegui ler " + w[1] + " (até 4 MiB)");
+            if (w.size() < 2 || w.size() > 3 || (w.size() == 3 && !apply)) console.print("usage: importcfg FILE [apply]");
+            else if (!f || text.size() > (4u << 20)) console.print("importcfg: cannot read " + w[1] + " (up to 4 MiB)");
             else {
                 const qw::CfgImport im = qw::importEzCfg(text, kCommands);
-                for (const std::string& n : im.notes) console.print("  convertido: " + n);
+                for (const std::string& n : im.notes) console.print("  converted: " + n);
                 std::string ign;
                 for (size_t i = 0; i < im.ignored.size() && i < 12; ++i) ign += (i ? ", " : "") + im.ignored[i];
-                console.print(std::to_string(im.commands.size()) + (apply ? " aplicados" : " a aplicar") + ", " + std::to_string(im.binds) + " binds de comandos que só o servidor pode conhecer, " +
-                              std::to_string(im.execs) + " exec não lidos, " + std::to_string(im.aliases) + " aliases, " +
-                              std::to_string(im.ignored.size()) + " variáveis ignoradas" + (ign.empty() ? "" : " (" + ign + (im.ignored.size() > 12 ? "...)" : ")")));
+                console.print(std::to_string(im.commands.size()) + (apply ? " applied" : " to apply") + ", " + std::to_string(im.binds) + " binds to commands only the server may know, " +
+                              std::to_string(im.execs) + " exec not read, " + std::to_string(im.aliases) + " aliases, " +
+                              std::to_string(im.ignored.size()) + " variables ignored" + (ign.empty() ? "" : " (" + ign + (im.ignored.size() > 12 ? "...)" : ")")));
                 for (const std::string& cmd : im.commands) {
                     if (apply) runCommand(qw::Console::split(cmd));
                     else console.print("  " + cmd);
                 }
-                if (!apply && !im.commands.empty()) console.print("nada mudou ainda: importcfg " + w[1] + " apply aplica");
+                if (!apply && !im.commands.empty()) console.print("nothing has changed yet: importcfg " + w[1] + " apply does it");
             }
         }
         else if (c == "volume" || c == "s_volume") {
             const std::string v = rest();
             if (!blank(v)) {
                 if (qw::Settings::parseVolume(v, settings.volume)) { mixer.setVolume(settings.volume); saveSettings(); }
-                else console.print("volume: use um número de 0 a 1");
+                else console.print("volume: use a number from 0 to 1");
             }
             char b[32];
             std::snprintf(b, sizeof b, "volume %.2f", settings.volume);
@@ -1188,12 +1227,12 @@ int main(int argc, char** argv) {
         }
         else if (c == "bind" || c == "unbind") {  // bind KEY [LINE]: no line shows the bind; LINE may hold "a; b"
             std::string k = w.size() > 1 ? w[1] : std::string();
-            if (w.size() < 2 || (c == "unbind" && w.size() > 2)) console.print("uso: bind TECLA [COMANDO] / unbind TECLA");
-            else if (!qw::Settings::keyName(k)) console.print(c + ": tecla desconhecida: " + w[1]);
+            if (w.size() < 2 || (c == "unbind" && w.size() > 2)) console.print("usage: bind KEY [COMMAND] / unbind KEY");
+            else if (!qw::Settings::keyName(k)) console.print(c + ": unknown key: " + w[1]);
             else if (c == "unbind") { settings.binds.erase(k); saveSettings(); }
             else if (w.size() == 2) {
                 auto it = settings.binds.find(k);
-                console.print(it == settings.binds.end() ? k + " sem bind" : "bind " + k + " \"" + it->second + "\"");
+                console.print(it == settings.binds.end() ? k + " is not bound" : "bind " + k + " \"" + it->second + "\"");
             } else {
                 std::string line;
                 for (size_t i = 2; i < w.size(); ++i) line += (i > 2 ? " " : "") + w[i];
@@ -1209,7 +1248,7 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (settings.module.contains(c)) {
             const std::string v = rest();
-            if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": número"); }
+            if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": a number"); }
             console.print(c + " " + settings.module[c]);
         } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
             bool& b = settings.newArt(c) ? *settings.newArt(c) : c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
@@ -1227,13 +1266,13 @@ int main(int argc, char** argv) {
         } else if (c == "r_newart") {  // all four at once
             const std::string v = rest();
             if (v == "0" || v == "1") { settings.newWorld = settings.newWeapons = settings.newItems = settings.newPlayers = v == "1"; saveSettings(); }
-            else if (!blank(v)) console.print("r_newart: 0 (arte do Quake) ou 1 (arte nova dos pacotes)");
+            else if (!blank(v)) console.print("r_newart: 0 (Quake's art) or 1 (the new art of the packs)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + std::string(*settings.newArt(k) ? " 1" : " 0"));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
             if (!blank(v)) {
                 if (settings.setWeaponSkin(v)) saveSettings();
-                else console.print("weapon_skin ARMA SKIN: axe, sg, ssg, ng, sng, gl, rl ou lg; qwnext = a nossa, quake = a original");
+                else console.print("weapon_skin WEAPON SKIN: axe, sg, ssg, ng, sng, gl, rl or lg; qwnext = ours, quake = the original");
             }
             for (const qw::WeaponSet& w : qw::weapons()) {
                 std::string line = std::string(w.id) + " " + (settings.weaponSkins.contains(w.id) ? settings.weaponSkins.at(w.id) : "qwnext") + "  (qwnext quake";
@@ -1247,21 +1286,21 @@ int main(int argc, char** argv) {
             console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
         } else if (c == "hud_style") {
             if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas, simples, original ou ezquake");
+            else if (!blank(v)) console.print("hud_style: placas (plates), simples (simple), original or ezquake");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();
             if (!blank(v)) {
                 if (v == "off" || qw::loadCharset(*vfs, v)) { settings.charset = v; saveSettings(); useCharset(); hudPainter.reload(); }
-                else console.print("gl_consolefont: não achei textures/charsets/" + v);
+                else console.print("gl_consolefont: cannot find textures/charsets/" + v);
             }
             console.print("gl_consolefont " + settings.charset);
         } else if (c == "ruleset") {
             const std::string v = rest();
             if (!blank(v)) {
-                if (session) console.print("ruleset: só muda fora de um servidor");  // as in ezQuake
+                if (session) console.print("ruleset: changes only while off a server");  // as in ezQuake
                 else if (std::count(qw::rulesetNames().begin(), qw::rulesetNames().end(), v)) { settings.ruleset = v; saveSettings(); }
-                else console.print("ruleset: default, smackdown, smackdrive, thunderdome, qcon ou mtfl");
+                else console.print("ruleset: default, smackdown, smackdrive, thunderdome, qcon or mtfl");
             }
             console.print("ruleset " + settings.ruleset);
         } else if (c == "cl_fakeshaft") {
@@ -1270,7 +1309,7 @@ int main(int argc, char** argv) {
                 char* e = nullptr;
                 const float f = std::strtof(v.c_str(), &e);
                 if (e != v.c_str() && !*e && f >= 0 && f <= 1) { settings.fakeShaft = f; saveSettings(); }
-                else console.print("cl_fakeshaft: 0 (raio onde o servidor diz) a 1 (raio segue a mira)");
+                else console.print("cl_fakeshaft: 0 (beam where the server says) to 1 (beam follows the crosshair)");
             }
             char b[32];
             std::snprintf(b, sizeof b, "cl_fakeshaft %g", settings.fakeShaft);
@@ -1285,14 +1324,14 @@ int main(int argc, char** argv) {
                 r->setFsr(settings.fsr);
                 saveSettings();
             }
-            console.print(std::string("r_fsr ") + (settings.fsr ? "1" : "0") + (settings.renderScale < 100 ? "" : " (só age com renderscale abaixo de 100)"));
+            console.print(std::string("r_fsr ") + (settings.fsr ? "1" : "0") + (settings.renderScale < 100 ? "" : " (only acts with renderscale below 100)"));
         } else if (c == "r_lowlatency") {
             if (toggleWanted(settings.lowLatency)) {
                 settings.lowLatency = !settings.lowLatency;
                 r->setLowLatency(settings.lowLatency && !timedemo);
                 saveSettings();
             }
-            console.print(std::string("r_lowlatency ") + (settings.lowLatency ? "1" : "0") + (r->lowLatencyAvailable() ? " (AMD Anti-Lag 2)" : ": o driver não oferece"));
+            console.print(std::string("r_lowlatency ") + (settings.lowLatency ? "1" : "0") + (r->lowLatencyAvailable() ? " (AMD Anti-Lag 2)" : ": the driver does not offer it"));
         } else if (c == "r_msaa" || c == "r_anisotropy") {
             const bool ms = c == "r_msaa";
             int& now = ms ? settings.msaa : settings.anisotropy;
@@ -1301,7 +1340,7 @@ int main(int argc, char** argv) {
             console.print(c + " " + std::to_string(now));
         } else if (int* rgb = settings.mapColor(c)) {
             const std::string v = rest();
-            if (!blank(v)) { if (qw::Settings::parseRgb(v, *rgb)) saveSettings(); else console.print(c + ": R G B (0-255) ou off"); }
+            if (!blank(v)) { if (qw::Settings::parseRgb(v, *rgb)) saveSettings(); else console.print(c + ": R G B (0-255) or off"); }
             console.print(c + " " + qw::Settings::rgbText(*rgb));
         } else if (c == "v_contentblend") {
             const std::string v = rest();
@@ -1339,7 +1378,7 @@ int main(int argc, char** argv) {
                 int t = n;
                 const bool ok = c == "cl_maxfps" ? qw::Settings::parseMaxFps(v, t) : (v.size() == 1 && v[0] >= '0' && v[0] <= '3' && (t = v[0] - '0', true));
                 if (ok) { n = t; saveSettings(); }
-                else console.print(c == "cl_maxfps" ? "cl_maxfps: 0 (sem limite) ou 30-10000" : "crosshair: 0-3");
+                else console.print(c == "cl_maxfps" ? "cl_maxfps: 0 (no limit) or 30-10000" : "crosshair: 0-3");
             }
             console.print(c + " " + std::to_string(n));
         } else if (c == "noskins") {
@@ -1350,7 +1389,7 @@ int main(int argc, char** argv) {
             std::string& v = c == "teamskin" ? settings.teamSkin : settings.enemySkin;
             if (w.size() > 1) {
                 const std::string n = w[1] == "off" ? std::string() : qw::safeSkinName(w[1]);
-                if (n.empty() && w[1] != "off" && !w[1].empty()) console.print(c + ": nome inválido (letras, dígitos, - _ .)");
+                if (n.empty() && w[1] != "off" && !w[1].empty()) console.print(c + ": invalid name (letters, digits, - _ .)");
                 else { v = n; saveSettings(); }
             }
             console.print(c + " " + (v.empty() ? "off" : v));
@@ -1360,7 +1399,7 @@ int main(int argc, char** argv) {
             const std::string a = rest();
             if (!blank(a)) {
                 if (qw::Settings::parseColors(a, v)) saveSettings();
-                else console.print(c + ": use off ou TOPO BAIXO (0 a 13)");
+                else console.print(c + ": use off or TOP BOTTOM (0 to 13)");
             }
             console.print(c + " " + qw::Settings::colorsText(v));
         }
@@ -1382,7 +1421,7 @@ int main(int argc, char** argv) {
                 r = qw::funChars(team.letters(r), true);
             }
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
-        } else console.print("comando desconhecido: " + c + " (help lista os comandos)");
+        } else console.print("unknown command: " + c + " (help lists the commands)");
     };
     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
@@ -1519,7 +1558,7 @@ int main(int argc, char** argv) {
         running = true;
         for (int left = 50000; !commands.empty() && !waiting; --left) {
             if (!left || commands.size() > 100000) {
-                console.print("comandos demais de uma vez: um alias chama a si mesmo?");
+                console.print("too many commands at once: does an alias call itself?");
                 commands.clear();
                 break;
             }
@@ -1909,19 +1948,19 @@ int main(int argc, char** argv) {
                         uiClock = demo->time();
                         std::printf("qwnext: ui hud: state=%s source=%s map=%s clock=%s player=%s\n", lastHud.state.c_str(), lastHud.source.c_str(),
                                     lastHud.map.c_str(), lastHud.clock.c_str(), lastHud.player.c_str());
-                        if (lastHud.state != "pausado" || lastHud.map.empty() || lastHud.clock.empty() || lastHud.source.empty())
+                        if (lastHud.state != "paused" || lastHud.map.empty() || lastHud.clock.empty() || lastHud.source.empty())
                             return fail("selftest-ui: HUD fields wrong while paused");
                         key(SDLK_SPACE);
                         uiPausedAt = wall;
                         uiStep = 7;
                     } else {
                         std::printf("qwnext: ui hud: state=%s source=%s map=%s\n", lastHud.state.c_str(), lastHud.source.c_str(), lastHud.map.c_str());
-                        if (lastHud.state != "ao vivo" || lastHud.map.empty() || lastHud.source.empty()) return fail("selftest-ui: HUD fields wrong live");
+                        if (lastHud.state != "live" || lastHud.map.empty() || lastHud.source.empty()) return fail("selftest-ui: HUD fields wrong live");
                         key(SDLK_ESCAPE); uiStep = 5;
                     }
                 } else if (uiStep == 7 && wall > uiPausedAt + 0.5) {
                     if (demo->paused() || demo->time() <= uiClock) return fail("selftest-ui: Space did not resume the clock");
-                    if (lastHud.state != "rodando") return fail("selftest-ui: HUD state not 'rodando' after resume");
+                    if (lastHud.state != "playing") return fail("selftest-ui: HUD state not 'playing' after resume");
                     std::printf("qwnext: ui resumed: clock %.2f -> %.2f, hud state=%s\n", uiClock, demo->time(), lastHud.state.c_str());
                     key(SDLK_ESCAPE); uiStep = 5;
                 } else if (uiStep == 5 && menu.open && click(qw::Menu::Action::Quit)) uiStep = 6;
@@ -1967,13 +2006,17 @@ int main(int argc, char** argv) {
             watched = live;
             if (live && track < 0 && selftest <= 0) flying = true;
         }
+        if (autoTrack && watching() && parser() && wall - directedAt >= 0.25) {
+            directedAt = wall;
+            if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, watchedNow()); to >= 0) track = to;
+        }
         if (session) {
             drive();
             // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
             for (int k = 0; k < 64 && session; k++)
                 if (!session->step(0)) {
                     if (selftest > 0 && badCurrent.empty()) return fail("live: " + session->error());
-                    closeSource("conexão encerrada: " + session->error());
+                    closeSource("connection closed: " + session->error());
                 }
             ready = session && session->active();
             if (session) {  // closed above when the server drops us
@@ -2296,10 +2339,10 @@ int main(int argc, char** argv) {
             hs.map = assets ? assets->map() : "";
             hs.source = sourceLabel;
             if (demo) {
-                hs.state = demo->finished() ? "fim" : demo->paused() ? "pausado" : "rodando";
+                hs.state = demo->finished() ? "end" : demo->paused() ? "paused" : "playing";
                 hs.clock = clockText(demo->time());
             } else {
-                hs.state = ready ? "ao vivo" : "conectando";
+                hs.state = ready ? "live" : "connecting";
             }
             if (ready && scene.tracked >= 0) {
                 const std::string& ui = parser()->players[scene.tracked].userinfo;
@@ -2319,7 +2362,7 @@ int main(int argc, char** argv) {
             }
             if (wall < centerUntil) hs.center = centerText;
             if (session && !session->active()) hs.center = session->progress();
-            else if (session && assets && assets->loading() && assets->map().empty()) hs.center = "Carregando o mapa...";
+            else if (session && assets && assets->loading() && assets->map().empty()) hs.center = "Loading the map...";
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
                 const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
@@ -2449,13 +2492,13 @@ int main(int argc, char** argv) {
         }
         const bool consoleDone = [&] {
             for (const std::string& l : console.lines())
-                if (l.rfind("comando desconhecido: bogus", 0) == 0) return true;
+                if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "home" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "home" || pageName == "cast" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
-        if (menu.open && (screens->page() == "servers" || (screens->page() == "home" && selftest <= 0 && (pageName.empty() || pageName == "home") && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
+        if (menu.open && (screens->page() == "servers" || screens->page() == "cast" || (screens->page() == "home" && selftest <= 0 && (pageName.empty() || pageName == "home") && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "home" && !mapsListed) {
             // ponytail: a fixed list of the usual maps, checked once per run; a map page when people ask for the others
             std::vector<std::string> here;
@@ -2548,6 +2591,49 @@ int main(int argc, char** argv) {
             }
         }
         if (hudEditing) hs.notify.clear(), hs.center.clear(), hs.kills.clear();
+        if (menu.open && (screens->page() == "demos" || screens->page() == "cast")) {
+            qw::WatchState ws;
+            if (watching() && parser()) {
+                const qw::SvcParser& ps = *parser();
+                ws.demo = demo != nullptr;
+                ws.live = !ws.demo;
+                ws.title = ws.demo ? sourceLabel : qw::qwReadable([&] { const auto it = ps.serverinfo.find("hostname"); return it == ps.serverinfo.end() ? std::string() : it->second; }());
+                ws.automatic = autoTrack;
+                ws.free = flying;
+                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->length(); ws.speed = demoSpeed; }
+                std::vector<std::pair<std::string, std::vector<std::pair<int, qw::WatchState::Player>>>> teams;
+                for (const qw::Watched& p : watchedNow()) {
+                    const std::string& ui = ps.players[static_cast<size_t>(p.slot)].userinfo;
+                    const std::string on = qw::qwReadable(qw::infoStr(ui, "team"));
+                    qw::WatchState::Player row{qw::qwReadable(qw::infoStr(ui, "name")), "track " + std::to_string(ps.players[static_cast<size_t>(p.slot)].userid), std::to_string(p.frags)};
+                    row.on = !flying && p.slot == (track >= 0 ? track : scene.tracked);
+                    if (p.health > -1000) {
+                        row.dead = p.health <= 0;
+                        row.health = std::to_string(std::max(p.health, 0));
+                        row.armor = std::to_string(p.armor);
+                        for (const auto& [bit, name] : {std::pair{32, "RL"}, {64, "LG"}, {4194304, "Q"}, {1048576, "P"}, {524288, "R"}})
+                            if (p.items & bit) row.arms += (row.arms.empty() ? "" : " ") + std::string(name);
+                    }
+                    auto t = std::find_if(teams.begin(), teams.end(), [&](const auto& x) { return x.first == on; });
+                    if (t == teams.end()) t = teams.insert(teams.end(), {on, {}});
+                    t->second.push_back({p.frags, std::move(row)});
+                }
+                const auto tpIt = ps.serverinfo.find("teamplay");
+                const std::string tp = tpIt == ps.serverinfo.end() ? "" : tpIt->second;
+                for (auto& [name, rows] : teams) {
+                    std::stable_sort(rows.begin(), rows.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+                    if (!tp.empty() && tp != "0" && teams.size() > 1) {
+                        int sum = 0;
+                        for (const auto& r2 : rows) sum += r2.first;
+                        qw::WatchState::Player head{name, "", std::to_string(sum)};
+                        head.head = true;
+                        ws.players.push_back(std::move(head));
+                    }
+                    for (auto& r2 : rows) ws.players.push_back(std::move(r2.second));
+                }
+            }
+            screens->setWatch(ws);
+        }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
@@ -2656,7 +2742,7 @@ int main(int argc, char** argv) {
                 stbi_write_png_to_func([](void* to, void* data, int n) { static_cast<std::ofstream*>(to)->write(static_cast<char*>(data), n); }, &f, pw, ph, 4, rgba.data(), pw * 4);
                 return f.good();
             });
-            console.print("foto: " + shotPath);
+            console.print("screenshot: " + shotPath);
             shotPath.clear();
         }
         tLoop += std::chrono::duration<double>(f1 - f0).count();
@@ -2698,7 +2784,7 @@ int main(int argc, char** argv) {
                 bool help = false, unknown = false;
                 for (const std::string& l : console.lines()) {
                     help |= l.rfind("comandos:", 0) == 0;
-                    unknown |= l.rfind("comando desconhecido: bogus", 0) == 0;
+                    unknown |= l.rfind("unknown command: bogus", 0) == 0;
                 }
                 if (!screens->consoleShown() || console.input != "" || settings.name != "console test" || qw::Settings::load(settingsPath).name != "console test" || !help || !unknown)
                     return fail("selftest-page: console commands did not run (name, help, unknown)");
@@ -2741,13 +2827,18 @@ int main(int argc, char** argv) {
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
             if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
                 screens->click(cx, cy);
-                if (!screens->firstCentre("#sv-watch", cx, cy)) return fail("selftest-page: no Assistir button");
+                if (!screens->firstCentre("#sv-watch", cx, cy)) return fail("selftest-page: no Watch button");
                 screens->click(cx, cy);
                 const std::string c = screens->takeCommand();
-                if (c.rfind("observe ", 0) != 0) return fail("selftest-page: Assistir did not answer the click");
+                if (c.rfind("observe ", 0) != 0) return fail("selftest-page: Watch did not answer the click");
                 runBind(c, true);
             } else {
                 const qw::Menu::Action clicked = screens->click(cx, cy);
+                if (pageName == "cast") {
+                    if (screens->takeCommand().rfind("observe ", 0) != 0) return fail("selftest-page: the live game did not answer the click");
+                    pageChecked = quit = true;  // not joined: it is somebody's game
+                    continue;
+                }
                 if (clicked != qw::Menu::Action::Open) return fail("selftest-page: the first entry did not answer the click");
                 act(clicked);
             }

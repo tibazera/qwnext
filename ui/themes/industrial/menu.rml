@@ -6,6 +6,8 @@
 <link type="text/template" href="../../rml/settings.rml"/>
 <link type="text/template" href="../../rml/home.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
+<link type="text/template" href="../../rml/watch.rml"/>
+<link type="text/template" href="../../rml/cast.rml"/>
 <style>
 body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -87,7 +89,7 @@ nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21d
 nav.small tab .rivet, nav.small tab .frame { display: none; }
 #page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #e0902f38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #e0902f; }
 #sv card.live .c-state { color: #e0902f; }
@@ -108,23 +110,25 @@ sec.on { background-color: #e0962f; color: #221005; }
 <div id="floor" class="layer"></div>
 
 <div id="brand" data-class-small="page != 'home'" aria-label="QWNEXT"></div>
-<div class="tagline" data-if="page == 'home'">QUAKEWORLD · RENASCIDO EM VULKAN</div>
+<div class="tagline" data-if="page == 'home'">QUAKEWORLD · REBORN IN VULKAN</div>
 <nav data-class-small="page != 'home'">
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Início</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Jogar</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Play</tab>
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Demos</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Ajustes</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Sair</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Quit</tab>
 </nav>
 
 <div class="ticker"><div id="session">{{ session }}</div>
-<div id="keys"><b>ESC</b><span>voltar</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>tela cheia</span></div>
+<div id="keys"><b>ESC</b><span>back</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>fullscreen</span></div>
 </div>
 
 <div id="page" data-class-large="page != 'home'">
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 </body>

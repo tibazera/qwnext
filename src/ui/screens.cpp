@@ -54,31 +54,31 @@ struct Opt {
 // One line under a row, where the name does not say enough. nullptr: none.
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
-        {"spectator", "Vale para connect e para a página Início. Na lista, Jogar e Assistir decidem."},
-        {"ruleset", "As do ezQuake. Limita efeitos e modelos enquanto você joga. Só muda fora de um servidor."},
-        {"gl_consolefont", "Os charsets do Quake e os da pasta qw/textures/charsets, como no ezQuake. O menu continua com a fonte dele."},
-        {"teamcolor", "Pinta todos do seu time com a mesma cor, só na sua tela."},
-        {"enemycolor", "Pinta todos os inimigos com a mesma cor, só na sua tela."},
-        {"gfx_preset", "Muda de uma vez mapa, efeitos e qualidade. Depois você ajusta o que quiser."},
-        {"vsync", "Evita a imagem rasgada, mas aumenta o atraso do mouse."},
-        {"r_lowlatency", "AMD Anti-Lag 2. Diminui o atraso entre o clique e a tela."},
-        {"renderscale", "Abaixo de 100% o mapa é desenhado menor e ampliado: mais fps."},
-        {"r_fsr", "Amplia com mais nitidez quando a resolução 3D está abaixo de 100%."},
-        {"r_msaa", "Alisa as bordas. Valores altos custam fps."},
-        {"r_anisotropy", "Deixa pisos e paredes nítidos à distância. Quase não custa fps."},
-        {"cl_maxfps", "Sem limite dá o menor atraso; um limite deixa o PC mais frio."},
-        {"r_newart_world", "Troca entre a arte nova do QWNext e a original do Quake."},
-        {"r_sky3d", "Nuvens com volume, nas cores do céu do mapa."},
-        {"r_fastsky", "Uma cor só, sem nuvens."},
-        {"r_fastturb", "Água, lava e gosma em uma cor só, sem ondas."},
-        {"r_drawflat", "Paredes em uma cor só, sem textura."},
-        {"r_fullbright", "Tira as sombras do mapa."},
-        {"r_wateralpha", "Em partida, vale até onde o servidor permite (watervis)."},
-        {"r_watercolor", "Superfície da água. Outra cor: r_watercolor R G B no console."},
-        {"r_underwatercolor", "O tom da tela quando você mergulha."},
-        {"r_particles", "Clássicas são os quadradinhos do Quake."},
-        {"r_bloom", "Explosões e luzes fortes espalham brilho em volta."},
-        {"cl_run", "Anda sempre na velocidade máxima."},
+        {"spectator", "Used by connect and the Home page. In the server list, Play and Watch decide."},
+        {"ruleset", "ezQuake's. Limits effects and models while you play. Changes only outside a server."},
+        {"gl_consolefont", "Quake charsets and those in qw/textures/charsets, as in ezQuake. The menu keeps its own font."},
+        {"teamcolor", "Paints your whole team in one color, only on your screen."},
+        {"enemycolor", "Paints every enemy in one color, only on your screen."},
+        {"gfx_preset", "Changes map, effects and quality at once. Adjust anything afterwards."},
+        {"vsync", "Avoids tearing, but adds mouse delay."},
+        {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
+        {"renderscale", "Below 100% the map is drawn smaller and enlarged: more fps."},
+        {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
+        {"r_msaa", "Smooths edges. High values cost fps."},
+        {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
+        {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
+        {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
+        {"r_sky3d", "Clouds with volume, in the colors of the map's sky."},
+        {"r_fastsky", "One flat color, no clouds."},
+        {"r_fastturb", "Water, lava and slime in one flat color, no waves."},
+        {"r_drawflat", "Walls in one flat color, no texture."},
+        {"r_fullbright", "Removes the shadows of the map."},
+        {"r_wateralpha", "In a match, only as far as the server allows (watervis)."},
+        {"r_watercolor", "Water surface. Another color: r_watercolor R G B in the console."},
+        {"r_underwatercolor", "The tint of the screen when you dive."},
+        {"r_particles", "Classic means Quake's little squares."},
+        {"r_bloom", "Explosions and strong lights spread a glow around them."},
+        {"cl_run", "Always moves at full speed."},
     };
     const auto it = kHints.find(cmd);
     return it == kHints.end() ? nullptr : it->second;
@@ -91,7 +91,21 @@ struct Weapon {
     bool operator==(const Weapon&) const = default;
 };
 
+struct Segment {  // a piece of a demo's length on the Demos page
+    std::string cmd;
+    bool past = false;
+    bool operator==(const Segment&) const = default;
+};
+struct WatchView {
+    bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
+    std::string title, time, length, speed;
+    bool operator==(const WatchView&) const = default;
+};
+
 struct Screens::Impl {
+    WatchView watch;
+    std::vector<WatchState::Player> watchPlayers;
+    std::vector<Segment> segments;
     std::vector<Card> cards, crowd;  // Servidores; Início
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::string query, sort = "players", selected;  // search text, column sorted by, address of the selected row
@@ -129,7 +143,7 @@ struct Screens::Impl {
     std::vector<Opt> opts;
     std::unique_ptr<RmlUi> ui;
     Rml::ElementDocument* menuDoc = nullptr;
-    std::string uiDir, theme = "classico", lang = "pt-BR", font = "DejaVu Sans";
+    std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"}, crosshairs = {""};
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
@@ -208,7 +222,7 @@ struct Screens::Impl {
 namespace {
 const char* const kPresets[] = {"competitivo", "classico", "qwnext", "maximo", "minimo"};
 const char* presetName(const std::string& p) {
-    return p == "competitivo" ? "Competitivo" : p == "classico" ? "Clássico" : p == "minimo" ? "Mínimo (máximo fps)" : p == "maximo" ? "Máximo (mais bonito)" : "QWNext";
+    return p == "competitivo" ? "Competitive" : p == "classico" ? "Classic" : p == "minimo" ? "Minimal (max fps)" : p == "maximo" ? "Maximum (best looking)" : "QWNext";
 }
 std::string presetAfter(const std::string& cur, int d) {
     int i = 2;
@@ -222,8 +236,8 @@ static std::string rgbCss(int c) {
     std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(c & 0xffffff));
     return css;
 }
-const char* const kCrossColorName[] = {"Branca", "Vermelha", "Verde", "Amarela", "Ciano", "Rosa"};
-const char* const kCrossName[] = {"Desligada", "Cruz", "Ponto", "Círculo"};
+const char* const kCrossColorName[] = {"White", "Red", "Green", "Yellow", "Cyan", "Pink"};
+const char* const kCrossName[] = {"Off", "Cross", "Dot", "Circle"};
 // cl_maxfps steps in the settings row: 0 (no cap) and the usual caps
 int fpsStep(int cur, int d) {
     static const int steps[] = {0, 60, 77, 120, 144, 165, 240, 360, 500, 1000};
@@ -383,6 +397,38 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
     mc.Bind("demo_query", &m.demoQuery);
+    if (auto w = mc.RegisterStruct<WatchView>()) {
+        w.RegisterMember("on", &WatchView::on);
+        w.RegisterMember("live", &WatchView::live);
+        w.RegisterMember("demo", &WatchView::demo);
+        w.RegisterMember("auto_on", &WatchView::automatic);
+        w.RegisterMember("free", &WatchView::free);
+        w.RegisterMember("paused", &WatchView::paused);
+        w.RegisterMember("title", &WatchView::title);
+        w.RegisterMember("time", &WatchView::time);
+        w.RegisterMember("length", &WatchView::length);
+        w.RegisterMember("speed", &WatchView::speed);
+    }
+    if (auto p = mc.RegisterStruct<WatchState::Player>()) {
+        p.RegisterMember("name", &WatchState::Player::name);
+        p.RegisterMember("cmd", &WatchState::Player::cmd);
+        p.RegisterMember("frags", &WatchState::Player::frags);
+        p.RegisterMember("health", &WatchState::Player::health);
+        p.RegisterMember("armor", &WatchState::Player::armor);
+        p.RegisterMember("arms", &WatchState::Player::arms);
+        p.RegisterMember("on", &WatchState::Player::on);
+        p.RegisterMember("head", &WatchState::Player::head);
+        p.RegisterMember("dead", &WatchState::Player::dead);
+    }
+    mc.RegisterArray<std::vector<WatchState::Player>>();
+    if (auto s = mc.RegisterStruct<Segment>()) {
+        s.RegisterMember("cmd", &Segment::cmd);
+        s.RegisterMember("past", &Segment::past);
+    }
+    mc.RegisterArray<std::vector<Segment>>();
+    mc.Bind("watch", &m.watch);
+    mc.Bind("watch_players", &m.watchPlayers);
+    mc.Bind("segments", &m.segments);
     Impl* ip = &m;
     mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
@@ -577,7 +623,7 @@ bool Screens::setLanguage(const std::string& lang) {
     Impl& m = *impl_;
     if (lang == m.lang) return true;
     std::unordered_map<std::string, std::string> table;
-    if (lang != "pt-BR") {
+    if (lang != "en") {
         std::ifstream f(m.uiDir + "/lang/" + lang + ".txt");
         if (!f) return false;
         for (std::string line; std::getline(f, line);) {
@@ -712,121 +758,121 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         const float sens = settings.sensitivity, gam = settings.gamma, vol = settings.volume;
         std::vector<Opt> o = {
-            step("jogador", "Nome", settings.sendName(), "", "edit name " + settings.name),
-            step("jogador", "Time", settings.team.empty() ? m.t("Nenhum") : settings.team, "", "edit team " + settings.team),
-            step("jogador", "Skin", settings.skin.empty() ? m.t("Padrão") : settings.skin, "", "edit skin " + settings.skin),
-            colors("jogador", "Cor da camisa", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
-            colors("jogador", "Cor da calça", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
-            step("jogador", "Regras (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
-            toggle("jogador", "Entrar nos servidores como", "spectator", settings.spectator, "Espectador", "Jogador"),
-            colors("time", "Cor do time", "teamcolor", teamColors("teamcolor", settings.teamColor)),
-            colors("time", "Cor do inimigo", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
-            step("time", "Skin do time", settings.teamSkin.empty() ? m.t("Própria") : settings.teamSkin, "", "edit teamskin " + settings.teamSkin),
-            step("time", "Skin do inimigo", settings.enemySkin.empty() ? m.t("Própria") : settings.enemySkin, "", "edit enemyskin " + settings.enemySkin),
-            toggle("time", "Skins dos jogadores", "noskins", settings.noSkins, "Desligadas (noskins)", "Ligadas"),
-            step("video", "Predefinição visual", m.t(presetName(settings.gfxPreset)), "gfx_preset " + presetAfter(settings.gfxPreset, -1),
+            step("jogador", "Name", settings.sendName(), "", "edit name " + settings.name),
+            step("jogador", "Team", settings.team.empty() ? m.t("None") : settings.team, "", "edit team " + settings.team),
+            step("jogador", "Skin", settings.skin.empty() ? m.t("Default") : settings.skin, "", "edit skin " + settings.skin),
+            colors("jogador", "Shirt color", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
+            colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
+            step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
+            toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
+            colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
+            colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
+            step("time", "Team skin", settings.teamSkin.empty() ? m.t("Their own") : settings.teamSkin, "", "edit teamskin " + settings.teamSkin),
+            step("time", "Enemy skin", settings.enemySkin.empty() ? m.t("Their own") : settings.enemySkin, "", "edit enemyskin " + settings.enemySkin),
+            toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
+            step("video", "Visual preset", m.t(presetName(settings.gfxPreset)), "gfx_preset " + presetAfter(settings.gfxPreset, -1),
                  "gfx_preset " + presetAfter(settings.gfxPreset, 1)),
-            mapColors("Água", 0),
-            mapColors("Dentro da água", 5),
-            step("cores", "Força da cor dentro dos líquidos", std::to_string(settings.contentBlend) + "%", "v_contentblend " + num(std::max(0, settings.contentBlend - 10) / 100.f, "%.2f"),
+            mapColors("Water", 0),
+            mapColors("Under water", 5),
+            step("cores", "Tint strength inside liquids", std::to_string(settings.contentBlend) + "%", "v_contentblend " + num(std::max(0, settings.contentBlend - 10) / 100.f, "%.2f"),
                  "v_contentblend " + num(std::min(100, settings.contentBlend + 10) / 100.f, "%.2f")),
-            mapColors("Céu", 4),
-            mapColors("Gosma", 1),
+            mapColors("Sky", 4),
+            mapColors("Slime", 1),
             mapColors("Lava", 2),
-            mapColors("Teleporte", 3),
-            toggle("video", "Tela cheia", "fullscreen", settings.fullscreen, "Ligada", "Desligada"),
-            toggle("video", "V-sync", "vsync", settings.vsync, "Ligado", "Desligado (menor latência)"),
-            toggle("video", "Baixa latência (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "Ligada", "Desligada"),
-            step("video", "Campo de visão", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
-            step("video", "Resolução 3D", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
+            mapColors("Teleporter", 3),
+            toggle("video", "Fullscreen", "fullscreen", settings.fullscreen, "On", "Off"),
+            toggle("video", "V-sync", "vsync", settings.vsync, "On", "Off (lower latency)"),
+            toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
+            step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
+            step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            toggle("video", "Ampliação FSR 1 (abaixo de 100%)", "r_fsr", settings.fsr, "Ligada", "Desligada"),
-            step("video", "Gama (menor clareia)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
+            toggle("video", "FSR 1 upscaling (below 100%)", "r_fsr", settings.fsr, "On", "Off"),
+            step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
-            toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
-            step("hud", "Estilo do HUD", settings.hudStyle == "ezquake" ? m.t("Elementos do ezQuake") : settings.hudStyle == "original" ? m.t("Quake original") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remodelado") : m.t("Placas de aço"),
+            toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
+            step("hud", "HUD style", settings.hudStyle == "ezquake" ? m.t("ezQuake elements") : settings.hudStyle == "original" ? m.t("Original Quake") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remastered") : m.t("Steel plates"),
                  std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : settings.hudStyle == "placas" ? "ezquake" : settings.hudStyle == "ezquake" ? "original" : "simples"),
                  std::string("hud_style ") + (settings.hudStyle == "simples" ? "original" : settings.hudStyle == "original" ? "ezquake" : settings.hudStyle == "placas" ? "simples" : "placas")),
-            step("hud", "Editor do HUD (elementos do ezQuake)", m.t("Abrir"), "hud_editor", "hud_editor"),
-            step("hud", "Figuras dos elementos", pictures == "wad" ? m.t("Remodeladas") : pictures == "original" ? m.t("Quake original") : pictures.rfind("hud_", 0) == 0 ? pictures.substr(4) : pictures,
+            step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "hud_editor", "hud_editor"),
+            step("hud", "Pictures of the elements", pictures == "wad" ? m.t("Remastered") : pictures == "original" ? m.t("Original Quake") : pictures.rfind("hud_", 0) == 0 ? pictures.substr(4) : pictures,
                  "hud_pictures " + cycle(m.hudPictures, pictures, -1), "hud_pictures " + cycle(m.hudPictures, pictures, 1)),
-            toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
-            step("efeitos", "Tamanho da arma na mão", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
+            toggle("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, "Visible", "Hidden"),
+            step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
-            toggle("efeitos", "Corpos no chão", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Ocultos", "Visíveis"),
-            toggle("efeitos", "Pedaços de corpos", "cl_gibfilter", var("cl_gibfilter") != "0", "Ocultos", "Visíveis"),
-            toggle("efeitos", "Clarão dos tiros", "cl_muzzleflash", var("cl_muzzleflash") != "0", "Ligado", "Desligado"),
-            toggle("efeitos", "Luz dos foguetes", "r_rocketlight", var("r_rocketlight") != "0", "Ligada", "Desligada"),
-            toggle("efeitos", "Luz das explosões", "r_explosionlight", var("r_explosionlight") != "0", "Ligada", "Desligada"),
-            toggle("efeitos", "Rastro dos foguetes", "r_rockettrail", var("r_rockettrail") != "0", "Ligado", "Desligado"),
-            toggle("efeitos", "Rastro das granadas", "r_grenadetrail", var("r_grenadetrail") != "0", "Ligado", "Desligado"),
-            toggle("efeitos", "Chamas das tochas", "r_drawflame", var("r_drawflame") != "0", "Ligadas", "Desligadas"),
-            toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
-            toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
-            step("mundo", "Opacidade da água", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
+            toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
+            toggle("efeitos", "Gibs", "cl_gibfilter", var("cl_gibfilter") != "0", "Hidden", "Shown"),
+            toggle("efeitos", "Muzzle flashes", "cl_muzzleflash", var("cl_muzzleflash") != "0", "On", "Off"),
+            toggle("efeitos", "Rocket light", "r_rocketlight", var("r_rocketlight") != "0", "On", "Off"),
+            toggle("efeitos", "Explosion light", "r_explosionlight", var("r_explosionlight") != "0", "On", "Off"),
+            toggle("efeitos", "Rocket trail", "r_rockettrail", var("r_rockettrail") != "0", "On", "Off"),
+            toggle("efeitos", "Grenade trail", "r_grenadetrail", var("r_grenadetrail") != "0", "On", "Off"),
+            toggle("efeitos", "Torch flames", "r_drawflame", var("r_drawflame") != "0", "On", "Off"),
+            toggle("efeitos", "Dynamic lights", "r_dynamic", settings.dynamicLights, "On", "Off"),
+            toggle("efeitos", "Coloured lights", "r_colorlights", settings.colorLights, "On", "Off"),
+            step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
                  "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
-            step("video", "Antisserrilhado (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Desligado"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
+            step("video", "Anti-aliasing (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Off"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
-            step("video", "Nitidez das texturas", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Desligado"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
+            step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
-            step("mundo", "Galeria (modelos antigos e novos lado a lado)", m.t("Abrir"), "map galeria", "map galeria"),
-            toggle("mundo", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
-            toggle("mundo", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
-            toggle("mundo", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),
-            toggle("mundo", "Texturas do mapa", "r_newart_world", settings.newWorld, "Novas", "Do Quake"),
-            toggle("mundo", "Armas", "r_newart_weapons", settings.newWeapons, "Novas", "Do Quake"),
-            toggle("mundo", "Itens simples (imagens)", "gl_simpleitems", settings.simpleItems, "Ligado", "Desligado"),
-            toggle("mundo", "Figuras dos itens simples", "gl_simpleitems_ours", var("gl_simpleitems_ours") != "0", "Remodeladas", "As do jogador"),
-            toggle("mundo", "Itens", "r_newart_items", settings.newItems, "Novos", "Do Quake"),
-            toggle("mundo", "Jogadores", "r_newart_players", settings.newPlayers, "Novos", "Do Quake"),
-            toggle("mundo", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
-            toggle("mundo", "Mundo sem sombras", "r_fullbright", settings.fullbright, "Ligado", "Desligado"),
-            step("efeitos", "Partículas", m.t(settings.particles == 2 ? "Efeitos QWNext" : settings.particles == 1 ? "Clássicas" : "Desligadas"),
+            step("mundo", "Gallery (old and new models side by side)", m.t("Open"), "map galeria", "map galeria"),
+            toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
+            toggle("mundo", "Simple walls", "r_drawflat", settings.drawFlat, "On", "Off"),
+            toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
+            toggle("mundo", "Map textures", "r_newart_world", settings.newWorld, "New", "Quake's own"),
+            toggle("mundo", "Weapons", "r_newart_weapons", settings.newWeapons, "New", "Quake's own"),
+            toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
+            toggle("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours") != "0", "Remastered", "The player's"),
+            toggle("mundo", "Items", "r_newart_items", settings.newItems, "New", "Quake's own"),
+            toggle("mundo", "Players", "r_newart_players", settings.newPlayers, "New", "Quake's own"),
+            toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
+            toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
+            step("efeitos", "Particles", m.t(settings.particles == 2 ? "QWNext effects" : settings.particles == 1 ? "Classic" : "Off"),
                  "r_particles " + std::to_string((settings.particles + 2) % 3), "r_particles " + std::to_string((settings.particles + 1) % 3)),
-            toggle("efeitos", "Brilho (bloom)", "r_bloom", settings.bloom, "Ligado", "Desligado"),
-            toggle("efeitos", "Balanço ao andar", "cl_bob", settings.viewBob, "Ligado", "Desligado"),
-            toggle("jogador", "Câmera de espectador", "cl_chasecam", settings.chaseCam, "Atrás do jogador", "Primeira pessoa"),
-            toggle("hud", "Nomes sobre os jogadores", "scr_autoid", settings.autoId, "Visíveis", "Ocultos"),
-            toggle("hud", "Velocímetro", "show_speed", settings.showSpeed, "Visível", "Oculto"),
-            toggle("hud", "Relógio", "scr_clock", settings.showClock, "Visível", "Oculto"),
-            step("interface", "Mensagens na tela (segundos)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
+            toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
+            toggle("efeitos", "View bob", "cl_bob", settings.viewBob, "On", "Off"),
+            toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
+            toggle("hud", "Names over players", "scr_autoid", settings.autoId, "Shown", "Hidden"),
+            toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
+            toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
+            step("interface", "On-screen messages (seconds)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
-            step("interface", "Mensagens na tela (linhas)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),
+            step("interface", "On-screen messages (lines)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),
                  "_con_notifylines " + std::to_string(std::min(16, settings.notifyLines + 1))),
-            step("interface", "Altura do console", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
+            step("interface", "Console height", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
-            step("interface", "Opacidade do console", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
+            step("interface", "Console opacity", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
                  "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
-            toggle("hud", "Ping", "show_ping", settings.showPing, "Visível", "Oculto"),
-            toggle("hud", "Contador de fps", "show_fps", settings.showFps, "Visível", "Oculto"),
-            step("video", "Limite de fps", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Sem limite"),
+            toggle("hud", "Ping", "show_ping", settings.showPing, "Visible", "Hidden"),
+            toggle("hud", "FPS counter", "show_fps", settings.showFps, "Visible", "Hidden"),
+            step("video", "FPS cap", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Uncapped"),
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
-            step("hud", "Mira", m.t(kCrossName[std::clamp(settings.crosshair, 0, 3)]), "crosshair " + std::to_string((settings.crosshair + 3) % 4),
+            step("hud", "Crosshair", m.t(kCrossName[std::clamp(settings.crosshair, 0, 3)]), "crosshair " + std::to_string((settings.crosshair + 3) % 4),
                  "crosshair " + std::to_string((settings.crosshair + 1) % 4)),
-            step("hud", "Figura da mira", crossImage.empty() ? m.t("Nenhuma") : crossImage, "crosshairimage \"" + cycle(m.crosshairs, crossImage, -1) + "\"",
+            step("hud", "Crosshair picture", crossImage.empty() ? m.t("None") : crossImage, "crosshairimage \"" + cycle(m.crosshairs, crossImage, -1) + "\"",
                  "crosshairimage \"" + cycle(m.crosshairs, crossImage, 1) + "\""),
-            step("hud", "Tamanho da mira", std::to_string(std::clamp(settings.crossSize, 1, 4) * 50) + "%",
+            step("hud", "Crosshair size", std::to_string(std::clamp(settings.crossSize, 1, 4) * 50) + "%",
                  "crosshairsize " + std::to_string(std::max(settings.crossSize - 1, 1)), "crosshairsize " + std::to_string(std::min(settings.crossSize + 1, 4))),
-            step("hud", "Cor da mira", settings.crossColor > 5 ? Settings::crossColorText(settings.crossColor) : m.t(kCrossColorName[settings.crossColor]),
+            step("hud", "Crosshair colour", settings.crossColor > 5 ? Settings::crossColorText(settings.crossColor) : m.t(kCrossColorName[settings.crossColor]),
                  "crosshaircolor " + std::to_string(settings.crossColor > 5 ? 5 : (settings.crossColor + 5) % 6), "crosshaircolor " + std::to_string(settings.crossColor > 5 ? 0 : (settings.crossColor + 1) % 6)),
-            toggle("controles", "Sempre correr", "cl_run", settings.alwaysRun, "Ligado", "Desligado"),
-            toggle("controles", "Inverter mouse", "invertmouse", settings.invertMouse, "Invertido", "Normal"),
-            step("controles", "Sensibilidade do mouse", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
+            toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
+            toggle("controles", "Invert mouse", "invertmouse", settings.invertMouse, "Inverted", "Normal"),
+            step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(std::min(50.f, sens + 0.5f), "%.1f")),
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
-            toggle("som", "Sons do ambiente", "cl_staticsounds", var("cl_staticsounds") != "0", "Ligados", "Desligados"),
-            toggle("som", "Som com a janela sem foco", "sys_inactivesound", settings.inactiveSound, "Ligado", "Mudo"),
-            step("interface", "Idioma", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
+            toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
+            toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
+            step("interface", "Language", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
                  std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
-            step("interface", "Fonte do texto", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
-            step("interface", "Letras do console e do HUD", settings.charset == "off" ? m.font : settings.charset == "original" ? m.t("Original do Quake") : "Charset " + settings.charset,
+            step("interface", "Text font", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
+            step("interface", "Console and HUD letters", settings.charset == "off" ? m.font : settings.charset == "original" ? m.t("Quake original") : "Charset " + settings.charset,
                  "gl_consolefont " + cycle(m.charsets, settings.charset, -1), "gl_consolefont " + cycle(m.charsets, settings.charset, 1)),
-            step("interface", "Tema do menu", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
+            step("interface", "Menu theme", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
         // Arsenal: a row per weapon. A skin not earned yet can be chosen; the hint says what is missing, and ours shows until then.
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", "QWNext", "", 0}, {w.id, "quake", m.t("Original do Quake"), "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", "QWNext", "", 0}, {w.id, "quake", m.t("Quake original"), "", 0}};
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);
@@ -837,18 +883,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             auto line = [&](size_t i) { return std::string("weapon_skin ") + w.id + " " + all[i].id; };
             Opt row = step("arsenal", w.name, all[at].name, line((at + n - 1) % n), line((at + 1) % n));
             const int have = m.frags.contains(w.id) ? m.frags.at(w.id) : 0;
-            if (have < all[at].frags) row.hint = m.t("Bloqueada") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
-            else if (!all[at].author.empty()) row.hint = m.t("Autor") + ": " + all[at].author;
+            if (have < all[at].frags) row.hint = m.t("Locked") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
+            else if (!all[at].author.empty()) row.hint = m.t("Author") + ": " + all[at].author;
             o.push_back(std::move(row));
         }
         // Action rows: the keys that run each command now (own binds, else play defaults); clicking waits for a key.
         static const std::pair<const char*, const char*> kActions[] = {
-            {"Atacar", "+attack"}, {"Pular", "+jump"}, {"Andar para frente", "+forward"}, {"Andar para trás", "+back"},
-            {"Mover à esquerda", "+moveleft"}, {"Mover à direita", "+moveright"}, {"Machado", "impulse 1"}, {"Espingarda", "impulse 2"},
-            {"Espingarda dupla", "impulse 3"}, {"Pregadora", "impulse 4"}, {"Super pregadora", "impulse 5"}, {"Lança-granadas", "impulse 6"},
-            {"Lança-foguetes", "impulse 7"}, {"Raio", "impulse 8"}, {"Próxima arma", "impulse 10"}, {"Arma anterior", "impulse 12"},
-            {"Zoom (segurar)", "+zoom"}, {"Placar (segurar)", "+showscores"}, {"Chat", "messagemode"}, {"Chat do time", "messagemode2"},
-            {"Pular / nadar para cima", "+moveup"}, {"Nadar para baixo", "+movedown"}};
+            {"Attack", "+attack"}, {"Jump", "+jump"}, {"Move forward", "+forward"}, {"Move back", "+back"},
+            {"Strafe left", "+moveleft"}, {"Strafe right", "+moveright"}, {"Axe", "impulse 1"}, {"Shotgun", "impulse 2"},
+            {"Super shotgun", "impulse 3"}, {"Nailgun", "impulse 4"}, {"Super nailgun", "impulse 5"}, {"Grenade launcher", "impulse 6"},
+            {"Rocket launcher", "impulse 7"}, {"Thunderbolt", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
+            {"Zoom (hold)", "+zoom"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
+            {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"}};
         auto keysFor = [&](const std::string& cmd) {
             std::string keys;
             auto add = [&](const std::string& k) { keys += (keys.empty() ? "" : ", ") + k; };
@@ -864,17 +910,17 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (char& c : id)
                 if (c == ' ' || c == '+') c = c == ' ' ? '-' : 'x';
             const bool waiting = m.capture == cmd;
-            o.push_back({"controles", m.t(label), waiting ? m.t("Pressione uma tecla (Esc cancela)") : keysFor(cmd), "",
+            o.push_back({"controles", m.t(label), waiting ? m.t("Press a key (Esc cancels)") : keysFor(cmd), "",
                          std::string("capture ") + cmd, id, waiting});
         }
         for (const auto& [key, line] : settings.binds) {
             bool listed = false;
             for (const auto& a : kActions) listed |= line == a.second;
-            if (!listed) o.push_back({"controles", m.t("Tecla") + " " + key, line, "unbind " + key, "", "", false});
+            if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Jogador"}, {"time", "Time e inimigo"}, {"video", "Vídeo"}, {"mundo", "Mapa e modelos"}, {"arsenal", "Arsenal"},
-            {"cores", "Cores do mapa"}, {"efeitos", "Efeitos"}, {"hud", "HUD"}, {"controles", "Controles"}, {"som", "Som"}, {"interface", "Interface"}};
+        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
+            {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"controles", "Controls"}, {"som", "Sound"}, {"interface", "Interface"}};
         std::vector<Opt> shown;
         for (const auto& [tab, title] : kSections) {
             if (m.cfgQuery.empty() && m.stab != tab) continue;
@@ -907,8 +953,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (Rml::Element* e = m.menuDoc->QuerySelector(".cfg-row.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
         }
     }
-    if (m.page == "servers" || m.page == "home") {
-        const bool home = m.page == "home";  // the home page lists where people are playing, whatever the search says
+    if (m.page == "servers" || m.page == "home" || m.page == "cast") {
+        const bool cast = m.page == "cast", home = m.page == "home" || cast;  // the home page lists where people are playing, whatever the search says
         auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
         auto watching = [](const ServerInfo& s) { return std::count_if(s.people.begin(), s.people.end(), [](const auto& p) { return p.spectator; }); };
         struct Row { const ServerInfo* s; std::string addr; bool fav; };
@@ -920,7 +966,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             playing += static_cast<size_t>(s.players);
             Row row{&s, s.addr.str(), false};
             row.fav = favourite(row.addr);
-            if (home ? s.players == 0 && !row.fav
+            if (home ? s.players == 0 && (cast || !row.fav)
                      : (m.filter == "players" ? s.players == 0 : m.filter == "fav" ? !row.fav : m.filter != "all" && s.mode != m.filter) || !serverMatches(s, m.query))
                 continue;
             up.push_back(std::move(row));
@@ -962,16 +1008,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 auto rule = [&](const char* label, const char* key, const char* unit = "") {
                     if (const auto it = s->rules.find(key); it != s->rules.end() && !it->second.empty()) rules.push_back({m.t(label), it->second + unit});
                 };
-                rule("Tempo de partida", "timelimit", " min");
-                rule("Limite de frags", "fraglimit");
+                rule("Time limit", "timelimit", " min");
+                rule("Frag limit", "fraglimit");
                 rule("Deathmatch", "deathmatch");
                 rule("Teamplay", "teamplay");
-                rule("FPS máximo", "maxfps");
+                rule("Max FPS", "maxfps");
                 rule("Antilag", "sv_antilag");
-                rule("Vagas de espectador", "maxspectators");
+                rule("Spectator slots", "maxspectators");
                 rule("KTX", "ktxver");
-                rule("Servidor", "*version");
-                rule("Administrador", "*admin");
+                rule("Server", "*version");
+                rule("Administrator", "*admin");
                 sync(m.menuModel, "people", m.people, people);
                 sync(m.menuModel, "watchers", m.watchers, watchers);
                 sync(m.menuModel, "rules", m.rules, rules);
@@ -992,18 +1038,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             m.ui->context().Update();
             if (Rml::Element* e = m.menuDoc->QuerySelector("card.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
         }
-        std::string browse = browsing && !answered ? m.t("Consultando servidores...")
-                           : servers.empty() ? m.t("Nenhum servidor: verifique a rede e clique em Atualizar.")
-                           : std::to_string(answered) + " " + m.t("servidores") + ", " + std::to_string(playing) + " " + m.t("jogando");
-        if (!home && answered && up.size() != answered) browse += "  ·  " + std::to_string(up.size()) + " " + m.t("nesta busca");
-        if (!home && up.size() > kShown) browse += " (" + m.t("mostrando") + " " + std::to_string(kShown) + ")";
+        std::string browse = browsing && !answered ? m.t("Querying servers...")
+                           : servers.empty() ? m.t("No servers: check the network and click Refresh.")
+                           : std::to_string(answered) + " " + m.t("servers") + ", " + std::to_string(playing) + " " + m.t("playing");
+        if (!home && answered && up.size() != answered) browse += "  ·  " + std::to_string(up.size()) + " " + m.t("in this search");
+        if (!home && up.size() > kShown) browse += " (" + m.t("showing") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
     sync(m.menuModel, "me", m.me, settings.name + (settings.team.empty() ? "" : "  ·  " + settings.team));
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
-    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("sem origem");
+    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("no source");
     sync(m.menuModel, "session", m.session, session);
     if (hud) {
         std::string rtc;
@@ -1055,8 +1101,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {4096, "AXE", -1}, {1, "SG", 0}, {2, "SSG", 0}, {4, "NG", 1}, {8, "SNG", 1}, {16, "GL", 2}, {32, "RL", 2}, {64, "LG", 3}};
         m.findIcons(settings.weaponSkins);
         const int ammoOf[4] = {hud->shells, hud->nails, hud->rockets, hud->cells};
-        static const std::map<std::string, const char*> kHow = {{"tele", "telefrag"}, {"stomp", "pisão"}, {"squish", "esmagamento"}, {"rail", "rail"}, {"water", "afogamento"},
-            {"slime", "slime"}, {"lava", "lava"}, {"fall", "queda"}, {"trap", "armadilha"}, {"team", "fogo amigo"}, {"", "morte"}};
+        static const std::map<std::string, const char*> kHow = {{"tele", "telefrag"}, {"stomp", "stomp"}, {"squish", "squish"}, {"rail", "rail"}, {"water", "drowned"},
+            {"slime", "slime"}, {"lava", "lava"}, {"fall", "fall"}, {"trap", "trap"}, {"team", "team kill"}, {"", "death"}};
         std::vector<Impl::Kill> kills;
         if (!menu.open)
             for (const HudState::Kill& k : hud->kills) {
@@ -1189,6 +1235,22 @@ void Screens::setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, in
 void Screens::setMaps(std::vector<std::string> maps) {
     impl_->maps = std::move(maps);
     impl_->menuModel.DirtyVariable("maps");
+}
+void Screens::setWatch(const WatchState& w) {
+    Impl& m = *impl_;
+    const auto clock = [](double s) {
+        char b[24];
+        std::snprintf(b, sizeof b, "%d:%02d", static_cast<int>(s) / 60, static_cast<int>(s) % 60);
+        return std::string(b);
+    };
+    char speed[24];
+    std::snprintf(speed, sizeof speed, "%gx", w.speed);
+    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed};
+    std::vector<Segment> line;
+    for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
+    sync(m.menuModel, "watch", m.watch, v);
+    sync(m.menuModel, "watch_players", m.watchPlayers, w.players);
+    sync(m.menuModel, "segments", m.segments, line);
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;

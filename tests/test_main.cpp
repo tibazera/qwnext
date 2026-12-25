@@ -5,6 +5,7 @@
 #include "client/sbar.h"
 #include "client/ezhud.h"
 #include "client/gallery.h"
+#include "client/director.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -989,6 +990,24 @@ static void testLights() {
     p.now = 10.6;
     buildScene(p, -1, sc);  // past 0.5 s: the light is gone, the sprite stays
     assert(sc.lights.empty() && sc.entities.size() == 1);
+}
+
+static void testDirector() {
+    qw::Director d;
+    std::vector<qw::Watched> two{{3, 100, 0, 1, 0}, {7, 100, 200, 32, 0}};
+    assert(d.pick(0, -1, two) == 7);         // the stronger one
+    two[0] = {3, 250, 200, 32 | 4194304, 0};  // quad
+    assert(d.pick(1, 7, two) == 7);          // a cut holds
+    assert(d.pick(5, 7, two) == 3);
+    two[0].health = 0;
+    assert(d.pick(6, 3, two) == 3);          // the death is seen first
+    assert(d.pick(7, 3, two) == 7);
+    assert(d.pick(8, 7, {}) == 7);           // nobody: stay
+    two = {{3, -1000, 0, 0, 0}, {7, -1000, 0, 0, 0}};
+    qw::Director blind;  // no team info: the frags tell
+    assert(blind.pick(0, 3, two) == 3);
+    two[1].frags = 2;
+    assert(blind.pick(5, 3, two) == 7);
 }
 
 static void testGallery() {
@@ -2225,6 +2244,7 @@ int main() {
     testBeams();
     testVisualCvars();
     testGallery();
+    testDirector();
     testCfgImport();
     testPcxSkin();
     testBrowserParse();
