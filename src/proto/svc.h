@@ -34,6 +34,7 @@ struct PlayerState {
     float velocity[3] = {0, 0, 0};
     float viewangles[3] = {0, 0, 0};  // from the PF_COMMAND usercmd; 0 when the server did not send one
     int16_t move[3] = {0, 0, 0};      // forward, side and up of that usercmd
+    int weapon = 0;                    // which of SvcParser::vwep is in the hands (vw_index), 0 = the body carries its own
     int sequence = 0;                  // incoming sequence of the packet that carried this state
 };
 
@@ -203,6 +204,10 @@ public:
     std::vector<EntityState> statics;  // svc_spawnstatic (torches, flames): drawn for the whole map, cleared by serverdata
     static constexpr int kMaxStaticEntities = 4096;  // ezQuake csqc MAX_STATIC_ENTITIES
     int playerModel = 0;
+    // The weapons in the hands of the players (ZQ_VWEP): the body without any, then one model for each vw_index ("-" shows
+    // none). Empty: the bodies carry their own, as in Quake.
+    std::vector<std::string> vwep;
+    void readVwep(const std::string& line);  // "//vwep vwplayer w_axe w_shot..."
     // Replacement deltas: persistent state, replaced only by complete frames.
     std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
     bool rdValid = false;                           // a reset-world marker arrived

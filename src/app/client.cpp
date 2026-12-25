@@ -48,6 +48,7 @@
 #include "client/gallery.h"
 #include "client/csqc_host.h"
 #include "client/motion.h"
+#include "client/mouse.h"
 #include "app/smooth.h"
 #include <stb_image_write.h>
 #include "client/obituary.h"
@@ -329,6 +330,8 @@ int main(int argc, char** argv) {
     bool grabbed = false;  // relative mouse mode is on
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     qw::Motion motion;  // everything between packets
+    qw::Mouse mouse;
+    std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
@@ -1250,8 +1253,8 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": a number"); }
             console.print(c + " " + settings.module[c]);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping" || settings.newArt(c)) {
-            bool& b = settings.newArt(c) ? *settings.newArt(c) : c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+            bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
@@ -1263,11 +1266,14 @@ int main(int argc, char** argv) {
                     : c == "show_ping" ? settings.showPing : settings.drawViewModel;
             if (toggleWanted(b)) { b = !b; saveSettings(); }
             console.print(c + (b ? " 1" : " 0"));
-        } else if (c == "r_newart") {  // all four at once
+        } else if (c == "r_newart" || settings.newArt(c)) {  // all four at once, or one
             const std::string v = rest();
-            if (v == "0" || v == "1") { settings.newWorld = settings.newWeapons = settings.newItems = settings.newPlayers = v == "1"; saveSettings(); }
-            else if (!blank(v)) console.print("r_newart: 0 (Quake's art) or 1 (the new art of the packs)");
-            for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + std::string(*settings.newArt(k) ? " 1" : " 0"));
+            if (v == "0" || v == "1" || v == "2") {
+                for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
+                    if (c == "r_newart" || c == k) *settings.newArt(k) = v[0] - '0';
+                saveSettings();
+            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) or 2 (new)");
+            for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
             if (!blank(v)) {
@@ -1314,10 +1320,16 @@ int main(int argc, char** argv) {
             char b[32];
             std::snprintf(b, sizeof b, "cl_fakeshaft %g", settings.fakeShaft);
             console.print(b);
-        } else if (c == "m_pitch") {  // ezQuake: only the sign matters here (negative = inverted look)
+        } else if (c == "m_pitch") {  // negative = inverted look
             const std::string v = rest();
-            if (!blank(v)) { settings.invertMouse = std::strtof(v.c_str(), nullptr) < 0; saveSettings(); }
-            console.print(settings.invertMouse ? "m_pitch -0.022" : "m_pitch 0.022");
+            if (!blank(v)) {
+                const float f = std::strtof(v.c_str(), nullptr);
+                if (std::fabs(f) >= 0.001f && std::fabs(f) <= 1) { settings.invertMouse = f < 0; settings.mPitch = std::fabs(f); saveSettings(); }
+                else console.print(c + ": value out of range");
+            }
+            char b[32];
+            std::snprintf(b, sizeof b, "m_pitch %g", settings.invertMouse ? -settings.mPitch : settings.mPitch);
+            console.print(b);
         } else if (c == "r_fsr") {
             if (toggleWanted(settings.fsr)) {
                 settings.fsr = !settings.fsr;
@@ -1648,6 +1660,7 @@ int main(int argc, char** argv) {
             started = SDL_GetTicksNS();  // the scripted checks time the good source only
         }
         r->inputPoint();
+        float movedX = 0, movedY = 0;  // the mouse, in this frame
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_EVENT_QUIT) quit = true;
@@ -1683,9 +1696,8 @@ int main(int argc, char** argv) {
                 if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0)
                     if (const std::string* l = bindFor(ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")) { runBind(*l, true); runBind(*l, false); }
                 if (ev.type == SDL_EVENT_MOUSE_MOTION && steering()) {
-                    const float k = settings.sensitivity * 0.022f;
-                    play.angles[1] = std::fmod(play.angles[1] - ev.motion.xrel * settings.sensitivity * settings.mYaw, 360.0f);
-                    play.angles[0] = std::clamp(play.angles[0] + ev.motion.yrel * (settings.invertMouse ? -k : k), -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
+                    movedX += ev.motion.xrel;
+                    movedY += ev.motion.yrel;
                 }
             }
             if (console.open && ev.type == SDL_EVENT_KEY_DOWN) {
@@ -1856,6 +1868,11 @@ int main(int argc, char** argv) {
         const double dt = (now - last) / 1e9;
         last = now;
         const double wall = (now - started) / 1e9;
+        {  // every frame, still or not: m_filter and the acceleration count the time between two movements
+            const qw::Mouse::Move d = mouse.step(movedX, movedY, dt, settings.sensitivity, [&](const char* n) { return cvar(n).value_or("0"); });
+            if (d.x != 0) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
+            if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
+        }
 
         if (selftest > 0 && badQueue.empty() && badCurrent.empty() && !goodPending) {  // scripted checks (good source)
             if (demo && uiSource.empty()) {  // pause at 25% for a while, resize at 50%
@@ -2061,7 +2078,7 @@ int main(int argc, char** argv) {
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
         // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
         const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
-        qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, settings.newPlayers && !rules.ownPlayer, !rules.ownPack, settings.weaponSkins};
+        qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins};
         if (!playing()) counted = frags;  // a skin earned in a match shows after it: the change loads the map again
         std::erase_if(art.skins, [&](const auto& worn) {  // not here, or not earned yet: our own
             const qw::WeaponSkin* s = skinOf(worn.first, worn.second);
@@ -2103,9 +2120,12 @@ int main(int argc, char** argv) {
                     if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);  // prediction, autoid sight
                     const auto locs = vfs->read("locs/" + std::filesystem::path(ps.models[1]).stem().string() + ".loc");
                     team.locs = locs ? qw::readLocs(std::string(locs->begin(), locs->end())) : std::vector<qw::LocPoint>();
-                    assets->gallerySkins.clear();
-                    for (const qw::WeaponSkin& s : skins) assets->gallerySkins.try_emplace(s.weapon, s.id);
-                    assets->beginMap(ps.models[1], ps.models);
+                    assets->gallery = {};
+                    for (const qw::WeaponSkin& s : skins) assets->gallery.skins.try_emplace(s.weapon, s.id);
+                    vwep = assets->vwepFiles(ps.vwep);
+                    std::vector<std::string> names = ps.models;
+                    names.insert(names.end(), vwep.begin(), vwep.end());
+                    assets->beginMap(ps.models[1], names);
                 }
             }
             // A server goes on while its map loads; a demo waits, or it would play on unseen.
@@ -2174,7 +2194,8 @@ int main(int argc, char** argv) {
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
-                                                                              cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight")});
+                                                                              cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
+                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr});
             if (demo) demo->watch(scene.tracked);
             if (playing() && ps.lastSequence != teamSequence) {
                 teamSequence = ps.lastSequence;
@@ -2199,7 +2220,7 @@ int main(int argc, char** argv) {
             qw::filterScene({cvarInt("cl_deadbodyfilter"), cvarInt("cl_gibfilter") != 0, cvarInt("cl_backpackfilter") != 0, cvarInt("r_drawflame") == 0}, scene);
             if (assets && assets->map() == qw::kGalleryMap) {
                 std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model.ends_with("_key.mdl"); });  // KTX marks the spawn points with keys
-                std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallerySkins);
+                std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
@@ -2544,7 +2565,7 @@ int main(int argc, char** argv) {
             const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
             const float focal = (pw / 2.f) / std::tan((zoomed ? 50 : settings.fov) * d2r / 2);
             if (gallery)
-                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallerySkins, settings.language == "en")) {
+                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en")) {
                     const float d[3] = {l.at[0] - cam.origin[0], l.at[1] - cam.origin[1], l.at[2] - cam.origin[2]};
                     const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
                     if (z < 16 || z > 260) continue;  // those of the next row would lie over these
@@ -2553,7 +2574,7 @@ int main(int argc, char** argv) {
                 }
             if (settings.autoId) for (const qw::SceneEntity& e : scene.entities) {
                 // live players only: their bodies come from player states (number 0); corpses are packet entities
-                if (e.slot < 0 || e.number || e.model != "progs/player.mdl" || e.slot == scene.tracked ||
+                if (e.slot < 0 || e.number || !qw::isBody(e.model) || e.slot == scene.tracked ||
                     e.slot >= static_cast<int>(parser()->players.size())) continue;
                 const float head[3] = {e.origin[0], e.origin[1], e.origin[2] + 36};
                 const float d[3] = {head[0] - cam.origin[0], head[1] - cam.origin[1], head[2] - cam.origin[2]};

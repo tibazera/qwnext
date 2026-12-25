@@ -6,6 +6,7 @@
 #include "client/ezhud.h"
 #include "client/gallery.h"
 #include "client/director.h"
+#include "client/mouse.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -1010,18 +1011,89 @@ static void testDirector() {
     assert(blind.pick(5, 3, two) == 7);
 }
 
+static void testMouse() {
+    std::map<std::string, std::string> v = qw::scriptDefaults();
+    const qw::MouseVar var = [&](const char* n) { return v.at(n); };
+    auto near = [](double a, double b) { return std::fabs(a - b) < 1e-3; };
+    qw::Mouse m;
+    auto one = [&](float x) { m.reset(); return m.step(x, 0, 0.001, 3, var).x; };  // x counts in 1 ms
+    assert(near(one(10), 30));  // no acceleration
+    v["m_accel"] = "0.5";       // Quake's: sensitivity + (speed * accel)^(power - 1)
+    assert(near(one(10), 10 * 8));
+    v["m_accel_senscap"] = "4";
+    assert(near(one(10), 40));
+    v["m_accel_senscap"] = v["m_accel"] = "0";
+    v["m_accel_type"] = "2";
+    v["m_accel_linear_accel"] = "0.1";
+    v["m_accel_linear_offset"] = "5";
+    assert(near(one(4), 12) && near(one(10), 10 * 3 * 1.5));
+    v["m_accel_linear_cap"] = "1.2";
+    assert(near(one(10), 36));
+    m.reset();  // 4000 frames a second and a mouse that reports 1000 times: the same speed as at 1000
+    for (int i = 0; i < 3; i++) assert(m.step(0, 0, 0.00025, 3, var).x == 0);
+    v["m_accel_linear_cap"] = "0";
+    assert(near(m.step(10, 0, 0.00025, 3, var).x, 45));
+    v["m_accel_type"] = "7";
+    v["m_accel_custom_points"] = "10,2;0,1";
+    assert(near(qw::mouseAccel(5, var), 1.5) && near(qw::mouseAccel(50, var), 2));
+    v["m_accel_natural_accel"] = "0.1";
+    for (const char* legacy : {"0", "1"})  // every curve: finite, and from 1 up at any speed
+        for (int type = 1; type <= 4; type++) {
+            v["m_accel_type"] = std::to_string(type);
+            v["m_accel_legacy"] = legacy;
+            for (double s : {0.0, 0.01, 1.0, 20.0, 500.0}) assert(qw::mouseAccel(s, var) >= 0.999 && qw::mouseAccel(s, var) < 1000);
+        }
+    v["m_accel_type"] = "5";
+    assert(near(qw::mouseAccel(6, var), 1) && qw::mouseAccel(1, var) < 1 && qw::mouseAccel(60, var) > 1.4);
+    v["m_accel_type"] = "0";
+    v["m_filter"] = "1";
+    m.reset();
+    assert(near(m.step(10, 0, 0.001, 3, var).x, 15) && near(m.step(0, 0, 0.001, 3, var).x, 15) && m.step(0, 0, 0.001, 3, var).x == 0);
+}
+
+static void testVwep() {
+    qw::SvcParser p;
+    p.readVwep("//vwep vwplayer w_axe - models/x.md3\n");
+    assert((p.vwep == std::vector<std::string>{"progs/vwplayer.mdl", "progs/w_axe.mdl", "-", "models/x.md3"}));
+    p.readVwep("//vwep ../../x");
+    assert(p.vwep.size() == 4);  // refused
+    p.models = {"", "maps/dm3.bsp", "progs/player.mdl"};
+    p.playerModel = 2;
+    p.lastSequence = 5;
+    p.playerStates[0].sequence = p.playerStates[1].sequence = 5;
+    p.playerStates[0].modelindex = p.playerStates[1].modelindex = 2;
+    p.playerStates[1].weapon = 1;
+    qw::Scene sc;
+    qw::SceneOptions o;
+    o.vwep = &p.vwep;
+    auto names = [&] { std::string s; for (const auto& e : sc.entities) s += e.model + " "; return s; };
+    buildScene(p, 0, sc, o);
+    assert(names() == "progs/w_axe.mdl progs/vwplayer.mdl " && sc.entities[0].holder == 1 && sc.entities[1].slot == 1);
+    std::vector<std::string> some = p.vwep;
+    some[1].clear();  // no file: the usual body
+    o.vwep = &some;
+    buildScene(p, 0, sc, o);
+    assert(names() == "progs/player.mdl ");
+    p.playerStates[1].weapon = 0;
+    o.vwep = &p.vwep;
+    buildScene(p, 0, sc, o);
+    assert(names() == "progs/player.mdl ");
+}
+
 static void testGallery() {
-    const std::map<std::string, std::string> skins{{"rl", "moderno"}};
+    const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, true};
     const auto all = qw::galleryEntities(0, skins);
     std::set<int> numbers;
-    int quake = 0, ours = 0, third = 0;
+    int quake = 0, ours = 0, third = 0, held = 0;
     for (const auto& e : all) {
         numbers.insert(e.number);
-        (e.art == qw::kArtQuake ? quake : e.art == qw::kArtOurs ? ours : third)++;
+        held += e.holder >= 0;
+        if (e.holder >= 0) continue;
+        (e.art == qw::kArtQuake ? quake : e.art == qw::kArtNew ? ours : third)++;
         assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
     }
-    assert(numbers.size() == all.size() && quake == ours && third == 3);  // rocket, launcher on the floor and in hand
-    assert(qw::galleryLabels(skins, false).size() == all.size() + static_cast<size_t>(quake));
+    assert(numbers.size() == all.size() && quake == ours && held == 2 && third == 3 + 4);  // rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
+    assert(qw::galleryLabels(skins, false).size() == all.size() - 2 + static_cast<size_t>(quake));
 }
 
 static void testVisualCvars() {
@@ -2245,6 +2317,8 @@ int main() {
     testVisualCvars();
     testGallery();
     testDirector();
+    testMouse();
+    testVwep();
     testCfgImport();
     testPcxSkin();
     testBrowserParse();

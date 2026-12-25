@@ -60,8 +60,9 @@ struct Settings {
     bool colorLights = true;               // r_colorlights: warm explosions, blue quad, red pent
     bool sky3d = true;                     // r_sky3d: clouds with volume, in the colours of the map's sky
     // r_newart_*: what takes new art (texture packs, .md3) in place of Quake's own. newArt gives the switch of a key, or null.
-    bool newWorld = true, newWeapons = true, newItems = true, newPlayers = true;
-    bool* newArt(const std::string& key);
+    // Which art: 0 Quake's own, 1 remastered (the same look in high quality), 2 new. r_newart_world and so on.
+    int newWorld = 1, newWeapons = 1, newItems = 1, newPlayers = 1;
+    int* newArt(const std::string& key);
     std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
@@ -91,6 +92,7 @@ struct Settings {
     bool drawViewModel = true;             // ezQuake r_drawviewmodel: the weapon in hand                   // ezQuake show_fps
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
     bool invertMouse = false;              // ezQuake negative m_pitch
+    float mPitch = 0.022f;                 // the size of m_pitch, never negative: degrees per pixel per sensitivity unit, up and down
     int crossSize = 2;                     // crosshairsize: 1-4, steps of 50%
     int crossColor = 0;                    // crosshaircolor: index into the HUD palette (0 white .. 5 pink), or kOwnColor | RRGGBB
     static constexpr int kOwnColor = 1 << 24;

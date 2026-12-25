@@ -35,20 +35,24 @@ const std::vector<std::vector<Item>>& rows() {
 }
 
 template <class F>
-void each(const std::map<std::string, std::string>& skins, F&& f) {
+void each(const Gallery& g, F&& f) {
     for (size_t r = 0; r < rows().size(); r++)
         for (size_t i = 0; i < rows()[r].size(); i++) {
             const Item& it = rows()[r][i];
-            const bool third = skins.contains(weaponOf(it.model));
+            std::vector<int> arts = {kArtQuake};
+            if (g.remastered.contains(it.model)) arts.push_back(kArtRemaster);
+            arts.push_back(kArtNew);
+            if (g.skins.contains(weaponOf(it.model))) arts.push_back(kArtSkin);
             const float x = -864 + 240 * static_cast<float>(i), y = -448 + 224 * static_cast<float>(r);
-            for (int a = kArtQuake; a <= (third ? kArtSkin : kArtOurs); a++) f(it, a, x - 64 * (static_cast<float>(a) - (third ? 2.0f : 1.5f)), x, y);  // seen from the front: Quake's on the left
+            const float n = static_cast<float>(arts.size()), step = n > 3 ? 56.0f : 64.0f;
+            for (size_t a = 0; a < arts.size(); a++) f(it, arts[a], x - step * (static_cast<float>(a) - (n - 1) / 2), x, y);  // seen from the front: Quake's on the left
         }
 }
 }  // namespace
 
-std::vector<SceneEntity> galleryEntities(double t, const std::map<std::string, std::string>& skins) {
+std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
     std::vector<SceneEntity> out;
-    each(skins, [&](const Item& it, int art, float x, float, float y) {
+    each(g, [&](const Item& it, int art, float x, float, float y) {
         SceneEntity e;
         e.model = it.model;
         e.art = art;
@@ -60,22 +64,36 @@ std::vector<SceneEntity> galleryEntities(double t, const std::map<std::string, s
         e.angles[1] = 90;
         e.number = kRdMaxEdicts + 17 * (1 + static_cast<int>(out.size()));  // one number each, all at the same moment of their animation
         if (e.model == kPlayerModel) {  // stands for 6 s, then every frame it has, ten a second; in two colours
-            const int step = static_cast<int>(t * 10) % 203;
-            e.frame = step < 60 ? 12 + step % 5 : step - 60;
+            const int hands = g.vwep ? 240 : 0;  // before that, 3 s with each weapon
+            int step = static_cast<int>(t * 10) % (hands + 203);
             e.colors = 4 << 4 | 13;
             e.slot = kMaxClients - 1;
+            if (step < hands) {
+                static const char* const kHeld[] = {"w_axe", "w_shot", "w_shot2", "w_nail", "w_nail2", "w_rock", "w_rock2", "w_light"};
+                e.model = "progs/vwplayer.mdl";
+                e.frame = step < 30 ? 17 + step % 12 : 12 + step % 5;  // axstnd, stand
+                SceneEntity w = e;
+                w.model = std::string("progs/") + kHeld[step / 30] + ".mdl";
+                w.colors = w.slot = -1;
+                w.holder = kMaxClients - 1;
+                w.number += 100000;
+                out.push_back(std::move(w));
+            } else {
+                step -= hands;
+                e.frame = step < 60 ? 12 + step % 5 : step - 60;
+            }
         }
         out.push_back(std::move(e));
     });
     return out;
 }
 
-std::vector<GalleryLabel> galleryLabels(const std::map<std::string, std::string>& skins, bool english) {
+std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english) {
     std::vector<GalleryLabel> out;
-    each(skins, [&](const Item& it, int art, float x, float middle, float y) {
+    each(g, [&](const Item& it, int art, float x, float middle, float y) {
         const float top = it.model == std::string(kPlayerModel) ? 64.0f : it.lift + 44;
         if (art == kArtQuake) out.push_back({english ? it.english : it.name, {middle, y, top + 20}});
-        out.push_back({art == kArtQuake ? "Quake" : art == kArtOurs ? (english ? "Remade" : "Remodelado") : skins.at(weaponOf(it.model)), {x, y, top}});
+        out.push_back({art == kArtQuake ? "Quake" : art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(it.model)), {x, y, top}});
     });
     return out;
 }

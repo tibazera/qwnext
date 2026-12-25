@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 
+#include <sstream>
 #include <string>
 
 namespace qw {
@@ -64,15 +65,16 @@ void skipCoords(MsgReader& r, int n) {
 }
 
 // Delta from a null usercmd, as ezQuake's CL_ParsePlayerinfo does; keeps the view angles and the movement.
-void readDeltaUsercmd(MsgReader& r, float angles[3], int16_t move[3]) {
+int readDeltaUsercmd(MsgReader& r, float angles[3], int16_t move[3]) {  // returns the impulse
     int bits = r.u8();
     const int angleBits[3] = {CM_ANGLE1, CM_ANGLE2, CM_ANGLE3};  // not consecutive bits; read in this order
     for (int i = 0; i < 3; ++i) angles[i] = (bits & angleBits[i]) ? r.s16() * (360.0f / 65536) : 0;
     const int moveBits[3] = {CM_FORWARD, CM_SIDE, CM_UP};
     for (int i = 0; i < 3; ++i) move[i] = static_cast<int16_t>((bits & moveBits[i]) ? r.s16() : 0);
     if (bits & CM_BUTTONS) r.u8();
-    if (bits & CM_IMPULSE) r.u8();
+    const int impulse = bits & CM_IMPULSE ? r.u8() : 0;
     r.u8();  // msec, always sent in protocol 28
+    return impulse;
 }
 
 }  // namespace
@@ -120,6 +122,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});
                 if (!forOthers && (s == "bf\n" || s == "bf")) ++bonusCount;
+                if (s.rfind("//vwep ", 0) == 0) readVwep(s);
                 if (ev_.stufftext) ev_.stufftext(s);
                 break;
             }
@@ -408,6 +411,8 @@ void SvcParser::parseServerData(MsgReader& r) {
     players = {};
     playerStates = {};
     playerModel = 0;
+    vwep.clear();
+    if (mvd) readVwep("//vwep vwplayer w_axe w_shot w_shot2 w_nail w_nail2 w_rock w_rock2 w_light");  // a recording has every weapon in its stats
     rdEntities.clear();
     rdBaselines.clear();
     rdValid = false;
@@ -645,7 +650,8 @@ void SvcParser::parsePlayerinfo(MsgReader& r) {
     for (auto& o : st.origin) o = mfc ? r.floatCoord() : r.coord();
     st.frame = r.u8();
     st.msec = (flags & PF_MSEC) ? r.u8() : 0;
-    if (flags & PF_COMMAND) readDeltaUsercmd(r, st.viewangles, st.move);
+    if (flags & PF_COMMAND)
+        if (const int held = readDeltaUsercmd(r, st.viewangles, st.move); zext() & kZExtVwep && !(flags & PF_GIB)) st.weapon = held;
     for (int i = 0; i < 3; ++i) st.velocity[i] = (flags & (PF_VELOCITY1 << i)) ? r.s16() : 0;
     // Without PF_MODEL the player uses progs/player.mdl from the precache list (ezQuake cl_ents.c).
     if (flags & PF_MODEL) st.modelindex = r.u8();
@@ -978,6 +984,20 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
             st.move[k] = e.move[k];
         }
     }
+}
+
+void SvcParser::readVwep(const std::string& line) {
+    std::istringstream in(line.substr(7));
+    std::vector<std::string> names;
+    for (std::string n; names.size() < 32 && in >> n;) {  // MAX_VWEP_MODELS
+        if (n.find("..") != std::string::npos || n[0] == '/' || n.find_first_of("\\:") != std::string::npos) return;
+        if (n != "-") {
+            if (n.find('/') == std::string::npos) n = "progs/" + n;
+            if (n.find('.') == std::string::npos) n += ".mdl";
+        }
+        names.push_back(std::move(n));
+    }
+    vwep = std::move(names);
 }
 
 bool SvcParser::readTeamInfo(const std::string& line) {

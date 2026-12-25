@@ -194,7 +194,7 @@ Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e apar
 - **`show_fps 0|1`** (Vídeo, "Contador de fps"): esconde ou mostra o contador do canto.
 - **`cl_maxfps N`** (Vídeo, "Limite de fps"): 0 = sem limite, ou 30 a 10000. A linha do menu anda por 0, 60, 77, 120, 144, 165, 240, 360, 500 e 1000. O laço espera o resto da fatia do quadro com `SDL_DelayPrecise`. Fica desligado durante `--selftest`, para o benchmark medir sem limite.
 - **`crosshair 0-3`** (Vídeo, "Mira"): desligada, cruz, ponto ou círculo, no centro do HUD e escondida com o menu aberto.
-- **`invertmouse 0|1`** e **`m_pitch`** (Controles, "Inverter mouse"): no `m_pitch` só o sinal conta; negativo inverte o olhar vertical.
+- **`invertmouse 0|1`** e **`m_pitch`** (Controles, "Inverter mouse"): `m_pitch` é o grau por pixel no eixo vertical (padrão 0.022); negativo inverte.
 
 ### Identidade do jogador (aba Jogador)
 
@@ -226,7 +226,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_colorlights 0|1`** (Vídeo, "Luzes coloridas"): cor nas luzes dinâmicas (`render.md`). Precisa de `r_dynamic 1`.
 - **`r_msaa 0|2|4|8`** (Vídeo, "Antisserrilhado (MSAA)") e **`r_anisotropy 1|2|4|8|16`** (Vídeo, "Nitidez das texturas"): `render.md`, "Nitidez". O importador traduz `gl_multisamples`, `vid_framebuffer_multisample` e `gl_anisotropy`.
 - **`r_sky3d 0|1`** (Vídeo, "Céu 3D"): nuvens com volume nas cores do céu do mapa (`render.md`). `r_fastsky 1` tem prioridade.
-- **`r_newart_world|weapons|items|players 0|1`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): arte nova dos pacotes ou a do Quake (`client.md`, "Arte nova"). `r_newart 0|1` muda as quatro.
+- **`r_newart_world|weapons|items|players 0|1|2`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): a arte do Quake, a remodelada ou a nova (`client.md`, "Arte nova"). `r_newart 0|1|2` muda as quatro.
 - **`r_bloom 0|1`** (Vídeo, "Brilho (bloom)"): brilho em volta de fogo, faíscas e texels fullbright.
 
 ### Som sem foco e sempre correr

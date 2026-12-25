@@ -204,6 +204,12 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = [] {
     std::map<std::string, std::string> all = {
+        {"cl_novweps", "0"}, {"r_drawvweps", "1"}, {"m_filter", "0"}, {"m_accel", "0"}, {"m_accel_offset", "0"}, {"m_accel_power", "2"}, {"m_accel_senscap", "0"}, {"m_accel_type", "0"}, {"m_accel_legacy", "0"},
+        {"m_accel_classic_offset", "0"}, {"m_accel_classic_accel", "0"}, {"m_accel_classic_exponent", "2.0"}, {"m_accel_classic_cap", "0"}, {"m_accel_linear_offset", "0"}, {"m_accel_linear_accel", "0"}, {"m_accel_linear_cap", "0"},
+        {"m_accel_natural_offset", "0"}, {"m_accel_natural_accel", "0"}, {"m_accel_natural_limit", "2.0"}, {"m_accel_jump_input", "0"}, {"m_accel_jump_output", "2.0"}, {"m_accel_jump_smooth", "0.5"},
+        {"m_accel_sync_speed", "6.0"}, {"m_accel_sync_motivity", "1.5"}, {"m_accel_sync_smooth", "0.5"}, {"m_accel_sync_gamma", "1.0"}, {"m_accel_sync_min", "0.1"}, {"m_accel_sync_max", "5.0"},
+        {"m_accel_power_scale", "1.0"}, {"m_accel_power_exponent", "0.05"}, {"m_accel_power_offset", "0"}, {"m_accel_power_cap", "0"}, {"m_accel_custom_points", ""}, {"m_accel_smooth", "0"}, {"m_accel_smooth_halflife", "0"},
+        {"m_accel_cap_type", "0"}, {"m_accel_distance_mode", "0"},
         {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"},
         {"r_drawflame", "1"}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"},
         {"r_viewmodelsize", "1"}, {"r_viewmodeloffset", ""}, {"crosshairimage", ""}, {"crosshairalpha", "1"}, {"cl_crossx", "0"}, {"cl_crossy", "0"},

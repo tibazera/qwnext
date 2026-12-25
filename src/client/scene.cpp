@@ -257,6 +257,24 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
             se.colors = playerColors(p.players[j].userinfo);
             se.skin = playerSkinName(p.players[j].userinfo);
         }
+        if (opt.vwep && !opt.vwep->empty() && !opt.vwep->front().empty() && o.modelindex == p.playerModel && p.playerModel) {  // CL_AddVWepModel
+            int held = o.weapon;
+            if (p.mvd) {
+                static const char* const kHeld[] = {"v_axe", "v_shot", "v_shot2", "v_nail", "v_nail2", "v_rock", "v_rock2", "v_light"};
+                const std::string view = modelName(p.playerStats[static_cast<size_t>(j)][2]);
+                for (int k = 0; k < 8; k++)
+                    if (view == std::string("progs/") + kHeld[k] + ".mdl") held = k + 1;
+            }
+            if (held > 0 && static_cast<size_t>(held) < opt.vwep->size() && !(*opt.vwep)[held].empty()) {
+                se.model = opt.vwep->front() == "-" ? "" : opt.vwep->front();
+                if ((*opt.vwep)[held] != "-") {
+                    SceneEntity w{(*opt.vwep)[held], se.frame};
+                    for (int k = 0; k < 3; k++) { w.origin[k] = se.origin[k]; w.angles[k] = se.angles[k]; }
+                    w.holder = j;
+                    out.entities.push_back(std::move(w));
+                }
+            }
+        }
         if (!se.model.empty()) out.entities.push_back(se);
     }
 }
@@ -264,7 +282,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
 void filterScene(const SceneFilter& f, Scene& s) {
     std::erase_if(s.entities, [&](const SceneEntity& e) {
         if (e.inHand) return false;
-        if (e.model == "progs/player.mdl") {  // frames 41 to 102 are the deaths; these are the last of each
+        if (isBody(e.model) || e.holder >= 0) {  // frames 41 to 102 are the deaths; these are the last of each
             const int i = e.frame;
             if (f.deadBodies >= 2) return i >= 41 && i <= 102;
             return f.deadBodies == 1 && (i == 49 || i == 60 || i == 69 || i == 84 || i == 93 || i == 102);

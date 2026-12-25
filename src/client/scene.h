@@ -11,7 +11,7 @@ namespace qw {
 class Motion;
 class Collision;
 
-enum : int { kArtDefault = 0, kArtQuake, kArtOurs, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
+enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
 
 struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
@@ -20,12 +20,16 @@ struct SceneEntity {
     int colors = -1;  // progs/player.mdl bodies: top << 4 | bottom (0..13 each), skin rows translated; -1 = skin as is
     int number = 0;   // packet entity number (trails follow it), kRdMaxEdicts + n for the n-th static one, 0 = neither
     int skinnum = 0;  // which of the model's own skins (green, yellow and red armour are one model)
+    int holder = -1;  // the player slot whose hands hold this weapon (vwep), -1 = not such a weapon
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
     std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
 };
+
+// The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.
+inline bool isBody(const std::string& model) { return model == "progs/player.mdl" || model == "progs/vwplayer.mdl"; }
 
 // A fire of the map (a static progs/flame.mdl or flame2.mdl): 1 torch on a wall, 2 flame, 3 large flame; 0 = none.
 int flameKind(const SceneEntity& e);
@@ -82,6 +86,8 @@ struct SceneOptions {
     int muzzleFlash = 1;      // cl_muzzleflash: 0 none, 2 not the followed player's
     int powerupGlow = 1;      // r_powerupglow: the same
     float explosionLight = 1;  // r_explosionlight: 0 none, else 150 + 200 of it as the radius
+    // SvcParser::vwep with "" where a model's file is missing (that player shows the usual body); none: no such weapons.
+    const std::vector<std::string>* vwep = nullptr;
 };
 
 // ezQuake's filters of what is not worth seeing: cl_deadbodyfilter (1 bodies that lie still, 2 and 3 all of them),

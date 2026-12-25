@@ -32,7 +32,7 @@ Resultado com ASan:
 
 ## Arte nova: `textures.{h,cpp}` e `Assets::art`
 
-O jogador escolhe, por categoria, entre a arte do Quake e a arte nova dos pacotes. São quatro chaves, em Ajustes, Vídeo: `r_newart_world` (texturas do mapa), `r_newart_weapons` (armas na mão e no chão e seus projéteis), `r_newart_items` (caixas, armaduras, poderes e o resto) e `r_newart_players` (corpo, cabeça e pedaços). `r_newart 0|1` muda as quatro. A predefinição `qwnext` liga todas e as outras desligam. Num arquivo de ajustes antigo, sem as chaves, vale o que a predefinição diz. O importador traduz `gl_no24bit 1` do ezQuake para `r_newart 0`. Com tudo desligado, as 16 imagens de `tests/render` saem idênticas às do commit anterior.
+O jogador escolhe, por categoria, entre três artes: 0 a do Quake, 1 remodelada e 2 nova. São quatro chaves, em Ajustes, Vídeo: `r_newart_world` (texturas do mapa), `r_newart_weapons` (armas na mão e no chão e seus projéteis), `r_newart_items` (caixas, armaduras, poderes e o resto) e `r_newart_players` (corpo, cabeça e pedaços). `r_newart 0|1|2` muda as quatro. A remodelada fica em `remaster/` e a nova em `new/`, com os mesmos nomes da tabela abaixo dentro de cada pasta; o que está fora das duas (os pacotes da comunidade) fica entre elas, e uma coleção incompleta é completada pela outra (`artFolders`). A predefinição `qwnext` liga todas e as outras desligam. Num arquivo de ajustes antigo, sem as chaves, vale o que a predefinição diz. O importador traduz `gl_no24bit 1` do ezQuake para `r_newart 0`. Com tudo desligado, as 16 imagens de `tests/render` saem idênticas às do commit anterior.
 
 Os nomes são os do ezQuake, para os pacotes da comunidade funcionarem e a nossa arte também servir em outros clientes:
 
@@ -358,12 +358,20 @@ Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e
 - **Ações novas que dá para trocar de tecla em Controles:** zoom, placar, chat (T), chat do time (Y), nadar para cima e nadar para baixo.
 - **Tab:** agora é um bind padrão (`+showscores`), então aparece na lista e pode ser trocado.
 
+## Armas nas mãos dos outros (vwep)
+
+Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso do usercmd em `svc_playerinfo` é o índice da arma; numa demo MVD vale o modelo do STAT_WEAPON. `buildScene` troca o corpo por `progs/vwplayer.mdl` e acrescenta a arma como outra entidade, com `holder` igual ao slot de quem a leva e o mesmo quadro. Sem o `vwplayer.mdl` nos arquivos, fica o corpo normal. `cl_novweps 1` ou `r_drawvweps 0` desligam. `testVwep` cobre a leitura e a cena.
+
+## Mouse (`mouse.h`, `mouse.cpp`)
+
+`Mouse::step` junta o movimento do quadro e aplica `sensitivity`, `m_filter` e a aceleração do ezQuake (`m_accel`, `m_accel_type` 1 a 7, `m_accel_senscap` e os demais `m_accel_*`). A velocidade é medida pelo tempo desde o último relatório do mouse, até 10 ms, e não pelo quadro: assim a aceleração não muda com o fps. `testMouse` cobre os tipos.
+
 ## Galeria de modelos (`gallery.h`, `gallery.cpp`)
 
-`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado ao lado e, nas armas que têm skin no arsenal, a skin numa terceira coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador fica parado 6 s e depois passa por todos os 143 quadros.
+`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (quando existe em `remaster/`), o novo e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
 
 - O mapa é nosso, gerado por `python tools/gallery_map.py CAMINHO/qw/maps/galeria.bsp`. O servidor precisa do mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena (`galleryEntities`).
-- `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtOurs`, `kArtSkin`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.
+- `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtRemaster`, `kArtNew`, `kArtSkin`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.
 - As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
 - Para incluir um item novo, basta uma linha em `rows()`. `testGallery` confere que tudo cabe no salão e que as colunas batem.
 

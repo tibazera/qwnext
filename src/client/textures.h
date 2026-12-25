@@ -16,11 +16,14 @@ namespace qw {
 void parallel(size_t n, const std::function<void(size_t)>& work);
 
 // The first of `names` (no extension) that exists and decodes, with its luma worked in (glow). Nothing if there is none.
+// Where a kind of art is kept, the preferred folder first: 1 remastered ("remaster/"), 2 new ("new/"). What lies outside
+// both folders is anybody's and stands between them, so a set that is not complete is filled up from the other.
+std::vector<std::string> artFolders(int art);
 std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow = true);
 
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, bool world, bool items);
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items);
 
 // The picture that stands for a model with gl_simpleitems, a = its transparency: ours (textures/qwnext/simple_NAME_SKIN)
 // or the player's, named as in ezQuake (textures/models, textures/bmodels, textures); the wanted ones first. Never for

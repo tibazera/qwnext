@@ -1,7 +1,8 @@
 // The model gallery (map galeria, made by tools/gallery_map.py): every model we have remade, in a hall one can walk in,
-// with Quake's, ours and an arsenal skin side by side. The server knows nothing of them: the client adds them to the scene.
+// with Quake's, the remastered, the new one and an arsenal skin side by side. The server knows nothing of them: the client adds them to the scene.
 #pragma once
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,8 +16,13 @@ struct GalleryLabel {
     std::string text;
     float at[3];
 };
-// skins: weapon -> the arsenal skin of the third column, where there is one.
-std::vector<SceneEntity> galleryEntities(double t, const std::map<std::string, std::string>& skins);
-std::vector<GalleryLabel> galleryLabels(const std::map<std::string, std::string>& skins, bool english);
+// What there is to show beside Quake's own and the new ones.
+struct Gallery {
+    std::map<std::string, std::string> skins = {};  // weapon -> the arsenal skin of the last column
+    std::set<std::string> remastered = {};          // models with a remastered version: a column between Quake's and the new one
+    bool vwep = false;                              // the player shows the weapons in his hands too, one after the other
+};
+std::vector<SceneEntity> galleryEntities(double t, const Gallery& g);
+std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english);
 
 }  // namespace qw

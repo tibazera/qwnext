@@ -11,6 +11,7 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "client/gallery.h"
 #include "client/scene.h"
 #include "fs/vfs.h"
 #include "render/renderer.h"
@@ -32,6 +33,8 @@ public:
     // renderer what is ready, one model at a time. map() is empty until the world is up. false with err: no map.
     void beginMap(const std::string& map, const std::vector<std::string>& precache);
     bool step(std::string& err, bool wait = false);
+    // SvcParser::vwep with "" in place of what no file has; empty if the body is one of those.
+    std::vector<std::string> vwepFiles(std::vector<std::string> names) const;
     bool loading() const { return prepared_.valid() || reading_.valid(); }
     const std::string& map() const { return map_; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
@@ -42,9 +45,9 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { bool world = false, weapons = false, items = false, players = false, pack = true; std::map<std::string, std::string> skins = {}; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; bool operator==(const NewArt&) const = default; } art;
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
-    std::map<std::string, std::string> gallerySkins;  // of the gallery's third column; set before its map loads
+    Gallery gallery;  // its skins are set before its map loads, the rest is found then
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
     bool simpleOurs = true;  // gl_simpleitems_ours 0: the player's own pictures, even while our art is on
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
@@ -104,9 +107,10 @@ private:
     struct Body { std::optional<Picture> base, shirt, pants; std::map<int, int> skins; std::set<int> models; } body_;  // colours -> renderer skin
     int bodySkin(int colors);
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
-    bool newArt(const std::string& model) const { return newArt(model, art); }
-    static bool newArt(const std::string& model, const NewArt& a);
+    int newArt(const std::string& model) const { return newArt(model, art); }
+    static int newArt(const std::string& model, const NewArt& a);
     bool hasNewBox(const std::string& name) const;
+    std::optional<std::vector<uint8_t>> findMd3(const std::string& stem, int which, std::string* folder = nullptr) const;  // artFolders
     NewArt artOf(int which) const;  // SceneEntity::art
     struct Loaded { std::optional<MdlModel> mdl; std::vector<std::optional<Picture>> skins; };  // skins: from a pack, by number
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery

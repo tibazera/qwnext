@@ -17,7 +17,7 @@
 
 namespace qw {
 
-namespace { const std::string kPlayer = "progs/player.mdl"; }
+namespace { const std::string kPlayer = "progs/player.mdl", kEmptyHands = "progs/vwplayer.mdl"; }
 
 bool Assets::loadPalette(std::string& err) {
     auto pal = vfs_.read("gfx/palette.lmp");
@@ -79,11 +79,24 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     names_.clear();
     for (const std::string& n : precache)
         if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".mdl") == 0 || hasNewBox(n)) && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
-    if (map == kGalleryMap)
-        for (const SceneEntity& e : galleryEntities(0, gallerySkins))
-            if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
-                if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
+    if (map == kGalleryMap) {
+        gallery.vwep = vfs_.read(kEmptyHands).has_value();
+        gallery.remastered.clear();
+        for (const SceneEntity& e : galleryEntities(26, gallery))
+            if (vfs_.read(artFolders(1)[0] + e.model.substr(0, e.model.size() - 4) + ".md3", true)) gallery.remastered.insert(e.model);
+        for (int second = 0; second <= 24; second += 3)  // every weapon that the player there shows
+            for (const SceneEntity& e : galleryEntities(second, gallery))
+                if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
+                    if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
+    }
     prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
+}
+
+std::vector<std::string> Assets::vwepFiles(std::vector<std::string> names) const {
+    for (std::string& n : names)
+        if (n != "-" && !vfs_.read(n)) n.clear();
+    if (!names.empty() && names[0].empty()) names.clear();
+    return names;
 }
 
 bool Assets::step(std::string& err, bool wait) {
@@ -206,28 +219,37 @@ int Assets::bodySkin(int colors) {
 
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
 // would be a cheat (ezQuake refuses it too).
-bool Assets::newArt(const std::string& model, const NewArt& art) {
+int Assets::newArt(const std::string& model, const NewArt& art) {
     const std::string n = model.substr(model.find_last_of('/') + 1);
     auto is = [&](std::initializer_list<const char*> starts) {
         return std::any_of(starts.begin(), starts.end(), [&](const char* s) { return n.rfind(s, 0) == 0; });
     };
-    if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return false;
-    if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return false;
-    if (is({"player.", "h_player.", "gib"})) return art.players;
-    return is({"v_", "g_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
+    if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return 0;
+    if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return 0;
+    if (is({"player.", "vwplayer.", "h_player.", "gib"})) return art.players;
+    return is({"v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
+}
+
+std::optional<std::vector<uint8_t>> Assets::findMd3(const std::string& stem, int which, std::string* folder) const {
+    for (const std::string& f : artFolders(which))
+        if (auto b = vfs_.read(f + stem + ".md3", true)) {
+            if (folder) *folder = f;
+            return b;
+        }
+    return std::nullopt;
 }
 
 // maps/b_*.bsp (ammo and health boxes) with a model of the same name in a pack.
 bool Assets::hasNewBox(const std::string& name) const {
     return art.items && name.rfind("maps/b_", 0) == 0 && name.size() > 11 && name.compare(name.size() - 4, 4, ".bsp") == 0 &&
-           vfs_.read(name.substr(0, name.size() - 4) + ".md3", true).has_value();
+           findMd3(name.substr(0, name.size() - 4), art.items).has_value();
 }
 
 // Files only, so several threads may read at once.
 Assets::NewArt Assets::artOf(int which) const {
     if (which == kArtDefault) return art;
-    const bool ours = which != kArtQuake;
-    return {ours, ours, ours, ours, true, which == kArtSkin ? gallerySkins : std::map<std::string, std::string>{}};
+    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : 2;
+    return {n, n, n, n, true, which == kArtSkin ? gallery.skins : std::map<std::string, std::string>{}};
 }
 
 Assets::Loaded Assets::readModel(const std::string& key) const {
@@ -235,12 +257,12 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
     const std::string name = key.substr(0, bar);
     const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');
     Loaded l;
-    const bool fresh = newArt(name, art);
-    if (const auto bytes = vfs_.read(name, fresh)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
+    const int fresh = newArt(name, art);
+    if (const auto bytes = vfs_.read(name, fresh != 0)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
     const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
     if (!fresh) return l;
     const std::string stem = name.substr(0, name.size() - 4);
-    std::string file;
+    std::string file, folder;
     const auto worn = art.skins.find(weaponOf(name));
     if (worn != art.skins.end()) {  // a weapon skin: its own model, its own pictures over ours, or both
         const std::string own = "arsenal/" + worn->first + "/" + worn->second + "/" + stem.substr(stem.find_last_of('/') + 1);
@@ -259,30 +281,34 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
         }
         file.clear();
         if (picture)
-            if (const auto b = vfs_.read(stem + ".md3", true))
+            if (const auto b = findMd3(stem, fresh))
                 if (auto ours = loadMd3(*b, file)) {
                     if (l.mdl) ours->flags = l.mdl->flags;
                     return {std::move(ours), {std::move(picture)}};
                 }
         file.clear();
     }
-    if (const auto bytes = vfs_.read(stem + ".md3", true))
-        if (auto md3 = loadMd3(*bytes, file); md3 && (name != kPlayer || (l.mdl && md3->frameNumPoses.size() == l.mdl->frameNumPoses.size()))) {
+    if (const auto bytes = findMd3(stem, fresh, &folder))
+        if (auto md3 = loadMd3(*bytes, file); md3 && (!isBody(name) || (l.mdl && md3->frameNumPoses.size() == l.mdl->frameNumPoses.size()))) {
             if (!md3->flags && l.mdl) md3->flags = l.mdl->flags;  // spins and leaves a trail as the original does
             l.mdl = std::move(md3);
             l.mdl->moreSkins.resize(skins);  // the armour's three colours: pictures NAME_1, NAME_2
         }
     if (!l.mdl) return l;
-    if (name == kPlayer) {  // the old one keeps its own skin: team colours and skins/*.pcx need its layout
+    if (isBody(name)) {  // the old one keeps its own skin: team colours and skins/*.pcx need its layout
         if (file.empty()) return l;
-        for (const char* layer : {"", "_shirt", "_pants"}) l.skins.push_back(loadPicture(vfs_, {skinNames(name, 0)[0] + layer}, !*layer));
-        if (!l.skins[0]) l = {loadMdl(*vfs_.read(name, fresh)), {}};
+        for (const char* layer : {"", "_shirt", "_pants"}) l.skins.push_back(loadPicture(vfs_, {folder + skinNames(kPlayer, 0)[0] + layer}, !*layer));
+        if (!l.skins[0]) l = {loadMdl(*vfs_.read(name, true)), {}};
         return l;
     }
     const bool glow = name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
     for (int i = 0; i <= static_cast<int>(l.mdl->moreSkins.size()); i++) {
-        std::vector<std::string> names = skinNames(name, i);
-        if (i == 0 && !file.empty()) names.insert(names.begin(), {file.substr(0, file.find_last_of('.')), stem});
+        std::vector<std::string> own = skinNames(name, i), names;
+        if (i == 0 && !file.empty()) own.insert(own.begin(), {file.substr(0, file.find_last_of('.')), stem});
+        std::vector<std::string> folders = artFolders(fresh);
+        if (!file.empty()) folders.insert(folders.begin(), folder);  // the model's own come first
+        for (const std::string& f : folders)
+            for (const std::string& n : own) names.push_back(f + n);
         l.skins.push_back(loadPicture(vfs_, names, glow));
     }
     return l;
@@ -300,7 +326,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
             if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
-    if (key.rfind(kPlayer, 0) == 0 && handle >= 0 && from.skins.size() == 3) {
+    if ((key.rfind(kPlayer, 0) == 0 || key.rfind(kEmptyHands, 0) == 0) && handle >= 0 && from.skins.size() == 3) {
         if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}, {}};
         body_.models.insert(handle);
     }
@@ -311,7 +337,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
 const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& model, int skin) {
     const auto [it, fresh] = simple_.try_emplace({model, skin, simpleItems, simpleOurs}, -1, std::array<float, 2>{});
     if (!fresh) return it->second;
-    const auto pic = loadSimple(vfs_, model, skin, simpleOurs && newArt(model));
+    const auto pic = loadSimple(vfs_, model, skin, simpleOurs && newArt(model) != 0);
     if (!pic) return it->second;
     MdlModel m;
     m.flags = kMdlSpriteFlag;
@@ -404,7 +430,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         de.pose = mdlPose(*it->second.second, se.frame, t + (se.number >= kRdMaxEdicts ? se.number % 17 * 0.37 : 0));
         {  // R_SetupAliasFrame lerping: a pose change blends from the old pose over 0.1 s (Quake animates at 10 Hz)
             const int64_t key = se.number > 0 ? se.number : se.slot >= 0 ? -1 - se.slot
-                                : static_cast<int64_t>(std::hash<std::string>{}(se.model) | (int64_t{1} << 40));
+                                : se.holder >= 0 ? -1000 - se.holder : static_cast<int64_t>(std::hash<std::string>{}(se.model) | (int64_t{1} << 40));
             Lerp& l = lerps_[key];
             if (l.model != de.model || t < l.since) l = {de.model, de.pose, de.pose, t};
             else if (de.pose != l.cur) l = {de.model, de.pose, l.cur, t};

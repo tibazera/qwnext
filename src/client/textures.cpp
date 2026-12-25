@@ -40,6 +40,11 @@ void parallel(size_t n, const std::function<void(size_t)>& work) {
     for (std::thread& t : pool) t.join();
 }
 
+std::vector<std::string> artFolders(int art) {
+    if (art == 2) return {"new/", "", "remaster/"};
+    return {"remaster/", "", "new/"};
+}
+
 std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow) {
     for (const std::string& name : names) {
         auto p = decode(vfs, name);
@@ -160,7 +165,7 @@ std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, b
     return wadPicture(vfs, name, 8);
 }
 
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, bool world, bool items) {
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items) {
     const size_t slash = map.find_last_of('/') + 1, dot = map.find_last_of('.');
     const std::string mapName = map.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
     std::atomic<size_t> found{0};
@@ -169,7 +174,12 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
         if (t.name.empty() || !(t.item ? items : world) || isSky(t.name)) return;
         std::string name = t.name;
         if (name[0] == '*') name[0] = '#';
-        if (auto p = loadPicture(vfs, {(t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name, "textures/" + name})) {
+        std::vector<std::string> names;
+        for (const std::string& folder : artFolders(t.item ? items : world)) {
+            names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
+            names.push_back(folder + "textures/" + name);
+        }
+        if (auto p = loadPicture(vfs, names)) {
             t.picture = std::move(*p);
             found++;
         }

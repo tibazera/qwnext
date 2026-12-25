@@ -718,6 +718,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto toggle = [&m](const char* tab, const char* label, const char* cmd, bool v, const char* onText, const char* offText) {
             return Opt{tab, m.t(label), m.t(v ? onText : offText), "", std::string(cmd) + (v ? " 0" : " 1"), cmd, v};
         };
+        auto art = [&m](const char* label, const std::string& cmd, int v) {
+            const auto to = [&](int n) { return cmd + " " + std::to_string((v + n) % 3); };
+            return Opt{"mundo", m.t(label), m.t(v == 2 ? "New" : v ? "Remastered" : "Quake's own"), to(2), to(1), "", false};
+        };
         auto step = [&m](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
             return Opt{tab, m.t(label), std::move(value), dec, inc, "", false};
         };
@@ -819,12 +823,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             toggle("mundo", "Simple walls", "r_drawflat", settings.drawFlat, "On", "Off"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
-            toggle("mundo", "Map textures", "r_newart_world", settings.newWorld, "New", "Quake's own"),
-            toggle("mundo", "Weapons", "r_newart_weapons", settings.newWeapons, "New", "Quake's own"),
+            art("Map textures", "r_newart_world", settings.newWorld),
+            art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
             toggle("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours") != "0", "Remastered", "The player's"),
-            toggle("mundo", "Items", "r_newart_items", settings.newItems, "New", "Quake's own"),
-            toggle("mundo", "Players", "r_newart_players", settings.newPlayers, "New", "Quake's own"),
+            art("Items", "r_newart_items", settings.newItems),
+            art("Players", "r_newart_players", settings.newPlayers),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
             step("efeitos", "Particles", m.t(settings.particles == 2 ? "QWNext effects" : settings.particles == 1 ? "Classic" : "Off"),
