@@ -1,5 +1,7 @@
 #include "client/gallery.h"
 
+#include <cmath>
+
 #include "client/arsenal.h"
 #include "proto/svc.h"
 
@@ -12,6 +14,7 @@ struct Item {
     float lift = 24;  // of the origin over the floor
 };
 constexpr const char* kPlayerModel = "progs/player.mdl";
+const std::string kBolt = "progs/bolt2.mdl";  // ours has no file: r_shaftlook
 // Rows along x, eight to a row at most. The items stand as in the game: their origin 24 over the floor.
 const std::vector<std::vector<Item>>& rows() {
     static const std::vector<std::vector<Item>> all = {
@@ -25,7 +28,7 @@ const std::vector<std::vector<Item>>& rows() {
          {"Pregos 50", "Nails 50", "maps/b_nail1.bsp", 0, 0}, {"Foguetes 5", "Rockets 5", "maps/b_rock0.bsp", 0, 0}, {"Foguetes 10", "Rockets 10", "maps/b_rock1.bsp", 0, 0},
          {"Células 6", "Cells 6", "maps/b_batt0.bsp", 0, 0}, {"Células 12", "Cells 12", "maps/b_batt1.bsp", 0, 0}},
         {{"Super shotgun", "Super shotgun", "progs/g_shot.mdl"}, {"Nailgun", "Nailgun", "progs/g_nail.mdl"}, {"Super nailgun", "Super nailgun", "progs/g_nail2.mdl"},
-         {"Lança-granadas", "Grenade launcher", "progs/g_rock.mdl"}, {"Lança-foguetes", "Rocket launcher", "progs/g_rock2.mdl"}, {"Raio", "Lightning gun", "progs/g_light.mdl"}},
+         {"Lança-granadas", "Grenade launcher", "progs/g_rock.mdl"}, {"Lança-foguetes", "Rocket launcher", "progs/g_rock2.mdl"}, {"Raio", "Lightning gun", "progs/g_light.mdl"}, {"Relâmpago", "Lightning bolt", "progs/bolt2.mdl", 0, 40}},
         {{"Machado na mão", "Axe in hand", "progs/v_axe.mdl", 0, 56}, {"Shotgun na mão", "Shotgun in hand", "progs/v_shot.mdl", 0, 56}, {"Super shotgun na mão", "Super shotgun in hand", "progs/v_shot2.mdl", 0, 56},
          {"Nailgun na mão", "Nailgun in hand", "progs/v_nail.mdl", 0, 56}, {"Super nailgun na mão", "Super nailgun in hand", "progs/v_nail2.mdl", 0, 56},
          {"Lança-granadas na mão", "Grenade launcher in hand", "progs/v_rock.mdl", 0, 56}, {"Lança-foguetes na mão", "Rocket launcher in hand", "progs/v_rock2.mdl", 0, 56},
@@ -44,11 +47,13 @@ void each(const Gallery& g, F&& f) {
             std::vector<int> arts = {kArtQuake, kArtRemaster, kArtNew};
             if (g.skins.contains(weaponOf(it.model))) arts.push_back(kArtSkin);
             const float x = -864 + 240 * static_cast<float>(i), y = -520 + 200 * static_cast<float>(r);
+            if (it.model == kBolt) arts = {kArtQuake, kArtRemaster, kArtNew};
             const float n = static_cast<float>(arts.size()), step = n > 3 ? 56.0f : 64.0f;
             for (size_t a = 0; a < arts.size(); a++) f(it, arts[a], x - step * (static_cast<float>(a) - (n - 1) / 2), x, y);  // seen from the front: Quake's on the left
         }
 }
 bool there(const Gallery& g, const Item& it, int art) {
+    if (it.model == kBolt) return art != kArtRemaster;
     return art == kArtRemaster ? g.remastered.contains(it.model) : art != kArtNew || g.fresh.contains(it.model);
 }
 }  // namespace
@@ -58,7 +63,7 @@ std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
     each(g, [&](const Item& it, int art, float x, float, float y) {
         if (!there(g, it, art)) return;
         SceneEntity e;
-        e.model = it.model;
+        e.model = it.model == kBolt && art == kArtNew ? kOwnBolt : it.model;
         e.art = art;
         e.skinnum = it.skin;
         const bool box = e.model.rfind("maps/", 0) == 0;  // its origin is a corner; 32 units wide
@@ -92,13 +97,47 @@ std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
     return out;
 }
 
-std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english) {
+std::vector<GalleryPiece> galleryPieces(const Gallery& g) {
+    std::vector<GalleryPiece> out;
+    each(g, [&](const Item& it, int art, float x, float, float y) {
+        if (there(g, it, art)) out.push_back({it.model, art, {x, y, it.lift + (it.lift == 0 ? 16.0f : 4.0f)}});
+    });
+    return out;
+}
+
+int galleryLook(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]) {
+    int best = -1;
+    float least = 26;  // from the line of sight
+    for (size_t i = 0; i < pieces.size(); i++) {
+        float to[3], along = 0, away = 0;
+        for (int k = 0; k < 3; k++) to[k] = pieces[i].at[k] - eye[k], along += to[k] * forward[k];
+        if (along < 8 || along > 260) continue;
+        for (int k = 0; k < 3; k++) away += (to[k] - along * forward[k]) * (to[k] - along * forward[k]);
+        if (away = std::sqrt(away); away < least) least = away, best = static_cast<int>(i);
+    }
+    return best;
+}
+
+std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
+    if (p.model == kBolt) return p.art == kArtNew ? "r_shaftlook 1" : "r_shaftlook 0";
+    const size_t slash = p.model.find_last_of('/') + 1;
+    const std::string stem = p.model.substr(slash, p.model.find_last_of('.') - slash);
+    const std::string word = p.art == kArtQuake ? " quake" : p.art == kArtRemaster ? " remastered" : p.art == kArtNew ? " new" : " off";
+    std::string line = "model_art " + stem + word;
+    if (stem == "player") line += "; model_art vwplayer" + word;              // the same body with empty hands
+    if (stem.rfind("v_", 0) == 0) line += "; model_art w_" + stem.substr(2) + word;  // and the same weapon in the hands of the others
+    if (p.art == kArtSkin) line += "; weapon_skin " + weaponOf(p.model) + " " + g.skins.at(weaponOf(p.model));
+    return line;
+}
+
+std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english, const std::function<bool(const GalleryPiece&)>& inUse) {
     std::vector<GalleryLabel> out;
     each(g, [&](const Item& it, int art, float x, float middle, float y) {
         const float top = it.model == std::string(kPlayerModel) ? 64.0f : it.lift + 44;
         if (art == kArtQuake) out.push_back({english ? it.english : it.name, {middle, y, top + 20}});
         std::string text = art == kArtQuake ? "Quake" : art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(it.model));
         if (!there(g, it, art)) text += english ? ": none" : ": falta";
+        else if (inUse && inUse({it.model, art, {}})) text += english ? " (in use)" : " (em uso)";
         out.push_back({std::move(text), {x, y, there(g, it, art) ? top : it.lift + 24}});
     });
     return out;

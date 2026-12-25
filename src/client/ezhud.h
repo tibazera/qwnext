@@ -112,6 +112,9 @@ std::vector<HudQuad> damageTags(const std::vector<DamageTag>& tags, float scale)
 
 // Every cvar of the elements that exist here, with ezQuake's defaults (part of scriptDefaults).
 const std::map<std::string, std::string>& hudDefaults();
+// Ready HUDs made of the elements (hud_preset): every hud_NAME_KEY that is not at its default; empty = no such one.
+std::map<std::string, std::string> hudPreset(const std::string& name);
+bool hudElementKey(const std::string& cvar);  // hud_health_pos_x, not hud_pictures
 
 class EzHud {
 public:

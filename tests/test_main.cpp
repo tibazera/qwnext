@@ -1258,6 +1258,20 @@ static void testVwep() {
     assert(names() == "progs/player.mdl ");
 }
 
+static void testHudPresets() {
+    for (const char* name : {"corners", "strip", "focus"}) {
+        const auto set = qw::hudPreset(name);
+        assert(!set.empty() && set.at("hud_health_show") == "1" && set.at("hud_ammo_show") == "1" && set.at("hud_face_show") == "0");
+        for (const auto& [k, v] : set) {
+            assert(qw::hudElementKey(k));  // no key that does not exist
+            if (!k.ends_with("_place") || v == "screen") continue;
+            const auto shown = set.find("hud_" + v + "_show");  // what hangs on a hidden element would not appear
+            assert(shown != set.end() && shown->second == "1");
+        }
+    }
+    assert(qw::hudPreset("nope").empty() && !qw::hudElementKey("hud_pictures") && !qw::hudElementKey("hud_team"));
+}
+
 static void testGallery() {
     const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, {"progs/armor.mdl", "progs/quaddama.mdl"}, true};
     const auto all = qw::galleryEntities(0, skins);
@@ -1270,8 +1284,22 @@ static void testGallery() {
         (e.art == qw::kArtQuake ? quake : e.art == qw::kArtNew ? ours : third)++;
         assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
     }
-    assert(numbers.size() == all.size() && ours == 4 && held == 1 && third == 3 + 4);  // rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
+    assert(numbers.size() == all.size() && ours == 5 && held == 1 && third == 3 + 4);  // ours: the lightning too; rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
     assert(qw::galleryLabels(skins, false).size() == static_cast<size_t>(4 * quake + 3));
+    const auto pieces = qw::galleryPieces(skins);
+    const auto line = [&](const std::string& model, int art) {
+        for (const auto& p : pieces)
+            if (p.model == model && p.art == art) return qw::galleryCommand(p, skins);
+        return std::string("none");
+    };
+    assert(line("progs/s_spike.mdl", qw::kArtQuake) == "model_art s_spike quake" && line("progs/s_spike.mdl", qw::kArtNew) == "none");
+    assert(line("progs/v_rock2.mdl", qw::kArtSkin) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno");
+    assert(line("progs/bolt2.mdl", qw::kArtNew) == "r_shaftlook 1");
+    const auto& one = pieces[7];
+    const float eye[3] = {one.at[0], one.at[1] + 100, one.at[2]}, ahead[3] = {0, -1, 0}, back[3] = {0, 1, 0};
+    assert(qw::galleryLook(pieces, eye, ahead) == 7 && qw::galleryLook(pieces, eye, back) != 7);
+    qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
+    assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);
 }
 
 static void testVisualCvars() {
@@ -2856,12 +2884,12 @@ static void testTeamplay() {
     sc.entities = {ra};
     const float at[3] = {10, 0, 0}, ahead[3] = {0, 0, 0};
     assert(t.frame(p, sc, at, ahead, nullptr, {}, 1) == std::vector<std::string>{"f_spawn"});
-    assert(t.macro("location") == "ra-low" && t.macro("health") == "40" && t.macro("weapon") == "{&cf13rl&cfff}" && t.macro("point") == "{&cf00ra&cfff}" && t.macro("took") == "nothing" && !t.macro("nope"));
-    assert(t.macro("need") == "health/rox" && t.letters("%h/%a em %l 100%% %z") == "40/120 em ra-low 100% %z" && t.letters("%[h]") == "\x10""40\x11");
+    assert(t.macro("location") == "&cf00ra&cfff-low" && t.coloredLocation("bridge") == "&cfc8bridge&cfff" && t.coloredLocation("Water$.mega") == "&c4afWater&cfff$.&c0a0mega&cfff" && t.macro("health") == "40" && t.macro("weapon") == "{&cf13rl&cfff}" && t.macro("point") == "{&cf00ra&cfff}" && t.macro("took") == "nothing" && !t.macro("nope"));
+    assert(t.macro("need") == "health/rox" && t.letters("%h/%a em %l 100%% %z") == "40/120 em &cf00ra&cfff-low 100% %z" && t.letters("%[h]") == "\x10""40\x11");
     assert(t.message("tp_msgreport") == "$\\tib: $tp_powerups $colored_armor/%h {&cf13rl&cfff}:$rockets $[{%l}$]" && !t.message("tp_msgnada") && t.message("tp_msgtook") == "");
     const float near[3] = {190, 0, 0};
     assert(t.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2) == std::vector<std::string>{"f_took"});
-    assert(t.macro("tookatloc") == "{&cf00ra&cfff} at ra-low");
+    assert(t.macro("tookatloc") == "{&cf00ra&cfff} at &cf00ra&cfff-low");
     {  // the lists: the quad ranks first and stays, the armour is not told; what is not in tp_point is not seen
         std::map<std::string, std::string> set{{"tp_took", "quad mh"}, {"tp_pickup", "ra"}, {"tp_tookpriorities", "1"}, {"tp_point", "-ra"}};
         Teamplay u([&](const std::string& n) { const auto it = set.find(n); return it == set.end() ? std::nullopt : std::optional(it->second); });
@@ -3115,6 +3143,7 @@ int main() {
     testSky();
     testBeams();
     testVisualCvars();
+    testHudPresets();
     testGallery();
     testDirector();
     testMouse();

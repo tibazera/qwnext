@@ -413,14 +413,19 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
 ### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
 
 - **`r_fastturb`:** água, lava e slime (kind 1) viram kind 6, sem a ondulação, numa cor só e sem luz, como já eram antes.
-- **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu, cada conjunto tem a própria linha no começo da aba Vídeo, com o que ele muda escrito embaixo; escala 3D acima de 100% volta a 100% em qualquer um deles; o console aceita também os nomes em inglês (`minimum`, `competitive`, `medium`, `optimized`, `high`, `maximum`, `classic`). Logo abaixo ficam a arte inteira de uma vez (`r_newart`) e o `cfg_reset`, que volta todos os ajustes ao padrão, menos o nome, e guarda os anteriores em `qwnext.cfg.before-reset` (`cfg_reset undo` os traz de volta).
-  - **competitivo:** céu e líquidos simples, sem luzes dinâmicas, sem balanço.
-  - **classico:** tudo como no Quake.
-  - **medio:** a arte e os efeitos próprios, sem bloom, luz colorida nem céu 3D.
-  - **qwnext** ("Optimized"): o visual completo sem MSAA, para fps alto.
-  - **alto:** o `qwnext` com MSAA 4x.
-  - **maximo:** o `qwnext` com MSAA 8x e a cena na resolução inteira da janela. Troca fps por imagem.
-  - **minimo:** tudo simples e sem sombras, sem partículas nem arma na mão, para o máximo de fps.
+- **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu, cada conjunto tem a própria linha no começo da aba Vídeo, com o que ele muda escrito embaixo, em ordem do mais bonito ao mais simples e com o número do degrau no nome (8 = mais bonito); escala 3D acima de 100% volta a 100% em qualquer um deles; o console aceita também os nomes em inglês (`fastest`, `fast`, `faithful`, `clear`, `medium`, `maximum`, e os antigos `minimum`, `competitive`, `classic`, `optimized`, `high`). Logo abaixo ficam a arte inteira de uma vez (`r_newart`) e o `cfg_reset`, que volta todos os ajustes ao padrão, menos o nome, e guarda os anteriores em `qwnext.cfg.before-reset` (`cfg_reset undo` os traz de volta).
+  - É uma escada só: do `medio` para cima cada degrau tem tudo do anterior e mais. O estilo dos efeitos é o plasma em todos; "Fogo e fumaça" é uma escolha à parte, em Effects, "Look of all the effects" (`fx_* 2`).
+
+| Degrau | Nome no menu | `gfx_preset` | O que tem |
+|---|---|---|---|
+| 1 | Fastest | `minimo` | paredes lisas, sem partículas nem arma na mão |
+| 2 | Fast | `competitivo` | arte do Quake, céu e líquidos simples, sem luzes dinâmicas |
+| 3 | Faithful | `classico` | tudo como no Quake |
+| 4 | Clear view | `limpo` | arte nova, sem clarões, halos nem brilho; efeitos pequenos |
+| 5 | Medium | `medio` | arte e efeitos novos, sem bloom, luz colorida nem céu 3D |
+| 6 | Eyecandy | `eyecandy` (e o antigo `qwnext`) | mais bloom, luz colorida, céu 3D e contorno dos poderes |
+| 7 | High eyecandy | `higheyecandy` (e o antigo `alto`) | mais MSAA 4x, sombras, halos, cáusticas e raio com brilho 0,6 |
+| 8 | Maximum | `maximo` | mais MSAA 8x |
 
 **Ao lado dos quatro modos do ezQuake** (`misc/cfg/gfx_gl_*.cfg`):
 
@@ -428,11 +433,14 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
 |---|---|---|
 | fastest | paredes lisas, texturas mínimas, sem partículas, luzes nem arma | `minimo` (`fastest`) |
 | faithful | pontos quadrados, clarão e luz dos tiros, texturas suaves | `classico` (`faithful`) |
-| eyecandy | fogo, faíscas e rastros; **sem** clarão da arma, luz de foguete ou de explosão, nem tela colorida | `eyecandy` |
+| eyecandy | fogo, faíscas e rastros; **sem** clarão da arma, luz de foguete ou de explosão, nem tela colorida | `eyecandy`, com o nosso plasma e com as luzes |
 | high eyecandy | o mesmo com todas as luzes, halos, cáusticas e contorno dos poderes | `higheyecandy` |
-| não tem | efeitos de plasma, brilho (bloom), céu 3D | `medio`, `qwnext`, `alto`, `maximo` |
+| clear view | arte nova sem nada na frente do adversário: sem clarão, halo, brilho, contorno nem névoa; efeitos a 30% da quantidade, pequenos e curtos; raio fino a 60% | `limpo` (`clear`) |
+| não tem | efeitos de plasma, brilho (bloom), céu 3D | do `medio` para cima |
 
-`eyecandy` e `higheyecandy` usam a aparência "Fogo e fumaça" (`fx_* 2`); os quatro nossos usam a de plasma (`fx_* 1`). Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `eyecandy` devolver as luzes. O `eyecandy` também apaga o brilho do raio (`r_shaftglow 0`); os outros voltam ao padrão, 0,3. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
+Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `limpo` devolver as luzes. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
+
+**`r_shaftlook`** (Efeitos, "Lightning bolt"): 1 desenha o nosso raio (padrão; núcleo fino e dois fios, criado em `ownBolt`, 40 formas por segundo), 0 o modelo do Quake (`classico`, `competitivo` e `minimo` usam este). Vale também para os raios desenhados pelo módulo CSQC, assim como `r_shaftglow`.
 
 ### Resolução alvo dos benchmarks
 

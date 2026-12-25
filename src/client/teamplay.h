@@ -34,6 +34,8 @@ public:
     explicit Teamplay(Lookup cvar) : cvar_(std::move(cvar)) {}
 
     std::string location(const float at[3]) const;  // of the nearest point
+    std::string locationColor(const std::string& word) const;       // "f00" for ra: that of tp_name_ra; "" = the word says no item
+    std::string coloredLocation(const std::string& place) const;    // tp_loc_color: each item in its colour, a place without any in one of its own
 
     // Once per frame, before `scene` is rebuilt: the player's state, what was on screen, and the sounds that he made since
     // the last call. Returns the aliases to run: f_spawn, f_respawn, f_death, f_took, f_weaponchange.

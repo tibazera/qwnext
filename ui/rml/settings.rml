@@ -33,6 +33,7 @@
       <div id="cfg-rows"></div>
     </div>
   </div>
+  <div id="unsaved" data-if="unsaved"><span>Your changes are in use, but not saved in your cfg.</span><button id="cfg-save" data-event-click="action('cmd', 'cfg_save')">Save</button><button id="cfg-discard" data-event-click="action('cmd', 'cfg_discard')">Undo them</button></div>
   <span id="status">{{ status }}</span>
   <div class="sv-keys"><b>Arrows</b><span>choose and change</span><b>Enter</b><span>change</span><b>Click a field</b><span>type another value</span></div>
 </div>

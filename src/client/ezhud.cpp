@@ -1,5 +1,6 @@
 #include "client/ezhud.h"
 
+#include <sstream>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -102,6 +103,60 @@ const std::map<std::string, std::string>& hudDefaults() {
         return m;
     }();
     return all;
+}
+
+bool hudElementKey(const std::string& cvar) {
+    if (!hudDefaults().contains(cvar)) return false;
+    for (size_t bar = cvar.find('_', 4); bar != std::string::npos; bar = cvar.find('_', bar + 1))  // bar_health has one in its name
+        if (hudDefaults().contains(cvar.substr(0, bar + 1) + "draw")) return true;
+    return false;
+}
+
+std::map<std::string, std::string> hudPreset(const std::string& name) {
+    // Only what each one shows; positions in units of a screen 432 high.
+    static const std::map<std::string, std::vector<const char*>> all = {
+        // Health and armour at the left, ammunition and weapons at the right: the middle stays free.
+        {"corners", {
+            "health place=screen align_x=left align_y=bottom pos_x=14 pos_y=-14 scale=1.25 align=left", "bar_health place=screen align_x=left align_y=bottom pos_x=14 pos_y=-6 width=90 height=4",
+            "armor place=screen align_x=left align_y=bottom pos_x=124 pos_y=-14 scale=1.25 align=left", "bar_armor place=screen align_x=left align_y=bottom pos_x=124 pos_y=-6 width=90 height=4 direction=0",
+            "iarmor place=screen align_x=left align_y=bottom pos_x=218 pos_y=-14",
+            "ammo place=screen align_x=right align_y=bottom pos_x=-14 pos_y=-14 scale=1.25", "iammo place=screen align_x=right align_y=bottom pos_x=-108 pos_y=-14",
+            "gun8 place=screen align_x=right align_y=bottom pos_x=-14 pos_y=-56", "gun7 place=gun8 align_x=right align_y=before pos_y=-4", "gun6 place=gun7 align_x=right align_y=before pos_y=-4",
+            "gun5 place=gun6 align_x=right align_y=before pos_y=-4", "gun4 place=gun5 align_x=right align_y=before pos_y=-4", "gun3 place=gun4 align_x=right align_y=before pos_y=-4",
+            "quad place=screen align_x=left align_y=bottom pos_x=14 pos_y=-56", "pent place=screen align_x=left align_y=bottom pos_x=44 pos_y=-56", "ring place=screen align_x=left align_y=bottom pos_x=74 pos_y=-56",
+            "suit place=screen align_x=left align_y=bottom pos_x=104 pos_y=-56", "key1 place=screen align_x=left align_y=bottom pos_x=134 pos_y=-56", "key2 place=screen align_x=left align_y=bottom pos_x=164 pos_y=-56"}},
+        // One strip at the bottom, all of it in one look.
+        {"strip", {
+            "group8 place=screen align_x=center align_y=bottom pos_y=-6 width=420 height=34 frame=0.55",
+            "iarmor place=group8 align_x=left align_y=center pos_x=6", "armor place=group8 align_x=left align_y=center pos_x=32", "health place=group8 align_x=center align_y=center align=center",
+            "ammo place=group8 align_x=right align_y=center pos_x=-32", "iammo place=group8 align_x=right align_y=center pos_x=-6",
+            "bar_armor place=group8 align_x=left align_y=bottom width=140 height=3", "bar_health place=group8 align_x=center align_y=bottom width=138 height=3",
+            "gun5 place=group8 align_x=center align_y=before pos_y=-4", "gun4 place=gun5 align_x=before align_y=center pos_x=-6", "gun3 place=gun4 align_x=before align_y=center pos_x=-6",
+            "gun6 place=gun5 align_x=after align_y=center pos_x=6", "gun7 place=gun6 align_x=after align_y=center pos_x=6", "gun8 place=gun7 align_x=after align_y=center pos_x=6", "gun2 place=gun3 align_x=before align_y=center pos_x=-6",
+            "quad place=group8 align_x=after align_y=center pos_x=8", "pent place=group8 align_x=after align_y=center pos_x=38", "ring place=group8 align_x=after align_y=center pos_x=68", "suit place=group8 align_x=after align_y=center pos_x=98",
+            "key1 place=group8 align_x=before align_y=center pos_x=-8", "key2 place=group8 align_x=before align_y=center pos_x=-38"}},
+        // The numbers beside the crosshair, for who never looks down.
+        {"focus", {
+            "health place=screen align_x=center align_y=center pos_x=-84 pos_y=40 scale=0.75", "armor place=screen align_x=center align_y=center pos_x=-84 pos_y=62 scale=0.5",
+            "ammo place=screen align_x=center align_y=center pos_x=84 pos_y=40 scale=0.75 align=left", "iammo place=screen align_x=center align_y=center pos_x=62 pos_y=64 scale=0.5",
+            "gun7 place=screen align_x=center align_y=center pos_x=84 pos_y=64 scale=0.6", "gun8 place=gun7 align_x=after align_y=center pos_x=3 scale=0.6",
+            "quad place=screen align_x=center align_y=center pos_x=-24 pos_y=64 scale=0.6", "pent place=screen align_x=center align_y=center pos_x=-8 pos_y=64 scale=0.6",
+            "ring place=screen align_x=center align_y=center pos_x=8 pos_y=64 scale=0.6", "suit place=screen align_x=center align_y=center pos_x=24 pos_y=64 scale=0.6"}}};
+    std::map<std::string, std::string> out;
+    const auto it = all.find(name);
+    if (it == all.end()) return out;
+    for (const auto& [k, v] : hudDefaults())
+        if (hudElementKey(k) && k.ends_with("_show") && v != "0" && k != "hud_netproblem_show" && k != "hud_tracking_show" && k != "hud_ownfrags_show") out[k] = "0";
+    for (const std::string line : it->second) {
+        std::istringstream in(line);
+        std::string word, head;
+        in >> word;
+        head = "hud_" + word + "_";
+        out[head + "show"] = "1";
+        while (in >> word) out[head + word.substr(0, word.find('='))] = word.substr(word.find('=') + 1);
+    }
+    if (out.contains("hud_tracking_place") == false) out["hud_tracking_place"] = "screen", out["hud_tracking_align_y"] = "bottom", out["hud_tracking_pos_y"] = "-70";  // it hung on the face, which is not there
+    return out;
 }
 
 void EzHud::configure(const Lookup& cvar) {

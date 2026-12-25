@@ -96,21 +96,29 @@ slot.active .k { color: #ffc894; }
 #ppoder span { display: block; margin-left: 8dp; font-family: Oxanium; font-weight: bold; font-size: 18dp; color: #f4f6fa; }
 
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; max-height: 74%; overflow: hidden; transform-origin: 50% 0;
-          background-color: #0a0d13f0; border: 1dp #ffffff24; border-radius: 4dp; }
-#scores .title { display: flex; align-items: center; height: 44dp; padding: 0 16dp; background-color: #ffffff0c; }
-#scores .title b { display: block; flex: 1; overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 20dp; color: #f4f6fa; }
-#scores .title i { display: block; flex-shrink: 0; margin-left: 16dp; white-space: nowrap; color: #c3cad5; font-size: 15dp; }
-srow { display: flex; align-items: center; height: 30dp; padding: 0 16dp; font-size: 16dp; color: #eef1f6; }
+          background-color: #0c0b0bf2; border: 1dp #5a4434; border-top: 3dp #ff8c1a; }
+#scores .title { display: flex; align-items: center; height: 54dp; padding: 0 20dp; decorator: linear-gradient(to bottom, #3a2414f0, #17110df0); border-bottom: 1dp #5a4434; }
+#scores .title b { display: block; flex: 1; overflow: hidden; white-space: nowrap; font-weight: bold; font-size: 24dp; color: #ffd9ae; }
+#scores .title i { display: block; flex-shrink: 0; margin-left: 16dp; white-space: nowrap; color: #ffb060; font-size: 16dp; }
+.dense #scores .title { height: 40dp; }
+srow { position: relative; display: flex; align-items: center; height: 34dp; padding: 0 20dp; font-size: 17dp; color: #eef1f6; border-bottom: 1dp #ffffff10; }
+srow.me { decorator: linear-gradient(to right, #ff8c1a70, #ff8c1a10); }
+srow.me .name { font-weight: bold; }
+/* A team's banner in the colour of its shirts, darker under the numbers so that they read on any of them. */
+srow.team .flag { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: block; }
+srow.team .veil { position: absolute; left: 10dp; top: 0; right: 0; bottom: 0; display: block; decorator: linear-gradient(to right, #00000066, #000000e0); }
+srow.team .frags, srow.team .name, srow.team .n { position: relative; }
 .dense srow { height: 23dp; font-size: 14dp; }
-srow.head { height: 26dp; color: #a9b2c0; font-size: 13dp; }
-srow.team { margin-top: 6dp; height: 38dp; border-top: 1dp #ffffff24; color: #ffffff; font-weight: bold; font-size: 20dp; }
-.dense srow.team { height: 28dp; font-size: 17dp; margin-top: 2dp; }
-srow .frags { position: relative; display: block; width: 52dp; height: 22dp; line-height: 22dp; margin-right: 16dp; text-align: center;
-              font-weight: bold; font-size: 18dp; color: #ffffff; }
+srow.head { height: 28dp; color: #b9a896; font-size: 13dp; }
+srow.team { margin-top: 10dp; height: 52dp; border-bottom-width: 0; color: #ffffff; font-weight: bold; font-size: 26dp; }
+.dense srow.team { height: 34dp; font-size: 19dp; margin-top: 3dp; }
+srow .frags { position: relative; display: block; width: 56dp; height: 26dp; line-height: 26dp; margin-right: 18dp; text-align: center;
+              font-weight: bold; font-size: 20dp; color: #ffffff; }
 .dense srow .frags { height: 18dp; line-height: 18dp; font-size: 15dp; }
-srow.head .frags { color: #a9b2c0; font-weight: normal; font-size: 13dp; }
-srow.team .frags { font-size: 26dp; }
-.dense srow.team .frags { font-size: 20dp; }
+srow.head .frags { color: #b9a896; font-weight: normal; font-size: 13dp; }
+srow.team .frags { width: 70dp; height: 44dp; line-height: 44dp; margin-right: 4dp; font-size: 38dp; font-effect: outline(2dp #000000); }
+.dense srow.team .frags { height: 28dp; line-height: 28dp; font-size: 24dp; }
+srow.team .name { font-effect: outline(1dp #000000); }
 srow .frags sw { position: absolute; left: 0; right: 0; height: 50%; display: block; }
 srow .frags sw.t { top: 0; }
 srow .frags sw.b { bottom: 0; }
@@ -124,7 +132,7 @@ srow .n { display: block; width: 66dp; text-align: right; font-size: 15dp; color
 #scorefade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 srow .n.k { color: #eef1f6; }
 #scores.wide srow .n { width: 76dp; }
-srow.head .n { font-size: 13dp; color: #a9b2c0; }
+srow.head .n { font-size: 13dp; color: #b9a896; }
 srow .n.bad { color: #ff8f7d; font-weight: bold; }
 .plain #scores .title b, .plain srow.team, .plain srow .frags { font-family: Oxanium; }
 .plain srow.head .frags { font-family: "DejaVu Sans"; }
@@ -133,7 +141,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 .charset srow.head .frags { font-size: 13dp; }
 .charset srow.team .frags { font-size: 18dp; }
 #scores .none { display: block; padding: 14dp 16dp; color: #c3cad5; font-size: 15dp; }
-#specs { display: block; margin-top: 8dp; padding: 9dp 16dp; border-top: 1dp #ffffff24; color: #c3cad5; font-size: 14dp; }
+#specs { display: block; margin-top: 10dp; padding: 10dp 20dp; border-top: 1dp #5a4434; background-color: #00000050; color: #c3cad5; font-size: 14dp; }
 #rtc { position: absolute; top: 12dp; right: 14dp; color: #ffffffb0; font-size: 20dp; font-effect: outline(1dp #00000090); }
 #rtc.left { right: auto; left: 14dp; }
 #rtc.bottom { top: auto; bottom: 12dp; }
@@ -169,7 +177,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
 <div id="team" data-if="!scores" data-attr-class="team_side">
   <tw data-for="t : team"><mt data-attr-class="t.look"><span class="c" data-style-background-color="t.color == '' ? 'transparent' : t.color"></span>
-    <span class="who"><b>{{ t.name }}</b><i>{{ t.place }}</i></span>
+    <span class="who"><b>{{ t.name }}</b><i data-style-color="t.place_color">{{ t.place }}</i></span>
     <span class="pw" data-if="t.power != ''">{{ t.power }}</span>
     <img class="gun" data-if="t.gun != ''" data-attr-src="t.gun"/><img class="gun" data-if="t.gun2 != ''" data-attr-src="t.gun2"/>
     <span class="st"><span class="ln h"><span class="fill" data-style-width="t.bar"></span><b>{{ t.health }}</b></span><span class="ln a"><span data-attr-class="'fill ' + t.armor_kind" data-style-width="t.armor_bar"></span><b>{{ t.armor }}</b></span></span>
@@ -219,10 +227,11 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <srow class="head"><span class="frags">Frags</span><span class="name">Player</span><span class="tm" data-if="!grouped">Team</span><span class="n k" data-if="stats">Kills</span><span class="n k" data-if="stats">Deaths</span><span class="n k" data-if="stats">TKs</span><span class="n k" data-if="stats">Self</span><span class="n">Minutes</span><span class="n">Ping</span><span class="n">Loss</span></srow>
   <div data-for="r : rows">
     <srow class="team" data-if="r.head">
+      <span class="flag" data-style-background-color="r.top == '' ? '#303338' : r.top"></span><span class="veil"></span>
       <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span>
       <span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>
-    <srow data-if="!r.head" data-style-background-color="r.fill == '' ? 'transparent' : r.fill">
+    <srow data-if="!r.head" data-class-me="r.me" data-style-background-color="r.fill == '' ? 'transparent' : r.fill">
       <span class="frags"><sw class="t" data-style-background-color="r.top == '' ? 'transparent' : r.top"></sw><sw class="b" data-style-background-color="r.bottom == '' ? 'transparent' : r.bottom"></sw><b>{{ r.frags }}</b></span>
       <span class="name"><span data-if="r.mark != ''" data-style-color="r.mark_color">{{ r.mark }}</span><span data-style-color="r.name_color">{{ r.name }}</span></span><span class="tm" data-if="!grouped">{{ r.team }}</span>
       <span class="n k" data-if="stats">{{ r.kills }}</span><span class="n k" data-if="stats">{{ r.deaths }}</span><span class="n k" data-if="stats">{{ r.mates }}</span><span class="n k" data-if="stats">{{ r.self }}</span>

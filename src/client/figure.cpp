@@ -63,6 +63,7 @@ std::optional<FigureBody> loadFigure(const Vfs& vfs, Renderer& r, const FigureLo
         return true;
     };
     Assets::Loaded held = files.readModel("progs/" + look.weapon + ".mdl"), body;
+    if (!look.art.body.empty()) held = {};  // carries his own
     if (held.mdl) body = files.readModel("progs/vwplayer.mdl");
     if (!body.mdl) held = {}, body = files.readModel("progs/player.mdl");  // no such files: the one who carries his gun himself
     if (!body.mdl) return std::nullopt;

@@ -452,6 +452,7 @@ int main(int argc, char** argv) {
     std::future<std::optional<qw::Collision>> hulls;  // the same, being read
     qw::Motion motion;  // everything between packets
     qw::Mouse mouse;
+    std::vector<std::string> bodies;  // r_playermodel: progs/players/*.mdl
     std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
@@ -476,6 +477,7 @@ int main(int argc, char** argv) {
         std::vector<std::string> cross = qw::pictureNames(*vfs, "crosshairs");
         cross.insert(cross.begin(), "");
         screens->setCrosshairs(std::move(cross));
+        screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));
     }
@@ -523,6 +525,8 @@ int main(int argc, char** argv) {
     if (!audio) std::fprintf(stderr, "qwnext: no sound: %s\n", SDL_GetError());
     struct AudioClose { SDL_AudioStream*& a; ~AudioClose() { if (a) SDL_DestroyAudioStream(a); } } audioClose{audio};  // stops the callback before mixer goes
     bool menuSeen = false, menuDrawn = false;
+    int galleryAt = -1;  // the piece of the museum in the crosshair
+    bool galleryTake = false, galleryHeld = false;
     qw::Figure figure;  // the player on the Home page
     unsigned sourceFrames = 0;
     int uiStep = 0;
@@ -672,12 +676,26 @@ int main(int argc, char** argv) {
     qw::ServerBrowser browser;
     bool browsed = false, demosListed = false, mapsListed = false, pageChecked = false, consoleRan = false;
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
-    auto saveSettings = [&] {
-        if (settings.save(settingsPath)) return true;
+    // The file is the player's: it changes when asked (cfg_save), or at every change with cfg_autosave 1. Where the window
+    // stands is no change of theirs, so it does not count as one.
+    const auto asText = [&] {
+        qw::Settings s = settings;
+        for (const char* k : {"vid_xpos", "vid_ypos", "vid_win_width", "vid_win_height"}) s.vars.erase(k);
+        return s.serialize();
+    };
+    std::string savedText = asText();
+    auto writeSettings = [&] {
+        if (settings.save(settingsPath)) { savedText = asText(); return true; }
         menu.status = "could not save " + settingsPath;
         return false;
     };
-    Uint64 quitAskedAt = 0;
+    auto saveSettings = [&] {
+        const auto own = settings.vars.find("cfg_autosave");
+        std::error_code ec;
+        if ((own == settings.vars.end() || own->second == "0") && std::filesystem::exists(qw::utf8Path(settingsPath), ec)) return true;
+        return writeSettings();
+    };
+    Uint64 quitAskedAt = 0, unsavedAt = 0;
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) {  // cl_confirmquit: 1 asks every time, 2 only during a match of ours
             const auto own = settings.vars.find("cl_confirmquit");
@@ -738,7 +756,7 @@ int main(int argc, char** argv) {
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "cfg_discard", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -2048,20 +2066,23 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"},
-                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"},
+                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"},
+                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"},
                 {"qwnext", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
                 {"medio", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
                 {"alto", "r_msaa 4; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
-                // The two that ezQuake calls eyecandy (misc/cfg/gfx_gl_*.cfg): fire, smoke and sparks; the first without lights that flash.
-                {"eyecandy", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 1; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; gl_powerupshells 1; cl_muzzleflash 0; r_explosionlight 0; r_rocketlight 0; fx_explosions 2; fx_trails 2; fx_impacts 2; fx_blood 2; fx_teleports 2; fx_lightning 2; r_shaftglow 0"},
-                {"higheyecandy", "r_msaa 4; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 2; fx_trails 2; fx_impacts 2; fx_blood 2; fx_teleports 2; fx_lightning 2; r_shaftglow 0.3"},
-                {"maximo", "r_msaa 8; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
-                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"}};
-            static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}, {"fastest", "minimo"}, {"faithful", "classico"}};
+                // Our art with nothing in front of the opponent: no flashes, halos or glow, small and brief effects.
+                {"limpo", "r_msaa 4; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 0; gl_weather_rain 0; r_fx_fog 0; cl_muzzleflash 0; r_explosionlight 0; r_rocketlight 0; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 0; fx_lightning 0; fx_amount 0.3; fx_size 0.4; fx_time 0.4; r_shaftglow 0; r_shaftalpha 0.6"},
+                // One ladder, each step with all of the one before (the menu numbers it). Fire and smoke instead of plasma is a choice apart: fx_*.
+                {"eyecandy", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
+                {"higheyecandy", "r_msaa 4; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.6"},
+                {"maximo", "r_msaa 8; r_shadows 1; gl_caustics 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.6"},
+                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"}};
+            static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}, {"fastest", "minimo"}, {"faithful", "classico"}, {"clear", "limpo"}, {"fast", "competitivo"}};
             const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
-            if (it == presets.end()) { console.print("usage: gfx_preset minimum | competitive | medium | optimized | high | maximum | classic | eyecandy | higheyecandy"); return; }
+            if (it == presets.end()) { console.print("usage: gfx_preset fastest | fast | faithful | clear | medium | eyecandy | higheyecandy | maximum"); return; }
+            for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "r_shaftlook 1"}) runCommand(qw::Console::split(st));  // what only some of them change
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
             settings.gfxPreset = it->first;
@@ -2070,6 +2091,7 @@ int main(int argc, char** argv) {
             const auto folder = qw::utf8Path(settingsPath).parent_path();
             std::error_code ec;
             if (w.size() == 1) {
+                if (c == "cfg_save" && writeSettings()) console.print("settings saved in " + settingsPath);
                 std::string names;
                 for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
                     if (it->path().extension() == ".cfg" && it->path().filename() != "qwnext.cfg") names += (names.empty() ? "" : " ") + utf8(it->path().stem());
@@ -2091,14 +2113,14 @@ int main(int argc, char** argv) {
                 const std::string path = utf8(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
                 console.print(settings.save(path) ? "settings saved as " + qw::lowerName(w[1]) : "cfg_save: could not write " + path);
             }
-        } else if (c == "cfg_reset" || c == "cfg_load") {  // everything back to our defaults but the player's name; "undo" brings the last file back
+        } else if (c == "cfg_reset" || c == "cfg_load" || c == "cfg_discard") {  // everything back to our defaults but the player's name; "undo" brings the last file back
             const std::string kept = settingsPath + ".before-reset";
             const bool undo = w.size() == 2 && w[1] == "undo";
             std::error_code ec;
             const std::string named = c != "cfg_load" || !qw::Settings::scriptName(w[1]) ? "" : utf8(qw::utf8Path(settingsPath).parent_path() / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
             if (c == "cfg_load") {
                 if (named.empty() || !std::filesystem::exists(qw::utf8Path(named), ec)) { console.print("cfg_load: there is no " + w[1]); return; }
-            } else if (w.size() > 2 || (w.size() == 2 && !undo)) { console.print("usage: cfg_reset [undo]"); return; }
+            } else if (c == "cfg_discard" ? w.size() != 1 : w.size() > 2 || (w.size() == 2 && !undo)) { console.print(c == "cfg_discard" ? "usage: cfg_discard" : "usage: cfg_reset [undo]"); return; }
             if (named.empty() && undo && !std::filesystem::exists(qw::utf8Path(kept), ec)) { console.print("cfg_reset: nothing to undo"); return; }
             qw::Settings fresh;
             fresh.name = settings.name;
@@ -2106,7 +2128,8 @@ int main(int argc, char** argv) {
             if (!named.empty()) {
                 fresh = qw::Settings::load(named, settings), fresh.fullscreen = settings.fullscreen;
                 if (!settings.save(kept)) { console.print("cfg_load: could not keep a copy of your settings, nothing changed"); return; }
-            } else if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
+            } else if (c == "cfg_discard") fresh = qw::Settings::load(settingsPath), fresh.fullscreen = settings.fullscreen;
+            else if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
             else if (settings.serialize() == fresh.serialize()) { console.print("cfg_reset: already at the defaults"); return; }  // and the kept file stays good
             else if (!settings.save(kept)) { console.print("cfg_reset: could not keep a copy of your settings, nothing changed"); return; }
             settings = fresh;
@@ -2120,8 +2143,9 @@ int main(int argc, char** argv) {
             screens->setTheme(settings.menuTheme);
             useCharset();
             hudPainter.reload();
+            hudStale = true;
             saveSettings();
-            console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
+            console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : c == "cfg_discard" ? "back to what your cfg says" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
@@ -2303,10 +2327,46 @@ int main(int argc, char** argv) {
                     if (s.weapon == w.id) line += " " + s.id;
                 console.print(line + ")");
             }
+        } else if (c == "model_art") {  // what the museum writes: one model with a look of its own
+            const std::string v = rest();
+            if (v == "off" ? (settings.modelArt.clear(), true) : settings.setModelArt(v)) saveSettings();
+            else console.print("model_art MODEL quake | remastered | new | off   (v_axe, s_spike, armor...); model_art off forgets them all");
+            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : " new"));
         } else if (c == "gl_simpleitems_size") {
             const float v = std::strtof(rest().c_str(), nullptr);
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
             console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
+        } else if (c == "hud_preset") {  // a ready HUD; the player's own one is kept beside the cfg and comes back with "mine"
+            const std::string v = qw::lowerName(rest()), now = cvar("hud_ready").value_or("");
+            const auto file = qw::utf8Path(settingsPath).parent_path() / "hud-mine.cfg";
+            const auto ready = qw::hudPreset(v);
+            std::error_code ec;
+            const auto clear = [&] { std::erase_if(settings.vars, [](const auto& kv) { return qw::hudElementKey(kv.first); }); };
+            if (v == "mine") {
+                if (now.empty() || !std::filesystem::exists(file, ec)) { console.print("hud_preset: this is already your own HUD"); return; }
+                clear();
+                settings = qw::Settings::load(utf8(file), settings);
+                settings.vars.erase("hud_ready");
+            } else if (!ready.empty() || v == "bar" || v == "plates") {
+                if (now.empty()) {
+                    std::ofstream f(file, std::ios::binary);
+                    f << settings.partOf("hud") << "hud_style " << settings.hudStyle << "\n";
+                    f.close();
+                    if (!f) { console.print("hud_preset: could not keep a copy of your HUD, nothing changed"); return; }
+                }
+                if (!ready.empty()) {
+                    clear();
+                    for (const auto& [k, x] : ready) settings.vars[k] = x;
+                }
+                settings.hudStyle = v == "bar" ? "simples" : v == "plates" ? "placas" : "ezquake";
+                settings.vars["hud_ready"] = v;
+            } else {
+                console.print("hud_preset corners | strip | focus | bar | plates | mine" + (now.empty() ? std::string() : "   now: " + now));
+                return;
+            }
+            hudStale = true;
+            settings.showHud = true;
+            saveSettings();
         } else if (c == "hud_style") {
             if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
             else if (!blank(v)) console.print("hud_style: placas (plates), simples (simple), original or ezquake");
@@ -3177,6 +3237,11 @@ int main(int argc, char** argv) {
             if (!menu.open && !console.open && !hudEditing) {
                 keys(c);
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
+                if (assets && assets->map() == qw::kGalleryMap && galleryAt >= 0) {  // in front of a piece the attack key takes it instead of shooting
+                    galleryTake |= c.buttons & 1 && !galleryHeld;
+                    galleryHeld = c.buttons & 1;
+                    c.buttons &= static_cast<uint8_t>(~1);
+                } else galleryHeld = c.buttons & 1;
                 if (c.buttons & 1 && stats()[0] <= 0 && cvarInt("cl_smartspawn")) {  // dead: the attack key brings back without shooting
                     c.buttons = 2;
                     play.attack = false;  // still held on arrival: press again to shoot
@@ -3295,7 +3360,10 @@ int main(int argc, char** argv) {
         // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
         const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
         qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins,
-                                 qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory())};
+                                 qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory()), {}, settings.modelArt};
+        if (rules.ownPlayer) std::erase_if(art.models, [](const auto& m) { return qw::isBody("progs/" + m.first + ".mdl"); });
+        if (rules.ownPack) art.models.erase("backpack");
+        if (const std::string own = cvar("r_playermodel").value_or(""); !rules.ownPlayer && std::find(bodies.begin(), bodies.end(), own) != bodies.end()) art.body = own;
         if (hasSource() && !packs.empty() && parser()->models.size() > 1) {
             const std::string map = qw::lowerName(std::filesystem::path(parser()->models[1]).stem().string());
             art.texturePack = qw::packFolder(packs, map, cvar("r_texturepack_" + map).value_or(""), cvar("r_texturepack_all").value_or(""));
@@ -3429,7 +3497,7 @@ int main(int argc, char** argv) {
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
-                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
+                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
             if (demo) demo->watch(scene.tracked);
             const bool newPacket = playing() && ps.lastSequence != teamSequence;
             if (newPacket) {
@@ -3452,7 +3520,6 @@ int main(int argc, char** argv) {
             }
             const float shaftGlow = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
             for (qw::SceneLight& l : scene.lights) if (l.extra) for (float& c : l.color) c *= shaftGlow;  // where a bolt lands
-            for (qw::SceneEntity& e : scene.entities) if (e.model.rfind("progs/bolt", 0) == 0) e.glow = shaftGlow;
             if (view->drawn) {
                 if (!view->engineEntities) scene.entities.clear();
                 scene.entities.insert(scene.entities.end(), view->entities.begin(), view->entities.end());
@@ -3471,6 +3538,8 @@ int main(int argc, char** argv) {
                 };
                 qw::colorProjectiles({flies("lg"), flies("rocket"), flies("grenade"), flies("spike")}, scene);
             }
+            if (assets && !assets->art.body.empty())  // its layout is not that of the skins
+                for (qw::SceneEntity& e : scene.entities) if (qw::isBody(e.model)) e.skin.clear();
             if (assets && assets->map() == qw::kGalleryMap) {
                 std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model.ends_with("_key.mdl"); });  // KTX marks the spawn points with keys
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
@@ -3740,8 +3809,10 @@ int main(int argc, char** argv) {
                         const std::string& nick = ps.teamInfo[at].nick;
                         const std::string name = ps.mvd || nick.empty() ? qw::infoStr(info, "name") : nick;
                         const float* pos = ps.mvd ? ps.playerStates[at].origin : ps.teamInfo[at].at;
-                        hs.team.push_back({settings.charset == "off" ? qw::qwReadable(name) : qw::qwGlyphs(name), qw::qwReadable(qw::funChars(team.location(pos), false)),
-                                           colorCss(qw::topOf(qw::playerColors(info))), w.health, w.armor, w.items});
+                        const std::string place = team.location(pos), painted = team.coloredLocation(place);
+                        const size_t c = painted.find("&c");
+                        hs.team.push_back({settings.charset == "off" ? qw::qwReadable(name) : qw::qwGlyphs(name), qw::qwReadable(qw::funChars(place, false)),
+                                           colorCss(qw::topOf(qw::playerColors(info))), w.health, w.armor, w.items, c == std::string::npos ? "" : "#" + painted.substr(c + 2, 3)});
                     }
             }
             if (const int strip = cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
@@ -3910,6 +3981,7 @@ int main(int argc, char** argv) {
             lastHud = hs;
         }
         menu.canResume = hasSource();
+        if (menu.open && SDL_GetTicks() - unsavedAt > 250) unsavedAt = SDL_GetTicks(), menu.unsaved = asText() != savedText;
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
         if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
         if (float tx, ty; settingsLook && pageQuery.rfind("tab-", 0) == 0 && screens->firstCentre(("#" + pageQuery).c_str(), tx, ty)) {
@@ -3953,7 +4025,7 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && ++settled > 30 : pageName == "demos" ? demosListed
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "demos" ? demosListed
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
@@ -4069,11 +4141,31 @@ int main(int argc, char** argv) {
         std::vector<qw::NameTag> tags;
         if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             float sx = 0, sy = 0;
-            if (gallery)
-                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en")) {
+            if (gallery) {
+                const auto inUse = [&](const qw::GalleryPiece& p) {
+                    if (p.model.rfind("progs/bolt", 0) == 0) return p.art == (cvarInt("r_shaftlook") ? qw::kArtNew : qw::kArtQuake);
+                    const std::string stem = std::filesystem::path(p.model).stem().string(), weapon = qw::weaponOf(p.model);
+                    const auto& a = assets->art;
+                    const bool worn = !a.models.contains(stem) && a.skins.contains(weapon) && a.skins.at(weapon) != "quake";
+                    if (p.art == qw::kArtSkin) return worn && a.skins.at(weapon) == assets->gallery.skins.at(weapon);
+                    return !worn && p.art == qw::kArtQuake + qw::Assets::newArt(p.model, a);
+                };
+                const auto pieces = qw::galleryPieces(assets->gallery);
+                float fw[3], rt[3], up[3];
+                qw::angleVectors(cam.angles, fw, rt, up);
+                galleryAt = qw::galleryLook(pieces, cam.origin, fw);
+                if (galleryAt >= 0) {
+                    const qw::GalleryPiece& p = pieces[static_cast<size_t>(galleryAt)];
+                    if (std::exchange(galleryTake, false) && !inUse(p))
+                        for (const std::string& line : qw::Console::statements(qw::galleryCommand(p, assets->gallery))) runCommand(qw::Console::split(line));
+                    hs.labels.push_back({screens->translated(inUse(p) ? "You use this one" : "Attack: use this one"), std::to_string(pw / 2 - 100) + "px", std::to_string(ph * 58 / 100) + "px"});
+                }
+                galleryTake = false;
+                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en", inUse)) {
                     if (const float z = project(l.at, sx, sy); z < 16 || z > 260) continue;  // those of the next row would lie over these
                     hs.labels.push_back({l.text, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
                 }
+            }
             const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
             const std::string mine = mates ? qw::infoStr(parser()->players[static_cast<size_t>(parser()->playernum)].userinfo, "team") : std::string();
             const float unit = static_cast<float>(wantedScale(ph));
@@ -4215,7 +4307,7 @@ int main(int argc, char** argv) {
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
-            figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), settings.skin, qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
+            figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
             qw::OverlayVertex v{};
@@ -4275,6 +4367,17 @@ int main(int argc, char** argv) {
         const int simpleOurs = cvarInt("gl_simpleitems_ours");
         if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
         qw::leaveOutAround(cam.origin, scene);
+        {  // every bolt, the ones a server's module draws too
+            const float shine = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
+            const bool ours = cvarInt("r_shaftlook") != 0;
+            const int turn = static_cast<int>(std::fmod(wall * 40, 3600.0)) * 211;  // 40 shapes a second, whatever the FPS
+            int n = 0;
+            for (qw::SceneEntity& e : scene.entities)
+                if (e.model.rfind("progs/bolt", 0) == 0 && !e.art) {
+                    e.glow = shine;
+                    if (ours) e.model = qw::kOwnBolt, e.angles[2] = static_cast<float>((turn + 137 * n++) % 360);
+                }
+        }
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
@@ -4534,7 +4637,7 @@ int main(int argc, char** argv) {
             else if (seen.at == 0) seen.at = t, seen.loop = tLoop, seen.ui = tUi, seen.present = tPresent, seen.n = frames;
             else if (t - seen.at >= 5) {
                 const double n = frames - seen.n, fps = n / (t - seen.at);
-                if (fps < 600 && n > 0 && seen.lines < 40) {
+                if (fps < (settings.maxFps > 0 ? std::min(600.0, settings.maxFps * 0.9) : 600.0) && n > 0 && seen.lines < 40) {
                     ++seen.lines;
                     std::ofstream(qw::utf8Path(settingsPath).parent_path() / "slow-fps.txt", std::ios::app)
                         << static_cast<int>(fps) << " fps, map " << assets->map() << ", preset " << settings.gfxPreset << ", cl_maxfps " << settings.maxFps << ", vsync " << settings.vsync
@@ -4570,6 +4673,8 @@ int main(int argc, char** argv) {
     }
     smoothEye.report("own view");
     if (scriptsChanged) saveSettings();
+    if (selftest <= 0 && !timedemo && pageOut.empty() && asText() != savedText)  // nothing is lost: cfg_load unsaved
+        settings.save(utf8(qw::utf8Path(settingsPath).parent_path() / "unsaved.cfg"));
     smoothPlayers.report("other players");
     smoothEntities.report("entities");
     if (hitBeeps || damageShown) std::printf("qwnext: %llu hit sounds, %llu damage numbers drawn\n", static_cast<unsigned long long>(hitBeeps), static_cast<unsigned long long>(damageShown));

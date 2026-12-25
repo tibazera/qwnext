@@ -16,6 +16,7 @@ public:
     std::string input;   // the text field: host:port or a path to a .qwd
     std::string status;  // last error or hint, shown under the field
     bool canResume = false;
+    bool unsaved = false;  // the settings differ from the file
     bool quitAsked = false;  // Quit was pressed once and waits to be pressed again
 
     // Rebuilds the menu geometry for a width x height target and remembers the button rectangles.

@@ -75,6 +75,8 @@ struct Settings {
     int newWorld = 1, newWeapons = 1, newItems = 1, newPlayers = 1;
     int* newArt(const std::string& key);
     std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
+    std::map<std::string, int> modelArt;  // model_art: one model alone (v_axe, s_spike, armor) -> 0 Quake's, 1 remastered, 2 new
+    bool setModelArt(const std::string& text);      // "s_spike new"; "s_spike off" follows the others again
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
     float simpleSize = 16;                            // gl_simpleitems_size, 1 to 16

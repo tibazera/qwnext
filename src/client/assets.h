@@ -55,7 +55,9 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; std::map<std::string, int> models = {}; std::string body = {}; bool operator==(const NewArt&) const = default; } art;
+    // body: r_playermodel, progs/players/NAME.mdl for every player ("" = none); it carries its own weapon.
+    // models: Settings::modelArt, stems with a look of their own.
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
     Gallery gallery;  // its skins are set before its map loads, the rest is found then
     bool itemBob = false;    // cl_model_bobbing: what spins also rises and falls; if not, it stands itemHeight higher (cl_model_height)
@@ -133,7 +135,10 @@ private:
     std::vector<Lamp> lamps_;
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
+public:
     static int newArt(const std::string& model, const NewArt& a);
+    static std::vector<std::string> ownBodies(const Vfs& vfs);  // names for NewArt::body
+private:
     bool hasNewBox(const std::string& name) const;
     std::optional<std::vector<uint8_t>> findMd3(const std::string& stem, int which, std::string* folder = nullptr) const;  // artFolders
     NewArt artOf(int which) const;  // SceneEntity::art

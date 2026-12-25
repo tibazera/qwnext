@@ -156,6 +156,20 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 `placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
 
+#### HUDs prontos (`hud_preset`)
+
+Um HUD inteiro de uma vez, em Ajustes > HUD, "Ready HUDs":
+
+| Nome | Como é | Para quem |
+|---|---|---|
+| `corners` | vida e armadura embaixo à esquerda, munição e armas à direita, com barras finas | quer o meio da tela livre |
+| `strip` | uma faixa só embaixo, com armadura, vida e munição, e as armas em cima | quer tudo em um olhar |
+| `focus` | números pequenos dos lados da mira, só RL e LG | nunca olha para baixo |
+| `bar` | a barra do Quake, com a arte refeita | quer o clássico |
+| `plates` | as placas de aço, arte nossa | quer o visual novo |
+
+O HUD do jogador é guardado em `hud-mine.cfg`, ao lado da cfg, antes da primeira troca; `hud_preset mine` traz de volta. Os três primeiros são feitos de elementos (`qw::hudPreset`, `client/ezhud.cpp`), então o `hud_editor` continua servindo para ajustar.
+
 #### HUD por elementos (`hud_style ezquake`, `client/ezhud.{h,cpp}`, `ui/hud_draw.{h,cpp}`)
 
 É o HUD do ezQuake (`scr_newhud 1`): cada elemento tem as suas cvars `hud_NOME_show`, `_place`, `_align_x`, `_align_y`, `_pos_x`, `_pos_y`, `_order`, `_frame`, `_scale`, `_style` e as próprias dele, com os mesmos nomes e padrões. `importcfg` traz o HUD de uma cfg do ezQuake e já liga este estilo.

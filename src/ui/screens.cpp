@@ -93,6 +93,9 @@ struct Opt {
 // One line under a row, where the name does not say enough. nullptr: none.
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
+        {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
+        {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
+        {"tp_loc_color", "In team messages the place wears the color of its item: red armour, quad, water."},
         {"cl_nopred", "Your view answers the keys at once. Off: only after your ping."},
         {"cl_predict_half", "Half: they overshoot less when they turn, but your aim must lead them."},
         {"cl_predict_scale", "Players who stand or start to move tremble less."},
@@ -150,11 +153,13 @@ const char* optionHint(const std::string& cmd) {
         {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
         {"cl_sayfilter_coloredtext", "Some servers and older clients show the color codes as letters."},
+        {"cfg_autosave", "Only when I ask: a bar in Settings offers Save or Undo. What was not saved when you quit stays in unsaved.cfg (cfg_load unsaved)."},
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
+        {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Arsenal."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
@@ -290,6 +295,7 @@ struct Screens::Impl {
     std::string charset;  // its font family, empty = the text font
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
+    std::vector<std::string> bodies;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -350,6 +356,7 @@ struct Screens::Impl {
     std::vector<HudState::Frags> best;
     struct Mate {
         std::string name, place, color, look, health, armor, armorKind, bar, armorBar, gun, gun2, power;
+        std::string placeColor = "#ffb060";
         bool operator==(const Mate&) const = default;
     };
     std::vector<Mate> team;
@@ -386,7 +393,7 @@ struct Screens::Impl {
     std::string armorClass;  // green/yellow/red/""
     Display display;
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
-    bool canResume = false, fullscreen = false, showHud = true, vsync = true;
+    bool unsaved = false, canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
     std::string teamColor = "off", enemyColor = "off";
     std::string name;
@@ -394,7 +401,7 @@ struct Screens::Impl {
 };
 
 namespace {
-const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Minimum"}, {"competitivo", "Competitive"}, {"medio", "Medium"}, {"qwnext", "Optimized"}, {"alto", "High"}, {"maximo", "Maximum"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"classico", "Classic"}};
+const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast"}, {"classico", "Faithful"}, {"limpo", "Clear view"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
 static std::string rgbCss(int c) {
     char css[8];
@@ -465,6 +472,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
     mc.Bind("session", &m.session);
     mc.Bind("quit_text", &m.quitText);
@@ -687,6 +695,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         r.RegisterMember("mark_color", &HudState::Row::markColor);
         r.RegisterMember("name_color", &HudState::Row::nameColor);
         r.RegisterMember("head", &HudState::Row::head);
+        r.RegisterMember("me", &HudState::Row::me);
         r.RegisterMember("lagging", &HudState::Row::lagging);
         r.RegisterMember("losing", &HudState::Row::losing);
         r.RegisterMember("top", &HudState::Row::top);
@@ -747,6 +756,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("best", &m.best);
     if (auto t = hc.RegisterStruct<Screens::Impl::Mate>()) {
         using T = Screens::Impl::Mate;
+        t.RegisterMember("place_color", &T::placeColor);
         for (const auto& [name, member] : {std::pair{"name", &T::name}, {"place", &T::place}, {"color", &T::color}, {"look", &T::look}, {"health", &T::health}, {"armor", &T::armor},
                                            {"armor_kind", &T::armorKind}, {"bar", &T::bar}, {"armor_bar", &T::armorBar}, {"gun", &T::gun}, {"gun2", &T::gun2}, {"power", &T::power}})
             t.RegisterMember(name, member);
@@ -816,6 +826,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
@@ -1005,16 +1016,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
                 "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
+                "As Quake was: its art, dots as particles, its sky and water, no glow.",
+                "New art with nothing in the way: no flashes, halos or glow, thin lightning, small and brief effects.",
                 "New art and plasma effects, without glow and colored lights.",
-                "Our look at high FPS: new art, plasma effects, glow, colored lights, moving sky.",
-                "Optimized with smooth edges, halos, shadows and moving light. Lower FPS.",
-                "Like High, with the smoothest edges (MSAA 8x). The heaviest.",
-                "Fire, smoke and sparks, with no lights that flash: easy on the eyes. Medium cost.",
-                "Fire, smoke and sparks with glow, halos, shadows and moving light. Lower FPS.",
-                "As Quake was: its art, dots as particles, its sky and water, no glow."};
+                "Medium with glow, colored lights, moving sky and shells on powerups. High FPS.",
+                "Eyecandy with smooth edges, shadows, halos, moving light in water and a brighter lightning gun. Lower FPS.",
+                "High eyecandy with the smoothest edges (MSAA 8x). The heaviest."};
             const auto& [id, name] = kPresets[k];
-            const bool now = settings.gfxPreset == id;
-            Opt o{"video", m.t("Visual preset") + ": " + m.t(name), m.t(now ? "In use" : "Use"), "", std::string("gfx_preset ") + id, std::string("preset-") + id, now};
+            const std::string worn = settings.gfxPreset == "qwnext" ? "eyecandy" : settings.gfxPreset == "alto" ? "higheyecandy" : settings.gfxPreset;  // the older names
+            const bool now = worn == id;
+            Opt o{"video", std::to_string(k + 1) + "/8  " + m.t(name), m.t(now ? "In use" : "Use"), "", std::string("gfx_preset ") + id, std::string("preset-") + id, now};
             o.cmd = "gfx_preset";
             o.hint = m.t(kWhat[k]);
             return o;
@@ -1114,6 +1125,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
             pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
+            toggle("time", "Places in color", "tp_loc_color", var("tp_loc_color") != "0", "On", "Off"),
             tints("time", "Team in one color", "r_teamskincolor"),
             tints("time", "Enemies in one color", "r_enemyskincolor"),
             pick("time", "How that color is put on", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
@@ -1126,7 +1138,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Team skin with pentagram", "teampentskin"),
             power("Enemy skin with pentagram", "enemypentskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
-            presetRow(0), presetRow(1), presetRow(2), presetRow(3), presetRow(4), presetRow(5), presetRow(6), presetRow(7), presetRow(8),
+            // from the prettiest to the plainest
+            presetRow(7), presetRow(6), presetRow(5), presetRow(4), presetRow(3), presetRow(2), presetRow(1), presetRow(0),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 3; n++)
@@ -1205,6 +1218,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
+            pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
             pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
@@ -1248,6 +1262,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
             pick("efeitos", "My lightning bolt follows", "cl_fakeshaft", num(settings.fakeShaft, "%g"), {{"The server", "0"}, {"In between", "0.5"}, {"My crosshair", "1"}}),
+            pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Quake's", "0"}, {"Ours, thin", "1"}}),
             pick("efeitos", "Glow of the lightning gun", "r_shaftglow", var("r_shaftglow"), {{"None", "0"}, {"Soft", "0.3"}, {"Strong", "0.6"}, {"Full", "1"}}),
             step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
@@ -1316,6 +1331,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
             art("Items", "r_newart_items", settings.newItems),
             art("Players", "r_newart_players", settings.newPlayers),
+            words("mundo", "Player model of my own", "r_playermodel", [&] {
+                const std::string now = var("r_playermodel");
+                std::vector<Swatch> s{{"transparent", "r_playermodel \"\"", now.empty(), m.t("None")}};
+                for (const std::string& n : m.bodies) s.push_back({"transparent", "r_playermodel " + n, n == now, n});
+                return s;
+            }()),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
             toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
@@ -1391,6 +1412,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
+            toggle("interface", "Save my settings", "cfg_autosave", var("cfg_autosave") != "0", "At every change", "Only when I ask"),
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
@@ -1546,6 +1568,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
+        o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
+        o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", "Quake", "", 0}};
             for (const WeaponSkin& s : m.skins)
@@ -1804,6 +1828,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
+    sync(m.menuModel, "unsaved", m.unsaved, menu.unsaved);
     const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("no source");
     sync(m.menuModel, "session", m.session, session);
     sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
@@ -1932,6 +1957,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         std::vector<Impl::Mate> mates;
         for (const HudState::Mate& t : hud->team) {
             Impl::Mate o{t.name, t.place, t.color};
+            if (!t.placeColor.empty()) o.placeColor = t.placeColor;
             const bool dead = t.health <= 0;
             o.look = dead ? "dead" : t.health < 40 ? "weak" : "";
             o.health = dead ? "-" : std::to_string(t.health);

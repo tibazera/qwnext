@@ -12,6 +12,7 @@ namespace qw {
 class Motion;
 class Collision;
 
+inline constexpr const char* kOwnBolt = "progs/bolt of ours.mdl";  // no file: lightning made here (r_shaftlook 1)
 enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
 
 struct SceneEntity {

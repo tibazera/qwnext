@@ -44,6 +44,7 @@ struct HudState {
     struct Mate {  // hud_team: a teammate of the player shown
         std::string name, place, color;  // colour of the shirt
         int health = 0, armor = 0, items = 0;
+        std::string placeColor = {};  // of the item the place is named after; "" = the usual
         bool operator==(const Mate&) const = default;
     };
     std::vector<Mate> team;

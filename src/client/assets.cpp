@@ -374,6 +374,15 @@ int Assets::bodySkin(int colors) {
     return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> { return dressBody(*body_.base, body_.shirt, body_.pants, colors, palette_); });
 }
 
+std::vector<std::string> Assets::ownBodies(const Vfs& vfs) {
+    std::vector<std::string> out;
+    for (const std::string& f : vfs.folders("progs/players", true))
+        if (f.ends_with(".mdl") && skinId(f.substr(0, f.size() - 4))) out.push_back(f.substr(0, f.size() - 4));
+    std::sort(out.begin(), out.end());
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
 // would be a cheat (ezQuake refuses it too).
 int Assets::newArt(const std::string& model, const NewArt& art) {
@@ -382,6 +391,7 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
         return std::any_of(starts.begin(), starts.end(), [&](const char* s) { return n.rfind(s, 0) == 0; });
     };
     if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return 0;
+    if (const auto m = art.models.find(n.substr(0, n.find('.'))); m != art.models.end()) return m->second;
     if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return 0;
     if (is({"player.", "vwplayer.", "h_player.", "gib"})) return art.players;
     return is({"v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
@@ -398,8 +408,8 @@ std::optional<std::vector<uint8_t>> Assets::findMd3(const std::string& stem, int
 
 // maps/b_*.bsp (ammo and health boxes) with a model of the same name in a pack.
 bool Assets::hasNewBox(const std::string& name) const {
-    return art.items && name.rfind("maps/b_", 0) == 0 && name.size() > 11 && name.compare(name.size() - 4, 4, ".bsp") == 0 &&
-           findMd3(name.substr(0, name.size() - 4), art.items).has_value();
+    return newArt(name, art) && name.rfind("maps/b_", 0) == 0 && name.size() > 11 && name.compare(name.size() - 4, 4, ".bsp") == 0 &&
+           findMd3(name.substr(0, name.size() - 4), newArt(name, art)).has_value();
 }
 
 // Files only, so several threads may read at once.
@@ -409,11 +419,42 @@ Assets::NewArt Assets::artOf(int which) const {
     return {n, n, n, n, true, which == kArtSkin ? gallery.skins : std::map<std::string, std::string>{}};
 }
 
+// 30 units of lightning along x: a thin core that starts and ends on the axis, so any turn of the next piece joins it, and
+// two finer threads around it.
+static MdlModel ownBolt() {
+    MdlModel m;
+    m.skinWidth = 2, m.skinHeight = 1, m.skin = {0, 0};
+    using V = std::array<float, 3>;
+    const auto tube = [&](std::vector<V> path, float thick, float u) {
+        constexpr int kSides = 5;
+        const auto ring = [&](size_t i, int k) {
+            const float a = static_cast<float>(k % kSides) * 6.2831853f / kSides, r = thick * (path[i][0] <= 0 || path[i][0] >= 30 || thick > 0.3f ? 1.0f : 0.8f);
+            return MdlVertex{{path[i][0], path[i][1] + r * std::cos(a), path[i][2] + r * std::sin(a)}, {u, 0.5f}};
+        };
+        for (size_t i = 0; i + 1 < path.size(); i++)
+            for (int k = 0; k < kSides; k++)
+                for (const auto& [a, b] : {std::pair{i, k}, {i, k + 1}, {i + 1, k}, {i + 1, k}, {i, k + 1}, {i + 1, k + 1}}) m.poses.push_back(ring(a, b));
+    };
+    tube({{0, 0, 0}, {3, 0.9f, -0.5f}, {7, -0.8f, 0.6f}, {11, 0.5f, 1.2f}, {15, 1.1f, -0.7f}, {19, -0.9f, -0.9f}, {23, -0.4f, 1.0f}, {27, 0.8f, 0.3f}, {30, 0, 0}}, 0.5f, 0.5f);
+    tube({{0, 0, 0}, {4, -1.6f, 1.8f}, {9, -2.7f, 0.4f}, {13, -1.2f, 2.3f}, {18, -2.4f, 1.0f}, {24, -0.9f, 2.0f}, {30, 0, 0}}, 0.18f, 1.5f);
+    tube({{0, 0, 0}, {5, 2.0f, -1.2f}, {10, 1.1f, -2.6f}, {16, 2.7f, -1.4f}, {21, 1.3f, -2.2f}, {26, 1.8f, -0.6f}, {30, 0, 0}}, 0.18f, 1.5f);
+    m.vertsPerPose = static_cast<uint32_t>(m.poses.size());
+    m.frameFirstPose = {0};
+    m.frameNumPoses = {1};
+    m.frameTimes.resize(1);
+    return m;
+}
+
 Assets::Loaded Assets::readModel(const std::string& key) const {
+    if (key.rfind(kOwnBolt, 0) == 0) return {ownBolt(), {Picture{2, 1, {226, 244, 255, 255, 88, 168, 255, 255}}}};
     const size_t bar = key.find('|');
     const std::string name = key.substr(0, bar);
     const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');
     Loaded l;
+    if (!art.body.empty() && isBody(name))  // the player's own file; one that cannot do every frame of the server's is left alone
+        if (const auto bytes = vfs_.read("progs/players/" + art.body + ".mdl", true))
+            if ((l.mdl = loadMdl(*bytes)) && l.mdl->frameFirstPose.size() >= 143) return l;
+    l.mdl.reset();
     const int fresh = newArt(name, art);
     if (const auto bytes = vfs_.read(name, fresh != 0)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
     const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
@@ -421,7 +462,7 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
     const std::string stem = name.substr(0, name.size() - 4);
     std::string file, folder;
     const auto worn = art.skins.find(weaponOf(name));
-    if (worn != art.skins.end()) {  // a weapon skin: its own model, its own pictures over ours, or both
+    if (worn != art.skins.end() && !art.models.contains(stem.substr(stem.find_last_of('/') + 1))) {  // a weapon skin: its own model, its own pictures over ours, or both
         const std::string own = "arsenal/" + worn->first + "/" + worn->second + "/" + stem.substr(stem.find_last_of('/') + 1);
         std::optional<MdlModel> m;
         if (const auto b = vfs_.read(own + ".md3")) m = loadMd3(*b, file);

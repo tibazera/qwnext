@@ -134,6 +134,36 @@ std::string Teamplay::location(const float at[3]) const {
     return out;
 }
 
+std::string Teamplay::locationColor(const std::string& word) const {
+    static const std::map<std::string, const char*> kColors = {{"ra", "f00"}, {"ya", "ff0"}, {"ga", "0b0"}, {"quad", "05f"}, {"pent", "f00"}, {"ring", "ff0"}, {"mh", "0a0"},
+        {"rl", "f13"}, {"lg", "2aa"}, {"gl", "f82"}, {"sng", "c7f"}, {"ng", "c7f"}, {"ssg", "db7"}, {"sg", "db7"}, {"suit", "0d8"},
+        {"water", "4af"}, {"lava", "f60"}, {"slime", "8c0"}, {"tele", "b6f"}};
+    std::string w = lowerName(word);
+    if (w == "mega") w = "mh";
+    const auto it = kColors.find(w);
+    if (it == kColors.end()) return {};
+    const std::string own = cvar_("tp_name_" + w).value_or("");  // the player's own colour for that item
+    const size_t c = own.find("&c");
+    if (c != std::string::npos && own.size() >= c + 5 && own.find_first_not_of("0123456789abcdefABCDEF", c + 2) >= c + 5) return own.substr(c + 2, 3);
+    return it->second;
+}
+
+std::string Teamplay::coloredLocation(const std::string& place) const {
+    if (cvar_("tp_loc_color").value_or("0") == "0" || place.empty() || place.find("&c") != std::string::npos) return place;
+    std::string out;
+    bool any = false;
+    for (size_t i = 0; i < place.size();) {
+        size_t end = i;
+        while (end < place.size() && std::isalnum(static_cast<unsigned char>(place[end]))) ++end;
+        if (end == i) { out += place[i++]; continue; }
+        const std::string word = place.substr(i, end - i), color = locationColor(word);
+        out += color.empty() ? word : "&c" + color + word + "&cfff";
+        any |= !color.empty();
+        i = end;
+    }
+    return any ? out : "&cfc8" + place + "&cfff";
+}
+
 void Teamplay::taken(uint32_t flag, const std::string& what, std::vector<std::string>& events) {
     const ItemList tells = itemList(cvar_("tp_took").value_or("default"), false), keeps = itemList(cvar_("tp_pickup").value_or("default"), false);
     if (deathmatch_ == 4) flag &= ~(kAmmo | kWeapons);
@@ -357,8 +387,8 @@ std::optional<std::string> Teamplay::macro(const std::string& n) {
     const auto ammoOf = [&](int gun) { return gun < 2 ? "0" : stat(gun <= 3 ? kStatShells : gun <= 5 ? kStatNails : gun <= 7 ? kStatRockets : kStatCells); };
     const auto within = [&](double at, const char* timeout) { return now_ - at <= std::atof(cvar_(timeout).value_or("15").c_str()); };
     const bool took = within(tookAt_, "tp_tooktimeout"), justDied = now_ - diedAt_ <= 5;
-    const auto say = [&](const std::string& s) { reported_ = s; return s; };
-    const auto pointLoc = [&] { look(); return pointLoc_.empty() ? say(location(at_)) : pointLoc_; };
+    const auto say = [&](const std::string& s) { reported_ = s; return coloredLocation(s); };
+    const auto pointLoc = [&] { look(); return pointLoc_.empty() ? say(location(at_)) : coloredLocation(pointLoc_); };
 
     if (n == "qt") return "\"";
     if (n == "health") return stat(kStatHealth);
@@ -385,12 +415,12 @@ std::optional<std::string> Teamplay::macro(const std::string& n) {
     }
     if (n == "location") return say(location(at_));
     if (n == "lastloc") return say(justDied ? deathLoc_ : location(at_));
-    if (n == "deathloc") return deathLoc_.empty() ? name("someplace") : deathLoc_;
-    if (n == "droploc") return dropLoc_.empty() ? name("someplace") : dropLoc_;
+    if (n == "deathloc") return deathLoc_.empty() ? name("someplace") : coloredLocation(deathLoc_);
+    if (n == "droploc") return dropLoc_.empty() ? name("someplace") : coloredLocation(dropLoc_);
     if (n == "droptime") return std::to_string(dropLoc_.empty() ? -1 : static_cast<int>(now_ - droppedAt_));
     if (n == "took") return took ? took_ : name("nothing");
-    if (n == "tookloc") return took ? tookLoc_ : name("someplace");
-    if (n == "tookatloc") return took ? took_ + " " + name("at") + " " + tookLoc_ : name("nothing");
+    if (n == "tookloc") return took ? coloredLocation(tookLoc_) : name("someplace");
+    if (n == "tookatloc") return took ? took_ + " " + name("at") + " " + coloredLocation(tookLoc_) : name("nothing");
     if (n == "point") { look(); return point_; }
     if (n == "pointloc") return pointLoc();
     if (n == "pointatloc") { const std::string where = pointLoc(); return point_ + " " + name("at") + " " + where; }
@@ -439,7 +469,7 @@ std::string Teamplay::letters(const std::string& s) {
         if (it != kLetters.end()) out += *macro(it->second);
         else if (c == 'b') out += *macro("bestweapon") + ":" + *macro("bestammo");
         else if (c == 'w') out += *macro("weapon") + ":" + *macro("ammo");
-        else if (c == 'r') out += reported_.empty() ? name("someplace") : reported_;
+        else if (c == 'r') out += reported_.empty() ? name("someplace") : coloredLocation(reported_);
         else if (c == '%') out += '%';
         else if (c && std::string("eEoOsnN").find(c) != std::string::npos) {}  // ponytail: player counts and hidden texts, which most servers forbid
         else { out += s[i]; continue; }

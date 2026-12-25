@@ -129,6 +129,17 @@ bool Settings::setWeaponSkin(const std::string& text) {
     return true;
 }
 
+bool Settings::setModelArt(const std::string& text) {
+    const size_t sp = text.find(' ');
+    if (sp == std::string::npos) return false;
+    const std::string model = text.substr(0, sp), art = text.substr(sp + 1);
+    if (!skinId(model)) return false;
+    if (art == "off") modelArt.erase(model);
+    else if (art == "quake" || art == "remastered" || art == "new") modelArt[model] = art == "quake" ? 0 : art == "new" ? 2 : 1;
+    else return false;
+    return true;
+}
+
 bool Settings::scriptName(const std::string& s) {
     return !s.empty() && s.size() < 64 && std::none_of(s.begin(), s.end(), [](unsigned char c) { return c <= ' ' || c == '"' || c == ';' || c == '$' || c == '\\'; });
 }
@@ -142,7 +153,7 @@ std::map<std::string, std::string> Settings::cvars() const {
         const size_t sp = l.find(' ');
         const std::string k = l.substr(0, sp);
         if (k.empty()) continue;
-        if (k != "bind" && k != "alias" && k != "set" && k != "setinfo" && k != "fav_server" && k != "weapon_skin") m[k] = sp == std::string::npos ? "" : l.substr(sp + 1);
+        if (k != "bind" && k != "alias" && k != "set" && k != "setinfo" && k != "fav_server" && k != "weapon_skin" && k != "model_art") m[k] = sp == std::string::npos ? "" : l.substr(sp + 1);
     }
     return m;
 }
@@ -204,6 +215,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_colorlights" && (value == "0" || value == "1")) { s.colorLights = value == "1"; sawColor = true; }
         else if (key == "r_sky3d" && (value == "0" || value == "1")) { s.sky3d = value == "1"; sawSky = true; }
         else if (key == "weapon_skin") s.setWeaponSkin(value);
+        else if (key == "model_art") s.setModelArt(value);
         else if (key == "gl_simpleitems") s.simpleItems = std::strtod(value.c_str(), nullptr) != 0;
         else if (key == "gl_simpleitems_size") {
             const float v = std::strtof(value.c_str(), nullptr);
@@ -247,7 +259,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_fastturb" && (value == "0" || value == "1")) s.fastTurb = value == "1";
         else if (key == "show_ping" && (value == "0" || value == "1")) s.showPing = value == "1";
         else if (key == "show_speed" && (value == "0" || value == "1")) s.showSpeed = value == "1";
-        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "maximo" || value == "minimo" || value == "medio" || value == "alto" || value == "eyecandy" || value == "higheyecandy")) s.gfxPreset = value;
+        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "maximo" || value == "minimo" || value == "medio" || value == "alto" || value == "limpo" || value == "eyecandy" || value == "higheyecandy")) s.gfxPreset = value;
         else if ((key == "sys_inactivesound" || key == "cl_run") && (value == "0" || value == "1"))
             (key == "cl_run" ? s.alwaysRun : s.inactiveSound) = value == "1";
         else if (key == "cl_bob") s.viewBob = bobSize(value);
@@ -349,11 +361,11 @@ size_t Settings::cfgPart(const std::string& line) {
         {"crosshair", {"crosshair*"}},
         {"hud", {"hud*", "r_netgraph*", "r_tracker*", "scr_scoreboard*", "scr_autoid*", "scr_teaminfo*", "scr_damage*", "scr_clock*", "scr_gameclock*", "scr_viewsize", "scr_coloredfrags*", "scr_centertime", "show_*", "sb_*", "con_fragmessages", "cl_sbar"}},
         {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_skyname", "r_fx_fog*", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
-        {"world", {"weapon_skin", "r_newart*", "r_texturepack*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
+        {"world", {"weapon_skin", "model_art", "r_newart*", "r_texturepack*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
         {"effects", {"fx_*", "gl_weather_rain", "gl_coronas", "gl_caustics", "gl_powerupshells", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "demo_autoplay", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
-        {"interface", {"cl_update", "cl_window_caption", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
+        {"interface", {"cl_update", "cl_window_caption", "cfg_autosave", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
         {"chat", {"cl_chatstatus", "tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
     };
     static const std::map<std::string, size_t> kIndex = [] {
@@ -420,6 +432,7 @@ std::string Settings::lines() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
+        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : " new\n");
         b += "ruleset " + ruleset + "\ngl_simpleitems " + (simpleItems ? "1" : "0") + "\ngl_simpleitems_size " + std::to_string(simpleSize) + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";
