@@ -2247,6 +2247,7 @@ int main(int argc, char** argv) {
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
     while (!quit) {
         int most = settings.maxFps;
+        bool sendOnly = false;  // this round reads the input and talks to the server, and draws nothing
         // Nothing moving fast: spare the processor and the card, with cl_maxfps_menu or as many frames as the screen shows.
         // Never while a live session runs with the menu closed: this is a match.
         if (!hasSource() || (demo && demo->finished()) || menu.open) {
@@ -2256,8 +2257,14 @@ int main(int argc, char** argv) {
         if (most && (selftest <= 0 || capped) && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
             static Uint64 next = 0;
             const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / most;
-            if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
-            next = qw::nextDue(next, now, slice);
+            if (next > now && next - now <= slice) {
+                // A move due before the frame goes at its own time with the input of that moment, and only then the wait goes on:
+                // the server hears from us at even steps whatever the limit is. A fifth of a millisecond is not worth a round.
+                const double send = playing() && session->active() && cvarInt("cl_steadysend") ? session->untilSend() * 1e9 : -1;
+                sendOnly = send > 0 && send + 200000 < static_cast<double>(next - now);
+                SDL_DelayPrecise(sendOnly ? static_cast<Uint64>(send) : next - now);
+            }
+            if (!sendOnly) next = qw::nextDue(next, now, slice);
         }
         if (selftest <= 0 && !timedemo && pageOut.empty() && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
             const SDL_WindowFlags seen = SDL_GetWindowFlags(win);
@@ -2293,7 +2300,7 @@ int main(int argc, char** argv) {
             menu.open = false;
             started = SDL_GetTicksNS();  // the scripted checks time the good source only
         }
-        r->inputPoint();
+        if (!sendOnly) r->inputPoint();
         float movedX = 0, movedY = 0;  // the mouse, in this frame
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
@@ -2707,6 +2714,10 @@ int main(int argc, char** argv) {
                 session->follow(flying && camMap == mapKey ? here : qw::playerCurrent(ps, whom) ? ps.playerStates[whom].origin : nullptr);
             } else ptracked = {-1, -1};
         }
+        static double undrawn = 0;  // the time of the rounds without a picture belongs to the next one
+        const double frameTime = dt + undrawn;
+        undrawn = sendOnly ? frameTime : 0;
+        if (sendOnly) continue;
         if (hudEditing && !hasSource()) hudEditing = false;
         if (const bool grab = steering() && !menu.open && !console.open && !hudEditing; grab != grabbed) {
             SDL_SetWindowRelativeMouseMode(win, grab);
@@ -3076,7 +3087,7 @@ int main(int argc, char** argv) {
                 qw::PmoveCmd move;
                 for (int k = 0; k < 3; k++) move.angles[k] = cam.angles[k] = play.angles[k];
                 move.forward = c.forward; move.side = c.side; move.up = c.up;
-                move.msec = static_cast<float>(std::min(dt, 0.1) * 1000);
+                move.msec = static_cast<float>(std::min(frameTime, 0.1) * 1000);
                 qw::spectatorMove(qw::movevars(ps), move, cam.origin, flySpeed);
             }
             if (!playing() && !flying)  // the free camera starts looking where this one looks
@@ -3393,7 +3404,7 @@ int main(int argc, char** argv) {
             static Uint64 fpsSince = SDL_GetTicksNS();
             static unsigned fpsFrames = 0;
             static double slowest = 0;
-            slowest = std::max(slowest, dt);
+            slowest = std::max(slowest, frameTime);
             ++fpsFrames;
             const Uint64 t = SDL_GetTicksNS();
             if (t - fpsSince >= 500000000ull) {
@@ -3845,6 +3856,7 @@ int main(int argc, char** argv) {
     }
     if (session) session->finish();
 
+    if (session && session->sendWait() > 0) std::printf("qwnext: moves sent %.3f ms after their time on average\n", session->sendWait());
     if (frames) std::printf("qwnext: frame time us: loop %.1f, ui %.1f, present %.1f, gpu %.1f\n", tLoop * 1e6 / frames, tUi * 1e6 / frames, tPresent * 1e6 / frames, r->gpuMicros());
     std::printf("qwnext: %u frames, %s, map %s%s, validation messages %u\n", frames, sourceLabel.empty() ? "no source" : sourceLabel.c_str(),
                 assets ? assets->map().c_str() : "-", demo ? (" at " + clockText(demo->time()) + (demo->finished() ? " (end)" : "")).c_str() : "",

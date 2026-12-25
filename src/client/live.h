@@ -74,6 +74,8 @@ public:
     // Resolve, handshake, ask for the signon; false with error(). wait = false returns at once: step() goes on with it.
     bool start(bool wait = true);
     bool step(int maxWaitMs);  // send due moves, wait up to maxWaitMs for one packet and process it; false once ended
+    double untilSend() const;  // seconds until the next move is due, below 0 = late
+    double sendWait() const;   // milliseconds a move waited past its time, on average
     bool idle() const;         // the last step found no packet waiting
     void finish();             // drop the connection and close the demo
     int summary();             // prints the M1 summary; returns the process exit code

@@ -75,3 +75,17 @@ Em `tests/test_main.cpp`:
 ## 4. Limites conhecidos e próximos passos
 - Não há fragmentação de pacotes grandes. O QW 28 não usa; o FTE negocia isso como `PROTOCOL_VERSION_FRAGMENT` ("FRAG"), que fica para depois do M1.
 - O byte de perda do `clc_move` é sempre 0. Ele vai passar a mostrar a perda real quando existir HUD (`ponytail:` no código).
+
+## Envio regular (`cl_steadysend`)
+
+Ligado por padrão (menu Player, "Steady sending to the server"). O servidor espera um movimento nosso a cada 13 ms. Com `cl_maxfps`, o laço dorme entre os quadros, e o movimento vencido esperava o quadro seguinte. Agora, se um movimento vence antes do quadro, o laço acorda na hora dele, lê o mouse e o teclado, fala com o servidor, não desenha nada e volta a esperar o quadro (`sendOnly` em `client.cpp`). O tempo dessas voltas entra no próximo quadro desenhado.
+
+Atraso médio de cada movimento, em servidor local (25/12/2026):
+
+| `cl_maxfps` | Desligado | Ligado |
+|---|---|---|
+| 144 | 3,24 ms | 0,58 ms |
+| 324 | 1,62 ms | 0,60 ms |
+| 1078 | 0,64 ms | 0,50 ms |
+
+Sem limite não há espera, e fica em 0,30 ms. Com V-sync ligado e sem `cl_maxfps`, quem segura o laço é o driver, e isto não ajuda. A medida sai no fim do `--selftest` ao vivo ("moves sent"); com `--capped` o selftest obedece ao limite.

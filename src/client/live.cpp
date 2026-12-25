@@ -111,6 +111,8 @@ public:
     bool finishStart(bool ok);
     bool step(int maxWaitMs);   // one pass: send due moves, wait up to maxWaitMs for one packet, process it
     bool idle() const { return idle_; }
+    double untilSend() const { return std::chrono::duration<double>(nextSend_ - Clock::now()).count(); }
+    double sendWait() const { return sends_ ? waited_ * 1000 / static_cast<double>(sends_) : 0; }
     void finish();              // drop the connection, close the demo
     int summary();              // M1 report on stdout; the exit code
     const SvcParser& parser() const { return *parser_; }
@@ -301,6 +303,8 @@ private:
     uint64_t packetsIn_ = 0, packetsOut_ = 0, dropsIn_ = 0;
     std::string error_;
     Clock::time_point nextSend_{}, lastRecv_{};
+    double waited_ = 0;
+    uint64_t sends_ = 0;
     Clock::time_point nextPings_{};  // the server tells the pings only when asked
     std::vector<uint8_t> buf_;
     Addr from_{};
@@ -838,7 +842,8 @@ bool Session::step(int maxWaitMs) {
     std::vector<uint8_t>& buf = buf_;
     Addr& from = from_;
     {
-        if (Clock::now() >= nextSend_) {
+        if (const double late = -untilSend(); late >= 0) {
+            if (active_) waited_ += late, ++sends_;
             sendMove();
             nextSend_ += std::chrono::milliseconds(opt_.msec);
         }
@@ -1103,6 +1108,8 @@ LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move
 LiveSession::~LiveSession() = default;
 bool LiveSession::start(bool wait) { return s_->start(wait); }
 bool LiveSession::step(int maxWaitMs) { return s_->step(maxWaitMs); }
+double LiveSession::untilSend() const { return s_->untilSend(); }
+double LiveSession::sendWait() const { return s_->sendWait(); }
 bool LiveSession::idle() const { return s_->idle(); }
 void LiveSession::finish() { s_->finish(); }
 int LiveSession::summary() { return s_->summary(); }
