@@ -505,6 +505,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         de.inHand = se.inHand;
         de.length = se.length;
         de.alpha = se.alpha;
+        de.glow = se.glow;
         de.outline = se.outline;
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             de.brush = std::atoi(se.model.c_str() + 1);

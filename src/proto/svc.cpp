@@ -1026,6 +1026,18 @@ bool SvcParser::readTeamInfo(const std::string& line) {
     return true;
 }
 
+bool SvcParser::readQtvUser(const std::string& line) {
+    int action = 0, id = 0, used = 0;  // 1 joined, 2 another name, 3 left, 4 was here already
+    if (std::sscanf(line.c_str(), "//qul %d %d %n", &action, &id, &used) != 2 || action < 1 || action > 4) return false;
+    if (action == 3) return qtvUsers.erase(id) > 0;
+    std::string name = used ? line.substr(static_cast<size_t>(used), 64) : "";
+    if (!name.empty() && name.front() == '"') name = name.substr(1, name.find('"', 1) - 1);
+    while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();
+    if (name.empty() || (qtvUsers.size() >= 256 && !qtvUsers.contains(id))) return false;
+    qtvUsers[id] = name;
+    return true;
+}
+
 bool SvcParser::readSpectatorInfo(const std::string& line) {
     int spectator = -1, player = -1;
     if (std::sscanf(line.c_str(), "//spi %d %d", &spectator, &player) != 2 || spectator < 0 || spectator >= kMaxClients) return false;

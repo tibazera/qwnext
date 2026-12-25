@@ -112,7 +112,6 @@ const char* optionHint(const std::string& cmd) {
         {"gl_consolefont", "The letters of the console, the chat and the HUD. Off: the text font. More of them go in qw/textures/charsets."},
         {"teamcolor", "Paints your whole team in one color, only on your screen."},
         {"enemycolor", "Paints every enemy in one color, only on your screen."},
-        {"gfx_preset", "Changes quality and effects at once. Optimized: our look at high fps."},
         {"r_newart", "Map, weapons, items and players together."},
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
         {"vsync", "On avoids tearing, but adds mouse delay."},
@@ -946,6 +945,22 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
             return words(tab, label, cmd.c_str(), std::move(s));
         };
+        auto presetRow = [&](size_t k) {  // one row each: the name, what it changes, and the button
+            static const char* const kWhat[] = {
+                "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
+                "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
+                "New art and effects, without glow and colored lights.",
+                "Our look at high FPS: new art and effects, glow, colored lights, moving sky.",
+                "Optimized with smooth edges (MSAA 4x). Lower FPS.",
+                "Optimized with the smoothest edges (MSAA 8x). The heaviest.",
+                "As Quake was: its art, dots as particles, its sky and water, no glow."};
+            const auto& [id, name] = kPresets[k];
+            const bool now = settings.gfxPreset == id;
+            Opt o{"video", m.t("Visual preset") + ": " + m.t(name), m.t(now ? "In use" : "Use"), "", std::string("gfx_preset ") + id, std::string("preset-") + id, now};
+            o.cmd = "gfx_preset";
+            o.hint = m.t(kWhat[k]);
+            return o;
+        };
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
         auto wear = [&](const char* label, const char* cmd, const std::string& now) {
             std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t("Their own")}};
@@ -1053,11 +1068,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Team skin with pentagram", "teampentskin"),
             power("Enemy skin with pentagram", "enemypentskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
-            words("video", "Visual preset", "gfx_preset", [&] {
-                std::vector<Swatch> s;
-                for (const auto& [id, name] : kPresets) s.push_back({"transparent", std::string("gfx_preset ") + id, settings.gfxPreset == id, m.t(name)});
-                return s;
-            }()),
+            presetRow(0), presetRow(1), presetRow(2), presetRow(3), presetRow(4), presetRow(5), presetRow(6),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 3; n++)
@@ -1150,7 +1161,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 }
                 return s;
             }()),
-            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"First version: fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Rocket and grenade trail look", "fx_trails", var("fx_trails"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Shots on walls", "fx_impacts", var("fx_impacts"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
@@ -1161,6 +1172,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
+            pick("efeitos", "Glow of the lightning gun", "r_shaftglow", var("r_shaftglow"), {{"None", "0"}, {"Soft", "0.3"}, {"Strong", "0.6"}, {"Full", "1"}}),
             step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
             tints("efeitos", "Color of rockets", "gl_custom_rocket_color"),
@@ -1250,6 +1262,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "Names of logged in players", "scr_scoreboard_login_names", var("scr_scoreboard_login_names") != "0", "Of the account", "Of the game"),
             tints("hud", "Color of logged in names", "scr_scoreboard_login_color"),
             toggle("hud", "Whom each spectator follows", "scr_scoreboard_showtracking", var("scr_scoreboard_showtracking") != "0", "Shown", "Hidden"),
+            toggle("hud", "Who watches over QTV, on the scoreboard", "scr_scoreboard_showqtvusers", var("scr_scoreboard_showqtvusers") != "0", "Shown", "Hidden"),
             toggle("hud", "Time of day on the scoreboard", "scr_scoreboard_showclock", var("scr_scoreboard_showclock") != "0", "Shown", "Hidden"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
             toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
@@ -1454,6 +1467,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     else if (row.cmd == "unbind") row.cmd = row.dec;
                 }
                 if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
+                if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
+                    for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
                 if (!m.cfgQuery.empty() && !wordsMatch(row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(title), m.cfgQuery)) continue;
                 if (!m.cfgQuery.empty() && first) row.head = m.t(title);
                 first = false;

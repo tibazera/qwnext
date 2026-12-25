@@ -29,6 +29,7 @@ struct DrawEntity {
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x
     int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
+    float glow = 1;       // below 1 less of the extra light that fullbright texels have with bloom (0 = none)
     float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
 

@@ -60,6 +60,8 @@ Ambiente em `~/qwnext-srv`:
 
 `qwnext --basedir DIR --demo FILE.qwd --size 1920x1080 --timedemo`, com `vsync 0`. Use a mesma demo, o mesmo tamanho de janela e a mesma máquina nos três clientes, sem outro jogo aberto, em pelo menos três rodadas alternadas. No ezQuake e no FTE, o comando é `timedemo`, numa cópia isolada (`-basedir` próprio e `-nohome`) para não mexer na instalação do jogador. O ezQuake só abre uma instância por vez e encerra a demo se faltar um modelo. O `--selftest` não serve como medida de fps.
 
+**Queda de fps na máquina de quem joga:** abaixo de 600 fps por cinco segundos de jogo (menu fechado, janela em foco), o cliente acrescenta uma linha a `configs/slow-fps.txt`, ao lado do `qwnext.cfg`: fps, mapa, predefinição, limites, escala, arte e os microssegundos por quadro de jogo, HUD, apresentação e GPU. No máximo 40 linhas por execução; o arquivo não sai do PC.
+
 Para o custo de um efeito, compare o tempo de GPU: `qwnext-view ... --bench` com e sem a opção, na mesma vista, em rodadas alternadas (`render.md`, "Tempo de GPU"). O fps da demo não mostra a diferença enquanto a CPU for o limite.
 
 ## Suavidade (`qwnext --selftest`, ao vivo)

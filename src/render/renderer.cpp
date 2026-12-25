@@ -2363,7 +2363,7 @@ private:
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
-            pc.lit = 0;
+            pc.lit = std::clamp(e.glow, 0.0f, 1.0f) - 1;
             pc.kind = md.sprite ? 3.0f : seeThrough ? -e.alpha : 0.0f;
             pc.lerp = e.lerp;
             // Without culling the inside of a model shows where the near plane cuts it (the view weapon).

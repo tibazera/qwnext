@@ -2794,6 +2794,8 @@ static void testEzHud() {
     assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));
 
     SvcParser p{SvcEvents{}};
+    assert(p.readQtvUser("//qul 4 7 \"ann b\"\n") && p.readQtvUser("//qul 1 9 \"bob\"") && p.readQtvUser("//qul 2 9 \"rob\"") && p.qtvUsers.size() == 2 && p.qtvUsers[7] == "ann b" && p.qtvUsers[9] == "rob");
+    assert(p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 1 5") && !p.readQtvUser("//qul 9 5 \"x\"") && p.qtvUsers.size() == 1);
     assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);
     assert(p.readSpectatorInfo("//spi 5 3") && p.following[5] == 3 && p.readSpectatorInfo("//spi 5 -1") && p.following[5] == -1 && !p.readSpectatorInfo("//spi 32 1") && !p.readSpectatorInfo("//spi 1"));
     assert(!p.readTeamInfo("//tinfo 32 1 1 1 1 1 1 \"x\"") && !p.readTeamInfo("//tinfo 1 1 1 1 1 1 1 \"x") && !p.readTeamInfo("//tinfo 1 2"));

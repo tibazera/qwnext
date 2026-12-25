@@ -28,6 +28,7 @@ struct SceneEntity {
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
+    float glow = 1;       // r_shaftglow
     float alpha = 1;      // r_shaftalpha
     int tint = -1, tintMode = 0;  // r_teamskincolor, r_enemyskincolor: 0xRRGGBB over the skin and r_skincolormode; -1 = none
     bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)

@@ -397,7 +397,7 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
 ### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
 
 - **`r_fastturb`:** água, lava e slime (kind 1) viram kind 6, sem a ondulação, numa cor só e sem luz, como já eram antes.
-- **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu é a primeira linha da aba Vídeo, com um botão para cada conjunto; o console aceita também os nomes em inglês (`minimum`, `competitive`, `medium`, `optimized`, `high`, `maximum`, `classic`). Logo abaixo ficam a arte inteira de uma vez (`r_newart`) e o `cfg_reset`, que volta todos os ajustes ao padrão, menos o nome, e guarda os anteriores em `qwnext.cfg.before-reset` (`cfg_reset undo` os traz de volta).
+- **`gfx_preset NOME`:** roda um conjunto de opções de uma vez e fica guardado no `qwnext.cfg`. No menu, cada conjunto tem a própria linha no começo da aba Vídeo, com o que ele muda escrito embaixo; escala 3D acima de 100% volta a 100% em qualquer um deles; o console aceita também os nomes em inglês (`minimum`, `competitive`, `medium`, `optimized`, `high`, `maximum`, `classic`). Logo abaixo ficam a arte inteira de uma vez (`r_newart`) e o `cfg_reset`, que volta todos os ajustes ao padrão, menos o nome, e guarda os anteriores em `qwnext.cfg.before-reset` (`cfg_reset undo` os traz de volta).
   - **competitivo:** céu e líquidos simples, sem luzes dinâmicas, sem balanço.
   - **classico:** tudo como no Quake.
   - **medio:** a arte e os efeitos próprios, sem bloom, luz colorida nem céu 3D.

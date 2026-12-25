@@ -478,4 +478,5 @@ Movimento da tela (`viewkick.h`, nomes e contas do ezQuake): `cl_rollangle`, `cl
 ### Raio e arma como no ezQuake
 
 - **`r_shaftalpha`** (0 a 1): opacidade do raio da LG. Abaixo de 1 o renderer desenha o modelo depois de tudo que é sólido, misturado e sem escrever profundidade (`DrawEntity::alpha`).
+- **`r_shaftglow`** (0 a 1; 0.3): brilho do raio com bloom. Diminui a luz extra do modelo (`DrawEntity::glow`), a luz que ele joga na parede e o clarão do impacto. Com 1 o raio perto da mira vira uma faixa branca. No menu: Effects, "Glow of the lightning gun".
 - **`r_viewmodellastfired 1`**: nas demos mostra a última arma que o jogador atirou, e não a que está na mão.

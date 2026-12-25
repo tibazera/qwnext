@@ -525,6 +525,8 @@ void Session::onStufftext(const std::string& text) {
             log("stuff", line);
         } else if (c == "//tinfo") {
             parser_->readTeamInfo(line);
+        } else if (c == "//qul") {
+            parser_->readQtvUser(line);
         } else if (c == "//spi") {
             parser_->readSpectatorInfo(line);
         } else if (c == "//ktx" && rest.rfind("di ", 0) == 0) {
@@ -959,7 +961,6 @@ bool Session::step(int maxWaitMs) {
         if (!chan_->process(buf.data(), buf.size(), off)) return true;
         ++packetsIn_;
         dropsIn_ += static_cast<uint64_t>(chan_->dropped());
-        for (int k = std::min(std::max(chan_->dropped(), 0), static_cast<int>(trips_.size())); k > 0; k--) trips_[tripCount_++ % trips_.size()] = -1;
         if (const int ack = chan_->incomingAcknowledged(); chan_->outgoingSequence() - ack < kUpdateBackup)
             trips_[tripCount_++ % trips_.size()] = static_cast<float>((clock() - sentAt_[static_cast<size_t>(ack & kUpdateMask)]) * 1000);
         MsgReader r(buf.data() + off, buf.size() - off);
@@ -971,6 +972,14 @@ bool Session::step(int maxWaitMs) {
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             if (csqc_ && csqc_->ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
+            // a gap is a packet lost or one the server held back (choke), which it tells in this one: only the first is loss
+            // Neither is the answer to a move that left together with the next one (under 77 fps): the server answers the pair once.
+            int gone = std::min(chan_->dropped(), kUpdateBackup / 2), paired = 0;
+            for (int k = 1; k <= gone; k++) {
+                const int q = chan_->incomingSequence() - k;
+                if (sentAt_[static_cast<size_t>((q + 1) & kUpdateMask)] - sentAt_[static_cast<size_t>(q & kUpdateMask)] < 0.006) paired++;
+            }
+            for (gone -= std::max(paired, static_cast<int>(parser_->choked - choked)); gone > 0; gone--) trips_[tripCount_++ % trips_.size()] = -1;
             if (active_) trace_.came(trip, static_cast<int>(buf.size()), chan_->dropped(), static_cast<int>(parser_->choked - choked), clock());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay). The signon's are always
             // kept, for a recording that begins later.

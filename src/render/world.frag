@@ -107,5 +107,5 @@ void main() {
         if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
-    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * (1.0 + t.a * dl.count.z), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
+    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
 }

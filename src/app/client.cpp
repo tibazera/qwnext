@@ -519,6 +519,7 @@ int main(int argc, char** argv) {
         lo.team = settings.team;
         lo.skin = settings.skin;
         if (!joinPassword.empty()) lo.info += "\\password\\" + joinPassword;
+        if (!settings.info.contains("qul")) lo.info += "\\qul\\1";  // MVDSV tells who watches over QTV
         if (!settings.info.contains("ti")) lo.info += "\\ti\\1";  // KTX sends //tinfo to clients that ask for it
         for (const auto& [k, v] : settings.info) lo.info += "\\" + k + "\\" + v;
         lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
@@ -1904,6 +1905,7 @@ int main(int argc, char** argv) {
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
             if (it == presets.end()) { console.print("usage: gfx_preset minimum | competitive | medium | optimized | high | maximum | classic"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
+            if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
             settings.gfxPreset = it->first;
             saveSettings();
         } else if (c == "cfg_save" || (c == "cfg_load" && w.size() != 2)) {  // under a name, beside qwnext.cfg; with a part (hud, video...), only that part
@@ -3241,6 +3243,9 @@ int main(int argc, char** argv) {
                 for (const std::string& f : team.frame(ps, scene, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, play.angles, collision ? &*collision : nullptr, mine, session->clock()))
                     if (temporary.contains(f) || settings.aliases.contains(f)) runText(f);
             }
+            const float shaftGlow = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
+            for (qw::SceneLight& l : scene.lights) if (l.extra) for (float& c : l.color) c *= shaftGlow;  // where a bolt lands
+            for (qw::SceneEntity& e : scene.entities) if (e.model.rfind("progs/bolt", 0) == 0) e.glow = shaftGlow;
             if (view->drawn) {
                 if (!view->engineEntities) scene.entities.clear();
                 scene.entities.insert(scene.entities.end(), view->entities.begin(), view->entities.end());
@@ -3267,6 +3272,7 @@ int main(int argc, char** argv) {
             effects.blasts = cvarInt("fx_explosions"), effects.trails = cvarInt("fx_trails"), effects.impacts = cvarInt("fx_impacts");
             effects.gore = cvarInt("fx_blood"), effects.gates = cvarInt("fx_teleports"), effects.bolts = cvarInt("fx_lightning");
             effects.marks = cvarInt("fx_marks") != 0;
+            effects.boltGlow = shaftGlow;
             effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
             effects.explosions = particles.explosions = cvarInt("r_explosiontype");
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
@@ -3664,6 +3670,8 @@ int main(int argc, char** argv) {
                         if (s.players == 1) { s.top = r.top; s.bottom = r.bottom; }
                         rows.push_back({pi.frags, std::move(r)});
                     }
+                    if (cvarInt("scr_scoreboard_showqtvusers"))
+                        for (const auto& [id, who] : ps.qtvUsers) hs.spectators += (hs.spectators.empty() ? "" : ", ") + shownName(who) + " (qtv)";
                     const std::string tp = info("teamplay");
                     hs.grouped = cvarInt("scr_scoreboard_teamsort") && teams.size() >= 2 && !tp.empty() && tp != "0";
                     std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
@@ -4258,6 +4266,24 @@ int main(int argc, char** argv) {
             }
         }
         ++frames;
+        if (selftest <= 0 || capped) {  // under 600 fps for five seconds of play: a line in configs/slow-fps.txt says where the time went
+            static struct { double at = 0, loop = 0, ui = 0, present = 0; unsigned n = 0; int lines = 0; } seen;
+            const double t = SDL_GetTicksNS() / 1e9;
+            if (menu.open || !worldUp || timedemo || (selftest <= 0 && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS))) seen.at = 0;
+            else if (seen.at == 0) seen.at = t, seen.loop = tLoop, seen.ui = tUi, seen.present = tPresent, seen.n = frames;
+            else if (t - seen.at >= 5) {
+                const double n = frames - seen.n, fps = n / (t - seen.at);
+                if (fps < 600 && n > 0 && seen.lines < 40) {
+                    ++seen.lines;
+                    std::ofstream(qw::utf8Path(settingsPath).parent_path() / "slow-fps.txt", std::ios::app)
+                        << static_cast<int>(fps) << " fps, map " << assets->map() << ", preset " << settings.gfxPreset << ", cl_maxfps " << settings.maxFps << ", vsync " << settings.vsync
+                        << ", renderscale " << settings.renderScale << ", window " << pw << 'x' << ph << (settings.fullscreen ? " fullscreen" : "") << ", art " << settings.newWorld << settings.newWeapons << settings.newItems << settings.newPlayers
+                        << "; us per frame: game " << static_cast<int>((tLoop - seen.loop) * 1e6 / n) << ", hud " << static_cast<int>((tUi - seen.ui) * 1e6 / n)
+                        << ", present " << static_cast<int>((tPresent - seen.present) * 1e6 / n) << ", gpu " << static_cast<int>(r->gpuMicros()) << '\n';
+                }
+                seen.at = 0;
+            }
+        }
         if (const double ms = std::chrono::duration<double, std::milli>(Clock::now() - f0).count(); selftest > 0 && ms > 8)
             std::printf("qwnext: slow frame at %.2f s: %.0f ms (loop %.0f, ui %.0f, present %.0f), page %s\n", wall, ms, std::chrono::duration<double, std::milli>(f1 - f0).count(),
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");

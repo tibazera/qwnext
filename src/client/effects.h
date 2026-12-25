@@ -27,6 +27,7 @@ public:
     // Which look each kind has (fx_explosions, fx_trails and so on). New: plasma, waves, ribbons and motes; Fire: fire, smoke and sparks.
     enum Style { None, New, Fire };
     int blasts = New, trails = New, impacts = New, gore = New, gates = New, bolts = New;
+    float boltGlow = 1;  // r_shaftglow
     bool marks = true;  // fx_marks: what the new ones leave on walls and floors
     float blood = 1;        // r_blood, 0 to 3: how much of it
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
