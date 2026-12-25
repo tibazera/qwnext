@@ -4,6 +4,7 @@
 #include <functional>
 #include <future>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -37,7 +38,8 @@ private:
     Files files_;
     struct Entry { std::optional<Picture> picture; std::future<std::optional<Picture>> coming; };
     std::map<std::string, Entry> pictures_;  // premultiplied; nothing = there is none, or it is still coming
-    std::map<std::pair<std::string, uint32_t>, int> textures_;
+    struct Scaled { int handle = -1; std::future<std::shared_ptr<Staged>> coming; };  // scaled and copied on another thread too, from the picture in pictures_
+    std::map<std::pair<std::string, uint32_t>, Scaled> textures_;
 };
 
 // The editor's own parts: outlines, the list of elements and the help. Sizes in pixels of the window.

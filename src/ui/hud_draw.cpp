@@ -59,8 +59,8 @@ static void rounded(Overlay& o, float x, float y, float w, float h, const std::a
 }
 
 void HudPainter::reload() {
-    for (const auto& [key, handle] : textures_)
-        if (handle >= 0) r_.releaseOverlayTexture(handle);
+    for (const auto& [key, t] : textures_)
+        if (t.handle >= 0) r_.releaseOverlayTexture(t.handle);
     textures_.clear();
     pictures_.clear();
 }
@@ -68,7 +68,7 @@ void HudPainter::reload() {
 void HudPainter::forget(const std::string& name) {
     std::erase_if(textures_, [&](const auto& t) {
         if (t.first.first != name) return false;
-        if (t.second >= 0) r_.releaseOverlayTexture(t.second);
+        if (t.second.handle >= 0) r_.releaseOverlayTexture(t.second.handle);
         return true;
     });
     pictures_.erase(name);
@@ -101,12 +101,12 @@ int HudPainter::texture(const std::string& name, uint32_t want) {
     uint32_t level = want;  // a glyph has exactly the pixels it takes on screen; the rest is halved until it is near
     if (name != "#")
         for (level = 0; pic->w >> (level + 1) >= std::max(want, 1u) && pic->h >> (level + 1) >= 1; level++) {}
-    const auto [it, made] = textures_.try_emplace({name, level}, -1);
-    if (!made) return it->second;
-    Picture p;
-    if (name == "#") p = charsetAt(*pic, static_cast<int>(want));
-    else {
-        const Picture& from = *pic;
+    const auto [it, made] = textures_.try_emplace({name, level});
+    Scaled& t = it->second;
+    if (!made && !t.coming.valid()) return t.handle;
+    if (made) t.coming = std::async(std::launch::async, [&r = r_, &from = *pic, level, glyphs = name == "#"] {  // textures_ goes before pictures_, and waits
+        if (glyphs) return r.stagePicture(charsetAt(from, static_cast<int>(level)));
+        Picture p;
         const uint32_t n = 1u << level;
         p.w = from.w >> level;
         p.h = from.h >> level;
@@ -119,9 +119,16 @@ int HudPainter::texture(const std::string& name, uint32_t want) {
                         for (uint32_t i = 0; i < n; i++) sum += from.rgba[(size_t{y * n + j} * from.w + x * n + i) * 4 + c];
                     p.rgba[(size_t{y} * p.w + x) * 4 + c] = static_cast<uint8_t>((sum + n * n / 2) / (n * n));
                 }
+        return r.stagePicture(p);
+    });
+    if (t.coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        const std::shared_ptr<Staged> p = t.coming.get();
+        std::string err;
+        return t.handle = p ? r_.createOverlayTexture(*p, err) : -1;
     }
-    std::string err;
-    return it->second = r_.createOverlayTexture(p.rgba.data(), p.w, p.h, err);
+    for (auto near = textures_.lower_bound({name, 0}); near != textures_.end() && near->first.first == name; ++near)
+        if (near->second.handle >= 0) return near->second.handle;  // another size of it until then
+    return -1;
 }
 
 void HudPainter::draw(Overlay& o, const std::vector<HudQuad>& quads, float scale) {

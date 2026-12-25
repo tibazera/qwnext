@@ -635,6 +635,8 @@ public:
         Model md;   // no buffers: only a picture
         Image img;
     };
+    // The threads that prepare ask the driver for memory one at a time: forty at once kept it, and with it the frame, up to 45 ms.
+    std::mutex asking_;
     std::shared_ptr<Ready> prepare(const MdlModel* m, const std::array<uint8_t, 768>* pal, const Picture* skin) {
         auto up = std::make_shared<Ready>(*this);
         std::vector<uint8_t> own;
@@ -662,7 +664,10 @@ public:
         }
         Landing& land = up->land;
         const VkDeviceSize indices = index.size() * 4, picture = (vertices + indices + 15) / 16 * 16;
-        land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        {
+            const std::lock_guard lock(asking_);
+            land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        }
         uint8_t* to = static_cast<uint8_t*>(land.staging.map);
         VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
@@ -688,11 +693,15 @@ public:
                 *v++ = one;
             }
             std::memcpy(to + vertices, index.data(), indices);
+            const std::lock_guard lock(asking_);
             up->md.vbuf = deviceBuffer(land.cmd, land.staging, 0, vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             up->md.ibuf = deviceBuffer(land.cmd, land.staging, vertices, indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
         }
         std::memcpy(to + picture, rgba.data(), rgba.size());
-        up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
+        {
+            const std::lock_guard lock(asking_);
+            up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
+        }
         recordUpload(land.cmd, up->img, land.staging.buf, picture, false);
         VK(vkEndCommandBuffer(land.cmd));
         return up;
@@ -736,16 +745,12 @@ public:
         landing_.push_back(std::exchange(up.land, {}));
     }
     // Gives back what the copies that are over used, on a thread of its own: freeing 64 MB takes up to 24 ms on Windows.
+    // One copy at a time: the driver makes a frame wait while it frees, and all of a map in a row held one for 30 ms.
     void freeLanded() {
         if (landing_.empty() || (freeing_.valid() && freeing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
-        std::vector<Landing> over;
-        std::erase_if(landing_, [&](const Landing& l) {
-            if (vkGetFenceStatus(dev_, l.fence) != VK_SUCCESS) return false;
-            over.push_back(l);
-            return true;
-        });
-        if (!over.empty())
-            freeing_ = std::async(std::launch::async, [this, over = std::move(over)]() mutable { for (Landing& l : over) destroy(l); });
+        if (vkGetFenceStatus(dev_, landing_.front().fence) != VK_SUCCESS) return;  // they end in the order they were sent
+        freeing_ = std::async(std::launch::async, [this, over = landing_.front()]() mutable { destroy(over); });
+        landing_.erase(landing_.begin());
     }
     int keepPicture(Ready& up) {  // its texture and set, in modelTextures_
         if (!descPool_) throw VkError("load the world before models");
@@ -883,35 +888,55 @@ public:
     int createOverlayTexture(const uint8_t* rgba, uint32_t w, uint32_t h, std::string& err) override {
         try {
             if (!w || !h || w > 8192 || h > 8192) throw VkError("bad overlay texture size");
-            size_t slot = 0;
-            while (slot < uiTextures_.size() && uiTextures_[slot].img.img) slot++;
             UiTexture t;
             t.img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
             try {
                 upload(t.img, rgba, size_t(w) * h * 4);
-                VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
-                ai.descriptorPool = uiPool_;
-                ai.descriptorSetCount = 1;
-                ai.pSetLayouts = &setLayout_;
-                VK(vkAllocateDescriptorSets(dev_, &ai, &t.set));
+                return keepOverlay(t);
             } catch (...) {
                 destroy(t.img);
                 throw;
             }
-            VkDescriptorImageInfo ii{uiSampler_, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-            wr.dstSet = t.set;
-            wr.descriptorCount = 1;
-            wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-            wr.pImageInfo = &ii;
-            vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
-            if (slot == uiTextures_.size()) uiTextures_.push_back(t);
-            else uiTextures_[slot] = t;
-            return static_cast<int>(slot);
         } catch (const std::exception& e) {
             err = e.what();
             return -1;
         }
+    }
+    int createOverlayTexture(Staged& picture, std::string& err) override {
+        try {
+            Ready& up = static_cast<Ready&>(picture);
+            submit(up);
+            up.ahead = true;
+            UiTexture t;
+            t.img = up.img;
+            const int slot = keepOverlay(t);
+            up.img = {};
+            return slot;
+        } catch (const std::exception& e) {
+            err = e.what();
+            return -1;
+        }
+    }
+    struct UiTexture { Image img; VkDescriptorSet set = VK_NULL_HANDLE; };
+    int keepOverlay(UiTexture& t) {  // its set, and the first free place
+        size_t slot = 0;
+        while (slot < uiTextures_.size() && uiTextures_[slot].img.img) slot++;
+        if (slot == uiTextures_.size()) uiTextures_.reserve(slot + 1);
+        VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
+        ai.descriptorPool = uiPool_;
+        ai.descriptorSetCount = 1;
+        ai.pSetLayouts = &setLayout_;
+        VK(vkAllocateDescriptorSets(dev_, &ai, &t.set));
+        VkDescriptorImageInfo ii{uiSampler_, t.img.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        VkWriteDescriptorSet wr{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        wr.dstSet = t.set;
+        wr.descriptorCount = 1;
+        wr.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        wr.pImageInfo = &ii;
+        vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
+        if (slot == uiTextures_.size()) uiTextures_.push_back(t);
+        else uiTextures_[slot] = t;
+        return static_cast<int>(slot);
     }
 
     void releaseOverlayTexture(int handle) override {
@@ -2457,7 +2482,6 @@ private:
     VkPipeline uiPipeline_ = VK_NULL_HANDLE;
     VkDescriptorPool uiPool_ = VK_NULL_HANDLE;
     VkSampler uiSampler_ = VK_NULL_HANDLE;
-    struct UiTexture { Image img; VkDescriptorSet set = VK_NULL_HANDLE; };
     std::vector<UiTexture> uiTextures_;  // index = handle; img.img null = free slot
     Buffer uiVerts_, uiIdx_;
     Buffer partVerts_;                       // particle quads, rewritten every frame
