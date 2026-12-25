@@ -2945,11 +2945,14 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright && (!playing() || session->parser().serverinfo.contains("*cheats")), err)) return fail(err);
             // Everything moves on every frame, not only when a packet comes.
-            motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing() && settings.module["cl_predict_players"] != "0", collision ? &*collision : nullptr, settings.noLerp});
+            const auto number = [&](const char* name) { return std::strtof(settings.module[name].c_str(), nullptr); };
+            motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp,
+                                  number("cl_predict_players") != 0, number("cl_predict_half") != 0, number("cl_predict_scale") != 0, static_cast<int>(number("cl_predict_lerp")), number("_cl_predict_lerp_time") / 1000});
             if (playing()) {
                 qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
                 if (collision && ps.stats[0] > 0) {
-                    own.smooth = std::strtof(settings.module["cl_predict_smoothview"].c_str(), nullptr);
+                    own.smooth = number("cl_predict_smoothview");
+                    own.predict = number("cl_nopred") == 0;
                     own.frame(ps, *collision, session->pending(), motion);
                     for (int k = 0; k < 3; k++) me.origin[k] = own.origin[k];
                 } else own.reset();

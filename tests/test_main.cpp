@@ -2167,6 +2167,47 @@ static void testMotion() {
     p.now = 3.5;
     m.frame(p, 3.5, {true, &*c});
     assert(std::fabs(m.player(3, p.playerStates[3]).origin[0] + 200) < 8);
+    {  // cl_predict_*: a runner on a straight line, 20 ms ahead of the packet
+        const auto runner = [&](Motion::View v, float speed) {
+            SvcParser q{SvcEvents{}};
+            Motion g;
+            q.players[0].ping = 50;
+            v.playing = true;
+            for (int i = 1; i <= 200; i++) {
+                q.now = i * 0.013;
+                q.lastSequence = i;
+                q.playerStates[3].sequence = q.playerStates[0].sequence = i;
+                q.playerStates[3].velocity[0] = speed;
+                q.playerStates[3].origin[0] = static_cast<float>(speed * q.now);
+                g.frame(q, q.now, v);
+            }
+            return g.player(3, q.playerStates[3]).origin[0] - q.playerStates[3].origin[0];
+        };
+        const float full = runner({}, 320), stands = movevars(SvcParser{SvcEvents{}}).maxspeed;
+        Motion::View half, scaled, off;
+        half.half = scaled.scale = true;
+        off.guess = false;
+        assert(full > 3 && std::fabs(runner(half, 320) - full / 2) < 0.2f && runner(off, 320) < -3);
+        assert(stands <= 0 || std::fabs(runner(scaled, stands / 4) - runner({}, stands / 4) / 4) < 0.2f);
+        // a guess that was wrong: gone at once, evenly in 40 ms, or two thirds in 40 ms
+        for (int lerp : {0, 1, 2}) {
+            Motion::View v;
+            v.playing = true;
+            v.lerp = lerp;
+            SvcParser q{SvcEvents{}};
+            Motion g;
+            for (int i = 1; i <= 50; i++) {
+                q.now = i * 0.013;
+                q.lastSequence = q.playerStates[3].sequence = q.playerStates[0].sequence = i;
+                if (i == 50) q.playerStates[3].origin[0] = 20;
+                g.frame(q, q.now, v);
+            }
+            assert(std::fabs(g.player(3, q.playerStates[3]).origin[0] - (lerp ? 0 : 20)) < 0.1f);
+            g.frame(q, q.now + 0.041, v);
+            const float left = 20 - g.player(3, q.playerStates[3]).origin[0];
+            assert(lerp == 2 ? left > 6 && left < 8 : std::fabs(left) < 0.1f);
+        }
+    }
     m.frame(p, 3.501, {true, nullptr, true});  // cl_nolerp
     assert(m.player(3, p.playerStates[3]).origin[0] == -200);
 

@@ -93,6 +93,10 @@ struct Opt {
 // One line under a row, where the name does not say enough. nullptr: none.
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
+        {"cl_nopred", "Your view answers the keys at once. Off: only after your ping."},
+        {"cl_predict_half", "Half: they overshoot less when they turn, but your aim must lead them."},
+        {"cl_predict_scale", "Players who stand or start to move tremble less."},
+        {"cl_predict_lerp", "What happens when a player was not where we guessed. Off: a jump to the right place."},
         {"cl_nopred_weapon", "Shots show at once instead of after your ping. Off turns off all of the weapon rows below."},
         {"cl_predict_weaponsound", "With antilag 1: only on servers that make up for your ping (sv_antilag 1)."},
         {"cl_predict_projectiles", "With antilag 1: only on servers that make up for your ping (sv_antilag 1)."},
@@ -1004,6 +1008,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
             toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
+            pick("predicao", "Predict my movement", "cl_nopred", mod("cl_nopred"), {{"On", "0"}, {"Off", "1"}}),
             pick("predicao", "Predict my weapons", "cl_nopred_weapon", mod("cl_nopred_weapon"), {{"On", "0"}, {"Off", "1"}}),
             pick("predicao", "Weapon sounds", "cl_predict_weaponsound", mod("cl_predict_weaponsound"), {{"Off", "0"}, {"With antilag 1", "1"}, {"Always", "2"}}),
             pick("predicao", "Rockets, grenades and nails", "cl_predict_projectiles", mod("cl_predict_projectiles"), {{"Off", "0"}, {"With antilag 1", "1"}, {"Always", "2"}}),
@@ -1017,6 +1022,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("predicao", "Commands to wait before a shot shows", "cl_predict_buffer", mod("cl_predict_buffer"), {{"0", "0"}, {"1", "1"}, {"2", "2"}, {"3", "3"}}),
             toggle("predicao", "Timing of the old antilag", "cl_predict_legacy", mod("cl_predict_legacy") != "0", "On", "Off"),
             toggle("predicao", "Other players ahead of the packets", "cl_predict_players", mod("cl_predict_players") != "0", "On", "Off"),
+            pick("predicao", "How far ahead", "cl_predict_half", mod("cl_predict_half"), {{"Where the server has them", "0"}, {"Half of the way", "1"}}),
+            toggle("predicao", "Less for slow players", "cl_predict_scale", mod("cl_predict_scale") != "0", "On", "Off"),
+            pick("predicao", "Smooth the other players", "cl_predict_lerp", mod("cl_predict_lerp"), {{"Off", "0"}, {"Evenly", "1"}, {"Fast, then slowly", "2"}}),
+            pick("predicao", "Time to smooth them", "_cl_predict_lerp_time", mod("_cl_predict_lerp_time"), {{"20 ms", "20"}, {"40 ms", "40"}, {"80 ms", "80"}}),
             toggle("predicao", "Server's game module (CSQC)", "cl_csqc", mod("cl_csqc") != "0", "On", "Off"),
             toggle("predicao", "Built-in prediction (EZCSQC)", "cl_pext_ezcsqc", mod("cl_pext_ezcsqc") != "0", "On", "Off"),
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),

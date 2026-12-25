@@ -14,6 +14,10 @@ constexpr float kSnap = 64, kSnapSpeed = 3000;  // farther and faster than any m
 
 float fadeAfter(double t) { return static_cast<float>(std::exp(-t / kFade)); }
 float fadeAfter(double t, float smooth) { return smooth < 0.1f ? 0 : fadeAfter(t / std::min(smooth, 2.0f)); }
+float fadeAfter(double t, const Motion::View& v) {
+    if (!v.lerp || v.lerpTime <= 0) return 0;
+    return static_cast<float>(v.lerp == 1 ? std::max(0.0, 1 - t / v.lerpTime) : std::exp(-t / v.lerpTime));
+}
 float length(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 }  // namespace
 
@@ -44,10 +48,11 @@ void Motion::frame(const SvcParser& p, double now, const View& v) {
     const int players = newestPlayerSequence(p), newest = std::max(players, p.validSequence);
     if (newest != sequence_) take(p, v, newest, players);  // a packet with only text or sounds says nothing here
     fade_ = fadeAfter(now_ - taken_);
+    playerFade_ = v.playing && v.guess ? fadeAfter(now_ - taken_, v) : fade_;
 }
 
 void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
-    const float oldFade = fadeAfter(now_ - taken_);
+    const float otherFade = fadeAfter(now_ - taken_), playerFade = v.playing && v.guess ? fadeAfter(now_ - taken_, v) : otherFade;
     // When the packet was due: one every step_, pulled a little towards each arrival. Taken as they arrive, the network's
     // jitter would look like things speeding up and slowing down. An MVD has the exact times.
     const bool first = !packets_;
@@ -81,7 +86,7 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
         const bool fresh = !k.packet || k.packet != packets_ - 1 || k.model != model || (far > kSnap && far > kSnapSpeed * std::max(dt, step_));
         Pose was;
         if (fresh) k = Track{};  // new, or somewhere else at once: nothing to blend from
-        else was = at(k, oldFade);
+        else was = at(k, i < kMaxClients ? playerFade : otherFade);
         if (fresh || dt > 0.0005) {
             float change[3];
             for (int j = 0; j < 3; j++) {
@@ -101,9 +106,14 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
         k.model = model;
         k.late = late;
         k.leg = 0;
+        // Only the lead gets shorter: with less of the time since the packet too, they would tremble at every packet.
+        if (vel && late < 0) {
+            if (v.half) k.late *= 0.5;
+            if (v.scale && moves.maxspeed > 0) k.late *= std::min(1.0f, (std::fabs(vel[0]) + std::fabs(vel[1]) + std::fabs(vel[2])) / moves.maxspeed);
+        }
         if (s && !p.paused) {  // far enough for the next packet to be lost
             if (!solids) solids = solidsOf(p);
-            k.leg = static_cast<float>(std::clamp((packet_ - k.t - late + 2 * step_) / 2, 0.01, 0.05));
+            k.leg = static_cast<float>(std::clamp((packet_ - k.t - k.late + 2 * step_) / 2, 0.01, 0.05));
             Usercmd u;
             PmoveState m = pmoveState(p, *s);
             for (int j = 0; j < 3; j++) u.angles[j] = ang[j];
@@ -123,7 +133,7 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
     for (int j = 0; j < kMaxClients; j++) {
         const PlayerState& s = p.playerStates[j];
         if (!s.sequence || s.sequence != players) continue;
-        const bool guess = v.playing && j != p.playernum;
+        const bool guess = v.playing && v.guess && j != p.playernum;
         // msec: how long before this packet the server ran that player's last command
         sample(static_cast<size_t>(j), 0, packet_ - s.msec * 0.001, 0, guess ? -ahead : step_, s.origin, s.viewangles,
                guess ? s.velocity : nullptr, guess && v.world ? &s : nullptr);
@@ -143,7 +153,7 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
 
 Motion::Pose Motion::shown(size_t i, const float origin[3], const float angles[3]) const {
     const Track* t = packets_ && i < tracks_.size() && tracks_[i].packet == packets_ ? &tracks_[i] : nullptr;
-    if (t && !raw_) return at(*t, fade_);
+    if (t && !raw_) return at(*t, i < kMaxClients ? playerFade_ : fade_);
     Pose p{{origin[0], origin[1], origin[2]}, {angles[0], angles[1], angles[2]}, {0, 0, 0}};
     if (t) std::copy(t->vel, t->vel + 3, p.velocity);
     return p;
@@ -170,6 +180,17 @@ void addPlayers(Solids& to, const SvcParser& p, const Motion& m) {
 
 void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& in, const Motion& m) {
     if (p.paused && have_) return;
+    if (!predict) {
+        have_ = false;
+        base_ = Base{};
+        base_.state = pmoveState(p, p.playerStates[p.playernum]);
+        std::copy(base_.state.origin, base_.state.origin + 3, origin);
+        std::copy(base_.state.velocity, base_.state.velocity + 3, velocity);
+        playerMove(c, solidsOf(p).ents, movevars(p), pmoveCmd(Usercmd{}, 1), base_.state);  // for the ground and the water
+        onground = base_.state.onground;
+        stairs_ = Stairs{origin[2]};
+        return;
+    }
     const double now = m.now();
     const float dt = have_ ? static_cast<float>(std::clamp(now - last_, 0.0, 0.1)) : 0.0f;
     last_ = now;

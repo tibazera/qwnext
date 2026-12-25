@@ -23,6 +23,11 @@ public:
         bool playing = false;
         const Collision* world = nullptr;  // playing: the players ahead run into walls, fall and land on the way
         bool raw = false;                  // cl_nolerp: just what the newest packet says
+        bool guess = true;                 // cl_predict_players 0: playing too, the other players are one packet late
+        bool half = false;                 // cl_predict_half: only half of the way ahead
+        bool scale = false;                // cl_predict_scale: less of it for who is slower than a run
+        int lerp = 2;                      // cl_predict_lerp: corrections of players 0 at once, 1 evenly, 2 fast, then slowly
+        double lerpTime = 0.04;            // _cl_predict_lerp_time, seconds
     };
 
     void reset() { *this = Motion{}; }
@@ -60,7 +65,7 @@ private:
     double packet_ = 0;              // the same, without the network's jitter
     double offset_ = 0;              // our clock minus the server's (stat 17)
     double step_ = 0.013;            // seconds between packets
-    float fade_ = 0;                 // how much of the corrections is left
+    float fade_ = 0, playerFade_ = 0;  // how much of the corrections is left
 };
 
 // The other players, where they are drawn: they stop a player too (CL_SetSolidPlayers).
@@ -88,9 +93,10 @@ struct Stairs {
 // A correction by the server fades instead of jumping, a lift carries the eye, and stairs are climbed, not jumped.
 class OwnView {
 public:
-    void reset() { const float s = smooth; *this = OwnView{}; smooth = s; }
+    void reset() { const float s = smooth; const bool on = predict; *this = OwnView{}; smooth = s; predict = on; }
     // After Motion::frame of the same frame. Holds still while the server is paused.
     void frame(const SvcParser& p, const Collision& c, const PendingMoves& in, const Motion& m);
+    bool predict = true;  // cl_nopred: off, just where the server has us
     float smooth = 1;  // cl_predict_smoothview: how slowly a correction fades; 0: at once
     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};  // the eye is 22 above origin
     bool onground = false;
