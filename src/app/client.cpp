@@ -393,6 +393,7 @@ int main(int argc, char** argv) {
         bool left = false, right = false, lookup = false, lookdown = false;  // turning with keys
         uint8_t impulse = 0, after = 0;  // after: the impulse of the next frame
         bool swimUp = false;  // jump, held under water
+        bool rightLast = false;  // of moveleft and moveright, the last one pressed (cl_socd)
         float angles[3] = {0, 0, 0};
         uint64_t setSeen = 0;  // svc_setangle messages already applied
     } play;
@@ -1217,6 +1218,7 @@ int main(int argc, char** argv) {
             if (b == &play.attack && c[0] == '+' && cvarInt("cl_weaponpreselect")) play.impulse = static_cast<uint8_t>(pickWeapon());
             if (b == &play.attack && c[0] == '-' && play.attack && weaponMode("cl_weaponhide", 2))  // the shot first, then the weapon away
                 play.after = static_cast<uint8_t>(cvarInt("cl_weaponhide_axe") ? 1 : qw::bestWeapon({2}, stats(), 1));
+            if (c[0] == '+' && !*b && (b == &play.moveleft || b == &play.moveright)) play.rightLast = b == &play.moveright;
             *b = c[0] == '+';
             if (*b) play.tapped |= b == &play.attack ? 1 : b == &play.jump ? 2 : 0;
             return;
@@ -1244,6 +1246,16 @@ int main(int argc, char** argv) {
         auto setVar = [&](const std::string& n, const std::string& v) {
             if (!qw::Settings::scriptName(n) || v.find_first_of("\"\r\n") != std::string::npos || v.size() > 1024) { console.print(c + ": invalid name or value"); return; }
             if (n == "rate" && !qw::validRate(v)) { console.print("rate: 500-300000"); return; }
+            if (n == "cl_idrive") { runCommand({"set", "cl_socd", v}); return; }  // its older name
+            if (n == "cl_socd") {  // a help to strafe: as in ezQuake the others are told, and it stays as it is during a match
+                if (v != "0" && v != "1" && v != "2" && v != "3") { console.print("cl_socd: 0 to 3"); return; }
+                if (playing() && v != cvar(n).value_or("0")) {
+                    const auto st = parser()->serverinfo.find("status");
+                    const std::string status = st == parser()->serverinfo.end() ? "" : qw::lowerName(st->second);
+                    if (status != "standby") { console.print("cl_socd: not during the match"); return; }
+                    runCommand({"say", "side", "step", "aid", "(strafescript):", v == "0" ? "off" : "on"});
+                }
+            }
             if (!cvar(n) && settings.cvars().contains(n)) { runCommand({n, v}); return; }
             if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: too many variables"); return; }
             if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
@@ -2970,7 +2982,7 @@ int main(int argc, char** argv) {
             // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
             const auto speed = [&](const char* n) { return std::clamp(cvarInt(n), 0, 4000) / (settings.alwaysRun ? 1 : 2); };
             c.forward = static_cast<int16_t>((play.forward ? speed("cl_forwardspeed") : 0) - (play.back ? speed("cl_backspeed") : 0));
-            c.side = static_cast<int16_t>((play.moveright - play.moveleft) * speed("cl_sidespeed"));
+            c.side = static_cast<int16_t>(qw::sideOf(play.moveleft, play.moveright, play.rightLast, cvarInt("cl_socd")) * speed("cl_sidespeed"));
             c.up = static_cast<int16_t>(((play.moveup || play.swimUp || (flying && play.jump)) - play.movedown) * speed("cl_upspeed"));
         };
         auto drive = [&] {
@@ -2989,6 +3001,7 @@ int main(int argc, char** argv) {
             }
             play.tapped = 0;
             c.impulse = std::exchange(play.impulse, std::exchange(play.after, uint8_t{0}));
+            session->setCopies(cvarInt("cl_c2sdupe"));
             session->setCmd(c);
         };
         if ((playing() || flying) && !menu.open && !console.open && !hudEditing) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150

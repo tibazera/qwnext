@@ -347,6 +347,7 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`cl_weaponpreselect`**: 1 só troca no `+attack`; 2 troca na hora se o `+attack` está preso; 3 e 4 são 1 e 2 só em deathmatch 1.
 - **`cl_weaponhide`** (2 = só em deathmatch 1): ao soltar o tiro, volta à espingarda, ou ao machado com `cl_weaponhide_axe`. **`cl_weaponforgetorder`** esquece a lista depois de escolher.
 - Um clique mais curto que um pacote atira com a arma certa e só depois a guarda: `LiveSession` segura até dois impulses.
+- **`cl_socd`** (ou `cl_idrive`, o nome antigo; menu Controls, "Left and right held together"): com as duas teclas de lado apertadas, `0` (padrão) para, `1` vale a última, `2` a esquerda, `3` a direita. Como no ezQuake, mudar isso durante a partida é recusado, e fora dela o chat avisa os outros.
 - **`cl_smartjump`** (ligado): o pulo sobe quando o jogador nada.
 
 ### Mensagens de time (`teamplay.{h,cpp}`)

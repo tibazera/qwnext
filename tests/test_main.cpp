@@ -1677,6 +1677,7 @@ static void testProxyRoute() {
 }
 
 static void testNetTrace() {
+    assert(sideOf(true, false, true, 0) == -1 && sideOf(true, true, true, 0) == 0 && sideOf(true, true, true, 1) == 1 && sideOf(true, true, false, 1) == -1 && sideOf(true, true, true, 2) == -1 && sideOf(true, true, false, 3) == 1);
     NetTrace t;
     double now = 1;
     for (int k = 0; k < 300; k++, now += 0.013) t.sent(50, now), t.came(20.0f + static_cast<float>(k % 2), 100, 0, 0, now);

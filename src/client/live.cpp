@@ -177,6 +177,7 @@ public:
         cmd_.buttons |= tapped_;
     }
     uint8_t nextImpulse_ = 0;
+    int copies_ = 0;
     std::vector<ServerPrint> prints_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
@@ -706,7 +707,7 @@ void Session::sendMove() {
     w.u8(clc_move);
     size_t checksumIndex = w.size();
     w.u8(0);
-    w.u8(0);  // packet loss percentage; ponytail: always 0, report the real value when the HUD needs it
+    w.u8(static_cast<uint8_t>(std::clamp(net().loss, 0, 100)));  // the server shows it to everyone, on the scoreboard
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
     sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
@@ -752,7 +753,7 @@ void Session::sendMove() {
         }
     }
     auto pkt = chan_->transmit(w.buf);
-    sock_.send(server_, pkt.data(), pkt.size());
+    for (int i = 0; i <= copies_; i++) sock_.send(server_, pkt.data(), pkt.size());  // the server drops a sequence it has seen
     ++packetsOut_;
     trace_.sent(static_cast<int>(pkt.size()), clock());
 }
@@ -1103,6 +1104,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::setCopies(int more) { s_->copies_ = std::clamp(more, 0, 3); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }

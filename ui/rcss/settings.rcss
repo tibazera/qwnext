@@ -63,3 +63,12 @@ hudset.on b { color: #ffffff; font-weight: bold; }
 @media (max-width: 1500dp) {
   .cfg-cmd { display: none; }
 }
+/* Small windows (1280x720 and near): the words to pick from go under their label, and the list of parts fits. */
+@media (max-width: 1500dp) {
+  .cfg-row.wide { display: block; }
+  .cfg-row.wide .cfg-ctl { width: auto; margin-left: -8dp; }
+  .cfg-row.wide .cfg-icon { float: right; margin: 0; }
+}
+@media (max-height: 860dp) {
+  sec { height: 36dp; line-height: 36dp; }
+}

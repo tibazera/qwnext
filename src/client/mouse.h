@@ -6,6 +6,12 @@
 namespace qw {
 
 // Reads one of the m_* variables.
+// cl_socd, with both side keys held: 0 they cancel out, 1 the last one pressed wins, 2 always the left, 3 always the right.
+inline int sideOf(bool left, bool right, bool rightLast, int socd) {
+    if (!left || !right || socd < 1 || socd > 3) return right - left;
+    return (socd == 1 ? rightLast : socd == 3) ? 1 : -1;
+}
+
 using MouseVar = std::function<std::string(const char*)>;
 
 class Mouse {

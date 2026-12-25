@@ -92,7 +92,8 @@ Em `tests/test_main.cpp`:
 
 ## 4. Limites conhecidos e próximos passos
 - Não há fragmentação de pacotes grandes. O QW 28 não usa; o FTE negocia isso como `PROTOCOL_VERSION_FRAGMENT` ("FRAG"), que fica para depois do M1.
-- O byte de perda do `clc_move` é sempre 0. Ele vai passar a mostrar a perda real quando existir HUD (`ponytail:` no código).
+- O byte de perda do `clc_move` leva a perda medida (`net().loss`), que o servidor repassa a todos: é o PL do nosso jogador no placar. Até 25/12/2026 ia sempre 0.
+- **`cl_c2sdupe 0..3`** (menu Player, "Send each move again") manda cada pacote de movimento de novo, contra perda. O servidor descarta a sequência repetida. Desligado por padrão: cada pacote já leva os três últimos movimentos.
 
 ## Envio regular (`cl_steadysend`)
 
