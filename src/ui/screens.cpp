@@ -212,6 +212,8 @@ struct Screens::Impl {
     Rml::DataModelHandle conModel;
     std::vector<std::vector<TextRun>> conLines, notify, center;  // lines of coloured pieces
     std::vector<HudState::Label> labels;
+    bool stats = false;
+    std::string scoreFill = "#0a0d13f0";
     std::string scoreTitle, scoreInfo;
     bool grouped = false, dense = false;
     std::string spectators, speed, crossColor = "#ffffffd0", crossSize = "22dp";
@@ -555,6 +557,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("score_info", &m.scoreInfo);
     hc.Bind("grouped", &m.grouped);
     hc.Bind("dense", &m.dense);
+    hc.Bind("stats", &m.stats);
+    hc.Bind("score_fill", &m.scoreFill);
     hc.Bind("spectators", &m.spectators);
     hc.Bind("speed", &m.speed);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
@@ -564,6 +568,11 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         r.RegisterMember("ping", &HudState::Row::ping);
         r.RegisterMember("pl", &HudState::Row::pl);
         r.RegisterMember("minutes", &HudState::Row::minutes);
+        r.RegisterMember("kills", &HudState::Row::kills);
+        r.RegisterMember("deaths", &HudState::Row::deaths);
+        r.RegisterMember("mates", &HudState::Row::mates);
+        r.RegisterMember("self", &HudState::Row::self);
+        r.RegisterMember("fill", &HudState::Row::fill);
         r.RegisterMember("head", &HudState::Row::head);
         r.RegisterMember("lagging", &HudState::Row::lagging);
         r.RegisterMember("losing", &HudState::Row::losing);
@@ -972,7 +981,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
             toggle("efeitos", "View bob", "cl_bob", settings.viewBob, "On", "Off"),
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
-            toggle("hud", "Names over players", "scr_autoid", settings.autoId, "Shown", "Hidden"),
+            pick("hud", "Over players", "scr_autoid", std::to_string(settings.autoId), {{"Nothing", "0"}, {"Name", "1"}, {"+ bars", "2"}, {"+ armor", "3"}, {"+ RL", "4"}, {"+ weapon", "5"}}),
+            toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
+            toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
+            toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
             toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
             toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
@@ -1300,6 +1312,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
         sync(m.hudModel, "grouped", m.grouped, hud->grouped);
         sync(m.hudModel, "dense", m.dense, hud->rows.size() > 18);
+        sync(m.hudModel, "stats", m.stats, hud->stats);
+        sync(m.hudModel, "score_fill", m.scoreFill, hud->scoreFill);
         sync(m.hudModel, "spectators", m.spectators, hud->spectators);
         sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::vector<TextRun>>{} : runsOf(hud->notify, "#e8edf4"));

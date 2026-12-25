@@ -223,7 +223,7 @@ Settings Settings::parse(const std::string& text) {
             if (!value.empty() && !*e && v >= 0 && v <= 1) s.contentBlend = static_cast<int>(v * 100 + 0.5f);
         }
         else if (key == "r_bloom" && (value == "0" || value == "1")) { s.bloom = value == "1"; sawBloom = true; }
-        else if (key == "scr_autoid" && (value == "0" || value == "1")) s.autoId = value == "1";
+        else if (key == "scr_autoid" && value.size() == 1 && value[0] >= '0' && value[0] <= '6') s.autoId = value[0] - '0';
         else if (key == "con_notifytime" || key == "_con_notifylines") {
             char* e = nullptr;
             const long v = std::strtol(value.c_str(), &e, 10);
@@ -322,7 +322,7 @@ std::string Settings::serialize() const {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
-    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + (autoId ? "1" : "0") + "\ncon_notifytime " + std::to_string(notifyTime) +
+    }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + std::to_string(autoId) + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\nm_pitch " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mPitch); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
            "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
         std::string t;

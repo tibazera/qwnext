@@ -85,6 +85,16 @@ struct EzHudState {
     bool operator==(const EzHudState&) const = default;
 };
 
+// scr_autoid: what is written over a player, around the point (x, y) over the head, in 2D units like the rest.
+struct NameTag {
+    float x = 0, y = 0;
+    std::string name;  // in Quake's characters
+    int health = 0, armor = 0, items = 0;
+    bool known = false;  // the three above: a demo or QTV of everybody, or a teammate's //tinfo
+    bool mate = false;   // seen while playing: scr_autoid_ingame's two short lines, not the bars
+};
+std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const Lookup& cvar);
+
 // Every cvar of the elements that exist here, with ezQuake's defaults (part of scriptDefaults).
 const std::map<std::string, std::string>& hudDefaults();
 

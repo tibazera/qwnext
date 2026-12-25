@@ -617,6 +617,9 @@ int main(int argc, char** argv) {
     std::string ownFrag;
     double fragAt = -1;
     int fragSlot = -1;
+    struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0; };
+    std::map<std::string, Tally> tally;  // by name, out of the death messages: of this match, or since we came
+    struct { int server = -1; double now = 0; bool standby = false; } tallied;
     std::string hudFolder;
     qw::HudPainter hudPainter(*r, [&](const std::string& name) -> std::optional<qw::Picture> {
         if (name == "#") {
@@ -682,6 +685,14 @@ int main(int argc, char** argv) {
             return n == myName || (teamGame && at < teams.size() && teams[at] == myTeam);
         };
         const bool triggers = cvarInt("tp_msgtriggers") && (playing() ? !qw::rulesetOf(settings.ruleset).noTriggers : !cvarInt("cl_restrictions"));
+        {
+            const auto st = ps.serverinfo.find("status");
+            const std::string status = st == ps.serverinfo.end() ? "" : qw::lowerName(st->second);
+            const bool standby = status == "standby" || status == "countdown";
+            // another map, the match begins, or a demo went back. ponytail: after going back it counts from there on
+            if (ps.servercount != tallied.server || (tallied.standby && !standby) || ps.now < tallied.now - 1) tally.clear();
+            tallied = {ps.servercount, ps.now, standby};
+        }
         for (const qw::ServerPrint& print : lines) {
             const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredtext") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
@@ -709,6 +720,9 @@ int main(int argc, char** argv) {
             if (where) console.print(line);
             if (where == 1) notifyLines.push_back({wall, line});
             if (!o) continue;
+            if (!o->victim.empty()) tally[o->victim].deaths++;
+            if (o->suicide) tally[o->victim.empty() ? o->killer : o->victim].self++;
+            else if (!o->killer.empty()) (o->teamkill ? tally[o->killer].mates : tally[o->killer].kills)++;
             const bool mine = !myName.empty() && (o->killer == myName || o->victim == myName);
             if (mine && o->killer == myName && !o->victim.empty() && !ours(o->victim) && !o->teamkill && !o->suicide) {
                 ownFrag = myName + " > " + o->victim;
@@ -718,8 +732,8 @@ int main(int argc, char** argv) {
             if (cvarInt("r_tracker") && (cvarInt("r_tracker_frags") == 2 || (cvarInt("r_tracker_frags") == 1 && mine))) {
                 const bool friends = o->teamkill || (!o->killer.empty() && !o->victim.empty() && ours(o->killer) && ours(o->victim));
                 const char* look = friends ? "team" : ours(o->victim) ? "bad" : ours(o->killer) ? "good" : "";
-                kills.push_back({wall, {o->killer, o->weapon, o->victim.empty() ? "aliado" : o->victim, look}});
-                if (o->killer.empty() && o->teamkill) kills.back().second.killer = "aliado";
+                kills.push_back({wall, {o->killer, o->weapon, o->victim.empty() ? "teammate" : o->victim, look}});
+                if (o->killer.empty() && o->teamkill) kills.back().second.killer = "teammate";
                 if (o->suicide) kills.back().second.look = ours(o->victim) ? "bad self" : "self";
             }
             if (!playing() || o->killer != myName || o->victim == myName) continue;
@@ -1529,11 +1543,16 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (!blank(v)) { if (settings.setModule(c, v)) saveSettings(); else console.print(c + ": a number"); }
             console.print(c + " " + settings.module[c]);
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "scr_autoid" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "scr_autoid") {
+            const std::string v = rest();
+            if (v.size() == 1 && v[0] >= '0' && v[0] <= '6') { settings.autoId = v[0] - '0'; saveSettings(); }
+            else if (!blank(v)) console.print(c + ": 0 nothing, 1 names, 2 bars, 3 armor, 4 rocket launchers, 5 best weapon");
+            console.print(c + " " + std::to_string(settings.autoId));
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
-                    : c == "cl_run" ? settings.alwaysRun : c == "scr_autoid" ? settings.autoId
+                    : c == "cl_run" ? settings.alwaysRun
                     : c == "cl_chasecam" ? settings.chaseCam
                     : c == "r_fastsky" ? settings.fastSky
                     : c == "r_drawflat" ? settings.drawFlat
@@ -1713,6 +1732,10 @@ int main(int argc, char** argv) {
     };
     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+    auto wantedScale = [&](int ph) {
+        const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());
+        return wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5);
+    };
     // hud_style ezquake: what the elements show, then their quads, under the menus.
     auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
         if (settings.hudStyle != "ezquake" || !settings.showHud) { pickups = {}; return; }
@@ -1722,8 +1745,7 @@ int main(int argc, char** argv) {
             if (folder != hudFolder) hudPainter.reload();
             hudFolder = folder;
         }
-        const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());
-        hudScale = static_cast<float>(wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5));
+        hudScale = static_cast<float>(wantedScale(ph));
         const qw::SvcParser& ps = *parser();
         const int who = playing() ? ps.playernum : scene.tracked;
         const int conLine = console.open ? static_cast<int>(static_cast<float>(ph) * static_cast<float>(settings.conSize) / 100 / hudScale) : 0;
@@ -1796,8 +1818,7 @@ int main(int argc, char** argv) {
             if (!ownFrag.empty() && wall - fragAt < cvarFloat("hud_ownfrags_timeout")) s.ownFrag = ownFrag;
             if (ezHud.shown("tracker"))
                 for (const auto& k : hs.kills) {
-                    const auto name = [](const std::string& t) { return t == "aliado" ? std::string("teammate") : t; };
-                    s.tracker.push_back(name(k.killer) + (k.weapon.empty() ? " > " : " [" + k.weapon + "] ") + name(k.victim));
+                    s.tracker.push_back(k.killer + (k.weapon.empty() ? " > " : " [" + k.weapon + "] ") + k.victim);
                 }
             if (ezHud.shown("notify")) s.notify = hs.notify;
             if (session) {
@@ -2643,7 +2664,10 @@ int main(int argc, char** argv) {
                         const qw::Collision::Trace t = collision->trace({qw::Collision::Physent{}}, cam.origin, back);
                         for (int k = 0; k < 3; k++) end[k] = cam.origin[k] + (back[k] - cam.origin[k]) * std::max(0.f, t.fraction - 0.05f);
                     }
+                    const float room = std::hypot(end[0] - cam.origin[0], end[1] - cam.origin[1], end[2] - cam.origin[2]);
                     for (int k = 0; k < 3; k++) cam.origin[k] = end[k];
+                    if (room < 48)  // back to a wall: the body would fill the view
+                        std::erase_if(scene.entities, [&](const qw::SceneEntity& e) { return scene.tracked >= 0 && !e.number && (e.slot == scene.tracked || e.holder == scene.tracked); });
                 }
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
                 const bool ownStats = scene.tracked == ps.playernum || ps.mvd || (session && session->active() && ps.spectator);
@@ -2793,26 +2817,38 @@ int main(int argc, char** argv) {
                     hs.scoreTitle = info("hostname");
                     hs.scoreInfo = ps.models.size() > 1 && ps.models[1].size() > 9 ? ps.models[1].substr(5, ps.models[1].size() - 9) : "";
                     for (const std::string& more : {info("mode"), info("status")}) if (!more.empty()) hs.scoreInfo += ", " + more;
+                    hs.stats = !tally.empty() && cvarInt("scr_scoreboard_showfrags");
+                    char fill[16];
+                    std::snprintf(fill, sizeof fill, "#0a0d13%02x", static_cast<unsigned>(std::clamp(cvarFloat("scr_scoreboard_fillalpha"), 0.0f, 1.0f) * 255 + 0.5f));
+                    hs.scoreFill = fill;
                     struct Sum { int frags = 0, players = 0, ping = 0, pl = 0; std::string top, bottom; };
                     std::map<std::string, Sum> teams;
                     std::vector<std::pair<int, qw::HudState::Row>> rows;
                     for (int k = 0; k < qw::kMaxClients; k++) {
                         const qw::PlayerInfo& pi = ps.players[k];
-                        const std::string name = shownName(qw::infoStr(pi.userinfo, "name"));
+                        const std::string own = qw::infoStr(pi.userinfo, "name");
+                        std::string name = shownName(own);
                         if (name.empty()) continue;
+                        if (const int chat = std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()); chat && cvarInt("scr_scoreboard_afk")) name += chat & 2 ? " (afk)" : " (chat)";
                         if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) { hs.spectators += (hs.spectators.empty() ? "" : ", ") + name; continue; }
                         const int c = qw::playerColors(pi.userinfo);
                         qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
                                             std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
                         r.lagging = pi.ping >= 100;
                         r.losing = pi.pl > 0;
+                        if (const auto t = tally.find(qw::qwReadable(own)); hs.stats && t != tally.end())
+                            r.kills = std::to_string(t->second.kills), r.deaths = std::to_string(t->second.deaths), r.mates = std::to_string(t->second.mates), r.self = std::to_string(t->second.self);
+                        else if (hs.stats) r.kills = r.deaths = r.mates = r.self = "0";
+                        const bool lit = r.me && cvarInt("scr_scoreboard_highlightself");
+                        if (cvarInt("scr_scoreboard_fillcolored")) r.fill = r.top + (lit ? "80" : "38");
+                        else if (lit) r.fill = "#ff8c1a3c";
                         Sum& s = teams[r.team];
                         s.frags += pi.frags; s.players++; s.ping += pi.ping; s.pl += pi.pl;
                         if (s.players == 1) { s.top = r.top; s.bottom = r.bottom; }
                         rows.push_back({pi.frags, std::move(r)});
                     }
                     const std::string tp = info("teamplay");
-                    hs.grouped = teams.size() >= 2 && !tp.empty() && tp != "0";
+                    hs.grouped = cvarInt("scr_scoreboard_teamsort") && teams.size() >= 2 && !tp.empty() && tp != "0";
                     std::stable_sort(rows.begin(), rows.end(), [&](const auto& a, const auto& b) {
                         if (hs.grouped && a.second.team != b.second.team) {
                             const int x = teams[a.second.team].frags, y = teams[b.second.team].frags;
@@ -2924,6 +2960,7 @@ int main(int argc, char** argv) {
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         const auto f1 = Clock::now();
         const bool gallery = assets && assets->map() == qw::kGalleryMap;
+        std::vector<qw::NameTag> tags;
         if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             const float d2r = 3.14159265f / 180, p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
             const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
@@ -2938,7 +2975,10 @@ int main(int argc, char** argv) {
                     const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal, sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
                     hs.labels.push_back({l.text, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
                 }
-            if (settings.autoId) for (const qw::SceneEntity& e : scene.entities) {
+            const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
+            const std::string mine = mates ? qw::infoStr(parser()->players[static_cast<size_t>(parser()->playernum)].userinfo, "team") : std::string();
+            const float unit = static_cast<float>(wantedScale(ph));
+            if (settings.autoId && (!mates || cvarInt("scr_autoid_ingame"))) for (const qw::SceneEntity& e : scene.entities) {
                 // live players only: their bodies come from player states (number 0); corpses are packet entities
                 if (e.slot < 0 || e.number || !qw::isBody(e.model) || e.slot == scene.tracked ||
                     e.slot >= static_cast<int>(parser()->players.size())) continue;
@@ -2953,11 +2993,21 @@ int main(int argc, char** argv) {
                 const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
                 const float sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
                 const std::string& ui = parser()->players[e.slot].userinfo;
-                std::string name = qw::qwReadable(qw::infoStr(ui, "name"));
-                if (name.empty()) continue;
-                hs.labels.push_back({name, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
+                const auto slot = static_cast<size_t>(e.slot);
+                const auto& live = parser()->teamInfo[slot];
+                const auto& x = parser()->playerStats[slot];
+                qw::NameTag t{sx / unit, sy / unit, qw::infoStr(ui, "name")};
+                if (t.name.empty()) continue;
+                if (mates) {
+                    if (parser()->now - live.when > 5 || mine.empty() || qw::infoStr(ui, "team") != mine) continue;
+                    t.mate = true;
+                    if (!live.nick.empty()) t.name = live.nick;
+                    t.health = live.health; t.armor = live.armor; t.items = live.items;
+                } else if (parser()->mvd) t.known = true, t.health = x[0], t.armor = x[4], t.items = x[15];
+                tags.push_back(std::move(t));
             }
         }
+        if (!tags.empty()) hudPainter.draw(overlay, qw::nameTags(tags, settings.autoId, cvar), static_cast<float>(wantedScale(ph)));
         if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
         if (const std::string image = cvar("crosshairimage").value_or(""); hasSource() && ready && !menu.open && settings.crosshair && !image.empty()) {
             const std::string pic = "crosshairs/" + image;

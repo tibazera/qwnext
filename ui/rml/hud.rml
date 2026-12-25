@@ -69,7 +69,6 @@ srow { display: flex; align-items: center; height: 30dp; padding: 0 16dp; font-s
 srow.head { height: 26dp; color: #a9b2c0; font-size: 13dp; }
 srow.team { margin-top: 6dp; height: 38dp; border-top: 1dp #ffffff24; color: #ffffff; font-weight: bold; font-size: 20dp; }
 .dense srow.team { height: 28dp; font-size: 17dp; margin-top: 2dp; }
-srow.me { background-color: #ff8c1a3c; }
 srow .frags { position: relative; display: block; width: 52dp; height: 22dp; line-height: 22dp; margin-right: 16dp; text-align: center;
               font-weight: bold; font-size: 18dp; color: #ffffff; }
 .dense srow .frags { height: 18dp; line-height: 18dp; font-size: 15dp; }
@@ -83,6 +82,9 @@ srow .frags b { position: absolute; left: 0; right: 0; top: 0; display: block; f
 srow .name { display: block; flex: 1; overflow: hidden; white-space: nowrap; }
 srow .tm { display: block; width: 110dp; overflow: hidden; white-space: nowrap; color: #c3cad5; }
 srow .n { display: block; width: 66dp; text-align: right; font-size: 15dp; color: #c3cad5; }
+#scores.wide { width: 960dp; margin-left: -480dp; }
+srow .n.k { color: #eef1f6; }
+#scores.wide srow .n { width: 76dp; }
 srow.head .n { font-size: 13dp; color: #a9b2c0; }
 srow .n.bad { color: #ff8f7d; font-weight: bold; }
 .plain #scores .title b, .plain srow.team, .plain srow .frags { font-family: Oxanium; }
@@ -155,17 +157,18 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <piece data-for="p : pieces"><img data-attr-src="p.src" data-style-left="p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/></piece>
   <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top"></sw><sw data-style-background-color="f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
 </div>
-<div id="scores" data-if="scores" data-class-dense="dense">
+<div id="scores" data-if="scores" data-class-dense="dense" data-class-wide="stats" data-style-background-color="score_fill">
   <div class="title"><b>{{ score_title }}</b><i>{{ score_info }}</i></div>
-  <srow class="head"><span class="frags">Frags</span><span class="name">Player</span><span class="tm" data-if="!grouped">Team</span><span class="n">Minutes</span><span class="n">Ping</span><span class="n">Loss</span></srow>
+  <srow class="head"><span class="frags">Frags</span><span class="name">Player</span><span class="tm" data-if="!grouped">Team</span><span class="n k" data-if="stats">Kills</span><span class="n k" data-if="stats">Deaths</span><span class="n k" data-if="stats">TKs</span><span class="n k" data-if="stats">Self</span><span class="n">Minutes</span><span class="n">Ping</span><span class="n">Loss</span></srow>
   <div data-for="r : rows">
     <srow class="team" data-if="r.head">
       <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span>
       <span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>
-    <srow data-if="!r.head" data-class-me="r.me">
+    <srow data-if="!r.head" data-style-background-color="r.fill">
       <span class="frags"><sw class="t" data-style-background-color="r.top"></sw><sw class="b" data-style-background-color="r.bottom"></sw><b>{{ r.frags }}</b></span>
       <span class="name">{{ r.name }}</span><span class="tm" data-if="!grouped">{{ r.team }}</span>
+      <span class="n k" data-if="stats">{{ r.kills }}</span><span class="n k" data-if="stats">{{ r.deaths }}</span><span class="n k" data-if="stats">{{ r.mates }}</span><span class="n k" data-if="stats">{{ r.self }}</span>
       <span class="n">{{ r.minutes }}</span><span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>
   </div>

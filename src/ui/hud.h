@@ -35,6 +35,8 @@ struct HudState {
     };
     std::vector<Frags> best;
     bool scores = false;  // Tab held: the scoreboard
+    bool stats = false;   // with kills, deaths, teammates and suicides
+    std::string scoreFill = "#0a0d13f0";
     std::string scoreTitle, scoreInfo;  // the server's name; map, mode and state of the match
     bool grouped = false;     // two or more teams: rows go under a heading per team
     std::string spectators;   // their names, "" when none
@@ -47,6 +49,7 @@ struct HudState {
         std::string name, team, frags, ping, pl, minutes, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
         bool me = false;                                  // the tracked or own player
         bool head = false;                                // a team: its name, frags, mean ping and loss
+        std::string kills, deaths, mates, self, fill = "transparent";
         bool lagging = false, losing = false;             // ping of 100 or more; any packet loss
         bool operator==(const Row&) const = default;
     };

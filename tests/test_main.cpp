@@ -2303,6 +2303,16 @@ static void testEzHud() {
         const auto it = scriptDefaults().find(n);
         return it == scriptDefaults().end() ? std::nullopt : std::optional(it->second);
     };
+    {  // over a player: name of 3 letters, mega health, 50 of yellow armour, an RL and an LG
+        NameTag t{100, 100, "abc", 150, 50, 16384 | 32 | 64, true, false};
+        const auto q = nameTags({t}, 5, cvar);
+        const auto filled = [&](float w, float y) { return std::any_of(q.begin(), q.end(), [&](const HudQuad& b) { return b.pic.empty() && b.x == 84 && b.w == w && b.y == y; }); };
+        assert(q[0].pic == "#" && q[0].x == 88 && q[0].y == 92 && filled(32, 84) && filled(16, 84) && filled(16, 79) && q.back().pic == "inv_srlaunch" && q.back().x == 58);
+        t.known = false;
+        assert(nameTags({t}, 5, cvar).size() == 3);
+        t.mate = true;
+        assert(nameTags({t}, 5, cvar).size() == 6 + 6);  // "50/150" over "abc rlg", whose space is not drawn
+    }
     EzHud hud;
     hud.configure(cvar);
     EzHudState s;

@@ -44,7 +44,7 @@ struct Settings {
     bool viewBob = true;
     bool noLerp = false;  // cl_nolerp: players and entities jump from packet to packet, as they come
     float fakeShaft = 1;  // cl_fakeshaft: 0 = lightning where the server last said, 1 = where the shooter looks now
-    bool autoId = true;
+    int autoId = 5;                         // scr_autoid: 1 names, 2 bars too, 3 the armour, 4 a rocket launcher, 5 the best weapon
     int notifyTime = 4, notifyLines = 4;   // ezQuake con_notifytime (1..20 s) / _con_notifylines (0..16) for on-screen prints
     float mYaw = 0.022f;                   // Quake m_yaw: degrees per pixel per sensitivity unit, sideways (negative inverts)
     bool chaseCam = false;

@@ -166,13 +166,83 @@ static int letters(const std::string& s) {
     }
     return n;
 }
+enum : int { kShells = 256, kNails = 512, kRockets = 1024, kCells = 2048, kGreen = 8192, kYellow = 16384, kRed = 32768, kRing = 524288, kPent = 1048576, kQuad = 4194304 };
+// SCR_DrawAutoID and SCR_DrawAutoIDStatus (hud_autoid.c)
+std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const Lookup& cvar) {
+    static const char* const kPic[] = {"inv_shotgun", "inv_sshotgun", "inv_nailgun", "inv_snailgun", "inv_rlaunch", "inv_srlaunch", "inv_lightng"};
+    static const char* const kShort[] = {"SG", "BS", "NG", "SN", "GL", "RL", "LG"};
+    std::vector<HudQuad> out;
+    if (tags.empty()) return out;
+    const auto text = [&](const std::string& n) { return cvar("scr_autoid" + n).value_or(""); };
+    const auto num = [&](const std::string& n) { return std::atoi(text(n).c_str()); };
+    const double wanted = std::atof(text("_scale").c_str());
+    const float k = wanted > 0 ? static_cast<float>(std::min(wanted, 8.0)) : 1;
+    const auto fill = [&](float x, float y, float w, Rgba c) { if (w > 0 && c[3]) out.push_back({"", x, y, w, 4 * k, {0, 0, 1, 1}, c, {}}); };
+    const auto write = [&](const std::string& t, float x, float y) {
+        Rgba tint{255, 255, 255, 255};
+        for (size_t i = 0; i < t.size(); i++) {
+            if (colourCode(t, i)) {
+                for (size_t c = 0; c < 3; c++) tint[c] = static_cast<uint8_t>(std::stoi(t.substr(i + 2 + c, 1), nullptr, 16) * 17);
+                i += 4;
+                continue;
+            }
+            const auto c = static_cast<unsigned char>(t[i]);
+            const float u = static_cast<float>(c & 15) / 16, v = static_cast<float>(c >> 4) / 16;
+            if ((c & 127) != 32) out.push_back({"#", x, y, 8 * k, 8 * k, {u, v, u + 1 / 16.f, v + 1 / 16.f}, tint, {}});
+            x += 8 * k;
+        }
+    };
+    const auto middle = [&](const std::string& t, float x, float y) { write(t, x - 4 * k * static_cast<float>(letters(t)), y); };
+    const auto shortened = [](std::string n, int most) { if (most > 0 && n.size() > static_cast<size_t>(most)) n.resize(static_cast<size_t>(most)); return n; };
+    const float nameUp = static_cast<float>(8 + num("_yoffset")) * k;
+    for (const NameTag& t : tags) {
+        const size_t armour = t.items & kGreen ? 1 : t.items & kYellow ? 2 : t.items & kRed ? 3 : 0;
+        static const char* const kArmour[] = {"&cfff", "&c0f0", "&cff0", "&cf00"};
+        if (t.mate) {
+            if (num("_ingame_armor_health"))
+                middle(kArmour[armour] + std::to_string(t.armor) + "&cfff/" + (t.health < 25 ? "&cf00" : t.health > 100 ? "&c9cf" : "&cfff") + std::to_string(t.health), t.x, t.y - 16 * k);
+            std::string line = shortened(t.name, num("_ingame_namelength"));
+            if (num("_ingame_weapon") && t.items & 96) line += (t.items & 96) == 96 ? " rlg" : t.items & 32 ? " rl" : " lg";
+            middle(line, t.x, t.y - nameUp);
+            continue;
+        }
+        const std::string name = shortened(t.name, num("_namelength"));
+        middle(name, t.x, t.y - nameUp);
+        if (!t.known || level < 2) continue;
+        const float half = (num("_barlength") > 0 ? static_cast<float>(num("_barlength")) : 4 * static_cast<float>(letters(name))) * k;
+        const float left = t.x - half, up = t.y - 16 * k;
+        const auto bar = [&](int value, const char* c) { fill(left, up, 2 * half * static_cast<float>(std::clamp(value, 0, 100)) / 100, colour(text(c))); };
+        fill(left, up, 2 * half, colour(text("_healthbar_bg_color")));
+        bar(t.health, "_healthbar_normal_color");
+        if (t.health > 250) bar(100, "_healthbar_unnatural_color");
+        else if (t.health > 100) {
+            bar(t.health - 100, "_healthbar_mega_color");
+            if (t.health > 200) bar(t.health - 200, "_healthbar_two_mega_color");
+        }
+        if (armour) {
+            Rgba c = colour(text(armour == 1 ? "_armorbar_green_armor" : armour == 2 ? "_armorbar_yellow_armor" : "_armorbar_red_armor"));
+            fill(left, up - 5 * k, 2 * half * static_cast<float>(std::clamp(t.armor, 0, 100)) / 100, c);
+            c[3] = 50;
+            fill(left, up - 5 * k, 2 * half, c);
+            if (level < 6 && level > 2) write(std::string(kArmour[armour]) + (armour == 1 ? "GA" : armour == 2 ? "YA" : "RA"), t.x - 8 * k, up - 15 * k);
+        }
+        if (level < 4 || num("_weapons") <= 0) continue;
+        int best = -1;
+        for (const char c : cvar("tp_weapon_order").value_or("") + "78654321")
+            if (best < 0 && c >= '2' && c <= '8' && t.items & 1 << (c - '2')) best = c - '2';
+        if (best < 0 || (level == 4 ? best != 5 : 1 << best < num("_weapons"))) continue;
+        if (num("_weaponicon")) {
+            out.push_back({kPic[best], left - 26 * k, up - 8 * k, 24 * k, 16 * k, {0, 0, best == 6 ? 0.5f : 1.f, 1}, {255, 255, 255, 255}, {}});  // the lightning gun's is twice as wide
+        } else write(kShort[best], left - 18 * k, up - 4 * k);
+    }
+    return out;
+}
 static std::string minutes(int t) {
     char b[16];
     std::snprintf(b, sizeof b, "%02d:%02d", t / 60 % 60, t % 60);
     return b;
 }
 
-enum : int { kShells = 256, kNails = 512, kRockets = 1024, kCells = 2048, kGreen = 8192, kYellow = 16384, kRed = 32768, kRing = 524288, kPent = 1048576, kQuad = 4194304 };
 
 std::array<int, 3> HudPickups::update(int who, int bits, int map, double now) {
     // An inventory on entry or after a seek tells us nothing about pickup times.

@@ -242,13 +242,22 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`sys_inactivesound 0|1`** (Som): com 0, o mixer fica em volume 0 enquanto a janela não tem o foco do teclado e volta ao `volume` quando o foco retorna.
 - **`cl_run 0|1`** (Controles, "Sempre correr"): velocidade de 400 para frente, para os lados e para cima com 1, e 200 com 0. Ainda não há o `+speed` para correr só enquanto uma tecla está apertada.
 
+### Placar (`scr_scoreboard_*`)
+
+- **`showfrags`** (1): colunas de mortes feitas, mortes, companheiros mortos e suicídios, contadas pelas mensagens de morte. A conta zera na troca de mapa e quando a partida começa; quem entra no meio conta dali em diante. Voltar uma demo também recomeça a conta.
+- **`teamsort`** (1): agrupa por time. **`highlightself`** (1): destaca a própria linha. **`fillcolored`** (0): linhas na cor da camisa. **`fillalpha`** (0.94): opacidade do fundo. **`afk`** (1): "(afk)" ou "(chat)" ao lado do nome.
+- Os padrões de `fillcolored` e `fillalpha` são nossos; os do ezQuake (2 e 0.7) entram pela importação da cfg. As demais cvars do placar ainda não existem.
+
 ### Nomes sobre os jogadores (`scr_autoid`)
 
-Ligado por padrão (Vídeo, "Nomes sobre os jogadores").
+Níveis do ezQuake: 0 nada, 1 nome, 2 barras de vida e armadura, 3 sigla da armadura, 4 a RL de quem tem, 5 a melhor arma (padrão, a partir de `scr_autoid_weapons`, na ordem de `tp_weapon_order`). Barras, armadura e arma só existem quando se conhece a de todos (MVD e QTV); em QWD e como espectador ao vivo sai só o nome. No menu: HUD, "Over players".
+
+- **Jogando:** como no ezQuake, nada aparece, a não ser com `scr_autoid_ingame 1`: aí os companheiros de time à vista ganham armadura/vida, nome e RL/LG, com os dados do `//tinfo` do servidor.
+- **Demais cvars:** `scr_autoid_scale`, `_namelength`, `_barlength`, `_yoffset`, `_weaponicon`, as cores `_healthbar_*_color` e `_armorbar_*_armor`, e `_ingame_namelength`, `_ingame_weapon`, `_ingame_armor_health`. Falta `_proportional`.
 
 - **Quem ganha nome:** só jogadores vivos, ou seja, corpos que vêm dos player states (`number == 0`, `progs/player.mdl`), sem contar quem está sendo seguido, entre 16 e 2000 unidades à frente da câmera.
 - **Linha de visão:** um trace do hull 1 do mundo, a caixa do jogador. Frestas finas escondem o nome.
-- **Desenho:** a posição na tela usa a mesma projeção da câmera (fov horizontal). O nome vai em pixels do contexto da UI por `data-style-left`/`top`, num elemento filho do `data-for`; no próprio elemento do `data-for` o RmlUi avaliava o estilo fora do item.
+- **Desenho:** `nameTags` (`client/ezhud`) monta quadrados e letras do charset, na escala do HUD, e o `HudPainter` os desenha: um nome que anda não refaz o layout do RmlUi a cada quadro. A posição usa a projeção da câmera (fov horizontal). Só os rótulos da galeria continuam no RmlUi, em pixels do contexto da UI por `data-style-left`/`top`, num elemento filho do `data-for`; no próprio elemento do `data-for` o RmlUi avaliava o estilo fora do item.
 - **Colisão:** agora é carregada também para demos, porque a linha de visão precisa dela.
 - **O que foi testado:** um rótulo de teste apareceu na posição certa. Em pub1b.qwd, os quadros capturados não tinham jogador visível, então nenhum nome apareceu, o que está correto.
 
