@@ -69,7 +69,7 @@ Uma skin é uma pasta `arsenal/ARMA/ID` na pasta do jogo ou num `.pk3`, com ARMA
 | `v_rock2.md3` ou `.mdl` | modelo com o nome do original: na mão (`v_`), no chão (`g_`) e o projétil (`missile`, `grenade`, `spike`, `s_spike`) |
 | `v_rock2_0.png`, `v_rock2_0_luma.png` | a pintura e o que brilha. Só a imagem, sem modelo: veste o nosso modelo |
 
-O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e centro do original, para nada tampar a tela nem deixar um projétil mais visível. Um modelo de um quadro só anda com o recuo do original; com outro número de quadros é recusado, com aviso no terminal.
+O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e centro do original, para nada tampar a tela nem deixar um projétil mais visível. O que já cabe na caixa do original fica como está: as armas do Quake continuam atrás do olho, e medir por elas esticava as skins. Um modelo de um quadro só anda com o recuo do original; com outro número de quadros é recusado, com aviso no terminal.
 
 **Conquista:** `readObituary` lê a mensagem de morte (ver "Lista de frags") e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
 

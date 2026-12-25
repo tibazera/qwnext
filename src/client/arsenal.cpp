@@ -89,15 +89,19 @@ bool fitModel(const MdlModel& original, MdlModel& m) {
     if (!original.vertsPerPose || !m.vertsPerPose || (m.frameNumPoses.size() != frames && m.frameNumPoses.size() != 1)) return false;
     const Box want = boxOf(original, original.frameFirstPose[0]), have = boxOf(m, m.frameFirstPose[0]);
     float scale = have.most() / want.most();
-    scale = scale > 1.25f || scale < 0.8f ? 1 / scale : 1;
+    // A skin made for this place stays as it is: Quake's guns go on behind the eye, where a skin has no need to.
+    bool made = scale > 0.4f;
+    for (int k = 0; k < 3; k++) made &= have.lo[k] > want.lo[k] - 0.05f * want.most() && have.hi[k] < want.hi[k] + 0.05f * want.most();
+    scale = !made && (scale > 1.25f || scale < 0.8f) ? 1 / scale : 1;
     for (int k = 0; k < 3; k++) {  // nor much fatter: a skin never hides the view or makes a rocket easier to see
+        if (made) break;
         const float room = 1.5f * std::max(want.size(k), 0.25f * want.most());
         if (have.size(k) * scale > room) scale = room / have.size(k);
     }
     float move[3];
     for (int k = 0; k < 3; k++) {
         const float off = want.mid(k) - have.mid(k) * scale;
-        move[k] = scale != 1 || std::fabs(off) > 0.15f * want.most() ? off : 0;
+        move[k] = made ? 0 : scale != 1 || std::fabs(off) > 0.15f * want.most() ? off : 0;
     }
     for (MdlVertex& v : m.poses)
         for (int k = 0; k < 3; k++) v.pos[k] = v.pos[k] * scale + move[k];

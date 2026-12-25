@@ -2372,9 +2372,10 @@ static void testArsenal() {
         return m;
     };
     const MdlModel gun = model({{0, 20}, {-4, 16}});
-    MdlModel huge = model({{100, 300}}), same = model({{1, 21}, {0, 20}}), odd = model({{0, 1}, {0, 1}, {0, 1}});
+    MdlModel huge = model({{100, 300}}), same = model({{1, 21}, {0, 20}}), front = model({{10, 20}}), odd = model({{0, 1}, {0, 1}, {0, 1}});
     assert(fitModel(gun, huge) && huge.frameNumPoses.size() == 2);
     assert(std::fabs(huge.poses[0].pos[0]) < 0.01f && std::fabs(huge.poses[1].pos[0] - 20) < 0.01f && std::fabs(huge.poses[3].pos[0] + 4) < 0.01f);
+    assert(fitModel(gun, front) && front.poses[0].pos[0] == 10 && front.poses[1].pos[0] == 20);  // only the part before the eye: left where it is
     assert(fitModel(gun, same) && same.poses[0].pos[0] == 1 && !fitModel(gun, odd));
 }
 
