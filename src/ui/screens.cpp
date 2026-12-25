@@ -147,6 +147,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_particles", "Classic means Quake's little squares. The looks below are QWNext's own."},
         {"fx_*", "Changes every look below at once."},
         {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
+        {"fx_explosions", "The first version is fire, smoke and sparks; the new one is plasma and waves."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
@@ -1161,7 +1162,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 }
                 return s;
             }()),
-            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"First version: fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"First version", "2"}, {"Off", "0"}}),
             pick("efeitos", "Rocket and grenade trail look", "fx_trails", var("fx_trails"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Shots on walls", "fx_impacts", var("fx_impacts"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
             pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
