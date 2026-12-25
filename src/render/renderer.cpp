@@ -1746,6 +1746,10 @@ private:
         const bool fx = vbuf_.buf && fxTail_ < fxHead_;
         fxDrawn_[frameIndex_] = fx ? fxTail_ : UINT64_MAX;
         const bool fsr = fsr_ && vbuf_.buf && (sw != width || sh != height);
+        if (!vbuf_.buf) {  // no map yet: make what its first frame will need now, not in the frame that joins the game (50 ms with MSAA)
+            if (bloom_ > 0) ensureHdr(sw, sh);
+            if (samples_ > 1) ensureMs(sw, sh, bloom_ > 0);
+        }
         if (vbuf_.buf && bloom_ > 0) {
             ensureHdr(sw, sh);
             toAttachment(hdr_.img);
