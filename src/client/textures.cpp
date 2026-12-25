@@ -1,6 +1,7 @@
 #include "client/textures.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <exception>
@@ -109,6 +110,43 @@ std::vector<std::string> pictureNames(const Vfs& vfs, const std::string& folder)
         if (dot != std::string::npos && (f.substr(dot) == ".png" || f.substr(dot) == ".tga" || f.substr(dot) == ".jpg") && f.find(' ') == std::string::npos) out.push_back(f.substr(0, dot));
     }
     std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });  // 2 before 10
+    out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::optional<Skybox> loadSkybox(const Vfs& vfs, const std::string& name) {
+    if (name.empty() || name.find('.') != std::string::npos) return std::nullopt;
+    static const char* const kSides[] = {"ft", "bk", "up", "dn", "rt", "lf"};  // a cube's +x -x +y -y +z -z
+    std::array<std::optional<Picture>, 6> p;
+    parallel(6, [&](size_t i) {
+        for (const char* folder : {"env/", "gfx/env/"})
+            for (const char* between : {"", "_"})
+                if (!p[i]) p[i] = decode(vfs, folder + name + between + kSides[i]);
+        while (p[i] && std::min(p[i]->w, p[i]->h) > std::min(2048u, pictureLimit.load())) p[i] = halved(*p[i]);
+    });
+    Skybox box;
+    for (const auto& side : p) {
+        if (!side) return std::nullopt;
+        box.size = std::max(box.size, std::min(side->w, side->h));
+    }
+    box.faces.resize(size_t{box.size} * box.size * 4 * 6);
+    for (size_t i = 0; i < 6; i++)
+        for (uint32_t y = 0; y < box.size; y++)
+            for (uint32_t x = 0; x < box.size; x++)  // ponytail: the nearest texel where a side is smaller or not square, which is rare
+                std::memcpy(&box.faces[((i * box.size + y) * box.size + x) * 4],
+                            &p[i]->rgba[(size_t{y} * p[i]->h / box.size * p[i]->w + size_t{x} * p[i]->w / box.size) * 4], 4);
+    return box;
+}
+
+std::vector<std::string> skyNames(const Vfs& vfs) {
+    std::vector<std::string> out;
+    for (const char* folder : {"env", "gfx/env"})
+        for (std::string n : pictureNames(vfs, folder)) {
+            if (n.size() < 3 || n.compare(n.size() - 2, 2, "up")) continue;
+            n.resize(n.size() - (n[n.size() - 3] == '_' ? 3 : 2));
+            if (!n.empty()) out.push_back(n);
+        }
+    std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
 }

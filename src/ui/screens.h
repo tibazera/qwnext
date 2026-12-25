@@ -70,6 +70,7 @@ public:
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin
+    void setSkies(std::vector<std::string> names);        // the values of r_skyname
     void setCrosshairs(std::vector<std::string> names);   // the values of crosshairimage, "" first
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer

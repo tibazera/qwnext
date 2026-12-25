@@ -1,7 +1,7 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
-// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
+// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --sky NAME: r_skyname; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
 // --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail, 102 for lightning) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "client/assets.h"
+#include "client/textures.h"
 #include "ui/font.h"
 #include "ui/rml.h"
 
@@ -92,6 +93,7 @@ int main(int argc, char** argv) {
     int playerColor = -1;
     bool nova = false;
     float itemHeight = 0;
+    std::string sky;
     bool fx = false, bloom = false, colored = false, bench = false, sky3d = false;
     int msaa = 0, aniso = 1;
     qw::Effects effects;
@@ -130,6 +132,7 @@ int main(int argc, char** argv) {
             for (float& c : d) c = std::atof(argv[++i]) / 255.0f;
         }
         else if (!std::strcmp(argv[i], "--sky3d")) sky3d = true;
+        else if (!std::strcmp(argv[i], "--sky") && i + 1 < argc) sky = argv[++i];
         else if (!std::strcmp(argv[i], "--msaa") && need(1)) msaa = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--aniso") && need(1)) aniso = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--newart") && need(1)) {
@@ -285,6 +288,11 @@ int main(int argc, char** argv) {
     r->setWater(water);
     r->setMapColors(dyes);
     r->setSky3d(sky3d);
+    if (!sky.empty()) {
+        const auto box = qw::loadSkybox(vfs, sky);
+        if (!box) { std::fprintf(stderr, "view: no sky %s\n", sky.c_str()); return 1; }
+        r->setSkybox(box->faces.data(), box->size);
+    }
     r->setSmoothing(msaa, aniso);
     if (bloom) r->setBloom(0.55f);
     r->setLights(assets.lights(scene, colored));

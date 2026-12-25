@@ -160,7 +160,9 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
     if (!r.ok) return std::nullopt;
     if (auto lent = lump(Entities)) {
         std::string text(reinterpret_cast<const char*>(bsp.data() + lent->ofs), lent->len);
-        w.spawn = findSpawn(text.substr(0, text.find('\0')));
+        text.resize(std::min(text.size(), text.find('\0')));
+        w.spawn = findSpawn(text);
+        w.sky = mapSky(text);
     }
     return w;
 }
@@ -282,6 +284,16 @@ std::vector<std::array<float, 6>> worldCreases(const BspWorld& w, const BspWorld
         put();
     }
     return out;
+}
+
+std::string mapSky(const std::string& ents) {  // worldspawn is the first block
+    const std::string first = ents.substr(0, ents.find('}'));
+    for (const char* key : {"\"sky\"", "\"skyname\"", "\"_sky\"", "\"_skyname\""}) {
+        const size_t at = first.find(key), a = at == std::string::npos ? at : first.find('"', at + std::strlen(key));
+        const size_t z = a == std::string::npos ? a : first.find('"', a + 1);
+        if (z != std::string::npos) return first.substr(a + 1, z - a - 1);
+    }
+    return "";
 }
 
 std::optional<BspWorld::Spawn> findSpawn(const std::string& ents) {

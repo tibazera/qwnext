@@ -130,6 +130,7 @@ const char* optionHint(const std::string& cmd) {
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
         {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
         {"r_sky3d", "Clouds with volume, in the colors of the map's sky."},
+        {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
         {"r_fastsky", "One flat color, no clouds."},
         {"r_fastturb", "Water, lava and slime in one flat color, no waves."},
         {"gl_outline", "Dark lines around players and items, and along the edges of the map."},
@@ -235,6 +236,7 @@ struct Screens::Impl {
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
+    std::vector<std::string> skies;  // r_skyname
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
@@ -784,6 +786,7 @@ void Screens::setSkins(std::vector<std::string> names) {
         for (const char* ext : {".png", ".tga", ".jpg"})
             if (impl_->files && impl_->files("skins/" + n + ext)) { impl_->skinFiles.push_back({n, "game:skins/" + n + ext}); break; }
 }
+void Screens::setSkies(std::vector<std::string> names) { impl_->skies = std::move(names); }
 void Screens::setCrosshairs(std::vector<std::string> names) {
     impl_->crossFiles.clear();
     for (const std::string& n : names)
@@ -1195,6 +1198,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             tints("cores", "Color of the floors", "r_floorcolor"),
             tints("cores", "Color of the walls", "r_wallcolor"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
+            words("mundo", "Sky pictures", "r_skyname", [&] {
+                const std::string now = var("r_skyname");
+                std::vector<Swatch> s = {{"transparent", "r_skyname off", now == "off", m.t("Off")}, {"transparent", "r_skyname \"\"", now.empty(), m.t("What the map asks for")}};
+                for (const std::string& n : m.skies) s.push_back({"transparent", "r_skyname " + n, now == n, n});
+                return s;
+            }()),
             art("Map textures", "r_newart_world", settings.newWorld),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),

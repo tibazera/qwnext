@@ -40,6 +40,7 @@ public:
     bool loading() const { return prepared_.valid() || arrived_ || reading_.valid(); }
     const std::string& map() const { return map_; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
+    std::string sky() const { return world_ ? world_->sky : ""; }
     const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
     size_t faces() const { return faces_; }
     uint32_t atlasSize() const { return atlasSize_; }

@@ -158,6 +158,8 @@ public:
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;
     virtual void setFastSky(bool on) = 0;
+    // Six square pictures of size x size RGBA8, one after the other: ft, bk, up, dn, rt and lf, the order of a cube's faces (loadSkybox); size 0 = none.
+    virtual void setSkybox(const uint8_t* faces, uint32_t size) = 0;
     virtual void setSky3d(bool on) = 0;  // r_sky3d: clouds with volume (render/sky.h) in place of Quake's two moving layers
     // Floors and ceilings, walls: without texture. A colour is 0xRRGGBB, -1 the average of each texture.
     virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) = 0;

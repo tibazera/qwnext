@@ -24,6 +24,12 @@ inline std::atomic<uint32_t> pictureLimit{8192};  // gl_max_size: what is larger
 uint32_t textureLimit(int wanted, uint64_t videoMemory);  // no more than a card with that memory holds
 std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow = true);
 
+// The six pictures of a sky (r_skyname), env/ or gfx/env/ NAMErt, bk, lf, ft, up, dn with or without a _ between, as in
+// ezQuake: one size x size after the other, in the order of a cube's faces. Nothing when one is missing. skyNames: what there is.
+struct Skybox { uint32_t size = 0; std::vector<uint8_t> faces; };
+std::optional<Skybox> loadSkybox(const Vfs& vfs, const std::string& name);
+std::vector<std::string> skyNames(const Vfs& vfs);
+
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items);

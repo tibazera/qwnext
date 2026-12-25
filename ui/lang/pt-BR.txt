@@ -667,3 +667,6 @@ Your view answers the keys at once. Off: only after your ping. = A sua visão re
 Half: they overshoot less when they turn, but your aim must lead them. = Metade: eles passam menos do ponto ao virar, mas é preciso mirar à frente.
 Players who stand or start to move tremble less. = Quem está parado ou começando a andar treme menos.
 What happens when a player was not where we guessed. Off: a jump to the right place. = O que acontece quando um jogador não estava onde previmos. Desligado: um pulo para o lugar certo.
+Sky pictures = Céu de imagens
+What the map asks for = O que o mapa pede
+A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn. = Um céu feito de imagens no lugar das nuvens. Outros vão em qwnext/env, seis arquivos cada: NOMErt, NOMEbk, NOMElf, NOMEft, NOMEup e NOMEdn.

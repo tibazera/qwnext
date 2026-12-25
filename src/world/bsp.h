@@ -53,6 +53,7 @@ struct BspWorld {
     // First info_player_start (else info_player_deathmatch) from the entity lump: the camera when nobody plays.
     struct Spawn { float origin[3] = {0, 0, 0}; float yaw = 0; };
     std::optional<Spawn> spawn;
+    std::string sky;  // "sky" or "skyname" of worldspawn: the pictures the map was made for
 };
 
 // The edges where two faces of a model meet at an angle, as "from, to" pairs: the lines of gl_outline 2. Faces share
@@ -63,6 +64,7 @@ std::vector<std::array<float, 6>> worldCreases(const BspWorld& w, const BspWorld
 // textures and lighting rebased. Returns the new model index. Call before building the lightmap atlas.
 uint32_t appendBspModel(BspWorld& world, const BspWorld& item);
 
+std::string mapSky(const std::string& entities);  // see BspWorld::sky
 // Parses the spawn point out of an entity lump text; nothing if there is none.
 std::optional<BspWorld::Spawn> findSpawn(const std::string& entities);
 

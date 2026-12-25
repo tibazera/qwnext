@@ -818,6 +818,7 @@ static void testSpawn() {
     assert(s && s->origin[0] == -10 && s->origin[2] == 30.5f && s->yaw == 90);  // start wins over deathmatch
     auto d = findSpawn("{ \"classname\" \"info_player_deathmatch\" \"origin\" \"1 2 3\" }");
     assert(d && d->origin[1] == 2 && d->yaw == 0);
+    assert(mapSky("{ \"classname\" \"worldspawn\" \"sky\" \"space\" } { \"skyname\" \"no\" }") == "space" && mapSky("{ \"a\" \"b\" } { \"sky\" \"no\" }").empty() && mapSky("{ \"sky\"").empty());
     assert(!findSpawn("{ \"classname\" \"info_player_start\" }") && !findSpawn("{ \"origin\" ") && !findSpawn(""));
 }
 

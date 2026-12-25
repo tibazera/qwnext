@@ -345,7 +345,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"video", {"fov", "default_fov", "fullscreen", "vsync", "renderscale", "gamma", "gfx_preset", "cl_maxfps*", "fps_*", "vid_*", "r_fsr", "r_msaa", "r_anisotropy", "r_lowlatency", "gl_max_size", "sys_inactivesleep"}},
         {"crosshair", {"crosshair*"}},
         {"hud", {"hud*", "r_netgraph*", "r_tracker*", "scr_scoreboard*", "scr_autoid*", "scr_teaminfo*", "scr_damage*", "scr_clock*", "scr_gameclock*", "scr_viewsize", "scr_coloredfrags*", "scr_centertime", "show_*", "sb_*", "con_fragmessages", "cl_sbar"}},
-        {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
+        {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_skyname", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
         {"world", {"weapon_skin", "r_newart*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
         {"effects", {"fx_*", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},

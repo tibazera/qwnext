@@ -192,7 +192,7 @@ RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por qu
 - **Água** (GLQuake `EmitWaterPolys`): as coordenadas de textura ondulam 8 texels com `sin(st.yx * 0.125 + time)`; sem lightmap, como no Quake.
 - **Céu** (GLQuake `EmitSkyPolys`; é o céu com `r_sky3d 0`): direção do olho até o ponto com `z * 3`, normalizada para 378 unidades; a camada de trás (metade direita da textura) rola a 8 unidades/s e a da frente (metade esquerda) a 16; o índice 0 na frente tem alfa 0 (`skyAlpha`) e deixa ver a de trás. Esses texels levam a cor média das nuvens e a leitura não sai da sua metade da textura; antes o filtro misturava o preto deles e desenhava contornos e riscos escuros. Usa a posição do vértice no espaço do modelo, que é o do mundo para o modelo 0.
 
-Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de validação. ponytail: sem transparência de água (`r_wateralpha`) e sem céu em skybox; entram quando alguém pedir.
+Conferido no e1m1 (céu `sky4` e `*water0`) em dois instantes, sem mensagens de validação. ponytail: sem transparência de água (`r_wateralpha`) ; entram quando alguém pedir.
 
 ## Partículas
 
@@ -375,7 +375,16 @@ Nuvens de verdade no lugar da textura que rola: têm altura, espessura, lado cla
 
 **Custo.** O céu é desenhado depois de tudo o que é sólido, então pixel escondido não custa nada. Onde a placa tem `VK_KHR_fragment_shading_rate`, a conta é feita uma vez a cada 2x2 pixels (`Kind::Sky`): a imagem é macia e a diferença não aparece. Tempo de GPU medido com `qwnext-view --bench` (RX 6800 XT, 1920x1080, bloom): vista normal do dm3 de cerca de 195 para 235 µs; tela quase só com céu, de cerca de 197 para 330 µs. No dm3 ao vivo, com todos os efeitos, são 149 µs de GPU por quadro e 3060 fps.
 
-ponytail: sem sombra das nuvens no chão e sem céu em skybox (V8). As nuvens de um submodelo que se move usam a posição original dele.
+ponytail: sem sombra das nuvens no chão . As nuvens de um submodelo que se move usam a posição original dele.
+
+### Céu de imagens (`r_skyname`)
+
+Seis imagens no lugar das nuvens, com os nomes do ezQuake: `env/` ou `gfx/env/`, `NOMErt`, `bk`, `lf`, `ft`, `up` e `dn` (com ou sem `_` no meio), em `.tga`, `.png` ou `.jpg`.
+
+- **Escolha:** menu Mapa, linha "Sky pictures", com um botão para cada céu encontrado; no console, `r_skyname NOME` ou `loadsky NOME|none` (sozinho, lista). Vazio (padrão) usa o céu que o mapa pede no `worldspawn` (`sky` ou `skyname`), quando os arquivos existem; `off` nunca usa.
+- **Diferente do ezQuake:** o céu pedido por um mapa não troca a escolha do jogador, e um nome errado deixa o céu do mapa em vez de falhar.
+- **Como desenha:** `loadSkybox` lê as seis em paralelo, fora do quadro, e `Renderer::setSkybox` faz um cubo com mips. O `skybox.frag` só olha a direção. Vale a ordem: `r_fastsky`, céu de imagens, `r_sky3d`, céu do Quake.
+- **Teste:** `qwnext-view --sky NOME`. ponytail: sem o vento dos `_wind.cfg`.
 
 ### Céu simples (`r_fastsky`)
 
