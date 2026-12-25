@@ -120,6 +120,10 @@ qwnext --basedir DIR --connect HOST:PORTA --selftest 13 --selftest-capture arma.
 
 Prova da arma na mão e dos sons de impacto (24/12/2026, `dm3` original, KTX em `deathmatch 4`): colado na parede, o lançador aparece inteiro; dois foguetes, dois sons de impacto no relatório final.
 
+## Teclado e mouse nos testes
+
+Com `--selftest`, `--selftest-page` ou `--timedemo`, um filtro do SDL (`onlyOwn`) descarta teclado e mouse reais. Só passam os eventos do próprio teste, enviados por `pushOwn`. Sem isso, quem usa o PC mexia no jogador do teste.
+
 ## `--selftest-ui SOURCE` (A5)
 
 O cliente abre sem origem, com o menu aberto. O selftest empurra eventos SDL na fila real, como se fosse o usuário:

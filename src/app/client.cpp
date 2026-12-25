@@ -97,6 +97,16 @@ bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A
     return s.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
 }
 
+// A test drives the window with events of its own; the keys and the mouse of whoever is at the PC are not for it.
+thread_local bool pushing = false;
+bool pushOwn(SDL_Event& e) {
+    pushing = true;
+    const bool ok = SDL_PushEvent(&e);
+    pushing = false;
+    return ok;
+}
+bool SDLCALL onlyOwn(void*, SDL_Event* e) { return pushing || e->type < SDL_EVENT_KEY_DOWN || e->type >= SDL_EVENT_JOYSTICK_AXIS_MOTION; }
+
 bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos list and openSource
     if (path.size() <= 4) return false;
     std::string ext = path.substr(path.size() - 4);
@@ -107,6 +117,19 @@ bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos 
 std::string utf8(const std::filesystem::path& p) {
     const std::u8string s = p.generic_u8string();
     return {s.begin(), s.end()};
+}
+
+// The demo after (or before) this one in its folder, by name; past the last, the first again.
+std::string demoBeside(const std::string& path, int by) {
+    std::vector<std::string> all;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(qw::utf8Path(path).parent_path(), ec), end; !ec && it != end; it.increment(ec))
+        if (const std::string p = utf8(it->path()); isQwd(p)) all.push_back(p);
+    std::sort(all.begin(), all.end());
+    const auto at = std::find(all.begin(), all.end(), utf8(qw::utf8Path(path)));
+    if (at == all.end()) return {};
+    const long n = static_cast<long>(all.size());
+    return all[static_cast<size_t>(((at - all.begin() + by) % n + n) % n)];
 }
 
 std::vector<qw::DemoFile> listDemos(const std::string& basedir, const std::string& demoDir) {
@@ -356,6 +379,7 @@ int main(int argc, char** argv) {
         if (const int sw = std::atoi(winVar("vid_win_width").c_str()), sh = std::atoi(winVar("vid_win_height").c_str()); sw >= 320 && sh >= 200 && sw <= 16384 && sh <= 16384) w = sw, h = sh;
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetEventFilter(onlyOwn, nullptr);
     if (keepsPlace && winVar("vid_win_save_pos") != "0" && !winVar("vid_xpos").empty() && !winVar("vid_ypos").empty()) {
         const SDL_Point at{std::atoi(winVar("vid_xpos").c_str()), std::atoi(winVar("vid_ypos").c_str())}, title{at.x + 100, at.y + 20};
         int n = 0;
@@ -709,7 +733,7 @@ int main(int argc, char** argv) {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
-        "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1671,6 +1695,29 @@ int main(int argc, char** argv) {
             std::sort(names.begin(), names.end());
             for (const std::string& n : names)
                 if (w.size() < 2 || n.find(qw::lowerName(w[1])) != std::string::npos) console.print("$" + n + "  " + (parser() ? macro(n).value_or("") : ""));
+            return;
+        }
+        if (c == "demo_next" || c == "demo_prev" || c == "demo_playlist_next" || c == "demo_playlist_prev") {  // the other demos of the folder
+            if (!demo) { console.print(c + ": during a demo"); return; }
+            const std::string to = demoBeside(demoFile, c.ends_with("next") ? 1 : -1);
+            if (to.empty()) { console.print(c + ": no other demo in the folder"); return; }
+            if (openSource(to)) console.print("demo: " + utf8(qw::utf8Path(to).filename()));
+            return;
+        }
+        if (c == "showskins") {
+            const qw::SvcParser* ps = parser();
+            if (!ps) { console.print("showskins: during a game or a demo"); return; }
+            for (const qw::PlayerInfo& p : ps->players)
+                if (!p.userinfo.empty() && qw::infoStr(p.userinfo, "*spectator") != "1") {
+                    const std::string skin = qw::infoStr(p.userinfo, "skin");
+                    console.print(qw::qwReadable(qw::infoStr(p.userinfo, "name")) + ": " + (skin.empty() ? "base" : skin));
+                }
+            return;
+        }
+        if (c == "allskins") {  // one skin on everybody: both sides of teamskin and enemyskin
+            if (w.size() < 2) { console.print("usage: allskins NAME, or allskins off"); return; }
+            runCommand({"teamskin", w[1]});
+            runCommand({"enemyskin", w[1]});
             return;
         }
         if (c == "demo_jump_mark") {  // demo_jump_mark [back]: to the next moment marked in the recording (KTX: the command demomark), or the one before
@@ -3015,7 +3062,7 @@ int main(int argc, char** argv) {
                     e.key.key = static_cast<SDL_Keycode>(line[4]);
                     e.key.down = line[3] == '+';
                     e.key.windowID = SDL_GetWindowID(win);
-                    SDL_PushEvent(&e);
+                    pushOwn(e);
                 } else if (int x = 0, y = 0, n = 1; std::sscanf(line.c_str(), "mouse %d %d %d", &x, &y, &n) >= 2) {  // N movements ending there: a fast mouse
                     for (int k = n; k-- > 0;) {
                         SDL_Event e{};
@@ -3024,7 +3071,7 @@ int main(int argc, char** argv) {
                         e.motion.y = static_cast<float>(y + k % 50) / mouseScale;
                         e.motion.xrel = 1;
                         e.motion.windowID = SDL_GetWindowID(win);
-                        SDL_PushEvent(&e);
+                        pushOwn(e);
                     }
                 } else if (line == "mouse+" || line == "mouse-" || std::sscanf(line.c_str(), "click %d %d", &x, &y) == 2) {  // the left button
                     const float mx = mouseX / mouseScale, my = mouseY / mouseScale;
@@ -3033,8 +3080,8 @@ int main(int argc, char** argv) {
                     e.button.x = x ? x / mouseScale : mx;
                     e.button.y = y ? y / mouseScale : my;
                     e.button.windowID = SDL_GetWindowID(win);
-                    if (line != "mouse-") { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; SDL_PushEvent(&e); }
-                    if (line != "mouse+") { e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; SDL_PushEvent(&e); }
+                    if (line != "mouse-") { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; pushOwn(e); }
+                    if (line != "mouse+") { e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; pushOwn(e); }
                 } else if (line.rfind("key ", 0) == 0) {  // key [Ctrl+|Shift+]NAME, as SDL names it
                     std::string name = line.substr(4);
                     SDL_Event e{};
@@ -3043,8 +3090,8 @@ int main(int argc, char** argv) {
                     e.key.key = SDL_GetKeyFromName(name.c_str());
                     e.key.scancode = SDL_GetScancodeFromName(name.c_str());
                     e.key.windowID = SDL_GetWindowID(win);
-                    e.type = SDL_EVENT_KEY_DOWN; e.key.down = true; SDL_PushEvent(&e);
-                    e.type = SDL_EVENT_KEY_UP; e.key.down = false; SDL_PushEvent(&e);
+                    e.type = SDL_EVENT_KEY_DOWN; e.key.down = true; pushOwn(e);
+                    e.type = SDL_EVENT_KEY_UP; e.key.down = false; pushOwn(e);
                 } else if (std::sscanf(line.c_str(), "wheel %d", &n) == 1) {
                     SDL_Event e{};
                     e.type = SDL_EVENT_MOUSE_WHEEL;
@@ -3053,7 +3100,7 @@ int main(int argc, char** argv) {
                     e.wheel.integer_y = n;
 #endif
                     e.wheel.windowID = SDL_GetWindowID(win);
-                    SDL_PushEvent(&e);
+                    pushOwn(e);
                 } else runBind(line, true);
             }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
@@ -3062,18 +3109,18 @@ int main(int argc, char** argv) {
             if (!uiSource.empty()) {
                 // A5 through the real event path: type the source, Enter; Esc + click Voltar; Space pause (demo);
                 // Esc + click Sair ends the run (quit must come from the button, not the deadline).
-                auto key = [&](SDL_Keycode k) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; e.key.windowID = SDL_GetWindowID(win); SDL_PushEvent(&e); };
+                auto key = [&](SDL_Keycode k) { SDL_Event e{}; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; e.key.windowID = SDL_GetWindowID(win); pushOwn(e); };
                 auto click = [&](qw::Menu::Action a) {
                     float x, y;
                     if (!screens->buttonCentre(a, x, y)) return false;
                     SDL_Event e{}; e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.button = SDL_BUTTON_LEFT; e.button.down = true;
                     e.button.x = x / mouseScale; e.button.y = y / mouseScale; e.button.windowID = SDL_GetWindowID(win);
-                    return SDL_PushEvent(&e);
+                    return pushOwn(e);
                 };
                 if (uiStep == 0 && frames > 5) {
                     SDL_Event e{}; e.type = SDL_EVENT_TEXT_INPUT; e.text.windowID = SDL_GetWindowID(win);
                     static std::string text; text = uiSource; e.text.text = text.c_str();
-                    SDL_PushEvent(&e); key(SDLK_RETURN); uiStep = 1;
+                    pushOwn(e); key(SDLK_RETURN); uiStep = 1;
                 } else if (uiStep == 1 && hasSource() && !menu.open && sourceFrames > 10) { key(SDLK_ESCAPE); uiStep = 2; }
                 else if (uiStep == 2 && menu.open && click(qw::Menu::Action::Resume)) uiStep = 3;
                 else if (uiStep == 3 && !menu.open) {
@@ -3207,6 +3254,15 @@ int main(int argc, char** argv) {
         if (const int level = cvarInt("sys_highpriority"); level != priority) qw::setPriority(priority = level);
         if (demo) {
             if (timedemo && demo->finished()) quit = true;
+            static double endedAt = -1;  // demo_autoplay: 1 the next of the folder, 2 this one again, some seconds after the final score
+            if (!demo->finished() || menu.open || console.open || timedemo) endedAt = -1;
+            else if (endedAt < 0) endedAt = wall;
+            else if (const int then = cvarInt("demo_autoplay"); then && wall - endedAt > 5) {
+                endedAt = -1;
+                if (then == 2) openSource(std::string(demoFile));
+                else runCommand({"demo_next"});
+                continue;
+            }
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
             if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
@@ -3865,7 +3921,7 @@ int main(int argc, char** argv) {
             e.type = SDL_EVENT_TEXT_INPUT;
             e.text.windowID = SDL_GetWindowID(win);
             e.text.text = typed.c_str();
-            SDL_PushEvent(&e);
+            pushOwn(e);
         }
         if (pageName == "console" && !consoleRan && frames > 3) {  // through SDL like a user: console key, text, Enter
             const SDL_WindowID wid = SDL_GetWindowID(win);
@@ -3876,7 +3932,7 @@ int main(int argc, char** argv) {
                 e.key.key = k;
                 e.key.down = true;
                 e.key.windowID = wid;
-                SDL_PushEvent(&e);
+                pushOwn(e);
             };
             static const char* const lines[] = {"`", "name console test", "help", "bogus"};  // "`": the toggle's own text
             push(SDL_SCANCODE_GRAVE, SDLK_GRAVE);
@@ -3885,7 +3941,7 @@ int main(int argc, char** argv) {
                 e.type = SDL_EVENT_TEXT_INPUT;
                 e.text.windowID = wid;
                 e.text.text = line;
-                SDL_PushEvent(&e);
+                pushOwn(e);
                 if (line != lines[0]) push(SDL_SCANCODE_RETURN, SDLK_RETURN);
             }
             consoleRan = true;
@@ -4414,7 +4470,7 @@ int main(int argc, char** argv) {
                 runCommand({"capture", "+jump"});
                 SDL_Event e{};
                 e.type = SDL_EVENT_KEY_DOWN; e.key.key = SDLK_J; e.key.down = true; e.key.windowID = SDL_GetWindowID(win);
-                SDL_PushEvent(&e);
+                pushOwn(e);
                 settingsRebind = true;
             } else {
             if (pageName == "home") {
