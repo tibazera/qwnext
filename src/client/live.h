@@ -72,6 +72,7 @@ public:
     // Resolve, handshake, ask for the signon; false with error(). wait = false returns at once: step() goes on with it.
     bool start(bool wait = true);
     bool step(int maxWaitMs);  // send due moves, wait up to maxWaitMs for one packet and process it; false once ended
+    bool idle() const;         // the last step found no packet waiting
     void finish();             // drop the connection and close the demo
     int summary();             // prints the M1 summary; returns the process exit code
     const SvcParser& parser() const;

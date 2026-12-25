@@ -255,6 +255,12 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 
 ### Quadros em voo (3)
 
+**Present numa thread própria** (25/12/2026). No Windows, `vkQueuePresentKHR` só volta quando a GPU termina o quadro (medido na RX 6800 XT: tempo de GPU + 100 µs), e era de 24 % a 39 % do tempo da thread principal. `presentAside` entrega a chamada à thread `presenter_`, como a thread de submissão do FTE. Enquanto ela roda, a principal já processa a rede e grava a cena do quadro seguinte. Só o acquire, o blit final e o submit esperam (`takePresent`), porque a fila e a swapchain não podem ser usadas por duas threads. `finishPresent` vem antes de qualquer espera da GPU, upload ou troca de swapchain. Se o acquire falha, o quadro gravado é descartado e as linhas de lightmap que ele levava são reenviadas.
+
+**Lightmap sem parar a GPU.** `updateLightmap` só guarda as linhas que mudaram; `flushLightmap` as copia no command buffer do próximo quadro, a partir de um buffer do slot. Antes, cada passo dos lightstyles (10 por segundo) recompunha o atlas inteiro e esperava a GPU ficar parada. `updateLightmapAtlas` agora refaz só as faces cujo estilo mudou.
+
+Medida (demo 4on4 na dm3, 1920x1080 em tela cheia, MSAA 8x, bloom, anisotropia 16x, com outros programas usando a GPU): de cerca de 1200 para 1520 fps. Sem MSAA e bloom: 2270. O MSAA 8x custa cerca de 130 µs de GPU por quadro e o bloom, 115.
+
 `present()` não espera mais a GPU a cada quadro. Há `kFrames = 3` slots (eram 2 na medida abaixo) (`struct Frame`). Cada slot tem o que a CPU reescreve por quadro: command buffer, fence, semáforo de acquire, buffer de luzes e o descriptor dele, buffers do overlay e das partículas.
 
 - `beginFrame()` espera só a fence do slot que vai ser reusado e aponta os membros de trabalho (`cmd_`, `fence_`, `acquired_`, `lightBuf_`, `lightSet_`, `uiVerts_`, `uiIdx_`, `partVerts_`) para ele. `endFrame()` guarda no slot os buffers que cresceram e passa para o próximo.

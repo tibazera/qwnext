@@ -23,7 +23,9 @@ float lightstyleScale(const std::string& pattern, double t);
 LightmapAtlas buildLightmapAtlas(BspWorld& world, const std::array<float, 64>& styleScale);
 
 // Recomposes the luxels for new style scales without moving anything (lightstyle animation).
-void updateLightmapAtlas(LightmapAtlas& atlas, const BspWorld& world, const std::array<float, 64>& styleScale);
+// With `old`, only the faces whose styles changed since are done. Returns the rows [first, last) that were written.
+std::pair<uint32_t, uint32_t> updateLightmapAtlas(LightmapAtlas& atlas, const BspWorld& world, const std::array<float, 64>& styleScale,
+                                                  const std::array<float, 64>* old = nullptr);
 
 // R_LightPoint: the light of the floor under a point, 1 = normal. Triangles of model 0 by 128-unit column, seen from above.
 class FloorLight {

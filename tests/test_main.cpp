@@ -600,8 +600,10 @@ static void testBspWorld() {
         assert(atlas.pixels[0] == 0 && atlas.pixels[1] == 10 && atlas.pixels[256 + 0] == 50 && atlas.pixels[2 * 256 + 4] == 140);
         assert(wa.vertices[2].lm[0] == 4.5f / 256 && wa.vertices[2].lm[1] == 2.5f / 256);
         std::array<float, 64> dim = one; dim[0] = 0.5f;
-        qw::updateLightmapAtlas(atlas, wa, dim);
-        assert(atlas.pixels[2 * 256 + 4] == 70);
+        const auto rows = qw::updateLightmapAtlas(atlas, wa, dim, &one);  // only what changed, and which rows
+        assert(atlas.pixels[2 * 256 + 4] == 70 && rows.first == 0 && rows.second == 3);
+        const auto none = qw::updateLightmapAtlas(atlas, wa, dim, &dim);
+        assert(none.first >= none.second);
         assert(qw::lightstyleScale("m", 0) == 1.0f && qw::lightstyleScale("az", 0.1) == 25 * 22 / 264.0f);
     }
     {  // a face without light in a lit map is black, and dynamic lights still reach it

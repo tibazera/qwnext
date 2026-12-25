@@ -110,6 +110,7 @@ public:
     ~Session() { cancel_ = true; }  // joined_ goes first and waits for its thread
     bool finishStart(bool ok);
     bool step(int maxWaitMs);   // one pass: send due moves, wait up to maxWaitMs for one packet, process it
+    bool idle() const { return idle_; }
     void finish();              // drop the connection, close the demo
     int summary();              // M1 report on stdout; the exit code
     const SvcParser& parser() const { return *parser_; }
@@ -264,6 +265,7 @@ private:
     }  // "skins" stage: missing skins/NAME.pcx still to ask for, then "begin"
     void nextSkin();
     bool reconnectPending_ = false;  // a reconnect arrived during a download (ezQuake defers it)
+    bool idle_ = false;              // the last step found no packet
     bool newPending_ = false;        // "new" sent, its serverdata not yet received
     Clock::time_point reconnectDeadline_{};  // when a pending reconnect (not downloading) sends "new"
     // One "new" per signon: a second one makes the server queue two signons and drop us (overflowed).
@@ -850,7 +852,8 @@ bool Session::step(int maxWaitMs) {
             reconnectPending_ = false;
         }
         int wait = std::min(maxWaitMs, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend_ - Clock::now()).count()));
-        if (!sock_.recv(buf, from, wait < 0 ? 0 : wait)) {
+        idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
+        if (idle_) {
             if (Clock::now() - lastRecv_ > std::chrono::seconds(15)) fail("timeout: nothing from the server for 15 s");
             return true;
         }
@@ -1085,6 +1088,7 @@ LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move
 LiveSession::~LiveSession() = default;
 bool LiveSession::start(bool wait) { return s_->start(wait); }
 bool LiveSession::step(int maxWaitMs) { return s_->step(maxWaitMs); }
+bool LiveSession::idle() const { return s_->idle(); }
 void LiveSession::finish() { s_->finish(); }
 int LiveSession::summary() { return s_->summary(); }
 const SvcParser& LiveSession::parser() const { return s_->parser(); }

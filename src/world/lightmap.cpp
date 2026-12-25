@@ -13,10 +13,18 @@ float lightstyleScale(const std::string& pattern, double t) {
     return v * 22 / 264.0f;  // Quake: ('m'-'a')*22 = 264 is normal light
 }
 
-static void compose(LightmapAtlas& a, const BspWorld& w, const std::array<float, 64>& scale) {
+static std::pair<uint32_t, uint32_t> compose(LightmapAtlas& a, const BspWorld& w, const std::array<float, 64>& scale, const std::array<float, 64>* old = nullptr) {
+    uint32_t first = a.size, last = 0;
     for (size_t fi = 0; fi < w.faces.size(); fi++) {
         const WorldFace& f = w.faces[fi];
         if (!f.lmW) continue;
+        if (old) {
+            bool moved = false;
+            for (int s = 0; s < 4 && f.lightofs >= 0 && f.styles[s] != 255; s++) moved |= f.styles[s] < 64 && scale[f.styles[s]] != (*old)[f.styles[s]];
+            if (!moved) continue;
+        }
+        first = std::min<uint32_t>(first, a.facePos[fi][1]);
+        last = std::max<uint32_t>(last, a.facePos[fi][1] + f.lmH);
         const size_t area = static_cast<size_t>(f.lmW) * f.lmH;
         for (size_t y = 0; y < f.lmH; y++)
             for (size_t x = 0; x < f.lmW; x++) {
@@ -27,6 +35,7 @@ static void compose(LightmapAtlas& a, const BspWorld& w, const std::array<float,
                     static_cast<uint8_t>(std::min(255.0f, sum + 0.5f));
             }
     }
+    return {std::min(first, last), last};
 }
 
 LightmapAtlas buildLightmapAtlas(BspWorld& w, const std::array<float, 64>& scale) {
@@ -68,8 +77,8 @@ LightmapAtlas buildLightmapAtlas(BspWorld& w, const std::array<float, 64>& scale
     return {};
 }
 
-void updateLightmapAtlas(LightmapAtlas& a, const BspWorld& w, const std::array<float, 64>& scale) {
-    if (a.size) compose(a, w, scale);
+std::pair<uint32_t, uint32_t> updateLightmapAtlas(LightmapAtlas& a, const BspWorld& w, const std::array<float, 64>& scale, const std::array<float, 64>* old) {
+    return a.size ? compose(a, w, scale, old) : std::pair<uint32_t, uint32_t>{0, 0};
 }
 
 static int column(float v) { return static_cast<int>(std::floor(std::clamp(v, -32768.0f, 32768.0f) / 128)); }

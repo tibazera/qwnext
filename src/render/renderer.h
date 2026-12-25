@@ -94,7 +94,8 @@ public:
     virtual int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     virtual int createSkin(const Picture& skin, std::string& err) = 0;
     virtual bool updateSkin(int skin, int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
-    virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err) = 0;
+    // Rows [first, last) of the atlas; the next frame carries them to the GPU, nothing waits.
+    virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err, uint32_t first = 0, uint32_t last = UINT32_MAX) = 0;
     // Renders one frame and returns tightly packed RGBA8 rows, top row first.
     virtual bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba,
                                  std::string& err, const Overlay* overlay = nullptr) = 0;

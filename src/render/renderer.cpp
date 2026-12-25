@@ -6,12 +6,16 @@
 #include <cctype>
 #include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <mutex>
 #include <stdexcept>
+#include <thread>
+#include <utility>
 
 #include "render/sky.h"
 #include "world.frag.h"
@@ -146,6 +150,7 @@ public:
     ~VkRenderer() override {
         // A device that never went idle may still be using anything: leave every Vulkan object to process exit
         // rather than free one under the GPU. ponytail: leak on that fatal path; a device-lost recovery would rebuild.
+        stopPresenter();
         if (dev_ && !settle()) return;  // no second wait when the client already settled
         destroyWorld();
         destroyTarget();
@@ -154,7 +159,7 @@ public:
         destroySwapchain();
         freeRetired(true);
         if (dev_)
-            for (Frame& f : frames_) { destroy(f.uiVerts); destroy(f.uiIdx); destroy(f.partVerts); }  // the members only alias these
+            for (Frame& f : frames_) { destroy(f.uiVerts); destroy(f.uiIdx); destroy(f.partVerts); destroy(f.lightmap); }  // the members only alias these
         if (surface_) vkDestroySurfaceKHR(instance_, surface_, nullptr);
         while (!cleanup_.empty()) { cleanup_.back()(); cleanup_.pop_back(); }
     }
@@ -502,6 +507,8 @@ public:
             lightmap_ = createImage(lmSize, lmSize, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                     VK_IMAGE_ASPECT_COLOR_BIT);
             upload(lightmap_, lmPixels.data(), lmPixels.size());
+            lmPixels_ = std::move(lmPixels);  // whole, so that any of its rows can be sent again
+            lmFirst_ = lmLast_ = 0;
 
             // Descriptor sets: one per texture (set 0) and one for the lightmap (set 1).
             // ponytail: fixed room for 2048 model skins (every precached model, sprite frame and player colour); a model past
@@ -642,16 +649,40 @@ public:
         }
     }
 
-    bool updateLightmap(const LightmapAtlas& atlas, std::string& err) override {
-        try {
-            if (!lightmap_.img || atlas.size != lightmap_.w) throw VkError("lightmap atlas size changed; reload the world");
-            idleOrThrow();
-            upload(lightmap_, atlas.pixels.data(), atlas.pixels.size(), true);
-            return true;
-        } catch (const std::exception& e) {
-            err = e.what();
+    bool updateLightmap(const LightmapAtlas& atlas, std::string& err, uint32_t first, uint32_t last) override {
+        if (!lightmap_.img || atlas.size != lightmap_.w) {
+            err = "lightmap atlas size changed; reload the world";
             return false;
         }
+        last = std::min(last, atlas.size);
+        if (first >= last) return true;
+        lmPixels_.resize(atlas.pixels.size());
+        std::memcpy(&lmPixels_[size_t(first) * atlas.size], &atlas.pixels[size_t(first) * atlas.size], size_t(last - first) * atlas.size);
+        lmFirst_ = lmLast_ > lmFirst_ ? std::min(lmFirst_, first) : first;
+        lmLast_ = std::max(lmLast_, last);
+        return true;
+    }
+    // In a frame's command buffer, before it draws: the lightmap rows that changed, from the frame slot's own buffer.
+    void flushLightmap() {
+        if (lmFirst_ >= lmLast_) return;
+        Buffer& b = frames_[frameIndex_].lightmap;
+        if (!b.buf || b.size < lmPixels_.size()) {  // only this slot's frames read it, and beginFrame waited for them
+            destroy(b);
+            b = createBuffer(lmPixels_.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        }
+        const VkDeviceSize at = VkDeviceSize(lmFirst_) * lightmap_.w;
+        std::memcpy(static_cast<uint8_t*>(b.map) + at, &lmPixels_[at], size_t(lmLast_ - lmFirst_) * lightmap_.w);
+        imageBarrier(lightmap_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkBufferImageCopy reg{};
+        reg.bufferOffset = at;
+        reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        reg.imageOffset = {0, static_cast<int32_t>(lmFirst_), 0};
+        reg.imageExtent = {lightmap_.w, lmLast_ - lmFirst_, 1};
+        vkCmdCopyBufferToImage(cmd_, b.buf, lightmap_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
+        imageBarrier(lightmap_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+        lmFirst_ = lmLast_ = 0;
     }
 
     bool renderOffscreen(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, std::vector<uint8_t>& rgba, std::string& err,
@@ -666,6 +697,7 @@ public:
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             VK(vkBeginCommandBuffer(cmd_, &bi));
+            flushLightmap();
             recordScene(cam, entities, width, height, overlay);
             VkBufferImageCopy reg{};
             reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -755,21 +787,32 @@ public:
             if (!surface_) throw VkError("no surface attached");
             if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height) return true;  // minimised
-            if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_) recreateSwapchain(width, height);
+            if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_) {
+                takePresent();
+                recreateSwapchain(width, height);
+            }
             if (!swapchain_) return true;  // surface reports a zero extent right now
             width = swapW_;  // draw at the swapchain's real extent
             height = swapH_;
             ensureTarget(width, height);
             beginFrame();
-            uint32_t idx = 0;
-            VkResult ar = vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx);
-            if (ar == VK_ERROR_OUT_OF_DATE_KHR) { destroySwapchain(); return true; }
-            if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) check(ar, "vkAcquireNextImageKHR");
             VK(vkResetCommandBuffer(cmd_, 0));
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
             VK(vkBeginCommandBuffer(cmd_, &bi));
+            flushLightmap();
             recordScene(cam, entities, width, height, overlay);
+            // The scene was recorded while the frame before was still being presented; from here on the swapchain is needed.
+            takePresent();
+            uint32_t idx = 0;
+            const VkResult ar = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx) : VK_ERROR_OUT_OF_DATE_KHR;
+            if (ar == VK_ERROR_OUT_OF_DATE_KHR) {  // this frame is dropped, and with it the lightmap rows it carried
+                lmFirst_ = 0;
+                lmLast_ = lmPixels_.empty() ? 0 : lightmap_.w;
+                destroySwapchain();
+                return true;
+            }
+            if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) check(ar, "vkAcquireNextImageKHR");
             const VkImage sw = swapImages_[idx];
             imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -800,23 +843,17 @@ public:
             settled_ = false;  // work in flight again
             VK(vkQueueSubmit2(queue_, 1, &si, fence_));
             endFrame();  // kFrames in flight: the next present waits only for the frame that used its slot
-            VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
-            pi.waitSemaphoreCount = 1;
-            pi.pWaitSemaphores = &rendered_[idx];
-            pi.swapchainCount = 1;
-            pi.pSwapchains = &swapchain_;
-            pi.pImageIndices = &idx;
             antiLagStage(VK_ANTI_LAG_STAGE_PRESENT_AMD);
-            VkResult pr = vkQueuePresentKHR(queue_, &pi);
-            // Queued presents (SUCCESS or SUBOPTIMAL) count toward retirement. Known limit: a present count does not prove
-            // the presentation engine released the old chain; maintenance1 present fences would (docs/modulos/render.md).
-            if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
-                for (Retired& old : retired_) --old.framesLeft;
-                freeRetired(false);
-            }
-            // SUBOPTIMAL keeps the chain (still presents); only OUT_OF_DATE or a size/V-sync change recreates it
-            if (pr == VK_ERROR_OUT_OF_DATE_KHR) destroySwapchain();
-            else if (pr != VK_SUBOPTIMAL_KHR) check(pr, "vkQueuePresentKHR");
+            presented_ = true;
+            presentAside([this, idx, sem = rendered_[idx], chain = swapchain_] {
+                VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
+                pi.waitSemaphoreCount = 1;
+                pi.pWaitSemaphores = &sem;
+                pi.swapchainCount = 1;
+                pi.pSwapchains = &chain;
+                pi.pImageIndices = &idx;
+                presentResult_ = vkQueuePresentKHR(queue_, &pi);
+            });
             return true;
         } catch (const std::exception& e) {
             err = e.what();
@@ -1081,6 +1118,7 @@ private:
     bool settled_ = false;
     bool shutdownWaited_ = false;
     bool idle() {
+        finishPresent();
         if (idleFailed_) return false;
         if (settled_) return true;
         if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;
@@ -1306,6 +1344,7 @@ private:
     }
 
     void submitAndWait() {
+        finishPresent();
         VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
         cbi.commandBuffer = cmd_;
         VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
@@ -1709,6 +1748,7 @@ private:
         bool replaced = false;  // already passed as oldSwapchain (a swapchain can be replaced once)
     };
     std::vector<Retired> retired_;
+    bool presented_ = false;  // a present is under way or its result not yet looked at
 
     void destroySwapchain() {
         if (!dev_) return;
@@ -2167,7 +2207,7 @@ private:
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;
         VkSemaphore acquired = VK_NULL_HANDLE;
-        Buffer light, uiVerts, uiIdx, partVerts;
+        Buffer light, uiVerts, uiIdx, partVerts, lightmap;
         VkDescriptorSet lightSet = VK_NULL_HANDLE;
     };
     Frame frames_[kFrames];
@@ -2196,6 +2236,62 @@ private:
         frameIndex_ = (frameIndex_ + 1) % kFrames;
     }
     std::vector<DrawParticle> particles_;
+    std::vector<uint8_t> lmPixels_;          // updateLightmap: the atlas as the next frame wants it
+    uint32_t lmFirst_ = 0, lmLast_ = 0;      // and its rows that the GPU does not have yet
+    // vkQueuePresentKHR costs up to a third of a frame on Windows: it runs beside the next frame's CPU work. One at a time;
+    // finishPresent waits for it before anything else touches the queue, the swapchain or the semaphores.
+    std::thread presenter_;
+    std::mutex presentLock_;
+    std::condition_variable presentWake_;
+    std::function<void()> presentJob_;
+    bool presentStop_ = false;
+    std::atomic<bool> presentBusy_{false};
+    VkResult presentResult_ = VK_SUCCESS;
+    void presentAside(std::function<void()> job) {
+        if (!presenter_.joinable())
+            presenter_ = std::thread([this] {
+                std::unique_lock lock(presentLock_);
+                for (;;) {
+                    presentWake_.wait(lock, [this] { return presentStop_ || presentJob_; });
+                    if (!presentJob_) return;
+                    const std::function<void()> run = std::move(presentJob_);
+                    presentJob_ = nullptr;
+                    lock.unlock();
+                    run();
+                    presentBusy_ = false;
+                    presentBusy_.notify_all();
+                    lock.lock();
+                }
+            });
+        presentBusy_ = true;
+        {
+            std::lock_guard lock(presentLock_);
+            presentJob_ = std::move(job);
+        }
+        presentWake_.notify_one();
+    }
+    void finishPresent() { presentBusy_.wait(true); }
+    void takePresent() {  // waits for the frame before and looks at how its present went
+        finishPresent();
+        if (!std::exchange(presented_, false)) return;
+        const VkResult pr = std::exchange(presentResult_, VK_SUCCESS);
+        // Queued presents (SUCCESS or SUBOPTIMAL) count toward retirement. Known limit: a present count does not prove
+        // the presentation engine released the old chain; maintenance1 present fences would (docs/modulos/render.md).
+        if (pr == VK_SUCCESS || pr == VK_SUBOPTIMAL_KHR) {
+            for (Retired& old : retired_) --old.framesLeft;
+            freeRetired(false);
+        }
+        // SUBOPTIMAL keeps the chain (still presents); only OUT_OF_DATE or a size/V-sync change recreates it
+        if (pr == VK_ERROR_OUT_OF_DATE_KHR) destroySwapchain();
+        else if (pr != VK_SUBOPTIMAL_KHR) check(pr, "vkQueuePresentKHR");
+    }
+    void stopPresenter() {
+        finishPresent();
+        if (!presenter_.joinable()) return;
+        { std::lock_guard lock(presentLock_); presentStop_ = true; }
+        presentWake_.notify_one();
+        presenter_.join();
+    }
     int paletteTex_ = -1;                    // textures_ index of the 256x1 palette (particle colours)
     // World.
     std::vector<Image> textures_;

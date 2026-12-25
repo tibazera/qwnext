@@ -925,9 +925,9 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
     // Mirrors ezQuake CL_RD_ParseEntities: build the next frame aside, publish only when complete.
     float time = r.f32();
     if (!std::isfinite(time)) throw ProtocolError("RD: bad frame time");
-    if (rdEntities.empty()) rdEntities.resize(kRdMaxEdicts);
+    if (rdEntities.empty()) rdEntities.resize(kMaxClients + 1);  // grows to the highest number seen, not to the 32k possible ones
     if (rdBaselines.empty()) rdBaselines.resize(kRdMaxEdicts);
-    std::vector<RdEntity> next = rdEntities;  // ponytail: full copy per frame (32k slots); track live slots if it shows up in a profile
+    std::vector<RdEntity> next = rdEntities;
     bool valid = rdValid;
     int last = 0;
     for (;;) {
@@ -945,6 +945,10 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
         }
         if (!number || static_cast<int>(number) <= last) throw ProtocolError("RD: entity numbers not ascending");
         last = static_cast<int>(number);
+        if (number >= next.size()) {
+            if (remove) continue;
+            next.resize(number + 1);
+        }
         if (remove) {
             next[number] = RdEntity{};
             continue;

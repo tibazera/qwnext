@@ -212,7 +212,7 @@ public:
     std::vector<std::string> vwep;
     void readVwep(const std::string& line);  // "//vwep vwplayer w_axe w_shot..."
     // Replacement deltas: persistent state, replaced only by complete frames.
-    std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
+    std::vector<RdEntity> rdEntities, rdBaselines;  // rdEntities: up to the highest number seen; baselines: kRdMaxEdicts on first use
     bool rdValid = false;                           // a reset-world marker arrived
     float rdTime = 0;
     uint64_t rdResets = 0;  // reset-world markers seen: a frame with one needs nothing from before

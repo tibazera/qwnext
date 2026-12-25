@@ -167,9 +167,9 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     std::array<float, 64> now;
     for (size_t i = 0; i < now.size(); i++) now[i] = lightstyleScale(patterns[i], t);
     if (now == styles_) return true;
+    const auto [first, last] = updateLightmapAtlas(atlas_, *world_, now, styles_[0] < 0 ? nullptr : &styles_);
     styles_ = now;
-    updateLightmapAtlas(atlas_, *world_, styles_);
-    return r_.updateLightmap(atlas_, err);
+    return first >= last || r_.updateLightmap(atlas_, err, first, last);
 }
 
 int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {

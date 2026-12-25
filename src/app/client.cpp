@@ -2337,12 +2337,13 @@ int main(int argc, char** argv) {
         }
         if (session) {
             drive();
-            // ponytail: a fixed number of non-blocking steps per frame drains the socket at any sane packet rate.
-            for (int k = 0; k < 64 && session; k++)
+            // Until the socket is empty; 64 packets are more than any sane rate brings in a frame.
+            for (int k = 0; k < 64 && session; k++) {
                 if (!session->step(0)) {
                     if (selftest > 0 && badCurrent.empty()) return fail("live: " + session->error());
                     closeSource("connection closed: " + session->error());
-                }
+                } else if (session->idle()) break;
+            }
             ready = session && session->active();
             if (session) {  // closed above when the server drops us
                 for (const std::string& name : session->takeArrivedSkins())

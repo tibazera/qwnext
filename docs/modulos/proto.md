@@ -154,7 +154,7 @@ O RD é o formato persistente de entidades do FTE. Também transporta os jogador
 - O servidor recusa RD sem TE_BULLET.
 
 **Estado:**
-- `rdEntities[kRdMaxEdicts]`: o frame publicado.
+- `rdEntities`: o frame publicado, com o tamanho do maior número de entidade visto (não os 32768 possíveis: a cópia por pacote e as varreduras por quadro custavam caro).
 - `rdBaselines`.
 - `rdValid`: o marcador *reset-world* chegou.
 - `rdTime`.
