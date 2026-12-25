@@ -2585,6 +2585,13 @@ static void testArsenal() {
     const auto o = [&](const char* line) { const auto r = readObituary(line, who); return r ? r->killer + ">" + r->weapon + ">" + r->victim + (r->suicide ? "!" : "") + (r->teamkill ? "=" : "") : "none"; };
     {
         const Obituary frag{"ann", "bob", "rl"}, mate{"ann", "bob", "team", false, true}, self{"", "bob", "lava", true};
+        assert(trackerColor(self, false, false, false, false) == std::string("good") && trackerColor(self, false, false, false, false, true) == std::string("bad"));
+        {
+            const std::vector<std::string> who = {"ann", "ann b", ""};
+            const auto f = readFlag("ann b got the RED flag!", who);
+            assert(f && f->player == "ann b" && f->what == 't' && readFlag("ann CAPTURED the BLUE flag!", who)->what == 'c' && readFlag("ann lost the RED flag!", who)->what == 'd');
+            assert(!readFlag("ann has the enemy flag.", who) && !readFlag("ann got the rockets", who) && !readFlag("bob got the RED flag!", who));
+        }
         assert(trackerColor(frag, true, false, true, false) == std::string("myfrag") && trackerColor(frag, true, true, false, true) == std::string("fragonme"));
         assert(trackerColor(frag, true, false, false, false) == std::string("good") && !*trackerColor(frag, false, false, false, false));
         assert(trackerColor(mate, false, false, false, false) == std::string("tkgood") && trackerColor(self, false, true, false, true) == std::string("suicide"));

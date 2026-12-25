@@ -28,7 +28,7 @@ struct HudState {
     };
     std::vector<Kill> kills;
     bool killsRight = true;
-    float killsScale = 1;
+    float killsScale = 1, killsIcons = 1, killsGap = 0;  // gap: more room between the rows, in letters
     bool killsWeaponFirst = false;
     bool pain = false;    // hurt in the last 0.2 s
     double now = 0;       // seconds, for the weapons that flash when taken

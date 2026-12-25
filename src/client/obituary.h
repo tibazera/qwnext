@@ -17,7 +17,12 @@ std::optional<Obituary> readObituary(const std::string& line, const std::vector<
 
 // The r_tracker_color_* that a death wears: killerOurs and victimOurs say who is on our side, killerUs and victimUs who is the
 // player shown. "" when nobody of ours took part.
-const char* trackerColor(const Obituary& o, bool killerOurs, bool victimOurs, bool killerUs, bool victimUs);
+// lost: r_tracker_positive_enemy_suicide 0 (an enemy's suicide wears the bad colour, a mate's the good one).
+const char* trackerColor(const Obituary& o, bool killerOurs, bool victimOurs, bool killerUs, bool victimUs, bool lost = false);
+
+// Capture the flag: the player of `names` that the line begins with took ('t'), dropped ('d') or captured ('c') a flag.
+struct FlagEvent { std::string player; char what = 0; };
+std::optional<FlagEvent> readFlag(const std::string& line, const std::vector<std::string>& names);
 // ezQuake's "090" (each digit 0 to 9) as "#RRGGBB"; "R G B" is fine too. "" when it is neither.
 std::string trackerRgb(const std::string& text);
 

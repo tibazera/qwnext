@@ -397,4 +397,5 @@ Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostr
 
 - `kUploads` passou de 3 para 10: com três cópias em andamento, a paleta, o lightmap e os vértices esperavam as texturas do mapa terminarem de copiar (5 ms).
 - As imagens já enviadas são liberadas na thread que lê os modelos (`Assets::step`); no Windows, liberar isso no loop custava 5 ms.
+- Tela cheia exclusiva (`VK_EXT_full_screen_exclusive`) testada e deixada de fora: permitida ou proibida, três medidas de cada na demo 4on4 da dm2 deram 1604 a 1687 fps, contra 1600 a 1635 sem a extensão, ou seja, nenhum ganho.
 - As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo também não se espera, só no `--timedemo`.

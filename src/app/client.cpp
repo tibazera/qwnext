@@ -620,7 +620,7 @@ int main(int argc, char** argv) {
     std::string ownFrag;
     double fragAt = -1;
     int fragSlot = -1;
-    struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0, streak = 0; };
+    struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0, streak = 0, taken = 0, dropped = 0, captured = 0; };
     std::map<std::string, Tally> tally;  // by name, out of the death messages: of this match, or since we came
     struct { int server = -1; double now = 0; bool standby = false; } tallied;
     std::string hudFolder, crossNow[2];  // the drawn crosshair and its outline, by the names of their pictures
@@ -740,7 +740,15 @@ int main(int argc, char** argv) {
             const int where = o ? cvarInt("con_fragmessages") : 1;  // 2: only in the console
             if (where) console.print(line);
             if (where == 1) notifyLines.push_back({wall, line});
-            if (!o) continue;
+            if (!o) {
+                if (const auto f = cvarInt("r_tracker") && cvarInt("r_tracker_flags") && print.level != 3 ? qw::readFlag(plain, names) : std::nullopt) {
+                    Tally& t = tally[f->player];
+                    const int n = ++(f->what == 't' ? t.taken : f->what == 'd' ? t.dropped : t.captured);
+                    const std::string what = f->what == 't' ? "taken" : f->what == 'd' ? "dropped" : "captured";
+                    if (f->player == myName) kills.push_back({wall, {"You've " + what + " the flag", "flags " + what + ": " + std::to_string(n), "", "streak us"}});
+                }
+                continue;
+            }
             if (!o->victim.empty()) tally[o->victim].deaths++;
             if (o->suicide) tally[o->victim.empty() ? o->killer : o->victim].self++;
             else if (!o->killer.empty()) (o->teamkill ? tally[o->killer].mates : tally[o->killer].kills)++;
@@ -757,7 +765,11 @@ int main(int argc, char** argv) {
                 if (o->killer.empty() && o->teamkill) kills.back().second.killer = "teammate";
                 if (o->suicide) kills.back().second.look = ours(o->victim) ? "bad self" : "self";
                 const bool killerUs = !myName.empty() && o->killer == myName, victimUs = !myName.empty() && o->victim == myName;
-                if (const std::string kind = qw::trackerColor(*o, ours(o->killer), ours(o->victim), killerUs, victimUs); !kind.empty())
+                const std::string others = cvar("r_tracker_positive_enemy_vs_enemy").value_or("");  // "" leaves a frag among enemies uncoloured
+                if (const std::string css = qw::trackerRgb(cvar(others == "0" ? "r_tracker_color_bad" : "r_tracker_color_good").value_or(""));
+                    !others.empty() && !css.empty() && !o->suicide && !o->teamkill && !ours(o->killer) && !ours(o->victim))
+                    kills.back().second.left = kills.back().second.right = css;
+                if (const std::string kind = qw::trackerColor(*o, ours(o->killer), ours(o->victim), killerUs, victimUs, !cvarInt("r_tracker_positive_enemy_suicide")); !kind.empty())
                     if (const std::string css = qw::trackerRgb(cvar("r_tracker_color_" + kind).value_or("")); !css.empty()) kills.back().second.left = kills.back().second.right = css;
                 const auto quad = [&](const std::string& n) {
                     const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
@@ -778,6 +790,15 @@ int main(int argc, char** argv) {
                     qw::HudState::Kill& k = kills.back().second;
                     if (const std::string how = cvar(o->suicide ? "r_tracker_string_suicides" : "r_tracker_string_died").value_or(""); !how.empty() && k.killer.empty())
                         k.killer = std::exchange(k.victim, how), k.look = ours(o->victim) ? "bad" : "";
+                }
+                if (const int to = cvarInt("r_tracker_inconsole")) {  // 1 there and not on the list, 2 both, 3 both but not among the notify lines
+                    const qw::HudState::Kill k = kills.back().second;
+                    std::string text = cvar("r_tracker_string_inconsole_prefix").value_or("");
+                    for (const std::string& part : {k.killer, k.weapon, k.victim})
+                        if (!part.empty()) text += (text.empty() || text.back() == ' ' ? "" : " ") + part;
+                    console.print(text);
+                    if (to != 3) notifyLines.push_back({wall, text});
+                    if (to == 1) kills.pop_back();
                 }
             }
             // r_tracker_streaks: frags in a row without dying, told at 5, 10, 15, 20, 50 and 100 and when they end
@@ -2871,6 +2892,8 @@ int main(int argc, char** argv) {
             }
             if (cvarInt("r_tracker_reverse")) std::reverse(hs.kills.begin(), hs.kills.end());
             hs.killsScale = std::clamp(cvarFloat("r_tracker_scale"), 0.5f, 3.0f);
+            hs.killsGap = std::clamp(cvarFloat("r_tracker_row_spacing"), -8.0f, 32.0f) / 8;
+            hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
             if (ready) {  // the status bar and the scoreboard

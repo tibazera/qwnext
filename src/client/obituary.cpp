@@ -2,6 +2,7 @@
 
 #include "client/settings.h"
 
+#include <cctype>
 #include <cstdio>
 
 #include <utility>
@@ -66,12 +67,27 @@ std::optional<Obituary> readObituary(const std::string& line, const std::vector<
     return std::nullopt;
 }
 
-const char* trackerColor(const Obituary& o, bool killerOurs, bool victimOurs, bool killerUs, bool victimUs) {
-    if (o.suicide) return victimUs || (o.victim.empty() && killerUs) ? "suicide" : victimOurs || (o.victim.empty() && killerOurs) ? "bad" : "good";
+const char* trackerColor(const Obituary& o, bool killerOurs, bool victimOurs, bool killerUs, bool victimUs, bool lost) {
+    if (o.suicide) return victimUs || (o.victim.empty() && killerUs) ? "suicide" : (victimOurs || (o.victim.empty() && killerOurs)) != lost ? "bad" : "good";
     if (o.teamkill) return killerOurs || victimOurs ? "tkbad" : "tkgood";
     if (killerUs) return "myfrag";
     if (victimUs) return "fragonme";
     return killerOurs ? "good" : victimOurs ? "bad" : "";
+}
+
+std::optional<FlagEvent> readFlag(const std::string& line, const std::vector<std::string>& names) {
+    const std::string* who = nullptr;
+    for (const std::string& n : names)
+        if (!n.empty() && line.rfind(n + " ", 0) == 0 && (!who || n.size() > who->size())) who = &n;
+    if (!who) return std::nullopt;
+    std::string rest = line.substr(who->size());
+    for (char& c : rest) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (rest.find(" flag") == std::string::npos && rest.find(" key") == std::string::npos) return std::nullopt;
+    static const std::pair<const char*, char> kWords[] = {{" captured ", 'c'}, {" capped ", 'c'}, {" got ", 't'}, {" took ", 't'}, {" has taken ", 't'}, {" grabbed ", 't'},
+        {" stole ", 't'}, {" lost ", 'd'}, {" tossed ", 'd'}, {" dropped ", 'd'}};
+    for (const auto& [word, what] : kWords)
+        if (rest.rfind(word, 0) == 0) return FlagEvent{*who, what};
+    return std::nullopt;
 }
 
 std::string trackerRgb(const std::string& text) {

@@ -494,3 +494,5 @@ Light blood = Pouco sangue
 Tracer, green = Traçante verde
 Tracer, orange = Traçante laranja
 Big = Grande
+Size of the weapons in it = Tamanho das armas nela
+Flags in the frag list (CTF) = Bandeiras na lista de frags (CTF)

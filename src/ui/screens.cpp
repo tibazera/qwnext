@@ -246,7 +246,7 @@ struct Screens::Impl {
         bool operator==(const Kill&) const = default;
     };
     std::vector<Kill> kills;
-    std::string killsSide = "right", killsSize = "15dp";
+    std::string killsSide = "right", killsSize = "15dp", killsGap = "0.2em", killsIconW = "2.93em", killsIconH = "1.33em";
     std::vector<Piece> pieces;
     std::vector<HudState::Frags> best;
     int heldItems = -1;  // to see which weapons are new
@@ -632,6 +632,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("kills", &m.kills);
     hc.Bind("kills_side", &m.killsSide);
     hc.Bind("kills_size", &m.killsSize);
+    hc.Bind("kills_gap", &m.killsGap);
+    hc.Bind("kills_iw", &m.killsIconW);
+    hc.Bind("kills_ih", &m.killsIconH);
     if (auto p = hc.RegisterStruct<HudState::Frags>()) {
         p.RegisterMember("frags", &HudState::Frags::frags);
         p.RegisterMember("top", &HudState::Frags::top);
@@ -1030,6 +1033,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             tints("hud", "Color of our frags", "r_tracker_color_myfrag"),
             tints("hud", "Color when we are fragged", "r_tracker_color_fragonme"),
             tints("hud", "Name of who frags with quad", "r_tracker_color_quadfrag"),
+            pick("hud", "Size of the weapons in it", "r_tracker_images_scale", var("r_tracker_images_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.3"}}),
+            toggle("hud", "Flags in the frag list (CTF)", "r_tracker_flags", var("r_tracker_flags") != "0", "Shown", "Hidden"),
             toggle("hud", "Frag streaks in the frag list", "r_tracker_streaks", var("r_tracker_streaks") != "0", "Shown", "Hidden"),
             toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
             toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
@@ -1454,6 +1459,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }
         sync(m.hudModel, "kills", m.kills, kills);
         sync(m.hudModel, "kills_size", m.killsSize, std::to_string(static_cast<int>(15 * hud->killsScale + 0.5f)) + "dp");
+        const auto em = [](float v) { char t[16]; std::snprintf(t, sizeof t, "%.2fem", v); return std::string(t); };
+        sync(m.hudModel, "kills_gap", m.killsGap, em(0.2f + hud->killsGap));
+        sync(m.hudModel, "kills_iw", m.killsIconW, em(2.93f * hud->killsIcons));
+        sync(m.hudModel, "kills_ih", m.killsIconH, em(1.33f * hud->killsIcons));
         sync(m.hudModel, "kills_side", m.killsSide, std::string(hud->killsRight ? "right" : "left"));
         std::vector<Weapon> ws;
         for (int k = 0; k < 8; k++) {
