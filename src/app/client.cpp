@@ -1917,6 +1917,23 @@ int main(int argc, char** argv) {
                 s.loss = shown.loss;
                 s.netProblem = n.stuck;
             }
+            if (demo && demo->items().takenCount && ezHud.shown("itemsclock")) {
+                s.dueKnown = true;
+                const std::string style = cvar("hud_itemsclock_style").value_or("0"), filter = " " + qw::lowerName(cvar("hud_itemsclock_filter").value_or("")) + " ";
+                for (const auto& e : demo->items().due(ps.now, cvarFloat("hud_itemsclock_timelimit"))) {
+                    const qw::ItemKind& kind = qw::kItemKinds[e.kind];
+                    if (filter.find(std::string(" ") + kind.key + " ") != std::string::npos || (e.pack && !cvarInt("hud_itemsclock_backpacks"))) continue;
+                    qw::EzHudState::Due d{kind.name, qw::funChars(team.location(e.at), false)};
+                    if (style == "1" || style == "4") {
+                        d.name = cvar(std::string("tp_name_") + kind.key).value_or(kind.key);
+                        std::erase_if(d.name, [](char c) { return c == '{' || c == '}'; });
+                    }
+                    if (e.from >= 0) d.by = qw::infoStr(ps.players[static_cast<size_t>(e.from)].userinfo, "name");
+                    d.pack = e.pack;
+                    d.left = static_cast<int>(std::floor(e.due - ps.now)) + 1;
+                    s.due.push_back(std::move(d));
+                }
+            }
             const std::string mine = who >= 0 ? qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "team") : std::string();
             s.tracking = !playing() && who >= 0;
             if (who >= 0) s.name = qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "name");
@@ -2499,6 +2516,22 @@ int main(int argc, char** argv) {
             } else {
                 ready = true;
                 if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall), runTriggers();
+                static uint64_t itemsSeen = 0;
+                const qw::ItemClock& items = demo->items();
+                const qw::SvcParser& ps = demo->parser();
+                if (items.takenCount < itemsSeen) itemsSeen = 0;
+                if (cvarInt("r_tracker") && cvarInt("r_tracker_pickups"))  // who took what, in the frag list
+                    for (size_t i = items.taken.size() - static_cast<size_t>(std::min<uint64_t>(items.takenCount - itemsSeen, items.taken.size())); i < items.taken.size(); ++i) {
+                        const auto& t = items.taken[i];
+                        if (ps.now - t.when > 0.5) continue;  // the demo jumped over it
+                        const auto team = [&](int slot) { return qw::infoStr(ps.players[static_cast<size_t>(slot)].userinfo, "team"); };
+                        const auto tp = ps.serverinfo.find("teamplay");
+                        const bool us = scene.tracked >= 0 && (t.player == scene.tracked || (tp != ps.serverinfo.end() && tp->second != "0" && team(t.player) == team(scene.tracked)));
+                        const qw::ItemKind& kind = qw::kItemKinds[t.kind];
+                        const std::string name = qw::plainText(kind.name) + (t.pack ? " pack" : "");
+                        kills.push_back({wall, {qw::qwReadable(qw::infoStr(ps.players[static_cast<size_t>(t.player)].userinfo, "name")), "took", name, us ? "good" : "", "", kind.css}});
+                    }
+                itemsSeen = items.takenCount;
             }
         }
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map

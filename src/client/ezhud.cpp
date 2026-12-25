@@ -74,7 +74,7 @@ static const char* const kElements[] = {
     "teaminfo|show=0|place=|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=20 20 20|order=0|layout=%p%n $x10%l$x11 %a/%H %w|align_right=0|loc_width=5|name_width=6|low_health=25|armor_style=3|weapon_style=0|show_ammo=0|show_countdown=1|show_enemies=0|show_self=1|show_headers=1|scale=1|powerup_style=1|flag_style=1|header_spacing=1",
     "net|show=0|place=top|align_x=left|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=0 0 0|order=7|scale=1",
     "speed|show=0|place=top|align_x=center|align_y=bottom|pos_x=0|pos_y=-5|frame=0|frame_color=0 0 0|order=7|xyz=0|width=160|height=15|opacity=1",
-    "itemsclock|show=0|place=screen|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=1|scale=1",
+    "itemsclock|show=0|place=screen|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=1|scale=1|timelimit=5|style=0|filter=|backpacks=0",
     "ownfrags|show=1|place=screen|align_x=center|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=0 0 100|order=1|timeout=3|scale=1.5",
     "tracker|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=48|frame=0|frame_color=0 0 0|order=0|scale=1|align_right=0",
     "notify|show=0|place=top|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=8|rows=4|cols=30|scale=1|time=4",
@@ -802,6 +802,21 @@ struct EzHud::Painter {
             if (!s.demo && !s.spectator) return;
             const char* names[] = {"Quad", "Pent", "Ring"};
             std::vector<std::string> rows;
+            if (s.dueKnown) {
+                // ponytail: styles 3 (pictures), 6 and 7 (bars) come out as 0
+                const int style = whole(e, "style");
+                for (const auto& d : s.due) {
+                    std::string t = style == 5 && !d.pack && !d.place.empty() ? (d.name[0] == '&' ? d.name.substr(0, 5) : "") + d.place + "&r" : d.name;
+                    if (style == 4 || style == 5)
+                        if (const size_t n = letters(t); n < 9) t.insert(0, 9 - n, ' ');
+                    if (d.pack) t += " " + d.place + (d.by.empty() ? "" : " (" + d.by + ")");
+                    else if (d.left <= 0) t += " spawn";
+                    else t += style == 5 && d.left >= 60 ? " " + minutes(d.left) : (d.left < 10 && whole(e, "timelimit") >= 10 ? "  " : " ") + std::to_string(d.left);
+                    if (style == 4 && !d.pack && !d.place.empty()) t += " \x10" + d.place + "\x11";
+                    rows.push_back(std::move(t));
+                }
+                return lines(e, rows);
+            }
             for (size_t i = 0; i < s.elapsed.size(); i++)
                 if (s.elapsed[i] >= 0) rows.push_back(names[i] + std::string(" +") + minutes(s.elapsed[i]));
             return lines(e, rows);
@@ -936,6 +951,7 @@ void EzHud::build(const EzHudState& state, bool editing) {
     if (editing) {  // something in every element
         sample.spectator = true;
         if (sample.elapsed[0] < 0) sample.elapsed[0] = 8;
+        if (sample.due.empty()) sample.dueKnown = false;
         if (sample.ownFrag.empty()) sample.ownFrag = "player > other";
         if (sample.tracker.empty()) sample.tracker = {"player [rl] other"};
         if (sample.notify.empty()) sample.notify = {"Message"};

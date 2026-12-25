@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "demo/item_clock.h"
 #include "demo/qwd.h"
 #include "proto/svc.h"
 
@@ -32,6 +33,7 @@ public:
     double nextTime() const;                     // clock value at which the next record is due; time() when unknown
     std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
     double length();  // seconds of the whole recording, read from its records the first time it is asked
+    const ItemClock& items() const { return items_; }
     int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)
 
 private:
@@ -45,6 +47,7 @@ private:
     std::vector<ServerPrint> prints_;
     std::set<std::string> printed_;  // those of the moment printTime_
     double printTime_ = -1;
+    ItemClock items_;
     QwdReader reader_;
     std::unique_ptr<SvcParser> parser_;
     std::optional<QwdRecord> pending_;  // next record, read ahead to know its time

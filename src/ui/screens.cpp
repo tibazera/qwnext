@@ -1038,6 +1038,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             tints("hud", "Name of who frags with quad", "r_tracker_color_quadfrag"),
             pick("hud", "Size of the weapons in it", "r_tracker_images_scale", var("r_tracker_images_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.3"}}),
             toggle("hud", "Flags in the frag list (CTF)", "r_tracker_flags", var("r_tracker_flags") != "0", "Shown", "Hidden"),
+            toggle("hud", "Items taken in the frag list (demos)", "r_tracker_pickups", var("r_tracker_pickups") != "0", "Shown", "Hidden"),
             toggle("hud", "Damage numbers", "scr_damage_floating", var("scr_damage_floating") != "0", "Over whom you hit", "Off"),
             pick("hud", "Size of the damage numbers", "scr_damage_scale", var("scr_damage_scale"), {{"Small", "0.75"}, {"Normal", "1"}, {"Large", "1.5"}, {"Huge", "2"}}),
             toggle("som", "Sound when you hit somebody", "scr_damage_hitbeep", var("scr_damage_hitbeep") != "0", "On", "Off"),
@@ -1463,7 +1464,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 const auto how = kHow.find(k.weapon);
                 const bool pic = m.hasArt && w != m.weaponIcons.end();
                 const bool last = hud->killsWeaponFirst && k.look.find("streak") == std::string::npos;  // the weapon, then both names
-                kills.push_back({last ? "" : k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, last ? k.killer : "", k.victim, k.look, k.left, k.right});
+                kills.push_back({last ? "" : k.killer, pic ? w->second : "", pic ? "" : m.t(how != kHow.end() ? how->second : k.weapon), last ? k.killer : "", k.victim, k.look, k.left, k.right});
             }
         sync(m.hudModel, "kills", m.kills, kills);
         sync(m.hudModel, "kills_size", m.killsSize, std::to_string(static_cast<int>(15 * hud->killsScale + 0.5f)) + "dp");

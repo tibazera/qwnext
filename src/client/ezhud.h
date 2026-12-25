@@ -55,6 +55,14 @@ struct EzHudState {
     bool spectator = false, network = false;
     int speed = -1, speed3d = -1;
     std::array<int, 3> elapsed{-1, -1, -1};
+    struct Due {                            // hud_itemsclock with a demo that tells: what comes back in LEFT seconds
+        std::string name, place, by;        // by: who dropped the backpack
+        int left = 0;
+        bool pack = false;
+        bool operator==(const Due&) const = default;
+    };
+    std::vector<Due> due;
+    bool dueKnown = false;
     std::string ownFrag;
     std::vector<std::string> tracker, notify;
     struct Dot {

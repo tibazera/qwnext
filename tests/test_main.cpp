@@ -2426,6 +2426,20 @@ static void testEzHud() {
     assert(clock.update(3, quad, 1, 14)[0] == -1);
     assert(clock.update(3, quad, 2, 15)[0] == -1);
 
+    {  // what a demo says of its items: a quad for 60 s, a mega that waits for its owner, a rocket launcher's backpack
+        SvcParser p{SvcEvents{}};
+        p.models = {"", "progs/quaddama.mdl", "maps/b_bh100.bsp"};
+        p.baselines[70].modelindex = 1;
+        p.baselines[71].modelindex = 2;
+        ItemClock c;
+        assert(c.read("//ktx took 70 60 3\n", p, 100) && c.takenCount == 1 && c.taken.back().player == 2 && std::string(kItemKinds[c.taken.back().kind].key) == "quad");
+        assert(c.due(100, 5).empty() && c.due(156, 5).size() == 1 && c.due(160.5, 5).size() == 1 && c.due(161.5, 5).empty());
+        assert(c.read("//ktx took 71 0 1\n", p, 101) && c.takenCount == 2 && c.due(101, 500).size() == 1 && c.read("//ktx timer 71 20\n", p, 130) && c.due(130, 500)[0].due == 150);
+        assert(c.read("//ktx drop 200 32 4\n", p, 131) && c.due(131, 5)[0].pack && c.due(131, 5)[0].from == 3 && c.read("//ktx bp 200 5\n", p, 132));
+        assert(c.taken.back().pack && c.taken.back().player == 4 && c.due(132, 5).empty() && !c.read("//ktx di 1 2 3", p, 1) && !c.read("//ktx took x", p, 1));
+        assert(c.read("//ktx took 9999 20 1", p, 1) && c.read("//ktx took 70 60 99", p, 1) && c.takenCount == 3);
+    }
+
     const char* extra[] = {"net", "speed", "itemsclock", "ownfrags", "tracker", "notify", "radar"};
     for (const char* n : extra) {
         const std::string key = std::string("hud_") + n + "_show";
@@ -2449,6 +2463,12 @@ static void testEzHud() {
     s.spectator = true;
     hud.build(s);
     assert(hud.box("itemsclock") && is("radar", 0, 276, 230, 108));
+    s.dueKnown = true;
+    hud.build(s);
+    assert(!hud.box("itemsclock"));
+    s.due = {{"&c00fquad&r", "big", "", 7, false}};
+    hud.build(s);
+    assert(hud.box("itemsclock")->w == 48);  // "quad 7"
     edit.selected = "radar";
     assert(edit.wheel(hud, 1, false).front().second == "32%");
     assert(edit.wheel(hud, -1, true).front().second == "23%");

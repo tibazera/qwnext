@@ -29,9 +29,10 @@ std::vector<uint8_t> gunzip(std::vector<uint8_t> f) {
 
 DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
     SvcEvents ev;
-    ev.serverdata = [this] { ++serverdatas_; };
-    ev.stufftext = [this](const std::string& s) {  // the only command of a recording that says something about the match
+    ev.serverdata = [this] { ++serverdatas_; items_.clear(); };
+    ev.stufftext = [this](const std::string& s) {  // the commands of a recording that say something about the match
         if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
+        else if (s.rfind("//ktx ", 0) == 0) items_.read(s, *parser_, parser_->now);
     };
     ev.disconnect = [this](const std::string&) { finished_ = true; };
     ev.print = [this](int level, const std::string& s) {
