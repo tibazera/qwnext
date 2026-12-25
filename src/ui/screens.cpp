@@ -192,7 +192,7 @@ struct Screens::Impl {
     }
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::string query, sort = "players", selected;  // search text, column sorted by, address of the selected row
-    bool sortUp = false, scrollToSel = false;
+    bool sortUp = false, scrollToSel = false, listRead = false;
     Card sel;  // the selected server, empty address when none
     std::vector<Person> people;
     std::vector<Rule> rules;
@@ -577,6 +577,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             const std::string by = args.size() > 1 ? args[1].Get<Rml::String>() : "players";
             ip->sortUp = by == ip->sort ? !ip->sortUp : by != "players";
             ip->sort = by;
+            ip->command = "set menu_serversort " + by + (ip->sortUp ? "+" : "-");
             ip->menuModel.DirtyVariable("sort");
             ip->menuModel.DirtyVariable("sort_up");
             return;
@@ -595,6 +596,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         }
         if (a == "filter") {  // a view choice, not a client action
             ip->filter = args.size() > 1 ? args[1].Get<Rml::String>() : "all";
+            ip->command = "set menu_serverfilter " + ip->filter;
             ip->menuModel.DirtyVariable("filter");
             return;
         }
@@ -1476,6 +1478,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
         auto watching = [](const ServerInfo& s) { return std::count_if(s.people.begin(), s.people.end(), [](const auto& p) { return p.spectator; }); };
         struct Row { const ServerInfo* s; std::string addr; bool fav; };
+        if (!m.listRead) {  // as it was left the last time
+            m.listRead = true;
+            const std::string filter = var("menu_serverfilter"), sort = var("menu_serversort"), by = sort.substr(0, sort.find_last_not_of("+-") + 1);
+            for (const char* f : {"players", "fav", "1on1", "2on2", "4on4", "ffa"}) if (filter == f) sync(m.menuModel, "filter", m.filter, Rml::String(f));
+            for (const char* f : {"name", "map", "mode", "state", "ping", "players"}) if (by == f) sync(m.menuModel, "sort", m.sort, std::string(f)), sync(m.menuModel, "sort_up", m.sortUp, sort.ends_with('+'));
+        }
         sync(m.menuModel, "view", m.view, std::string(var("menu_serverview") == "list" ? "list" : "cards"));
         const bool tiles = !home && m.view == "cards";
         const ServerInfo* best = nullptr;
