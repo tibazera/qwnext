@@ -397,4 +397,4 @@ Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostr
 
 - `kUploads` passou de 3 para 10: com três cópias em andamento, a paleta, o lightmap e os vértices esperavam as texturas do mapa terminarem de copiar (5 ms).
 - As imagens já enviadas são liberadas na thread que lê os modelos (`Assets::step`); no Windows, liberar isso no loop custava 5 ms.
-- As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo o cliente espera por elas.
+- As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo também não se espera, só no `--timedemo`.

@@ -2273,7 +2273,7 @@ int main(int argc, char** argv) {
 
         if (selftest > 0 && badQueue.empty() && badCurrent.empty() && !goodPending) {  // scripted checks (good source)
             if (demo && uiSource.empty()) {  // pause at 25% for a while, resize at 50%
-                if (!pausedOnce && wall > selftest * 0.25) { demo->setPaused(true); pausedAt = demo->time(); pausedOnce = true; }
+                if (!pausedOnce && wall > selftest * 0.25 && !(assets && assets->loading())) { demo->setPaused(true); pausedAt = demo->time(); pausedOnce = true; }
                 if (pausedOnce && !pauseChecked && wall > selftest * 0.35) {
                     if (demo->time() != pausedAt) return fail("selftest: demo clock moved while paused");
                     demo->setPaused(false);
@@ -2467,7 +2467,8 @@ int main(int argc, char** argv) {
         }
         if (demo) {
             if (timedemo && demo->finished()) quit = true;
-            if (!demo->advance(timedemo ? demo->nextTime() - demo->time() : dt * speed * demoSpeed)) {
+            const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
+            if (!demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
                 if (selftest > 0 && badCurrent.empty()) return fail(why);
                 closeSource(why);
@@ -2538,14 +2539,14 @@ int main(int argc, char** argv) {
                     assets->beginMap(ps.models[1], names);
                 }
             }
-            if (hulls.valid() && (!session || hulls.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) collision = hulls.get();
-            // A server goes on while its map loads; a demo waits, or it would play on unseen.
+            if (hulls.valid() && (timedemo || hulls.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) collision = hulls.get();
+            // The map loads beside the frames; only a benchmark stops for it.
             do {
-                if (assets->step(err, !session)) continue;  // the source is unusable without its map
+                if (assets->step(err, timedemo)) continue;  // the source is unusable without its map
                 if (selftest > 0 && badCurrent.empty()) return fail(err);
                 closeSource(err);
                 ready = false;
-            } while (ready && !session && assets->loading());
+            } while (ready && timedemo && assets->loading());
         }
         if (ready && hasSource()) {  // the source may have just been closed above (its map failed): ps is gone then
             const qw::SvcParser& ps = *parser();
@@ -2848,7 +2849,7 @@ int main(int argc, char** argv) {
             }
             if (wall < centerUntil) hs.center = centerText;
             if (session && !session->active()) hs.center = session->progress();
-            else if (session && assets && assets->loading() && assets->map().empty()) hs.center = "Loading the map...";
+            else if (hasSource() && assets && assets->loading() && assets->map().empty()) hs.center = "Loading the map...";
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
                 const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
