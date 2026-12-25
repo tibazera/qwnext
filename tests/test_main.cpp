@@ -1495,6 +1495,17 @@ static void testSettings() {
     assert(blank.sendName() == "qwnext");
 }
 
+static void testStatusSearch() {
+    std::string wrong;
+    std::array<int, 32> s{};
+    const auto is = [&](const std::vector<std::string>& w) { const auto q = StatusSearch::parse(w, wrong); assert(q); return q->holds(s); };
+    s[0] = 100, s[4] = 150, s[8] = 5, s[10] = 32, s[15] = 32 | 64 | 16384;
+    assert(is({"", "rl"}) && is({"", "+rl", "ya"}) && !is({"", "+lg"}) && is({"", "!ra"}) && is({"", "h>99", "a=150", "r<6"}));
+    assert(is({"", "h=100", "+lg", "or", "+rl"}) && !is({"", "h<1", "+rl", "or", "+lg"}) && is({"", "QUAD", "or", "LG"}));
+    for (const std::vector<std::string>& bad : std::vector<std::vector<std::string>>{{""}, {"", "or", "rl"}, {"", "rl", "or"}, {"", "x>1"}, {"", "h>"}, {"", "h>1x"}, {"", "+ya"}, {"", ""}})
+        assert(!StatusSearch::parse(bad, wrong));
+}
+
 static void testNetTrace() {
     NetTrace t;
     double now = 1;
@@ -2581,6 +2592,10 @@ static void testEzHud() {
     const uint8_t demo[] = {2, 0, 0, 0, 1, 0, 9, 9, 8, 0, 0, 0, 7, 0, 7, 0x80, 3, 0, 6, 0, 50, 0, 8, 0, 0, 0, 7, 0, 7, 0, 3, 0, 3, 0, 50, 0, 8, 0, 0, 0, 7, 0, 7};
     p.readHidden(demo, sizeof demo);
     assert(p.damageDoneCount == 2 && p.damageDone.back().damage == 50 && p.damageDone.back().splash);
+    p.watch(-1);  // nobody watched, and damage by the world (0): it crashed
+    const uint8_t world[] = {8, 0, 0, 0, 7, 0, 7, 0, 0, 0, 6, 0, 50, 0};
+    p.readHidden(world, sizeof world);
+    assert(p.damageDoneCount == 2);
 }
 
 static void testTeamplay() {
@@ -2799,6 +2814,7 @@ int main() {
     testRoutes();
     testPacing();
     testNetTrace();
+    testStatusSearch();
     testBrowserParse();
     testSettings();
     testPlayerColors();

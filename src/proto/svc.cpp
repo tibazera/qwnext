@@ -1057,7 +1057,7 @@ void SvcParser::readHidden(const uint8_t* data, size_t len) {  // CL_ParseHidden
         if (size > len - at) return;  // also -1, the end
         if (type == 7 && size == 8) {  // mvdhidden_dmgdone
             const int by = u16(at + 2), to = u16(at + 4);
-            if (by == watched_ + 1 && to != by && to >= 1 && to <= kMaxClients) {
+            if (by >= 1 && by == watched_ + 1 && to != by && to >= 1 && to <= kMaxClients) {
                 DamageDone d;
                 const auto slot = static_cast<size_t>(to - 1);
                 std::copy_n(playerStates[slot].origin, 3, d.at);

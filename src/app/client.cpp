@@ -607,6 +607,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -1262,6 +1263,75 @@ int main(int argc, char** argv) {
             setVar(qw::lowerName(w[1]), c == "set_ex" ? qw::funChars(v, false) : v);
             return;
         }
+        if (c == "set_alias_str" || c == "set_bind_str") {  // the text of an alias or of a key, into a variable
+            if (w.size() != 3) { console.print("usage: " + c + (c == "set_bind_str" ? " NAME KEY" : " NAME ALIAS")); return; }
+            std::string k = c == "set_bind_str" ? w[2] : qw::lowerName(w[2]);
+            if (c == "set_bind_str" && !qw::Settings::keyName(k)) { console.print(c + ": unknown key: " + w[2]); return; }
+            const auto& list = c == "set_bind_str" ? settings.binds : temporary.contains(k) ? temporary : settings.aliases;
+            const auto it = list.find(k);
+            if (it == list.end() && c == "set_alias_str") console.print(c + ": there is no " + w[2]);
+            else setVar(qw::lowerName(w[1]), it == list.end() ? "" : it->second);
+            return;
+        }
+        if (c == "aliasedit" || c == "bindedit" || c == "cvaredit") {  // the console with the line typed, ready to change
+            if (w.size() != 2) { console.print("usage: " + c + (c[0] == 'a' ? " ALIAS" : c[0] == 'b' ? " KEY" : " NAME")); return; }
+            std::string k = c[0] == 'b' ? w[1] : qw::lowerName(w[1]), now;
+            if (c[0] == 'b' && !qw::Settings::keyName(k)) { console.print(c + ": unknown key: " + w[1]); return; }
+            if (c[0] == 'c') now = valueOf(k).value_or("");
+            else if (const auto& list = c[0] == 'a' ? settings.aliases : settings.binds; list.contains(k)) now = list.at(k);
+            console.open = true;
+            console.input = (c[0] == 'a' ? "alias " : c[0] == 'b' ? "bind " : "set ") + k + " \"" + now + "\"";
+            return;
+        }
+        if (c == "togglehud" || c == "move") {  // an element of the HUD by its name; togglehud: or any variable
+            const std::string n = w.size() > 1 ? qw::lowerName(w[1]) : "", h = "hud_" + n;
+            const bool element = !n.empty() && valueOf(h + "_show").has_value();
+            if (c == "togglehud") {
+                if (w.size() != 2 || (!element && !valueOf(n))) console.print(w.size() == 2 ? "togglehud: there is no " + w[1] : "usage: togglehud ELEMENT");
+                else setVar(element ? h + "_show" : n, std::atof(valueOf(element ? h + "_show" : n)->c_str()) != 0 ? "0" : "1");
+            } else if (!element || (w.size() != 2 && w.size() != 4)) console.print(n.empty() || element ? "usage: move ELEMENT [X Y]" : "move: there is no " + w[1]);
+            else if (w.size() == 2) console.print(n + " " + valueOf(h + "_pos_x").value_or("0") + " " + valueOf(h + "_pos_y").value_or("0"));
+            else setVar(h + "_pos_x", qw::numberText(std::atof(w[2].c_str()))), setVar(h + "_pos_y", qw::numberText(std::atof(w[3].c_str())));
+            return;
+        }
+        if (c == "hud_fps_min_reset") { ezSeen.minFps = 0; return; }
+        if (c == "describe") {
+            if (w.size() != 2) { console.print("usage: describe NAME"); return; }
+            const std::string n = qw::lowerName(w[1]), about = screens->hint(n);
+            const auto value = valueOf(n);
+            const auto usual = qw::scriptDefaults().find(n);
+            const bool command = std::find(kCommands.begin(), kCommands.end(), n) != kCommands.end();
+            if (value) console.print(n + " \"" + *value + "\"" + (usual != qw::scriptDefaults().end() ? ", default \"" + usual->second + "\"" : ""));
+            else if (settings.aliases.contains(n)) console.print(n + ": your alias, \"" + settings.aliases.at(n) + "\"");
+            else if (command) console.print(n + ": a command");
+            else console.print("describe: there is no " + w[1]);
+            if (!about.empty()) console.print(about);
+            return;
+        }
+        if (c == "demo_jump_status") {  // on to the next time the watched player is so
+            std::string wrong;
+            const auto search = qw::StatusSearch::parse(w, wrong);
+            if (!search) {
+                console.print(w.size() < 2 ? "usage: demo_jump_status CONDITION... (rl ya quad: held; +rl: in hand; h<1 a>100 r=0; !X: not; A or B)" : "demo_jump_status: not understood: " + wrong);
+                return;
+            }
+            const int who = scene.tracked;
+            if (!demo || (demo->parser().mvd && who < 0)) { console.print("demo_jump_status: during a demo, watching a player"); return; }
+            const auto now = [&] { const qw::SvcParser& ps = demo->parser(); return search->holds(ps.mvd ? ps.playerStats[static_cast<size_t>(who)] : ps.stats); };
+            const double from = demo->time();
+            const bool paused = demo->paused();
+            demo->setPaused(false);
+            bool other = !now(), found = false;  // being so already does not count
+            while (!found && !demo->finished() && demo->advance(0.05)) {
+                const bool is = now();
+                found = is && other;
+                other |= !is;
+            }
+            demo->setPaused(paused);
+            runCommand({"demo_jump", found ? "+0" : qw::numberText(from)});  // +0: forget the sounds and effects on the way
+            console.print(found ? "" : "demo_jump_status: not until the end");
+            return;
+        }
         if (c == "unset" && w.size() == 2 && qw::lowerName(w[1]) == "rate") { setVar("rate", qw::scriptDefaults().at("rate")); return; }
         if (c == "unset") { if (w.size() == 2) scriptsChanged |= settings.vars.erase(qw::lowerName(w[1])) > 0, hudStale = true; return; }
         if ((c == "set_calc" && w.size() >= 3) || (c == "inc" && (w.size() == 2 || w.size() == 3)) || (c == "toggle" && w.size() == 2)) {
@@ -1281,6 +1351,8 @@ int main(int argc, char** argv) {
             if (chatFilter.players.empty() && chatFilter.teams.empty()) console.print("nobody is ignored");
             return;
         }
+        if (c == "ignore_id" || c == "unignore_id") { runCommand({c == "ignore_id" ? "ignore" : "unignore", rest()}); return; }  // ours take both
+        if (c == "unignoreall" || c == "unignoreall_team") { runCommand({c == "unignoreall" ? "unignore" : "unignore_team", "all"}); return; }
         if (c == "ignore" || c == "unignore" || c == "ignore_team" || c == "unignore_team") {  // by name, or a player's userid; "unignore all"
             const bool team = c.ends_with("_team"), off = c[0] == 'u';
             std::string who = rest();
@@ -1656,16 +1728,36 @@ int main(int argc, char** argv) {
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             settings.gfxPreset = it->first;
             saveSettings();
-        } else if (c == "cfg_reset") {  // everything back to our defaults but the player's name; "undo" brings the last file back
+        } else if (c == "cfg_save" || (c == "cfg_load" && w.size() != 2)) {  // under a name, beside qwnext.cfg
+            const auto folder = qw::utf8Path(settingsPath).parent_path() / "configs";
+            std::error_code ec;
+            if (w.size() == 1) {
+                std::string names;
+                for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+                    if (it->path().extension() == ".cfg") names += (names.empty() ? "" : " ") + utf8(it->path().stem());
+                console.print("usage: " + c + " NAME" + (names.empty() ? "" : "   saved: " + names));
+            } else if (w.size() != 2 || !qw::Settings::scriptName(w[1])) console.print("cfg_save: letters, digits and _ in the name");
+            else {
+                std::filesystem::create_directories(folder, ec);
+                const std::string path = utf8(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
+                console.print(settings.save(path) ? "settings saved as " + qw::lowerName(w[1]) : "cfg_save: could not write " + path);
+            }
+        } else if (c == "cfg_reset" || c == "cfg_load") {  // everything back to our defaults but the player's name; "undo" brings the last file back
             const std::string kept = settingsPath + ".before-reset";
             const bool undo = w.size() == 2 && w[1] == "undo";
             std::error_code ec;
-            if (w.size() > 2 || (w.size() == 2 && !undo)) { console.print("usage: cfg_reset [undo]"); return; }
-            if (undo && !std::filesystem::exists(qw::utf8Path(kept), ec)) { console.print("cfg_reset: nothing to undo"); return; }
+            const std::string named = c != "cfg_load" || !qw::Settings::scriptName(w[1]) ? "" : utf8(qw::utf8Path(settingsPath).parent_path() / "configs" / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
+            if (c == "cfg_load") {
+                if (named.empty() || !std::filesystem::exists(qw::utf8Path(named), ec)) { console.print("cfg_load: there is no " + w[1]); return; }
+            } else if (w.size() > 2 || (w.size() == 2 && !undo)) { console.print("usage: cfg_reset [undo]"); return; }
+            if (named.empty() && undo && !std::filesystem::exists(qw::utf8Path(kept), ec)) { console.print("cfg_reset: nothing to undo"); return; }
             qw::Settings fresh;
             fresh.name = settings.name;
             fresh.fullscreen = settings.fullscreen;
-            if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
+            if (!named.empty()) {
+                fresh = qw::Settings::load(named), fresh.fullscreen = settings.fullscreen;
+                if (!settings.save(kept)) { console.print("cfg_load: could not keep a copy of your settings, nothing changed"); return; }
+            } else if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
             else if (settings.serialize() == fresh.serialize()) { console.print("cfg_reset: already at the defaults"); return; }  // and the kept file stays good
             else if (!settings.save(kept)) { console.print("cfg_reset: could not keep a copy of your settings, nothing changed"); return; }
             settings = fresh;
@@ -1680,7 +1772,7 @@ int main(int argc, char** argv) {
             useCharset();
             hudPainter.reload();
             saveSettings();
-            console.print(undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
+            console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
@@ -1752,7 +1844,7 @@ int main(int argc, char** argv) {
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
         }
-        else if (c == "exec") {  // a QWNext-syntax .cfg: each line runs as typed (qw/, id1/ or the base folder)
+        else if (c == "exec" || c == "serverexec") {  // a QWNext-syntax .cfg: each line runs as typed (qw/, id1/ or the base folder)
             std::string text;
             bool found = false;
             if (w.size() == 2)

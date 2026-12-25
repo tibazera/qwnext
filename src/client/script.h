@@ -72,4 +72,13 @@ int heldWeapon(const std::array<int, 32>& stats);
 // The whole answer to `weapon ...`: numbers in order, or 10 / 12 for the next / previous one. False if a word is no number.
 bool readWeapons(const std::vector<std::string>& words, const std::array<int, 32>& stats, WeaponOrder& order);
 
+// demo_jump_status: what to look for in a demo, as in ezQuake. "rl", "ya", "quad": held; "+rl": in hand; "h<1", "a>100", "s=", "n",
+// "r", "c": health, armor and ammo; "!" before one: not. All must hold; "A or B" counts as one.
+struct StatusSearch {
+    struct Term { int stat = 0; char how = 0; int value = 0; bool negated = false; };
+    std::vector<std::vector<Term>> all;  // each: any of these
+    static std::optional<StatusSearch> parse(const std::vector<std::string>& words, std::string& wrong);  // words[0] is the command
+    bool holds(const std::array<int, 32>& stats) const;
+};
+
 }  // namespace qw

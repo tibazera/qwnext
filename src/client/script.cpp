@@ -3,6 +3,8 @@
 #include "client/ezhud.h"
 #include "proto/qwchar.h"
 
+#include <map>
+#include <cstring>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -383,6 +385,46 @@ bool readWeapons(const std::vector<std::string>& w, const std::array<int, 32>& s
     }
     order = next;
     return true;
+}
+
+std::optional<StatusSearch> StatusSearch::parse(const std::vector<std::string>& words, std::string& wrong) {
+    static const std::map<std::string, int> held = {{"sg", 1}, {"ssg", 2}, {"ng", 4}, {"sng", 8}, {"gl", 16}, {"rl", 32}, {"lg", 64}, {"axe", 4096}, {"ga", 8192},
+                                                    {"ya", 16384}, {"ra", 32768}, {"ring", 1 << 19}, {"pent", 1 << 20}, {"suit", 1 << 21}, {"quad", 1 << 22}};
+    static const std::map<char, int> amounts = {{'h', 0}, {'a', 4}, {'s', 6}, {'n', 7}, {'r', 8}, {'c', 9}};
+    StatusSearch out;
+    bool either = false;
+    for (size_t k = 1; k < words.size(); k++) {
+        std::string t = lowerName(words[k]);
+        wrong = words[k];
+        if (t == "or") {
+            if (out.all.empty() || either) return std::nullopt;
+            either = true;
+            continue;
+        }
+        Term term;
+        if (t[0] == '!') term.negated = true, t.erase(0, 1);
+        const bool hand = t[0] == '+';
+        const auto item = held.find(hand ? t.substr(1) : t);
+        if (item != held.end() && (!hand || item->second <= 64 || item->second == 4096)) term.stat = hand ? 10 : 15, term.how = hand ? '=' : '&', term.value = item->second;
+        else {
+            if (t.size() < 3 || !amounts.contains(t[0]) || !std::strchr("<>=", t[1]) || t.find_first_not_of("0123456789", t[2] == '-' ? 3 : 2) != std::string::npos) return std::nullopt;
+            term.stat = amounts.at(t[0]), term.how = t[1], term.value = std::atoi(t.c_str() + 2);
+        }
+        if (either) out.all.back().push_back(term);
+        else out.all.push_back({term});
+        either = false;
+    }
+    if (either || out.all.empty()) return std::nullopt;
+    return out;
+}
+
+bool StatusSearch::holds(const std::array<int, 32>& stats) const {
+    return std::all_of(all.begin(), all.end(), [&](const std::vector<Term>& any) {
+        return std::any_of(any.begin(), any.end(), [&](const Term& t) {
+            const int v = stats[static_cast<size_t>(t.stat)];
+            return (t.how == '&' ? (v & t.value) != 0 : t.how == '<' ? v < t.value : t.how == '>' ? v > t.value : v == t.value) != t.negated;
+        });
+    });
 }
 
 }  // namespace qw

@@ -1842,6 +1842,7 @@ void Screens::moveServer(int by) {
     m.scrollToSel = true;
 }
 const std::string& Screens::selectedServer() const { return impl_->sel.addr; }
+std::string Screens::hint(const std::string& command) const { const char* h = optionHint(command); return h ? impl_->t(h) : std::string(); }
 std::string Screens::translated(const std::string& english) const { return impl_->t(english); }
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
