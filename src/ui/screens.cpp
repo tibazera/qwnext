@@ -136,6 +136,9 @@ const char* optionHint(const std::string& cmd) {
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
         {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
         {"r_sky3d", "Clouds with volume, in the colors of the map's sky."},
+        {"cl_weaponpreselect", "With the shot: the key only chooses, and the weapon comes when you fire. Dying before that drops the smaller one."},
+        {"cl_weaponhide", "The shotgun or the axe comes back by itself, so a death does not drop your rocket launcher."},
+        {"ignore_flood", "Hides a line that somebody repeats within ignore_flood_duration seconds."},
         {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -1202,8 +1205,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 {"transparent", "v_kicktime 0", var("v_kicktime") == "0", m.t("Off")},
                 {"transparent", "v_kicktime 0.5; v_kickroll 0.6; v_kickpitch 0.6", var("v_kicktime") != "0", m.t("As in Quake")}}),
             pick("efeitos", "Explosions", "r_explosiontype", var("r_explosiontype"), {{"Full", "0"}, {"Big", "7"}, {"Green", "8"}, {"Fireball only", "1"}, {"Sparks only", "9"}, {"Teleport splash", "2"}, {"Small", "3"}, {"Blood", "4"}, {"Gunshots", "5"}, {"Blob", "6"}, {"None", "10"}}),
+            pick("efeitos", "Flash when you take damage", "v_damagecshift", var("v_damagecshift"), {{"Off", "0"}, {"Weak", "0.1"}, {"Normal", "0.2"}, {"Strong", "0.5"}}),
+            toggle("efeitos", "Flash when you take an item", "cl_bonusflash", var("cl_bonusflash") != "0", "On", "Off"),
+            toggle("efeitos", "Glow of quad and pentagram", "r_powerupglow", var("r_powerupglow") != "0", "On", "Off"),
             toggle("efeitos", "Weapon recoil", "v_gunkick", var("v_gunkick") != "0", "On", "Off"),
             toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
+            toggle("efeitos", "Backpacks", "cl_backpackfilter", var("cl_backpackfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Gibs", "cl_gibfilter", var("cl_gibfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Muzzle flashes", "cl_muzzleflash", var("cl_muzzleflash") != "0", "On", "Off"),
             toggle("efeitos", "Rocket light", "r_rocketlight", var("r_rocketlight") != "0", "On", "Off"),
@@ -1232,7 +1239,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
             words("mundo", "Sky pictures", "r_skyname", [&] {
                 const std::string now = var("r_skyname");
-                std::vector<Swatch> s = {{"transparent", "r_skyname off", now == "off", m.t("Off")}, {"transparent", "r_skyname \"\"", now.empty(), m.t("What the map asks for")}};
+                std::vector<Swatch> s = {{"transparent", "r_skyname off", now == "off", m.t("Off")}, {"transparent", "r_skyname \"\"", now.empty(), m.t("As the map asks")}};
                 for (const std::string& n : m.skies) s.push_back({"transparent", "r_skyname " + n, now == n, n});
                 return s;
             }()),
@@ -1283,6 +1290,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
             toggle("controles", "Invert mouse", "invertmouse", settings.invertMouse, "On", "Off"),
             toggle("controles", "Windows key while playing", "sys_disablewinkeys", var("sys_disablewinkeys") != "0", "Blocked", "Works"),
+            pick("controles", "Weapon keys", "cl_weaponpreselect", var("cl_weaponpreselect"), {{"Switch at once", "0"}, {"With the shot", "1"}, {"At once if firing", "2"}, {"Shot, only 1on1", "3"}, {"1on1, or if firing", "4"}}),
+            pick("controles", "After the shot, hide the weapon", "cl_weaponhide", var("cl_weaponhide"), {{"Off", "0"}, {"On", "1"}, {"Only in 1on1", "2"}}),
+            toggle("controles", "Hide it behind the", "cl_weaponhide_axe", var("cl_weaponhide_axe") != "0", "Axe", "Shotgun"),
+            toggle("controles", "Jump swims up in water", "cl_smartjump", var("cl_smartjump") != "0", "On", "Off"),
             pick("controles", "Left and right held together", "cl_socd", var("cl_socd"), {{"Stop", "0"}, {"Last one wins", "1"}, {"Left wins", "2"}, {"Right wins", "3"}}),
             step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(sens + 0.5f, "%.1f")),
@@ -1290,6 +1301,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
+            pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
+            pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
+            pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
@@ -1297,7 +1311,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
-            pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Keep with match_save", "1"}, {"Always", "2"}}),
+            pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Kept if I save", "1"}, {"Always", "2"}}),
             toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
             toggle("interface", "Save the console of each match", "match_auto_logconsole", var("match_auto_logconsole") != "0", "On", "Off"),
             toggle("interface", "Also when spectating", "match_auto_spectating", var("match_auto_spectating") != "0", "On", "Off"),
@@ -1463,13 +1477,29 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
             {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
             {"Team: report status", "tp_msgreport"}, {"Team: item taken", "tp_msgtook"}, {"Team: lost the place", "tp_msglost"}, {"Team: point at", "tp_msgpoint"},
-            {"Team: safe", "tp_msgsafe"}, {"Team: help", "tp_msghelp"}, {"Team: coming", "tp_msgcoming"}, {"Team: I need", "tp_msgneed"}, {"Team: enemy powerup", "tp_msgenemypwr"}};
+            {"Team: safe", "tp_msgsafe"}, {"Team: help", "tp_msghelp"}, {"Team: coming", "tp_msgcoming"}, {"Team: I need", "tp_msgneed"}, {"Team: enemy powerup", "tp_msgenemypwr"},
+            {"Team: yes", "tp_msgyesok"}, {"Team: get quad", "tp_msggetquad"}, {"Team: get pentagram", "tp_msggetpent"}, {"Team: quad is dead", "tp_msgquaddead"},
+            {"Team: you take it", "tp_msgutake"}, {"Team: waiting", "tp_msgwaiting"}, {"Team: enemy slipped by", "tp_msgslipped"}, {"Team: replace me", "tp_msgreplace"}, {"Team: trick here", "tp_msgtrick"}};
+        // What a key ends up doing: its line, or a script of the player that leads to cmd. For a weapon the first of "weapon 7 3".
+        std::function<bool(const std::string&, const std::string&, int)> leads = [&](const std::string& line, const std::string& cmd, int deep) {
+            if (line == cmd) return true;
+            std::istringstream all(line);
+            for (std::string part; std::getline(all, part, ';');) {
+                std::istringstream words(part);
+                std::string verb, first;
+                words >> verb >> first;
+                if (verb + (first.empty() ? "" : " ") + first == cmd) return true;
+                if (cmd.rfind("impulse ", 0) == 0 && (verb == "weapon" || verb == "+fire" || verb == "+fire_ar") && first == cmd.substr(8)) return true;
+                if (const auto a = settings.aliases.find(lowerName(verb)); deep && a != settings.aliases.end() && leads(a->second, cmd, deep - 1)) return true;
+            }
+            return false;
+        };
         const std::string waitText = m.t("Press a key (Esc cancels, Backspace clears)");
         auto keysFor = [&](const std::string& cmd) {
             std::string keys;
             auto add = [&](const std::string& k) { keys += (keys.empty() ? "" : ", ") + k; };
             for (const auto& [k, line] : settings.binds)
-                if (line == cmd) add(k);
+                if (leads(line, cmd, 3)) add(k);
             if (keys.empty())  // defaults count only while no own bind runs the command (the client's bindFor rule)
                 for (const auto& [k, line] : Settings::defaultBinds())
                     if (line == cmd && !settings.binds.count(k)) add(k);

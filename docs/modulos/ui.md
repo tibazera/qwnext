@@ -343,3 +343,9 @@ As linhas largas (`words` em `screens.cpp`) mostram todas as opções como botõ
 - **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`.
 - **HUD:** as figuras dos elementos (`hud_pictures`).
 - **Cores do mapa:** a cor dentro dos líquidos tem o botão "Off" (`v_contentblend 0`).
+
+### Linhas que só existiam no console
+
+Controles: `cl_weaponpreselect` (0 a 4), `cl_weaponhide` e `cl_weaponhide_axe`, `cl_smartjump` e as teclas das demais mensagens de time (`tp_msg*`). Efeitos: `v_damagecshift`, `cl_bonusflash`, `r_powerupglow`, `cl_backpackfilter`. Interface: `ignore_spec`, `ignore_opponents`, `ignore_flood`.
+
+A linha de uma ação mostra também a tecla que chega nela por um alias do jogador (`leads`, até três níveis): `weapon 7 3`, `+fire 7` ou `+rl` contam como a tecla do lança-foguetes.
