@@ -86,7 +86,7 @@ public:
     // Frees the world and every model; frames then show only the overlay (a source switch, before the new map).
     virtual void unloadWorld() = 0;
     // Uploads the world mesh, its textures (converted with the 768-byte Quake palette) and the lightmap atlas.
-    // ready: per texture, its picture as stagePicture left it, or nothing.
+    // ready: per texture, what stageTexture made of it, or nothing.
     virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
                            std::string& err, const std::vector<std::shared_ptr<Staged>>& ready = {}) = 0;
     // The costly half of loadModel, createSkin and loadWorld's pictures (GPU memory, copies): from any thread, while frames
@@ -94,6 +94,9 @@ public:
     // call then does it all, and says what is wrong.
     virtual std::shared_ptr<Staged> stageModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, const Picture* skin) = 0;
     virtual std::shared_ptr<Staged> stagePicture(const Picture& picture) = 0;
+    // Starts the copy of a staged texture before the loadWorld that takes it, so that they do not all hold one frame.
+    virtual bool sendAhead(Staged& staged, std::string& err) = 0;
+    virtual std::shared_ptr<Staged> stageTexture(const WorldTexture& texture, const std::array<uint8_t, 768>& palette) = 0;
     // Uploads an alias model (all poses) and returns its handle, or -1 with err set.
     // skin: a picture in place of the model's own first skin, of any size.
     virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err, const Picture* skin = nullptr,

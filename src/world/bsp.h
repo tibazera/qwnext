@@ -49,6 +49,7 @@ struct BspWorld {
     // faces[firstFace .. firstFace+numFaces) of each model; models[0] is the world.
     struct Model { uint32_t firstFace = 0, numFaces = 0; };
     std::vector<Model> models;
+    std::vector<std::vector<std::array<float, 6>>> creases;  // worldCreases of each model, when worked out ahead of the upload
     // First info_player_start (else info_player_deathmatch) from the entity lump: the camera when nobody plays.
     struct Spawn { float origin[3] = {0, 0, 0}; float yaw = 0; };
     std::optional<Spawn> spawn;

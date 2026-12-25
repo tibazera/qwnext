@@ -2948,8 +2948,7 @@ int main(int argc, char** argv) {
                     char move[96];
                     std::snprintf(move, sizeof move, "translate(%.0fpx, %.0fpx) scale(%.2f)", static_cast<double>(cvarFloat("scr_scoreboard_posx") * unit), static_cast<double>(cvarFloat("scr_scoreboard_posy") * unit),
                                   static_cast<double>(size > 0 ? std::clamp(size, 0.3f, 3.0f) : 1.0f));
-                    // ponytail: "none" at the usual place and size, since rml.cpp has no clip mask and a transform leaves long names uncut
-                    if (const std::string s = move; s != "translate(0px, 0px) scale(1.00)") hs.scoreMove = s;
+                    hs.scoreMove = move;
                     if (const float dark = std::clamp(cvarFloat("scr_scoreboard_fadescreen"), 0.0f, 1.0f); dark > 0) {
                         std::snprintf(fill, sizeof fill, "#000000%02x", static_cast<unsigned>(dark * 255 + 0.5f));
                         hs.scoreFade = fill;

@@ -495,21 +495,17 @@ public:
             skies_.clear();
             for (size_t ti = 0; ti < w.textures.size(); ti++) {
                 const WorldTexture& t = w.textures[ti];
-                bool ok = !t.pixels.empty() && t.width && t.height;
-                const bool pic = !t.picture.rgba.empty();
-                std::vector<uint8_t> own;
-                if (!pic) own = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
-                std::vector<uint8_t>& rgba = own;
-                const uint32_t tw = pic ? t.picture.w : ok ? t.width : 8, th = pic ? t.picture.h : ok ? t.height : 8;
-                if (ok && isSky(t.name)) skyAlpha(t, rgba);
                 textures_.reserve(textures_.size() + 1);
-                if (Ready* up = ti < ready.size() ? static_cast<Ready*>(ready[ti].get()) : nullptr; up && pic) {
-                    submit(*up);
+                if (Ready* up = ti < ready.size() ? static_cast<Ready*>(ready[ti].get()) : nullptr) {
+                    if (up->land.cmd) submit(*up);
                     textures_.push_back(std::exchange(up->img, {}));
                 } else {
+                    const bool pic = !t.picture.rgba.empty();
+                    const Picture own = pic ? Picture{} : ownPicture(t, pal);
+                    const uint32_t tw = pic ? t.picture.w : own.w, th = pic ? t.picture.h : own.h;
                     textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                                     VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
-                    upload(textures_.back(), pic ? t.picture.rgba.data() : rgba.data(), pic ? t.picture.rgba.size() : rgba.size());
+                    upload(textures_.back(), pic ? t.picture.rgba.data() : own.rgba.data(), pic ? t.picture.rgba.size() : own.rgba.size());
                 }
                 texSizes_.push_back({static_cast<float>(t.width ? t.width : 64), static_cast<float>(t.height ? t.height : 64)});
                 {
@@ -586,9 +582,9 @@ public:
             if (w.vertices.empty() || indices.empty()) throw VkError("world has no geometry");
             std::vector<WorldVertex> ends[2];  // the map's edges, four corners each: this end of the line and the other
             std::vector<uint32_t> corners;
-            for (const BspWorld::Model& bm : w.models) {
+            for (size_t mi = 0; mi < w.models.size(); mi++) {
                 const uint32_t start = static_cast<uint32_t>(corners.size());
-                for (const std::array<float, 6>& e : worldCreases(w, bm)) {
+                for (const std::array<float, 6>& e : mi < w.creases.size() ? w.creases[mi] : worldCreases(w, w.models[mi])) {
                     const uint32_t at = static_cast<uint32_t>(ends[0].size());
                     for (int c = 0; c < 4; c++) {
                         WorldVertex a{}, b{};
@@ -627,8 +623,14 @@ public:
     // Nothing here touches the queue or the renderer's lists, so any thread may do it; submit() hands it over.
     struct Ready final : Staged {
         explicit Ready(VkRenderer& r) : r_(r) {}
-        ~Ready() override { r_.destroy(md); r_.destroy(img); r_.destroy(land); }
+        ~Ready() override {
+            if (img.img && ahead) try { r_.idleOrThrow(); } catch (const std::exception&) {}  // never taken: its copy may still run
+            r_.destroy(md);
+            r_.destroy(img);
+            r_.destroy(land);
+        }
         VkRenderer& r_;
+        bool ahead = false;  // sendAhead
         Landing land;
         Model md;   // no buffers: only a picture
         Image img;
@@ -697,6 +699,23 @@ public:
     }
     std::shared_ptr<Staged> stageModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, const Picture* skin) override {
         try { return prepare(&m, &pal, skin); } catch (const std::exception&) { return nullptr; }
+    }
+    // What the BSP itself has for a texture: its pixels, or a checker when there are none.
+    static Picture ownPicture(const WorldTexture& t, const std::array<uint8_t, 768>& pal) {
+        Picture p;
+        const bool ok = !t.pixels.empty() && t.width && t.height;
+        p.w = ok ? t.width : 8;
+        p.h = ok ? t.height : 8;
+        p.rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
+        if (ok && isSky(t.name)) skyAlpha(t, p.rgba);
+        return p;
+    }
+    std::shared_ptr<Staged> stageTexture(const WorldTexture& t, const std::array<uint8_t, 768>& pal) override {
+        try { return t.picture.rgba.empty() ? stagePicture(ownPicture(t, pal)) : stagePicture(t.picture); } catch (const std::exception&) { return nullptr; }
+    }
+    bool sendAhead(Staged& s, std::string& err) override {
+        try { submit(static_cast<Ready&>(s)); static_cast<Ready&>(s).ahead = true; } catch (const std::exception& e) { err = e.what(); return false; }
+        return true;
     }
     std::shared_ptr<Staged> stagePicture(const Picture& p) override {
         try { return prepare(nullptr, nullptr, &p); } catch (const std::exception&) { return nullptr; }

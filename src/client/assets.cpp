@@ -59,13 +59,15 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (!p.atlas.size) { p.err = map + ": lightmaps do not fit a 4096 atlas"; return p; }
     p.ready.resize(p.world->textures.size());
     parallel(p.ready.size(), [&](size_t i) {
-        if (const Picture& pic = p.world->textures[i].picture; !pic.rgba.empty()) p.ready[i] = r_.stagePicture(pic);
+        p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
     });
+    for (const BspWorld::Model& m : p.world->models) p.world->creases.push_back(worldCreases(*p.world, m));
     return p;
 }
 
 void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
     prepared_ = {};  // waits for a load that was still running
+    arrived_.reset();
     reading_ = {};
     read_.clear();
     pending_.clear();
@@ -115,8 +117,19 @@ bool Assets::step(std::string& err, bool wait) {
     auto done = [&](const auto& f) { return wait || f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
     if (prepared_.valid()) {
         if (!done(prepared_)) return true;
-        Prepared p = prepared_.get();
-        if (!p.err.empty()) { err = p.err; return false; }
+        arrived_ = prepared_.get();
+        sent_ = 0;
+        since_ = std::chrono::steady_clock::now();
+        if (!arrived_->err.empty()) { err = arrived_->err; arrived_.reset(); return false; }
+    }
+    if (arrived_) {
+        // At least one texture a frame, all of them within a tenth of a second.
+        const size_t all = arrived_->ready.size(), due = wait ? 0 : 1 + static_cast<size_t>(all * std::chrono::duration<double>(std::chrono::steady_clock::now() - since_).count() * 10);
+        for (; !wait && sent_ < std::min(due, all); sent_++)
+            if (Staged* s = arrived_->ready[sent_].get(); s && !r_.sendAhead(*s, err)) { arrived_.reset(); return false; }
+        if (!wait && sent_ < all) return true;
+        Prepared p = std::move(*arrived_);
+        arrived_.reset();
         world_ = std::move(p.world);
         itemBrushes_ = std::move(p.itemBrushes);
         atlas_ = std::move(p.atlas);

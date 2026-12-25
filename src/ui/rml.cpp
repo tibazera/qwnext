@@ -105,6 +105,23 @@ public:
         if (m) transform_ = *m;
     }
 
+    // How RmlUi cuts overflow under a transform.
+    // ponytail: the box around the mask, right for moved and scaled boxes with square corners; a stencil if one ever turns.
+    void EnableClipMask(bool enable) override { mask_ = enable; }
+    void RenderToClipMask(Rml::ClipMaskOperation op, Rml::CompiledGeometryHandle h, Rml::Vector2f t) override {
+        const auto* g = reinterpret_cast<const Geometry*>(h);
+        if (op == Rml::ClipMaskOperation::SetInverse || g->vertices.empty()) return;
+        float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+        for (OverlayVertex v : g->vertices) {
+            v.pos[0] += t.x, v.pos[1] += t.y;
+            if (hasTransform_) project(v);
+            for (int k = 0; k < 2; k++) lo[k] = std::min(lo[k], v.pos[k]), hi[k] = std::max(hi[k], v.pos[k]);
+        }
+        const int box[4] = {static_cast<int>(std::floor(lo[0])), static_cast<int>(std::floor(lo[1])), static_cast<int>(std::ceil(hi[0])), static_cast<int>(std::ceil(hi[1]))};
+        const bool within = op == Rml::ClipMaskOperation::Intersect;
+        for (int k = 0; k < 4; k++) maskBox_[k] = !within ? box[k] : k < 2 ? std::max(maskBox_[k], box[k]) : std::min(maskBox_[k], box[k]);
+    }
+
     // linear-gradient, radial-gradient, conic-gradient (and their repeating forms), evaluated per pixel in ui.frag.
     Rml::CompiledShaderHandle CompileShader(const Rml::String& name, const Rml::Dictionary& p) override {
         auto get = [&](const char* k) -> const Rml::Variant* {
@@ -184,12 +201,16 @@ private:
         d.indexCount = static_cast<uint32_t>(g->indices.size());
         d.scissor = scissor_;
         for (int k = 0; k < 4; k++) d.clip[k] = clip_[k];
+        if (mask_) {
+            const int x = scissor_ ? std::max(clip_[0], maskBox_[0]) : maskBox_[0], y = scissor_ ? std::max(clip_[1], maskBox_[1]) : maskBox_[1];
+            const int r = scissor_ ? std::min(clip_[0] + clip_[2], maskBox_[2]) : maskBox_[2], b = scissor_ ? std::min(clip_[1] + clip_[3], maskBox_[3]) : maskBox_[3];
+            d.scissor = true;
+            d.clip[0] = x, d.clip[1] = y, d.clip[2] = std::max(0, r - x), d.clip[3] = std::max(0, b - y);
+        }
         if (hasTransform_ && d.mode[0] == 0) {
             for (OverlayVertex v : g->vertices) {
-                const Rml::Vector4f q = transform_ * Rml::Vector4f(v.pos[0] + t.x, v.pos[1] + t.y, 0, 1);
-                const float w = std::abs(q.w) > 1e-6f ? q.w : 1e-6f;
-                v.pos[0] = q.x / w;
-                v.pos[1] = q.y / w;
+                v.pos[0] += t.x, v.pos[1] += t.y;
+                project(v);
                 out->vertices.push_back(v);
             }
         } else {
@@ -201,7 +222,16 @@ private:
         out->draws.push_back(d);
     }
 
+    void project(OverlayVertex& v) const {
+        const Rml::Vector4f q = transform_ * Rml::Vector4f(v.pos[0], v.pos[1], 0, 1);
+        const float w = std::abs(q.w) > 1e-6f ? q.w : 1e-6f;
+        v.pos[0] = q.x / w;
+        v.pos[1] = q.y / w;
+    }
+
     Renderer& r_;
+    bool mask_ = false;
+    int maskBox_[4] = {0, 0, 0, 0};  // left, top, right, bottom
     bool hasTransform_ = false;
     Rml::Matrix4f transform_;
     bool scissor_ = false;

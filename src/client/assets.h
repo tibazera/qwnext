@@ -1,6 +1,7 @@
 // Loads what a scene needs into the renderer: the map (world, lightmaps, textures) and alias models on first use.
 // Shared by qwnext-view and the windowed client.
 #pragma once
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <tuple>
@@ -35,7 +36,7 @@ public:
     bool step(std::string& err, bool wait = false);
     // SvcParser::vwep with "" in place of what no file has; empty if the body is one of those.
     std::vector<std::string> vwepFiles(std::vector<std::string> names) const;
-    bool loading() const { return prepared_.valid() || reading_.valid(); }
+    bool loading() const { return prepared_.valid() || arrived_ || reading_.valid(); }
     const std::string& map() const { return map_; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
     const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
@@ -136,6 +137,9 @@ private:
     std::array<float, 64> styles_{};
     struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; std::vector<std::shared_ptr<Staged>> ready; };
     Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
+    std::optional<Prepared> arrived_;  // its textures are on their way to the GPU, some each frame: the first sent_
+    size_t sent_ = 0;
+    std::chrono::steady_clock::time_point since_;
     std::string next_;                 // the map being loaded
     std::vector<std::string> names_;   // its models
     std::set<std::string> pending_;    // those not in the renderer yet: resolve leaves them out

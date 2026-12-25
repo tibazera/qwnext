@@ -3733,6 +3733,156 @@ def _(c):  # rusty sheet, sixteen round holes with a worn rim
             c.color *= (1 - .96 * hole)[..., None]
 
 
+# cpm3a and boom
+BARE = (150, 150, 148)
+
+
+def panel(c, seams, ribs=()):  # a bare concrete sheet: long joints, notches down both sides
+    concrete(c, BARE, .3, .2)
+    for y in seams:
+        pit(c, -8, y, c.w + 16, .9)
+    ledges(c, ribs)
+    for y in (c.h * .22, c.h * .78):
+        for x in (0, c.w - 3):
+            pit(c, x, y - 5, 3, 10)
+
+
+tex("base_wall", 256, 256)(lambda c: panel(c, (22, 86, 118, 160, 230), [(88, 28, 1.0)]))
+tex("base_small", 256, 256)(lambda c: panel(c, (18, 92, 182, 244)))
+tex("base_grooved", 256, 128)(lambda c: (panel(c, (4, 122)), [pit(c, -8, y, 272, 1.1) for y in range(10, 120, 5)]))
+tex("e8_base1c", 256, 256)(lambda c: speckle(c, (122, 122, 122), (100, 100, 102), 6))
+tex("e8base_blue", 256, 256)(lambda c: speckle(c, (84, 84, 150), (66, 66, 124), 9))
+tex("kceil0")(lambda c: (speckle(c, (142, 108, 80), (104, 78, 56), 4), c.height.__iadd__(c.noise(3) * .4)))
+tex("column1_4")(lambda c: (speckle(c, (160, 108, 70), (132, 88, 56), 4), c.height.__iadd__(c.noise(2.4) * .25)))
+tex("flr_tmtl", 128, 128)(lambda c: lozenges(c, (134, 132, 124), 12.8))
+tex("flr_tmtl_drk", 128, 128)(lambda c: lozenges(c, (100, 106, 88), 12.8))
+tex("stepside_con", 128, 16)(lambda c: (concrete(c, BARE, .3, .2), ledges(c, [(0, 5, 1.6)]), pit(c, -8, 5.4, 144, 1.2)))
+
+
+def slots(c, tone, painted=False):  # standing openings along a sheet
+    c.fill(tone, c.grain("metal2_2"))
+    c.height += c.noise(4) * .2
+    if painted:
+        c.fill((190, 128, 44), c.grain("metal2_2"), np.clip((np.sin((c.x + c.y) * 2 * np.pi / 16) * 3 + .5), 0, 1) * .85)
+    ledges(c, [(0, 6, 1.2), (58, 6, 1.2)])
+    for i in range(16):
+        pit(c, 16 * i + 4, 9, 8, 46)
+
+
+tex("e8mtltrim1b", 256, 64)(lambda c: slots(c, (122, 122, 120)))
+tex("e8wrntrim2b", 256, 64)(lambda c: slots(c, (132, 130, 126), True))
+
+
+@tex("e8support06b", 64, 256)
+def _(c):  # a post, rungs down its middle, rivets on both edges
+    c.fill((126, 126, 124), c.grain("metal2_2"))
+    c.height += c.noise(4) * .2
+    for x in (14, 48.8):
+        pit(c, x, -8, 1.2, 272)
+    for i in range(16):
+        pit(c, 19, 16 * i + 3, 26, 10)
+    c.rivets([(x, 16 + 32 * i) for x in (7, 57) for i in range(8)], 2.0, (140, 140, 136))
+
+
+@tex("e8trimlight2_bl", 256, 64)
+def _(c):  # a tube of blue light between dark ledges
+    c.fill((40, 40, 48), c.grain("metal2_2"))
+    ledges(c, [(2, 8, 1.2), (54, 8, 1.2)])
+    pit(c, -8, 18, 272, 28)
+    cover(c, -8, 22, 272, 20)
+    c.fill((96, 104, 250), 1.15 - np.abs(c.y - 32) / 22, np.clip(c.rect(-8, 22, 272, 20) * c.k / 2 + .5, 0, 1))
+
+
+def banner(c, tone):  # boom's halls: a painted band between plaster and stone
+    concrete(c, (178, 150, 128), .3, .2)
+    for y in (0, 98):
+        on = plate(c, -8, y, 144, 30, 2.4, 1.2, .3)
+        c.fill((140, 114, 66), c.grain("city5_3"), on)
+    c.rivets([(x, y) for x in (17.5, 36, 54.5, 73, 91.5, 110) for y in (21, 106)], 2.6, (112, 88, 54))
+    on = plate(c, -8, 51, 144, 26, 1.0, .8, .3)
+    c.fill(tone, c.grain("metal2_2") * np.clip(1 + c.noise(5) * .06, .7, 1.2), on)
+
+
+tex("ctfbbs3", 128, 128)(lambda c: banner(c, (76, 80, 164)))
+tex("ctfrbs3", 128, 128)(lambda c: banner(c, (176, 18, 14)))
+tex("metal2", 64, 128)(lambda c: (rusty(c, (120, 112, 84), .12, 5), [pit(c, *b) for b in ((31.5, -8, 1, 144), (-8, 63.5, 80, 1), (-.5, -8, 1, 144), (-8, -.5, 80, 1))],
+                                  c.rivets([(x, y + 64 * j) for x in (5, 26.5, 37.5, 59) for y in (6, 23, 41, 58) for j in (0, 1)], 1.8, (132, 116, 74))))
+
+
+@tex("mtl_wlkway_mid", 128, 128)
+def _(c):  # a grating held in a frame
+    rusty(c, (132, 102, 78), .15, 1)
+    pit(c, 7, 7, 114, 114)
+    for i in range(19):
+        at = 10 + 6 * i
+        for b in ((at - .7, 7, 1.4, 114), (7, at - .7, 114, 1.4)):
+            c.fill((112, 84, 62), c.grain("metal2_2"), plate(c, *b, 1.6, .6, .3))
+
+
+@tex("sfloor1_1")
+def _(c):
+    grid(c, 2, (134, 122, 112), .9, .08)
+    c.fill((158, 96, 54), None, np.clip(c.noise(5) * .35 - .1, 0, .5))
+    for ox in (0, 32):
+        for y in (4, 11, 19, 27, 36, 43, 51, 59):
+            for x in (3, 25):
+                c.fill((104, 90, 80), c.grain("metal2_2"), plate(c, ox + x, y, 3, 2.4, 1.0, .5, .3))
+
+
+@tex("street3", 128, 128)
+def _(c):  # tar, two yellow lines
+    speckle(c, (96, 96, 94), (78, 78, 78), 5)
+    c.height += c.noise(1.2, rough=1.1) * .25
+    c.fill((14, 14, 14), None, np.clip(c.rect(-8, 53, 144, 13) * c.k / 2 + .5, 0, 1))
+    for y in (45, 65):
+        c.fill((196, 160, 22), c.grain("city5_3"), np.clip(c.rect(-8, y, 144, 9, .3) * c.k / 2 + .5, 0, 1) * np.clip(1.0 - c.noise(2) * .12, .6, 1))
+
+
+def wedge(c, tone):  # a riveted plate, narrow at the foot, over ribbed walls
+    c.fill((168, 142, 124), c.grain("metal2_2") * (1 + .14 * np.sin(c.x * 2 * np.pi / 4)))
+    half = np.interp(c.y, (0, 16, 106, 116, 128), (64, 60, 30, 64, 64))
+    on = np.clip((half - np.abs(c.x - 64)) * c.k / 6, 0, 1)
+    c.height += on * 2.2 + c.noise(3) * .15
+    c.fill(tone, c.grain("metal2_2"), on)
+    ledges(c, [(0, 5, 1.0), (122, 6, 1.0)])
+    c.rivets([(64 + s * (52 - 5.2 * i), 27 + 11 * i) for s in (-1, 1) for i in range(8)], 2.3, tone)
+
+
+@tex("sym02_2", 128, 128)
+def _(c):
+    wedge(c, (166, 84, 52))
+    for y, w in ((36, 44), (52, 30), (68, 16)):  # our own mark: three bars, one shorter than the other
+        pit(c, 64 - w / 2, y, w, 7)
+
+
+@tex("tech_wall_22", 128, 128)
+def _(c):
+    wedge(c, (132, 108, 60))
+    c.fill((16, 13, 10), None, np.clip(c.rect(52, 5, 24, 114, 1) * c.k / 2 + .5, 0, 1))
+    for x in (54, 66):
+        for y in (12, 67):
+            on = np.clip(c.rect(x, y, 8, 46, 2) * c.k / 2 + .5, 0, 1)
+            c.height *= 1 - on
+            c.fill((238, 206, 104), 1 - np.abs(c.x - x - 4) / 14, on)
+
+
+@tex("kbrick_ceil1", 256, 256)
+def _(c):  # a round window of red glass in an iron ring
+    speckle(c, (128, 88, 66), (100, 70, 52), 5)
+    r, a = np.hypot(c.x - 128, c.y - 128), np.arctan2(c.y - 128, c.x - 128)
+    ring = np.clip((26 - np.abs(r - 98)) * c.k / 8, 0, 1)
+    c.fill((128, 128, 128), c.grain("metal2_2"), ring)
+    c.height += ring * 4
+    glass = np.clip((72 - r) * c.k / 4, 0, 1)
+    c.fill((186, 14, 10), 1.25 - r / 110, glass)
+    rib = np.clip((3.2 - np.minimum(np.abs(c.x - 128), np.abs(c.y - 128))) * c.k / 4, 0, 1) * glass
+    hub = np.clip((5 - np.abs(r - 17)) * c.k / 4, 0, 1)
+    bars = np.maximum(rib * (r > 15), hub)
+    c.fill((132, 92, 66), c.grain("metal2_2"), bars)
+    c.height += bars * 3
+    c.rivets([(128 + 98 * float(np.cos(t)), 128 + 98 * float(np.sin(t))) for t in np.arange(16) * np.pi / 8 + np.pi / 16], 4, (140, 140, 138))
+
+
 def make(job):
     name, src, out = job
     w, h, f, save = T[name]
