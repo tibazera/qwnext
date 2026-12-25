@@ -73,6 +73,26 @@ O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e c
 
 **Conquista:** `readObituary` lê a mensagem de morte (ver "Lista de frags") e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
 
+## O que aparece no mundo e na mira (variáveis do ezQuake)
+
+São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e no arquivo, com os nomes do ezQuake. O padrão é o visual completo.
+
+| Variável | Valores |
+|---|---|
+| `cl_deadbodyfilter` | 1 esconde corpos já parados (último quadro de cada morte), 2 e 3 todos |
+| `cl_gibfilter`, `cl_backpackfilter` | 1 esconde pedaços de corpos, mochilas |
+| `cl_muzzleflash`, `r_powerupglow` | 0 sem luz, 1 todos, 2 menos a do jogador da câmera |
+| `r_rocketlight`, `r_explosionlight` | 0 a 1, tamanho da luz |
+| `r_rockettrail`, `r_grenadetrail` | 0 nenhum, 1 o próprio, 2 o do outro. ponytail: os tipos 3 a 13 do ezQuake saem como 1 |
+| `r_telesplash`, `r_drawflame`, `cl_staticsounds` | 0 tira o efeito do teleporte, as chamas do mapa, os sons do ambiente |
+| `r_viewmodelsize` | 0 a 1: a arma na mão vai de metade a todo o comprimento, só no eixo do cano |
+| `r_viewmodeloffset` | `"direita baixo frente"`, em unidades |
+| `crosshairimage` | figura de `crosshairs/`, no lugar da mira desenhada; `crosshairsize 2` mostra pixel por pixel |
+| `crosshairalpha`, `cl_crossx`, `cl_crossy` | transparência e deslocamento em pixels, só da figura |
+| `crosshaircolor` | 0 a 5, ou `R G B` |
+
+`filterScene` (`scene.cpp`) tira as entidades depois do módulo CSQC, então vale também para o que ele desenha. As luzes são decididas em `buildScene` e `Assets::lights`. No `importcfg`, `crosshairsize` é dobrado (a nossa escala anda em metades) e qualquer `crosshair` acima de 0 vira a cruz: os outros números são desenhos próprios do ezQuake. ponytail: `crosshairvec*` e `crosshairscale` ainda não existem.
+
 ## Itens simples (`gl_simpleitems`)
 
 `gl_simpleitems 1` troca cada item por uma imagem virada para a câmera, como no ezQuake; `gl_simpleitems_size` (1 a 16) é metade do lado. `loadSimple` procura as nossas imagens em `textures/qwnext/simple_NOME_SKIN` e as do jogador em `textures/models`, `textures/bmodels` ou `textures`; `r_newart_items` e `r_newart_weapons` dizem quais vêm primeiro. Item sem imagem continua modelo. Jogador e olhos do invisível nunca viram imagem, e a mochila segue o ruleset. `gl_simpleitems_ours 0` usa as do jogador mesmo com a arte nova ligada.

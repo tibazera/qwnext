@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "client/sbar.h"
+#include "client/script.h"
 #include "ui/font.h"
 #include "ui/rml.h"
 
@@ -130,7 +131,7 @@ struct Screens::Impl {
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "pt-BR", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
-    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"}, crosshairs = {""};
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
@@ -216,6 +217,11 @@ std::string presetAfter(const std::string& cur, int d) {
     return kPresets[(i + 4 + d) % 4];
 }
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
+static std::string rgbCss(int c) {
+    char css[8];
+    std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(c & 0xffffff));
+    return css;
+}
 const char* const kCrossColorName[] = {"Branca", "Vermelha", "Verde", "Amarela", "Ciano", "Rosa"};
 const char* const kCrossName[] = {"Desligada", "Cruz", "Ponto", "Círculo"};
 // cl_maxfps steps in the settings row: 0 (no cap) and the usual caps
@@ -558,6 +564,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setCrosshairs(std::vector<std::string> names) { impl_->crosshairs = std::move(names); }
 void Screens::setHudPictures(std::vector<std::string> names) { impl_->hudPictures = std::move(names); }
 void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
 void Screens::setCharset(std::optional<Picture> p) {
@@ -651,8 +658,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "teamcolor", m.teamColor, Settings::colorsText(settings.teamColor));
     sync(m.menuModel, "enemycolor", m.enemyColor, Settings::colorsText(settings.enemyColor));
     if (m.page == "settings") {
-        const auto picturesVar = settings.vars.find("hud_pictures");
-        const std::string pictures = picturesVar == settings.vars.end() ? "wad" : picturesVar->second;
+        const auto var = [&](const std::string& n) {
+            if (const auto it = settings.vars.find(n); it != settings.vars.end()) return it->second;
+            const auto it = scriptDefaults().find(n);
+            return it == scriptDefaults().end() ? std::string() : it->second;
+        };
+        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
         auto num = [](float v, const char* fmt) {
             char b[32];
             std::snprintf(b, sizeof b, fmt, v);
@@ -740,6 +751,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("hud", "Figuras dos elementos", pictures == "wad" ? m.t("Remodeladas") : pictures == "original" ? m.t("Quake original") : pictures.rfind("hud_", 0) == 0 ? pictures.substr(4) : pictures,
                  "hud_pictures " + cycle(m.hudPictures, pictures, -1), "hud_pictures " + cycle(m.hudPictures, pictures, 1)),
             toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
+            step("efeitos", "Tamanho da arma na mão", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
+                 "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
+            toggle("efeitos", "Corpos no chão", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Ocultos", "Visíveis"),
+            toggle("efeitos", "Pedaços de corpos", "cl_gibfilter", var("cl_gibfilter") != "0", "Ocultos", "Visíveis"),
+            toggle("efeitos", "Clarão dos tiros", "cl_muzzleflash", var("cl_muzzleflash") != "0", "Ligado", "Desligado"),
+            toggle("efeitos", "Luz dos foguetes", "r_rocketlight", var("r_rocketlight") != "0", "Ligada", "Desligada"),
+            toggle("efeitos", "Luz das explosões", "r_explosionlight", var("r_explosionlight") != "0", "Ligada", "Desligada"),
+            toggle("efeitos", "Rastro dos foguetes", "r_rockettrail", var("r_rockettrail") != "0", "Ligado", "Desligado"),
+            toggle("efeitos", "Rastro das granadas", "r_grenadetrail", var("r_grenadetrail") != "0", "Ligado", "Desligado"),
+            toggle("efeitos", "Chamas das tochas", "r_drawflame", var("r_drawflame") != "0", "Ligadas", "Desligadas"),
             toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
             toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
             step("mundo", "Opacidade da água", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
@@ -754,6 +775,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Texturas do mapa", "r_newart_world", settings.newWorld, "Novas", "Do Quake"),
             toggle("mundo", "Armas", "r_newart_weapons", settings.newWeapons, "Novas", "Do Quake"),
             toggle("mundo", "Itens simples (imagens)", "gl_simpleitems", settings.simpleItems, "Ligado", "Desligado"),
+            toggle("mundo", "Figuras dos itens simples", "gl_simpleitems_ours", var("gl_simpleitems_ours") != "0", "Remodeladas", "As do jogador"),
             toggle("mundo", "Itens", "r_newart_items", settings.newItems, "Novos", "Do Quake"),
             toggle("mundo", "Jogadores", "r_newart_players", settings.newPlayers, "Novos", "Do Quake"),
             toggle("mundo", "Céu simples", "r_fastsky", settings.fastSky, "Ligado", "Desligado"),
@@ -780,16 +802,19 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
             step("hud", "Mira", m.t(kCrossName[std::clamp(settings.crosshair, 0, 3)]), "crosshair " + std::to_string((settings.crosshair + 3) % 4),
                  "crosshair " + std::to_string((settings.crosshair + 1) % 4)),
+            step("hud", "Figura da mira", crossImage.empty() ? m.t("Nenhuma") : crossImage, "crosshairimage \"" + cycle(m.crosshairs, crossImage, -1) + "\"",
+                 "crosshairimage \"" + cycle(m.crosshairs, crossImage, 1) + "\""),
             step("hud", "Tamanho da mira", std::to_string(std::clamp(settings.crossSize, 1, 4) * 50) + "%",
                  "crosshairsize " + std::to_string(std::max(settings.crossSize - 1, 1)), "crosshairsize " + std::to_string(std::min(settings.crossSize + 1, 4))),
-            step("hud", "Cor da mira", m.t(kCrossColorName[std::clamp(settings.crossColor, 0, 5)]),
-                 "crosshaircolor " + std::to_string((settings.crossColor + 5) % 6), "crosshaircolor " + std::to_string((settings.crossColor + 1) % 6)),
+            step("hud", "Cor da mira", settings.crossColor > 5 ? Settings::crossColorText(settings.crossColor) : m.t(kCrossColorName[settings.crossColor]),
+                 "crosshaircolor " + std::to_string(settings.crossColor > 5 ? 5 : (settings.crossColor + 5) % 6), "crosshaircolor " + std::to_string(settings.crossColor > 5 ? 0 : (settings.crossColor + 1) % 6)),
             toggle("controles", "Sempre correr", "cl_run", settings.alwaysRun, "Ligado", "Desligado"),
             toggle("controles", "Inverter mouse", "invertmouse", settings.invertMouse, "Invertido", "Normal"),
             step("controles", "Sensibilidade do mouse", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(std::min(50.f, sens + 0.5f), "%.1f")),
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
+            toggle("som", "Sons do ambiente", "cl_staticsounds", var("cl_staticsounds") != "0", "Ligados", "Desligados"),
             toggle("som", "Som com a janela sem foco", "sys_inactivesound", settings.inactiveSound, "Ligado", "Mudo"),
             step("interface", "Idioma", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
                  std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
@@ -990,8 +1015,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
         sync(m.hudModel, "crosssize", m.crossSize, std::to_string(11 * std::clamp(settings.crossSize, 1, 4)) + "dp");
-        sync(m.hudModel, "crosscolor", m.crossColor, std::string(kCrossColor[std::clamp(settings.crossColor, 0, 5)]));
-        sync(m.hudModel, "cross", m.cross, std::string(menu.open ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
+        sync(m.hudModel, "crosscolor", m.crossColor, settings.crossColor > 5 ? rgbCss(settings.crossColor) : std::string(kCrossColor[settings.crossColor]));
+        sync(m.hudModel, "cross", m.cross, std::string(menu.open || hud->crossDrawn ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
         {
             std::vector<std::string> lines;

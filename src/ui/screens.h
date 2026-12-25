@@ -52,6 +52,7 @@ public:
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
+    void setCrosshairs(std::vector<std::string> names);   // the values of crosshairimage, "" first
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it

@@ -24,8 +24,10 @@ public:
     HudPainter& operator=(const HudPainter&) = delete;
     void reload();  // other pictures or another charset from now on
     void draw(Overlay& o, const std::vector<HudQuad>& quads, float scale);  // scale: pixels of a 2D unit
+    std::pair<uint32_t, uint32_t> size(const std::string& name);  // of a picture, 0 = there is none
 
 private:
+    const std::optional<Picture>& picture(const std::string& name);
     int texture(const std::string& name, uint32_t want);  // of about `want` pixels: what is much larger would flicker
     Renderer& r_;
     Files files_;

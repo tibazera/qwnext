@@ -98,6 +98,7 @@ void Effects::effect(const TempEvent& e, const Collision* solid) {
     surfaceNormal(solid, e.pos, n);
     for (int k = 0; k < 3; k++) at[k] = e.pos[k] + n[k] * 1.5f;
     const int count = std::clamp(e.count, 1, 24);
+    if (e.type == 11 && !teleports) return;
     switch (e.type) {
         case 0: case 1: {  // TE_SPIKE, TE_SUPERSPIKE: nails strike sparks
             const int m = e.type ? 2 : 1;

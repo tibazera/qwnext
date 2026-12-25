@@ -17,6 +17,7 @@ namespace qw {
 
 class Effects {
 public:
+    bool teleports = true;  // r_telesplash
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
     // then throw their sparks away from the wall. A clock going back (another demo or session) clears. seen: the scene
     // of this frame, for its clock and for where the bolts are drawn to; none = the newest packet's.

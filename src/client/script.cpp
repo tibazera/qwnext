@@ -204,7 +204,10 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = [] {
     std::map<std::string, std::string> all = {
-        {"gl_simpleitems_ours", "1"}, {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
+        {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"},
+        {"r_drawflame", "1"}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"},
+        {"r_viewmodelsize", "1"}, {"r_viewmodeloffset", ""}, {"crosshairimage", ""}, {"crosshairalpha", "1"}, {"cl_crossx", "0"}, {"cl_crossy", "0"},
+         {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
         {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},
         {"tp_name_rl", "{&cf13rl&cfff}"}, {"tp_name_lg", "{&c2aalg&cfff}"}, {"tp_name_rlg", "{&cf13rl&cfff}{&c2aag&cfff}"},

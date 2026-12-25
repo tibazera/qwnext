@@ -21,6 +21,7 @@ struct SceneEntity {
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
     std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
+    float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
 };
 
 // A fire of the map (a static progs/flame.mdl or flame2.mdl): 1 torch on a wall, 2 flame, 3 large flame; 0 = none.
@@ -75,7 +76,18 @@ struct SceneOptions {
     // at the map (cl_fakeshaft, for everyone: the server only says where it goes 10 times a second).
     const Collision* world = nullptr;
     float fakeShaft = 1;  // 0 = where the server said, 1 = where the shooter looks
+    int muzzleFlash = 1;      // cl_muzzleflash: 0 none, 2 not the followed player's
+    int powerupGlow = 1;      // r_powerupglow: the same
+    float explosionLight = 1;  // r_explosionlight: 0 none, else 150 + 200 of it as the radius
 };
+
+// ezQuake's filters of what is not worth seeing: cl_deadbodyfilter (1 bodies that lie still, 2 and 3 all of them),
+// cl_gibfilter, cl_backpackfilter and r_drawflame 0.
+struct SceneFilter {
+    int deadBodies = 0;
+    bool gibs = false, backpacks = false, flames = false;
+};
+void filterScene(const SceneFilter& f, Scene& s);
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.

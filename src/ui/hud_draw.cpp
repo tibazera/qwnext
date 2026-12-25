@@ -64,7 +64,7 @@ void HudPainter::reload() {
     pictures_.clear();
 }
 
-int HudPainter::texture(const std::string& name, uint32_t want) {
+const std::optional<Picture>& HudPainter::picture(const std::string& name) {
     auto [pic, fresh] = pictures_.try_emplace(name);
     if (fresh) {
         pic->second = files_(name);
@@ -72,16 +72,26 @@ int HudPainter::texture(const std::string& name, uint32_t want) {
             for (size_t i = 0; i + 3 < pic->second->rgba.size(); i += 4)
                 for (size_t k = 0; k < 3; k++) pic->second->rgba[i + k] = static_cast<uint8_t>(pic->second->rgba[i + k] * pic->second->rgba[i + 3] / 255);
     }
-    if (!pic->second || !pic->second->w || !pic->second->h) return -1;
+    return pic->second;
+}
+
+std::pair<uint32_t, uint32_t> HudPainter::size(const std::string& name) {
+    const std::optional<Picture>& p = picture(name);
+    return p ? std::pair{p->w, p->h} : std::pair{0u, 0u};
+}
+
+int HudPainter::texture(const std::string& name, uint32_t want) {
+    const std::optional<Picture>& pic = picture(name);
+    if (!pic || !pic->w || !pic->h) return -1;
     uint32_t level = want;  // a glyph has exactly the pixels it takes on screen; the rest is halved until it is near
     if (name != "#")
-        for (level = 0; pic->second->w >> (level + 1) >= std::max(want, 1u) && pic->second->h >> (level + 1) >= 1; level++) {}
+        for (level = 0; pic->w >> (level + 1) >= std::max(want, 1u) && pic->h >> (level + 1) >= 1; level++) {}
     const auto [it, made] = textures_.try_emplace({name, level}, -1);
     if (!made) return it->second;
     Picture p;
-    if (name == "#") p = charsetAt(*pic->second, static_cast<int>(want));
+    if (name == "#") p = charsetAt(*pic, static_cast<int>(want));
     else {
-        const Picture& from = *pic->second;
+        const Picture& from = *pic;
         const uint32_t n = 1u << level;
         p.w = from.w >> level;
         p.h = from.h >> level;

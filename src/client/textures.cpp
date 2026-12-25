@@ -76,16 +76,25 @@ std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int 
     return std::nullopt;
 }
 
-std::vector<std::string> charsetNames(const Vfs& vfs) {
+std::vector<std::string> pictureNames(const Vfs& vfs, const std::string& folder) {
     std::vector<std::string> out;
-    for (const std::string& f : vfs.folders("textures/charsets", true)) {
+    for (const std::string& f : vfs.folders(folder, true)) {
         const size_t dot = f.find_last_of('.');
         if (dot != std::string::npos && (f.substr(dot) == ".png" || f.substr(dot) == ".tga" || f.substr(dot) == ".jpg") && f.find(' ') == std::string::npos) out.push_back(f.substr(0, dot));
     }
     std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) { return a.size() != b.size() ? a.size() < b.size() : a < b; });  // 2 before 10
     out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::vector<std::string> charsetNames(const Vfs& vfs) {
+    std::vector<std::string> out = pictureNames(vfs, "textures/charsets");
     out.insert(out.begin(), {"off", "original"});
     return out;
+}
+
+std::optional<Picture> loadCrosshair(const Vfs& vfs, const std::string& name) {
+    return name.empty() || name.find("..") != std::string::npos ? std::nullopt : decode(vfs, "crosshairs/" + name);
 }
 
 // A picture of the game's own gfx.wad, each pixel zoom x zoom. conchars has no size of its own and 0 as its see-through colour.

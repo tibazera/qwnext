@@ -344,6 +344,9 @@ int main(int argc, char** argv) {
         std::vector<std::string> sets{"wad", "original"};
         for (const std::string& f : vfs->folders("textures")) if (f.rfind("hud_", 0) == 0) sets.push_back(f);
         screens->setHudPictures(std::move(sets));
+        std::vector<std::string> cross = qw::pictureNames(*vfs, "crosshairs");
+        cross.insert(cross.begin(), "");
+        screens->setCrosshairs(std::move(cross));
     }
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
@@ -571,6 +574,7 @@ int main(int argc, char** argv) {
                 if (auto p = qw::loadCharset(*vfs, settings.charset)) return p;
             return qw::loadCharset(*vfs, "original");
         }
+        if (name.rfind("crosshairs/", 0) == 0) return qw::loadCrosshair(*vfs, name.substr(11));
         return qw::loadWadPicture(*vfs, name, hudFolder != "original", hudFolder.find("..") == std::string::npos ? hudFolder : "wad");
     });
     bool hudDragStart = false, hudStale = true, hudEditing = false, hudWasEditing = false;
@@ -589,6 +593,12 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
+    auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
+    auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail: 0 none, 1 its own, 2 the other's
+        if (!(f & 3)) return f;
+        const int kind = cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail");
+        return kind == 0 ? f & ~3u : kind == 2 ? f ^ 3u : f;
+    };
     // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
     std::deque<std::pair<double, qw::HudState::Kill>> kills;
     auto showPrints = [&](const std::vector<std::string>& lines, const qw::SvcParser& ps, double wall) {
@@ -1318,9 +1328,9 @@ int main(int argc, char** argv) {
             console.print("crosshairsize " + std::to_string(settings.crossSize));
         } else if (c == "crosshaircolor") {  // 0 white, 1 red, 2 green, 3 yellow, 4 cyan, 5 pink
             const std::string v = rest();
-            if (v.size() == 1 && v[0] >= '0' && v[0] <= '5') { settings.crossColor = v[0] - '0'; saveSettings(); }
-            else if (!blank(v)) console.print("crosshaircolor: 0-5");
-            console.print("crosshaircolor " + std::to_string(settings.crossColor));
+            if (const int n = qw::Settings::crossColorOf(v); n >= 0) { settings.crossColor = n; saveSettings(); }
+            else if (!blank(v)) console.print("crosshaircolor: 0-5, R G B (0-255)");
+            console.print("crosshaircolor " + qw::Settings::crossColorText(settings.crossColor));
         } else if (c == "cl_maxfps" || c == "crosshair") {
             const std::string v = rest();
             int& n = c == "cl_maxfps" ? settings.maxFps : settings.crosshair;
@@ -1850,6 +1860,23 @@ int main(int argc, char** argv) {
                     e.button.windowID = SDL_GetWindowID(win);
                     if (line != "mouse-") { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; SDL_PushEvent(&e); }
                     if (line != "mouse+") { e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; SDL_PushEvent(&e); }
+                } else if (line.rfind("key ", 0) == 0) {  // key [Ctrl+|Shift+]NAME, as SDL names it
+                    std::string name = line.substr(4);
+                    SDL_Event e{};
+                    if (name.rfind("Ctrl+", 0) == 0) e.key.mod = SDL_KMOD_LCTRL, name.erase(0, 5);
+                    else if (name.rfind("Shift+", 0) == 0) e.key.mod = SDL_KMOD_LSHIFT, name.erase(0, 6);
+                    e.key.key = SDL_GetKeyFromName(name.c_str());
+                    e.key.scancode = SDL_GetScancodeFromName(name.c_str());
+                    e.key.windowID = SDL_GetWindowID(win);
+                    e.type = SDL_EVENT_KEY_DOWN; e.key.down = true; SDL_PushEvent(&e);
+                    e.type = SDL_EVENT_KEY_UP; e.key.down = false; SDL_PushEvent(&e);
+                } else if (std::sscanf(line.c_str(), "wheel %d", &n) == 1) {
+                    SDL_Event e{};
+                    e.type = SDL_EVENT_MOUSE_WHEEL;
+                    e.wheel.y = static_cast<float>(n);
+                    e.wheel.integer_y = n;
+                    e.wheel.windowID = SDL_GetWindowID(win);
+                    SDL_PushEvent(&e);
                 } else runBind(line, true);
             }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
@@ -2100,7 +2127,8 @@ int main(int argc, char** argv) {
             float shaft = settings.fakeShaft;
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
-            qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft});
+            qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
+                                                                              cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight")});
             if (demo) demo->watch(scene.tracked);
             if (playing() && ps.lastSequence != teamSequence) {
                 teamSequence = ps.lastSequence;
@@ -2122,16 +2150,18 @@ int main(int argc, char** argv) {
                         else particles.trail(t.key, t.flags, at, scene.now);
                     }
             }
+            qw::filterScene({cvarInt("cl_deadbodyfilter"), cvarInt("cl_gibfilter") != 0, cvarInt("cl_backpackfilter") != 0, cvarInt("r_drawflame") == 0}, scene);
+            effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
             if (fxMode() == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);
                 std::erase_if(scene.entities, [](const qw::SceneEntity& se) { return se.model == "progs/s_explod.spr"; });  // ours replaces it
             } else particles.feed(ps, scene.now);
             {  // sounds: the map's loops once per map, then every event since the last frame
                 auto name = [&](int i) { return i > 0 && static_cast<size_t>(i) < ps.sounds.size() ? ps.sounds[i] : std::string(); };
-                if (staticsKey != mapKey) {
-                    staticsKey = mapKey;
+                if (const bool wanted = cvarInt("cl_staticsounds") != 0; staticsKey != mapKey + (wanted ? "" : "-")) {
+                    staticsKey = mapKey + (wanted ? "" : "-");
                     std::vector<qw::Mixer::Static> st;
-                    for (const auto& s : ps.staticSounds) st.push_back({wav(name(s.sound)), s.volume, s.attenuation, {s.pos[0], s.pos[1], s.pos[2]}});
+                    if (wanted) for (const auto& s : ps.staticSounds) st.push_back({wav(name(s.sound)), s.volume, s.attenuation, {s.pos[0], s.pos[1], s.pos[2]}});
                     mixer.setStatics(std::move(st));
                 }
                 if (ps.soundEventCount < soundSeen) soundSeen = 0;
@@ -2211,6 +2241,17 @@ int main(int argc, char** argv) {
                     gun.angles[1] += cam.angles[1];
                     gun.inHand = true;
                     scene.entities.push_back(std::move(gun));
+                }
+                {  // ezQuake's r_viewmodelsize (0 to 1: half to all of its length) and r_viewmodeloffset (right, down, forward)
+                    float off[3] = {0, 0, 0}, fw[3], rt[3], up[3];
+                    std::sscanf(cvar("r_viewmodeloffset").value_or("").c_str(), "%f %f %f", &off[0], &off[1], &off[2]);
+                    for (float& v : off) v = v > -50 && v < 50 ? v : 0;
+                    qw::angleVectors(cam.angles, fw, rt, up);
+                    for (qw::SceneEntity& gun : scene.entities) {
+                        if (!gun.inHand) continue;
+                        gun.length = 0.5f + std::clamp(cvarFloat("r_viewmodelsize"), 0.0f, 1.0f) / 2;
+                        for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
+                    }
                 }
             } else if (camMap != mapKey && !assets->loading()) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
                 if (const auto& sp = assets->spawn()) {
@@ -2471,6 +2512,24 @@ int main(int argc, char** argv) {
             }
         }
         if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
+        if (const std::string image = cvar("crosshairimage").value_or(""); hasSource() && ready && !menu.open && settings.crosshair && !image.empty()) {
+            const std::string pic = "crosshairs/" + image;
+            if (const auto [iw, ih] = hudPainter.size(pic); iw && ih) {  // pixel for pixel at 100%, in the middle of the view
+                const float s = static_cast<float>(settings.crossSize) / 2, wide = std::round(static_cast<float>(iw) * s), high = std::round(static_cast<float>(ih) * s);
+                static constexpr int kPalette[] = {0xffffff, 0xff3b3b, 0x3bff6a, 0xffe23b, 0x3bd8ff, 0xff3bd8};  // the ones of the drawn crosshair
+                const int rgb = settings.crossColor >= qw::Settings::kOwnColor ? settings.crossColor : kPalette[std::clamp(settings.crossColor, 0, 5)];
+                const float a = std::clamp(cvarFloat("crosshairalpha"), 0.0f, 1.0f);
+                qw::HudQuad q;
+                q.pic = pic;
+                q.x = std::round((static_cast<float>(pw) - wide) / 2 + cvarFloat("cl_crossx"));
+                q.y = std::round((static_cast<float>(ph) - high) / 2 + cvarFloat("cl_crossy"));
+                q.w = wide; q.h = high;
+                for (size_t k = 0; k < 3; k++) q.rgba[k] = static_cast<uint8_t>(rgb >> (16 - 8 * k) & 255);
+                q.rgba[3] = static_cast<uint8_t>(a * 255 + 0.5f);
+                hudPainter.draw(overlay, {q}, 1);
+                hs.crossDrawn = true;
+            }
+        }
         if (hudEditing) hs.notify.clear(), hs.center.clear(), hs.kills.clear();
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
@@ -2518,7 +2577,7 @@ int main(int argc, char** argv) {
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
-                    if (const uint32_t f = assets->modelFlags(se.model)) {
+                    if (const uint32_t f = trailFlags(assets->modelFlags(se.model))) {
                         if (fxMode() == 2) effects.trail(se.number, f, se.origin, scene.now);
                         else particles.trail(se.number, f, se.origin, scene.now);
                     }
@@ -2554,7 +2613,7 @@ int main(int argc, char** argv) {
             r->setSky3d(settings.sky3d);
             r->setDrawFlat(settings.drawFlat && !(playing() && qw::rulesetOf(settings.ruleset).noDrawFlat));
             r->setFastTurb(settings.fastTurb);
-            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights) : std::vector<qw::DrawLight>{});
+            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;

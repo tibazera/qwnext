@@ -92,7 +92,10 @@ struct Settings {
     int maxFps = 0;                        // ezQuake cl_maxfps: frame cap, 0 = uncapped, else 30..10000
     bool invertMouse = false;              // ezQuake negative m_pitch
     int crossSize = 2;                     // crosshairsize: 1-4, steps of 50%
-    int crossColor = 0;                    // crosshaircolor: index into the HUD palette (0 white .. 5 pink)
+    int crossColor = 0;                    // crosshaircolor: index into the HUD palette (0 white .. 5 pink), or kOwnColor | RRGGBB
+    static constexpr int kOwnColor = 1 << 24;
+    static int crossColorOf(const std::string& v);  // "0" to "5" or "R G B"; -1 = neither
+    static std::string crossColorText(int c);
     int crosshair = 1;                     // ezQuake crosshair: 0 off, 1 cross, 2 dot, 3 circle
     static bool parseConsole(const std::string& key, const std::string& text, Settings& s);  // scr_consize 0.1..1, scr_conalpha 0..1
     static bool parseMaxFps(const std::string& text, int& out);  // 0, or 30..10000

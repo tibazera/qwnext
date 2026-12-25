@@ -1856,6 +1856,7 @@ private:
         const Mat4 ry = {cp, 0, -sp, 0, 0, 1, 0, 0, sp, 0, cp, 0, 0, 0, 0, 1};
         const Mat4 rx = {1, 0, 0, 0, 0, cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1};
         Mat4 model = mul(rz, mul(ry, rx));
+        for (int k = 0; k < 3; k++) model[k] *= e.length;
         model[12] = e.origin[0];
         model[13] = e.origin[1];
         model[14] = e.origin[2];

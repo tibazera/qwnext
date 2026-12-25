@@ -990,6 +990,30 @@ static void testLights() {
     assert(sc.lights.empty() && sc.entities.size() == 1);
 }
 
+static void testVisualCvars() {
+    qw::Scene s;
+    const auto left = [&](const qw::SceneFilter& f) {
+        s.entities.clear();
+        for (const auto& [model, frame] : {std::pair{"progs/player.mdl", 12}, {"progs/player.mdl", 45}, {"progs/player.mdl", 60}, {"progs/gib2.mdl", 0}, {"progs/backpack.mdl", 0}, {"progs/armor.mdl", 0}})
+            s.entities.push_back({model, frame});
+        qw::filterScene(f, s);
+        return s.entities.size();
+    };
+    assert(left({}) == 6 && left({1}) == 5 && left({2}) == 4 && left({0, true}) == 5 && left({0, false, true}) == 5 && left({3, true, true, true}) == 2);
+
+    SvcParser p{SvcEvents{}};
+    p.now = 10;
+    p.explosions[0].start = 10;
+    const auto radius = [&](float light) { qw::SceneOptions o; o.explosionLight = light; qw::buildScene(p, -1, s, o); return s.lights.empty() ? 0.0f : s.lights[0].radius; };
+    assert(radius(1) == 350 && radius(0.5f) == 250 && radius(0) == 0);
+
+    using qw::Settings;
+    assert(Settings::crossColorOf("3") == 3 && Settings::crossColorOf("6") == -1 && Settings::crossColorOf("off") == -1);
+    assert(Settings::parse(Settings::parse("crosshaircolor 255 20 20\n").serialize()).crossColor == (Settings::kOwnColor | 0xff1414));
+    const auto im = importEzCfg("crosshairsize 1\ncrosshair 4\ncrosshaircolor \"255 20 20\"\ncrosshairimage 7\ncl_gibfilter 1\n", {}).commands;
+    assert((im == std::vector<std::string>{"crosshairsize 2", "crosshair 1", "crosshaircolor 255 20 20", "set crosshairimage \"7\"", "set cl_gibfilter \"1\""}));
+}
+
 static void testBeams() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -2184,6 +2208,7 @@ int main() {
     testEffects();
     testSky();
     testBeams();
+    testVisualCvars();
     testCfgImport();
     testPcxSkin();
     testBrowserParse();

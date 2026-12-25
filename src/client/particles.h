@@ -21,6 +21,7 @@ struct Particle {
 
 class Particles {
 public:
+    bool teleports = true;  // r_telesplash
     static constexpr size_t kMax = 4096;  // r_numparticles default
     // Spawns the effect of one temp entity (TE_SPIKE ... TE_LIGHTNINGBLOOD); other types are ignored.
     void effect(const TempEvent& e);

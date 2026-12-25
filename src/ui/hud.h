@@ -10,6 +10,7 @@
 namespace qw {
 
 struct HudState {
+    bool crossDrawn = false;  // crosshairimage is on screen: no crosshair of ours
     std::string map;     // e.g. "maps/dm4.bsp"
     std::string source;  // "demo pub1b.qwd" or "live 1.2.3.4:27500"
     std::string state;   // "playing", "paused", "end", "connecting", "spectating"

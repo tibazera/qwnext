@@ -192,8 +192,8 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
         if (!playerCurrent(p, j)) continue;
         const Motion::Pose o = pose(j);
-        effectLight(p.playerStates[j].effects, o.origin, out);
-        if (p.muzzleFlash[j] >= 0 && now >= p.muzzleFlash[j] && now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
+        if (opt.powerupGlow == 1 || (opt.powerupGlow == 2 && j != track)) effectLight(p.playerStates[j].effects, o.origin, out);
+        if (opt.muzzleFlash != 0 && !(opt.muzzleFlash == 2 && j == track) && p.muzzleFlash[j] >= 0 && now >= p.muzzleFlash[j] && now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
             const float yaw = o.angles[1] / 57.29578f, pitch = o.angles[0] / 57.29578f;
             const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
             out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f, 0.98f, 0.65f}});
@@ -201,8 +201,8 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
         if (x.start < 0 || now < x.start || now - x.start >= 1) continue;
-        if (now - x.start < 0.5)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
-            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(350 - 300 * (now - x.start)), {1.35f, 0.88f, 0.48f}});
+        if (now - x.start < 0.5 && opt.explosionLight > 0)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
+            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(150 + 200 * std::min(opt.explosionLight, 1.0f) - 300 * (now - x.start)), {1.35f, 0.88f, 0.48f}});
         out.entities.push_back({"progs/s_explod.spr", static_cast<int>((now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
     std::optional<Solids> solids;
@@ -259,6 +259,20 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         }
         if (!se.model.empty()) out.entities.push_back(se);
     }
+}
+
+void filterScene(const SceneFilter& f, Scene& s) {
+    std::erase_if(s.entities, [&](const SceneEntity& e) {
+        if (e.inHand) return false;
+        if (e.model == "progs/player.mdl") {  // frames 41 to 102 are the deaths; these are the last of each
+            const int i = e.frame;
+            if (f.deadBodies >= 2) return i >= 41 && i <= 102;
+            return f.deadBodies == 1 && (i == 49 || i == 60 || i == 69 || i == 84 || i == 93 || i == 102);
+        }
+        if (f.gibs && (e.model == "progs/h_player.mdl" || e.model == "progs/gib1.mdl" || e.model == "progs/gib2.mdl" || e.model == "progs/gib3.mdl")) return true;
+        if (f.backpacks && e.model == "progs/backpack.mdl") return true;
+        return f.flames && flameKind(e) != 0;
+    });
 }
 
 }  // namespace qw

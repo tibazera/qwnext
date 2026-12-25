@@ -30,6 +30,8 @@ std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int 
 // Quake charsets, 16x16 glyphs with real transparency: "original" is the game's own (gfx.wad), the others are the pictures of
 // textures/charsets, as in ezQuake. charsetNames: "off", "original" and what there is.
 std::vector<std::string> charsetNames(const Vfs& vfs);
+std::vector<std::string> pictureNames(const Vfs& vfs, const std::string& folder);  // the pictures of a folder, no extension, 2 before 10
+std::optional<Picture> loadCrosshair(const Vfs& vfs, const std::string& name);  // crosshairs/NAME (crosshairimage)
 std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name);
 
 // A picture of gfx.wad by its name (num_0, sbar...), with real transparency and enlarged 8 times without blur; packed: the

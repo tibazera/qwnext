@@ -238,7 +238,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
         else if (key == "crosshairsize" && value.size() == 1 && value[0] >= '1' && value[0] <= '4') s.crossSize = value[0] - '0';
-        else if (key == "crosshaircolor" && value.size() == 1 && value[0] >= '0' && value[0] <= '5') s.crossColor = value[0] - '0';
+        else if (key == "crosshaircolor") { if (const int c = crossColorOf(value); c >= 0) s.crossColor = c; }
         else if (key == "crosshair" && value.size() == 1 && value[0] >= '0' && value[0] <= '3') s.crosshair = value[0] - '0';
         else if (key == "teamskin") s.teamSkin = safeSkinName(value);
         else if (key == "enemyskin") s.enemySkin = safeSkinName(value);
@@ -311,7 +311,7 @@ std::string Settings::serialize() const {
         return t;
     }() + "\nv_contentblend " + pct(contentBlend) + "\nr_colorlights " + (colorLights ? "1" : "0") + "\nr_sky3d " + (sky3d ? "1" : "0") + "\nr_newart_world " + (newWorld ? "1" : "0") + "\nr_newart_weapons " + (newWeapons ? "1" : "0") +
            "\nr_newart_items " + (newItems ? "1" : "0") + "\nr_newart_players " + (newPlayers ? "1" : "0") + "\nscr_consize " + pct(conSize) + "\nscr_conalpha " + pct(conAlpha) + "\nr_drawviewmodel " + (drawViewModel ? "1" : "0") + "\ninvertmouse " + (invertMouse ? "1" : "0") +
-           "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + std::to_string(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
+           "\ncl_maxfps " + std::to_string(maxFps) + "\ncrosshair " + std::to_string(crosshair) + "\ncrosshaircolor " + crossColorText(crossColor) + "\ncrosshairsize " + std::to_string(crossSize) + "\nlanguage " + language + "\ngamma " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%g", gamma);
         return std::string(b);
@@ -396,6 +396,14 @@ bool qw::Settings::parseRgb(const std::string& text, int& out) {
     out = c;
     return true;
 }
+
+int qw::Settings::crossColorOf(const std::string& v) {
+    if (v.size() == 1 && v[0] >= '0' && v[0] <= '5') return v[0] - '0';
+    int c = -1;
+    return parseRgb(v, c) && c >= 0 ? kOwnColor | c : -1;
+}
+
+std::string qw::Settings::crossColorText(int c) { return c >= kOwnColor ? rgbText(c & 0xffffff) : std::to_string(c); }
 
 std::string qw::Settings::rgbText(int c) {
     return c < 0 ? "off" : std::to_string(c >> 16 & 255) + " " + std::to_string(c >> 8 & 255) + " " + std::to_string(c & 255);

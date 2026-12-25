@@ -16,7 +16,7 @@ namespace qw {
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 // Settings with the name and the values they have in ezQuake.
-static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "crosshair", "crosshairsize", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky", "r_drawflat",
+static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky", "r_drawflat",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
                                     "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend"};
 
@@ -67,6 +67,9 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
             else if (key == "scr_newhud" && w.size() == 2) { if (on) r.commands.push_back("hud_style ezquake"); }
             else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
+            else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own
+            else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + std::to_string(std::clamp(static_cast<int>(std::atof(v.c_str()) * 2 + 0.5), 1, 4)));  // ours are halves
+            else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
             else if (key == "alias") {}
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));
