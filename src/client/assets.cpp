@@ -15,6 +15,7 @@
 #include "client/textures.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
+#include "world/pmove.h"
 
 namespace qw {
 
@@ -36,12 +37,35 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
 }
 
 // Files, arithmetic and what the renderer takes from any thread: runs on another one.
+void markWet(BspWorld& w, const Collision& hulls) {
+    if (w.models.empty()) return;
+    for (uint32_t fi = w.models[0].firstFace; fi < w.models[0].firstFace + w.models[0].numFaces; fi++) {
+        WorldFace& f = w.faces[fi];
+        if (f.texFlags & 1 || !f.lmW || f.indexCount < 3) continue;
+        const float *a = w.vertices[w.indices[f.firstIndex]].pos, *b = w.vertices[w.indices[f.firstIndex + 1]].pos, *c = w.vertices[w.indices[f.firstIndex + 2]].pos;
+        float n[3], len = 0;
+        for (int k = 0; k < 3; k++) {
+            const int i = (k + 1) % 3, j = (k + 2) % 3;
+            n[k] = (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]);
+            len += n[k] * n[k];
+        }
+        if (!(len > 0)) continue;
+        for (const float side : {2.0f, -2.0f}) {  // the other side is solid
+            float p[3];
+            for (int k = 0; k < 3; k++) p[k] = (a[k] + b[k] + c[k]) / 3 + n[k] / std::sqrt(len) * side;
+            const int in = hulls.pointContents(p);
+            f.wet = f.wet || in == kContentsWater || in == kContentsSlime;
+        }
+    }
+}
+
 Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::string>& precache) const {
     Prepared p;
     auto bsp = vfs_.read(map);
     if (!bsp) { p.err = "cannot read " + map; return p; }
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
+    if (const auto hulls = Collision::load(*bsp)) markWet(*p.world, *hulls);
     fillBlankTextures(vfs_, map, p.world->textures);
     const bool gallery = map == kGalleryMap;
     std::vector<std::string> boxes = precache;

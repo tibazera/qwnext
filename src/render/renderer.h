@@ -163,6 +163,8 @@ public:
     virtual void setGamma(float g) = 0;
     struct Fog { int model = -1; float start = 0, end = 0, density = 0, sky = 0; int rgb = 0; };  // model: -1 none, 0 linear, 1 exponential, 2 squared
     virtual void setFog(const Fog& f) = 0;
+    virtual void setShadows(const std::vector<std::array<float, 4>>& s) = 0;  // round ones on the floor under these points, at most 32: x y z radius
+    virtual void setCaustics(float strength) = 0;  // moving light on walls and floors under water, 0 = none
     virtual void setMapLight(float times) = 0;  // gl_modulate: what the light baked in the map is multiplied by
     virtual void setContrast(float c) = 0;  // v_contrast: what the scene is multiplied by, 1 = as it is
     virtual void setFastSky(bool on) = 0;

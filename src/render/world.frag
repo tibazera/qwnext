@@ -2,9 +2,9 @@
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast, y light of the map, z start of the fog or its density, w its end, or -1 (exponential), -2 (squared), 0 (none); fog: colour, a how much of it the sky takes; light: xyz origin, w radius (MAX_DLIGHTS)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; vec4 more; vec4 light[32]; vec4 lightColor[32]; vec4 shade[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast, y light of the map, z start of the fog or its density, w its end, or -1 (exponential), -2 (squared), 0 (none); fog: colour, a how much of it the sky takes; more: x shadows, y strength of the caustics; shade: xyz who casts it, w its radius; light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
-layout(location = 1) centroid in vec2 lmuv;  // centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
+layout(location = 1) centroid in vec2 lmuv;  // x is 2 more on faces under water; centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
 layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
 // r_watercolor and the like: pc.tint is the colour wanted, the texture keeps its light and dark (all zero: untouched)
@@ -12,7 +12,18 @@ vec3 dye(vec3 c) {
     float sum = pc.tint.r + pc.tint.g + pc.tint.b;
     return sum > 0.0 ? min(pc.tint * (c.r + c.g + c.b) / sum, 1.0) : c;
 }
-void shade() {
+// The net of light that waves throw on the bottom: where three crossing waves cancel out.
+float caustic(vec2 p) {
+    float t = pc.time;
+    p = p * 0.06 + 0.5 * sin(p.yx * 0.035 + t * vec2(0.6, 0.5));
+    float a = sin(p.x + t * 0.9) + sin(dot(p, vec2(-0.5, 0.866)) + t * 1.1) + sin(dot(p, vec2(-0.5, -0.866)) - t * 0.8);
+    p *= 1.7;
+    float b = sin(p.y - t * 1.2) + sin(dot(p, vec2(0.866, -0.5)) + t) + sin(dot(p, vec2(-0.866, -0.5)) + t * 0.7);
+    vec2 line = 1.0 - min(abs(vec2(a, b)), 1.0);
+    line *= line * line;
+    return line.x + line.y * 0.6;
+}
+void paint() {
     if (pc.kind > 7.5) {  // the lines of gl_outline
         color = vec4(pc.tint, 1.0);
         return;
@@ -100,7 +111,24 @@ void shade() {
     if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
     vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
-        light = vec3(texture(lightmap, lmuv).r * 2.0 * dl.look.y);
+        light = vec3(texture(lightmap, vec2(lmuv.x - (lmuv.x > 1.5 ? 2.0 : 0.0), lmuv.y)).r * 2.0 * dl.look.y);
+        if (dl.more.y > 0.0 && lmuv.x > 1.5) {
+            vec3 an = abs(cross(dFdx(wpos), dFdy(wpos)));
+            vec2 p = an.z > max(an.x, an.y) ? wpos.xy : an.x > an.y ? wpos.yz : wpos.xz;
+            light *= 1.0 + dl.more.y * (caustic(p) - 0.35);
+        }
+        if (dl.more.x > 0.0 && pc.eye.z > wpos.z) {  // floors: what is seen from above
+            vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
+            float dark = 0.0;
+            if (abs(n.z) > 0.7)
+                for (int i = 0; i < int(dl.more.x); i++) {
+                    vec3 d = dl.shade[i].xyz - wpos;
+                    if (d.z < -4.0 || d.z > 150.0) continue;
+                    float high = max(d.z - 28.0, 0.0) / 122.0;  // above the ground it is on: wider and fainter
+                    dark = max(dark, (1.0 - smoothstep(0.35, 1.0, length(d.xy) / (dl.shade[i].w * (1.0 + high)))) * (1.0 - high));
+                }
+            light *= 1.0 - 0.6 * dark;
+        }
         vec3 dyn = vec3(0.0);
         for (int i = 0; i < int(dl.count.x); i++) dyn += dl.lightColor[i].rgb * (max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5);
         float most = max(dyn.r, max(dyn.g, dyn.b));
@@ -110,7 +138,7 @@ void shade() {
     color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
 }
 void main() {
-    shade();
+    paint();
     if (dl.look.w == 0.0) return;
     float far = 1.0 / gl_FragCoord.w, clear;  // the depth, whatever the model's own space
     if (pc.kind > 1.5 && pc.kind < 2.5 || pc.kind > 3.5 && pc.kind < 4.5) clear = 1.0 - dl.fog.a;

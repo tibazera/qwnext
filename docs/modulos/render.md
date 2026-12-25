@@ -171,6 +171,14 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 `powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 4 pixels em 1080 linhas, e com bloom a cor passa de 1 e brilha. Respeita a profundidade: não aparece através de parede.
 
+### Sombras no chão (`r_shadows`, padrão 0; 1 nos ajustes prontos High e Maximum)
+
+1 jogadores, 2 também itens. `shadowsOf` (scene.cpp) escolhe os 32 mais próximos e `world.frag` escurece o chão debaixo de cada um: sem malha extra, sem briga de profundidade, e a sombra acompanha degraus. Fica maior e mais fraca conforme a altura e some a 150 unidades. O olho do anel não faz sombra. Limite conhecido: um piso fino logo abaixo de outro também escurece um pouco, porque não há teste do que está no meio. Com sombras 2 e cáusticas 1, a GPU foi de 174 para 195 µs por quadro na dm2 (RX 6800 XT, 1920x1080, uma execução). `qwnext-view` aceita `--shadows N` e `--caustics FORÇA`.
+
+### Luz ondulando na água (`gl_caustics`, padrão 0; 1 em High e Maximum)
+
+`markWet` (assets.cpp) marca, ao carregar o mapa, as faces cujo lado aberto está em água ou slime. A marca viaja na coordenada do lightmap (x + 2), porque o vértice não tem campo livre. `caustic` em `world.frag` desenha a rede de luz e multiplica a luz do mapa; o valor da variável é a força. Com `r_fastturb 1` fica desligada.
+
 ### Custo na GPU e placas modestas
 
 RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por quadro (uma execução de 8 s cada; diferenças de poucos µs são ruído):

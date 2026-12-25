@@ -104,12 +104,16 @@ int main(int argc, char** argv) {
     float teAge = 0;
     std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
+    float caustics = 0;
+    int shadows = 0;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
         if (!std::strcmp(argv[i], "--basedir") && need(1)) basedir = argv[++i];
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--map") && need(1)) map = argv[++i];
         else if (!std::strcmp(argv[i], "--out") && need(1)) out = argv[++i];
+        else if (!std::strcmp(argv[i], "--caustics") && need(1)) caustics = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--shadows") && need(1)) shadows = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--pos") && need(3)) { for (float& v : cam.origin) v = std::strtof(argv[++i], nullptr); havePos = true; }
         else if (!std::strcmp(argv[i], "--angles") && need(3)) { for (float& v : cam.angles) v = std::strtof(argv[++i], nullptr); }
         else if (!std::strcmp(argv[i], "--fov") && need(1)) cam.fovX = std::strtof(argv[++i], nullptr);
@@ -295,6 +299,8 @@ int main(int argc, char** argv) {
     }
     r->setSmoothing(msaa, aniso);
     if (bloom) r->setBloom(0.55f);
+    r->setCaustics(caustics);
+    r->setShadows(qw::shadowsOf(scene, shadows, cam.origin));
     r->setLights(assets.lights(scene, colored));
     cam.time = demoTime;
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {

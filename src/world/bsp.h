@@ -23,6 +23,7 @@ struct WorldFace {
     uint16_t lmW = 0, lmH = 0; // lightmap size in luxels; 0 = no lightmap (fullbright or sky/water)
     int32_t lightofs = -1;     // byte offset into BspWorld::lighting, -1 = none (with a lightmap of 1x1: black)
     std::array<uint8_t, 4> styles{255, 255, 255, 255};
+    bool wet = false;          // its open side is under water or slime (caustics)
     uint32_t texFlags = 0;     // texinfo flags (1 = special: sky/water, no lightmap)
 };
 

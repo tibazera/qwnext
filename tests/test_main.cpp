@@ -3008,6 +3008,18 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // r_shadows: who throws one, nearest first
+        qw::Scene sc;
+        sc.entities.resize(4);
+        sc.entities[0].model = "progs/player.mdl", sc.entities[0].origin[0] = 500;
+        sc.entities[1].model = "progs/player.mdl", sc.entities[1].origin[0] = 10;
+        sc.entities[2].model = "progs/eyes.mdl";
+        sc.entities[3].model = "progs/armor.mdl";
+        const float eye[3] = {0, 0, 0};
+        assert(qw::shadowsOf(sc, 0, eye).empty());
+        const auto one = qw::shadowsOf(sc, 1, eye);
+        assert(one.size() == 2 && one[0][0] == 10 && qw::shadowsOf(sc, 2, eye).size() == 3);
+    }
     {  // gl_powerupshells: the carrier and the weapon it holds, nobody else
         qw::Scene sc;
         sc.entities.resize(4);

@@ -396,7 +396,7 @@ public:
         VK(vkCreateDescriptorPool(dev_, &lpi, nullptr, &lightPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, lightPool_, nullptr); });
         for (Frame& f : frames_) {  // one light buffer per frame slot: the CPU rewrites it while the other frame draws
-            f.light = createBuffer(48 + 32 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            f.light = createBuffer(64 + 48 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             std::memset(f.light.map, 0, f.light.size);
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = lightPool_;
@@ -614,7 +614,14 @@ public:
                 for (int k = 0; k < 2; k++) lineEnds_[k] = createStaticBuffer(ends[k].data(), ends[k].size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
                 lineCorners_ = createStaticBuffer(corners.data(), corners.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             }
-            vbuf_ = createStaticBuffer(w.vertices.data(), w.vertices.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            std::vector<WorldVertex> marked = w.vertices;  // world.vert has no room for a flag: a lightmap place 2 further says "under water"
+            for (const WorldFace& f : w.faces)
+                if (f.wet)
+                    for (uint32_t i = 0; i < f.indexCount; i++) {
+                        const uint32_t v = w.indices[f.firstIndex + i];
+                        marked[v].lm[0] = w.vertices[v].lm[0] + 2;
+                    }
+            vbuf_ = createStaticBuffer(marked.data(), marked.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             ibuf_ = createStaticBuffer(indices.data(), indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
             return true;
         } catch (const std::exception& e) {
@@ -1149,6 +1156,8 @@ public:
     void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
     void setGamma(float g) override { gamma_ = g; }
     void setFog(const Fog& f) override { fog_ = f; }
+    void setShadows(const std::vector<std::array<float, 4>>& s) override { shadows_ = s; }
+    void setCaustics(float s) override { caustics_ = std::clamp(s, 0.0f, 2.0f); }
     void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.5f, 3.0f); }
     void setContrast(float c) override { contrast_ = std::clamp(c, 1.0f, 3.0f); }
     void setFastSky(bool on) override { fastSky_ = on; }
@@ -1205,7 +1214,8 @@ public:
     void setMapColors(const std::array<std::array<float, 3>, 5>& colors) override { mapColors_ = colors; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
     Fog fog_;
-    float mapLight_ = 1;
+    float mapLight_ = 1, caustics_ = 0;
+    std::vector<std::array<float, 4>> shadows_;
     float gamma_ = 1, contrast_ = 1, water_ = 0;
     bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false, sky3d_ = false, skyFailed_ = false;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
@@ -2341,7 +2351,11 @@ private:
         lb[7] = !foggy ? 0.0f : fog_.model == 0 ? std::max(fog_.end, 1.0f) : fog_.model == 1 ? -1.0f : -2.0f;
         for (int k = 0; k < 3; k++) lb[8 + k] = std::pow(float(fog_.rgb >> (16 - 8 * k) & 255) / 255.0f, gamma_);
         lb[11] = foggy ? std::clamp(fog_.sky, 0.0f, 1.0f) : 0.0f;
-        lb += 8;
+        const size_t nShadows = std::min<size_t>(shadows_.size(), kMaxLights);
+        lb[12] = static_cast<float>(nShadows);
+        lb[13] = caustics_;
+        lb += 12;
+        for (size_t i = 0; i < nShadows; i++) std::memcpy(lb + 4 + 4 * (2 * kMaxLights + i), shadows_[i].data(), 4 * sizeof(float));
         for (size_t i = 0; i < nLights; i++) {
             std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
             lb[4 + 4 * i + 3] = lights_[i].radius;

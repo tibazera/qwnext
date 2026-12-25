@@ -126,6 +126,21 @@ void outlineModels(const SvcParser& p, int refSlot, int color, int team, int ene
     }
 }
 
+std::vector<std::array<float, 4>> shadowsOf(const Scene& s, int which, const float eye[3]) {
+    std::vector<std::array<float, 4>> out;
+    if (which <= 0) return out;
+    static constexpr const char* kItems[] = {"progs/g_", "progs/armor", "progs/backpack", "progs/quaddama", "progs/invulner", "progs/invisibl", "progs/suit", "progs/w_", "progs/b_"};
+    for (const SceneEntity& e : s.entities) {
+        const bool body = isBody(e.model) && !e.inHand;
+        if (!body && (which < 2 || e.holder >= 0 || std::none_of(std::begin(kItems), std::end(kItems), [&](const char* k) { return e.model.rfind(k, 0) == 0; }))) continue;
+        out.push_back({e.origin[0], e.origin[1], e.origin[2], body ? 22.0f : 18.0f});
+    }
+    const auto far = [&](const std::array<float, 4>& a) { float d = 0; for (int k = 0; k < 3; k++) d += (a[static_cast<size_t>(k)] - eye[k]) * (a[static_cast<size_t>(k)] - eye[k]); return d; };
+    std::sort(out.begin(), out.end(), [&](const auto& a, const auto& b) { return far(a) < far(b); });
+    if (out.size() > 32) out.resize(32);
+    return out;
+}
+
 void powerupShells(Scene& s) {
     std::array<int, kMaxClients> of;
     of.fill(-1);

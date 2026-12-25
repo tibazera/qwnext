@@ -86,6 +86,8 @@ ForcedLooks allowedLooks(ForcedLooks f, int fpd);
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);
 
 // gl_outline 1: a line around every model but eyes, fire and lightning. team and enemy: of the players, -1 = as the rest.
+// r_shadows: x y z radius of what throws a round shadow on the floor: 1 players, 2 items too. The nearest 32 to eye.
+std::vector<std::array<float, 4>> shadowsOf(const Scene& s, int which, const float eye[3]);
 // gl_powerupshells: a bright line around players with quad (blue), pentagram (red) or both, and around the weapon they hold.
 void powerupShells(Scene& s);
 void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s);
