@@ -387,7 +387,7 @@ int main(int argc, char** argv) {
     mixer.setVolume(settings.volume);
     std::map<std::string, std::optional<qw::Wav>> wavs;
     uint64_t soundSeen = 0, tempSeen = 0;
-    unsigned soundsStarted = 0, soundsMissing = 0, impactSounds = 0;  // reported at exit (the selftest cannot listen)
+    unsigned chatSounds = 0, soundsStarted = 0, soundsMissing = 0, impactSounds = 0;  // reported at exit (the selftest cannot listen)
     std::string staticsKey;
     auto wav = [&](const std::string& name) -> const qw::Wav* {
         if (name.empty()) return nullptr;
@@ -698,8 +698,25 @@ int main(int argc, char** argv) {
             tallied = {ps.servercount, ps.now, standby};
         }
         for (const qw::ServerPrint& print : lines) {
-            const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredtext") ? print.text : plain;
+            const std::string plain = qw::plainText(print.text);
+            std::string line = cvarInt("scr_coloredtext") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
+            if (print.level == 3) {
+                const qw::ChatLine said = qw::readChat(plain, names);
+                const bool watcher = said.slot >= 0 && qw::infoStr(ps.players[static_cast<size_t>(said.slot)].userinfo, "*spectator") == "1";
+                if (const std::string kind = qw::chatSound(said.kind, watcher, cvarInt("s_chat_custom")); !kind.empty()) {
+                    static const float here[3] = {0, 0, 0};
+                    // a player hears Quake's own sound, whatever the file chosen: as ezQuake does
+                    const qw::Wav* w = wav(playing() ? "misc/talk.wav" : cvar(kind + "_file").value_or(""));
+                    if (const float loud = std::clamp(cvarFloat(kind + "_volume"), 0.0f, 1.0f); w && loud > 0) mixer.start(-1, 0, w, loud, 0, here), ++chatSounds;
+                }
+                if (const int mode = cvarInt("con_timestamps")) {  // 2: with the seconds, but not during a match of ours
+                    const std::time_t t = std::time(nullptr);
+                    char at[16];
+                    std::strftime(at, sizeof at, mode == 2 && (!playing() || tallied.standby) ? "%H:%M:%S " : "%H:%M ", std::localtime(&t));
+                    line = at + line;
+                }
+            }
             if (print.level == 3 && playing() && session)  // f_version and the like, asked aloud: one answer to each in 20 s
                 if (const qw::ChatLine said = qw::readChat(plain, names); said.kind == qw::ChatLine::kAll || said.kind == qw::ChatLine::kSpec)
                     if (const std::string f = qw::fRequest(said.text); !f.empty() && (f != "f_system" || cvarInt("allow_f_system")) && (!fAnswered.contains(f) || wall - fAnswered[f] >= 20)) {
@@ -3384,7 +3401,7 @@ int main(int argc, char** argv) {
     if (scriptsChanged) saveSettings();
     smoothPlayers.report("other players");
     smoothEntities.report("entities");
-    std::printf("qwnext: sound %s, %u started (%u of impacts), %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, impactSounds, soundsMissing);
+    std::printf("qwnext: sound %s, %u started (%u of impacts), %u of messages, %u missing or unreadable\n", audio ? "on" : "off", soundsStarted, impactSounds, chatSounds, soundsMissing);
     if (selftest > 0 && !captureFirst.empty() && captureFirst != "captured") return fail("selftest: no first frame of " + captureFirst);
     if (!pageOut.empty()) {
         if (!pageChecked) return fail("selftest-page: quit before the capture and the click");

@@ -1025,6 +1025,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
+            pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
+            pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
             pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Keep with match_save", "1"}, {"Always", "2"}}),

@@ -312,6 +312,8 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"m_accel_power_scale", "1.0"}, {"m_accel_power_exponent", "0.05"}, {"m_accel_power_offset", "0"}, {"m_accel_power_cap", "0"}, {"m_accel_custom_points", ""}, {"m_accel_smooth", "0"}, {"m_accel_smooth_halflife", "0"},
         {"m_accel_cap_type", "0"}, {"m_accel_distance_mode", "0"},
         {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"},
+        {"s_chat_custom", "1"}, {"s_mm1_file", "misc/talk.wav"}, {"s_mm1_volume", "1"}, {"s_mm2_file", "misc/talk.wav"}, {"s_mm2_volume", "1"}, {"s_spec_file", "misc/talk.wav"}, {"s_spec_volume", "1"},
+        {"s_otherchat_file", "misc/talk.wav"}, {"s_otherchat_volume", "1"}, {"con_timestamps", "0"},
         {"r_drawflame", "1"}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"}, {"r_explosiontype", "0"},
         {"scr_scoreboard_showfrags", "1"}, {"scr_scoreboard_teamsort", "1"}, {"scr_scoreboard_highlightself", "1"}, {"scr_scoreboard_fillcolored", "0"}, {"scr_scoreboard_fillalpha", "0.94"}, {"scr_scoreboard_afk", "1"}, {"scr_scoreboard_drawtitle", "1"}, {"scr_scoreboard_centered", "1"}, {"scr_scoreboard_posx", "0"},
         {"scr_scoreboard_posy", "0"}, {"scr_scoreboard_scale", "1"}, {"scr_scoreboard_fadescreen", "0"}, {"scr_scoreboard_borderless", "0"}, {"scr_scoreboard_showclock", "0"},

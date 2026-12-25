@@ -1065,6 +1065,9 @@ static void testChatFilter() {
     using namespace qw;
     const std::vector<std::string> names{"me", "bob", "bob: x", "spec", ""}, teams{"red", "blue", "red", "", ""};
     assert(readChat("bob: hi", names).slot == 1 && readChat("(bob): hi", names).kind == ChatLine::kTeam && readChat("bob: x: hi", names).slot == 2);
+    using qw::chatSound;
+    assert(chatSound(ChatLine::kAll, false, 1) == std::string("s_mm1") && chatSound(ChatLine::kTeam, false, 2) == std::string("s_mm2") && chatSound(ChatLine::kTeam, true, 1) == std::string("s_spec"));
+    assert(chatSound(ChatLine::kNone, false, 1) == std::string("s_otherchat") && !*chatSound(ChatLine::kAll, false, 2) && !*chatSound(ChatLine::kTeam, false, 0));
     assert(readChat("[SPEC] spec: hi", names).kind == ChatLine::kSpec && readChat("bob died", names).kind == ChatLine::kNone && readChat(": hi", names).slot == -1);
     std::map<std::string, double> v{{"ignore_flood_duration", 4}};
     ChatFilter f;

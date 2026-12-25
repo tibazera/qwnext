@@ -4,6 +4,13 @@
 
 namespace qw {
 
+const char* chatSound(ChatLine::Kind kind, bool fromSpectator, int custom) {
+    if (!custom || (custom == 2 && kind != ChatLine::kTeam)) return "";
+    if (kind == ChatLine::kNone) return "s_otherchat";
+    if (fromSpectator || kind == ChatLine::kSpec) return "s_spec";
+    return kind == ChatLine::kTeam ? "s_mm2" : "s_mm1";
+}
+
 ChatLine readChat(const std::string& plain, const std::vector<std::string>& names) {
     ChatLine best;
     size_t length = 0;

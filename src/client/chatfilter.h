@@ -22,6 +22,9 @@ struct ChatLine {
 };
 // "name: text", "(name): text" and "[SPEC] name: text". Of two names that fit, the longer one.
 ChatLine readChat(const std::string& plain, const std::vector<std::string>& names);
+// The s_* setting that rings for a chat line ("s_mm1", "s_mm2", "s_spec", "s_otherchat"; "" for silence), as CL_ParsePrint
+// does it. custom is s_chat_custom: 0 never, 1 always, 2 team messages only.
+const char* chatSound(ChatLine::Kind kind, bool fromSpectator, int custom);
 
 struct ChatFilter {
     std::set<std::string> players, teams;  // ignored, by name
