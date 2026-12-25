@@ -132,7 +132,7 @@ struct PostPush { float texel[2]; float mode, strength; };
 
 constexpr VkFormat kLdr = VK_FORMAT_R8G8B8A8_UNORM, kHdr = VK_FORMAT_R16G16B16A16_SFLOAT;
 constexpr size_t kMaxFx = 32768;     // live effect particles; past that new ones are dropped
-constexpr uint32_t kBloomLevels = 5;  // half size down to 1/32
+constexpr uint32_t kBloomLevels = 4;  // a quarter of the size down to 1/32: the half-size level cost more than all the others
 
 constexpr size_t kMaxLights = 32;  // MAX_DLIGHTS; world.frag has the same array size
 
@@ -1464,7 +1464,7 @@ private:
         hdr_ = createImage(w, h, kHdr, use, VK_IMAGE_ASPECT_COLOR_BIT);
         writeSet(hdrSet_, hdr_.view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         for (uint32_t i = 0; i < kBloomLevels; i++) {
-            bloomImg_[i] = createImage(std::max(1u, w >> (i + 1)), std::max(1u, h >> (i + 1)), kHdr, use, VK_IMAGE_ASPECT_COLOR_BIT);
+            bloomImg_[i] = createImage(std::max(1u, w >> (i + 2)), std::max(1u, h >> (i + 2)), kHdr, use, VK_IMAGE_ASPECT_COLOR_BIT);
             writeSet(bloomSets_[i], bloomImg_[i].view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
     }
@@ -2163,7 +2163,7 @@ private:
         ri.pDepthAttachment = &da;
         vkCmdBeginRendering(cmd_, &ri);
         setView(w, h);
-        if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_);
+        if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_ * 1.14f);  // the weight of the level that is not there
         else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, easu_, 1, 0.2f);  // AMD's own default
         else if (vbuf_.buf && pass == Pass::Scene) drawScene(cam, entities, w, h, hdr);  // no world yet (menu before any map): overlay only
         if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);

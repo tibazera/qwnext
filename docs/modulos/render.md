@@ -207,10 +207,19 @@ ponytail: sem ordenação por distância e sem luz do mapa na fumaça; as faísc
 `Renderer::setBloom(força)`; 0 desliga, e então o caminho é o de antes. Ligado:
 
 1. A cena vai para `hdr_` (`R16G16B16A16_SFLOAT`), onde a luz pode passar de 1. Os texels fullbright (tochas, luzes, lava) recebem 80% a mais (`count.z` no `world.frag`).
-2. `drawBloom` separa a luz acima de 1, reduz em 5 níveis (1/2 a 1/32) e soma tudo de volta com um filtro de tenda 3x3 (`post.frag`, modos 0 a 2).
+2. `drawBloom` separa a luz acima de 1, reduz em 4 níveis (1/4 a 1/32; o de 1/2 saiu em 2026-12-25, ver abaixo) e soma tudo de volta com um filtro de tenda 3x3 (`post.frag`, modos 0 a 2).
 3. A passada `Pass::Composite` junta cena e brilho em `color_` (modo 3), já na resolução cheia, e desenha o overlay. O HUD e o menu não brilham.
 
 Com `r_bloom` e escala 3D abaixo de 100, a ampliação é linear, não NEAREST.
+
+O nível de 1/2 custava mais que os outros quatro juntos. As quatro leituras lineares do primeiro passo já cobrem 4x4 pixels, então ir direto para 1/4 não perde luz; a composição multiplica a força por 1,14 para compensar o nível que falta. Mediana de 7 rodadas alternadas de `qwnext-view --bench` (RX 6800 XT, 1920x1080), quadro inteiro da GPU:
+
+| Vista | MSAA 1 | MSAA 4 | MSAA 8 |
+|---|---|---|---|
+| dm4 parada | 514 → 347 µs | 802 → 716 µs | 792 → 734 µs |
+| dm2, lava, demo | 717 → 558 µs | 907 → 884 µs | 900 → 866 µs |
+
+Na lava, a vista com mais brilho, a imagem muda em média 1 nível em 255. Os valores do `--bench` são maiores que os do jogo na mesma placa; servem para comparar entre si. Não compare fps de duas conexões ao vivo: o ponto de nascimento é sorteado e a vista muda o resultado em 8% ou mais.
 
 ### Medidas (2026-12-24, RX 6800 XT, 1920x1080, `--selftest 7`, pub1b em e1m2, sem v-sync)
 
