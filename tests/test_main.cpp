@@ -1281,6 +1281,16 @@ static void testPlayerColorScene() {
         qw::forceLooks(p, 0, {-1, -1, "", "", true, 0, kind}, sc);
         assert(sc.entities[0].skin == name);
     }
+    {  // r_enemyskincolor, with another mode for the dead
+        qw::forceLooks(p, 0, {-1, -1, "", "", true, 0, 0, {}, {}, 0x00ff00, 0xff0000, 0, 4}, sc);
+        assert(sc.entities[0].tint == 0xff0000 && sc.entities[0].tintMode == 0 && sc.entities[1].tint == -1);
+        sc.entities[0].frame = 50;
+        qw::forceLooks(p, 0, {-1, -1, "", "", true, 0, 0, {}, {}, 0x00ff00, 0xff0000, 0, 4}, sc);
+        assert(sc.entities[0].tintMode == 4);
+        sc.entities[0].frame = 0;
+        const qw::ForcedLooks one{-1, -1, "", "", false, 0, 0, {}, {}, 1, 2};
+        assert(qw::allowedLooks(one, 0).enemyTint == 2 && qw::allowedLooks(one, 256).enemyTint == -1 && qw::allowedLooks(one, 512).teamTint == -1);
+    }
     const qw::ForcedLooks want{1, 2, "a", "b", false, 1, 1, {}, {"q", "", ""}};
     assert(qw::allowedLooks(want, 0).enemySkin == "b" && qw::allowedLooks(want, 0).enemyByPlayer == 1);
     assert(qw::allowedLooks(want, 256).enemySkin.empty() && qw::allowedLooks(want, 256).enemyPower[0].empty() && qw::allowedLooks(want, 256).enemyColors == 2);

@@ -168,6 +168,8 @@ Rastros (`Particles::trail`, `R_RocketTrail`): o cliente passa cada entidade de 
 
 Aparência forçada (como `teamcolor`/`enemycolor`, `teamskin`/`enemyskin` e `noskins` do ezQuake): `forceLooks` roda depois de `buildScene`. `noskins 1` tira a skin por nome de todos; `teamskin`/`enemyskin` (nomes seguros, `off` desliga) entram por cima. A referência é o jogador seguido; sem ninguém seguido, o próprio `playernum` quando não é espectador. Corpo do mesmo time (chave `team` igual e não vazia, ou o próprio slot de referência) recebe `teamcolor`, os outros `enemycolor`; `off` mantém as cores do jogador. ponytail: não olha `teamplay` do servidor; em FFA sem `team` todos viram inimigos, que é o uso normal. Botões em Ajustes ficam para a tela de opções completa.
 
+`r_teamskincolor` e `r_enemyskincolor` (`"R G B"`, vazio desliga) pintam o corpo inteiro de uma cor; `r_skincolormode` diz como: 0 só a cor, 5 sobre a skin, 4 somada, 2 invertida, 1 e 3 deixam a skin. `r_skincolormodedead` vale para os mortos (-1, o mesmo modo). O servidor que proíbe skins ou cores (`fpd` 256 ou 512) e o Team Fortress desligam. `Assets::tintedSkin`; no modo 0 a skin é um pixel, e por isso serve a qualquer corpo.
+
 Com quad ou pentagrama, `teamquadskin`, `teampentskin` e `teambothskin` (e os `enemy...`) trocam a skin; vazios, vale a de sempre.
 
 Skins de 24 bits: `skins/NOME.tga`, `.png` ou `.jpg` têm preferência sobre o `.pcx` e são vestidas como estão, sem as cores do jogador, como no ezQuake (`Assets::pictureSkin`). Elas são desenhadas para o corpo do Quake. No corpo novo, uma skin de uma cor só (lisa ou sombreada, como `2_blue`) pinta o corpo inteiro; uma com rosto e roupa não encaixa e ficam as cores do jogador. Em Settings > Team and enemy as skins aparecem em figuras.

@@ -75,6 +75,7 @@ ForcedLooks allowedLooks(ForcedLooks f, int fpd) {
     if (fpd & (256 | 512)) f.enemyByPlayer = 0;
     if (fpd & 256) f.teamSkin.clear(), f.enemySkin.clear(), f.teamPower = {}, f.enemyPower = {};
     if (fpd & 512) f.teamColors = f.enemyColors = -1;
+    if (fpd & (256 | 512)) f.teamTint = f.enemyTint = -1;
     return f;
 }
 
@@ -102,6 +103,11 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
         if (f.noSkins) e.skin.clear();
         if (const std::string k = skinOfPlayer(p, e.slot, mate ? f.teamByPlayer : f.enemyByPlayer, mate && !team.empty(), team); !k.empty()) e.skin = k;
         if (const std::string& k = mate ? f.teamSkin : f.enemySkin; !k.empty()) e.skin = k;
+        if (isBody(e.model)) {  // the frames of the deaths and of the bodies: 41 to 102
+            const bool dead = e.frame >= 41 && e.frame <= 102;
+            e.tint = mate ? f.teamTint : f.enemyTint;
+            e.tintMode = dead && f.tintModeDead >= 0 ? f.tintModeDead : f.tintMode;
+        }
         const int power = (e.effects & 64 ? 1 : 0) + (e.effects & 128 ? 2 : 0);
         if (const auto& all = mate ? f.teamPower : f.enemyPower; power && !all[power - 1].empty()) e.skin = all[power - 1];
     }

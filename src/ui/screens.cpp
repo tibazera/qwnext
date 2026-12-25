@@ -849,6 +849,19 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (int c = 0; c < 14; c++) s.push_back({kShirt[c], line(c), c == now});
             return s;
         };
+        const auto tints = [&](const char* label, const std::string& cmd) {
+            const std::string now = var(cmd);
+            std::vector<Swatch> s{{"transparent", cmd + " \"\"", now.empty()}};
+            bool known = now.empty();
+            for (const char* c : {"255 0 0", "255 128 0", "255 255 0", "0 255 0", "0 255 255", "0 80 255", "255 0 255", "255 255 255"}) {
+                int rgb = 0;
+                Settings::parseRgb(c, rgb);
+                known = known || now == c;
+                s.push_back({rgbCss(rgb), cmd + " \"" + c + "\"", now == c});
+            }
+            if (int rgb = -1; !known && Settings::parseRgb(now, rgb) && rgb >= 0) s.push_back({rgbCss(rgb), cmd + " \"" + now + "\"", true});
+            return colors("time", label, cmd.c_str(), std::move(s));
+        };
         const std::string none = "transparent";  // drawn as an empty box: no colour of our own
         auto teamColors = [&](const std::string& cmd, int now) {
             std::vector<Swatch> s = quakeColors(now >= 0 && (now >> 4) == (now & 15) ? now & 15 : -1, [&](int c) { return cmd + " " + std::to_string(c); });
@@ -882,6 +895,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
             pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
+            tints("Team in one color", "r_teamskincolor"),
+            tints("Enemies in one color", "r_enemyskincolor"),
+            pick("time", "How that color is put on", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
             wear("Team skin", "teamskin", settings.teamSkin),
             wear("Enemy skin", "enemyskin", settings.enemySkin),
             pick("time", "Skin per teammate", "teamforceskins", var("teamforceskins"), {{"Off", "0"}, {"By name", "1"}, {"By userid", "2"}, {"t1, t2, t3...", "3"}}),

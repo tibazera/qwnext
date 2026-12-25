@@ -2608,11 +2608,13 @@ int main(int argc, char** argv) {
                     }
                 tempSeen = ps.tempEventCount;
             }
+            const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
+            const bool disguises = ps.serverinfo.contains("*gamedir") && ps.serverinfo.at("*gamedir") == "fortress";  // no colours of ours there
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            qw::allowedLooks({settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins, cvarInt("teamforceskins"), cvarInt("enemyforceskins"),
-                            {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")}}, demo || ps.spectator ? 0 : std::atoi(ps.serverinfo.contains("fpd") ? ps.serverinfo.at("fpd").c_str() : "0")), scene);
+                            {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")},
+                            disguises ? -1 : rgb("r_teamskincolor", -1), disguises ? -1 : rgb("r_enemyskincolor", -1), cvarInt("r_skincolormode"), cvarInt("r_skincolormodedead")}, demo || ps.spectator ? 0 : std::atoi(ps.serverinfo.contains("fpd") ? ps.serverinfo.at("fpd").c_str() : "0")), scene);
             if (outlines() & 1) {
-                const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
                 qw::outlineModels(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, rgb("gl_outline_color_model", 0), rgb("gl_outline_color_team", -1),
                                   rgb("gl_outline_color_enemy", -1), scene);
             }

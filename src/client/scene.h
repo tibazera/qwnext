@@ -28,6 +28,7 @@ struct SceneEntity {
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
     float alpha = 1;      // r_shaftalpha
+    int tint = -1, tintMode = 0;  // r_teamskincolor, r_enemyskincolor: 0xRRGGBB over the skin and r_skincolormode; -1 = none
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
 };
 
@@ -72,6 +73,8 @@ struct ForcedLooks {
     bool noSkins = false;                   // every body uses the model's skin (before team/enemy skins)
     int teamByPlayer = 0, enemyByPlayer = 0;  // teamforceskins, enemyforceskins: a skin per player, called 1 name, 2 userid, 3 t1 t2 / e1 e2
     std::array<std::string, 3> teamPower = {}, enemyPower = {};  // team/enemy quadskin, pentskin and bothskin, empty = as without them
+    int teamTint = -1, enemyTint = -1;       // r_teamskincolor, r_enemyskincolor: 0xRRGGBB, -1 = none
+    int tintMode = 0, tintModeDead = -1;     // r_skincolormode; r_skincolormodedead, -1 = the same
 };
 // What the server lets a player force (serverinfo fpd: 256 no skins, 512 no colours). Demos and spectators are free.
 ForcedLooks allowedLooks(ForcedLooks f, int fpd);

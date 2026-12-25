@@ -182,10 +182,7 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     return first >= last || r_.updateLightmap(atlas_, err, first, last);
 }
 
-int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {
-    if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
-    SlotSkin& s = slotSkins_[slot];
-    if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
+std::vector<uint8_t> Assets::dressed(const MdlModel& md, int colors, const std::string& name) {
     std::vector<uint8_t> skin = md.skin;
     if (!name.empty()) {
         auto [it, fresh] = pcxSkins_.try_emplace(name);
@@ -195,6 +192,14 @@ int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, cons
         if (it->second) skin = *it->second;  // missing or bad: the model's skin, like QW falls back to base
     }
     translateSkin(skin, colors);
+    return skin;
+}
+
+int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {
+    if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
+    SlotSkin& s = slotSkins_[slot];
+    if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
+    const std::vector<uint8_t> skin = dressed(md, colors, name);
     std::string err;
     if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, palette_, err);
     else {  // first use of the slot (only progs/player.mdl is coloured, so one skin per slot per map)
@@ -250,6 +255,28 @@ int Assets::pictureSkin(const std::string& name, bool ownLayout) {
     std::string err;
     it->second = r_.createSkin(*p, err);
     if (it->second < 0) std::fprintf(stderr, "assets: skin %s: %s\n", name.c_str(), err.c_str());
+    return it->second;
+}
+
+// Skin_ApplyRGBColor of ezQuake. Mode 0 is the colour alone: one pixel does for any layout.
+// ponytail: the others work out a whole picture on the main thread, once per colour and skin in a map.
+int Assets::tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout) {
+    const std::string look = e.tintMode ? "/" + e.skin + "/" + std::to_string(e.colors) : "";  // no name has a '#'
+    const auto [it, fresh] = pictureSkins_.try_emplace({"#" + std::to_string(e.tint) + "/" + std::to_string(e.tintMode) + look, ownLayout}, -1);
+    if (!fresh) return it->second;
+    std::optional<Picture> p;
+    if (!e.tintMode) p = Picture{1, 1, {0, 0, 0, 0}};
+    else if (ownLayout) p = body_.base;
+    else if (!e.skin.empty()) p = loadPicture(vfs_, {"skins/" + e.skin});
+    if (!p) p = Picture{md.skinWidth, md.skinHeight, paletteToRgba(dressed(md, e.colors, e.skin), palette_)};
+    for (size_t i = 0; i < p->rgba.size(); i++) {
+        if (i % 4 == 3) continue;
+        const int tint = e.tint >> (16 - 8 * static_cast<int>(i % 4)) & 255, was = p->rgba[i];
+        p->rgba[i] = static_cast<uint8_t>(e.tintMode == 0 ? tint : e.tintMode == 2 ? tint * (255 - was) / 255 : e.tintMode == 4 ? std::min(255, was + tint) : tint * was / 255);
+    }
+    std::string err;
+    it->second = r_.createSkin(*p, err);
+    if (it->second < 0) std::fprintf(stderr, "assets: skin colour: %s\n", err.c_str());
     return it->second;
 }
 
@@ -514,7 +541,9 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         const bool remade = body_.models.contains(de.model);
-        if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn >= 0) de.skin = worn;
+        const bool tinted = isBody(se.model) && se.tint >= 0 && se.tintMode != 1 && se.tintMode != 3;  // those two leave the skin as it is
+        if (const int worn = tinted ? tintedSkin(se, *it->second.second, remade) : -1; worn >= 0) de.skin = worn;
+        else if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn >= 0) de.skin = worn;
         else if (se.colors >= 0 && remade) de.skin = bodySkin(se.colors);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
