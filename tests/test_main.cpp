@@ -2262,6 +2262,7 @@ static void testNewArt() {
     const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());
     assert(d.newWorld && d.newWeapons && d.newItems && d.newPlayers && Settings::parse("gfx_preset qwnext\nfov 100\n").newWorld);
     assert(!old.newWorld && !old.newWeapons && old.newItems && !old.newPlayers && !again.newWorld && again.newItems && !again.newPlayers);
+    assert(importEzCfg("tp_took      powerups Weapons mh \n", {}).commands == std::vector<std::string>{"set tp_took \"powerups weapons mh\""});
     assert(importEzCfg("gl_no24bit 1", {}).commands == std::vector<std::string>{"r_newart 0"});
 }
 
@@ -2436,6 +2437,9 @@ static void testEzHud() {
 
 static void testTeamplay() {
     using namespace qw;
+    assert(itemNames("ra ya", false) == "ra ya" && itemNames("none", true) == "none" && itemNames("powerups -suit ring", true) == "quad pent" && itemNames("players ra", false) == "ra");
+    assert(itemList("rl armor quad", false).rankOf(1u << 5) == 2 && itemList("rl armor quad", false).rankOf(1) == 3 && itemList("rl", false).rankOf(1) == 0);
+    assert(editItemList("default", {"RA", "quad"}) == "ra quad" && editItemList("default", {"-suit"}) == "default -suit" && editItemList("default -suit", {"+suit"}) == "default +suit");
     const std::vector<LocPoint> locs = readLocs("// x\n0 0 0 $loc_name_ra$loc_name_separatorlow\r\n8000 0 -80 bridge\nlixo\n");
     assert(locs.size() == 2 && locs[1].at[0] == 1000 && locs[1].at[2] == -10);
     Teamplay t([](const std::string& n) { const auto& d = scriptDefaults(); const auto it = d.find(n); return it == d.end() ? std::nullopt : std::optional(it->second); });
@@ -2458,6 +2462,16 @@ static void testTeamplay() {
     const float near[3] = {190, 0, 0};
     assert(t.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2) == std::vector<std::string>{"f_took"});
     assert(t.macro("tookatloc") == "{&cf00ra&cfff} at ra-low");
+    {  // the lists: the quad ranks first and stays, the armour is not told; what is not in tp_point is not seen
+        std::map<std::string, std::string> set{{"tp_took", "quad mh"}, {"tp_pickup", "ra"}, {"tp_tookpriorities", "1"}, {"tp_point", "-ra"}};
+        Teamplay u([&](const std::string& n) { const auto it = set.find(n); return it == set.end() ? std::nullopt : std::optional(it->second); });
+        u.frame(p, sc, near, ahead, nullptr, {}, 1);
+        assert(u.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2).empty() && u.macro("took") == "ra" && u.macro("point") == "nothing");
+        assert(u.frame(p, sc, near, ahead, nullptr, {"items/damage.wav"}, 3).size() == 1 && u.frame(p, sc, near, ahead, nullptr, {"items/r_item2.wav"}, 4).size() == 1 && u.macro("took") == "quad");
+        set["tp_point"] = "ra";
+        u.frame(p, sc, at, ahead, nullptr, {}, 5);
+        assert(u.macro("point") == "ra");
+    }
     p.stats[0] = 0;
     assert(t.frame(p, sc, near, ahead, nullptr, {}, 3) == std::vector<std::string>{"f_death"} && t.message("tp_msgreport")->find("DROPPED") != std::string::npos && t.macro("droptime") == "0");
     assert(t.frame(p, sc, near, ahead, nullptr, {}, 30).empty() && t.macro("took") == "nothing");

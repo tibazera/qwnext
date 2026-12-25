@@ -338,7 +338,7 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"tp_name_separator", "/"}, {"tp_weapon_order", "78654321"}, {"tp_name_status_green", "$G"}, {"tp_name_status_yellow", "$Y"}, {"tp_name_status_red", "$R"},
         {"tp_name_status_blue", "$B"}, {"tp_name_status_white", "$W"}, {"tp_need_ra", "120"}, {"tp_need_ya", "80"}, {"tp_need_ga", "60"}, {"tp_need_health", "50"},
         {"tp_need_weapon", "87"}, {"tp_need_rl", "1"}, {"tp_need_rockets", "5"}, {"tp_need_cells", "13"}, {"tp_need_nails", "0"}, {"tp_need_shells", "0"},
-        {"tp_poweruptextstyle", "0"}, {"tp_tooktimeout", "15"}, {"tp_pointtimeout", "15"}};
+        {"tp_poweruptextstyle", "0"}, {"tp_tooktimeout", "15"}, {"tp_took", "default"}, {"tp_pickup", "default"}, {"tp_point", "default"}, {"tp_tookpriorities", "0"}, {"tp_pointpriorities", "0"}, {"tp_pointtimeout", "15"}};
     all.insert(hudDefaults().begin(), hudDefaults().end());
     return all;
     }();

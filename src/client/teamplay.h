@@ -15,6 +15,18 @@ namespace qw {
 struct LocPoint { float at[3]; std::string name; };
 std::vector<LocPoint> readLocs(const std::string& text);  // lines "X Y Z NAME", in eighths of a unit
 
+// tp_pickup, tp_took and tp_point: which things count, "default" or names and groups of them ("powerups ra -suit"); with
+// tp_tookpriorities and tp_pointpriorities 1 the first of the list matters most.
+struct ItemList {
+    uint32_t flags = 0;
+    std::array<int, 26> rank{};  // by bit, 1 the first; 0 = not in the list
+    int rankOf(uint32_t flag) const;  // the best of its bits, 0 = none
+};
+ItemList itemList(const std::string& text, bool pointing);
+// What the list says after the command with these words: one that starts with + or - changes it, any other replaces it.
+std::string editItemList(const std::string& now, const std::vector<std::string>& words);
+std::string itemNames(const std::string& text, bool pointing);  // for the console
+
 class Teamplay {
 public:
     std::vector<LocPoint> locs;

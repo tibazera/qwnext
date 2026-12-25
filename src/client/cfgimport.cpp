@@ -64,7 +64,11 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 r.commands.push_back("alias " + lowerName(w[1]) + " " + quote(w[2]));
                 ++r.aliases;
             } else if ((key == "set" || key == "setinfo") && w.size() == 3 && Settings::scriptName(w[1])) r.commands.push_back(key + " " + w[1] + " " + quote(w[2]));
-            else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
+            else if ((key == "tp_took" || key == "tp_pickup" || key == "tp_point") && w.size() > 1) {  // names, one word each
+                std::string names;
+                for (size_t i = 1; i < w.size(); ++i) names += (i > 1 ? " " : "") + lowerName(w[i]);
+                r.commands.push_back("set " + key + " " + quote(names));
+            } else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
             else if (key == "scr_newhud" && w.size() == 2) { if (on) r.commands.push_back("hud_style ezquake"); }
             else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
             else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own

@@ -16,9 +16,12 @@ enum : uint32_t {
     kQuad = 1u << 0, kPent = 1u << 1, kRing = 1u << 2, kSuit = 1u << 3, kRa = 1u << 4, kYa = 1u << 5, kGa = 1u << 6, kMh = 1u << 7, kHealth = 1u << 8,
     kLg = 1u << 9, kRl = 1u << 10, kGl = 1u << 11, kSng = 1u << 12, kNg = 1u << 13, kSsg = 1u << 14, kPack = 1u << 15, kCells = 1u << 16, kRockets = 1u << 17,
     kNails = 1u << 18, kShells = 1u << 19, kFlag = 1u << 20, kTeammate = 1u << 21, kEnemy = 1u << 22, kEyes = 1u << 23, kQuaded = 1u << 24, kPented = 1u << 25,
+    kPlayers = kTeammate | kEnemy | kEyes,
     kPowerups = kQuad | kPent | kRing | kSuit, kArmor = kRa | kYa | kGa, kWeapons = kLg | kRl | kGl | kSng | kSsg, kAmmo = kCells | kRockets | kNails | kShells
 };
-constexpr uint32_t kTell = kPowerups | kArmor | kWeapons | kMh | kPack | kRockets | kCells | kFlag | kTeammate | kEnemy | kEyes;  // tp_point, tp_took
+constexpr uint32_t kTell = kPowerups | kArmor | kWeapons | kMh | kPack | kRockets | kCells | kFlag | kPlayers;  // ezQuake's "default"
+constexpr const char* kItemNames[26] = {"quad", "pent", "ring", "suit", "ra", "ya", "ga", "mh", "health", "lg", "rl", "gl", "sng", "ng", "ssg", "pack", "cells", "rockets",
+                                        "nails", "shells", "flag", "teammate", "enemy", "eyes", "quaded", "pented"};
 
 struct Thing { uint32_t flag; const char* name; const char* model; float offset[3]; float radius; };
 const Thing kThings[] = {
@@ -43,6 +46,55 @@ std::string clock(const char* format) {
     return b;
 }
 }  // namespace
+
+int ItemList::rankOf(uint32_t flag) const {
+    int best = 0;
+    for (size_t i = 0; i < rank.size(); ++i)
+        if ((flag >> i & 1) && rank[i] && (!best || rank[i] < best)) best = rank[i];
+    return best;
+}
+
+ItemList itemList(const std::string& text, bool pointing) {
+    ItemList out;
+    std::istringstream in(lowerName(text));
+    int place = 0;
+    bool off = false;
+    for (std::string w; in >> w;) {
+        ++place;
+        if (w[0] == '+' || w[0] == '-') off = w[0] == '-', w.erase(0, 1);  // the sign holds until the next one
+        uint32_t flag = w == "armor" ? kArmor : w == "weapons" ? kWeapons : w == "powerups" ? kPowerups : w == "ammo" ? kAmmo : w == "players" ? kPlayers
+                      : w == "default" ? kTell : w == "all" ? (1u << 26) - 1 : 0;
+        for (size_t i = 0; i < 26; ++i) if (w == kItemNames[i]) flag = 1u << i;
+        if (!pointing) flag &= ~kPlayers;
+        out.flags = off ? out.flags & ~flag : out.flags | flag;
+        for (size_t i = 0; i < 26; ++i) if (flag >> i & 1) out.rank[i] = off ? 0 : place;
+    }
+    return out;
+}
+
+std::string editItemList(const std::string& now, const std::vector<std::string>& words) {
+    std::string out;
+    const auto add = [&](const std::string& w) { out += (out.empty() ? "" : " ") + w; };
+    if (!words.empty() && !words[0].empty() && (words[0][0] == '+' || words[0][0] == '-')) {
+        std::vector<std::string> bare;
+        for (const std::string& w : words) bare.push_back(lowerName(w.substr(!w.empty() && (w[0] == '+' || w[0] == '-'))));
+        std::istringstream in(now);
+        char sign = '+';
+        for (std::string w; in >> w;) {  // what is said again goes to its new place, so that the text does not grow for ever
+            if (w[0] == '+' || w[0] == '-') sign = w[0], w.erase(0, 1);
+            if (std::find(bare.begin(), bare.end(), w) == bare.end()) add((sign == '-' || !out.empty() ? std::string(1, sign) : "") + w);
+        }
+    }
+    for (const std::string& w : words) add(lowerName(w));
+    return out;
+}
+
+std::string itemNames(const std::string& text, bool pointing) {
+    const ItemList l = itemList(text, pointing);
+    std::string out;
+    for (size_t i = 0; i < 26; ++i) if (l.flags >> i & 1) out += (out.empty() ? "" : " ") + std::string(kItemNames[i]);
+    return out.empty() ? "none" : out;
+}
 
 std::vector<LocPoint> readLocs(const std::string& text) {
     std::vector<LocPoint> out;
@@ -83,12 +135,18 @@ std::string Teamplay::location(const float at[3]) const {
 }
 
 void Teamplay::taken(uint32_t flag, const std::string& what, std::vector<std::string>& events) {
-    if (!(flag & kTell)) return;
-    tookFlag_ = flag;
-    took_ = what;
-    tookLoc_ = location(at_);
-    tookAt_ = now_;
-    events.push_back("f_took");
+    const ItemList tells = itemList(cvar_("tp_took").value_or("default"), false), keeps = itemList(cvar_("tp_pickup").value_or("default"), false);
+    if (deathmatch_ == 4) flag &= ~(kAmmo | kWeapons);
+    if (!((tells.flags | keeps.flags) & flag)) return;
+    const int rank = tells.rankOf(flag), old = tells.rankOf(tookFlag_);
+    const bool fresh = now_ - tookAt_ <= std::atof(cvar_("tp_tooktimeout").value_or("15").c_str());
+    if (!fresh || !number("tp_tookpriorities") || !old || (rank && rank <= old)) {  // else the better thing taken before stays
+        tookFlag_ = flag;
+        took_ = what;
+        tookLoc_ = location(at_);
+        tookAt_ = now_;
+    }
+    if (tells.flags & flag) events.push_back("f_took");
 }
 
 std::vector<std::string> Teamplay::frame(const SvcParser& p, const Scene& scene, const float at[3], const float angles[3], const Collision* map,
@@ -195,7 +253,9 @@ void Teamplay::look() {
     pointLoc_.clear();
     const float rad = 3.14159265f / 180, cp = std::cos(angles_[0] * rad), sp = std::sin(angles_[0] * rad), cy = std::cos(angles_[1] * rad), sy = std::sin(angles_[1] * rad);
     const float fwd[3] = {cp * cy, cp * sy, -sp}, right[3] = {sy, -cy, 0}, up[3] = {sp * cy, sp * sy, cp}, eye[3] = {at_[0], at_[1], at_[2] + 22};
-    uint32_t wanted = kTell;
+    const ItemList points = itemList(cvar_("tp_point").value_or("default"), true);
+    const bool byRank = number("tp_pointpriorities") != 0;
+    uint32_t wanted = points.flags;
     if (deathmatch_ == 4) wanted &= ~kAmmo;
     if (deathmatch_ > 1 && deathmatch_ <= 4) wanted &= ~kWeapons;
     static const std::vector<Collision::Physent> worldOnly(1);
@@ -206,8 +266,8 @@ void Teamplay::look() {
         const float dist = dir[0] * fwd[0] + dir[1] * fwd[1] + dir[2] * fwd[2];
         if (dist < 10) continue;
         const float miss = std::hypot(fwd[0] * dist - dir[0], fwd[1] * dist - dir[1], fwd[2] * dist - dir[2]);
-        if (miss > 300 || miss > dist * 1.7f) continue;
-        const float rank = dist < 375 ? miss * (dist * 0.0016f + 0.3f) : miss;
+        if (miss > 300 || miss > dist * (byRank ? 0.55f : 1.7f)) continue;
+        const float rank = (dist < 375 ? miss * (dist * 0.0016f + 0.3f) : miss) + (byRank ? 1000.0f * static_cast<float>(points.rankOf(s.flag)) : 0);  // miss is below 300
         if (best >= 0 && rank >= best) continue;
         bool visible = dist <= s.radius || !world_;
         const float sides[5][3] = {{0, 0, 0}, {right[0], right[1], right[2]}, {-right[0], -right[1], -right[2]}, {up[0], up[1], up[2]}, {-up[0] / 2, -up[1] / 2, -up[2] / 2}};
@@ -437,7 +497,7 @@ std::optional<std::string> Teamplay::message(const std::string& c) {
         if (dead) return say(name("quad") + " dead/over");
         return say(power ? std::string("{&c0b0team&cfff} $tp_powerups") + (wants ? " need %u" : "") + " $[{%Y}$]" : "need %u $[{%Y}$]");
     }
-    if (c == "tp_msgpoint" || c == "tp_point") {
+    if (c == "tp_msgpoint") {
         if (!pointFlag_) return none;
         if (quadNear || pentNear || (pointFlag_ & kEyes)) return enemyPower();
         return say((pointFlag_ & kTeammate ? "{&c0b0" + point_ + "&cfff}" : point_) + " at $[{%y}$]");
