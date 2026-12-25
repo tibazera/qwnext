@@ -306,6 +306,10 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 
 - **`set_calc n strlen TEXTO`** conta bytes. **`int -2.9`** dá −2. **`substr mapname 1 2`** lê dois bytes a partir da posição 1 da variável (a primeira posição é 0). Sem comprimento, lê um byte. Também aceita texto literal.
 - **`toggle_re PADRÃO`** alterna entre 0 e 1 as variáveis de script cujo nome corresponde à expressão regular. A busca inclui os padrões do cliente. Use uma expressão específica. O limite é de 128 bytes para a expressão, sem grupos, chaves ou referências a grupos e com no máximo um quantificador.
+- **`cvar_in A B [OPÇÕES]`, `cvar_out`, `alias_in ALIAS B`, `alias_out`** põem o valor de `B` no começo de `A` ou tiram a primeira cópia dele. Opções somadas: 1 = no fim (em `_out`, só confere), 2 = só se ainda não estiver, 4 = avisa, 8 = cria `A`.
+- **`cvar_reset NOME`** volta uma variável de script ao padrão. **`unaliasall`** apaga todos os aliases. **`aliaslist`, `bindlist`, `cmdlist`** listam. **`calc_fov ANTIGO`** faz a conta do ezQuake para converter um fov antigo.
+- **`rotate GRAUS`** gira a vista, menos quando `allow_scripts` é menor que 2 ou o servidor proíbe (`fpd` 32768). Nos mesmos casos, girar por tecla fica em até 900 graus por segundo; olhar para cima e para baixo, em até 700 com `allow_scripts 0` ou `fpd` 16384.
+- **`togglespec`** troca entre jogar e assistir no mesmo servidor. **`demo_jump_end`** vai para 2 s antes do fim da demo.
 - **`tempalias NOME COMANDOS`** vale até sair. Se já houver um alias salvo com esse nome, `unalias NOME` volta a expô-lo.
 - **`rate`** aceita de 500 a 300000 bytes por segundo (padrão 25000). A mudança segue para o servidor e vale nas próximas conexões. **`userinfo`** mostra os dados locais sem a senha.
 - **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. A gravação começa na hora. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).

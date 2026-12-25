@@ -45,6 +45,7 @@ struct HudState {
     std::string scoreTitle, scoreInfo;  // the server's name; map, mode and state of the match
     bool grouped = false;     // two or more teams: rows go under a heading per team
     std::string spectators;   // their names, "" when none
+    std::string spectatorLabel;  // what stands before them, "" for our own word
     struct Label {  // scr_autoid: a player's name over their head, in window pixels
         std::string name, left, top;  // left/top as "123px"
         bool operator==(const Label&) const = default;

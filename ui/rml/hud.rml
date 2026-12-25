@@ -176,7 +176,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
     </srow>
   </div>
   <div class="none" data-if="rows.size == 0">Nobody is playing right now.</div>
-  <div id="specs" data-if="spectators != ''"><span>Spectators:</span> {{ spectators }}</div>
+  <div id="specs" data-if="spectators != ''"><span data-if="spectator_label == ''">Spectators:</span><span data-if="spectator_label != ''">{{ spectator_label }}</span> {{ spectators }}</div>
 </div>
 </body>
 </rml>

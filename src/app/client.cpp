@@ -593,6 +593,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
+        "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
@@ -666,6 +667,14 @@ int main(int argc, char** argv) {
         }
         return std::clamp(std::strtof(cvar("r_fullbrightskins").value_or("1").c_str(), nullptr), 0.0f, most);
     };
+    // The server's fpd: what it asks clients not to do. ezQuake's cap on turning by keys and scripts.
+    auto fpd = [&] {
+        if (!session) return 0;
+        const auto& info = session->parser().serverinfo;
+        const auto it = info.find("fpd");
+        return it == info.end() ? 0 : std::atoi(it->second.c_str());
+    };
+    auto yawLimited = [&] { return cvarInt("allow_scripts") < 2 || (fpd() & 1 << 15); };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
     auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail
@@ -1156,6 +1165,56 @@ int main(int argc, char** argv) {
             if (w.size() > 2) { if (settings.setTrigger(w)) scriptsChanged = true; else console.print("usage: msg_trigger ALIAS \"TEXT\" [-l LEVEL 0-3]"); return; }
             for (const qw::MsgTrigger& t : settings.triggers)
                 if (w.size() == 1 || t.alias == w[1]) console.print(t.alias + " : \"" + t.text + "\" level " + std::to_string(t.level));
+            return;
+        }
+        if (c == "unaliasall") { temporary.clear(); settings.aliases.clear(); scriptsChanged = true; return; }
+        if (c == "aliaslist" || c == "bindlist" || c == "cmdlist") {
+            if (c == "aliaslist") for (const auto& [k, v] : settings.aliases) console.print(k + " : " + v);
+            else if (c == "bindlist") for (const auto& [k, v] : settings.binds) console.print(k + " \"" + v + "\"");
+            else for (const std::string& k : kCommands) console.print(k);
+            return;
+        }
+        if (c == "cvar_reset") {
+            const std::string n = w.size() == 2 ? qw::lowerName(w[1]) : "";
+            if (const auto it = qw::scriptDefaults().find(n); it != qw::scriptDefaults().end()) setVar(n, it->second);
+            else console.print(n.empty() ? "usage: cvar_reset NAME" : "cvar_reset: " + n + " has no default");
+            return;
+        }
+        if (c == "cvar_in" || c == "cvar_out" || c == "alias_in" || c == "alias_out") {
+            const bool in = c.ends_with("_in"), alias = c[0] == 'a';
+            const int options = w.size() == 4 ? std::atoi(w[3].c_str()) : 0;
+            if (w.size() < 3 || w.size() > 4 || !qw::Settings::scriptName(w[1])) { console.print("usage: " + c + (alias ? " ALIAS" : " CVAR") + " CVAR [OPTIONS]"); return; }
+            const std::string n = qw::lowerName(w[1]);
+            const auto a = settings.aliases.find(n);
+            std::optional<std::string> text = !alias ? valueOf(n) : a != settings.aliases.end() ? std::optional(a->second) : std::nullopt;
+            if (!text && in && options & 8) text = "";
+            const auto piece = valueOf(qw::lowerName(w[2]));
+            if (!text || !piece) { console.print(c + ": unknown " + (!text ? w[1] : w[2])); return; }
+            const auto now = qw::spliced(*text, *piece, options, in);
+            if (!now) { if (in ? options & 4 : !(options & 2)) console.print(c + (in ? ": already there" : ": not found")); }
+            else if (!alias) setVar(n, *now);
+            else if (now->size() < 1024) settings.aliases[n] = *now, scriptsChanged = true;
+            return;
+        }
+        if (c == "rotate") {  // turns the view, where scripts and the server (fpd) allow it
+            if (w.size() != 2) console.print("usage: rotate DEGREES");
+            else if (const float by = static_cast<float>(std::atof(w[1].c_str())); std::isfinite(by) && !yawLimited()) play.angles[1] = std::fmod(play.angles[1] + by, 360.0f);
+            return;
+        }
+        if (c == "togglespec") {
+            if (session) runCommand({session->parser().spectator ? "join" : "observe"});
+            return;
+        }
+        if (c == "calc_fov") {
+            const double old = w.size() == 2 ? std::atof(w[1].c_str()) : 0;
+            char b[48];
+            std::snprintf(b, sizeof b, "use fov %.0f", std::atan(std::tan(old / 2 * 3.14159265358979 / 180) / 1.2) * 360 / 3.14159265358979);
+            console.print(old > 0 && old < 180 ? b : "usage: calc_fov OLD_FOV");
+            return;
+        }
+        if (c == "demo_jump_end") {
+            if (demo && demo->length() - demo->time() > 2) runCommand({"demo_jump", qw::numberText(std::ceil(demo->length()) - 2)});
+            else console.print(demo ? "demo_jump_end: too close to the end" : "demo_jump_end: during a demo");
             return;
         }
         if (c == "unalias") { if (w.size() == 2 && !temporary.erase(qw::lowerName(w[1]))) scriptsChanged |= settings.aliases.erase(qw::lowerName(w[1])) > 0; return; }
@@ -2056,9 +2115,16 @@ int main(int argc, char** argv) {
     for (const std::string& dir : {basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
     while (!quit) {
-        if (settings.maxFps && selftest <= 0 && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
+        int most = settings.maxFps;
+        // Nothing moving fast: spare the processor and the card, with cl_maxfps_menu or as many frames as the screen shows.
+        // Never while a live session runs with the menu closed: this is a match.
+        if (!hasSource() || (demo && demo->finished()) || menu.open) {
+            const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+            most = cvarInt("cl_maxfps_menu") >= 30 ? cvarInt("cl_maxfps_menu") : mode && mode->refresh_rate >= 30 ? static_cast<int>(mode->refresh_rate + 0.5f) : 60;
+        }
+        if (most && selftest <= 0 && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
             static Uint64 next = 0;
-            const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / settings.maxFps;
+            const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / most;
             if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
             next = std::max(next, now) + slice;
         }
@@ -2457,9 +2523,11 @@ int main(int argc, char** argv) {
             session->setCmd(c);
         };
         if ((playing() || flying) && !menu.open && !console.open && !hudEditing) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
-            play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * cvarInt("cl_yawspeed")) * (play.left - play.right), 360.0f);
+            const int turn = yawLimited() ? std::clamp(cvarInt("cl_yawspeed"), -900, 900) : cvarInt("cl_yawspeed");
+            const int tilt = cvarInt("allow_scripts") == 0 || fpd() & 1 << 14 ? std::clamp(cvarInt("cl_pitchspeed"), -700, 700) : cvarInt("cl_pitchspeed");
+            play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * turn) * (play.left - play.right), 360.0f);
             if (play.lookup != play.lookdown)
-                play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * cvarInt("cl_pitchspeed")) * (play.lookdown - play.lookup), -70.0f, 80.0f);
+                play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * tilt) * (play.lookdown - play.lookup), -70.0f, 80.0f);
         }
         static bool watched = false;  // a spectator starts with the camera free, as in ezQuake
         if (const bool live = session && watching(); live != watched) {
@@ -2986,6 +3054,7 @@ int main(int argc, char** argv) {
                     std::snprintf(fill, sizeof fill, "#0a0d13%02x", static_cast<unsigned>(std::clamp(cvarFloat("scr_scoreboard_fillalpha"), 0.0f, 1.0f) * 255 + 0.5f));
                     hs.scoreFill = fill;
                     hs.scoreHead = cvarInt("scr_scoreboard_drawtitle");
+                    hs.spectatorLabel = qw::plainText(cvar("scr_scoreboard_spectator_name").value_or(""));
                     hs.scoreBorder = !cvarInt("scr_scoreboard_borderless");
                     const bool middle = cvarInt("scr_scoreboard_centered");
                     const float size = cvarFloat("scr_scoreboard_scale"), unit = static_cast<float>(wantedScale(ph));  // positions in units of the 2D screen, as in ezQuake
@@ -3018,7 +3087,10 @@ int main(int argc, char** argv) {
                             hs.spectators += (hs.spectators.empty() ? "" : ", ") + (account.empty() ? "" : qw::plainText(cvar("scr_scoreboard_login_indicator").value_or(""))) + name;
                             const int seen = !cvarInt("scr_scoreboard_showtracking") ? -1 : k == ps.playernum && ps.spectator ? scene.tracked : ps.following[k];  // the server tells of the others only
                             if (seen >= 0 && ps.players[seen].userinfo.find("\\*spectator\\1") == std::string::npos)
-                                if (const std::string who = shownName(qw::infoStr(ps.players[seen].userinfo, "name")); !who.empty()) hs.spectators += " (" + who + ")";
+                                if (const std::string who = shownName(qw::infoStr(ps.players[seen].userinfo, "name")); !who.empty()) {
+                                    std::string how = qw::plainText(cvar("scr_scoreboard_showtracking_format").value_or(""));
+                                    if (const size_t at = how.find("%n"); at != std::string::npos) hs.spectators += how.replace(at, 2, who.substr(0, std::max(1, cvarInt("scr_scoreboard_showtracking_namewidth"))));
+                                }
                             continue;
                         }
                         const bool mate = k == me || (!myTeam.empty() && qw::infoStr(pi.userinfo, "team") == myTeam);
@@ -3580,8 +3652,6 @@ int main(int argc, char** argv) {
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");
         if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - f0).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
-        // Nothing moving fast: spare the CPU. Never while a live session runs with the menu closed: this is a match.
-        if ((!hasSource() || (demo && demo->finished()) || menu.open) && selftest <= 0 && !timedemo) SDL_Delay(8);
     }
     if (session) session->finish();
 

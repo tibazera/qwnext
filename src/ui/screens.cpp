@@ -221,7 +221,7 @@ struct Screens::Impl {
     std::string scoreTitle, scoreInfo, scoreMove = "none", scoreLeft, scoreMargin, scoreFade;
     bool scoreHead = true, scoreBorder = true;
     bool grouped = false, dense = false;
-    std::string spectators, speed, crossColor = "#ffffffd0", crossSize = "22dp";
+    std::string spectators, spectatorLabel, speed, crossColor = "#ffffffd0", crossSize = "22dp";
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
@@ -571,6 +571,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("stats", &m.stats);
     hc.Bind("score_fill", &m.scoreFill);
     hc.Bind("spectators", &m.spectators);
+    hc.Bind("spectator_label", &m.spectatorLabel);
     hc.Bind("speed", &m.speed);
     if (auto r = hc.RegisterStruct<HudState::Row>()) {
         r.RegisterMember("name", &HudState::Row::name);
@@ -1437,6 +1438,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "stats", m.stats, hud->stats);
         sync(m.hudModel, "score_fill", m.scoreFill, hud->scoreFill);
         sync(m.hudModel, "spectators", m.spectators, hud->spectators);
+        sync(m.hudModel, "spectator_label", m.spectatorLabel, hud->spectatorLabel);
         sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::vector<TextRun>>{} : runsOf(hud->notify, "#e8edf4"));
         sync(m.hudModel, "source", m.source, hud->source);

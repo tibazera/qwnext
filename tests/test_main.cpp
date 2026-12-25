@@ -2335,6 +2335,8 @@ static void testScript() {
     assert(!recordName("../x") && !recordName("C:x") && !recordName("NUL") && !recordName(std::string(129, 'x')));
     assert(calculate({"6", "/", "4"}) == "1.5" && calculate({"7", "div", "2"}) == "3" && calculate({"0.022"}) == "0.022" && !calculate({"1", "/", "0"}) && !calculate({"a"}));
     assert(funChars("$[ok$] $x8d$R ^a $$", false) == "\x10ok\x11 \x8d\x87 \xe1 $" && funChars("^a $", true) == "^a $");
+    assert(spliced("b", "a", 0, true) == "ab" && spliced("b", "a", 1, true) == "ba" && !spliced("ab", "a", 2, true) && spliced("ab", "a", 0, true) == "aab");
+    assert(spliced("xaya", "a", 0, false) == "xya" && spliced("xa", "a", 1, false) == "xa" && !spliced("x", "a", 0, false));
     const std::vector<TextRun> runs = colorRuns("a&cf13rl&r b&c0f0", "n");
     assert((runs == std::vector<TextRun>{{"n", "a"}, {"#ff1133", "rl"}, {"n", " b"}}) && colorRuns("", "n").size() == 1 && colorRuns("&cfg0", "n")[0].text == "&cfg0");
     assert(plainText("{&cf13rl&cfff} no {ra} &r&cx") == "rl no ra &cx");
