@@ -122,7 +122,7 @@ inline TempEvent asExplosion(TempEvent e, int kind) {
         case 4: e.type = 12; e.count = 32; break;
         case 5: e.type = 2; e.count = 14; break;
         case 6: e.type = 4; break;
-        default: break;  // ponytail: 7 (detpack) and 8 (fuel rod) are drawn as 0
+        default: break;  // 7 (big) and 8 are looks of our own explosion; Quake's squares draw them as 0
     }
     return e;
 }

@@ -36,7 +36,7 @@
 
 // Plays the demo up to `time` and returns its scene and lightstyles. False (with err) on a bad demo or nobody to track.
 static bool demoScene(const std::string& path, float time, int track, qw::Scene& scene, std::vector<std::string>& styles, std::vector<std::string>& precache,
-                      std::vector<qw::DrawParticle>& parts, qw::Effects* fx, const qw::Vfs& vfs, std::string& err) {
+                      std::vector<qw::DrawParticle>& parts, qw::Effects* fx, int trail, const qw::Vfs& vfs, std::string& err) {
     qw::DemoPlayer demo(path);
     qw::Particles particles;
     std::optional<qw::Collision> hulls;
@@ -56,7 +56,7 @@ static bool demoScene(const std::string& path, float time, int track, qw::Scene&
         qw::buildScene(p, track, scene);
         for (const qw::SceneEntity& e : scene.entities)  // no models are loaded here: the two trails that matter, by name
             if (e.number && (e.model == "progs/missile.mdl" || e.model == "progs/grenade.mdl"))
-                fx->trail(e.number, e.model == "progs/missile.mdl" ? 1 : 2, e.origin, p.now);
+                fx->trail(e.number, qw::trailOf(e.model == "progs/missile.mdl" ? 1 : 2, trail), e.origin, p.now);
     }
     for (const qw::Particle& p : particles.live()) parts.push_back({{p.org[0], p.org[1], p.org[2]}, static_cast<uint8_t>(p.color)});
     qw::buildScene(demo.parser(), track, scene);
@@ -83,7 +83,7 @@ int main(int argc, char** argv) {
     bool hud = false, menu = false;  // --hud: draw the HUD overlay too; --menu: and the menu (A5 captures)
     std::string basedir, game = "qw", map, out, demo;
     float demoTime = 0;
-    int track = -1;
+    int track = -1, trail = 1, explosion = 0;  // --trail, --explosion: r_rockettrail and r_explosiontype
     qw::Scene scene;
     qw::Camera cam;
     uint32_t w = 640, h = 480;
@@ -117,6 +117,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--hud")) hud = true;
         else if (!std::strcmp(argv[i], "--fx")) fx = true;
         else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = std::strtof(argv[++i], nullptr); }
+        else if (!std::strcmp(argv[i], "--trail") && need(1)) trail = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--explosion") && need(1)) explosion = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
@@ -154,9 +156,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--menu")) hud = menu = true;
         else return usage();
     }
+    effects.explosions = explosion;
     if (!demo.empty()) {
         std::string err;
-        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, fx ? &effects : nullptr, qw::Vfs(basedir, game), err)) {
+        if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, fx ? &effects : nullptr, trail, qw::Vfs(basedir, game), err)) {
             std::fprintf(stderr, "view: %s: %s\n", demo.c_str(), err.c_str());
             return 1;
         }

@@ -664,10 +664,8 @@ int main(int argc, char** argv) {
     };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
-    auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail: 0 none, 1 its own, 2 the other's
-        if (!(f & 3)) return f;
-        const int kind = cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail");
-        return kind == 0 ? f & ~3u : kind == 2 ? f ^ 3u : f;
+    auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail
+        return f & 3 ? qw::trailOf(f, cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail")) : f;
     };
     // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
     std::deque<std::pair<double, qw::HudState::Kill>> kills;
@@ -2607,7 +2605,7 @@ int main(int argc, char** argv) {
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
-                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }()});
+                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
             if (demo) demo->watch(scene.tracked);
             if (playing() && ps.lastSequence != teamSequence) {
                 teamSequence = ps.lastSequence;
@@ -3308,7 +3306,7 @@ int main(int argc, char** argv) {
                 r->setDrawFlat(flat == 1 || flat == 2, flat == 1 || flat == 3, floors, walls);
             }
             r->setFastTurb(settings.fastTurb);
-            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
+            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail")) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;

@@ -898,6 +898,25 @@ static void testEffects() {
     assert(whole == 6 && cut == 6);
     fx.trail(7, 1, far, 5);  // teleport-sized jump: no trail
     fx.trail(9, 8, a, 5);    // EF_ROTATE only: no trail
+    {   // r_rockettrail's looks: every one but 0 leaves something, plasma is blue, the fuel rod green
+        assert(qw::trailOf(1, 1) == 1 && qw::trailOf(2, 1) == 2 && qw::trailOf(1, 2) == 2 && qw::trailOf(2, 2) == 1 && qw::trailOf(1, 0) == 0 && qw::trailOf(8, 5) == 8);
+        qw::Effects t;
+        for (int kind = 2; kind <= 12; kind++) {
+            t.trail(kind, qw::trailOf(1, kind), a, 5);
+            t.trail(kind, qw::trailOf(1, kind), b, 5);
+            const auto left = t.take(clear);
+            assert(!left.empty());
+            for (const qw::FxParticle& q : left) {
+                if (q.shape != static_cast<float>(qw::FxParticle::Fire)) continue;
+                assert(kind != 8 || q.color0[2] > q.color0[0]);
+                assert(kind != 10 || q.color0[1] > q.color0[0]);
+            }
+        }
+        const float up[3] = {0, 0, 30};
+        t.trail(20, qw::trailOf(1, 11), a, 5);  // straight up: the spiral still has a side
+        t.trail(20, qw::trailOf(1, 11), up, 5);
+        for (const qw::FxParticle& q : t.take(clear)) assert(std::isfinite(q.org[0]) && std::fabs(std::hypot(q.org[0], q.org[1]) - 5) < 0.01f);
+    }
     assert(fx.take(clear).empty());
     p.now = 1;  // the clock went back: another demo
     fx.feed(p, nullptr);

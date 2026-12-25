@@ -103,6 +103,7 @@ struct SceneOptions {
     // SvcParser::vwep with "" where a model's file is missing (that player shows the usual body); none: no such weapons.
     const std::vector<std::string>* vwep = nullptr;
     bool explosionSprite = true;  // r_explosiontype: some kinds have none
+    bool greenExplosions = false;  // r_explosiontype 8
 };
 
 // ezQuake's filters of what is not worth seeing: cl_deadbodyfilter (1 bodies that lie still, 2 and 3 all of them),

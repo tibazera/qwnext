@@ -86,9 +86,9 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 | `gl_custom_rocket_color`, `_grenade_`, `_spike_`, `_lg_` | Cor lisa "R G B" do que voa; vazia, o padrão, é a do modelo. `_fullbright` 1 brilha sem depender da luz do mapa; com 0 vale a luz do lugar. ponytail: com 0 o ezQuake multiplica a pele pela cor, aqui a cor é lisa; `gl_custom_rlpack_color` e `_lgpack_color` (só em demo) não existem |
 | `cl_muzzleflash`, `r_powerupglow` | 0 sem luz, 1 todos, 2 menos a do jogador da câmera |
 | `r_rocketlight`, `r_explosionlight` | 0 a 1, tamanho da luz |
-| `r_rockettrail`, `r_grenadetrail` | 0 nenhum, 1 o próprio, 2 o do outro. ponytail: os tipos 3 a 13 do ezQuake saem como 1 |
+| `r_rockettrail`, `r_grenadetrail` | Os números do ezQuake (`trailOf`): 0 nenhum, 1 o próprio, 2 o do outro, 3 fino, 4 pouco sangue, 5 sangue, 6 e 7 traçante verde e laranja, 8 plasma azul, 9 lava, 10 radioativo verde, 11 espiral, 12 fumaça. 3 e 8 a 12 têm desenho próprio só nos efeitos do QWNext; nos quadradinhos do Quake saem como o do foguete. Com 8 e 10 no foguete, a luz dele também fica azul ou verde. O `qwnext-view` mostra cada um com `--trail N` e `--explosion N` |
 | `gl_outline` | Contornos: 1 modelos, 2 arestas do mapa, 3 ambos. `gl_outline_scale_model` (0 a 1) e `gl_outline_scale_world` (0 a 3, só nosso) dão a largura; `gl_outline_color_model`, `_world`, `_team`, `_enemy` a cor em R G B. O ruleset qcon desliga em jogo. Falta `gl_outline_use_player_color` |
-| `r_explosiontype` | Tipo da explosão, com os números do ezQuake: 0 completa, 1 só a bola de fogo, 2 teleporte, 3 pequena, 4 sangue, 5 tiros, 6 bolha, 9 só as faíscas, 10 nada. 7 e 8 saem como 0 |
+| `r_explosiontype` | Tipo da explosão, com os números do ezQuake: 0 completa, 1 só a bola de fogo, 2 teleporte, 3 pequena, 4 sangue, 5 tiros, 6 bolha, 7 grande, 8 verde (com luz verde), 9 só as faíscas, 10 nada. Nos quadradinhos do Quake, 7 e 8 saem como 0 |
 | `teamforceskins`, `enemyforceskins` | Uma skin por jogador: 1 pelo nome, 2 pelo userid, 3 `t1`, `t2`... ou `e1`, `e2`... `teamskin` e `enemyskin` passam por cima |
 | `sys_inactivesleep` | 1 (padrão): sem foco o jogo cai para até 50 quadros por segundo, minimizado para 20 |
 | `r_telesplash`, `r_drawflame`, `cl_staticsounds` | 0 tira o efeito do teleporte, as chamas do mapa, os sons do ambiente |

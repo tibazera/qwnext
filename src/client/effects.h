@@ -15,6 +15,11 @@
 
 namespace qw {
 
+// ezQuake's r_rockettrail and r_grenadetrail (kind): the MdlModel::flags to leave a trail with. The bits past the model's own
+// are the looks that only a rocket's trail has.
+enum : uint32_t { kTrailThin = 1u << 24, kTrailSmoky = 1u << 25, kTrailBlue = 1u << 26, kTrailLava = 1u << 27, kTrailGreen = 1u << 28, kTrailWave = 1u << 29 };
+uint32_t trailOf(uint32_t modelFlags, int kind);
+
 class Effects {
 public:
     bool teleports = true;  // r_telesplash
@@ -39,6 +44,7 @@ private:
     void emit(const Look& k, const float org[3], const float vel[3], double when, float lifeScale = 1);
     void burst(const Look& k, int count, const float org[3], const float dir[3], float spread, float speedMin, float speedMax,
                double when, float jitter = 0);
+    void recolour(size_t since, bool green);  // the fire emitted after out_[since]: blue instead of orange, or green
     float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
     float crnd() { return rnd() * 2 - 1; }
     std::vector<FxParticle> out_;

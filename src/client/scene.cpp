@@ -247,7 +247,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
         if (x.start < 0 || now < x.start || now - x.start >= 1) continue;
         if (now - x.start < 0.5 && opt.explosionLight > 0)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
-            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(150 + 200 * std::min(opt.explosionLight, 1.0f) - 300 * (now - x.start)), {1.35f, 0.88f, 0.48f}});
+            out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(150 + 200 * std::min(opt.explosionLight, 1.0f) - 300 * (now - x.start)), {opt.greenExplosions ? 0.48f : 1.35f, opt.greenExplosions ? 1.35f : 0.88f, 0.48f}});
         if (opt.explosionSprite) out.entities.push_back({"progs/s_explod.spr", static_cast<int>((now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
     std::optional<Solids> solids;

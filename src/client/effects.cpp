@@ -137,6 +137,7 @@ void Effects::effect(const TempEvent& event, const Collision* solid) {
             emit({S::Glow, 20, 8, 0x70a0ff90, 0x2040c000, 0.12f, 0, 0}, e.pos, kNone, t);
             break;
         case 3: {  // TE_EXPLOSION
+            const size_t since = out_.size();
             for (int k = 0; k < 3; k++) at[k] = e.pos[k] + n[k] * 8;
             emit({S::Glow, 80, 55, 0xffc070a0, 0xff601000, 0.12f, 0, 0}, at, kNone, t);
             emit({S::Glow, 75, 120, 0xff702048, 0xa0200000, 0.55f, 0, 0}, at, kNone, t);
@@ -145,6 +146,12 @@ void Effects::effect(const TempEvent& event, const Collision* solid) {
             burst({S::Smoke, 14, 46, 0x3c3632c0, 0x55524e00, 1.7f, 2.4f, -45}, 9, at, n, 0.9f, 30, 110, t + 0.08, 16);
             burst({S::Spark, 0.55f, 0.2f, 0xffd890ff, 0xff4008e0, 0.9f, 1.1f, 620}, 38, at, n, 0.95f, 160, 560, t, 6);
             burst({S::Glow, 1.6f, 0.7f, 0xff9030ff, 0xff3000ff, 1.6f, 1.8f, 90}, 14, at, n, 0.95f, 60, 220, t, 14);  // embers
+            if (explosions == 7)  // the big one
+                for (size_t i = since; i < out_.size(); i++) {
+                    out_[i].size0 *= 1.5f, out_[i].size1 *= 1.5f;
+                    for (float& v : out_[i].vel) v *= 1.5f;
+                }
+            if (explosions == 8) recolour(since, true);
             break;
         }
         case 4:  // TE_TAREXPLOSION
@@ -237,6 +244,32 @@ void Effects::flames(const Scene& s, const float eye[3], double now) {
     }
 }
 
+uint32_t trailOf(uint32_t f, int kind) {
+    if (!(f & 3)) return f;
+    const uint32_t rest = f & ~3u, own = f & 1 ? 1 : 2;
+    switch (kind) {
+        case 0: return rest;
+        case 2: return rest | (own ^ 3);
+        case 3: return rest | 1 | kTrailThin;
+        case 4: return rest | 32;
+        case 5: return rest | 4;
+        case 6: return rest | 16;
+        case 7: return rest | 64;
+        case 8: return rest | 1 | kTrailBlue;
+        case 9: return rest | 1 | kTrailLava;
+        case 10: return rest | 1 | kTrailGreen;
+        case 11: return rest | 1 | kTrailWave;
+        case 12: return rest | 1 | kTrailSmoky;
+        default: return f;
+    }
+}
+
+void Effects::recolour(size_t since, bool green) {
+    for (size_t i = since; i < out_.size(); i++)
+        if (out_[i].shape != static_cast<float>(S::Smoke))
+            for (uint8_t* c : {out_[i].color0, out_[i].color1}) std::swap(c[0], c[green ? 1 : 2]);
+}
+
 void Effects::trail(int number, uint32_t flags, const float org[3], double now) {
     // MdlModel::flags: 1 rocket, 2 grenade, 4 gib, 16 wizard, 32 zombie gib, 64 knight, 128 vore
     const int type = flags & 1 ? 1 : flags & 2 ? 2 : flags & 4 ? 4 : flags & 32 ? 32 : flags & 16 ? 16 : flags & 64 ? 64 : flags & 128 ? 128 : 0;
@@ -256,11 +289,33 @@ void Effects::trail(int number, uint32_t flags, const float org[3], double now) 
         const float o[3] = {from[0] + d[0] * tr.left, from[1] + d[1] * tr.left, from[2] + d[2] * tr.left};
         const float drift[3] = {crnd() * 8, crnd() * 8, crnd() * 8};
         switch (type) {
-            case 1: {
+            case 1: if (flags & (kTrailThin | kTrailSmoky | kTrailLava | kTrailWave)) {
+                if (flags & kTrailWave) {  // two threads around the way
+                    float side[3] = {-d[1], d[0], 0}, up[3];
+                    const float flat = std::hypot(d[0], d[1]);
+                    if (flat < 0.01f) side[0] = 1, side[1] = 0; else side[0] /= flat, side[1] /= flat;
+                    for (int k = 0; k < 3; k++) up[k] = d[(k + 1) % 3] * side[(k + 2) % 3] - d[(k + 2) % 3] * side[(k + 1) % 3];
+                    for (const float turn : {0.0f, 3.1415927f}) {
+                        const float a = tr.count * 0.35f + turn, q = std::cos(a) * 5, s = std::sin(a) * 5;
+                        const float at[3] = {o[0] + side[0] * q + up[0] * s, o[1] + side[1] * q + up[1] * s, o[2] + side[2] * q + up[2] * s};
+                        emit({S::Glow, 2.6f, 0.8f, 0xff8030ff, 0xff200000, 0.45f, 0, 0}, at, kNone, now);
+                    }
+                } else if (flags & kTrailLava) {  // drops that fall burning
+                    emit({S::Fire, 4, 9, 0xff7020ff, 0xa01804ff, 0.4f, 1.5f, -20}, o, drift, now);
+                    if (tr.count % 2 == 0) emit({S::Drop, 1.2f, 0.4f, 0xffa030ff, 0xc02000ff, 0.8f, 0.5f, 500}, o, drift, now);
+                } else {
+                    emit({S::Fire, 2.4f, 3.5f, 0xffa040ff, 0xd03008ff, 0.1f, 2, 0}, o, drift, now);
+                    if (flags & kTrailSmoky) emit({S::Smoke, 4, 17, 0x8c867c90, 0x70706c00, 1.6f, 1.5f, -14}, o, drift, now, 0.7f + 0.6f * rnd());
+                    else if (tr.count % 3 == 0) emit({S::Smoke, 2, 7, 0x807a7460, 0x66646200, 0.6f, 1.5f, -14}, o, drift, now);
+                }
+                break;
+            } else {
+                const size_t since = out_.size();
                 const float back[3] = {drift[0] - d[0] * 60, drift[1] - d[1] * 60, drift[2] - d[2] * 60};
                 emit({S::Fire, 3.2f, 5.5f, 0xffa040ff, 0xd03008ff, 0.16f, 2, 0}, o, back, now);
                 if (tr.count % 2 == 0) emit({S::Smoke, 3, 13, 0x807a7490, 0x66646200, 1.1f, 1.5f, -14}, o, drift, now, 0.7f + 0.6f * rnd());
                 if (tr.count % 3 == 0) burst({S::Spark, 0.4f, 0.15f, 0xffd080ff, 0xff4008c0, 0.35f, 1, 300}, 1, o, back, 2, 30, 110, now);
+                if (flags & (kTrailBlue | kTrailGreen)) recolour(since, flags & kTrailGreen);
                 break;
             }
             case 2:
