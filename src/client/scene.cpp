@@ -114,14 +114,20 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
     }
 }
 
-void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s) {
+void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, bool shirts, Scene& s) {
+    std::array<int, kMaxClients> shirt;
+    shirt.fill(-1);
+    if (shirts)
+        for (const SceneEntity& e : s.entities)
+            if (e.slot >= 0 && e.slot < kMaxClients && e.colors >= 0) shirt[static_cast<size_t>(e.slot)] = static_cast<int>(kPlayerColors[std::min(topOf(e.colors), kLastColor)].rgb);
     const std::string mine = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
     for (SceneEntity& e : s.entities) {
         if (!e.model.ends_with(".mdl") && !e.model.ends_with(".bsp")) continue;
         if (e.model == "progs/eyes.mdl" || e.model.rfind("progs/flame", 0) == 0 || e.model.rfind("progs/bolt", 0) == 0) continue;
         const int slot = e.slot >= 0 ? e.slot : e.holder;
         const bool mate = slot >= 0 && slot < kMaxClients && (slot == refSlot || (!mine.empty() && infoStr(p.players[slot].userinfo, "team") == mine));
-        const int own = slot < 0 ? -1 : mate ? team : enemy;
+        const int worn = slot >= 0 && slot < kMaxClients ? shirt[static_cast<size_t>(slot)] : -1;
+        const int own = slot < 0 ? -1 : worn >= 0 ? worn : mate ? team : enemy;
         e.outline = own >= 0 ? own : color;
     }
 }

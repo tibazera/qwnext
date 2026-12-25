@@ -418,6 +418,8 @@ std::optional<std::string> Teamplay::macro(const std::string& n) {
     if (n == "deathloc") return deathLoc_.empty() ? name("someplace") : coloredLocation(deathLoc_);
     if (n == "droploc") return dropLoc_.empty() ? name("someplace") : coloredLocation(dropLoc_);
     if (n == "droptime") return std::to_string(dropLoc_.empty() ? -1 : static_cast<int>(now_ - droppedAt_));
+    if ((n == "took" || n == "tookatloc") && !took && number("tp_tooksilent")) silent = true;
+    if (n == "point" || n == "pointatloc") { look(); if (!pointFlag_ && number("tp_pointsilent")) silent = true; }
     if (n == "took") return took ? took_ : name("nothing");
     if (n == "tookloc") return took ? coloredLocation(tookLoc_) : name("someplace");
     if (n == "tookatloc") return took ? took_ + " " + name("at") + " " + coloredLocation(tookLoc_) : name("nothing");

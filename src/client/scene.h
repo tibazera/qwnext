@@ -91,7 +91,7 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
 std::vector<std::array<float, 4>> shadowsOf(const Scene& s, int which, const float eye[3]);
 // gl_powerupshells: a bright line around players with quad (blue), pentagram (red) or both, and around the weapon they hold.
 void powerupShells(Scene& s);
-void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s);
+void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, bool shirts, Scene& s);  // shirts: players in the color of theirs
 
 // Players in the newest playerinfo batch, minus spectators.
 bool playerCurrent(const SvcParser& p, int slot);

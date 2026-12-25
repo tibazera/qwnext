@@ -45,6 +45,7 @@ public:
     static const std::vector<std::string>& macroNames();  // all that macro knows, for the command macrolist
     std::optional<std::string> macro(const std::string& name);  // lower case, without the '$'
     std::string letters(const std::string& text);               // %h, %l, %a... of a chat line
+    bool silent = false;  // set by macro: tp_tooksilent or tp_pointsilent, and there was nothing to tell. The caller clears it before each line.
     // tp_msgreport, tp_msgcoming...: the text to say to the team, still with $names; empty = nothing to say. Nothing = no such command.
     std::optional<std::string> message(const std::string& command);
 

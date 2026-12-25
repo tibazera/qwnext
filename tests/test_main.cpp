@@ -2894,7 +2894,10 @@ static void testTeamplay() {
         std::map<std::string, std::string> set{{"tp_took", "quad mh"}, {"tp_pickup", "ra"}, {"tp_tookpriorities", "1"}, {"tp_point", "-ra"}};
         Teamplay u([&](const std::string& n) { const auto it = set.find(n); return it == set.end() ? std::nullopt : std::optional(it->second); });
         u.frame(p, sc, near, ahead, nullptr, {}, 1);
-        assert(u.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2).empty() && u.macro("took") == "ra" && u.macro("point") == "nothing");
+        assert(u.frame(p, sc, near, ahead, nullptr, {"items/armor1.wav"}, 2).empty() && u.macro("took") == "ra" && u.macro("point") == "nothing" && !u.silent);
+        set["tp_pointsilent"] = "1";
+        assert(u.macro("took") == "ra" && !u.silent && u.letters("%x") == "nothing" && u.silent);
+        u.silent = false;
         assert(u.frame(p, sc, near, ahead, nullptr, {"items/damage.wav"}, 3).size() == 1 && u.frame(p, sc, near, ahead, nullptr, {"items/r_item2.wav"}, 4).size() == 1 && u.macro("took") == "quad");
         set["tp_point"] = "ra";
         u.frame(p, sc, at, ahead, nullptr, {}, 5);

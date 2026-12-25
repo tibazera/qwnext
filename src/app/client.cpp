@@ -2519,6 +2519,9 @@ int main(int argc, char** argv) {
         } else if (session && session->active()) {  // Cmd_ForwardToServer: say, say_team, ready, join... go to the server
             std::string r = rest();  // chat goes quoted, as ezQuake sends it; the server strips the quotes
             if (c == "say" || c == "say_team") {
+                if (const std::string fake = cvar("cl_fakename").value_or(""); c == "say_team" && !fake.empty()) r = "$\\" + fake + cvar("cl_fakename_suffix").value_or("") + r;
+                r = qw::funChars(team.letters(r), true);
+                if (c == "say_team" && team.silent) return;  // nothing taken, nothing in sight: nothing to say
                 if (cvarInt("cl_floodprot")) {
                     const double now = static_cast<double>(SDL_GetTicks()) / 1000;
                     if (const double wait = flood.wait(now, cvarInt("cl_fp_messages"), cvarFloat("cl_fp_persecond")); wait > 0) {
@@ -2527,8 +2530,6 @@ int main(int argc, char** argv) {
                     }
                     flood.sent(now);
                 }
-                if (const std::string fake = cvar("cl_fakename").value_or(""); c == "say_team" && !fake.empty()) r = "$\\" + fake + cvar("cl_fakename_suffix").value_or("") + r;
-                r = qw::funChars(team.letters(r), true);
                 if (cvarInt("cl_sayfilter_coloredtext")) r = qw::withoutColors(r);
             }
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
@@ -2739,6 +2740,7 @@ int main(int argc, char** argv) {
             }
             std::string line = std::move(commands.front());
             commands.pop_front();
+            team.silent = false;
             if (line.find('$') != std::string::npos) {
                 std::optional<std::map<std::string, std::string>> all;
                 line = qw::expandNames(line, [&](const std::string& n) -> std::optional<std::string> {
@@ -2786,6 +2788,11 @@ int main(int argc, char** argv) {
     double tLoop = 0, tUi = 0, tPresent = 0;
     for (const std::string& dir : {basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
+    if (const std::string first = qw::lowerName(cvar("cl_onload").value_or("menu")); !goodPending && !hasSource() && pageOut.empty() && first != "menu") {  // where the client opens
+        if (first == "browser") screens->setPage("servers");
+        else if (first == "demos") screens->setPage("demos");
+        else if (first == "console") menu.open = false, console.open = true;
+    }
 #ifdef _WIN32  // the only package there is
     if (const auto program = qw::utf8Path(SDL_GetBasePath() ? SDL_GetBasePath() : ""); std::filesystem::exists(program / "qwnext" / "ui" / "rml" / "menu.rml")) {
         qw::removeOld(program);
@@ -3601,7 +3608,7 @@ int main(int argc, char** argv) {
             if (cvarInt("gl_powerupshells")) qw::powerupShells(scene);
             if (outlines() & 1) {
                 qw::outlineModels(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, rgb("gl_outline_color_model", 0), rgb("gl_outline_color_team", -1),
-                                  rgb("gl_outline_color_enemy", -1), scene);
+                                  rgb("gl_outline_color_enemy", -1), cvarInt("gl_outline_use_player_color") != 0, scene);
             }
             if (ps.intermission) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
