@@ -261,6 +261,15 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 - **Tempo:** do `status` do KTX (`matchClock` em `client.cpp`, o mesmo do HUD de elementos). Fica vermelho no último minuto, vira "+0:12" na prorrogação e dá lugar a "Warmup" ou "Get ready" antes do início. Sem `timelimit`, conta para cima.
 - **Assistindo:** o nome de quem a câmera segue fica logo abaixo. A faixa some com o placar aberto e no intervalo.
 
+### Gráfico da conexão (`r_netgraph`)
+
+`src/client/nettrace.h` guarda as últimas 256 respostas do servidor e as resume; `src/ui/netgraph.cpp` desenha. Menu HUD, "Net graph". 0 desligado, 1 gráfico e uma linha, 2 com todos os números. `r_netgraph_corner` escolhe o canto (0 embaixo à direita, 1 embaixo à esquerda, 2 em cima à direita, 3 em cima à esquerda) e `r_netgraph_scale` o tamanho. Só aparece conectado; `toggle r_netgraph` numa tecla liga e desliga.
+
+- **Barras:** uma por resposta, a mais nova à direita, dois segundos ao todo. Azul: a altura é o ping. Laranja baixa: demorou mais que as outras. Laranja cheia: o servidor segurou o pacote por causa do `rate` (`svc_chokecount`). Vermelha cheia: resposta pulada.
+- **Pulado não é perda certa.** O servidor numera a resposta com o nosso último pacote. Se dois nossos chegam juntos, um número nunca vem, e daqui não dá para distinguir isso de perda. O ezQuake pinta tudo como perda. A perda que o próprio servidor conta (a do placar) aparece em outra linha.
+- **A primeira linha é o diagnóstico** (`judge`), o pior problema do momento: servidor calado há mais de 250 ms, pacotes segurados (2%), pulados (3%), ping oscilando (4 ms de uma resposta à outra ou 60 ms sem nenhuma), servidor distante (100 ms) ou conexão boa.
+- **"Your moves leave late by":** o quanto os nossos movimentos esperam além dos 13 ms (ver net.md). **"Frame, mean / worst":** o tempo dos quadros, porque uma travada no PC parece problema de rede.
+
 ### Companheiros (`hud_team`)
 
 Um cartão por companheiro de time de quem está na tela: cor da camisa, nome, lugar no mapa (`.loc`), arma e duas barras, vida em cima e armadura embaixo, com a cor da armadura. `0` desliga, `1` (padrão) põe à esquerda e `2` à direita. Vale nos nossos HUDs; em `hud_style ezquake` continua o `teaminfo` do jogador.

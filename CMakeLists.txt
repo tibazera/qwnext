@@ -63,7 +63,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
-  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/menu.cpp ${QW_SHADERS})
+  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/netgraph.cpp src/ui/menu.cpp ${QW_SHADERS})
   target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
   target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
   if(MINGW)  # static FreeType from MSYS2 (plain names + -static pick the .a), with the codecs it pulls in

@@ -144,6 +144,7 @@ public:
     // svc_damage: what our player lost, to armour and to health; and the "bf" of an item taken. Counts of all ever seen.
     int damageArmor = 0, damageBlood = 0;
     float damageFrom[3] = {0, 0, 0};
+    uint64_t choked = 0;  // answers that the server held back, for our rate
     uint64_t damageCount = 0, bonusCount = 0;
     uint64_t kickCount = 0;  // svc_smallkick and svc_bigkick: our own shots
     bool kickBig = false;

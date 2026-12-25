@@ -142,6 +142,7 @@ public:
     }
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
     CsqcHost* csqc() const { return csqc_ && csqc_->module().ok() ? csqc_.get() : nullptr; }
+    const NetTrace& trace() const { return trace_; }
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     NetTimes net() const {
         NetTimes n;
@@ -304,6 +305,7 @@ private:
     std::string error_;
     Clock::time_point nextSend_{}, lastRecv_{};
     double waited_ = 0;
+    NetTrace trace_;
     uint64_t sends_ = 0;
     Clock::time_point nextPings_{};  // the server tells the pings only when asked
     std::vector<uint8_t> buf_;
@@ -692,6 +694,7 @@ void Session::sendMove() {
     auto pkt = chan_->transmit(w.buf);
     sock_.send(server_, pkt.data(), pkt.size());
     ++packetsOut_;
+    trace_.sent(static_cast<int>(pkt.size()), clock());
 }
 
 bool Session::start(bool wait) {
@@ -901,10 +904,13 @@ bool Session::step(int maxWaitMs) {
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
+            const uint64_t choked = parser_->choked;
+            const float trip = static_cast<float>((clock() - sentAt_[static_cast<size_t>(chan_->incomingAcknowledged() & kUpdateMask)]) * 1000);
             const uint64_t full = parser_->rdResets + parser_->counts[svc_packetentities];
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             if (csqc_ && csqc_->module().ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
+            if (active_) trace_.came(trip, static_cast<int>(buf.size()), chan_->dropped(), static_cast<int>(parser_->choked - choked), clock());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay). The signon's are always
             // kept, for a recording that begins later.
             const bool begins = demo_ && !demoStarted_ && active_ && parser_->rdResets + parser_->counts[svc_packetentities] != full &&
@@ -1108,6 +1114,7 @@ LiveSession::LiveSession(LiveOptions o) : s_(std::make_unique<Session>(std::move
 LiveSession::~LiveSession() = default;
 bool LiveSession::start(bool wait) { return s_->start(wait); }
 bool LiveSession::step(int maxWaitMs) { return s_->step(maxWaitMs); }
+const NetTrace& LiveSession::trace() const { return s_->trace(); }
 double LiveSession::untilSend() const { return s_->untilSend(); }
 double LiveSession::sendWait() const { return s_->sendWait(); }
 bool LiveSession::idle() const { return s_->idle(); }

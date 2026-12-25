@@ -38,6 +38,7 @@
 #include "client/crosshair.h"
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
+#include "ui/netgraph.h"
 #include "client/arsenal.h"
 #include "client/matchstrip.h"
 #include "client/assets.h"
@@ -658,7 +659,9 @@ int main(int argc, char** argv) {
     bool hudDragStart = false, hudStale = true, hudEditing = false, hudWasEditing = false;
     qw::HudEdit hudEdit;
     qw::HudPanel hudPanel;
-    std::unique_ptr<qw::Font> hudFont;
+    std::unique_ptr<qw::Font> hudFont, netFont;
+    int netFontSize = 0;
+    qw::NetGraphExtra netExtra;
     int hudFontSize = 0;
     std::vector<std::vector<qw::HudEdit::Change>> hudUndo;  // what each step replaced
     float mouseX = 0, mouseY = 0, hudScale = 1;             // the pointer in pixels; pixels of a 2D unit
@@ -3428,6 +3431,7 @@ int main(int argc, char** argv) {
                 }
                 ezSeen.fps = static_cast<int>(fpsFrames / secs + 0.5);
                 ezSeen.minFps = slowest > 0 ? static_cast<int>(1 / slowest) : 0;
+                netExtra.fps = static_cast<float>(fpsFrames / secs), netExtra.worstFrame = static_cast<float>(slowest * 1000);
                 slowest = 0;
                 screens->setFps(settings.hudStyle == "ezquake" && settings.showHud && ezHud.box("fps") ? "" : line);
                 fpsSince = t;
@@ -3637,6 +3641,21 @@ int main(int argc, char** argv) {
             for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
             overlay.draws.insert(overlay.draws.begin(), d);
         };
+        if (const int mode = cvarInt("r_netgraph"); mode > 0 && session && session->active() && !menu.open && !hudEditing) {
+            const float scale = static_cast<float>(ph) / 1080 * std::clamp(cvarFloat("r_netgraph_scale"), 0.5f, 3.0f);
+            if (const int px = std::max(static_cast<int>(std::lround(15 * scale)), 9); px != netFontSize) netFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), netFontSize = px;
+            static qw::NetSummary read;  // the numbers change four times a second, or nobody could read them; the bars at once
+            static double readAt = -1;
+            const double at = session->clock();
+            if (at - readAt >= 0.25 || at < readAt) {
+                readAt = at, read = session->trace().summary(at);
+                const qw::SvcParser& ps = session->parser();
+                netExtra.sendWait = static_cast<float>(session->sendWait());
+                netExtra.serverLoss = ps.players[static_cast<size_t>(ps.playernum) % qw::kMaxClients].pl;
+            }
+            if (netFont->ok()) qw::drawNetGraph(overlay, *netFont, session->trace(), read, netExtra, mode, std::clamp(cvarInt("r_netgraph_corner"), 0, 3), scale, pw, ph,
+                                                [&](const std::string& s) { return screens->translated(s); });
+        }
         const float tints = cvarInt("gl_polyblend") ? std::clamp(cvarFloat("gl_cshiftpercent"), 0.0f, 100.0f) / 100 : 0;
         if (const qw::SvcParser* ps = hasSource() ? parser() : nullptr; ps && !ps->mvd) {  // V_ParseDamage, V_BonusFlash_f, V_CalcPowerupCshift
             const auto strength = [&](const char* n) { return std::atof(cvar(n).value_or("0").c_str()); };

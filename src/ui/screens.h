@@ -52,6 +52,7 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    std::string translated(const std::string& english) const;
     void setDisplay(Display d);  // for the rows of resolution, refresh rate and FPS
     // Swaps the menu document for ui/themes/NAME/menu.rml ("classico": ui/rml/menu.rml). False (old menu kept) if missing.
     bool setTheme(const std::string& name);

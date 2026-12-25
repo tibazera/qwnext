@@ -1,6 +1,7 @@
 // Live spectator session: connects as a spectator, runs the signon (with map download), keeps the
 // stream flowing and optionally records a QWD. Used by qwnext-spectate (headless) and the qwnext window.
 #pragma once
+#include "client/nettrace.h"
 #include "client/chatfilter.h"
 #include <array>
 #include <functional>
@@ -96,6 +97,7 @@ public:
     PendingMoves pending() const;  // for the prediction
     CsqcHost* csqc() const;  // the server's module while it runs, else null; a new map brings another
     NetTimes net() const;
+    const NetTrace& trace() const;  // packet by packet, for r_netgraph
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call

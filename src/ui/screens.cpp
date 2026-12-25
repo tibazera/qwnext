@@ -102,6 +102,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
         {"vsync", "On avoids tearing, but adds mouse delay."},
         {"vid_width", "In fullscreen only."},
+        {"r_netgraph", "Ping of each answer of the server, what was skipped or held back, and what it means. Only while connected."},
         {"cl_steadysend", "With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn."},
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
@@ -1198,6 +1199,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Names in death messages", "scr_coloredfrags", var("scr_coloredfrags"), {{"Plain", "0"}, {"Shirt color", "1"}, {"Friend and enemy", "2"}}),
             toggle("interface", "Messages: no weapon", "ignore_no_weapon", var("ignore_no_weapon") != "0", "Hidden", "Shown"),
             toggle("interface", "Messages: not enough ammo", "ignore_not_enough_ammo", var("ignore_not_enough_ammo") != "0", "Hidden", "Shown"),
+            pick("hud", "Net graph", "r_netgraph", var("r_netgraph"), {{"Off", "0"}, {"Graph", "1"}, {"Graph and numbers", "2"}}),
+            pick("hud", "Net graph corner", "r_netgraph_corner", var("r_netgraph_corner"), {{"Bottom right", "0"}, {"Bottom left", "1"}, {"Top right", "2"}, {"Top left", "3"}}),
+            pick("hud", "Net graph size", "r_netgraph_scale", var("r_netgraph_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),
             toggle("hud", "Ping", "show_ping", settings.showPing, "Visible", "Hidden"),
             toggle("hud", "FPS counter", "show_fps", settings.showFps, "Visible", "Hidden"),
             words("mira", "Crosshair", "crosshair", [&] {
@@ -1832,6 +1836,7 @@ void Screens::moveServer(int by) {
     m.scrollToSel = true;
 }
 const std::string& Screens::selectedServer() const { return impl_->sel.addr; }
+std::string Screens::translated(const std::string& english) const { return impl_->t(english); }
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 

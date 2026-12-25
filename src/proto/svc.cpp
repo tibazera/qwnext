@@ -356,7 +356,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 r.skip(static_cast<size_t>(c) * 6);
                 break;
             }
-            case svc_chokecount: r.u8(); break;
+            case svc_chokecount: choked += r.u8(); break;
             case svc_modellist: parseList(r, true, false); break;
             case svc_fte_modellistshort:
                 if (!(ext.fte & kFteModelDbl) && !rd()) throw ProtocolError("modellistshort without MODELDBL");

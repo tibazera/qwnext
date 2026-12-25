@@ -17,6 +17,7 @@
 #include "client/sound.h"
 #include "client/live.h"
 #include "client/motion.h"
+#include "client/nettrace.h"
 #include "client/pacing.h"
 #include "demo/qwd.h"
 #include "client/console.h"
@@ -1494,6 +1495,21 @@ static void testSettings() {
     assert(blank.sendName() == "qwnext");
 }
 
+static void testNetTrace() {
+    NetTrace t;
+    double now = 1;
+    for (int k = 0; k < 300; k++, now += 0.013) t.sent(50, now), t.came(20.0f + static_cast<float>(k % 2), 100, 0, 0, now);
+    const NetSummary good = t.summary(now);
+    assert(judge(good) == NetVerdict::Good && t.size() == NetTrace::kSize && std::fabs(good.jitter - 1) < 0.01f && std::fabs(good.ping - 20.5f) < 0.1f);
+    assert(good.packetsIn >= 76 && good.packetsIn <= 78 && good.bytesIn == good.packetsIn * 100 && good.packetsOut == good.packetsIn);
+    assert(judge(t.summary(now + 0.5)) == NetVerdict::Silent);
+    for (int k = 0; k < 20; k++, now += 0.026) t.came(20, 100, 1, k < 5 ? 1 : 0, now);  // every other one missing, the first ones held back
+    const NetSummary bad = t.summary(now);
+    assert(bad.skipped > bad.choked && bad.choked > 2 && judge(bad) == NetVerdict::Choked);
+    assert(t[0].kind == NetSample::Answer && t[1].kind == NetSample::Skipped);
+    assert(judge(NetTrace().summary(5)) == NetVerdict::Good);
+}
+
 static void testPacing() {
     assert(qw::colourNames("bob rides ann's rocket", "ann", "#ff0000", "bob", "#003000") == "&c0c0bob&r rides &cf00ann&r's rocket");
     assert(qw::colourNames("abc ate a's rocket", "a", "#ffffff", "abc", "#ff0000") == "&cf00abc&r ate &cfffa&r's rocket");
@@ -2782,6 +2798,7 @@ int main() {
     testPcxSkin();
     testRoutes();
     testPacing();
+    testNetTrace();
     testBrowserParse();
     testSettings();
     testPlayerColors();
