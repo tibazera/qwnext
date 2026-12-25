@@ -44,6 +44,7 @@ struct Swatch {
     std::string img = {};   // the picture that is the button
     std::string look = {};  // "letters" (a charset's), "mark" (a crosshair) or "font" (its name written in it)
     std::string font = "DejaVu Sans";
+    std::vector<std::string> pics = {};  // look "hud" (a set of HUD pictures) and "gun" (a weapon skin): side by side over the text
     bool operator==(const Swatch&) const = default;
 };
 // Lines with ezQuake's colour codes, as the documents draw them.
@@ -174,6 +175,7 @@ struct Screens::Impl {
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
@@ -239,6 +241,16 @@ struct Screens::Impl {
             weaponIcons[w.id] = "game:" + (!skin.empty() && files && files(skin) ? skin : "textures/hud/" + std::string(w.id) + ".png");
         }
     }
+    // The picture of a weapon's skin ("" = the look all the weapons have); none for one that has no picture.
+    std::vector<std::string> gunPicture(const std::string& weapon, const std::string& skin, int look) const {
+        static const std::map<std::string, const char*> kWad = {{"sg", "shotgun"}, {"ssg", "sshotgun"}, {"ng", "nailgun"}, {"sng", "snailgun"}, {"gl", "rlaunch"}, {"rl", "srlaunch"}, {"lg", "lightng"}};
+        if (skin == "quake" || (skin.empty() && !look)) {
+            const auto it = kWad.find(weapon);
+            return it == kWad.end() ? std::vector<std::string>{} : std::vector<std::string>{std::string("wad0:inv_") + it->second};
+        }
+        const std::string path = skin.empty() ? "textures/hud/" + weapon + ".png" : "arsenal/" + weapon + "/" + skin + "/icon.png";
+        return files && files(path) ? std::vector<std::string>{"game:" + path} : std::vector<std::string>{};
+    }
     std::string armorClass;  // green/yellow/red/""
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
@@ -273,15 +285,6 @@ std::string cycle(const std::vector<std::string>& list, const std::string& cur, 
     for (size_t k = 0; k < list.size(); k++)
         if (list[k] == cur) i = k;
     return list[(i + list.size() + d) % list.size()];
-}
-
-// Menu themes in the Interface tab's cycle; ones missing on disk are refused by setTheme.
-std::string themeAfter(const std::string& cur, int d) {
-    static const char* kThemes[] = {"cinematica", "esports", "industrial", "classico"};
-    int i = 0;
-    for (int k = 0; k < 4; k++)
-        if (cur == kThemes[k]) i = k;
-    return kThemes[(i + d + 4) % 4];
 }
 
 template <class T>
@@ -400,6 +403,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         s.RegisterMember("locked", &Swatch::locked);
         s.RegisterMember("img", &Swatch::img);
         s.RegisterMember("look", &Swatch::look);
+        s.RegisterMember("pics", &Swatch::pics);
         s.RegisterMember("font", &Swatch::font);
     }
     mc.RegisterArray<std::vector<Swatch>>();
@@ -643,7 +647,17 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
         for (const char* ext : {".png", ".tga", ".jpg"})
             if (!n.empty() && impl_->files && impl_->files("crosshairs/" + n + ext)) { impl_->crossFiles.push_back({n, "game:crosshairs/" + n + ext}); break; }
 }
-void Screens::setHudPictures(std::vector<std::string> names) { impl_->hudPictures = std::move(names); }
+void Screens::setHudPictures(std::vector<std::string> names) {
+    Impl& m = *impl_;
+    m.hudPictures = std::move(names);
+    m.hudSamples.clear();
+    for (const std::string& set : m.hudPictures)
+        for (const char* pic : {"sb_armor3", "num_1", "num_0", "face1", "sb_rocket", "inv2_srlaunch", "inv2_sshotgun", "inv2_nailgun"}) {
+            if (set == "original") { m.hudSamples[set].push_back(std::string("wad0:") + pic); continue; }
+            for (const char* ext : {".png", ".tga"})
+                if (const std::string path = "textures/" + set + "/" + pic + ext; m.files && m.files(path)) { m.hudSamples[set].push_back("game:" + path); break; }
+        }
+}
 void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
 void Screens::setCharset(std::optional<Picture> p) {
     impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
@@ -750,10 +764,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto toggle = [&m](const char* tab, const char* label, const char* cmd, bool v, const char* onText, const char* offText) {
             return Opt{tab, m.t(label), m.t(v ? onText : offText), "", std::string(cmd) + (v ? " 0" : " 1"), cmd, v};
         };
-        auto art = [&m](const char* label, const std::string& cmd, int v) {
-            const auto to = [&](int n) { return cmd + " " + std::to_string((v + n) % 3); };
-            return Opt{"mundo", m.t(label), m.t(v == 2 ? "New" : v ? "Remastered" : "Quake's own"), to(2), to(1), "", false};
-        };
         auto step = [&m](const char* tab, const char* label, std::string value, const std::string& dec, const std::string& inc) {
             return Opt{tab, m.t(label), std::move(value), dec, inc, "", false};
         };
@@ -769,6 +779,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.cmd = cmd;
             o.wide = true;
             return o;
+        };
+        // A few values, all in sight: what each is called and the value its command takes.
+        auto pick = [&](const char* tab, const char* label, const std::string& cmd, const std::string& now, const std::vector<std::pair<const char*, std::string>>& choices) {
+            std::vector<Swatch> s;
+            for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
+            return words(tab, label, cmd.c_str(), std::move(s));
+        };
+        auto art = [&](const char* label, const std::string& cmd, int v) {
+            return pick("mundo", label, cmd, std::to_string(v), {{"Quake's own", "0"}, {"Remastered", "1"}, {"New", "2"}});
         };
         // the 14 shirt colours of Quake's palette, one shade of each
         static const char* const kShirt[14] = {"#ababab", "#6b531f", "#6b6b97", "#4b4b0b", "#5f0000", "#835713", "#bf772f",
@@ -847,21 +866,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
-            step("hud", "HUD style", settings.hudStyle == "ezquake" ? m.t("ezQuake elements") : settings.hudStyle == "original" ? m.t("Original Quake") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remastered") : m.t("Steel plates"),
-                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : settings.hudStyle == "placas" ? "ezquake" : settings.hudStyle == "ezquake" ? "original" : "simples"),
-                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "original" : settings.hudStyle == "original" ? "ezquake" : settings.hudStyle == "placas" ? "simples" : "placas")),
-            step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "hud_editor", "hud_editor"),
+            pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p});
+                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
                 return s;
             }()),
             toggle("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, "Visible", "Hidden"),
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
-            step("efeitos", "Blood", var("r_blood") == "0" ? m.t("Off") : var("r_blood") + "x", "r_blood " + num(std::max(0.f, std::strtof(var("r_blood").c_str(), nullptr) - 0.5f), "%.1f"),
-                 "r_blood " + num(std::min(3.f, std::strtof(var("r_blood").c_str(), nullptr) + 0.5f), "%.1f")),
+            pick("efeitos", "Blood", "r_blood", num(std::strtof(var("r_blood").c_str(), nullptr), "%g"), {{"Off", "0"}, {"1x", "1"}, {"2x", "2"}, {"3x", "3"}}),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
                 for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), std::strtof(var("cl_rollangle").c_str(), nullptr) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
@@ -880,14 +896,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Grenade trail", "r_grenadetrail", var("r_grenadetrail") != "0", "On", "Off"),
             toggle("efeitos", "Torch flames", "r_drawflame", var("r_drawflame") != "0", "On", "Off"),
             toggle("efeitos", "Dynamic lights", "r_dynamic", settings.dynamicLights, "On", "Off"),
-            toggle("efeitos", "Coloured lights", "r_colorlights", settings.colorLights, "On", "Off"),
+            toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
             step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
                  "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
             step("video", "Anti-aliasing (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Off"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
-            step("mundo", "Gallery (old and new models side by side)", m.t("Open"), "map galeria", "map galeria"),
+            step("mundo", "Gallery (old and new models side by side)", m.t("Open"), "", "map galeria"),
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             toggle("mundo", "Simple walls", "r_drawflat", settings.drawFlat, "On", "Off"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
@@ -899,14 +915,21 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             art("Players", "r_newart_players", settings.newPlayers),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
-            step("efeitos", "Particles", m.t(settings.particles == 2 ? "QWNext effects" : settings.particles == 1 ? "Classic" : "Off"),
-                 "r_particles " + std::to_string((settings.particles + 2) % 3), "r_particles " + std::to_string((settings.particles + 1) % 3)),
+            pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
             toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
             toggle("efeitos", "View bob", "cl_bob", settings.viewBob, "On", "Off"),
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
             toggle("hud", "Names over players", "scr_autoid", settings.autoId, "Shown", "Hidden"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
             toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
+            toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
+            toggle("controles", "Invert mouse", "invertmouse", settings.invertMouse, "On", "Off"),
+            step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
+                 "sensitivity " + num(sens + 0.5f, "%.1f")),
+            step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
+                 "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
+            toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
+            toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
             step("interface", "On-screen messages (seconds)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
             step("interface", "On-screen messages (lines)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),
@@ -935,14 +958,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 for (int n = 1; n < 5; n++) s.push_back({"transparent", "crosshairsize " + std::to_string(n), settings.crossSize == n, std::to_string(n * 50) + "%"});
                 return s;
             }()),
-            colors("mira", "Crosshair colour", "crosshaircolor", [&] {
+            colors("mira", "Crosshair color", "crosshaircolor", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 6; n++) s.push_back({kCrossColor[n], "crosshaircolor " + std::to_string(n), settings.crossColor == n});
                 if (settings.crossColor > 5) s.push_back({rgbCss(settings.crossColor), "crosshaircolor " + Settings::crossColorText(settings.crossColor), true});
                 return s;
             }()),
-            step("interface", "Language", m.lang == "en" ? "English" : "Português (Brasil)", std::string("language ") + (m.lang == "en" ? "pt-BR" : "en"),
-                 std::string("language ") + (m.lang == "en" ? "pt-BR" : "en")),
+            pick("interface", "Language", "language", m.lang, {{"English", "en"}, {"Português (Brasil)", "pt-BR"}}),
             words("letras", "Text font", "ui_font", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& f : m.fonts) s.push_back({"transparent", "ui_font " + f, m.font == f, "", false, "", "font", f});
@@ -957,7 +979,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, "", false, "game:textures/charsets/" + c + ".png", "letters"});
                 return s;
             }()),
-            step("interface", "Menu theme", m.t(m.theme == "cinematica" ? "Cinematic" : m.theme == "esports" ? "Esports" : m.theme == "industrial" ? "Industrial" : "Classic"), "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
+            pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
         };
         // Arsenal: the look of all the weapons, then a row for each with every skin it has in sight. One not earned yet can be
         // chosen; the hint says what is missing, and the common look shows until then.
@@ -980,7 +1002,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 if (worn != settings.weaponSkins.end() && all[i].id == worn->second) at = i;
             const int have = m.frags.contains(w.id) ? m.frags.at(w.id) : 0;
             std::vector<Swatch> s;
-            for (size_t i = 0; i < n; i++) s.push_back({"transparent", std::string("weapon_skin ") + w.id + " " + all[i].id, i == at, m.t(all[i].name) + (have < all[i].frags ? "  " + std::to_string(have) + "/" + std::to_string(all[i].frags) : ""), have < all[i].frags});
+            for (size_t i = 0; i < n; i++) s.push_back({"transparent", std::string("weapon_skin ") + w.id + " " + all[i].id, i == at, m.t(all[i].name) + (have < all[i].frags ? "  " + std::to_string(have) + "/" + std::to_string(all[i].frags) : ""), have < all[i].frags, "", "gun", "DejaVu Sans", m.gunPicture(w.id, i == 0 ? "" : all[i].id, settings.newWeapons)});
             Opt row = words("arsenal", w.name, "", std::move(s));
             if (m.hasArt) row.icon = m.weaponIcons[w.id];
             if (have < all[at].frags) row.hint = m.t("Locked") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
