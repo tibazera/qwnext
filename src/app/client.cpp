@@ -3035,6 +3035,24 @@ int main(int argc, char** argv) {
             hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
+            if (const int panel = cvarInt("hud_team"); ready && panel && settings.hudStyle != "ezquake" && !parser()->intermission) {
+                const qw::SvcParser& ps = *parser();
+                const int who = playing() ? ps.playernum : scene.tracked;
+                const auto tp = ps.serverinfo.find("teamplay");
+                const std::string mine = who >= 0 ? qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "team") : "";
+                hs.teamRight = panel == 2;
+                if (!mine.empty() && tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0)
+                    for (const qw::Watched& w : watchedNow()) {
+                        const auto at = static_cast<size_t>(w.slot);
+                        const std::string& info = ps.players[at].userinfo;
+                        if (w.slot == who || w.health == -1000 || qw::infoStr(info, "team") != mine) continue;
+                        const std::string& nick = ps.teamInfo[at].nick;
+                        const std::string name = ps.mvd || nick.empty() ? qw::infoStr(info, "name") : nick;
+                        const float* pos = ps.mvd ? ps.playerStates[at].origin : ps.teamInfo[at].at;
+                        hs.team.push_back({settings.charset == "off" ? qw::qwReadable(name) : qw::qwGlyphs(name), qw::qwReadable(qw::funChars(team.location(pos), false)),
+                                           colorCss(qw::topOf(qw::playerColors(info))), w.health, w.armor, w.items});
+                    }
+            }
             if (const int strip = cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;

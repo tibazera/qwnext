@@ -34,6 +34,7 @@ public:
     // of this frame, for its clock and for where the bolts are drawn to; none = the newest packet's.
     void feed(const SvcParser& p, const Collision* solid, const Scene* seen = nullptr);
     void effect(const TempEvent& e, const Collision* solid);
+    void bolt(const float end[3], const Collision* solid, double now);  // a lightning beam that ends there, for 1/25 s
     // The trail of a moving model (MdlModel::flags) from its last position to org; 200+ units at once start a new one.
     void trail(int number, uint32_t modelFlags, const float org[3], double now);
     // The map's torches and flames (flameKind) near the eye burn up to now; one just come near is already burning.

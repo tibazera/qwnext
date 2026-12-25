@@ -256,6 +256,12 @@ struct Screens::Impl {
     std::string killsSide = "right", killsSize = "15dp", killsGap = "0.2em", killsIconW = "2.93em", killsIconH = "1.33em";
     std::vector<Piece> pieces;
     std::vector<HudState::Frags> best;
+    struct Mate {
+        std::string name, place, color, look, health, armor, armorKind, bar, armorBar, gun, gun2, power;
+        bool operator==(const Mate&) const = default;
+    };
+    std::vector<Mate> team;
+    std::string teamSide = "left";
     bool match = false, matchEnding = false;
     HudState::Frags sideA, sideB;
     std::string matchTime, matchNote, matchWatching;
@@ -657,6 +663,15 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     hc.RegisterArray<std::vector<HudState::Frags>>();
     hc.Bind("best", &m.best);
+    if (auto t = hc.RegisterStruct<Screens::Impl::Mate>()) {
+        using T = Screens::Impl::Mate;
+        for (const auto& [name, member] : {std::pair{"name", &T::name}, {"place", &T::place}, {"color", &T::color}, {"look", &T::look}, {"health", &T::health}, {"armor", &T::armor},
+                                           {"armor_kind", &T::armorKind}, {"bar", &T::bar}, {"armor_bar", &T::armorBar}, {"gun", &T::gun}, {"gun2", &T::gun2}, {"power", &T::power}})
+            t.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<Screens::Impl::Mate>>();
+    hc.Bind("team", &m.team);
+    hc.Bind("team_side", &m.teamSide);
     hc.Bind("match", &m.match);
     hc.Bind("match_ending", &m.matchEnding);
     hc.Bind("side_a", &m.sideA);
@@ -992,6 +1007,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
@@ -1568,6 +1584,28 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         sync(m.hudModel, "pieces", m.pieces, pieces);
         sync(m.hudModel, "best", m.best, hud->best);
+        std::vector<Impl::Mate> mates;
+        for (const HudState::Mate& t : hud->team) {
+            Impl::Mate o{t.name, t.place, t.color};
+            const bool dead = t.health <= 0;
+            o.look = dead ? "dead" : t.health < 40 ? "weak" : "";
+            o.health = dead ? "-" : std::to_string(t.health);
+            o.armor = dead || t.armor <= 0 ? "" : std::to_string(t.armor);
+            o.armorKind = t.items & 32768 ? "red" : t.items & 16384 ? "yellow" : "green";
+            o.bar = std::to_string(std::clamp(t.health, 0, 100)) + "%";
+            o.armorBar = std::to_string(dead ? 0 : std::clamp(t.armor / 2, 0, 100)) + "%";
+            // The rocket launcher and the lightning gun decide a match: both show. Without them, the best of the rest.
+            std::vector<std::string> guns;
+            for (const auto& [bit, id] : {std::pair{32, "rl"}, {64, "lg"}, {16, "gl"}, {8, "sng"}, {2, "ssg"}, {4, "ng"}, {1, "sg"}})
+                if (!dead && (t.items & bit) && (bit == 32 || bit == 64 || guns.empty())) guns.push_back(m.hasArt ? m.weaponIcons[id] : "");
+            if (!guns.empty()) o.gun = guns[0];
+            if (guns.size() > 1) o.gun2 = guns[1];
+            for (const auto& [bit, id] : {std::pair{4194304, "Q"}, {1048576, "P"}, {524288, "R"}})
+                if (!dead && (t.items & bit)) o.power += id;
+            mates.push_back(std::move(o));
+        }
+        sync(m.hudModel, "team", m.team, mates);
+        sync(m.hudModel, "team_side", m.teamSide, std::string(hud->teamRight ? "right" : "left"));
         sync(m.hudModel, "side_a", m.sideA, hud->sideA);
         sync(m.hudModel, "side_b", m.sideB, hud->sideB);
         sync(m.hudModel, "match_time", m.matchTime, hud->matchTime);

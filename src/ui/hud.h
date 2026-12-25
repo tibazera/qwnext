@@ -41,6 +41,13 @@ struct HudState {
     Frags sideA, sideB;
     std::string matchTime, matchNote, watching;  // note: "Warmup" and the like; watching: whom the camera follows, "" when playing
     bool matchEnding = false;                    // the last minute, or past the limit
+    struct Mate {  // hud_team: a teammate of the player shown
+        std::string name, place, color;  // colour of the shirt
+        int health = 0, armor = 0, items = 0;
+        bool operator==(const Mate&) const = default;
+    };
+    std::vector<Mate> team;
+    bool teamRight = false;
     bool scores = false;  // Tab held: the scoreboard
     bool stats = false;   // with kills, deaths, teammates and suicides
     std::string scoreFill = "#0a0d13f0";

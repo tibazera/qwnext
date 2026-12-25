@@ -2,7 +2,7 @@
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
 // --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
-// --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
+// --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail, 102 for lightning) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
 #include <algorithm>
@@ -256,7 +256,12 @@ int main(int argc, char** argv) {
             const auto t = hulls->traceLine({{}}, cam.origin, e.pos);
             for (int k = 0; k < 3; k++) e.pos[k] = t.endpos[k] - (t.fraction < 1 ? f[k] * (te == 3 ? 8 : 1) : 0);
         }
-        if (fx && te >= 100) {  // 100 a rocket, 101 a grenade: one that flew across the view until AGE seconds ago
+        if (fx && te == 102) {  // a lightning beam swept over the wall, until AGE seconds ago
+            for (int i = 0; i <= 12; i++) {
+                const float s = (i - 12) * 5.0f, at[3] = {e.pos[0] + right[0] * s, e.pos[1] + right[1] * s, e.pos[2]};
+                effects.bolt(at, hulls ? &*hulls : nullptr, e.time - (12 - i) * 0.04);
+            }
+        } else if (fx && te >= 100) {  // 100 a rocket, 101 a grenade: one that flew across the view until AGE seconds ago
             for (int i = 0; i <= 40; i++) {
                 const float s = (i - 20) * 8.0f, at[3] = {e.pos[0] + right[0] * s, e.pos[1] + right[1] * s, e.pos[2] + s * 0.15f};
                 effects.trail(1, te == 100 ? 1 : 2, at, e.time - (40 - i) * 0.01);

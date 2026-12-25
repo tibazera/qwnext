@@ -298,6 +298,25 @@ void Effects::effect(const TempEvent& event, const Collision* solid) {
     }
 }
 
+void Effects::bolt(const float end[3], const Collision* solid, double now) {
+    if (epoch_ < 0) epoch_ = now;
+    float n[3];
+    if (!surfaceNormal(solid, end, n)) return;  // it ends in the air or in a player: nothing to burn
+    const float at[3] = {end[0] + n[0] * 3, end[1] + n[1] * 3, end[2] + n[2] * 3};  // out of the wall, or it hides half of it
+    if (bolts == None) return;
+    if (bolts == New) {
+        emit({S::Shell, 5, 15, kIce, kIndigo, 0.14f, 0, 0}, at, kNone, now);
+        flat(S::Wave, 3, 24, kIce, kIndigo, 0.2f, at, n, true, now);
+        if (marks) flat(S::Scar, 6, 7, kIce, kIndigo, 1.1f, at, n, true, now);
+        burst({S::Spark, 0.6f, 0.15f, kIce, kIndigo, 0.3f, 3, 200}, 5, at, n, 0.8f, 160, 480, now);
+        return;
+    }
+    emit({S::Glow, 34, 20, 0x90c0ffd0, 0x3050ff00, 0.1f, 0, 0}, at, kNone, now);
+    emit({S::Glow, 7, 3, 0xffc890ff, 0xff401000, 0.7f, 0, 0}, at, kNone, now);  // the spot stays hot: a trail where the bolt went
+    burst({S::Spark, 0.6f, 0.2f, 0xe0f0ffff, 0x4060ffd0, 0.4f, 2, 600}, 7, at, n, 0.8f, 120, 380, now);
+    if (rnd() < 0.5f) burst({S::Smoke, 3, 14, 0x70707890, 0x50505800, 0.9f, 2, -40}, 1, at, n, 0.5f, 15, 50, now);
+}
+
 void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen) {
     const double now = seen ? seen->now : p.now;
     if (now < now_) reset();
@@ -313,21 +332,7 @@ void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen
         if (!b.type || b.endTime < now || beamNext_[i] > now) continue;
         beamNext_[i] = now + 0.04;
         const float* end = seen && i < seen->beamEnds.size() ? seen->beamEnds[i].data() : b.end;
-        float n[3];
-        if (!surfaceNormal(solid, end, n)) continue;  // it ends in the air or in a player: nothing to burn
-        const float at[3] = {end[0] + n[0] * 3, end[1] + n[1] * 3, end[2] + n[2] * 3};  // out of the wall, or it hides half of it
-        if (bolts == None) continue;
-        if (bolts == New) {
-            emit({S::Shell, 5, 15, kIce, kIndigo, 0.14f, 0, 0}, at, kNone, now);
-            flat(S::Wave, 3, 24, kIce, kIndigo, 0.2f, at, n, true, now);
-            if (marks) flat(S::Scar, 6, 7, kIce, kIndigo, 1.1f, at, n, true, now);
-            burst({S::Spark, 0.6f, 0.15f, kIce, kIndigo, 0.3f, 3, 200}, 5, at, n, 0.8f, 160, 480, now);
-            continue;
-        }
-        emit({S::Glow, 34, 20, 0x90c0ffd0, 0x3050ff00, 0.1f, 0, 0}, at, kNone, now);
-        emit({S::Glow, 7, 3, 0xffc890ff, 0xff401000, 0.7f, 0, 0}, at, kNone, now);  // the spot stays hot: a trail where the bolt went
-        burst({S::Spark, 0.6f, 0.2f, 0xe0f0ffff, 0x4060ffd0, 0.4f, 2, 600}, 7, at, n, 0.8f, 120, 380, now);
-        if (rnd() < 0.5f) burst({S::Smoke, 3, 14, 0x70707890, 0x50505800, 0.9f, 2, -40}, 1, at, n, 0.5f, 15, 50, now);
+        bolt(end, solid, now);
     }
 }
 

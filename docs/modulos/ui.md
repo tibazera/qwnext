@@ -259,6 +259,13 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 - **Tempo:** do `status` do KTX (`matchClock` em `client.cpp`, o mesmo do HUD de elementos). Fica vermelho no último minuto, vira "+0:12" na prorrogação e dá lugar a "Warmup" ou "Get ready" antes do início. Sem `timelimit`, conta para cima.
 - **Assistindo:** o nome de quem a câmera segue fica logo abaixo. A faixa some com o placar aberto e no intervalo.
 
+### Companheiros (`hud_team`)
+
+Um cartão por companheiro de time de quem está na tela: cor da camisa, nome, lugar no mapa (`.loc`), arma e duas barras, vida em cima e armadura embaixo, com a cor da armadura. `0` desliga, `1` (padrão) põe à esquerda e `2` à direita. Vale nos nossos HUDs; em `hud_style ezquake` continua o `teaminfo` do jogador.
+
+- **De onde vem:** `watchedNow` (`client.cpp`). Em MVD e QTV, dos stats de cada jogador; jogando, do `//tinfo` do KTX, pedido com `ti 1` no setinfo. Quem não tem informação há mais de 5 s não aparece. Sem `teamplay`, o painel não existe.
+- **Leitura rápida:** RL e LG aparecem as duas, porque decidem a partida; sem nenhuma, só a melhor das outras. Vida abaixo de 40 fica vermelha, morto fica apagado, e quad, pent e ring viram Q, P e R. A ordem é a do servidor, para ninguém trocar de lugar.
+
 ### Nomes sobre os jogadores (`scr_autoid`)
 
 Níveis do ezQuake: 0 nada, 1 nome, 2 barras de vida e armadura, 3 sigla da armadura, 4 a RL de quem tem, 5 a melhor arma (padrão, a partir de `scr_autoid_weapons`, na ordem de `tp_weapon_order`). Barras, armadura e arma só existem quando se conhece a de todos (MVD e QTV); em QWD e como espectador ao vivo sai só o nome. No menu: HUD, "Over players".

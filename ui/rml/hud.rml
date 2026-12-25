@@ -29,6 +29,27 @@
 #match .wt { display: block; margin-top: 4dp; text-align: center; font-size: 14dp; color: #f4f6fa; font-effect: outline(1dp #000000d0); }
 #match .wt i { margin-left: 8dp; color: #ffb060; }
 
+/* The teammates (hud_team): shirt colour, name over place, weapon, then health over armour as bars. */
+#team { position: absolute; top: 38%; width: 270dp; }
+#team.left { left: 10dp; }
+#team.right { right: 10dp; }
+#team mt { position: relative; display: flex; align-items: center; height: 40dp; margin-bottom: 4dp; background-color: #0a0d13c0; }
+#team .c { display: block; width: 4dp; height: 40dp; }
+#team .who { display: block; flex: 1 1 0; min-width: 0; padding: 0 8dp; overflow: hidden; white-space: nowrap; }
+#team .who b { display: block; height: 20dp; line-height: 20dp; font-size: 15dp; color: #f4f6fa; }
+#team .who i { display: block; height: 16dp; line-height: 16dp; font-size: 12dp; color: #ffb060; }
+#team .gun { display: block; width: 40dp; height: 19dp; margin-right: 6dp; }
+#team .pw { display: block; margin-right: 6dp; font-family: Oxanium; font-weight: bold; font-size: 17dp; color: #6fc3ff; }
+#team .st { display: block; flex: 0 0 74dp; width: 74dp; height: 36dp; }
+#team .ln { position: relative; display: block; height: 17dp; margin-bottom: 2dp; background-color: #ffffff14; }
+#team .ln .fill { position: absolute; left: 0; top: 0; height: 17dp; background-color: #3f9a55; }
+#team .ln.a .fill.green { background-color: #2f7f45; }
+#team .ln.a .fill.yellow { background-color: #a8861c; }
+#team .ln.a .fill.red { background-color: #a83a2c; }
+#team .ln b { position: absolute; left: 0; right: 6dp; top: 0; line-height: 17dp; text-align: right; font-family: Oxanium; font-weight: bold; font-size: 14dp; color: #ffffff; font-effect: outline(1dp #000000c0); }
+#team .weak .ln.h .fill { background-color: #d8402c; }
+#team .dead { opacity: 0.45; }
+
 /* Quake's own bar (hud_style simples and original): 320x48 units of 2.5dp, placed by classicBar. */
 #classic { position: absolute; left: 50%; bottom: 0; width: 800dp; height: 120dp; margin-left: -400dp; }
 #classic img { position: absolute; }
@@ -144,6 +165,14 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
+<div id="team" data-if="bar &amp;&amp; !scores" data-attr-class="team_side">
+  <mt data-for="t : team" data-attr-class="t.look"><span class="c" data-style-background-color="t.color"></span>
+    <span class="who"><b>{{ t.name }}</b><i>{{ t.place }}</i></span>
+    <span class="pw" data-if="t.power != ''">{{ t.power }}</span>
+    <img class="gun" data-if="t.gun != ''" data-attr-src="t.gun"/><img class="gun" data-if="t.gun2 != ''" data-attr-src="t.gun2"/>
+    <span class="st"><span class="ln h"><span class="fill" data-style-width="t.bar"></span><b>{{ t.health }}</b></span><span class="ln a"><span data-attr-class="'fill ' + t.armor_kind" data-style-width="t.armor_bar"></span><b>{{ t.armor }}</b></span></span>
+  </mt>
+</div>
 <div id="match" data-if="match &amp;&amp; !scores">
   <strip>
     <side><span class="nm l">{{ side_a.name }}</span><span class="tr" data-style-background-color="side_a.top"></span><span class="fr">{{ side_a.frags }}</span></side>

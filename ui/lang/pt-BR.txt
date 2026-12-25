@@ -558,3 +558,6 @@ Sparks = Faíscas
 Classic means Quake's little squares. The looks below are QWNext's own. = Clássicas são os quadradinhos do Quake. Os visuais abaixo são do próprio QWNext.
 Changes every look below at once. = Muda de uma vez todos os visuais abaixo.
 Glowing cracks, burns and blood that the new looks leave for a few seconds. = Rachaduras em brasa, queimados e sangue que os visuais novos deixam por alguns segundos.
+Teammates (health, armor, weapon, place) = Companheiros (vida, armadura, arma, local)
+On the left = À esquerda
+On the right = À direita
