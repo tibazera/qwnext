@@ -304,7 +304,11 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
     const bool glow = name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
     for (int i = 0; i <= static_cast<int>(l.mdl->moreSkins.size()); i++) {
         std::vector<std::string> own = skinNames(name, i), names;
-        if (i == 0 && !file.empty()) own.insert(own.begin(), {file.substr(0, file.find_last_of('.')), stem});
+        if (i == 0 && !file.empty()) {  // the picture it asks for may be another model's, kept with the others
+            const std::string asked = file.substr(0, file.find_last_of('.'));
+            own.insert(own.begin(), {asked, stem});
+            own.push_back("textures/models/" + asked.substr(asked.find_last_of('/') + 1));
+        }
         std::vector<std::string> folders = artFolders(fresh);
         if (!file.empty()) folders.insert(folders.begin(), folder);  // the model's own come first
         for (const std::string& f : folders)

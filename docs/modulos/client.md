@@ -40,7 +40,7 @@ Os nomes são os do ezQuake, para os pacotes da comunidade funcionarem e a nossa
 |---|---|
 | Textura do mapa | `textures/MAPA/NOME`, `textures/NOME` (o `*` dos líquidos vira `#`) |
 | Caixas (`maps/b_*.bsp`) | modelo `maps/b_NOME.md3` com `textures/models/b_NOME_0`; sem ele, o BSP com `textures/bmodels/NOME`, `textures/NOME` |
-| Skin de modelo | só no `.md3`: a que ele pede e `progs/MODELO`; depois `textures/models/MODELO_SKIN`, `textures/MODELO_SKIN` |
+| Skin de modelo | só no `.md3`: a que ele pede e `progs/MODELO`; depois `textures/models/MODELO_SKIN`, `textures/MODELO_SKIN` e a pedida em `textures/models/` (as armas nas mãos usam as imagens das do chão) |
 | Modelo | `progs/MODELO.md3`, depois o `.mdl` do pacote, depois o do Quake |
 
 Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha sozinho. `loadPicture` junta as duas numa imagem só: cor somada e, no alfa, a parte que vem da luma, que é o que o `world.frag` já usa para os texels fullbright. As imagens são lidas em até 8 threads.
