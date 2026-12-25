@@ -101,7 +101,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
                           INTERFACE_INCLUDE_DIRECTORIES "$ENV{VULKAN_SDK}/Include")
   endif()
   if(TARGET SDL3::SDL3)
-    add_executable(qwnext src/app/client.cpp)
+    add_executable(qwnext src/app/client.cpp src/app/win_keys.cpp)
     if(WIN32)  # the icon of the program and of its window
       enable_language(RC)
       target_sources(qwnext PRIVATE src/app/qwnext.rc)

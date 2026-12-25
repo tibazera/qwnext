@@ -90,6 +90,9 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 | `gl_outline` | Contornos: 1 modelos, 2 arestas do mapa, 3 ambos. `gl_outline_scale_model` (0 a 1) e `gl_outline_scale_world` (0 a 3, só nosso) dão a largura; `gl_outline_color_model`, `_world`, `_team`, `_enemy` a cor em R G B. O ruleset qcon desliga em jogo. Falta `gl_outline_use_player_color` |
 | `r_explosiontype` | Tipo da explosão, com os números do ezQuake: 0 completa, 1 só a bola de fogo, 2 teleporte, 3 pequena, 4 sangue, 5 tiros, 6 bolha, 7 grande, 8 verde (com luz verde), 9 só as faíscas, 10 nada. Nos quadradinhos do Quake, 7 e 8 saem como 0 |
 | `teamforceskins`, `enemyforceskins` | Uma skin por jogador: 1 pelo nome, 2 pelo userid, 3 `t1`, `t2`... ou `e1`, `e2`... `teamskin` e `enemyskin` passam por cima |
+| `sys_disablewinkeys` | 1 (padrão): as teclas Windows não fazem nada enquanto o jogo segura o mouse; no menu, no console e sem foco funcionam. Um gancho em thread própria (`app/win_keys.cpp`) para não atrasar o teclado |
+| `sys_highpriority` | Prioridade no Windows: 1 alta, 0 normal (padrão), -1 abaixo do normal |
+| `cl_autoshownick` | 1 ou 2: com um aliado na mira (fora da partida, qualquer jogador), pede ao servidor o `shownick`, no máximo duas vezes por segundo; 0 (padrão) desliga. Só onde o servidor tem o comando |
 | `sys_inactivesleep` | 1 (padrão): sem foco o jogo cai para até 50 quadros por segundo, minimizado para 20 |
 | `r_telesplash`, `r_drawflame`, `cl_staticsounds` | 0 tira o efeito do teleporte, as chamas do mapa, os sons do ambiente |
 | `r_viewmodelsize` | 0 a 1: a arma na mão vai de metade a todo o comprimento, só no eixo do cano |

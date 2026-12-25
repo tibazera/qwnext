@@ -46,7 +46,10 @@ public:
     // tp_msgreport, tp_msgcoming...: the text to say to the team, still with $names; empty = nothing to say. Nothing = no such command.
     std::optional<std::string> message(const std::string& command);
 
+    bool mateAhead(bool enemiesToo) { look(); return pointFlag_ & (kMate | (enemiesToo ? kFoe : 0u)); }  // cl_autoshownick
+
 private:
+    static constexpr uint32_t kMate = 1u << 21, kFoe = 1u << 22;  // kTeammate and kEnemy of teamplay.cpp
     Lookup cvar_;
     std::array<int, 32> stats_{};
     std::array<int, 32> last_{};

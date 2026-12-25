@@ -10,6 +10,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>  // UTF-8 argv on Windows
 #include <SDL3/SDL_vulkan.h>
+
+#include "app/win_keys.h"
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
@@ -3069,6 +3071,10 @@ int main(int argc, char** argv) {
             SDL_SetWindowRelativeMouseMode(win, grab);
             grabbed = grab;
         }
+        static bool keysHeld = false;
+        static int priority = 0;
+        if (const bool hold = grabbed && cvarInt("sys_disablewinkeys") && (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS); hold != keysHeld) qw::holdWindowsKeys(keysHeld = hold);
+        if (const int level = cvarInt("sys_highpriority"); level != priority) qw::setPriority(priority = level);
         if (demo) {
             if (timedemo && demo->finished()) quit = true;
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
@@ -3233,7 +3239,8 @@ int main(int argc, char** argv) {
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
                                                                               cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
             if (demo) demo->watch(scene.tracked);
-            if (playing() && ps.lastSequence != teamSequence) {
+            const bool newPacket = playing() && ps.lastSequence != teamSequence;
+            if (newPacket) {
                 teamSequence = ps.lastSequence;
                 std::vector<std::string> mine;  // the sounds that our player made since the last packet
                 if (ps.soundEventCount < teamSounds) teamSounds = 0;
@@ -3242,6 +3249,14 @@ int main(int argc, char** argv) {
                 teamSounds = ps.soundEventCount;
                 for (const std::string& f : team.frame(ps, scene, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, play.angles, collision ? &*collision : nullptr, mine, session->clock()))
                     if (temporary.contains(f) || settings.aliases.contains(f)) runText(f);
+            }
+            if (const int show = cvarInt("cl_autoshownick"); show && newPacket && !ps.spectator && ps.stats[0] > 0) {  // the server writes name, health and armour of who is in the crosshair
+                static double next = 0;
+                if (const double t = session->clock(); t >= next || next > t + 6) {
+                    next = t + 0.05;
+                    if (!aliases.contains("shownick")) next = t + 5;  // a server without it
+                    else if (team.mateAhead(tallied.standby)) session->forward(show == 1 ? "shownick" : "shownick 1"), next = t + 0.5;
+                }
             }
             const float shaftGlow = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
             for (qw::SceneLight& l : scene.lights) if (l.extra) for (float& c : l.color) c *= shaftGlow;  // where a bolt lands
