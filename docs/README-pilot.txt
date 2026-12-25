@@ -5,10 +5,9 @@ You need
   - the files of your own Quake: id1\pak0.pak and id1\pak1.pak (not included, they belong to id Software)
 
 Install
-  1. Make a new folder, for example C:\qwnext, and extract everything there.
-  2. Copy the id1 folder of your Quake into it.
-  3. Double click qwnext.exe.
-  It also works inside your Quake or ezQuake folder: it changes nothing that is there.
+  1. Copy qwnext.exe and the qwnext folder into your Quake folder, the one with the id1 folder.
+  2. Double click qwnext.exe. If Windows says it does not know the program: "More info", "Run anyway".
+  It does not touch the ezQuake that may be there. Rather a new folder? Put both in it, with a copy of your id1 folder.
 
 Start
   - Esc opens the menu. Home: maps to try alone. Servers: the servers, with Play and Watch.

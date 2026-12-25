@@ -93,12 +93,21 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   target_include_directories(qwrender SYSTEM PRIVATE ${rmlui_SOURCE_DIR}/Source/Core/FontEngineDefault)  # charset.cpp extends its engine
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
-  # Windowed client: needs SDL3 (system package, or the copy the Windows Vulkan SDK ships).
-  find_package(SDL3 CONFIG QUIET)
-  if(NOT TARGET SDL3::SDL3 AND DEFINED ENV{VULKAN_SDK} AND EXISTS "$ENV{VULKAN_SDK}/Lib/SDL3.lib")
-    add_library(SDL3::SDL3 UNKNOWN IMPORTED)
-    set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION "$ENV{VULKAN_SDK}/Lib/SDL3.lib"
-                          INTERFACE_INCLUDE_DIRECTORIES "$ENV{VULKAN_SDK}/Include")
+  # Windowed client: needs SDL3. Windows: built into the program, so that no DLL has to go along; elsewhere the system's.
+  if(WIN32)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    foreach(part CAMERA GPU RENDER)  # not used here
+      set(SDL_${part} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    FetchContent_Declare(sdl3
+      URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz
+      URL_HASH SHA256=e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba
+      DOWNLOAD_EXTRACT_TIMESTAMP ON)
+    FetchContent_MakeAvailable(sdl3)
+  else()
+    find_package(SDL3 CONFIG QUIET)
   endif()
   if(TARGET SDL3::SDL3)
     add_executable(qwnext src/app/client.cpp src/app/win_keys.cpp)

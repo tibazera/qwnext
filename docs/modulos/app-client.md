@@ -38,7 +38,7 @@ Os lightstyles ficam fixos em normal (`ponytail:`).
 ## Build
 
 - **Linux:** `libsdl3-dev`.
-- **Windows:** MinGW-w64 (`C:/msys64/mingw64`) com Ninja e o Vulkan SDK, que traz o SDL3. O CMake cria `SDL3::SDL3` a partir de `$VULKAN_SDK/Lib/SDL3.lib` quando não há pacote CMake do SDL3. O runtime do MinGW é ligado estaticamente; basta o `SDL3.dll` do SDK ao lado do exe.
+- **Windows:** MinGW-w64 (`C:/msys64/mingw64`) com Ninja e o Vulkan SDK. O SDL3 (3.4.8, fonte oficial com hash conferido, `FetchContent`) é compilado e embutido no programa, como o runtime do MinGW: não há DLL nossa para copiar, e a `SDL3.dll` de outro cliente na mesma pasta não é usada nem trocada.
 - No Windows ainda não compilam a rede (`udp.cpp`), o download (`download.cpp`), o `qwnext-spectate` nem os testes, porque são código POSIX. Portar para winsock antes do modo ao vivo no Windows.
 
 Resultado: `qwnext.exe` no Windows 11, com `pub1b.qwd` e o pak0/pak1 local, em `--validation --selftest 12`: 4151 quadros, 0 mensagens de validação, `CLIENT SELFTEST: PASS`.

@@ -13,7 +13,7 @@ O M2-D3 escolheu o RmlUi. Quando fui fazer o download da biblioteca (FetchConten
 - `draw()` gera um quad por glifo e junta draws seguidos que usam a mesma textura.
 - `latin1()` converte UTF-8 para Latin-1. Tudo acima de U+00FF, e qualquer sequência malformada, vira `?`. Os acentos do português funcionam.
 - `defaultFontPath()` procura DejaVu Sans no Linux e Segoe UI ou Arial no Windows. O cliente aceita `--font` para escolher outra.
-- No MinGW, o FreeType é ligado estaticamente via pkg-config, junto com os codecs que ele puxa. O `.exe` depende só de DLLs do sistema, de `SDL3.dll` e de `vulkan-1.dll`.
+- No MinGW, o FreeType é ligado estaticamente via pkg-config, junto com os codecs que ele puxa. O `.exe` depende só de DLLs do sistema e de `vulkan-1.dll`.
 
 ## `hud.{h,cpp}`: barra inferior
 

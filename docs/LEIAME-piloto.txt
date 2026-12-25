@@ -5,14 +5,12 @@ Precisa de
   - os arquivos do seu Quake: id1\pak0.pak e id1\pak1.pak (não vêm aqui, são da id Software)
 
 Instalação
-  1. Crie uma pasta nova, por exemplo C:\qwnext, e extraia tudo nela.
-  2. Copie a pasta id1 do seu Quake para dentro dela.
-  3. Dois cliques em qwnext.exe.
-  Também funciona dentro da pasta do Quake ou do ezQuake: não mexe em nada do que está lá.
+  1. Copie qwnext.exe e a pasta qwnext para a pasta do seu Quake, a que tem a pasta id1.
+  2. Dois cliques em qwnext.exe. Se o Windows avisar que não conhece o programa: "Mais informações", "Executar assim mesmo".
+  Não mexe no ezQuake que estiver lá. Prefere uma pasta nova? Ponha nela os dois e uma cópia da sua pasta id1.
 
 Como fica
   C:\qwnext\qwnext.exe
-  C:\qwnext\SDL3.dll
   C:\qwnext\id1\pak0.pak, pak1.pak
   C:\qwnext\qwnext\...
 
