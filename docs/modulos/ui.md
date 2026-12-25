@@ -221,7 +221,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 
 ### Relógio e console
 
-- **`scr_clock 0|1`** (Vídeo, "Relógio"): hora local (HH:MM) no canto superior esquerdo do HUD.
+- **`scr_clock 0|1`** (HUD, "Time of day"; desligado por padrão): hora local (HH:MM), discreta e sem caixa. **`scr_clock_place`**: `fps` (padrão, na mesma linha do contador; sem contador, embaixo à direita), `topleft`, `topright`, `bottomleft` ou `bottomright`.
 - **`scr_consize 0.1-1`** e **`scr_conalpha 0-1`** (Interface, "Altura do console" e "Opacidade do console"): mesmas frações do ezQuake, guardadas como porcentagem. `Screens::frame` aplica `height` e `background-color` em `#con` quando mudam, e de novo depois de recarregar o documento.
 
 ### Balanço ao andar (`cl_bob`)

@@ -154,6 +154,8 @@ const char* optionHint(const std::string& cmd) {
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
+        {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
+        {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
         {"cl_update", "Looks for a new version when the client opens. Never during a game; your settings, maps and art stay as they are."},
         {"r_fastsky", "One flat color, no clouds."},
@@ -318,7 +320,7 @@ struct Screens::Impl {
     std::string conInput;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    std::string input, status, state, source, map, clock, player, fps, cross, rtc;
+    std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
@@ -631,7 +633,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}, {"crosscolor", &m.crossColor}, {"crosssize", &m.crossSize}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}, {"rtc_place", &m.rtcPlace}, {"crosscolor", &m.crossColor}, {"crosssize", &m.crossSize}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
     for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
@@ -1346,7 +1348,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "Who watches over QTV, on the scoreboard", "scr_scoreboard_showqtvusers", var("scr_scoreboard_showqtvusers") != "0", "Shown", "Hidden"),
             toggle("hud", "Time of day on the scoreboard", "scr_scoreboard_showclock", var("scr_scoreboard_showclock") != "0", "Shown", "Hidden"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
-            toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
+            pick("hud", "Time of day", "scr_clock", settings.showClock ? "1; scr_clock_place " + var("scr_clock_place") : "0", {{"Off", "0"}, {"Beside the FPS", "1; scr_clock_place fps"}, {"Top left", "1; scr_clock_place topleft"},
+                 {"Top right", "1; scr_clock_place topright"}, {"Bottom left", "1; scr_clock_place bottomleft"}, {"Bottom right", "1; scr_clock_place bottomright"}}),
             toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
             toggle("controles", "Invert mouse", "invertmouse", settings.invertMouse, "On", "Off"),
             toggle("controles", "Windows key while playing", "sys_disablewinkeys", var("sys_disablewinkeys") != "0", "Blocked", "Works"),
@@ -1374,6 +1377,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
+            toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
+            toggle("interface", "Tell others when I am", "cl_chatstatus", var("cl_chatstatus") != "0", "On", "Off"),
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
@@ -1799,6 +1804,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             std::strftime(b, sizeof b, "%H:%M", std::localtime(&now));
             rtc = b;
         }
+        std::string place = var("scr_clock_place");
+        const bool beside = place == "fps" && !m.fps.empty();
+        if (place != "topleft" && place != "bottomleft" && place != "topright") place = "bottomright";
+        m.rtcBeside = beside ? std::exchange(rtc, "") : "";
+        sync(m.hudModel, "rtc_place", m.rtcPlace, place);
         sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
         sync(m.hudModel, "crosssize", m.crossSize, std::to_string(std::lround(22 * std::clamp(settings.crossSize, 0.2f, 10.0f))) + "dp");
@@ -1997,7 +2007,7 @@ bool Screens::consoleShown() const {
     return impl_->conDoc->IsVisible() && (!impl_->menuDoc->IsVisible() || con > menu);
 }
 
-void Screens::setFps(const std::string& text) { sync(impl_->hudModel, "fps", impl_->fps, text); }
+void Screens::setFps(const std::string& text) { sync(impl_->hudModel, "fps", impl_->fps, text.empty() || impl_->rtcBeside.empty() ? text : text + "   " + impl_->rtcBeside); }
 
 const std::string& Screens::page() const { return impl_->page; }
 

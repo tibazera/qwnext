@@ -15,6 +15,7 @@
 
 #include "client/arsenal.h"
 #include "client/console.h"
+#include "client/script.h"
 #include "client/scene.h"  // safeSkinName
 #include "demo/qwd.h"  // utf8Path
 
@@ -289,6 +290,8 @@ Settings Settings::parse(const std::string& text) {
             std::string k = value.substr(0, ks);
             if (keyName(k)) s.binds[k] = ks == std::string::npos || value.find_first_not_of(' ', ks) == std::string::npos ? "" : value.substr(ks + 1);  // empty: a default key that does nothing
         }
+        else if (scriptDefaults().contains(key) && value.size() <= 4096)  // a variable written by hand without "set"
+            s.vars[key] = value.size() >= 2 && value.front() == '"' && value.back() == '"' ? value.substr(1, value.size() - 2) : value;
     }
     if (!text.empty() && !sawColor) s.colorLights = ownLook(s.gfxPreset);  // same rule as r_bloom below
     if (!text.empty() && !sawAniso) s.anisotropy = ownLook(s.gfxPreset) ? 16 : 1;
@@ -351,7 +354,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "demo_autoplay", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
         {"interface", {"cl_update", "cl_window_caption", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
-        {"chat", {"tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
+        {"chat", {"cl_chatstatus", "tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
     };
     static const std::map<std::string, size_t> kIndex = [] {
         std::map<std::string, size_t> m;

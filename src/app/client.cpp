@@ -4191,6 +4191,14 @@ int main(int argc, char** argv) {
             for (const qw::HudState* with : {static_cast<const qw::HudState*>(nullptr), static_cast<const qw::HudState*>(&hs)})
                 screens->frame(unseen, with, browser.servers(), browser.busy(), settings, console, nowhere);
         }
+        {  // cl_chatstatus: the others see (chat) while the console, the menu or a message is open here, (afk) while the window is not in use
+            static const void* toldTo = nullptr;
+            static int told = 0;
+            const void* here = session && session->active() ? static_cast<const void*>(&*session) : nullptr;
+            if (here != toldTo) toldTo = here, told = 0;
+            const int now = !cvarInt("cl_chatstatus") ? 0 : (menu.open || console.open ? 1 : 0) | (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS ? 0 : 2);
+            if (here && now != told) session->forward("setinfo \"chat\" \"" + (now ? std::to_string(now) : std::string()) + "\""), told = now;
+        }
         if (static double titleAt = -1; wall - titleAt > 1 || wall < titleAt) {  // cl_window_caption: what the taskbar says while you are elsewhere
             titleAt = wall;
             std::string now = "QWNext";
