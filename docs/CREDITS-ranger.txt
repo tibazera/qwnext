@@ -1,0 +1,5 @@
+Player model (Ranger)
+  "Remodeling ranger for quake 1", by Chereptor
+  https://www.moddb.com/games/quake/addons/remodeling-ranger-for-quake-1
+  progs/players/ranger.mdl is the author's file. new/progs/player.md3, new/progs/vwplayer.md3, progs/w_axe.md3 and
+  new/textures/models/player_0*.png were made from it for QWNext (smoother mesh, larger picture, team color layers).

@@ -1,8 +1,9 @@
 #!/bin/sh
 # Windows package: qwnext.exe (stripped), the qwnext/ folder (ui, server, configs) and the README in dist/qwnext-win64.zip.
 # Run from the repo root in MSYS2/Git Bash after building build/win (vulkan-1.dll comes with the GPU driver).
-# Usage: tools/package-win.sh [ART]   ART: a qwnext/ folder with our art (textures, progs, maps, arsenal). With it the package is
+# Usage: tools/package-win.sh [ART [ranger]]   ART: a qwnext/ folder with our art (textures, progs, maps, arsenal). With it the package is
 # dist/qwnext-full.zip and brings the clean settings of tools/clean.cfg: everything new, at the maximum.
+# "ranger" adds the player body made from Chereptor's model (docs/CREDITS-ranger.txt); without it Quake's own body is used.
 set -e
 art=$1
 out=dist/qwnext-win64
@@ -18,8 +19,11 @@ cp docs/LEIAME-piloto.txt "$out/LEIAME.txt"
 cp docs/README-pilot.txt "$out/README.txt"
 if [ -n "$art" ]; then
   for d in textures progs maps arsenal; do mkdir -p "$out/qwnext/$d"; cp -r "$art/$d/." "$out/qwnext/$d/"; done
-  # Made from somebody else's model (docs/modulos/arte.md): not ours to hand out. Quake's own body is used instead.
-  rm -rf "$out/qwnext/progs/players" "$out/qwnext/progs/w_axe.md3" "$out"/qwnext/textures/models/player_0*
+  if [ "$2" = ranger ]; then
+    mkdir -p "$out/qwnext/new"; cp -r "$art/new/." "$out/qwnext/new/"
+  else
+    rm -rf "$out/qwnext/progs/players" "$out/qwnext/progs/w_axe.md3" "$out"/qwnext/textures/models/player_0*
+  fi
   cp tools/clean.cfg "$out/qwnext/configs/qwnext.cfg"
 fi
 python - "$out" <<'P'
