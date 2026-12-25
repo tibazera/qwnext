@@ -3,6 +3,7 @@
 #include "client/settings.h"
 #include "client/obituary.h"
 #include "client/sbar.h"
+#include "client/ezhud.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -2001,6 +2002,50 @@ static void testSbar() {
     assert(at("anum_6") == 24 && at("face_invul2") == 112 && at("anum_7") == 184 && at("sb_invuln") == 240);
 }
 
+static void testEzHud() {
+    std::map<std::string, std::string> v{  // a player's own layout: a strip at the bottom, bars in it, numbers on the bars
+        {"hud_group1_show", "1"}, {"hud_group1_align_x", "center"}, {"hud_group1_align_y", "bottom"}, {"hud_group1_pos_y", "-2"}, {"hud_group1_width", "320"}, {"hud_group1_height", "30"},
+        {"hud_group2_show", "1"}, {"hud_group2_place", "group1"}, {"hud_group2_align_x", "left"}, {"hud_group2_align_y", "center"}, {"hud_group2_pos_x", "4"}, {"hud_group2_width", "96"}, {"hud_group2_height", "24"}, {"hud_group2_frame", "0"},
+        {"hud_bar_armor_show", "1"}, {"hud_bar_armor_place", "group2"}, {"hud_bar_armor_align_x", "left"}, {"hud_bar_armor_width", "96"}, {"hud_bar_armor_height", "24"}, {"hud_bar_armor_direction", "1"},
+        {"hud_armor_place", "bar_armor"}, {"hud_armor_align_x", "right"}, {"hud_armor_align_y", "top"}, {"hud_armor_pos_x", "0"}, {"hud_armor_show", "1"},
+        {"hud_score_bar_show", "1"}, {"hud_score_bar_align_x", "right"}, {"hud_score_bar_format_small", "$[%D$]"}, {"hud_score_bar_frame", "0"}};
+    const Lookup cvar = [&](const std::string& n) -> std::optional<std::string> {
+        if (const auto it = v.find(n); it != v.end()) return it->second;
+        const auto it = scriptDefaults().find(n);
+        return it == scriptDefaults().end() ? std::nullopt : std::optional(it->second);
+    };
+    EzHud hud;
+    hud.configure(cvar);
+    EzHudState s;
+    s.width = 768; s.height = 432; s.player = true; s.health = 100; s.armor = 150; s.items = 32768 | 32;
+    s.players = {{"a", 12, false}, {"me", 7, true}};
+    hud.build(s);
+    const auto is = [&](const char* n, int x, int y, int w, int h) { const HudBox* b = hud.box(n); return b && b->x == x && b->y == y && b->w == w && b->h == h; };
+    assert(is("group1", 224, 400, 320, 30) && is("group2", 228, 403, 96, 24) && is("bar_armor", 228, 403, 96, 24) && is("armor", 252, 403, 72, 24));
+    const auto pic = [&](const char* n) { return std::find_if(hud.quads.begin(), hud.quads.end(), [&](const HudQuad& q) { return q.pic == n && q.y == 403; }); };
+    assert(pic("num_1") != hud.quads.end() && pic("num_1")->x == 252 && pic("num_0")->x == 300 && pic("anum_1") == hud.quads.end());
+    assert(std::any_of(hud.quads.begin(), hud.quads.end(), [](const HudQuad& q) { return q.pic.empty() && q.x == 252 && q.w == 72 && q.rgba[3] == 128; }));  // 150 of 200, from the right
+    assert(is("score_bar", 768 - 4 * 8, 0, 32, 8));  // [-5]
+    HudEdit edit;
+    for (const auto& [n, x] : edit.press(hud, 260, 410)) v[n] = x;
+    assert(edit.selected == "armor");
+    for (const auto& [n, x] : edit.drag(hud, 250, 415)) v[n] = x;
+    hud.configure(cvar); hud.build(s);
+    assert(is("armor", 242, 408, 72, 24));
+    edit.release();
+    edit.key(hud, "place");
+    for (const auto& [n, x] : edit.press(hud, 700, 200)) v[n] = x;  // on an empty spot: the screen
+    hud.configure(cvar); hud.build(s);
+    assert(is("armor", 242, 408, 72, 24) && hud.value("armor", "place") == "screen");
+    v["hud_group1_place"] = "armor"; v["hud_armor_place"] = "group1";  // a circle: neither, and no end of it either
+    hud.configure(cvar); hud.build(s);
+    assert(!hud.box("group1") && !hud.box("armor"));
+
+    SvcParser p{SvcEvents{}};
+    assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);
+    assert(!p.readTeamInfo("//tinfo 32 1 1 1 1 1 1 \"x\"") && !p.readTeamInfo("//tinfo 1 1 1 1 1 1 1 \"x") && !p.readTeamInfo("//tinfo 1 2"));
+}
+
 static void testTeamplay() {
     using namespace qw;
     const std::vector<LocPoint> locs = readLocs("// x\n0 0 0 $loc_name_ra$loc_name_separatorlow\r\n8000 0 -80 bridge\nlixo\n");
@@ -2113,6 +2158,7 @@ int main() {
     testArsenal();
     testScript();
     testSbar();
+    testEzHud();
     testTeamplay();
     testCharset();
     testPlayerPresent();

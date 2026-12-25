@@ -56,6 +56,12 @@ struct LiveOptions {
 
 class Session;
 class CsqcHost;
+struct NetTimes {  // of the last second or so, in ms
+    float average = 0, least = 0, most = 0, deviation = 0;
+    int loss = 0;        // % of the packets from the server
+    bool stuck = false;  // it answered nothing for a while
+};
+
 class LiveSession {
 public:
     explicit LiveSession(LiveOptions o);
@@ -81,6 +87,7 @@ public:
     void rcon(const std::string& password, const std::string& command);  // the answer comes as a print
     PendingMoves pending() const;  // for the prediction
     CsqcHost* csqc() const;  // the server's module while it runs, else null; a new map brings another
+    NetTimes net() const;
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call

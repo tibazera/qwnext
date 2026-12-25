@@ -34,6 +34,8 @@
 #include <vector>
 
 #include "app/local_server.h"
+#include "client/ezhud.h"
+#include "ui/hud_draw.h"
 #include "client/arsenal.h"
 #include "client/assets.h"
 #include "client/live.h"
@@ -338,6 +340,11 @@ int main(int argc, char** argv) {
     screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
     screens->setPictures([&vfs](const std::string& name, bool packed) { return qw::loadWadPicture(*vfs, name, packed); });
     screens->setCharsets(qw::charsetNames(*vfs));
+    {  // hud_pictures: ours, the game's own and every textures/hud_NAME
+        std::vector<std::string> sets{"wad", "original"};
+        for (const std::string& f : vfs->folders("textures")) if (f.rfind("hud_", 0) == 0) sets.push_back(f);
+        screens->setHudPictures(std::move(sets));
+    }
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
         for (const qw::WeaponSkin& s : skins)
@@ -424,6 +431,7 @@ int main(int argc, char** argv) {
         lo.team = settings.team;
         lo.skin = settings.skin;
         if (!joinPassword.empty()) lo.info += "\\password\\" + joinPassword;
+        if (!settings.info.contains("ti")) lo.info += "\\ti\\1";  // KTX sends //tinfo to clients that ask for it
         for (const auto& [k, v] : settings.info) lo.info += "\\" + k + "\\" + v;
         lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
         lo.topColor = settings.topColor;
@@ -535,7 +543,7 @@ int main(int argc, char** argv) {
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
         "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
-        "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
+        "hud_editor", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::string shotPath;       // screenshot: the file for the frame being made
@@ -553,6 +561,26 @@ int main(int argc, char** argv) {
     // Quake's command buffer: what still has to run. "wait" leaves the rest for the next frame.
     std::deque<std::string> commands;
     bool running = false, waiting = false, scriptsChanged = false;
+    // The element HUD (hud_style ezquake) and hud_editor.
+    qw::EzHud ezHud;
+    qw::EzHudState ezState;
+    std::string hudFolder;
+    qw::HudPainter hudPainter(*r, [&](const std::string& name) -> std::optional<qw::Picture> {
+        if (name == "#") {
+            if (settings.charset != "off")
+                if (auto p = qw::loadCharset(*vfs, settings.charset)) return p;
+            return qw::loadCharset(*vfs, "original");
+        }
+        return qw::loadWadPicture(*vfs, name, hudFolder != "original", hudFolder.find("..") == std::string::npos ? hudFolder : "wad");
+    });
+    bool hudDragStart = false, hudStale = true, hudEditing = false, hudWasEditing = false;
+    qw::HudEdit hudEdit;
+    qw::HudPanel hudPanel;
+    std::unique_ptr<qw::Font> hudFont;
+    int hudFontSize = 0;
+    std::vector<std::vector<qw::HudEdit::Change>> hudUndo;  // what each step replaced
+    float mouseX = 0, mouseY = 0, hudScale = 1;             // the pointer in pixels; pixels of a 2D unit
+    struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
     qw::WeaponOrder weaponOrder{2, 1};  // the last `weapon` list
     auto stats = [&]() -> const std::array<int, 32>& { static const std::array<int, 32> none{}; return session ? session->parser().stats : none; };
     auto cvar = [&](const std::string& n) -> std::optional<std::string> {
@@ -727,8 +755,9 @@ int main(int argc, char** argv) {
             if (!qw::Settings::scriptName(n) || v.find_first_of("\"\r\n") != std::string::npos || v.size() > 1024) { console.print(c + ": nome ou valor inválido"); return; }
             if (!cvar(n) && settings.cvars().contains(n)) { runCommand({n, v}); return; }
             if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: variáveis demais"); return; }
-            settings.vars[n] = v;
-            scriptsChanged = true;
+            if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
+            else settings.vars[n] = v;
+            scriptsChanged = hudStale = true;
         };
         if (c == "wait") { waiting = true; return; }
         if (c == "echo") { 
@@ -755,7 +784,7 @@ int main(int argc, char** argv) {
             else { std::string v; for (size_t i = 2; i < w.size(); ++i) v += (i > 2 ? " " : "") + w[i]; setVar(qw::lowerName(w[1]), v); }
             return;
         }
-        if (c == "unset") { if (w.size() == 2) scriptsChanged |= settings.vars.erase(qw::lowerName(w[1])) > 0; return; }
+        if (c == "unset") { if (w.size() == 2) scriptsChanged |= settings.vars.erase(qw::lowerName(w[1])) > 0, hudStale = true; return; }
         if ((c == "set_calc" && w.size() >= 3) || (c == "inc" && (w.size() == 2 || w.size() == 3)) || (c == "toggle" && w.size() == 2)) {
             const std::string n = qw::lowerName(w[1]);
             std::vector<std::string> sum(w.begin() + 2, w.end());
@@ -818,6 +847,19 @@ int main(int argc, char** argv) {
             if (!session || w.size() < 2) console.print("uso: rcon COMANDO (conectado, com rcon_password definida)");
             else if (pass.empty()) console.print("rcon: defina rcon_password");
             else session->rcon(pass, rest());
+            return;
+        }
+        if (c == "hud_editor") {
+            hudEditing = !hudEditing && hasSource();
+            if (hudEditing) {
+                settings.hudStyle = "ezquake";
+                settings.showHud = true;
+                menu.open = console.open = false;
+                screens->showConsole(console);
+                hudUndo.clear();
+                hudEdit = {};
+            } else if (!hasSource()) console.print("hud_editor: entre num servidor ou abra um demo antes, para ver o HUD no lugar");
+            saveSettings();
             return;
         }
         if (c == "screenshot") {  // screenshot [NAME]: qw/screenshots/NAME.png
@@ -1193,13 +1235,13 @@ int main(int argc, char** argv) {
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
             console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
         } else if (c == "hud_style") {
-            if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas, simples ou original");
+            if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
+            else if (!blank(v)) console.print("hud_style: placas, simples, original ou ezquake");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();
             if (!blank(v)) {
-                if (v == "off" || qw::loadCharset(*vfs, v)) { settings.charset = v; saveSettings(); useCharset(); }
+                if (v == "off" || qw::loadCharset(*vfs, v)) { settings.charset = v; saveSettings(); useCharset(); hudPainter.reload(); }
                 else console.print("gl_consolefont: não achei textures/charsets/" + v);
             }
             console.print("gl_consolefont " + settings.charset);
@@ -1331,6 +1373,136 @@ int main(int argc, char** argv) {
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
         } else console.print("comando desconhecido: " + c + " (help lista os comandos)");
     };
+    static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
+                                     "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+    // hud_style ezquake: what the elements show, then their quads, under the menus.
+    auto drawEzHud = [&](qw::Overlay& overlay, const qw::HudState& hs, double wall, int pw, int ph) {
+        if (settings.hudStyle != "ezquake" || !settings.showHud) return;
+        const std::string folder = cvar("hud_pictures").value_or("wad");
+        if (hudStale) {
+            ezHud.configure(cvar);
+            if (folder != hudFolder) hudPainter.reload();
+            hudFolder = folder;
+        }
+        const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());
+        hudScale = static_cast<float>(wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5));
+        const qw::SvcParser& ps = *parser();
+        const int who = playing() ? ps.playernum : scene.tracked;
+        const int conLine = console.open ? static_cast<int>(static_cast<float>(ph) * static_cast<float>(settings.conSize) / 100 / hudScale) : 0;
+        const bool late = wall - ezSeen.at > 0.02 || wall < ezSeen.at;
+        if (hudStale || hudEditing != hudWasEditing || late || ps.lastSequence != ezSeen.sequence || conLine != ezState.console || hs.scores != ezState.hidden) {
+            if (who != ezSeen.slot || !ezState.player) {  // somebody else: nothing was lost or just taken
+                ezSeen.slot = who;
+                ezSeen.health = ps.stats[0]; ezSeen.armor = ps.stats[4]; ezSeen.items = ps.stats[15];
+                ezSeen.lostHealthUntil = ezSeen.lostArmorUntil = 0;
+                ezSeen.since.fill(-9);
+            }
+            qw::EzHudState s;
+            s.width = static_cast<int>(static_cast<float>(pw) / hudScale);
+            s.height = static_cast<int>(static_cast<float>(ph) / hudScale);
+            s.console = conLine;
+            s.hidden = hs.scores;
+            const auto& st = ps.stats;
+            s.player = playing() || (who >= 0 && (st[0] != 0 || st[15] != 0));
+            s.health = st[0]; s.armor = st[4]; s.ammo = st[3]; s.items = st[15]; s.active = st[10];
+            s.counts = {st[6], st[7], st[8], st[9]};
+            s.pain = hs.pain;
+            const auto lose = [&](int now, int& before, int& lost, int& fade, double& until, const char* element) {
+                const double keep = 2 * std::clamp(std::atof(cvar(std::string("hud_") + element + "_duration").value_or("0.8").c_str()), 0.05, 30.0);
+                if (until > wall + keep) until = 0;
+                if (now < before && before > 0) { lost = (until > wall ? lost : 0) + before - std::max(now, 0); until = wall + keep; }
+                before = now;
+                fade = static_cast<int>(std::clamp(until - wall, 0.0, 1.0) * 16 + 0.99);
+            };
+            s.lostHealth = ezState.lostHealth; s.lostArmor = ezState.lostArmor;
+            lose(st[0], ezSeen.health, s.lostHealth, s.healthFade, ezSeen.lostHealthUntil, "healthdamage");
+            lose(st[4], ezSeen.armor, s.lostArmor, s.armorFade, ezSeen.lostArmorUntil, "armordamage");
+            for (size_t k = 0; k < 7; k++) {
+                if (st[15] & ~ezSeen.items & 1 << k) ezSeen.since[k] = wall;
+                if (const double t = wall - ezSeen.since[k]; t >= 0 && t < 1) s.flash[k] = static_cast<int>(t * 10) % 5;
+            }
+            ezSeen.items = st[15];
+            const auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };
+            // The match's clock, from KTX's "status": set again by every change of it, so it is right to the second from then on.
+            const std::string status = qw::lowerName(info("status"));
+            s.timeLimit = std::max(std::atoi(info("timelimit").c_str()), 0) * 60;
+            if (status != ezSeen.status || ps.now < ezSeen.matchStart) {
+                if (const int left = std::atoi(status.c_str()); status.find("min left") != std::string::npos) ezSeen.matchStart = ps.now - std::max(s.timeLimit - left * 60, 0);
+                else ezSeen.matchStart = status.empty() ? 0 : ps.now;
+                ezSeen.status = status;
+            }
+            s.standby = status == "standby" || status == "countdown";
+            const double moment = session ? session->clock() : ps.now;
+            s.gameTime = static_cast<int>(moment - ezSeen.matchStart);
+            s.demoTime = demo ? static_cast<int>(demo->time()) : -1;
+            s.connected = static_cast<int>(moment);
+            s.uptime = static_cast<int>(wall);
+            s.clock = static_cast<long long>(std::time(nullptr));
+            s.blink = std::fmod(wall, 1.0) >= 0.5;
+            s.fps = ezSeen.fps; s.minFps = ezSeen.minFps;
+            s.demo = demo != nullptr;
+            if (session) {
+                const qw::NetTimes n = session->net();
+                static double read = -1;  // once a second, or nobody could read it
+                static qw::NetTimes shown;
+                if (wall - read >= 1 || wall < read) read = wall, shown = n;
+                s.ping = static_cast<int>(shown.average + 0.5f); s.minPing = static_cast<int>(shown.least + 0.5f); s.maxPing = static_cast<int>(shown.most + 0.5f);
+                s.jitter = static_cast<int>(shown.deviation * 10 + 0.5f);
+                s.loss = shown.loss;
+                s.netProblem = n.stuck;
+            }
+            const std::string mine = who >= 0 ? qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "team") : std::string();
+            s.tracking = !playing() && who >= 0;
+            if (who >= 0) s.name = qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "name");
+            s.team = mine;
+            const std::string tp = info("teamplay");
+            for (int k = 0; k < qw::kMaxClients; k++) {
+                const qw::PlayerInfo& pi = ps.players[static_cast<size_t>(k)];
+                const std::string name = qw::infoStr(pi.userinfo, "name");
+                if (name.empty() || pi.userinfo.find("\\*spectator\\1") != std::string::npos) continue;
+                const int c = qw::playerColors(pi.userinfo);
+                const auto rgb = [&](int n) { return static_cast<uint32_t>(std::strtoul(kColor[n % 14] + 1, nullptr, 16)); };
+                const std::string on = qw::infoStr(pi.userinfo, "team");
+                s.players.push_back({name, pi.frags, k == who, rgb(c >> 4), rgb(c & 15)});
+                auto t = std::find_if(s.teams.begin(), s.teams.end(), [&](const auto& x) { return x.name == on; });
+                if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(c >> 4), rgb(c & 15)});
+                else t->frags += pi.frags;
+                const qw::SvcParser::TeamInfo& live = ps.teamInfo[static_cast<size_t>(k)];
+                qw::EzHudState::Mate m{name, on};
+                m.enemy = on != mine;
+                m.self = k == who;
+                if (ps.mvd) {
+                    const auto& x = ps.playerStats[static_cast<size_t>(k)];
+                    m.items = x[15]; m.health = x[0]; m.armor = x[4];
+                    m.counts = {x[6], x[7], x[8], x[9]};
+                    m.place = qw::funChars(team.location(ps.playerStates[static_cast<size_t>(k)].origin), false);
+                } else if (ps.now - live.when < 5) {
+                    if (!live.nick.empty()) m.name = live.nick;
+                    m.items = live.items; m.health = live.health; m.armor = live.armor;
+                    m.counts = live.counts;
+                    m.place = qw::funChars(team.location(live.at), false);
+                } else continue;
+                s.mates.push_back(std::move(m));
+            }
+            s.teamplay = !tp.empty() && tp != "0" && s.teams.size() >= 2;
+            const auto best = [](const auto& a, const auto& b) { return a.frags > b.frags; };
+            std::stable_sort(s.players.begin(), s.players.end(), best);
+            std::stable_sort(s.teams.begin(), s.teams.end(), best);
+            if (hudStale || hudEditing != hudWasEditing || !(s == ezState)) ezHud.build(s, hudEditing);
+            ezState = std::move(s);
+            ezSeen.sequence = ps.lastSequence;
+            ezSeen.at = wall;
+            hudStale = false;
+            hudWasEditing = hudEditing;
+        }
+        hudPainter.draw(overlay, ezHud.quads, hudScale);
+        if (hudEditing && !menu.open) {
+            if (const int px = std::max(ph * 16 / 1080, 10); px != hudFontSize) hudFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), hudFontSize = px;
+            bool box = false;
+            const std::string hover = hudPanel.over(ezHud, pw, ph, mouseX, mouseY) ? hudPanel.row(ezHud, pw, ph, mouseX, mouseY, box) : hudEdit.at(ezHud, mouseX / hudScale, mouseY / hudScale);
+            hudPanel.draw(overlay, *hudFont, ezHud, hudEdit, hover, hudScale, pw, ph, settings.language == "en");
+        }
+    };
     // Cbuf_Execute: until the buffer is empty or a "wait".
     runCommands = [&] {
         running = true;
@@ -1455,7 +1627,7 @@ int main(int argc, char** argv) {
                 if (const std::string* l = bindFor(quakeKeyName(ev.key.key), true)) runBind(*l, false);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
                 if (const std::string* l = bindFor(quakeMouseName(ev.button.button), true)) runBind(*l, false);
-            if (!menu.open && !console.open && (playing() || watching())) {
+            if (!menu.open && !console.open && !hudEditing && (playing() || watching())) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
                     if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, true);
                 if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0)
@@ -1482,6 +1654,72 @@ int main(int argc, char** argv) {
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
                 if (!swallowText && console.input.size() < 256) console.input += ev.text.text;
                 swallowText = false;
+                continue;
+            }
+            if (ev.type == SDL_EVENT_MOUSE_MOTION) mouseX = ev.motion.x * mouseScale, mouseY = ev.motion.y * mouseScale;
+            if (hudEditing && !menu.open && !console.open) {
+                const auto change = [&](const std::vector<qw::HudEdit::Change>& list, bool step = true) {
+                    if (list.empty()) return;
+                    std::vector<qw::HudEdit::Change> old;
+                    for (const auto& [n, v] : list) {
+                        old.push_back({n, cvar(n).value_or("")});
+                        const auto d = qw::scriptDefaults().find(n);
+                        if (d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);
+                        else settings.vars[n] = v;
+                    }
+                    if (step) hudUndo.push_back(std::move(old));
+                    hudStale = scriptsChanged = true;
+                };
+                const float ux = mouseX / hudScale, uy = mouseY / hudScale;
+                const SDL_Keymod mod = SDL_GetModState();
+                if (ev.type == SDL_EVENT_MOUSE_MOTION) {
+                    bool first = hudDragStart;
+                    if (const auto list = hudEdit.drag(ezHud, ux, uy); !list.empty()) change(list, first), hudDragStart = false;
+                }
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
+                    mouseX = ev.button.x * mouseScale; mouseY = ev.button.y * mouseScale;
+                    bool box = false;
+                    if (hudPanel.over(ezHud, uiW, uiH, mouseX, mouseY)) {
+                        if (const std::string e = hudPanel.row(ezHud, uiW, uiH, mouseX, mouseY, box); !e.empty()) {
+                            hudEdit.selected = e;
+                            hudEdit.placing = false;
+                            if (box) change({{"hud_" + e + "_show", ezHud.shown(e) ? "0" : "1"}});
+                        }
+                    } else {
+                        change(hudEdit.press(ezHud, mouseX / hudScale, mouseY / hudScale));
+                        hudDragStart = true;
+                    }
+                }
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) hudEdit.release();
+                if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0) change(hudEdit.wheel(ezHud, ev.wheel.y, (mod & SDL_KMOD_SHIFT) != 0));
+                if (ev.type == SDL_EVENT_KEY_DOWN) {
+                    const SDL_Keycode k = ev.key.key;
+                    const int times = ev.key.mod & SDL_KMOD_SHIFT ? 10 : 1;
+                    if (k == SDLK_ESCAPE) {
+                        if (hudEdit.placing) hudEdit.placing = false;
+                        else hudEditing = false, saveSettings();
+                    } else if (k == SDLK_TAB) hudPanel.left = !hudPanel.left;
+                    else if (k == SDLK_Z && (ev.key.mod & SDL_KMOD_CTRL)) {
+                        if (!hudUndo.empty()) {
+                            const auto last = std::move(hudUndo.back());
+                            hudUndo.pop_back();
+                            change(last, false);
+                        }
+                    } else if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) {
+                        auto list = hudEdit.key(ezHud, k == SDLK_LEFT ? "left" : k == SDLK_RIGHT ? "right" : k == SDLK_UP ? "up" : "down");
+                        for (auto& [n, v] : list) {
+                            char b[32];
+                            const double was = std::atof(cvar(n).value_or("0").c_str());
+                            std::snprintf(b, sizeof b, "%g", was + (std::atof(v.c_str()) - was) * times);
+                            v = b;
+                        }
+                        change(list);
+                    } else if (!(ev.key.mod & SDL_KMOD_CTRL)) {
+                        const char* what = k == SDLK_X ? "align_x" : k == SDLK_Y ? "align_y" : k == SDLK_F ? "frame" : k == SDLK_R ? "reset" : k == SDLK_P ? "place" : k == SDLK_H || k == SDLK_DELETE ? (ezHud.shown(hudEdit.selected) ? "hide" : "show") : nullptr;
+                        if (what && !ev.key.repeat) change(hudEdit.key(ezHud, what));
+                    }
+                }
+                if (hudStale) ezHud.configure([&](const std::string& n) { return cvar(n); });  // the next event sees it; the frame draws it
                 continue;
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && swallowText) { swallowText = false; continue; }
@@ -1604,8 +1842,7 @@ int main(int argc, char** argv) {
                         SDL_PushEvent(&e);
                     }
                 } else if (line == "mouse+" || line == "mouse-" || std::sscanf(line.c_str(), "click %d %d", &x, &y) == 2) {  // the left button
-                    float mx = 0, my = 0;
-                    SDL_GetMouseState(&mx, &my);
+                    const float mx = mouseX / mouseScale, my = mouseY / mouseScale;
                     SDL_Event e{};
                     e.button.button = SDL_BUTTON_LEFT;
                     e.button.x = x ? x / mouseScale : mx;
@@ -1684,7 +1921,7 @@ int main(int argc, char** argv) {
             track = ps.playernum;
             qw::Usercmd c;
             for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
-            if (!menu.open && !console.open) {
+            if (!menu.open && !console.open && !hudEditing) {
                 keys(c);
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
             }
@@ -1692,7 +1929,7 @@ int main(int argc, char** argv) {
             c.impulse = std::exchange(play.impulse, std::exchange(play.after, uint8_t{0}));
             session->setCmd(c);
         };
-        if ((playing() || flying) && !menu.open && !console.open) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
+        if ((playing() || flying) && !menu.open && !console.open && !hudEditing) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
             play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * cvarInt("cl_yawspeed")) * (play.left - play.right), 360.0f);
             if (play.lookup != play.lookdown)
                 play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * cvarInt("cl_pitchspeed")) * (play.lookdown - play.lookup), -70.0f, 80.0f);
@@ -1734,7 +1971,8 @@ int main(int argc, char** argv) {
                 session->follow(flying && camMap == mapKey ? here : qw::playerCurrent(ps, whom) ? ps.playerStates[whom].origin : nullptr);
             } else ptracked = {-1, -1};
         }
-        if (const bool grab = steering() && !menu.open && !console.open; grab != grabbed) {
+        if (hudEditing && !hasSource()) hudEditing = false;
+        if (const bool grab = steering() && !menu.open && !console.open && !hudEditing; grab != grabbed) {
             SDL_SetWindowRelativeMouseMode(win, grab);
             grabbed = grab;
         }
@@ -1849,7 +2087,7 @@ int main(int argc, char** argv) {
                 f.onground = own.onground;
                 f.track = who;
                 SDL_GetWindowSizeInPixels(win, &f.width, &f.height);
-                f.game = !menu.open && !console.open;
+                f.game = !menu.open && !console.open && !hudEditing;
                 view = &module->frame(f, session->pending());
                 if (playing() && view->drawn && view->moved && ps.stats[0] > 0) {
                     qw::Motion::Pose at = me;
@@ -1863,6 +2101,7 @@ int main(int argc, char** argv) {
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft});
+            if (demo) demo->watch(scene.tracked);
             if (playing() && ps.lastSequence != teamSequence) {
                 teamSequence = ps.lastSequence;
                 std::vector<std::string> mine;  // the sounds that our player made since the last packet
@@ -1952,7 +2191,7 @@ int main(int argc, char** argv) {
                     for (int k = 0; k < 3; k++) cam.origin[k] = end[k];
                 }
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
-                const bool ownStats = scene.tracked == ps.playernum || (session && session->active() && ps.spectator);
+                const bool ownStats = scene.tracked == ps.playernum || ps.mvd || (session && session->active() && ps.spectator);
                 const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
                 if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
@@ -1984,7 +2223,7 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { play.angles[k] = cam.angles[k]; flySpeed[k] = 0; }
             } else if (flying) {
                 qw::Usercmd c;
-                if (!menu.open && !console.open) keys(c);
+                if (!menu.open && !console.open && !hudEditing) keys(c);
                 qw::PmoveCmd move;
                 for (int k = 0; k < 3; k++) move.angles[k] = cam.angles[k] = play.angles[k];
                 move.forward = c.forward; move.side = c.side; move.up = c.up;
@@ -2055,8 +2294,6 @@ int main(int argc, char** argv) {
                 if (!parser()->mvd && parser()->damageCount > hurtSeen) painUntil = wall + 0.2;
                 hs.pain = wall < painUntil;
                 hs.now = wall;
-                static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
-                                                 "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
                 if (own) {  // Sbar_DrawFrags: the four best
                     std::vector<std::pair<int, int>> order;
                     for (int n = 0; n < qw::kMaxClients; n++)
@@ -2184,6 +2421,8 @@ int main(int argc, char** argv) {
         {  // FPS counter, always on: frames and the mean frame time over the last half second
             static Uint64 fpsSince = SDL_GetTicksNS();
             static unsigned fpsFrames = 0;
+            static double slowest = 0;
+            slowest = std::max(slowest, dt);
             ++fpsFrames;
             const Uint64 t = SDL_GetTicksNS();
             if (t - fpsSince >= 500000000ull) {
@@ -2195,7 +2434,10 @@ int main(int argc, char** argv) {
                     const int pg = parser()->players[parser()->playernum % qw::kMaxClients].ping;
                     line += (line.empty() ? "" : "  ") + std::to_string(pg) + " ms ping";
                 }
-                screens->setFps(line);
+                ezSeen.fps = static_cast<int>(fpsFrames / secs + 0.5);
+                ezSeen.minFps = slowest > 0 ? static_cast<int>(1 / slowest) : 0;
+                slowest = 0;
+                screens->setFps(settings.hudStyle == "ezquake" && settings.showHud && ezHud.box("fps") ? "" : line);
                 fpsSince = t;
                 fpsFrames = 0;
             }
@@ -2228,6 +2470,8 @@ int main(int argc, char** argv) {
                 hs.labels.push_back({name, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
             }
         }
+        if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
+        if (hudEditing) hs.notify.clear(), hs.center.clear(), hs.kills.clear();
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
@@ -2268,7 +2512,8 @@ int main(int argc, char** argv) {
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
-        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0;
+        const bool simpleOurs = cvarInt("gl_simpleitems_ours") != 0;
+        if (assets) assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs;
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)

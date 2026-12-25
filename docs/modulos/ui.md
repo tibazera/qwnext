@@ -150,7 +150,22 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 #### Estilo do HUD (`hud_style`)
 
-`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. Troca em Ajustes > HUD.
+`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
+
+#### HUD por elementos (`hud_style ezquake`, `client/ezhud.{h,cpp}`, `ui/hud_draw.{h,cpp}`)
+
+É o HUD do ezQuake (`scr_newhud 1`): cada elemento tem as suas cvars `hud_NOME_show`, `_place`, `_align_x`, `_align_y`, `_pos_x`, `_pos_y`, `_order`, `_frame`, `_scale`, `_style` e as próprias dele, com os mesmos nomes e padrões. `importcfg` traz o HUD de uma cfg do ezQuake e já liga este estilo.
+
+- **Elementos:** `group1` a `group9`, vida, armadura, barras, rosto, munições, armas, chaves, poderes, runas, dano sofrido, relógios, fps, ping, rede, jogador acompanhado, placares, `frags`, `teamfrags` e `teaminfo`. ponytail: ainda faltam `radar`, `itemsclock`, `mapvote`, `net`, `speed`, `ownfrags`, `tracker`, `notify` e os estilos 5 a 8 das armas (saem como 1 e 3).
+- **Medidas:** em unidades da tela 2D, que é a janela dividida por `vid_conscale` (0, o padrão, dá sempre 432 linhas). `_place` é uma área (`screen`, `top`, `sbar`, `ibar`, `hbar`...) ou outro elemento; `@NOME` conta também a moldura dele. Quem está preso num elemento escondido some junto; `_draw 0` esconde só o próprio.
+- **`EzHud`:** `configure` lê as cvars (só quando alguma muda) e `build` transforma um `EzHudState` em retângulos (`HudQuad`) e caixas (`HudBox`), sem tocar em arquivo nem em GPU. O cliente refaz o estado a cada pacote, ou 50 vezes por segundo, e só monta de novo se algo mudou.
+- **`HudPainter`:** desenha direto no overlay, sem RmlUi e abaixo dos menus. As figuras são reduzidas para perto do tamanho na tela; as letras têm o tamanho exato e vêm de `gl_consolefont` (`off` usa o `conchars` do jogo).
+- **Figuras:** `hud_pictures` é a pasta dentro de `textures/`, com os nomes do ezQuake (`num_0`, `face1`, `inv_rlaunch`...). O que faltar sai de `textures/wad` e depois do `gfx.wad`. `original` usa só o `gfx.wad`. Ajustes > HUD oferece `wad`, `original` e toda pasta `textures/hud_*`.
+- **Relógio da partida:** acertado pelo `status` do KTX (`N min left`) com o `timelimit`; quem entra no meio de um minuto fica certo na mudança seguinte.
+- **`teaminfo`:** ao vivo vem do `//tinfo` do KTX, que o cliente pede com `ti 1` no userinfo. Em MVD, das estatísticas de cada jogador.
+- **No aquecimento do KTX** a vida e a munição podem chegar como 1000 mais o dano causado: o HUD mostra os três últimos algarismos, como o ezQuake.
+
+**Editor (`hud_editor`, ou Ajustes > HUD > Editor do HUD):** abre sobre o jogo ou um demo, com o mouse livre. `HudEdit` transforma mouse e teclas em cvars. Arrastar move; as setas andam 1 unidade (Shift 10); a roda muda a escala, ou a largura de grupos e barras (Shift a altura); `H` mostra e esconde; `X` e `Y` trocam o alinhamento; `F` o fundo; `R` volta ao padrão; `P` e um clique prendem em outro elemento, sem sair do lugar; Ctrl+Z desfaz; Esc salva e sai. A lista ao lado liga e desliga cada um (Tab troca o lado). Durante a edição, elementos vazios ganham valores de exemplo.
 
 **A barra do Quake** é montada por `classicBar` (`src/client/sbar.{h,cpp}`) num campo de 320x48 unidades, de 2,5dp cada: armadura, rosto, vida e munição embaixo; armas, contagens, itens e runas em cima; e os quatro melhores placares. Segue o `sbar.c` do ezQuake: rosto pela vida e pela dor, 666 com o pentagrama, números vermelhos no fim, arma recém-pega piscando por 1 s. As imagens entram no RML como `wad:NOME` (primeiro `textures/wad/NOME.png`, os nomes do ezQuake, então os pacotes de HUD dele servem) ou `wad0:NOME` (só `gfx.wad`), por `loadWadPicture`. O que faltar na nossa arte sai do `gfx.wad`. ponytail: só a barra inteira e centralizada, sem `cl_sbar 0`, `scr_compactHud` e as opções `sbar_draw*`.
 

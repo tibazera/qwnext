@@ -133,6 +133,25 @@ public:
     std::array<PlayerInfo, kMaxClients> players{};
     std::array<PlayerState, kMaxClients> playerStates{};
     std::array<int, 32> stats{};
+    // MVD: everybody's own (dem_stats says whose). `stats` is then a copy of the watched player's.
+    std::array<std::array<int, 32>, kMaxClients> playerStats{};
+    int statsOf = -1;  // whose the message being parsed carries, -1 = simply ours
+    bool forOthers = false;  // the message being parsed went to somebody who is not watched: no centerprint, prints, tints
+    int watched() const { return watched_; }
+    void watch(int slot) {
+        watched_ = slot;
+        if (mvd && slot >= 0 && slot < kMaxClients) stats = playerStats[slot];
+    }
+    // KTX's //tinfo: what a team mate has, some times a second.
+    struct TeamInfo {
+        double when = -1e9;
+        float at[3] = {0, 0, 0};
+        int health = 0, armor = 0, items = 0;
+        std::array<int, 4> counts{};  // shells, nails, rockets, cells
+        std::string nick;             // "" = the player's name
+    };
+    std::array<TeamInfo, kMaxClients> teamInfo{};
+    bool readTeamInfo(const std::string& line);  // "//tinfo CLIENT X Y Z HEALTH ARMOR ITEMS "NICK" SHELLS NAILS ROCKETS CELLS"
     // Every stat as the CSQC module asks for it (getstatf, getstats): the server may send up to 256, as numbers or text.
     std::array<float, 256> statNumbers{};
     std::map<int, std::string> statTexts;
@@ -214,7 +233,14 @@ private:
     void parsePlayerinfo(MsgReader& r);
     void parseTempEntity(MsgReader& r);
     void parseCsqcEntities(MsgReader& r, bool sized);
-    void setStat(int i, float x, int whole) { statNumbers[i] = x; if (i < static_cast<int>(stats.size())) stats[i] = whole; }
+    int watched_ = -1;
+    void setStat(int i, float x, int whole) {
+        const bool small = i < static_cast<int>(stats.size());
+        if (statsOf >= 0 && small) playerStats[statsOf % kMaxClients][i] = whole;
+        if (statsOf >= 0 && statsOf != watched_) return;
+        statNumbers[i] = x;
+        if (small) stats[i] = whole;
+    }
     void parseSound(MsgReader& r);
     void parseSoundExtended(MsgReader& r);
     void addStatic(const EntityState& e);

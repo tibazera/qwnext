@@ -133,9 +133,10 @@ std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name) {
     return wadPicture(vfs, "conchars", 1);
 }
 
-std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed) {
+std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed, const std::string& folder) {
     if (packed)
-        if (auto p = decode(vfs, "textures/wad/" + name)) return p;
+        for (const std::string& f : {folder, std::string("wad")})
+            if (auto p = decode(vfs, "textures/" + f + "/" + name)) return p;
     if (name.size() == 7 && name.rfind("digit_", 0) == 0) {  // letters 18 to 27 of conchars
         const auto all = wadPicture(vfs, "conchars", 8);
         if (!all) return std::nullopt;

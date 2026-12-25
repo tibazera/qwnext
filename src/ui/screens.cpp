@@ -130,7 +130,7 @@ struct Screens::Impl {
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "pt-BR", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
-    std::vector<std::string> charsets = {"off"};
+    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
@@ -558,6 +558,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setHudPictures(std::vector<std::string> names) { impl_->hudPictures = std::move(names); }
 void Screens::setCharsets(std::vector<std::string> names) { impl_->charsets = std::move(names); }
 void Screens::setCharset(std::optional<Picture> p) {
     impl_->charset = p ? impl_->ui->setCharset(std::move(*p)) : std::string();
@@ -650,6 +651,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "teamcolor", m.teamColor, Settings::colorsText(settings.teamColor));
     sync(m.menuModel, "enemycolor", m.enemyColor, Settings::colorsText(settings.enemyColor));
     if (m.page == "settings") {
+        const auto picturesVar = settings.vars.find("hud_pictures");
+        const std::string pictures = picturesVar == settings.vars.end() ? "wad" : picturesVar->second;
         auto num = [](float v, const char* fmt) {
             char b[32];
             std::snprintf(b, sizeof b, fmt, v);
@@ -730,9 +733,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gama (menor clareia)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visível", "Oculto"),
-            step("hud", "Estilo do HUD", settings.hudStyle == "original" ? m.t("Quake original") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remodelado") : m.t("Placas de aço"),
-                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : settings.hudStyle == "placas" ? "original" : "simples"),
-                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "original" : settings.hudStyle == "placas" ? "simples" : "placas")),
+            step("hud", "Estilo do HUD", settings.hudStyle == "ezquake" ? m.t("Elementos do ezQuake") : settings.hudStyle == "original" ? m.t("Quake original") : settings.hudStyle == "simples" || !m.hasArt ? m.t("Quake remodelado") : m.t("Placas de aço"),
+                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "placas" : settings.hudStyle == "placas" ? "ezquake" : settings.hudStyle == "ezquake" ? "original" : "simples"),
+                 std::string("hud_style ") + (settings.hudStyle == "simples" ? "original" : settings.hudStyle == "original" ? "ezquake" : settings.hudStyle == "placas" ? "simples" : "placas")),
+            step("hud", "Editor do HUD (elementos do ezQuake)", m.t("Abrir"), "hud_editor", "hud_editor"),
+            step("hud", "Figuras dos elementos", pictures == "wad" ? m.t("Remodeladas") : pictures == "original" ? m.t("Quake original") : pictures.rfind("hud_", 0) == 0 ? pictures.substr(4) : pictures,
+                 "hud_pictures " + cycle(m.hudPictures, pictures, -1), "hud_pictures " + cycle(m.hudPictures, pictures, 1)),
             toggle("efeitos", "Arma na mão", "r_drawviewmodel", settings.drawViewModel, "Visível", "Oculta"),
             toggle("efeitos", "Luzes dinâmicas", "r_dynamic", settings.dynamicLights, "Ligadas", "Desligadas"),
             toggle("efeitos", "Luzes coloridas", "r_colorlights", settings.colorLights, "Ligadas", "Desligadas"),
@@ -1076,7 +1082,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "pieces", m.pieces, pieces);
         sync(m.hudModel, "best", m.best, hud->best);
     }
-    sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud);
+    sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud && settings.hudStyle != "ezquake");
     const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"
     if (hudOn && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();

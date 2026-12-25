@@ -1,5 +1,6 @@
 #include "client/script.h"
 
+#include "client/ezhud.h"
 #include "proto/qwchar.h"
 
 #include <algorithm>
@@ -201,8 +202,9 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 }
 
 const std::map<std::string, std::string>& scriptDefaults() {
-    static const std::map<std::string, std::string> d = {
-        {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
+    static const std::map<std::string, std::string> d = [] {
+    std::map<std::string, std::string> all = {
+        {"gl_simpleitems_ours", "1"}, {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
         {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},
         {"tp_name_rl", "{&cf13rl&cfff}"}, {"tp_name_lg", "{&c2aalg&cfff}"}, {"tp_name_rlg", "{&cf13rl&cfff}{&c2aag&cfff}"},
@@ -217,6 +219,9 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"tp_name_status_blue", "$B"}, {"tp_name_status_white", "$W"}, {"tp_need_ra", "120"}, {"tp_need_ya", "80"}, {"tp_need_ga", "60"}, {"tp_need_health", "50"},
         {"tp_need_weapon", "87"}, {"tp_need_rl", "1"}, {"tp_need_rockets", "5"}, {"tp_need_cells", "13"}, {"tp_need_nails", "0"}, {"tp_need_shells", "0"},
         {"tp_poweruptextstyle", "0"}, {"tp_tooktimeout", "15"}, {"tp_pointtimeout", "15"}};
+    all.insert(hudDefaults().begin(), hudDefaults().end());
+    return all;
+    }();
     return d;
 }
 

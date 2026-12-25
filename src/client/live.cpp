@@ -140,6 +140,26 @@ public:
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
     CsqcHost* csqc() const { return csqc_ && csqc_->module().ok() ? csqc_.get() : nullptr; }
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
+    NetTimes net() const {
+        NetTimes n;
+        double sum = 0, squares = 0;
+        int came = 0, lost = 0;
+        for (size_t k = 0; k < std::min<size_t>(tripCount_, trips_.size()); k++) {
+            if (trips_[k] < 0) { lost++; continue; }
+            n.least = came ? std::min(n.least, trips_[k]) : trips_[k];
+            n.most = std::max(n.most, trips_[k]);
+            sum += trips_[k];
+            squares += static_cast<double>(trips_[k]) * trips_[k];
+            came++;
+        }
+        if (came) {
+            n.average = static_cast<float>(sum / came);
+            n.deviation = static_cast<float>(std::sqrt(std::max(0.0, squares / came - sum / came * (sum / came))));
+        }
+        if (came + lost) n.loss = 100 * lost / (came + lost);
+        n.stuck = active_ && chan_ && chan_->outgoingSequence() - chan_->incomingAcknowledged() >= kUpdateBackup - 1;
+        return n;
+    }
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
         if (cmd_.impulse && c.impulse) nextImpulse_ = c.impulse;  // and the newest one behind it: shoot, then hide the weapon
@@ -195,6 +215,9 @@ private:
     bool following_ = false;
     Usercmd cmd_;                                // what the next move carries
     uint8_t tapped_ = 0;                         // buttons down at any time since the last move
+    std::array<double, kUpdateBackup> sentAt_{};   // when each of them left
+    std::array<float, 77> trips_{};                // the last second: ms until each packet was answered, -1 = lost on its way here
+    size_t tripCount_ = 0;
     std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
     Clock::time_point start_ = Clock::now();
     UdpSocket sock_;
@@ -436,6 +459,8 @@ void Session::onStufftext(const std::string& text) {
             // fullserverinfo "\\key\\value..." replaces the serverinfo (ezQuake CL_FullServerinfo_f).
             parser_->setServerinfo(rest);
             log("stuff", line);
+        } else if (c == "//tinfo") {
+            parser_->readTeamInfo(line);
         } else if (c == "alias" && !rest.empty()) {  // KTX: alias ready "cmd 012"... the client runs them by name
             const size_t sp = rest.find(' ');
             std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
@@ -597,6 +622,7 @@ void Session::sendMove() {
     w.u8(0);  // packet loss percentage; ponytail: always 0, report the real value when the HUD needs it
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
     if (active_ && csqc_ && csqc_->module().ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
     tapped_ = 0;
@@ -781,6 +807,9 @@ bool Session::step(int maxWaitMs) {
         if (!chan_->process(buf.data(), buf.size(), off)) return true;
         ++packetsIn_;
         dropsIn_ += static_cast<uint64_t>(chan_->dropped());
+        for (int k = std::min(std::max(chan_->dropped(), 0), static_cast<int>(trips_.size())); k > 0; k--) trips_[tripCount_++ % trips_.size()] = -1;
+        if (const int ack = chan_->incomingAcknowledged(); chan_->outgoingSequence() - ack < kUpdateBackup)
+            trips_[tripCount_++ % trips_.size()] = static_cast<float>((clock() - sentAt_[static_cast<size_t>(ack & kUpdateMask)]) * 1000);
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
@@ -924,6 +953,7 @@ PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }
 CsqcHost* LiveSession::csqc() const { return s_->csqc(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }
+NetTimes LiveSession::net() const { return s_->net(); }
 
 Solids solidsOf(const SvcParser& p) {
     Solids s{std::vector<Collision::Physent>(1), {0}};

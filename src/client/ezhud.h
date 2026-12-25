@@ -1,0 +1,118 @@
+// ezQuake's element HUD (hud_NAME_show, _place, _align_x, _pos_x, _frame...): where each element goes and what it draws,
+// in units of the 2D screen (window / vid_conscale). Rules after hud.c, hud_*.c and common_draw.c. No I/O: the client
+// fills the state and draws the quads (ui/hud.h), and hud_editor changes the same cvars through HudEdit.
+#pragma once
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "client/script.h"
+
+namespace qw {
+
+struct HudQuad {
+    std::string pic;  // "" = filled, "#" = a glyph of the charset, else a picture of gfx.wad / textures/wad
+    float x = 0, y = 0, w = 0, h = 0;
+    float uv[4] = {0, 0, 1, 1};
+    std::array<uint8_t, 4> rgba{255, 255, 255, 255};
+    std::array<float, 4> radius{};  // corners of a filled one: top left, top right, bottom right, bottom left
+};
+struct HudBox {  // an element as placed, frame included
+    std::string name;
+    int x = 0, y = 0, w = 0, h = 0;
+};
+
+struct EzHudState {
+    int width = 0, height = 0;   // the 2D screen
+    int console = 0;             // how far down the console comes
+    bool player = false;         // there is somebody to show: playing, or following a player
+    int health = 0, armor = 0, ammo = 0, items = 0, active = 0;
+    std::array<int, 4> counts{};                          // shells, nails, rockets, cells
+    std::array<int, 7> flash{-1, -1, -1, -1, -1, -1, -1};  // 0 to 4 while a weapon just taken flashes
+    bool pain = false;
+    int lostHealth = 0, lostArmor = 0;      // of the last blows
+    int healthFade = 0, armorFade = 0;      // 0 to 16, how visible the two are
+    bool standby = false;                   // no match running
+    int gameTime = 0, timeLimit = 0, demoTime = -1, connected = 0, uptime = 0;  // seconds; demoTime -1 = no demo
+    long long clock = 0;                    // time_t
+    bool blink = false;
+    int fps = 0, minFps = 0;
+    int ping = 0, minPing = 0, maxPing = 0, loss = 0, jitter = 0;  // jitter: tenths of ms, the standard deviation
+    bool demo = false, netProblem = false, hidden = false;  // hidden: the scoreboard or the end of the match
+    bool tracking = false;
+    std::string name, team;                 // the followed player's, in Quake's characters
+    bool teamplay = false;
+    struct Score {
+        std::string name;
+        int frags = 0;
+        bool mine = false;
+        uint32_t top = 0, bottom = 0;       // 0xrrggbb
+        bool operator==(const Score&) const = default;
+    };
+    std::vector<Score> players, teams;      // best first
+    struct Mate {
+        std::string name, team, place;
+        int items = 0, health = 0, armor = 0;
+        std::array<int, 4> counts{};
+        bool enemy = false, self = false;
+        bool operator==(const Mate&) const = default;
+    };
+    std::vector<Mate> mates;
+    bool operator==(const EzHudState&) const = default;
+};
+
+// Every cvar of the elements that exist here, with ezQuake's defaults (part of scriptDefaults).
+const std::map<std::string, std::string>& hudDefaults();
+
+class EzHud {
+public:
+    void configure(const Lookup& cvar);  // reads the cvars: after any change
+    // Lays everything out. editing: with sample values, and an area for elements that have nothing to show now.
+    void build(const EzHudState& s, bool editing = false);
+    std::vector<HudQuad> quads;
+    std::vector<HudBox> boxes;  // in drawing order
+    std::vector<std::string> names() const;
+    std::string value(const std::string& element, const std::string& key) const;  // "" = no such thing
+    bool shown(const std::string& element) const { return value(element, "show") != "0"; }
+    const HudBox* box(const std::string& element) const;
+
+private:
+    struct Element {
+        std::string name;
+        std::map<std::string, std::string, std::less<>> v;
+        double order = 0;
+        bool grow = true, hideFrame = false;
+        bool tried = false, drawn = false;                  // in this layout
+        int x = 0, y = 0, w = 0, h = 0, side = 0, top = 0;  // the inside, and the frame's width around it
+    };
+    std::vector<Element> elements_;
+    std::map<std::string, std::string> other_;  // cvars of the whole HUD
+    struct Painter;
+};
+
+// hud_editor: the mouse and the keys turn into cvars. Coordinates in 2D units.
+class HudEdit {
+public:
+    using Change = std::pair<std::string, std::string>;  // cvar and its new value
+    std::string selected;
+    bool placing = false;  // the next click chooses what the selected element hangs on
+    std::string at(const EzHud& hud, float x, float y) const;  // the element on top there, "" = none
+    std::vector<Change> press(const EzHud& hud, float x, float y);
+    std::vector<Change> drag(const EzHud& hud, float x, float y);
+    void release() { dragging_ = false; }
+    std::vector<Change> wheel(const EzHud& hud, float dy, bool other) const;  // the size; other = the height of a group or bar
+    // left, right, up, down, hide, show, align_x, align_y, frame, reset, place
+    std::vector<Change> key(const EzHud& hud, const std::string& what);
+
+private:
+    bool dragging_ = false;
+    float fromX_ = 0, fromY_ = 0;
+    double startX_ = 0, startY_ = 0;
+};
+
+}  // namespace qw

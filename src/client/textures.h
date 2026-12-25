@@ -33,8 +33,8 @@ std::vector<std::string> charsetNames(const Vfs& vfs);
 std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name);
 
 // A picture of gfx.wad by its name (num_0, sbar...), with real transparency and enlarged 8 times without blur; packed: the
-// one of textures/wad first, as in ezQuake.
-std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed);
+// one of textures/wad first, as in ezQuake; folder: another one there, before it.
+std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed, const std::string& folder = "wad");
 
 // Where a pack keeps the skin of a model: progs/g_rock.mdl, skin 0 -> textures/models/g_rock_0, textures/g_rock_0.
 std::vector<std::string> skinNames(const std::string& model, int skin);

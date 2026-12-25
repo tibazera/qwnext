@@ -108,22 +108,24 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_print: {
                 int level = r.u8();
                 std::string s = r.str();
-                if (ev_.print) ev_.print(level, s);
+                if (ev_.print && !forOthers) ev_.print(level, s);
                 break;
             }
-            case svc_centerprint: centerprint = r.str(); ++centerprintCount; break;
+            case svc_centerprint: {
+                std::string s = r.str();
+                if (!forOthers) centerprint = std::move(s), ++centerprintCount;
+                break;
+            }
             case svc_stufftext: {
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});
-                if (s == "bf\n" || s == "bf") ++bonusCount;
+                if (!forOthers && (s == "bf\n" || s == "bf")) ++bonusCount;
                 if (ev_.stufftext) ev_.stufftext(s);
                 break;
             }
             case svc_damage:
-                damageArmor = r.u8();
-                damageBlood = r.u8();
+                if (const int armor = r.u8(), blood = r.u8(); !forOthers) damageArmor = armor, damageBlood = blood, ++damageCount;
                 skipCoords(r, 3);
-                ++damageCount;
                 break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
@@ -410,6 +412,8 @@ void SvcParser::parseServerData(MsgReader& r) {
     rdBaselines.clear();
     rdValid = false;
     stats = {};
+    playerStats = {};
+    teamInfo = {};
     lightstyles = {};  // CL_ClearState: the new map sends its own
     paused = intermission = false;
     beams = {};
@@ -974,6 +978,19 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
             st.move[k] = e.move[k];
         }
     }
+}
+
+bool SvcParser::readTeamInfo(const std::string& line) {
+    TeamInfo t;
+    int slot = -1, used = 0;
+    if (std::sscanf(line.c_str(), "//tinfo %d %f %f %f %d %d %d \"%n", &slot, &t.at[0], &t.at[1], &t.at[2], &t.health, &t.armor, &t.items, &used) != 7 || !used || slot < 0 || slot >= kMaxClients) return false;
+    const size_t end = line.find('"', static_cast<size_t>(used));
+    if (end == std::string::npos) return false;
+    t.nick = line.substr(static_cast<size_t>(used), std::min<size_t>(end - static_cast<size_t>(used), 32));
+    std::sscanf(line.c_str() + end + 1, "%d %d %d %d", &t.counts[0], &t.counts[1], &t.counts[2], &t.counts[3]);  // older servers send none
+    t.when = now;
+    teamInfo[static_cast<size_t>(slot)] = std::move(t);
+    return true;
 }
 
 void SvcParser::setServerinfo(std::string info) {

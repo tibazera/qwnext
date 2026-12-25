@@ -27,6 +27,7 @@ public:
     bool finished() const { return finished_; }  // end of file or the EndOfDemo disconnect
     double time() const { return clock_; }       // seconds since the first record
     const SvcParser& parser() const { return *parser_; }
+    void watch(int slot) { parser_->watch(slot); }  // MVD: whose stats parser().stats are
     double nextTime() const;                     // clock value at which the next record is due; time() when unknown
     std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
     int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)

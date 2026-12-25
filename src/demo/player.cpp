@@ -76,9 +76,10 @@ bool DemoPlayer::advanceMvd() {
         if (mvdPos_ + 2 > mvdData_.size()) { finished_ = true; return true; }
         if (t != mvdTime_ || mvdSeq_ == 0) ++mvdSeq_;
         mvdTime_ = t;
-        const int type = mvdData_[mvdPos_ + 1] & 7;
+        const int type = mvdData_[mvdPos_ + 1] & 7, who = mvdData_[mvdPos_ + 1] >> 3;
         size_t at = mvdPos_ + 2;
         bool hidden = false;
+        uint32_t to = 0xffffffff;  // the players it went to
         if (type == dem_set) {
             if (at + 8 > mvdData_.size()) { finished_ = true; return true; }
             mvdPos_ = at + 8;
@@ -86,7 +87,8 @@ bool DemoPlayer::advanceMvd() {
         }
         if (type == dem_multiple) {
             if (at + 4 > mvdData_.size()) { finished_ = true; return true; }
-            hidden = i32(at) == 0;
+            to = i32(at);
+            hidden = to == 0;
             at += 4;
         } else if (type != dem_read && type != dem_single && type != dem_stats && type != dem_all) {
             error_ = "corrupt MVD: record type " + std::to_string(type) + " at byte " + std::to_string(mvdPos_);
@@ -105,6 +107,10 @@ bool DemoPlayer::advanceMvd() {
         try {
             MsgReader r(mvdData_.data() + at, len);
             parser_->now = mvdTime_;
+            if (type == dem_single) to = 1u << who;
+            const int eye = parser_->watched();
+            parser_->forOthers = (type == dem_single || type == dem_multiple) && eye >= 0 && !(to >> eye & 1);  // CL_ReadDemoMessage
+            parser_->statsOf = type == dem_stats ? who : -1;
             parser_->parse(r, mvdSeq_, mvdSeq_);
         } catch (const std::exception& e) {
             error_ = std::string("demo parse error at ") + std::to_string(clock_) + " s: " + e.what();
