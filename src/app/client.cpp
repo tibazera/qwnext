@@ -748,7 +748,7 @@ int main(int argc, char** argv) {
             else if (!o->killer.empty()) (o->teamkill ? tally[o->killer].mates : tally[o->killer].kills)++;
             const bool mine = !myName.empty() && (o->killer == myName || o->victim == myName);
             if (mine && o->killer == myName && !o->victim.empty() && !ours(o->victim) && !o->teamkill && !o->suicide) {
-                ownFrag = myName + " > " + o->victim;
+                ownFrag = cvar("r_tracker_own_frag_prefix").value_or("") + o->victim;
                 fragAt = wall;
                 fragSlot = me;
             }
@@ -761,10 +761,26 @@ int main(int argc, char** argv) {
                 const bool killerUs = !myName.empty() && o->killer == myName, victimUs = !myName.empty() && o->victim == myName;
                 if (const std::string kind = qw::trackerColor(*o, ours(o->killer), ours(o->victim), killerUs, victimUs); !kind.empty())
                     if (const std::string css = qw::trackerRgb(cvar("r_tracker_color_" + kind).value_or("")); !css.empty()) kills.back().second.left = kills.back().second.right = css;
+                const auto quad = [&](const std::string& n) {
+                    const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
+                    if (n.empty() || at >= names.size()) return false;
+                    if (playing() && static_cast<int>(at) == ps.playernum) return (ps.stats[15] & (1 << 22)) != 0;
+                    if (ps.mvd) return (ps.playerStats[at][15] & (1 << 22)) != 0;
+                    return std::any_of(scene.entities.begin(), scene.entities.end(), [&](const qw::SceneEntity& e) { return e.slot == static_cast<int>(at) && (e.effects & 64); });
+                };
+                if (const std::string css = qw::trackerRgb(cvar("r_tracker_color_quadfrag").value_or("")); !css.empty() && quad(o->killer)) {
+                    kills.back().second.left = css;
+                    if (cvarInt("r_tracker_color_quadfrag_colorfix")) kills.back().second.right = css;
+                }
                 const std::string mate = cvar("r_tracker_string_teammate").value_or("teammate");
                 for (std::string* n : {&kills.back().second.killer, &kills.back().second.victim})
                     if (*n == "teammate") *n = mate;
                     else if (const int most = std::abs(cvarInt("r_tracker_name_width")); most) n->resize(std::min(n->size(), static_cast<size_t>(most)));
+                if (o->suicide || (o->killer.empty() && !o->teamkill)) {
+                    qw::HudState::Kill& k = kills.back().second;
+                    if (const std::string how = cvar(o->suicide ? "r_tracker_string_suicides" : "r_tracker_string_died").value_or(""); !how.empty() && k.killer.empty())
+                        k.killer = std::exchange(k.victim, how), k.look = ours(o->victim) ? "bad" : "";
+                }
             }
             // r_tracker_streaks: frags in a row without dying, told at 5, 10, 15, 20, 50 and 100 and when they end
             const std::string dead = o->victim.empty() && o->suicide ? o->killer : o->victim;
@@ -2845,6 +2861,7 @@ int main(int argc, char** argv) {
             if (cvarInt("r_tracker_reverse")) std::reverse(hs.kills.begin(), hs.kills.end());
             hs.killsScale = std::clamp(cvarFloat("r_tracker_scale"), 0.5f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
+            hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
                 // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then
@@ -2902,6 +2919,9 @@ int main(int argc, char** argv) {
                         std::snprintf(fill, sizeof fill, "#000000%02x", static_cast<unsigned>(dark * 255 + 0.5f));
                         hs.scoreFade = fill;
                     }
+                    // scr_scoreboard_forcecolors: in the colours of teamcolor and enemycolor, where the server lets them be used
+                    const qw::ForcedLooks forced = qw::allowedLooks({settings.teamColor, settings.enemyColor}, playing() && !ps.spectator ? std::atoi(info("fpd").c_str()) : 0);
+                    const std::string myTeam = me >= 0 ? qw::infoStr(ps.players[me].userinfo, "team") : "";
                     struct Sum { int frags = 0, players = 0, ping = 0, pl = 0; std::string top, bottom; };
                     std::map<std::string, Sum> teams;
                     std::vector<std::pair<int, qw::HudState::Row>> rows;
@@ -2910,11 +2930,13 @@ int main(int argc, char** argv) {
                         const std::string own = qw::infoStr(pi.userinfo, "name");
                         std::string name = shownName(own);
                         if (name.empty()) continue;
-                        if (const int chat = std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()); chat && cvarInt("scr_scoreboard_afk")) name += chat & 2 ? " (afk)" : " (chat)";
+                        if (const int chat = std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()); chat && cvarInt("scr_scoreboard_afk") && !(chat & 2 && cvarInt("scr_scoreboard_afk_style") == 1 && pi.userinfo.find("\\*spectator\\1") == std::string::npos)) name += chat & 2 ? " (afk)" : " (chat)";
                         if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) { hs.spectators += (hs.spectators.empty() ? "" : ", ") + name; continue; }
-                        const int c = qw::playerColors(pi.userinfo);
+                        const bool mate = k == me || (!myTeam.empty() && qw::infoStr(pi.userinfo, "team") == myTeam);
+                        const int look = !cvarInt("scr_scoreboard_forcecolors") ? -1 : mate ? forced.teamColors : forced.enemyColors, c = look >= 0 ? look : qw::playerColors(pi.userinfo);
                         qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),
                                             std::to_string(std::max(0, static_cast<int>((ps.now - pi.entered) / 60))), kColor[(c >> 4) % 14], kColor[(c & 15) % 14], k == me};
+                        if (cvarInt("scr_scoreboard_afk") && cvarInt("scr_scoreboard_afk_style") == 1 && std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()) & 2) r.minutes = "afk";
                         r.lagging = pi.ping >= 100;
                         r.losing = pi.pl > 0;
                         if (const auto t = tally.find(qw::qwReadable(own)); hs.stats && t != tally.end())

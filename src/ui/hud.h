@@ -29,6 +29,7 @@ struct HudState {
     std::vector<Kill> kills;
     bool killsRight = true;
     float killsScale = 1;
+    bool killsWeaponFirst = false;
     bool pain = false;    // hurt in the last 0.2 s
     double now = 0;       // seconds, for the weapons that flash when taken
     struct Frags {  // the four best, on Quake's bar: "[12]" for our own

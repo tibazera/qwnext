@@ -242,7 +242,7 @@ struct Screens::Impl {
         bool operator==(const Piece&) const = default;
     };
     struct Kill {
-        std::string killer, icon, how, victim, look, left, right;  // icon: the weapon's picture, or how: the death in words
+        std::string killer, icon, how, after, victim, look, left, right;  // icon: the weapon's picture, or how: the death in words
         bool operator==(const Kill&) const = default;
     };
     std::vector<Kill> kills;
@@ -622,6 +622,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         p.RegisterMember("killer", &Screens::Impl::Kill::killer);
         p.RegisterMember("icon", &Screens::Impl::Kill::icon);
         p.RegisterMember("how", &Screens::Impl::Kill::how);
+        p.RegisterMember("after", &Screens::Impl::Kill::after);
         p.RegisterMember("victim", &Screens::Impl::Kill::victim);
         p.RegisterMember("look", &Screens::Impl::Kill::look);
         p.RegisterMember("left", &Screens::Impl::Kill::left);
@@ -1019,11 +1020,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
             pick("hud", "Size of the frag list", "r_tracker_scale", var("r_tracker_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.4"}, {"Huge", "2"}}),
             toggle("hud", "Newest frag", "r_tracker_reverse", var("r_tracker_reverse") != "0", "On top", "At the bottom"),
+            toggle("hud", "Weapon in the frag list", "r_tracker_weapon_first", var("r_tracker_weapon_first") != "0", "Before the names", "Between the names"),
             tints("hud", "Color of our frags", "r_tracker_color_myfrag"),
             tints("hud", "Color when we are fragged", "r_tracker_color_fragonme"),
+            tints("hud", "Name of who frags with quad", "r_tracker_color_quadfrag"),
             toggle("hud", "Frag streaks in the frag list", "r_tracker_streaks", var("r_tracker_streaks") != "0", "Shown", "Hidden"),
             toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
             toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
+            toggle("hud", "Player colors on the scoreboard", "scr_scoreboard_forcecolors", var("scr_scoreboard_forcecolors") != "0", "Team and enemy colors", "As each player chose"),
             pick("hud", "Scoreboard size", "scr_scoreboard_scale", var("scr_scoreboard_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),
             pick("hud", "Darker view behind the scoreboard", "scr_scoreboard_fadescreen", var("scr_scoreboard_fadescreen"), {{"Off", "0"}, {"A little", "0.4"}, {"Much", "0.75"}}),
             toggle("hud", "Time of day on the scoreboard", "scr_scoreboard_showclock", var("scr_scoreboard_showclock") != "0", "Shown", "Hidden"),
@@ -1438,7 +1442,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 const auto w = m.weaponIcons.find(k.weapon);
                 const auto how = kHow.find(k.weapon);
                 const bool pic = m.hasArt && w != m.weaponIcons.end();
-                kills.push_back({k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, k.victim, k.look, k.left, k.right});
+                const bool last = hud->killsWeaponFirst && k.look.find("streak") == std::string::npos;  // the weapon, then both names
+                kills.push_back({last ? "" : k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, last ? k.killer : "", k.victim, k.look, k.left, k.right});
             }
         sync(m.hudModel, "kills", m.kills, kills);
         sync(m.hudModel, "kills_size", m.killsSize, std::to_string(static_cast<int>(15 * hud->killsScale + 0.5f)) + "dp");
