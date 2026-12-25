@@ -159,6 +159,17 @@ int fail(const std::string& what) {
     return 1;
 }
 
+// Where the settings are: qwnext/configs/ in the Quake folder. The files of before, loose in the Quake folder, are copied there once and stay.
+std::string settingsFile(const std::string& basedir) {
+    namespace fs = std::filesystem;
+    const fs::path base = qw::utf8Path(basedir), dir = base / qw::kOwnFolder / "configs";
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (!fs::exists(dir / "qwnext.cfg", ec))
+        for (const char* f : {"arsenal.txt", "qwnext.cfg"}) fs::copy_file(base / f, dir / f, fs::copy_options::skip_existing, ec);
+    return utf8(dir / "qwnext.cfg");
+}
+
 // Without --basedir: the folder that has id1/pak0.pak, the working directory first, then the executable's folder.
 std::string findBasedir() {
     std::error_code ec;
@@ -215,7 +226,7 @@ int main(int argc, char** argv) {
     std::deque<std::pair<double, std::string>> selftestDo;  // --selftest-do SECONDS:LINE (repeatable, in order): console lines typed then
     std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
     std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
-    std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext.cfg; the selftest uses its own)
+    std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext/configs/qwnext.cfg; the selftest uses its own)
     std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos[:SEARCH]|home FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
@@ -276,7 +287,7 @@ int main(int argc, char** argv) {
             return fail("selftest-page: cannot copy " + configPath);
         configPath = utf8(selftestDir / "qwnext.cfg");
     }
-    if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
+    if (configPath.empty()) configPath = settingsFile(basedir);
     const std::string settingsPath = configPath;
     qw::Settings settings = qw::Settings::load(settingsPath);
     if (settings.vars.contains("rate") && !qw::validRate(settings.vars.at("rate"))) settings.vars.erase("rate");
@@ -311,9 +322,9 @@ int main(int argc, char** argv) {
     r->setRenderScale(settings.renderScale);
     r->setFsr(settings.fsr);
     r->setGamma(settings.gamma);
-    // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe.
+    // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe, else qwnext/ui in the Quake folder.
     if (uiDir.empty())
-        for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui"})
+        for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui", basedir + "/" + qw::kOwnFolder + "/ui"})
             if (FILE* f = std::fopen((c + "/rml/menu.rml").c_str(), "rb")) { std::fclose(f); uiDir = c; break; }
     if (uiDir.empty()) return fail("UI documents not found (ui/rml/menu.rml); pass --ui DIR");
     std::unique_ptr<qw::Screens> screens;
@@ -358,6 +369,7 @@ int main(int argc, char** argv) {
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
     qw::Director director;
+    struct { std::string name; bool follow = false, asked = false; std::string follower; } sought;  // find, find_and_follow
     bool flying = false;       // watching with the camera free, following nobody
     float flySpeed[3] = {0, 0, 0};
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
@@ -612,7 +624,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -947,7 +959,7 @@ int main(int argc, char** argv) {
         const std::string dir = qw::safeRelative(cvar(var).value_or(""));
         return dir.empty() ? std::string(fallback) : dir;
     };
-    const auto matchTemp = [&] { return basedir + "/" + gameFolder("demo_dir", "qw") + "/temp/_!_temp_!_.qwd"; };
+    const auto matchTemp = [&] { return basedir + "/" + gameFolder("demo_dir", "qwnext/demos") + "/temp/_!_temp_!_.qwd"; };
     const auto matchFile = [&](const std::string& dir, const char* ext) {  // the first free NAME_000.ext, its folder made
         const std::string base = basedir + "/" + dir + "/" + match.name;
         std::error_code ec;
@@ -961,7 +973,7 @@ int main(int argc, char** argv) {
     };
     const auto saveMatchDemo = [&] {
         match.ready = false;
-        const std::string to = matchFile(gameFolder("demo_dir", "qw"), "qwd");
+        const std::string to = matchFile(gameFolder("demo_dir", "qwnext/demos"), "qwd");
         std::error_code ec;
         if (!to.empty()) std::filesystem::rename(qw::utf8Path(matchTemp()), qw::utf8Path(to), ec);
         console.print(to.empty() || ec ? "match demo: could not save " + match.name : "match demo saved: " + to);
@@ -983,7 +995,7 @@ int main(int argc, char** argv) {
         }
         if (console.log) {
             console.log = nullptr;
-            if (const std::string to = keep ? matchFile(gameFolder("log_dir", "qw/logs"), "log") : ""; !to.empty()) std::ofstream(qw::utf8Path(to), std::ios::binary) << match.log;
+            if (const std::string to = keep ? matchFile(gameFolder("log_dir", "qwnext/logs"), "log") : ""; !to.empty()) std::ofstream(qw::utf8Path(to), std::ios::binary) << match.log;
         }
     };
     const auto matchFrame = [&] {
@@ -1023,7 +1035,7 @@ int main(int argc, char** argv) {
             else if (ours) name();
             size_t others = 0;
             for (size_t i = 0; i < ps.players.size(); i++) others += static_cast<int>(i) != ps.playernum && !ps.players[i].userinfo.empty() && qw::infoStr(ps.players[i].userinfo, "*spectator").empty();
-            if (cvarInt("match_auto_sshot") && ours && others) shotPath = matchFile(gameFolder("sshot_dir", "qw/screenshots"), "png");
+            if (cvarInt("match_auto_sshot") && ours && others) shotPath = matchFile(gameFolder("sshot_dir", "qwnext/screenshots"), "png");
         } else if (match.running && !match.standby && standby) endMatch(true);
         match.standby = standby;
         match.over = ps.intermission;
@@ -1221,6 +1233,64 @@ int main(int argc, char** argv) {
         if (c == "place") {
             if (w.size() != 3 || !qw::validPlace(w[1], w[2], cvar)) console.print("usage: place ELEMENT AREA");
             else setVar("hud_" + qw::lowerName(w[1]) + "_place", qw::lowerName(w[2]));
+            return;
+        }
+        if (c == "find" || c == "find_and_follow") {  // where somebody plays or watches; the answer may need the server list first
+            sought = {qw::lowerName(rest()), c != "find", true};
+            if (sought.name.empty()) { sought = {}; console.print("usage: " + c + " NAME"); return; }
+            if (!browsed && !browser.busy()) { browser.refresh(qw::kDefaultMasters); browsed = true; }
+            if (browser.busy()) console.print(c + ": asking the servers...");
+            return;
+        }
+        if (c == "cam_pos" || c == "cam_angles") {
+            float* const now = c == "cam_pos" ? cam.origin : cam.angles;
+            std::istringstream given(rest());
+            const std::vector<std::string> to{std::istream_iterator<std::string>(given), {}};
+            if (to.empty()) { console.print("\"" + qw::numberText(now[0]) + " " + qw::numberText(now[1]) + " " + qw::numberText(now[2]) + "\""); return; }
+            float v[3];
+            bool good = to.size() == 3;
+            for (size_t k = 0; good && k < 3; k++) {
+                char* end = nullptr;
+                v[k] = std::strtof(to[k].c_str(), &end);
+                good = !*end && std::fabs(v[k]) <= 65536;
+            }
+            if (!good) { console.print("usage: " + c + " or " + c + " X Y Z"); return; }
+            if (!watching()) { console.print(c + ": only while watching"); return; }
+            autoTrack = false;
+            flying = true;
+            for (int k = 0; k < 3; k++) { now[k] = v[k]; if (c == "cam_angles") play.angles[k] = v[k]; flySpeed[k] = 0; }
+            return;
+        }
+        if (c == "eval" || (c == "set_eval" && w.size() >= 3 && qw::Settings::scriptName(w[1]))) {
+            std::string text;
+            for (size_t k = c == "eval" ? 1 : 2; k < w.size(); k++) text += w[k] + " ";
+            const auto v = qw::evaluate(text, valueOf);
+            if (!v) console.print(c + ": not understood: " + text);
+            else if (c == "eval") console.print(*v);
+            else setVar(qw::lowerName(w[1]), *v);
+            return;
+        }
+        if (c == "clipboard") { SDL_SetClipboardText(rest().c_str()); return; }
+        if (c == "cmdlist_re" || c == "cvarlist_re" || c == "unalias_re" || c == "unset_re" || c == "cvar_reset_re") {
+            auto names = c == "unalias_re" ? settings.aliases : c == "unset_re" ? settings.vars : qw::scriptDefaults();
+            if (c == "cvarlist_re") for (const auto& [n, v] : settings.vars) names[n] = v;
+            if (c == "cmdlist_re") { names.clear(); for (const std::string& n : kCommands) names[n]; }
+            const auto matches = qw::matchingNames(w.size() == 2 ? w[1] : "", names);
+            if (!matches) { console.print("usage: " + c + " PATTERN"); return; }
+            for (const auto& n : *matches) {
+                if (c == "cmdlist_re") console.print(n);
+                else if (c == "cvarlist_re") console.print(n + " \"" + names.at(n) + "\"");
+                else runCommand({c.substr(0, c.size() - 3), n});
+            }
+            return;
+        }
+        if (c == "sizeup" || c == "sizedown") {
+            setVar("scr_viewsize", qw::numberText(std::clamp(cvarFloat("scr_viewsize") + (c == "sizeup" ? 10.0f : -10.0f), 30.0f, 120.0f)));
+            return;
+        }
+        if (c == "dns") {
+            const auto a = w.size() == 2 ? qw::Addr::resolve(w[1].find(':') == std::string::npos ? w[1] + ":27500" : w[1]) : std::nullopt;
+            console.print(a ? w[1] + ": " + a->str() : w.size() == 2 ? "dns: " + w[1] + " was not found" : "usage: dns NAME");
             return;
         }
         if (c == "toggle_re") {
@@ -1506,10 +1576,10 @@ int main(int argc, char** argv) {
             else console.print(match.recording ? "match_save: the match is still being recorded" : "match_save: nothing to save");
             return;
         }
-        if (c == "screenshot") {  // screenshot [NAME]: qw/screenshots/NAME.png
+        if (c == "screenshot") {  // screenshot [NAME]: qwnext/screenshots/NAME.png
             std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
             if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("usage: screenshot [NAME] (no folder or extension)"); return; }
-            shotPath = basedir + "/" + gameFolder("sshot_dir", "qw/screenshots") + "/" + n + ".png";
+            shotPath = basedir + "/" + gameFolder("sshot_dir", "qwnext/screenshots") + "/" + n + ".png";
             return;
         }
         if (c == "toggleconsole") { console.open = !console.open; swallowText = console.open; return; }
@@ -1600,7 +1670,9 @@ int main(int argc, char** argv) {
             if (!vfs->read("maps/" + map + ".bsp")) { std::fprintf(stderr, "qwnext: map: no maps/%s.bsp\n", map.c_str()); console.print("map: cannot find maps/" + map + ".bsp"); return; }
             std::string why;
             const char* dir = SDL_GetBasePath();
-            const std::string address = localServer.start(dir ? dir : "", basedir, map, why);
+            std::error_code ec;
+            const std::string own = basedir + "/" + qw::kOwnFolder + "/";  // the package keeps server/ there
+            const std::string address = localServer.start(std::filesystem::is_directory(qw::utf8Path(own + "server"), ec) ? own : dir ? dir : "", basedir, map, why);
             if (address.empty()) { console.print("map: " + why); std::fprintf(stderr, "qwnext: map: %s\n", why.c_str()); return; }
             joinAsSpectator = false;
             menu.input = address;
@@ -1700,7 +1772,7 @@ int main(int argc, char** argv) {
             else if (w.size() != 2 || !qw::recordName(w[1])) console.print("usage: record NAME (no extension or folder)");
             else {
                 std::error_code ec;
-                const std::string dir = basedir + "/" + gameFolder("demo_dir", "qw"), path = dir + "/" + w[1] + ".qwd";
+                const std::string dir = basedir + "/" + gameFolder("demo_dir", "qwnext/demos"), path = dir + "/" + w[1] + ".qwd";
                 std::filesystem::create_directories(qw::utf8Path(dir), ec);
                 if (session->recording()) console.print("record: already recording (stop ends it)");
                 else console.print(session->startRecord(path) ? "recording " + path : "record: cannot create " + path);
@@ -1739,15 +1811,26 @@ int main(int argc, char** argv) {
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             settings.gfxPreset = it->first;
             saveSettings();
-        } else if (c == "cfg_save" || (c == "cfg_load" && w.size() != 2)) {  // under a name, beside qwnext.cfg
-            const auto folder = qw::utf8Path(settingsPath).parent_path() / "configs";
+        } else if (c == "cfg_save" || (c == "cfg_load" && w.size() != 2)) {  // under a name, beside qwnext.cfg; with a part (hud, video...), only that part
+            const auto folder = qw::utf8Path(settingsPath).parent_path();
             std::error_code ec;
             if (w.size() == 1) {
                 std::string names;
                 for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
-                    if (it->path().extension() == ".cfg") names += (names.empty() ? "" : " ") + utf8(it->path().stem());
-                console.print("usage: " + c + " NAME" + (names.empty() ? "" : "   saved: " + names));
-            } else if (w.size() != 2 || !qw::Settings::scriptName(w[1])) console.print("cfg_save: letters, digits and _ in the name");
+                    if (it->path().extension() == ".cfg" && it->path().filename() != "qwnext.cfg") names += (names.empty() ? "" : " ") + utf8(it->path().stem());
+                console.print("usage: " + c + (c == "cfg_save" ? " NAME [PART]" : " NAME") + (names.empty() ? "" : "   saved: " + names));
+                std::string parts;
+                for (const auto& [word, title] : qw::Settings::cfgParts()) parts += " " + word;
+                if (c == "cfg_save") console.print("parts:" + parts);
+            } else if (c != "cfg_save" || w.size() > 3 || w[1].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos || qw::lowerName(w[1]) == "qwnext")
+                console.print("cfg_save: letters, digits, - and _ in the name, and not qwnext, which is the file in use");
+            else if (w.size() == 3) {
+                const std::string text = settings.partOf(qw::lowerName(w[2]));
+                std::ofstream f(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"), std::ios::binary);
+                if (!text.empty()) f << text;
+                f.close();
+                console.print(text.empty() ? "cfg_save: there is no part " + w[2] + " (cfg_save alone lists them)" : f ? w[2] + " settings saved as " + qw::lowerName(w[1]) : "cfg_save: could not write the file");
+            }
             else {
                 std::filesystem::create_directories(folder, ec);
                 const std::string path = utf8(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
@@ -1757,7 +1840,7 @@ int main(int argc, char** argv) {
             const std::string kept = settingsPath + ".before-reset";
             const bool undo = w.size() == 2 && w[1] == "undo";
             std::error_code ec;
-            const std::string named = c != "cfg_load" || !qw::Settings::scriptName(w[1]) ? "" : utf8(qw::utf8Path(settingsPath).parent_path() / "configs" / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
+            const std::string named = c != "cfg_load" || !qw::Settings::scriptName(w[1]) ? "" : utf8(qw::utf8Path(settingsPath).parent_path() / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
             if (c == "cfg_load") {
                 if (named.empty() || !std::filesystem::exists(qw::utf8Path(named), ec)) { console.print("cfg_load: there is no " + w[1]); return; }
             } else if (w.size() > 2 || (w.size() == 2 && !undo)) { console.print("usage: cfg_reset [undo]"); return; }
@@ -1766,7 +1849,7 @@ int main(int argc, char** argv) {
             fresh.name = settings.name;
             fresh.fullscreen = settings.fullscreen;
             if (!named.empty()) {
-                fresh = qw::Settings::load(named), fresh.fullscreen = settings.fullscreen;
+                fresh = qw::Settings::load(named, settings), fresh.fullscreen = settings.fullscreen;
                 if (!settings.save(kept)) { console.print("cfg_load: could not keep a copy of your settings, nothing changed"); return; }
             } else if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
             else if (settings.serialize() == fresh.serialize()) { console.print("cfg_reset: already at the defaults"); return; }  // and the kept file stays good
@@ -1855,11 +1938,11 @@ int main(int argc, char** argv) {
             }
             console.print("renderscale " + std::to_string(settings.renderScale));
         }
-        else if (c == "exec" || c == "serverexec") {  // a QWNext-syntax .cfg: each line runs as typed (qw/, id1/ or the base folder)
+        else if (c == "exec" || c == "serverexec") {  // a QWNext-syntax .cfg: each line runs as typed (qwnext/configs/, qwnext/, qw/, id1/ or the base folder)
             std::string text;
             bool found = false;
             if (w.size() == 2)
-                for (const std::string& dir : {std::string(), basedir + "/qw/", basedir + "/id1/", basedir + "/"}) {
+                for (const std::string& dir : {std::string(), basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/id1/", basedir + "/"}) {
                     std::ifstream f(qw::utf8Path(dir + w[1]), std::ios::binary);
                     if (f) { text.assign(std::istreambuf_iterator<char>(f), {}); found = text.size() <= (1u << 20); break; }
                 }
@@ -2359,7 +2442,7 @@ int main(int argc, char** argv) {
     // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
     using Clock = std::chrono::steady_clock;
     double tLoop = 0, tUi = 0, tPresent = 0;
-    for (const std::string& dir : {basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
+    for (const std::string& dir : {basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
     while (!quit) {
         int most = settings.maxFps;
@@ -3521,9 +3604,24 @@ int main(int argc, char** argv) {
             mapsListed = true;
         }
         if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
-        else if (!demosListed) { screens->setDemos(listDemos(basedir, gameFolder("demo_dir", "qw"))); demosListed = true; }
+        else if (!demosListed) { screens->setDemos(listDemos(basedir, gameFolder("demo_dir", "qwnext/demos"))); demosListed = true; }
         matchFrame();
         browser.poll(SDL_GetTicksNS() / 1e6);
+        if (sought.asked && !browser.busy()) {
+            sought.asked = false;
+            int found = 0;
+            std::string where, who;
+            for (const qw::ServerInfo& s : browser.servers())
+                for (const auto& person : s.people) {
+                    const std::string name = qw::qwReadable(person.name);
+                    if (qw::lowerName(name).find(sought.name) == std::string::npos) continue;
+                    if (++found == 1) where = s.addr.str(), who = name;
+                    if (found <= 20) console.print(name + (person.spectator ? " watches " : " plays ") + "on " + s.addr.str() + "  " + s.map + "  " + s.name);
+                }
+            if (!found) console.print("find: nobody called " + sought.name + " on the servers of the list (F5 on the Servers page asks again)");
+            if (found && sought.follow) runCommand({"observe", where}), sought.follower = who;
+        }
+        if (!sought.follower.empty() && session && session->active() && watching() && followName(sought.follower)) sought.follower.clear(), autoTrack = false;
         {  // FPS counter, always on: frames and the mean frame time over the last half second
             static Uint64 fpsSince = SDL_GetTicksNS();
             static unsigned fpsFrames = 0;

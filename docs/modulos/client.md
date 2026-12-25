@@ -72,7 +72,7 @@ Uma skin é uma pasta `arsenal/ARMA/ID` na pasta do jogo ou num `.pk3`, com ARMA
 
 O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e centro do original, para nada tampar a tela nem deixar um projétil mais visível. O que já cabe na caixa do original fica como está: as armas do Quake continuam atrás do olho, e medir por elas esticava as skins. Um modelo de um quadro só anda com o recuo do original; com outro número de quadros é recusado, com aviso no terminal.
 
-**Conquista:** `readObituary` lê a mensagem de morte (ver "Lista de frags") e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
+**Conquista:** `readObituary` lê a mensagem de morte (ver "Lista de frags") e `arsenal.txt`, ao lado do `qwnext.cfg` (em `qwnext/configs/`), guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
 
 ## O que aparece no mundo e na mira (variáveis do ezQuake)
 
@@ -136,7 +136,9 @@ O `fpd` do servidor é respeitado em jogo, como no ezQuake: 256 proíbe forçar 
 - Pendente: confirmar visualmente com uma captura de uma face com luz piscando.
 
 ## `settings.{h,cpp}`: ajustes do cliente (aba Ajustes)
-- **Arquivo:** `<basedir>/qwnext.cfg`, linhas `chave valor`. É o nosso formato; a importação de cfg do ezQuake fica para o fim (`docs/decisoes-pendentes.md`).
+- **Arquivo:** `<basedir>/qwnext/configs/qwnext.cfg`, linhas `chave valor`. Na primeira vez, o `qwnext.cfg` e o `arsenal.txt` antigos, soltos na pasta do Quake, são copiados para lá; os antigos ficam como estavam.
+- **Setores:** o arquivo sai dividido em partes com título (`// ======== Video ========`): jogador, predição, time, mouse, vídeo, mapa e modelos, cores, efeitos, HUD, mira, som, interface, conversa, partidas, servidores favoritos, variáveis próprias, aliases e teclas. `Settings::cfgParts` dá a ordem e `cfgPart` diz a parte de cada linha pelo nome. A leitura ignora os títulos, então um arquivo sem setores também serve.
+- **Formato:** É o nosso formato; a importação de cfg do ezQuake fica para o fim (`docs/decisoes-pendentes.md`).
 - **Chaves:** `name` (nome do jogador enviado ao servidor; só ASCII imprimível, sem `"`, `\`, `$`, `;` e `#`, que o MVDSV descarta, até 15 caracteres; vazio ou só espaços envia `qwnext` (`sendName`)), `fullscreen` (0/1), `hud` (0/1), `vsync` (0/1), `fov` (60 a 130, inteiro; fora disso ou malformado é ignorado e fica 90), `renderscale` (25 a 200, porcentagem da janela em que a cena 3D é desenhada), `noskins` (0/1), `teamskin` e `enemyskin` (nome seguro ou vazio), `teamcolor` e `enemycolor` (`off`, `N` para as duas ou `TOPO BAIXO`, cada um 0 a 13). Chave desconhecida ou valor inválido é ignorado.
 - **Gravação:** a cada mudança, num arquivo temporário irmão com sufixo aleatório (dois clientes na mesma pasta não dividem o temporário), com escrita e fechamento conferidos, seguido de rename; o temporário é apagado se algo falhar, e a falha do rename continua sendo falha. ponytail: o temporário tem sufixo aleatório de 64 bits mas não é criado em modo exclusivo; colisão exigiria o mesmo sufixo no mesmo instante. Falha ao salvar aparece na linha de status. `--config FILE` troca o arquivo.
 - **Teste:** `testSettings` (limpeza do nome, `\r\n`, valores inválidos, ida e volta).
@@ -322,7 +324,11 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`trackkiller`** segue quem matou o jogador da tela por último; **`trackteam [TIME]`** segue o próximo do mesmo time, ou do time dado. Com `cl_track_killer 1` (menu Player, "When the player you watch dies") a câmera vai sozinha para quem matou, um segundo depois da morte.
 - **`user NÚMERO|NOME`** mostra o userinfo de um jogador. **`cvarlist [TEXTO]`** lista as variáveis de script. **`centerview`** nivela a mira. **`menu_main`, `menu_slist`, `menu_demos`, `menu_options`, `menu_quit`** abrem as páginas do menu. `vid_restart` e `s_restart` só avisam que não são necessários.
 - **`demo_jump_status CONDIÇÃO...`** avança a demo até o jogador assistido ficar daquele jeito: `rl`, `ya`, `quad` (tem), `+rl` (na mão), `h<1`, `a>100`, `r=0` (vida, armadura, munição `s n r c`), `!` na frente nega e `A or B` aceita qualquer um. Exemplo: `demo_jump_status h<1 +rl or +lg` acha a próxima morte com RL ou LG na mão. Diferente do ezQuake, se não achar até o fim a demo volta para onde estava.
-- **`cfg_save NOME`** guarda todos os ajustes em `configs/NOME.cfg`, ao lado do `qwnext.cfg`; **`cfg_load NOME`** troca para eles e **`cfg_reset undo`** traz os anteriores de volta. Sem nome, listam o que há.
+- **`cfg_save NOME`** guarda todos os ajustes em `qwnext/configs/NOME.cfg`; **`cfg_save NOME PARTE`** guarda só um setor (`hud`, `video`, `keys`...), e carregá-lo muda só aquele setor; **`cfg_load NOME`** troca para eles e **`cfg_reset undo`** traz os anteriores de volta. Sem nome, listam o que há.
+- **`find TEXTO`** procura um jogador em todos os servidores; **`find_and_follow TEXTO`** entra onde ele está e passa a segui-lo. **`dns HOST`** mostra o endereço.
+- **`cam_pos [X Y Z]`** e **`cam_angles [PITCH YAW ROLL]`** mostram ou mudam a câmera livre. **`sizeup`** e **`sizedown`** mudam o `scr_viewsize`. **`clipboard TEXTO`** copia para a área de transferência.
+- **`eval CONTA`** mostra o resultado e **`set_eval VAR CONTA`** guarda: `+ - * / %`, comparações, `and`, `or`, parênteses e nomes de variáveis (`qw::evaluate`).
+- **`cmdlist_re`, `cvarlist_re`, `unalias_re`, `unset_re`, `cvar_reset_re`** fazem o mesmo que as versões sem `_re` para todos os nomes que casam com a expressão regular.
 - **`describe NOME`** mostra valor, padrão e a explicação do menu. **`aliasedit`, `bindedit`, `cvaredit`** abrem o console com a linha pronta para mudar. **`set_alias_str VAR ALIAS`** e **`set_bind_str VAR TECLA`** copiam o texto para uma variável.
 - **`togglehud ELEMENTO`** mostra ou esconde um elemento do HUD (ou alterna qualquer variável); **`move ELEMENTO [X Y]`** muda a posição; **`hud_fps_min_reset`** recomeça o FPS mínimo. **`ignore_id`, `unignore_id`, `unignoreall`, `unignoreall_team`** e **`serverexec`** são apelidos do que já existia.
 - **`togglespec`** troca entre jogar e assistir no mesmo servidor. **`demo_jump_end`** vai para 2 s antes do fim da demo.
@@ -378,7 +384,7 @@ Testes: `testScript`, `testTeamplay`.
 ### Velocidades, foto, senha e rcon
 
 - `cl_forwardspeed`, `cl_backspeed`, `cl_sidespeed`, `cl_upspeed` (400), `cl_yawspeed` (140) e `cl_pitchspeed` (150). Sem "sempre correr", a metade.
-- **`screenshot [NOME]`** grava `qw/screenshots/NOME.png` em outra thread.
+- **`screenshot [NOME]`** grava `qwnext/screenshots/NOME.png` em outra thread.
 - **`password SENHA`** vale até fechar o jogo e nunca é gravada. **`rcon COMANDO`** usa `rcon_password`; a resposta sai no console. O `rcon_password` vai em texto puro na rede, como no QuakeWorld original, e fica em `qwnext.cfg`.
 
 ### exec e autoexec.cfg
@@ -387,7 +393,7 @@ Testes: `testScript`, `testTeamplay`.
 
 ### Gravar demo (record / stop)
 
-`record NOME` grava `NOME.qwd` em `demo_dir` (padrão `qw`) a partir daquele momento, também no meio do mapa; o nome vai sem pasta e sem extensão. `stop` fecha o arquivo.
+`record NOME` grava `NOME.qwd` em `demo_dir` (padrão `qwnext/demos`) a partir daquele momento, também no meio do mapa; o nome vai sem pasta e sem extensão. `stop` fecha o arquivo.
 
 - **Como começa no meio do mapa:** uma demo precisa começar no `svc_serverdata`, e um cliente já em jogo não consegue pedir o signon de novo. Por isso a sessão guarda os pacotes do signon do mapa atual (`signon_`). Ao gravar, ela escreve esses pacotes, depois mensagens feitas do estado do parser (serverinfo, jogadores, frags, stats, estilos de luz, pausa) e segue com os pacotes ao vivo (`Session::catchUp`).
 - **Quando começa de fato:** ao gravar, o cliente para de pedir deltas; a demo começa no primeiro quadro que não depende de outro, cerca de um ping depois.

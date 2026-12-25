@@ -1,4 +1,4 @@
-// Client settings (Ajustes page), saved as "key value" lines in <basedir>/qwnext.cfg. Our own file: the ezQuake
+// Client settings (Ajustes page), saved as "key value" lines in <basedir>/qwnext/configs/qwnext.cfg. Our own file: the ezQuake
 // cfg import comes later (docs/decisoes-pendentes.md). Unknown keys and bad values are ignored on load.
 #pragma once
 #include "client/chatfilter.h"
@@ -123,10 +123,17 @@ struct Settings {
     static bool keyName(std::string& name);    // lower-cases a Quake key name (a, 1, tab, f1, kp_enter...); false if unknown
 
     static Settings parse(const std::string& text);
-    std::string serialize() const;
+    std::string lines() const;  // every setting, a line each
+    std::string serialize() const;  // in the parts of cfgParts(), each under its title
+    // The parts of the saved settings, in the order of the file: a word for cfg_save and the title.
+    static const std::vector<std::pair<std::string, std::string>>& cfgParts();
+    static size_t cfgPart(const std::string& line);  // which one a line of the file belongs to
+    std::string partOf(const std::string& word) const;  // one part as a file of its own ("" = no such part)
+    static constexpr const char* kPartMark = "// QWNext, one part: ";  // how such a file starts; cfg_load lays it over the rest
     std::string sendName() const;  // the name to send: "qwnext" when empty or blank
     static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max
 
+    static Settings load(const std::string& path, const Settings& under);  // a file with one part only goes over "under"
     static Settings load(const std::string& path);  // defaults when missing or unreadable
     bool save(const std::string& path) const;  // unique sibling temp file, checked write and close, then rename
 };

@@ -469,6 +469,12 @@ static void testDownload() {
     {
         Download d(base.string(), "ktx", "../evil.bsp");
         assert(d.state() == Download::State::Failed);
+        {   // our own folder comes before qw, and a server cannot name it as its mod
+            const auto put = [&](const char* dir, const char* text) { fs::create_directories(base / dir); std::ofstream(base / dir / "who.txt", std::ios::binary) << text; };
+            const auto who = [&](const char* game) { const auto b = Vfs(base.string(), game).read("who.txt"); return std::string(b->begin(), b->end()); };
+            put("qw", "qw"), put("qwnext", "ours"), put("mod", "mod");
+            assert(who("qw") == "ours" && who("qwnext") == "ours" && who("mod") == "mod");
+        }
         Download g(base.string(), "../x", "maps/w.bsp");  // bad gamedir falls back to qw
         DownloadMsg m; m.size = 2500; m.percent = 100; m.data = file.data(); m.len = 2500;
         g.onMessage(m);
@@ -1518,6 +1524,37 @@ static void testStatusSearch() {
 }
 
 // EZCSQC: the server's weapon table read from the wire, and our commands played on it.
+static void testCfgParts() {
+    using qw::Settings;
+    Settings s;
+    for (const char* l : {"fov 110", "cl_predict_sound 1", "gl_simpleitems 1"}) s = Settings::parse(s.serialize() + l + "\n");
+    s.vars["scr_clock"] = "1", s.vars["_mine"] = "// not a title", s.aliases["go"] = "+forward";
+    const std::string text = s.serialize();
+    const auto at = [&](const char* what) { const size_t p = text.find(what); assert(p != std::string::npos); return p; };
+    assert(at("== Prediction ==") < at("\ncl_predict_sound 1") && at("\ncl_predict_sound 1") < at("== Video ==") && at("== Video ==") < at("\nfov 110"));
+    assert(at("== HUD ==") < at("\nhud ") && at("\nset scr_clock") < at("== Crosshair ==") && at("== Your own variables ==") < at("\nset _mine"));
+    const Settings back = Settings::parse(text);
+    assert(back.serialize() == text && Settings::parse(s.lines()).serialize() == text && back.fov == 110 && back.vars.at("_mine") == "// not a title");
+    std::set<std::string> words;
+    for (const auto& [word, title] : Settings::cfgParts()) words.insert(word);
+    assert(words.size() == Settings::cfgParts().size() && s.partOf("nope").empty());
+    // one part over other settings: only that part changes
+    const auto path = std::filesystem::temp_directory_path() / "qwnext-part.cfg";
+    std::ofstream(path, std::ios::binary) << s.partOf("video");
+    Settings other;
+    other.fov = 90, other.vars["scr_clock"] = "0";
+    const Settings mixed = Settings::load(path.string(), other);
+    assert(mixed.fov == 110 && mixed.vars.at("scr_clock") == "0" && !mixed.aliases.count("go"));
+    std::filesystem::remove(path);
+}
+
+static void testEvaluate() {
+    const auto of = [](const std::string& s) { return evaluate(s, [](const std::string& n) { return n == "fov" ? std::optional<std::string>("110") : std::nullopt; }).value_or("?"); };
+    assert(of("1+2*3") == "7" && of("(1 + 2) * 3") == "9" && of("-2 - -3") == "1" && of("fov/2") == "55" && of("7 % 4") == "3");
+    assert(of("fov > 100 and !(fov == 90)") == "1" && of("1 < 0 or 0") == "0" && of("2>=2&&3!=4") == "1");
+    assert(of("") == "?" && of("1+") == "?" && of("(1") == "?" && of("1 2") == "?" && of("1/0") == "?" && of("nothing") == "?" && of(std::string(1000, '(')) == "?");
+}
+
 static void testWeaponSim() {
     using S = qw::WeaponStep;
     std::vector<uint8_t> b{1, 2};  // setup: version, weapons
@@ -2932,6 +2969,8 @@ int main() {
     testNetTrace();
     testProxyRoute();
     testWeaponSim();
+    testEvaluate();
+    testCfgParts();
     testStatusSearch();
     testBrowserParse();
     testSettings();

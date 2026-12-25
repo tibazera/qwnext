@@ -20,7 +20,7 @@
         <span class="c-num">Size</span>
       </div>
       <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query != ''">No demo matches these words.</div>
-      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>No demos yet. Put .qwd or .mvd files in the game's qw/demos folder and press F5.</p><p>To record your own: record NAME in the console, before joining a server.</p></div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>No demos yet. Put .qwd or .mvd files in the game's qwnext/demos folder and press F5.</p><p>To record your own: record NAME in the console, before joining a server.</p></div>
       <div id="cards" class="dm-list">
         <card data-for="d : demos" data-class-sel="d.sel" data-event-click="action('pick', d.path)">
           <span class="c-name">{{ d.name }}</span>

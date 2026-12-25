@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <regex>
 
 namespace qw {
@@ -214,6 +215,72 @@ std::optional<std::string> calculate(const std::vector<std::string>& w, const Lo
     return numberText(r);
 }
 
+std::optional<std::string> evaluate(const std::string& text, const Lookup& value) {
+    struct Wrong {};
+    size_t i = 0;
+    int depth = 0;
+    const auto space = [&] { while (i < text.size() && std::isspace(static_cast<unsigned char>(text[i]))) ++i; };
+    const auto named = [&](size_t k) { return k < text.size() && (std::isalnum(static_cast<unsigned char>(text[k])) || text[k] == '_' || text[k] == '.'); };
+    const auto took = [&](std::string_view op) {
+        space();
+        if (text.compare(i, op.size(), op) != 0 || (std::isalpha(static_cast<unsigned char>(op[0])) && named(i + op.size()))) return false;
+        i += op.size();
+        return true;
+    };
+    std::function<double(int)> level = [&](int n) -> double {  // 0 or, 1 and, 2 comparisons, 3 + -, 4 * / %, 5 one value
+        struct Deep { int& d; explicit Deep(int& x) : d(x) { if (++d > 400) throw Wrong{}; } ~Deep() { --d; } } deep(depth);
+        if (n == 5) {
+            if (took("-")) return -level(5);
+            if (took("!")) return level(5) == 0;
+            if (took("(")) {
+                const double v = level(0);
+                if (!took(")")) throw Wrong{};
+                return v;
+            }
+            space();
+            const size_t from = i;
+            while (named(i)) ++i;
+            const std::string word = text.substr(from, i - from);
+            double v = 0;
+            if (number(word, v)) return v;
+            const auto held = value && !word.empty() ? value(lowerName(word)) : std::nullopt;
+            if (!held || !number(*held, v)) throw Wrong{};
+            return v;
+        }
+        double a = level(n + 1);
+        for (;;) {
+            if (n == 0) { if (!took("||") && !took("or")) return a; const double b = level(1); a = a != 0 || b != 0; }
+            else if (n == 1) { if (!took("&&") && !took("and")) return a; const double b = level(2); a = a != 0 && b != 0; }
+            else if (n == 2) {
+                if (took("<=")) a = a <= level(3);
+                else if (took(">=")) a = a >= level(3);
+                else if (took("==")) a = a == level(3);
+                else if (took("!=")) a = a != level(3);
+                else if (took("<")) a = a < level(3);
+                else if (took(">")) a = a > level(3);
+                else return a;
+            } else if (n == 3) {
+                if (took("+")) a += level(4);
+                else if (took("-")) a -= level(4);
+                else return a;
+            } else {
+                const bool times = took("*"), over = !times && took("/");
+                if (!times && !over && !took("%")) return a;
+                const double b = level(5);
+                if (!times && b == 0) throw Wrong{};
+                a = times ? a * b : over ? a / b : std::fmod(a, b);
+            }
+        }
+    };
+    if (text.size() > 1024) return std::nullopt;
+    try {
+        const double v = level(0);
+        space();
+        if (i != text.size() || !std::isfinite(v) || std::fabs(v) > 1e15) return std::nullopt;
+        return numberText(v);
+    } catch (const Wrong&) { return std::nullopt; }
+}
+
 std::string funChars(const std::string& s, bool chat) {
     static const std::map<char, int> kMarks = {{'\\', 0x0d}, {':', 0x0a}, {'[', 0x10}, {']', 0x11}, {'G', 0x86}, {'R', 0x87}, {'Y', 0x88}, {'B', 0x89}, {'W', 0x84},
                                                {'(', 0x80}, {'=', 0x81}, {')', 0x82}, {'a', 0x83}, {'<', 0x1d}, {'-', 0x1e}, {'>', 0x1f}, {',', 0x1c}, {'.', 0x9c},
@@ -311,7 +378,7 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = [] {
     std::map<std::string, std::string> all = {
-        {"demo_dir", ""}, {"log_dir", "qw/logs"}, {"sshot_dir", ""}, {"match_auto_record", "0"}, {"match_auto_minlength", "30"}, {"match_auto_sshot", "0"}, {"match_auto_logconsole", "0"}, {"match_auto_spectating", "0"},
+        {"demo_dir", ""}, {"log_dir", ""}, {"sshot_dir", ""}, {"match_auto_record", "0"}, {"match_auto_minlength", "30"}, {"match_auto_sshot", "0"}, {"match_auto_logconsole", "0"}, {"match_auto_spectating", "0"},
         {"match_format_solo", "solo/%n - [%M]"}, {"match_format_coop", "coop/%n - [%C_player_coop] - [%M]"}, {"match_format_duel", "duel/%n - %p%v%e - [dmm%D] - [%M]"}, {"match_format_ffa", "ffa/%n - [%C_player_ffa] - [%M]"},
         {"match_format_2on2", "2on2/%n - [%k%v%l] - [%M]"}, {"match_format_3on3", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_4on4", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_tdm", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"},
         {"match_format_multiteam", "tdm/%n - [%a_%b] - [%M]"}, {"match_format_arena", "arena/%n - %p%v%e - [%F_frags] - [%M]"}, {"match_name_and", "_&_"}, {"match_name_versus", "_vs_"}, {"match_name_on", "on"}, {"match_name_nick", ""}, {"match_name_spec", "(SPEC)"},

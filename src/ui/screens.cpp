@@ -1252,7 +1252,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
             toggle("interface", "Save the console of each match", "match_auto_logconsole", var("match_auto_logconsole") != "0", "On", "Off"),
             toggle("interface", "Also when spectating", "match_auto_spectating", var("match_auto_spectating") != "0", "On", "Off"),
-            step("interface", "Folder for the demos", var("demo_dir").empty() ? "qw" : var("demo_dir"), "", "edit demo_dir " + var("demo_dir")),
+            step("interface", "Folder for the demos", var("demo_dir").empty() ? "qwnext/demos" : var("demo_dir"), "", "edit demo_dir " + var("demo_dir")),
             step("interface", "On-screen messages (seconds)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
             step("interface", "On-screen messages (lines)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),

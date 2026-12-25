@@ -1,7 +1,7 @@
 """Takes a picture of each map for the server list, with our own renderer: qwnext-view from the map's intermission camera
 (or a spawn point), 640 x 360. python tools/levelshots.py QWNEXT-VIEW BASEDIR OUTDIR [MAP ...]
 Reads the maps of BASEDIR/id1 and BASEDIR/qw, loose or in .pak; pictures already in OUTDIR stay. OUTDIR is meant to be
-GAME/qw/textures/levelshots. The pictures show the maps' art: they are for the player's own computer, not the repository."""
+GAME/qwnext/textures/levelshots. The pictures show the maps' art: they are for the player's own computer, not the repository."""
 import glob, os, re, struct, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image, ImageStat

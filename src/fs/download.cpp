@@ -118,7 +118,7 @@ Download::Download(const std::string& basedir, const std::string& gamedir, const
 void Download::start(const std::string& basedir, const std::string& gamedir, const std::string& name) {
     name_ = name;
     if (!csqc_ && !mapDownloadName(name)) { fail("refusing to download " + name + " (only maps/*.bsp and skins/*.pcx)"); return; }
-    bool gameOk = !gamedir.empty() && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos &&
+    bool gameOk = !gamedir.empty() && gamedir != kOwnFolder && safeRelativePath(gamedir) && gamedir.find('/') == std::string::npos &&
                   gamedir.back() != '.' && gamedir.back() != ' ';  // Windows strips trailing dots and spaces
     fs::path rel = fs::path(gameOk ? gamedir : std::string("qw")) / fs::path(name).parent_path();
 #ifdef _WIN32

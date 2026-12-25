@@ -1,0 +1,14 @@
+Pasta qwnext: tudo o que é do QWNext, separado de id1 e qw.
+
+  configs      qwnext.cfg (seus ajustes, em setores) e os que você salvar com cfg_save NOME;
+               aqui também entra o seu autoexec.cfg
+  textures     texturas, HUD, letras e fotos dos mapas
+  progs, maps  modelos novos (.md3)
+  new          segunda opção de arte nova
+  arsenal      skins das armas
+  demos        o que você gravar
+  screenshots  fotos do jogo
+  logs         consoles das partidas
+  ui, server   menu e servidor local (vêm com o programa)
+
+Os arquivos daqui vêm antes dos da pasta qw. Mapas (.bsp), skins de jogador e o que for do ezQuake continuam em qw.

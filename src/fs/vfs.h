@@ -15,6 +15,9 @@ bool safeRelativePath(const std::string& p);
 // True if the real (symlink-resolved) path of p stays inside root.
 bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& p);
 
+// What is ours in the Quake folder: textures, models, configs. Searched after the mod of the server and before qw.
+inline constexpr const char* kOwnFolder = "qwnext";
+
 class Vfs {
 public:
     Vfs(std::string basedir, std::string gamedir);  // basedir is UTF-8 (non-ASCII folders work on Windows too)

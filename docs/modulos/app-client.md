@@ -157,7 +157,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 `map dm3` no console (ou em `autoexec.cfg`) abre o mapa como no Quake. O cliente não tem servidor próprio: `src/app/local_server.h` abre o MVDSV com o KTX como processo filho escondido, espera ele responder a um `status` e conecta como jogador.
 
 - **Só neste computador:** o servidor escuta em `127.0.0.1`, numa porta livre escolhida na hora (`freeUdpPort`). Ninguém de fora entra, e ele não aparece nos masters.
-- **Arquivos:** ficam em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versões e licenças vão junto, em `SOURCE.txt` e `LICENSE-*.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o servidor.
+- **Arquivos:** ficam em `qwnext/server/` na pasta do Quake (pacote) ou em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versões e licenças vão junto, em `SOURCE.txt` e `LICENSE-*.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o servidor.
 - **Pasta do Quake:** o MVDSV só lê o mod de dentro dela, então o cliente copia o nosso para `qwnext-ktx/`. Um `ktx/` que o usuário já tenha não é tocado.
 - **Configuração:** `tools/server.cfg`, sobre a do KTX: modo ffa, 16 vagas, bots liberados (`addbot`). `k_defmap` recebe o mapa pedido; sem isso o KTX volta ao dm3 enquanto está vazio.
 - **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair fecha o servidor. Se o cliente travar, ele fica aberto na bandeja do Windows (`ponytail:` no código).

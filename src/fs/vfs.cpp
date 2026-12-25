@@ -65,9 +65,10 @@ bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p
 Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     std::vector<std::string> games;
     // The server names the game dir: accept only a single safe component.
-    if (!gamedir.empty() && gamedir != "id1" && gamedir != "qw" && safeRelativePath(gamedir) &&
+    if (!gamedir.empty() && gamedir != "id1" && gamedir != "qw" && gamedir != kOwnFolder && safeRelativePath(gamedir) &&
         gamedir.find('/') == std::string::npos)
         games.push_back(gamedir);
+    games.push_back(kOwnFolder);
     games.push_back("qw");
     games.push_back("id1");
     for (auto& g : games) {

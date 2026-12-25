@@ -26,6 +26,8 @@ std::optional<std::string> ifCommand(const std::vector<std::string>& words);
 
 // set_calc NAME A OP B, or A alone: + - * / % div and or. Nothing if it cannot be worked out.
 std::optional<std::string> calculate(const std::vector<std::string>& words, const Lookup& value = {});
+// A whole expression: numbers, names of variables, ( ) ! - * / % + < <= > >= == != and or. No value = not understood.
+std::optional<std::string> evaluate(const std::string& text, const Lookup& value = {});
 bool validPlace(const std::string& element, const std::string& target, const Lookup& value);
 bool validRate(const std::string& s);
 std::optional<double> demoMultiplier(const std::string& percent);

@@ -14,7 +14,10 @@ bool ok = safeRelativePath("maps/dm6.bsp");
 ```
 
 ## 2. Ordem de busca (igual à do Quake)
-Para cada diretório, em ordem: `gamedir` (se for válido e diferente de `qw`/`id1`), depois `qw`, depois `id1`.
+Para cada diretório, em ordem: `gamedir` (se for válido e diferente de `qw`/`id1`/`qwnext`), depois `qwnext`, depois `qw`, depois `id1`.
+
+**A pasta `qwnext/`** (`kOwnFolder`) guarda o que é nosso, como a `ezquake/` do ezQuake: `textures`, `progs` e `maps` (`.md3`), `new`, `arsenal`, `configs`, `demos`, `screenshots`, `logs` e, no pacote, `ui` e `server`. Um servidor não pode usá-la como mod nem gravar nela. Os mapas `.bsp` ficam em `qw/maps`, porque o servidor local também os lê. No Linux o programa também se chama `qwnext`: deixe-o fora da pasta do Quake e use `--basedir`.
+
 1. Os `.pak` do diretório, do **maior número para o menor** (`pak9` vence `pak0`). A enumeração vai de `pak0` até `pak99` e para no primeiro erro ao consultar o tamanho de um PAK, inclusive quando o arquivo está ausente.
 2. Os arquivos soltos do diretório.
 

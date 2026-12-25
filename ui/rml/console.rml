@@ -15,7 +15,7 @@ scrollbarvertical sliderbar { background-color: #2a3442; }
 </head>
 <body data-model="console">
 <div id="con">
-  <div id="log"><div class="ln" data-for="l : lines"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
+  <div id="log"><div class="ln" data-for="l : lines"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
   <div id="in"><span class="accent">] </span>{{ input }}<span class="accent">_</span></div>
 </div>
 </body>

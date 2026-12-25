@@ -136,10 +136,11 @@ bool Settings::infoText(const std::string& s) { return s.size() < 64 && s.find_f
 
 std::map<std::string, std::string> Settings::cvars() const {
     std::map<std::string, std::string> m;
-    std::istringstream lines(serialize());
+    std::istringstream lines(this->lines());
     for (std::string l; std::getline(lines, l);) {
         const size_t sp = l.find(' ');
         const std::string k = l.substr(0, sp);
+        if (k.empty()) continue;
         if (k != "bind" && k != "alias" && k != "set" && k != "setinfo" && k != "fav_server" && k != "weapon_skin") m[k] = sp == std::string::npos ? "" : l.substr(sp + 1);
     }
     return m;
@@ -324,7 +325,75 @@ std::string Settings::sendName() const {
     return name.find_first_not_of(' ') == std::string::npos ? "qwnext" : name;
 }
 
+const std::vector<std::pair<std::string, std::string>>& Settings::cfgParts() {
+    static const std::vector<std::pair<std::string, std::string>> kParts = {
+        {"player", "Player and connection"}, {"prediction", "Prediction"}, {"team", "Team and enemy"}, {"mouse", "Mouse and movement"}, {"video", "Video"},
+        {"world", "Map, weapons and models"}, {"colors", "Map colors"}, {"effects", "Effects"}, {"hud", "HUD"}, {"crosshair", "Crosshair"}, {"sound", "Sound"},
+        {"interface", "Menu, console and letters"}, {"chat", "Chat and team messages"}, {"match", "Demos and matches"}, {"servers", "Favourite servers"},
+        {"other", "Your own variables"}, {"scripts", "Aliases and triggers"}, {"keys", "Keys"}};
+    return kParts;
+}
+
+size_t Settings::cfgPart(const std::string& line) {
+    // The first that fits: a whole name, or the start of one when it ends in '*'.
+    static const std::vector<std::pair<std::string, std::vector<const char*>>> kWhere = {
+        {"keys", {"bind"}}, {"scripts", {"alias", "msg_trigger"}}, {"servers", {"fav_server"}},
+        {"prediction", {"cl_predict_*", "_cl_predict_*", "cl_nopred*", "cl_csqc", "cl_pext_*"}},
+        {"team", {"team", "teamcolor", "enemycolor", "teamskin", "enemyskin", "teamquadskin", "teampentskin", "teambothskin", "enemyquadskin", "enemypentskin", "enemybothskin", "teamforceskins", "enemyforceskins", "noskins", "r_skincolormode*", "r_teamskincolor", "r_enemyskincolor", "r_fullbrightskins"}},
+        {"player", {"name", "skin", "color", "setinfo", "spectator", "ruleset", "rate", "cl_bestroute", "cl_portpingprobe*", "cl_proxyaddr", "cl_steadysend", "cl_chasecam", "cl_track_killer", "cl_fakename*", "allow_*", "cl_restrictions", "cl_timeout", "cl_c2s*"}},
+        {"mouse", {"sensitivity", "invertmouse", "m_*", "cl_run", "cl_forwardspeed", "cl_backspeed", "cl_sidespeed", "cl_upspeed", "cl_pitchspeed", "cl_yawspeed", "cl_anglespeedkey", "cl_smartjump", "cl_weapon*", "cl_safestrafe", "cl_iDrive"}},
+        {"video", {"fov", "default_fov", "fullscreen", "vsync", "renderscale", "gamma", "gfx_preset", "cl_maxfps*", "fps_*", "vid_*", "r_fsr", "r_msaa", "r_anisotropy", "r_lowlatency", "gl_max_size", "sys_inactivesleep"}},
+        {"crosshair", {"crosshair*"}},
+        {"hud", {"hud*", "r_netgraph*", "r_tracker*", "scr_scoreboard*", "scr_autoid*", "scr_teaminfo*", "scr_damage*", "scr_clock*", "scr_gameclock*", "scr_viewsize", "scr_coloredfrags*", "scr_centertime", "show_*", "sb_*", "con_fragmessages", "cl_sbar"}},
+        {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
+        {"world", {"weapon_skin", "r_newart*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
+        {"effects", {"fx_*", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
+        {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
+        {"match", {"demo_dir", "log_dir", "sshot_dir", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
+        {"interface", {"language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
+        {"chat", {"tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "k_*"}},
+    };
+    static const std::map<std::string, size_t> kIndex = [] {
+        std::map<std::string, size_t> m;
+        for (size_t i = 0; i < cfgParts().size(); i++) m[cfgParts()[i].first] = i;
+        return m;
+    }();
+    std::istringstream words(line);
+    std::string key;
+    words >> key;
+    if (key == "set") words >> key;
+    for (const auto& [part, names] : kWhere)
+        for (const std::string_view n : names)
+            if (n.back() == '*' ? key.compare(0, n.size() - 1, n, 0, n.size() - 1) == 0 : key == n) return kIndex.at(part);
+    return kIndex.at("other");
+}
+
+namespace {
+std::vector<std::string> inParts(const std::string& lines) {
+    std::vector<std::string> parts(Settings::cfgParts().size());
+    std::istringstream in(lines);
+    for (std::string l; std::getline(in, l);)
+        if (!l.empty()) parts[Settings::cfgPart(l)] += l + "\n";
+    return parts;
+}
+}  // namespace
+
+std::string Settings::partOf(const std::string& word) const {
+    const auto parts = inParts(lines());
+    for (size_t i = 0; i < parts.size(); i++)
+        if (cfgParts()[i].first == word) return kPartMark + cfgParts()[i].second + "\n" + parts[i];
+    return "";
+}
+
 std::string Settings::serialize() const {
+    const auto parts = inParts(lines());
+    std::string out = "// QWNext settings. The client writes this file; change it only while the client is closed.\n";
+    for (size_t i = 0; i < parts.size(); i++)
+        if (!parts[i].empty()) out += "\n// ======== " + cfgParts()[i].second + " ========\n" + parts[i];
+    return out;
+}
+
+std::string Settings::lines() const {
     return "name " + name + "\nfullscreen " + (fullscreen ? "1" : "0") + "\nhud " + (showHud ? "1" : "0") + "\nvsync " + (vsync ? "1" : "0") + "\nfov " + std::to_string(fov) + "\nrenderscale " + std::to_string(renderScale) + "\nteamcolor " + colorsText(teamColor) + "\nenemycolor " + colorsText(enemyColor) + "\nnoskins " + (noSkins ? "1" : "0") + "\nteamskin " + teamSkin + "\nenemyskin " + enemySkin + "\nvolume " + [&] {
         char b[16];
         std::snprintf(b, sizeof b, "%.2f", volume);
@@ -358,6 +427,12 @@ std::string Settings::serialize() const {
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;
     }();
+}
+
+Settings Settings::load(const std::string& path, const Settings& under) {
+    std::ifstream f(utf8Path(path), std::ios::binary);
+    const std::string text{std::istreambuf_iterator<char>(f), {}};
+    return parse(text.compare(0, std::strlen(kPartMark), kPartMark) == 0 ? under.serialize() + text : text);
 }
 
 Settings Settings::load(const std::string& path) {
