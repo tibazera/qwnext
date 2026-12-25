@@ -1011,6 +1011,39 @@ static void testDirector() {
     assert(blind.pick(5, 3, two) == 7);
 }
 
+static void testChatFilter() {
+    using namespace qw;
+    const std::vector<std::string> names{"me", "bob", "bob: x", "spec", ""}, teams{"red", "blue", "red", "", ""};
+    assert(readChat("bob: hi", names).slot == 1 && readChat("(bob): hi", names).kind == ChatLine::kTeam && readChat("bob: x: hi", names).slot == 2);
+    assert(readChat("[SPEC] spec: hi", names).kind == ChatLine::kSpec && readChat("bob died", names).kind == ChatLine::kNone && readChat(": hi", names).slot == -1);
+    std::map<std::string, double> v{{"ignore_flood_duration", 4}};
+    ChatFilter f;
+    const auto hides = [&](const char* s, double t = 0, int me = 0) { return f.hides(s, names, teams, me, true, t, [&](const char* n) { return v[n]; }); };
+    assert(!hides("bob: hi"));
+    f.players.insert("bob");
+    assert(hides("bob: hi") && !hides("(bob): hi") && !hides("bob died"));  // the team is heard
+    v["ignore_mode"] = 1;
+    assert(hides("(bob): hi"));
+    f.players = {"me"};
+    f.teams = {"blue"};
+    assert(!hides("me: hi") && hides("bob: hi"));
+    f = {};
+    v["ignore_opponents"] = 1;
+    assert(hides("bob: hi") && !hides("bob: x: hi") && !hides("bob: hi", 0, -1));
+    v["ignore_opponents"] = 0, v["ignore_spec"] = 1;
+    assert(hides("[SPEC] spec: hi") && !hides("[SPEC] spec: hi", 0, -1));
+    v["ignore_flood"] = 1;
+    assert(!hides("bob: a", 10) && hides("bob: a", 13) && !hides("bob: a", 14.5) && !hides("bob: b", 14.6));
+
+    Settings s;
+    assert(s.setTrigger({"msg_trigger", "gotquad", "You got the Quad"}) && s.setTrigger({"msg_trigger", "hi", "hello", "-l", "3"}) && !s.setTrigger({"msg_trigger", "x", "y", "-l", "9"}));
+    const Settings back = Settings::parse(s.serialize());
+    assert(back.triggers.size() == 2 && back.triggers[0].text == "You got the Quad" && back.triggers[1].level == 3);
+    assert(triggered(back.triggers, {2, "You got the Quad Damage"}) == std::vector<std::string>{"gotquad"} && triggered(back.triggers, {2, "hello"}).empty());
+    assert(triggered(back.triggers, {3, "bob: hello"}).size() == 1 && triggered(back.triggers, {3, "bob: hello f_version"}).empty());
+    assert(rulesetOf("qcon").noTriggers && !rulesetOf("default").noTriggers);
+}
+
 static void testMouse() {
     std::map<std::string, std::string> v = qw::scriptDefaults();
     const qw::MouseVar var = [&](const char* n) { return v.at(n); };
@@ -2324,6 +2357,7 @@ int main() {
     testGallery();
     testDirector();
     testMouse();
+    testChatFilter();
     testVwep();
     testCfgImport();
     testPcxSkin();

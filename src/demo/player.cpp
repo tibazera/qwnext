@@ -40,7 +40,7 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
         printTime_ = mvdTime_;
         if (t.empty() || prints_.size() >= 256) return;
         if (mvd_ && !printed_.insert(t).second) return;  // an MVD keeps a copy of a team message for each player who got it
-        prints_.push_back(t);
+        prints_.push_back({level, t});
     };
     parser_ = std::make_unique<SvcParser>(ev);
     if (!reader_.ok()) { error_ = "cannot open " + path; return; }

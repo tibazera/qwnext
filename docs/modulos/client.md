@@ -364,6 +364,13 @@ Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e
 
 Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso do usercmd em `svc_playerinfo` é o índice da arma; numa demo MVD vale o modelo do STAT_WEAPON. `buildScene` troca o corpo por `progs/vwplayer.mdl` e acrescenta a arma como outra entidade, com `holder` igual ao slot de quem a leva e o mesmo quadro. Sem o `vwplayer.mdl` nos arquivos, fica o corpo normal. `cl_novweps 1` ou `r_drawvweps 0` desligam. `testVwep` cobre a leitura e a cena.
 
+## Chat: ignorar e gatilhos (`chatfilter.h`, `chatfilter.cpp`)
+
+- **Ignorar:** `ignore NOME|USERID`, `unignore NOME|all`, `ignore_team TIME`, `unignore_team` e `ignorelist`; valem até fechar o jogo. `ignore_opponents 1` cala os adversários, `ignore_spec 1|2` os espectadores e `ignore_flood 1|2` a mesma linha repetida em `ignore_flood_duration` segundos (2 inclui o time). O time continua sendo ouvido, a não ser com `ignore_mode 1`.
+- **Gatilhos:** `msg_trigger ALIAS "TEXTO" [-l NÍVEL]` roda o alias quando uma linha do servidor contém o texto. Níveis: 0 itens, 1 mortes, 2 avisos (padrão), 3 chat. Ficam salvos e vêm no `importcfg`. `tp_msgtriggers 0` desliga; os rulesets smackdown, smackdrive, qcon e thunderdome também, para quem joga. Só rodam aliases do jogador, nunca os do servidor, e um chat com um pedido `f_*` não dispara nada.
+
+`testChatFilter` cobre os dois.
+
 ## Mouse (`mouse.h`, `mouse.cpp`)
 
 `Mouse::step` junta o movimento do quadro e aplica `sensitivity`, `m_filter` e a aceleração do ezQuake (`m_accel`, `m_accel_type` 1 a 7, `m_accel_senscap` e os demais `m_accel_*`). A velocidade é medida pelo tempo desde o último relatório do mouse, até 10 ms, e não pelo quadro: assim a aceleração não muda com o fps. `testMouse` cobre os tipos.

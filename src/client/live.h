@@ -1,6 +1,7 @@
 // Live spectator session: connects as a spectator, runs the signon (with map download), keeps the
 // stream flowing and optionally records a QWD. Used by qwnext-spectate (headless) and the qwnext window.
 #pragma once
+#include "client/chatfilter.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -91,7 +92,7 @@ public:
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
-    std::vector<std::string> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
+    std::vector<ServerPrint> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:
     std::unique_ptr<Session> s_;

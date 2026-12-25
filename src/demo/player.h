@@ -1,5 +1,6 @@
 // Plays a QWD or an MVD (by extension) in demo time: advance(dt) feeds every record up to the clock into the svc parser.
 #pragma once
+#include "client/chatfilter.h"
 #include <memory>
 #include <optional>
 #include <set>
@@ -29,7 +30,7 @@ public:
     const SvcParser& parser() const { return *parser_; }
     void watch(int slot) { parser_->watch(slot); }  // MVD: whose stats parser().stats are
     double nextTime() const;                     // clock value at which the next record is due; time() when unknown
-    std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
+    std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
     double length();  // seconds of the whole recording, read from its records the first time it is asked
     int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)
 
@@ -41,7 +42,7 @@ private:
     size_t mvdPos_ = 0;
     double mvdTime_ = 0;  // time of the last record read (MVD times are milliseconds since the previous record)
     int mvdSeq_ = 0;      // frame number: a new one each time the record time moves (ezQuake CL_PeekDemoTime)
-    std::vector<std::string> prints_;
+    std::vector<ServerPrint> prints_;
     std::set<std::string> printed_;  // those of the moment printTime_
     double printTime_ = -1;
     QwdReader reader_;

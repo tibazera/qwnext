@@ -124,7 +124,7 @@ public:
     const std::string& error() const { return error_; }
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
-    std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }
     std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
     PendingMoves pending() const {
         PendingMoves m;
@@ -169,7 +169,7 @@ public:
         cmd_.buttons |= tapped_;
     }
     uint8_t nextImpulse_ = 0;
-    std::vector<std::string> prints_;
+    std::vector<ServerPrint> prints_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
@@ -680,7 +680,7 @@ bool Session::start(bool wait) {
         log("print", std::to_string(lvl) + " " + t);
         if (!t.empty()) {
             lastPrint_ = t;
-            if (prints_.size() < 256) prints_.push_back(t);  // ponytail: a client that never takes them keeps the first 256
+            if (prints_.size() < 256) prints_.push_back({lvl, t});  // ponytail: a client that never takes them keeps the first 256
         }
     };
     ev.serverdata = [this] {
@@ -799,7 +799,7 @@ bool Session::step(int maxWaitMs) {
                 log("server", lastPrint_);
                 std::istringstream lines(std::string(buf.begin() + 5, buf.end()));  // rcon: several lines in one packet
                 for (std::string l; std::getline(lines, l) && prints_.size() < 256;)
-                    if (const std::string t = qwReadable(l.substr(0, l.find('\0'))); !t.empty()) prints_.push_back(t);
+                    if (const std::string t = qwReadable(l.substr(0, l.find('\0'))); !t.empty()) prints_.push_back({2, t});
             }
             return true;
         }
@@ -1022,7 +1022,7 @@ std::string LiveSession::progress() const { return s_->progress(); }
 const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
-std::vector<std::string> LiveSession::takePrints() { return s_->takePrints(); }
+std::vector<ServerPrint> LiveSession::takePrints() { return s_->takePrints(); }
 std::vector<std::pair<std::string, std::string>> LiveSession::takeAliases() { return s_->takeAliases(); }
 
 }  // namespace qw

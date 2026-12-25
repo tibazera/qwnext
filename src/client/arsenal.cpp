@@ -155,7 +155,7 @@ const std::vector<std::string>& rulesetNames() {
 
 Ruleset rulesetOf(const std::string& name) {  // ezQuake src/rulesets.c
     const bool smack = name == "smackdown" || name == "smackdrive", qcon = name == "qcon";
-    return {smack || qcon, smack || qcon, qcon, name == "mtfl"};
+    return {smack || qcon, smack || qcon, qcon, name == "mtfl", smack || qcon || name == "thunderdome"};
 }
 
 }  // namespace qw

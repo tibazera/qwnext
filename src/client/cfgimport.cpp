@@ -70,6 +70,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + std::to_string(std::clamp(static_cast<int>(std::atof(v.c_str()) * 2 + 0.5), 1, 4)));  // ours are halves
             else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
+            else if (key == "msg_trigger" && (w.size() == 3 || w.size() == 5)) r.commands.push_back("msg_trigger " + w[1] + " " + quote(w[2]) + (w.size() == 5 ? " " + w[3] + " " + w[4] : ""));
             else if (key == "alias") {}
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));

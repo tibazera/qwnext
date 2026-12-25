@@ -38,6 +38,7 @@ struct Ruleset {
     bool ownPack = false;           // the backpack stays as the game's
     bool ownPlayer = false;         // the player's model too
     bool noDrawFlat = false;
+    bool noTriggers = false;        // msg_trigger, for a player
 };
 const std::vector<std::string>& rulesetNames();
 Ruleset rulesetOf(const std::string& name);

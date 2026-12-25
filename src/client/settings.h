@@ -1,6 +1,7 @@
 // Client settings (Ajustes page), saved as "key value" lines in <basedir>/qwnext.cfg. Our own file: the ezQuake
 // cfg import comes later (docs/decisoes-pendentes.md). Unknown keys and bad values are ignored on load.
 #pragma once
+#include "client/chatfilter.h"
 
 #include <map>
 #include <array>
@@ -105,6 +106,9 @@ struct Settings {
     // Play defaults used when a key has no bind of its own (WASD, space, mouse1, 1-8, wheel).
     static const std::map<std::string, std::string>& defaultBinds();
     // For scripts (client/script.h): set NAME VALUE, alias NAME COMMANDS (the player's own, not the server's), setinfo KEY VALUE.
+    std::vector<MsgTrigger> triggers;  // msg_trigger
+    // From the words of the command, "msg_trigger ALIAS TEXT [-l LEVEL]": made, or changed if the alias has one. False: not valid.
+    bool setTrigger(const std::vector<std::string>& words);
     std::map<std::string, std::string> vars, aliases, info;
     static bool scriptName(const std::string& s);   // no spaces, quotes, ';' or control characters, 1..63
     static bool infoText(const std::string& s);     // fit for the userinfo: no backslash, quote or line break, up to 63

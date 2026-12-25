@@ -569,7 +569,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -625,7 +625,9 @@ int main(int argc, char** argv) {
     };
     // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
     std::deque<std::pair<double, qw::HudState::Kill>> kills;
-    auto showPrints = [&](const std::vector<std::string>& lines, const qw::SvcParser& ps, double wall) {
+    qw::ChatFilter chatFilter;
+    std::vector<std::string> firedTriggers;  // aliases of msg_trigger, run once the lines are shown
+    auto showPrints = [&](const std::vector<qw::ServerPrint>& lines, const qw::SvcParser& ps, double wall) {
         if (lines.empty()) return;
         std::vector<std::string> names, teams;
         for (const qw::PlayerInfo& p : ps.players) {
@@ -641,8 +643,15 @@ int main(int argc, char** argv) {
             const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
             return n == myName || (teamGame && at < teams.size() && teams[at] == myTeam);
         };
-        for (const std::string& coloured : lines) {
-            const std::string plain = qw::plainText(coloured), &line = cvarInt("scr_coloredText") ? coloured : plain;
+        const bool triggers = cvarInt("tp_msgtriggers") && (playing() ? !qw::rulesetOf(settings.ruleset).noTriggers : !cvarInt("cl_restrictions"));
+        for (const qw::ServerPrint& print : lines) {
+            const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredText") ? print.text : plain;
+            if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
+            if (triggers)
+                for (const std::string& a : qw::triggered(settings.triggers, {print.level, plain})) {
+                    if (settings.aliases.contains(qw::lowerName(a))) firedTriggers.push_back(a);
+                    else console.print("trigger \"" + a + "\" has no matching alias");
+                }
             const auto o = qw::readObituary(plain, names);
             const int where = o ? cvarInt("con_fragmessages") : 1;  // 2: only in the console
             if (where) console.print(line);
@@ -700,6 +709,7 @@ int main(int argc, char** argv) {
         if (n == "ping" || n == "latency") return std::to_string(session ? session->parser().players[session->parser().playernum].ping : 0);
         return team.macro(n);
     };
+    auto runTriggers = [&] { for (const std::string& a : std::exchange(firedTriggers, {})) queueText(a, false); };
     auto runText = [&](const std::string& text) { queueText(text, running); if (!running && !waiting) runCommands(); };
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
@@ -843,6 +853,31 @@ int main(int argc, char** argv) {
             }
             if (const auto v = qw::calculate(sum)) setVar(n, *v);
             else console.print(c + ": invalid sum");
+            return;
+        }
+        if (c == "ignorelist") {
+            for (const std::string& n : chatFilter.players) console.print("player  " + n);
+            for (const std::string& n : chatFilter.teams) console.print("team  " + n);
+            if (chatFilter.players.empty() && chatFilter.teams.empty()) console.print("nobody is ignored");
+            return;
+        }
+        if (c == "ignore" || c == "unignore" || c == "ignore_team" || c == "unignore_team") {  // by name, or a player's userid; "unignore all"
+            const bool team = c.ends_with("_team"), off = c[0] == 'u';
+            std::string who = rest();
+            if (who.empty()) { console.print("usage: " + c + (team ? " TEAM" : " PLAYER") + (off ? " | all" : "")); return; }
+            auto& set = team ? chatFilter.teams : chatFilter.players;
+            if (off && who == "all") { set.clear(); console.print("nobody is ignored"); return; }
+            if (!team && parser() && !set.contains(who))
+                for (const auto& p : parser()->players)
+                    if (!p.userinfo.empty() && std::to_string(p.userid) == who) { who = qw::qwReadable(qw::infoStr(p.userinfo, "name")); break; }
+            if (off) console.print(set.erase(who) ? who + " is heard again" : who + " was not ignored");
+            else if (set.size() < 64) set.insert(who), console.print(who + " is ignored");
+            return;
+        }
+        if (c == "msg_trigger") {
+            if (w.size() > 2) { if (settings.setTrigger(w)) scriptsChanged = true; else console.print("usage: msg_trigger ALIAS \"TEXT\" [-l LEVEL 0-3]"); return; }
+            for (const qw::MsgTrigger& t : settings.triggers)
+                if (w.size() == 1 || t.alias == w[1]) console.print(t.alias + " : \"" + t.text + "\" level " + std::to_string(t.level));
             return;
         }
         if (c == "unalias") { if (w.size() == 2) scriptsChanged |= settings.aliases.erase(qw::lowerName(w[1])) > 0; return; }
@@ -2047,6 +2082,7 @@ int main(int argc, char** argv) {
                     if (assets) assets->skinArrived(name);
                 for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
                 showPrints(session->takePrints(), session->parser(), wall);
+                runTriggers();
             }
             drive();
             if (ready && session && !playing()) {  // Cam_Lock: whom we follow decides what the server sends (stats, sounds, what is in sight)
@@ -2078,7 +2114,7 @@ int main(int argc, char** argv) {
                 closeSource(why);
             } else {
                 ready = true;
-                if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall);
+                if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall), runTriggers();
             }
         }
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map

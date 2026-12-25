@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "client/arsenal.h"
+#include "client/console.h"
 #include "client/scene.h"  // safeSkinName
 #include "demo/qwd.h"  // utf8Path
 
@@ -143,6 +144,19 @@ std::map<std::string, std::string> Settings::cvars() const {
     return m;
 }
 
+bool Settings::setTrigger(const std::vector<std::string>& w) {
+    if ((w.size() != 3 && w.size() != 5) || !scriptName(w[1]) || w[1].size() > 31 || w[2].empty() || w[2].size() > 63 || w[2].find_first_of("\"\r\n") != std::string::npos) return false;
+    if (w.size() == 5 && (w[3] != "-l" || w[4].size() != 1 || w[4][0] < '0' || w[4][0] > '3')) return false;
+    auto it = std::find_if(triggers.begin(), triggers.end(), [&](const MsgTrigger& t) { return t.alias == w[1]; });
+    if (it == triggers.end()) {
+        if (triggers.size() >= 256) return false;
+        it = triggers.insert(it, {w[1], "", 2});
+    }
+    it->text = w[2];
+    if (w.size() == 5) it->level = w[4][0] - '0';
+    return true;
+}
+
 int* Settings::newArt(const std::string& key) {
     return key == "r_newart_world" ? &newWorld : key == "r_newart_weapons" ? &newWeapons : key == "r_newart_items" ? &newItems
          : key == "r_newart_players" ? &newPlayers : nullptr;
@@ -263,6 +277,7 @@ Settings Settings::parse(const std::string& text) {
             auto& to = key == "set" ? s.vars : key == "alias" ? s.aliases : s.info;
             if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t;
         }
+        else if (key == "msg_trigger") s.setTrigger(Console::split("msg_trigger " + value));
         else if (key == "bind") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
@@ -330,6 +345,7 @@ std::string Settings::serialize() const {
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";
         for (const auto& [k, v] : aliases) b += "alias " + k + " \"" + v + "\"\n";
+        for (const MsgTrigger& t : triggers) b += "msg_trigger " + t.alias + " \"" + t.text + "\" -l " + std::to_string(t.level) + "\n";
         for (const auto& [k, v] : info) b += "setinfo " + k + " \"" + v + "\"\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
