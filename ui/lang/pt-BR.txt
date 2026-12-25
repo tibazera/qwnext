@@ -574,7 +574,7 @@ Fast: no tearing, free FPS = Rápido: sem rasgo, fps livre
 In fullscreen only. = Só em tela cheia.
 On avoids tearing, but adds mouse delay. = Ligado evita o rasgo na imagem, mas atrasa o mouse.
 Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on. = Taxas em que os 77 passos por segundo do QuakeWorld e o seu monitor coincidem. Escolha uma que o PC sempre alcance. A última é para monitores com G-Sync ou FreeSync ligado.
-While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. = Jogando, só se o servidor mandar (KTX, team overlay). Em demos e assistindo a todos, sempre.
+While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements. = Jogando, só se o servidor mandar (KTX, team overlay). Em demos e assistindo a todos, sempre. A lista do ezQuake precisa do estilo de HUD com elementos do ezQuake.
 No limit = Sem limite
 Steady sending to the server = Envio regular ao servidor
 With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn. = Com limite de fps, seus movimentos saem a cada 13 ms, e não só quando um quadro é desenhado.
@@ -670,3 +670,4 @@ What happens when a player was not where we guessed. Off: a jump to the right pl
 Sky pictures = Céu de imagens
 What the map asks for = O que o mapa pede
 A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn. = Um céu feito de imagens no lugar das nuvens. Outros vão em qwnext/env, seis arquivos cada: NOMErt, NOMEbk, NOMElf, NOMEft, NOMEup e NOMEdn.
+ezQuake's list = Lista do ezQuake

@@ -33,6 +33,7 @@
 #team { position: absolute; top: 38%; width: 270dp; }
 #team.left { left: 10dp; }
 #team.right { right: 10dp; }
+#team tw { display: block; }
 #team mt { position: relative; display: flex; align-items: center; height: 40dp; margin-bottom: 4dp; background-color: #0a0d13c0; }
 #team .c { display: block; width: 4dp; height: 40dp; }
 #team .who { display: block; flex: 1 1 0; min-width: 0; padding: 0 8dp; overflow: hidden; white-space: nowrap; }
@@ -165,13 +166,13 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
-<div id="team" data-if="bar &amp;&amp; !scores" data-attr-class="team_side">
-  <mt data-for="t : team" data-attr-class="t.look"><span class="c" data-style-background-color="t.color == '' ? 'transparent' : t.color"></span>
+<div id="team" data-if="!scores" data-attr-class="team_side">
+  <tw data-for="t : team"><mt data-attr-class="t.look"><span class="c" data-style-background-color="t.color == '' ? 'transparent' : t.color"></span>
     <span class="who"><b>{{ t.name }}</b><i>{{ t.place }}</i></span>
     <span class="pw" data-if="t.power != ''">{{ t.power }}</span>
     <img class="gun" data-if="t.gun != ''" data-attr-src="t.gun"/><img class="gun" data-if="t.gun2 != ''" data-attr-src="t.gun2"/>
     <span class="st"><span class="ln h"><span class="fill" data-style-width="t.bar"></span><b>{{ t.health }}</b></span><span class="ln a"><span data-attr-class="'fill ' + t.armor_kind" data-style-width="t.armor_bar"></span><b>{{ t.armor }}</b></span></span>
-  </mt>
+  </mt></tw>
 </div>
 <div id="match" data-if="match &amp;&amp; !scores">
   <strip>

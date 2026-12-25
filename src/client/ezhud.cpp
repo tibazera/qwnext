@@ -862,7 +862,7 @@ struct EzHud::Painter {
         }
         if (n == "frags") return fragList(e, s.players);
         if (n == "teamfrags") { if (s.teamplay || editing) fragList(e, s.teams); else put(e, 0, 0, x, y); return; }
-        if (n == "teaminfo") return teamInfo(e);
+        if (n == "teaminfo") { if (s.ourTeam && !editing) put(e, 0, 0, x, y); else teamInfo(e); return; }
         if (!s.player) return;  // the rest is the inventory of somebody
         if (n == "health") return number(e, std::max(s.health, 0), s.health <= (wide("hud_tp_need") != 0 ? wide("tp_need_health") : 25));
         if (n == "armor") {

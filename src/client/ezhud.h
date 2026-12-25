@@ -51,6 +51,7 @@ struct EzHudState {
     int fps = 0, minFps = 0;
     int ping = 0, minPing = 0, maxPing = 0, loss = 0, jitter = 0;  // jitter: tenths of ms, the standard deviation
     bool demo = false, netProblem = false, hidden = false;  // hidden: the scoreboard or the end of the match
+    bool ourTeam = false;  // the teammates are in our own panel (hud_team): no teaminfo
     bool tracking = false;
     bool spectator = false, network = false;
     int speed = -1, speed3d = -1;

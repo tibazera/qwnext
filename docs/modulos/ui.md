@@ -273,7 +273,7 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 
 ### Companheiros (`hud_team`)
 
-Um cartão por companheiro de time de quem está na tela: cor da camisa, nome, lugar no mapa (`.loc`), arma e duas barras, vida em cima e armadura embaixo, com a cor da armadura. `0` desliga, `1` (padrão) põe à esquerda e `2` à direita. Vale nos nossos HUDs; em `hud_style ezquake` continua o `teaminfo` do jogador.
+Um cartão por companheiro de time de quem está na tela: cor da camisa, nome, lugar no mapa (`.loc`), arma e duas barras, vida em cima e armadura embaixo, com a cor da armadura. `0` desliga, `1` (padrão) põe à esquerda e `2` à direita, em todos os estilos de HUD. Com `3`, o `hud_style ezquake` mostra o `teaminfo` da cfg do jogador; nos outros valores esse elemento fica escondido, para não haver duas listas.
 
 - **De onde vem:** `watchedNow` (`client.cpp`). Em MVD e QTV, dos stats de cada jogador; jogando, do `//tinfo` do KTX, pedido com `ti 1` no setinfo. Quem não tem informação há mais de 5 s não aparece. Sem `teamplay`, o painel não existe. No KTX, o team overlay é opção do servidor (`k_teamoverlay`): se ele não manda, o painel fica vazio, e o cliente não tenta adivinhar.
 - **Leitura rápida:** RL e LG aparecem as duas, porque decidem a partida; sem nenhuma, só a melhor das outras. Vida abaixo de 40 fica vermelha, morto fica apagado, e quad, pent e ring viram Q, P e R. A ordem é a do servidor, para ninguém trocar de lugar.

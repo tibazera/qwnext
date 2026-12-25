@@ -2259,6 +2259,7 @@ int main(int argc, char** argv) {
             s.height = static_cast<int>(static_cast<float>(ph) / hudScale);
             s.console = conLine;
             s.hidden = hs.scores;
+            s.ourTeam = cvarInt("hud_team") != 3;
             const auto& st = ps.stats;
             s.player = playing() || (who >= 0 && (st[0] != 0 || st[15] != 0));
             s.health = st[0]; s.armor = st[4]; s.ammo = st[3]; s.items = st[15]; s.active = st[10];
@@ -3377,7 +3378,7 @@ int main(int argc, char** argv) {
             hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
-            if (const int panel = cvarInt("hud_team"); ready && panel && settings.hudStyle != "ezquake" && !parser()->intermission) {
+            if (const int panel = cvarInt("hud_team"); ready && settings.showHud && (panel == 1 || panel == 2) && !parser()->intermission) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;
                 const auto tp = ps.serverinfo.find("teamplay");
