@@ -277,6 +277,7 @@ public:
         if (antiLag) antiLag_ = reinterpret_cast<PFN_vkAntiLagUpdateAMD>(vkGetDeviceProcAddr(dev_, "vkAntiLagUpdateAMD"));
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(pd_, &props);
+        gpu_ = props.deviceName;
         if (base.samplerAnisotropy) maxAniso_ = props.limits.maxSamplerAnisotropy;
         sampleCounts_ = props.limits.framebufferColorSampleCounts & props.limits.framebufferDepthSampleCounts;
 
@@ -825,6 +826,7 @@ public:
 
     double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
+    std::string gpuName() const override { return gpu_; }
     bool lowLatencyAvailable() const override { return antiLag_ != nullptr; }
     void setLowLatency(bool on) override {
         if (on == lowLatency_) return;
@@ -2109,6 +2111,7 @@ private:
     VkCommandPool cmdPool_ = VK_NULL_HANDLE;
     VkCommandBuffer cmd_ = VK_NULL_HANDLE;
     VkFence fence_ = VK_NULL_HANDLE;
+    std::string gpu_;
     float maxAniso_ = 1, aniso_ = 1;
     VkSampleCountFlags sampleCounts_ = 1;
     uint32_t samples_ = 1;

@@ -112,7 +112,7 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 
 - Nenhum ruleset proíbe modelos de arma. O `f_modified` do ezQuake confere `g_*`, `missile`, `grenade` e os pregos, e quem os troca aparece com a marca `m`; os `v_*`, na mão, nem são conferidos.
 - `r_fullbright` só funciona em demo, como espectador ou com `*cheats` no serverinfo, em qualquer ruleset.
-- O cliente ainda **não** responde `f_ruleset` nem anuncia `*rsn`: dizer "smackdown" depende de combinar antes com as ligas (D2).
+- As respostas `f_*` (`fchecks.{h,cpp}`) saem coloridas e sempre dizem "QWNext experimental": `f_version` (data da compilação e sistema), `f_system` (processador, memória e placa; `allow_f_system 0` desliga), `f_modified` (o que não está no visual do Quake, pelos ajustes; os arquivos não são conferidos, e a resposta diz isso), `f_ruleset` ("not certified") e `f_server`. Só em jogo, no chat aberto, uma vez a cada 20 s por pergunta. O cliente não anuncia `*rsn`: um ruleset certificado depende de combinar antes com as ligas (D2).
 
 ## Lightstyles animados
 
@@ -395,3 +395,5 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 ## Câmera automática (`director.h`, `director.cpp`)
 
 `autotrack [0|1]` deixa o cliente escolher quem seguir, em demos e ao vivo. `Director::pick` dá uma nota a cada jogador quatro vezes por segundo: vida mais armadura, RL ou LG, Quad e Pentagrama, dano sofrido nos últimos 2 s e frags nos últimos 5 s. Um corte dura pelo menos 4 s e precisa de vantagem clara; quando o seguido morre, a troca espera 1,5 s para mostrar a morte. Escolher alguém (`track`, clique na página) desliga o automático. Ao vivo os dados vêm do `//tinfo` do KTX; sem ele, só os frags contam. `testDirector` confere as regras.
+
+Sangue (`r_blood`, 0 a 3, padrão 1): quantas gotas e quanta névoa saem de cada acerto em alguém, com `r_particles 2`. A quantidade segue o dano que o servidor manda no `TE_BLOOD`.

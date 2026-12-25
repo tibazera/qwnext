@@ -286,3 +286,13 @@ Quando você está jogando, o ping aparece ao lado do contador de fps, na mesma 
 ### Partidas do hub
 
 A página de partidas do hub.quakeworld.nu ainda não existe: a API do hub é só HTTPS, e o cliente ainda não tem um cliente HTTP.
+
+## Escolhas à vista em Ajustes
+
+As linhas largas (`words` em `screens.cpp`) mostram todas as opções como botões. `Swatch::look` diz como cada uma é desenhada: palavra (vazio), `letters` (as maiúsculas de um charset, recortadas da própria imagem), `mark` (a figura de uma mira) e `font` (o nome escrito na própria fonte).
+
+- **Vídeo:** predefinições (`gfx_preset`), toda a arte (`r_newart`) e resetar ou desfazer (`cfg_reset`).
+- **Mira:** desenho, figura (`crosshairimage`), tamanho e cor. Escolher uma figura com a mira desligada também a liga.
+- **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`.
+- **HUD:** as figuras dos elementos (`hud_pictures`).
+- **Cores do mapa:** a cor dentro dos líquidos tem o botão "Off" (`v_contentblend 0`).

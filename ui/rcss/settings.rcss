@@ -26,12 +26,23 @@ swatch:hover { border-color: #ffffffa0; }
 swatch.on { border-color: #ffffff; }
 /* Words to pick from, all in sight (Arsenal). */
 .cfg-row.wide { min-height: 64dp; }
-.cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; }
-.cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; }
+.cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
+.cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; margin: 3dp 0; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; width: 160dp; margin-left: 8dp; height: 36dp; line-height: 34dp; padding: 0 4dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
+/* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
+#cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
+#cfg .cfg-ctl glyphs.letters { width: 328dp; height: 46dp; }
+#cfg .cfg-ctl glyphs.letters img { display: block; width: 324dp; height: 336dp; margin-top: -84dp; }
+#cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
+#cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
+.cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
+.cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; }
+#cfg .cfg-ctl chip.font { font-size: 16dp; }
+#cfg .cfg-ctl glyphs:hover { border-color: #ffffffa0; }
+#cfg .cfg-ctl glyphs.on { border-color: #ff8c1a; }
 #cfg .cfg-ctl chip.locked { color: #ffffff60; }
 #cfg #status { flex: 0 0 auto; margin-top: 6dp; font-size: 14dp; min-height: 0; }
 @media (max-width: 1500dp) {

@@ -146,7 +146,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   </div>
 </div>
 <div id="classic" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
-  <img data-for="p : pieces" data-attr-src="p.src" data-style-left="p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/>
+  <piece data-for="p : pieces"><img data-attr-src="p.src" data-style-left="p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/></piece>
   <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top"></sw><sw data-style-background-color="f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
 </div>
 <div id="scores" data-if="scores" data-class-dense="dense">

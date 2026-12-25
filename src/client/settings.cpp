@@ -163,7 +163,7 @@ int* Settings::newArt(const std::string& key) {
 }
 
 // The presets with QWNext's own effects: an old file that lacks one of those switches takes it from here.
-static bool ownLook(const std::string& preset) { return preset == "qwnext" || preset == "maximo"; }
+static bool ownLook(const std::string& preset) { return preset == "qwnext" || preset == "alto" || preset == "maximo"; }
 
 bool Settings::address(const std::string& s) {
     const size_t c = s.find(':');
@@ -244,7 +244,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_fastturb" && (value == "0" || value == "1")) s.fastTurb = value == "1";
         else if (key == "show_ping" && (value == "0" || value == "1")) s.showPing = value == "1";
         else if (key == "show_speed" && (value == "0" || value == "1")) s.showSpeed = value == "1";
-        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "maximo" || value == "minimo")) s.gfxPreset = value;
+        else if (key == "gfx_preset" && (value == "competitivo" || value == "classico" || value == "qwnext" || value == "maximo" || value == "minimo" || value == "medio" || value == "alto")) s.gfxPreset = value;
         else if ((key == "sys_inactivesound" || key == "cl_run") && (value == "0" || value == "1"))
             (key == "cl_run" ? s.alwaysRun : s.inactiveSound) = value == "1";
         else if (key == "cl_bob") s.viewBob = std::strtod(value.c_str(), nullptr) != 0;

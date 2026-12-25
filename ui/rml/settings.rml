@@ -21,8 +21,10 @@
       <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Map colors</span></sec>
       <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Effects</span></sec>
       <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>
+      <sec id="tab-mira" data-class-on="cfg_query == '' &amp;&amp; stab == 'mira'" data-event-click="action('stab', 'mira')"><icon class="i-cross"></icon><span>Crosshair</span></sec>
       <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controls</span></sec>
       <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Sound</span></sec>
+      <sec id="tab-letras" data-class-on="cfg_query == '' &amp;&amp; stab == 'letras'" data-event-click="action('stab', 'letras')"><icon class="i-keys"></icon><span>Fonts and charset</span></sec>
       <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')"><icon class="i-gear"></icon><span>Interface</span></sec>
     </div>
     <div id="opts">
@@ -34,7 +36,7 @@
           <div class="cfg-text"><div class="cfg-label">{{ o.label }}</div><div class="cfg-hint" data-if="o.hint != ''">{{ o.hint }}</div></div>
           <span class="cfg-cmd" data-if="!o.wide">{{ o.cmd }}</span>
           <div class="cfg-ctl">
-            <sw data-for="s : o.swatches"><chip data-if="s.text != ''" data-class-on="s.on" data-class-locked="s.locked" data-event-click="action('cmd', s.cmd)">{{ s.text }}</chip><swatch data-if="s.text == ''" data-class-on="s.on" data-style-background-color="s.css" data-event-click="action('cmd', s.cmd)">{{ s.css == 'transparent' ? '×' : '' }}</swatch></sw>
+            <sw data-for="s : o.swatches" data-class-letters="s.look == 'letters'" data-class-mark="s.look == 'mark'"><chip data-if="s.text != ''" data-class-on="s.on" data-class-locked="s.locked" data-event-click="action('cmd', s.cmd)">{{ s.text }}</chip><glyphs data-if="s.img != ''" data-class-letters="s.look == 'letters'" data-class-mark="s.look == 'mark'" data-class-on="s.on" data-event-click="action('cmd', s.cmd)"><img data-attr-src="s.img"/></glyphs><chip class="font" data-if="s.look == 'font'" data-class-on="s.on" data-style-font-family="s.font" data-event-click="action('cmd', s.cmd)">{{ s.font }}</chip><swatch data-if="s.text == '' &amp;&amp; s.look == ''" data-class-on="s.on" data-style-background-color="s.css" data-event-click="action('cmd', s.cmd)">{{ s.css == 'transparent' ? '×' : '' }}</swatch></sw>
             <button class="toggle" data-if="o.id != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
             <button class="cfg-edit" data-if="o.id == '' &amp;&amp; o.dec == '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
             <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>

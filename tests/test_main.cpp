@@ -4,6 +4,7 @@
 #include "client/obituary.h"
 #include "client/sbar.h"
 #include "client/ezhud.h"
+#include "client/fchecks.h"
 #include "client/gallery.h"
 #include "client/director.h"
 #include "client/mouse.h"
@@ -2346,6 +2347,19 @@ static void testCharset() {
     fs::remove_all(dir);
 }
 
+static void testFChecks() {
+    assert(qw::fRequest("f_version") == "f_version" && qw::fRequest("f_system 12 ") == "f_system" && qw::fRequest("f_modifiedx").empty() && qw::fRequest("say f_version").empty());
+    qw::FFacts f{"Dec 25 2026", "Windows", "CPU \"x\"; quit", "GPU $a", 32700};
+    f.weapons = f.skins = true;
+    f.ruleset = "default";
+    for (const char* q : {"f_version", "f_system", "f_modified", "f_ruleset"}) {
+        const std::string s = qw::fReply(q, f);
+        assert(s.find("QWNext") != std::string::npos && s.find("experimental") != std::string::npos && s.find_first_of("\";$%\n") == std::string::npos);
+    }
+    assert(qw::plainText(qw::fReply("f_modified", f)) == "QWNext experimental modified looks: weapons, weapon skins (files not checked)");
+    assert(qw::plainText(qw::fReply("f_system", f)) == "QWNext experimental Windows, CPU x quit, 32 GB, GPU a" && qw::fReply("f_server", f).empty());
+}
+
 static void testArsenal() {
     assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
     const std::vector<std::string> who{"me", "bob", "", "bob rides", "chris"};
@@ -2380,6 +2394,7 @@ static void testArsenal() {
 }
 
 int main() {
+    testFChecks();
     testArsenal();
     testScript();
     testSbar();

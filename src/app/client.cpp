@@ -47,6 +47,7 @@
 #include "client/effects.h"
 #include "client/director.h"
 #include "client/gallery.h"
+#include "client/fchecks.h"
 #include "client/csqc_host.h"
 #include "client/motion.h"
 #include "client/mouse.h"
@@ -580,7 +581,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "rate", "cl_safeswitch", "easyrecord", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
-        "hud_editor", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
+        "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     std::string shotPath;       // screenshot: the file for the frame being made
@@ -641,6 +642,7 @@ int main(int argc, char** argv) {
     // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
     std::deque<std::pair<double, qw::HudState::Kill>> kills;
     qw::ChatFilter chatFilter;
+    std::map<std::string, double> fAnswered;  // when each f_ question was last answered
     std::vector<std::string> firedTriggers;  // aliases of msg_trigger, run once the lines are shown
     auto showPrints = [&](const std::vector<qw::ServerPrint>& lines, const qw::SvcParser& ps, double wall) {
         if (lines.empty()) return;
@@ -662,6 +664,20 @@ int main(int argc, char** argv) {
         for (const qw::ServerPrint& print : lines) {
             const std::string plain = qw::plainText(print.text), &line = cvarInt("scr_coloredText") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
+            if (print.level == 3 && playing() && session)  // f_version and the like, asked aloud: one answer to each in 20 s
+                if (const qw::ChatLine said = qw::readChat(plain, names); said.kind == qw::ChatLine::kAll || said.kind == qw::ChatLine::kSpec)
+                    if (const std::string f = qw::fRequest(said.text); !f.empty() && (f != "f_system" || cvarInt("allow_f_system")) && (!fAnswered.contains(f) || wall - fAnswered[f] >= 20)) {
+                        fAnswered[f] = wall;
+                        qw::FFacts facts{__DATE__, SDL_GetPlatform(), qw::cpuName(), r->gpuName(), SDL_GetSystemRAM()};
+                        facts.weapons = settings.newWeapons != 0;
+                        facts.items = settings.newItems != 0 || settings.simpleItems;
+                        facts.players = settings.newPlayers != 0;
+                        facts.world = settings.newWorld != 0;
+                        facts.skins = settings.newWeapons != 0 && std::any_of(settings.weaponSkins.begin(), settings.weaponSkins.end(), [](const auto& w) { return w.second != "quake"; });
+                        facts.ruleset = settings.ruleset;
+                        facts.server = liveServer;
+                        if (const std::string text = qw::fReply(f, facts); !text.empty()) firedTriggers.push_back("say " + text);
+                    }
             if (triggers)
                 for (const std::string& a : qw::triggered(settings.triggers, {print.level, plain})) {
                     if (settings.aliases.contains(qw::lowerName(a))) firedTriggers.push_back(a);
@@ -1222,13 +1238,42 @@ int main(int argc, char** argv) {
                 {"competitivo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 1; r_fullbright 0"},
                 {"classico", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
                 {"qwnext", "r_msaa 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0"},
+                {"medio", "r_msaa 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
+                {"alto", "r_msaa 4; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
                 {"maximo", "r_msaa 8; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; cl_bob 1; r_drawviewmodel 1; r_fullbright 0; renderscale 100"},
                 {"minimo", "r_msaa 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; cl_bob 0; r_drawviewmodel 0; r_fullbright 1"}};
-            const auto it = w.size() == 2 ? presets.find(w[1]) : presets.end();
-            if (it == presets.end()) { console.print("usage: gfx_preset competitivo | classico | qwnext | maximo | minimo"); return; }
+            static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}};
+            const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
+            const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
+            if (it == presets.end()) { console.print("usage: gfx_preset minimum | competitive | medium | optimized | high | maximum | classic"); return; }
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             settings.gfxPreset = it->first;
             saveSettings();
+        } else if (c == "cfg_reset") {  // everything back to our defaults but the player's name; "undo" brings the last file back
+            const std::string kept = settingsPath + ".before-reset";
+            const bool undo = w.size() == 2 && w[1] == "undo";
+            std::error_code ec;
+            if (w.size() > 2 || (w.size() == 2 && !undo)) { console.print("usage: cfg_reset [undo]"); return; }
+            if (undo && !std::filesystem::exists(qw::utf8Path(kept), ec)) { console.print("cfg_reset: nothing to undo"); return; }
+            qw::Settings fresh;
+            fresh.name = settings.name;
+            fresh.fullscreen = settings.fullscreen;
+            if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
+            else if (settings.serialize() == fresh.serialize()) { console.print("cfg_reset: already at the defaults"); return; }  // and the kept file stays good
+            else if (!settings.save(kept)) { console.print("cfg_reset: could not keep a copy of your settings, nothing changed"); return; }
+            settings = fresh;
+            r->setVsync(settings.vsync);
+            r->setLowLatency(settings.lowLatency && !timedemo);
+            r->setFsr(settings.fsr);
+            r->setGamma(settings.gamma);
+            mixer.setVolume(settings.volume);
+            screens->setLanguage(settings.language);
+            screens->setFont(settings.uiFont);
+            screens->setTheme(settings.menuTheme);
+            useCharset();
+            hudPainter.reload();
+            saveSettings();
+            console.print(undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
@@ -2374,6 +2419,7 @@ int main(int argc, char** argv) {
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
+            effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
             if (fxMode() == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);

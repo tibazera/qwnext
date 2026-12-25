@@ -121,11 +121,16 @@ void Effects::effect(const TempEvent& e, const Collision* solid) {
             emit({S::Fire, 5, 14, 0xff9030ff, 0xa0200080, 0.35f, 0, 0}, at, kNone, t);
             break;
         case 12:  // TE_BLOOD
-            burst({S::Smoke, 2.5f, 10, 0x8c0a08c0, 0x4a040400, 0.45f, 3, 60}, 1 + count / 3, e.pos, kUp, 2, 10, 50, t, 3);
-            burst({S::Drop, 0.8f, 0.4f, 0xa00c0aff, 0x500404ff, 0.65f, 0.6f, 800}, 4 + 2 * count, e.pos, kUp, 2, 40, 170, t, 3);
+        {   // count is the damage: 4 a pellet, 9 a nail
+            const int hit = std::clamp(e.count, 1, 60);
+            const auto much = [&](float n) { return static_cast<int>(std::lround(n * blood)); };
+            burst({S::Smoke, 4, 17, 0x960a08e0, 0x4a040400, 0.55f, 3, 60}, much(2 + hit / 4.0f), e.pos, kUp, 2, 15, 75, t, 4);
+            burst({S::Drop, 1.5f, 0.7f, 0xb00c0aff, 0x500404ff, 0.85f, 0.5f, 700}, much(10 + 2.5f * hit), e.pos, kUp, 2, 50, 230, t, 5);
+            burst({S::Drop, 0.7f, 0.3f, 0xc81410ff, 0x600404ff, 0.7f, 0.5f, 700}, much(8 + 1.5f * hit), e.pos, kUp, 2, 120, 340, t, 3);
+        }
             break;
         case 13:  // TE_LIGHTNINGBLOOD: blood and a discharge
-            burst({S::Drop, 0.8f, 0.4f, 0xa00c0aff, 0x500404ff, 0.6f, 0.6f, 800}, 6, e.pos, kUp, 2, 50, 190, t, 3);
+            burst({S::Drop, 1.3f, 0.6f, 0xb00c0aff, 0x500404ff, 0.8f, 0.5f, 700}, static_cast<int>(std::lround(22 * blood)), e.pos, kUp, 2, 50, 240, t, 4);
             burst({S::Spark, 0.4f, 0.15f, 0xa0d0ffff, 0x3060ffc0, 0.25f, 3, 200}, 8, e.pos, kUp, 2, 100, 320, t, 3);
             emit({S::Glow, 20, 8, 0x70a0ff90, 0x2040c000, 0.12f, 0, 0}, e.pos, kNone, t);
             break;

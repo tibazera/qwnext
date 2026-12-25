@@ -117,6 +117,7 @@ public:
     virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
+    virtual std::string gpuName() const = 0;
     virtual bool lowLatencyAvailable() const = 0;
     virtual void setLowLatency(bool on) = 0;
     virtual void inputPoint() = 0;
