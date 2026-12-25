@@ -38,7 +38,14 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
 
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items);
+// pack: a folder of packFolder, looked at before the rest, whatever world says.
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack = "");
+
+// The player's own sets of map textures, side by side: textures/packs/MAP/NAME/ or, for any map, textures/packs/all/NAME/.
+struct TexturePack { std::string map, name; std::vector<std::string> pictures; };  // pictures: up to two files to show it by
+std::vector<TexturePack> texturePacks(const Vfs& vfs);
+// The folder to use on a map ("" = none). chosen: r_texturepack_MAP, "off" for none; empty: anyMap, r_texturepack_all.
+std::string packFolder(const std::vector<TexturePack>& packs, const std::string& map, const std::string& chosen, const std::string& anyMap);
 
 // The picture that stands for a model with gl_simpleitems, a = its transparency: ours 1 (textures/qwnext/sign_NAME_SKIN), 2 (simple_NAME_SKIN)
 // or the player's, 0, named as in ezQuake (textures/models, textures/bmodels, textures); the wanted ones first. Never for

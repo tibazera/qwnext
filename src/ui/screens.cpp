@@ -136,6 +136,7 @@ const char* optionHint(const std::string& cmd) {
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
         {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
         {"r_sky3d", "Clouds with volume, in the colors of the map's sky."},
+        {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
         {"cl_update", "Looks for a new version when the client opens. Never during a game; your settings, maps and art stay as they are."},
@@ -248,6 +249,7 @@ struct Screens::Impl {
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
+    std::vector<TexturePack> packs;
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
@@ -799,6 +801,7 @@ void Screens::setSkins(std::vector<std::string> names) {
         for (const char* ext : {".png", ".tga", ".jpg"})
             if (impl_->files && impl_->files("skins/" + n + ext)) { impl_->skinFiles.push_back({n, "game:skins/" + n + ext}); break; }
 }
+void Screens::setTexturePacks(std::vector<TexturePack> packs) { impl_->packs = std::move(packs); }
 void Screens::setSkies(std::vector<std::string> names) { impl_->skies = std::move(names); }
 void Screens::setCrosshairs(std::vector<std::string> names) {
     impl_->crossFiles.clear();
@@ -1210,6 +1213,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Torch flames", "r_drawflame", var("r_drawflame") != "0", "On", "Off"),
             toggle("efeitos", "Dynamic lights", "r_dynamic", settings.dynamicLights, "On", "Off"),
             toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
+            art("Map textures", "r_newart_world", settings.newWorld),
             step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
                  "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
             step("video", "Anti-aliasing (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Off"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
@@ -1232,7 +1236,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 for (const std::string& n : m.skies) s.push_back({"transparent", "r_skyname " + n, now == n, n});
                 return s;
             }()),
-            art("Map textures", "r_newart_world", settings.newWorld),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
             pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
@@ -1377,6 +1380,30 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
         };
+        {   // the player's sets of map textures, a row for each map that has any, under the art of the map
+            std::vector<Opt> rows;
+            std::vector<std::string> maps;
+            for (const TexturePack& p : m.packs)
+                if (std::find(maps.begin(), maps.end(), p.map) == maps.end()) maps.push_back(p.map);
+            std::stable_partition(maps.begin(), maps.end(), [&](const std::string& map) { return map == "all"; });
+            for (const std::string& map : maps) {
+                const bool any = map == "all";
+                const std::string now = var("r_texturepack_" + map), all = var("r_texturepack_all");
+                std::vector<Swatch> s = {{"transparent", "texturepack off " + map, now == "off" || (now.empty() && (any || all.empty() || all == "off")), m.t("None")}};
+                if (!any && !all.empty() && all != "off") s.push_back({"transparent", "texturepack default " + map, now.empty(), m.t("As every map")});
+                for (const TexturePack& p : m.packs)
+                    if (p.map == map) {
+                        std::vector<std::string> pics;
+                        for (const std::string& f : p.pictures) pics.push_back("game:" + f);
+                        s.push_back({"transparent", "texturepack \"" + p.name + "\" " + map, now == p.name, p.name, false, "", "gun", "DejaVu Sans", pics});
+                    }
+                rows.push_back(words("mundo", any ? "My textures, on every map" : "My textures", "texturepack", std::move(s)));
+                if (!any) rows.back().label += ": " + map;
+            }
+            rows.push_back(step("mundo", "Folders of map textures", m.t("Look again"), "", "texturepack refresh"));
+            const auto at = std::find_if(o.begin(), o.end(), [](const Opt& x) { return x.cmd == "r_newart_world"; });
+            o.insert(at == o.end() ? at : at + 1, rows.begin(), rows.end());
+        }
         if (built) {  // its numbers, only while it is the one in use
             const auto part = [&](const char* label, const std::vector<std::string>& names, float by, float most, bool whole = false) {
                 const float v = std::strtof(var("crosshairvec_" + names[0]).c_str(), nullptr);

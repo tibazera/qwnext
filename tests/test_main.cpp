@@ -2563,6 +2563,18 @@ static void testNewArt() {
         std::vector<WorldTexture> n = {named("none"), named("")};
         assert(replaceTextures(v, "maps/dm9.bsp", n, true, false) == 1 && !n[1].picture.rgba.empty());
     }
+    {   // the player's sets, side by side: chosen by name, before the rest, also over Quake's own art
+        write("qw/textures/packs/dm9/neon/wall.tga", tga(1, 1, {9, 8, 7, 255}));
+        write("qw/textures/packs/all/plain city/wall.tga", tga(1, 1, {5, 5, 5, 255}));
+        write("qw/textures/packs/dm9/empty/readme.txt", {1});
+        const auto packs = texturePacks(v);
+        assert(packs.size() == 2 && packs[0].map == "all" && packs[0].name == "plain city" && packs[1].pictures.size() == 1);
+        assert(packFolder(packs, "dm9", "neon", "") == "textures/packs/dm9/neon" && packFolder(packs, "dm9", "", "plain city") == "textures/packs/all/plain city");
+        assert(packFolder(packs, "dm9", "off", "plain city").empty() && packFolder(packs, "dm8", "neon", "").empty() && packFolder(packs, "dm9", "", "").empty());
+        std::vector<WorldTexture> n = {named("wall"), named("*lava1")};
+        assert(replaceTextures(v, "maps/dm9.bsp", n, 0, 0, "textures/packs/dm9/neon") == 1 && n[0].picture.rgba[0] == 9 && n[1].picture.rgba.empty());
+        assert(replaceTextures(v, "maps/dm9.bsp", n, 1, 0, "textures/packs/dm9/neon") == 2 && n[0].picture.rgba[0] == 9);
+    }
     assert(replaceTextures(v, "maps/dm9.bsp", t, false, true) == 2);
     assert(t[0].picture.rgba.empty() && t[4].picture.rgba[0] == 7 && t[5].picture.rgba[0] == 1);  // a box does not use the map's folder
     assert(loadPicture(v, {"textures/none", "textures/dm9/wall"}, false)->rgba[3] == 0 && !loadPicture(v, {"textures/none"}));

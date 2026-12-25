@@ -249,17 +249,18 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
     return n;
 }
 
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items) {
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack) {
     const size_t slash = map.find_last_of('/') + 1, dot = map.find_last_of('.');
     const std::string mapName = map.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
     std::atomic<size_t> found{0};
     parallel(textures.size(), [&](size_t i) {
         WorldTexture& t = textures[i];
-        if ((t.name.empty() && t.item) || !(t.item ? items : world) || isSky(t.name)) return;
+        if ((t.name.empty() && t.item) || !(t.item ? items : world || !pack.empty()) || isSky(t.name)) return;
         std::string name = t.name.empty() ? "unnamed_" + std::to_string(i) : t.name;  // some maps have them: by place in the file
         if (name[0] == '*') name[0] = '#';
         std::vector<std::string> names;
-        for (const std::string& folder : artFolders(t.item ? items : world)) {
+        if (!t.item && !pack.empty()) names.push_back(pack + "/" + name);
+        if (t.item || world) for (const std::string& folder : artFolders(t.item ? items : world)) {
             names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
             names.push_back(folder + "textures/" + name);
         }
@@ -269,6 +270,32 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
         }
     });
     return found;
+}
+
+std::vector<TexturePack> texturePacks(const Vfs& vfs) {
+    std::vector<TexturePack> out;
+    for (const std::string& map : vfs.folders("textures/packs"))
+        for (const std::string& name : vfs.folders("textures/packs/" + map)) {
+            if (name == "off" || name.size() > 60 || name.find_first_of("\";$%") != std::string::npos) continue;
+            TexturePack p{map, name, {}};
+            const std::string folder = "textures/packs/" + map + "/" + name + "/";
+            for (const std::string& f : vfs.folders(folder.substr(0, folder.size() - 1), true)) {
+                const size_t dot = f.find_last_of('.');
+                if (dot == std::string::npos || (f.substr(dot) != ".png" && f.substr(dot) != ".tga" && f.substr(dot) != ".jpg")) continue;
+                if (f.compare(0, dot, "preview") == 0) { p.pictures = {folder + f}; break; }
+                if (p.pictures.size() < 2 && f.find("_luma.") == std::string::npos) p.pictures.push_back(folder + f);
+            }
+            if (!p.pictures.empty()) out.push_back(std::move(p));
+        }
+    return out;
+}
+
+std::string packFolder(const std::vector<TexturePack>& packs, const std::string& map, const std::string& chosen, const std::string& anyMap) {
+    const std::string& want = chosen.empty() ? anyMap : chosen;
+    for (const std::string& where : {map, std::string("all")})
+        for (const TexturePack& p : packs)
+            if (p.map == where && p.name == want) return "textures/packs/" + where + "/" + p.name;
+    return "";
 }
 
 std::vector<std::string> skinNames(const std::string& model, int skin) {

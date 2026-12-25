@@ -431,6 +431,8 @@ int main(int argc, char** argv) {
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));
     }
+    std::vector<qw::TexturePack> packs = qw::texturePacks(*vfs);
+    screens->setTexturePacks(packs);
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
         for (const qw::WeaponSkin& s : skins)
@@ -673,7 +675,7 @@ int main(int argc, char** argv) {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
-        "update", "loadsky", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1334,6 +1336,20 @@ int main(int argc, char** argv) {
             else if (hasSource()) console.print("update: leave the game first (disconnect)"), updateAsked = false;
             else if (updater->poll() == qw::Updater::State::Found) updater->fetch();
             else updater->check();
+            return;
+        }
+        if (c == "texturepack") {  // texturepack NAME|off|default [MAP|all]
+            std::string map = w.size() > 2 ? qw::lowerName(w[2]) : hasSource() && parser()->models.size() > 1 ? qw::lowerName(std::filesystem::path(parser()->models[1]).stem().string()) : "";
+            if (w.size() > 1 && w[1] == "refresh") { packs = qw::texturePacks(*vfs); screens->setTexturePacks(packs); }
+            else if (w.size() > 1 && !map.empty()) {
+                const std::string name = qw::lowerName(w[1]);
+                if (name != "off" && name != "default" && qw::packFolder(packs, map, name, "").empty()) console.print("texturepack: there is no textures/packs/" + map + "/" + name);
+                else setVar("r_texturepack_" + map, name == "default" ? "" : name);
+            } else {
+                console.print("usage: texturepack NAME|off|default [MAP|all]   (texturepack refresh looks for new ones)");
+                console.print("A pack is a folder of pictures named as the textures: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map.");
+                for (const qw::TexturePack& p : packs) console.print("  " + p.map + ": " + p.name);
+            }
             return;
         }
         if (c == "loadsky") {  // loadsky [NAME|none]
@@ -3123,6 +3139,10 @@ int main(int argc, char** argv) {
         const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
         qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins,
                                  qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory())};
+        if (hasSource() && !packs.empty() && parser()->models.size() > 1) {
+            const std::string map = qw::lowerName(std::filesystem::path(parser()->models[1]).stem().string());
+            art.texturePack = qw::packFolder(packs, map, cvar("r_texturepack_" + map).value_or(""), cvar("r_texturepack_all").value_or(""));
+        }
         if (!playing()) counted = frags;  // a skin earned in a match shows after it: the change loads the map again
         std::erase_if(art.skins, [&](const auto& worn) {  // not here, or not earned yet: our own
             const qw::WeaponSkin* s = skinOf(worn.first, worn.second);

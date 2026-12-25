@@ -55,7 +55,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
     }
     if (stop_) return p;
-    if (art.world || art.items) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery);
+    if (art.world || art.items || !art.texturePack.empty()) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack);
     if (stop_) return p;
     std::array<float, 64> normal;
     normal.fill(1.0f);

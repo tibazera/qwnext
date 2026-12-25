@@ -70,3 +70,19 @@ Só ponha em `glow.txt` o que brilha no escuro no original. As cruzes do dm4 (`l
 
 - **Ícones:** renderizados dos nossos modelos atuais (armaduras, quad, pentagrama e machado novos) por `modelos/icones_hud.py`. As armas vêm dos modelos fiéis (`modelos/saida_fiel`): lança-foguetes, lança-granadas, super nailgun e raio já existiam; escopeta, super escopeta e nailgun foram feitas agora (`fiel_sg.py`, `fiel_g_shot.py`, `fiel_g_nail.py`), com o mesmo ferro, bronze e madeira. `icones_fim.py` recorta e instala em `textures/hud`.
 - **Placas:** `modelos/painel_hud_quake.py`, ferro escuro com moldura de bronze gasto, no lugar do aço liso. A versão anterior está em `arquivo/hud_antes`.
+
+## Várias texturas para o mesmo mapa (`texturepack`)
+
+O jogador guarda quantos conjuntos quiser, lado a lado, sem um passar por cima do outro:
+
+```
+qwnext/textures/packs/dm3/neon/        só no dm3
+qwnext/textures/packs/dm3/classica hd/
+qwnext/textures/packs/all/limpa/       em qualquer mapa
+```
+
+Dentro da pasta, cada imagem (`.png`, `.tga` ou `.jpg`) tem o nome da textura no mapa; `*lava1` vira `#lava1`, e `NOME_luma` é o brilho. `preview.png`, se houver, é a foto no menu; sem ela aparecem as duas primeiras. No Linux, use nomes em minúsculas. Também vale dentro de `.pak` e `.pk3`.
+
+**Menu:** Mundo, "My textures: dm3". Uma linha por mapa que tem conjuntos; "Look again" acha pastas novas sem reiniciar. **Console:** `texturepack NOME|off|default [MAPA|all]`, `texturepack` lista. Fica salvo em `r_texturepack_MAPA` e `r_texturepack_all`; o do mapa vence.
+
+O que o conjunto não tem vem da escolha normal (`r_newart_world`), inclusive a original do Quake. Trocar carrega o mapa de novo, sem sair do servidor.
