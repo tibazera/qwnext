@@ -1530,6 +1530,273 @@ tex("window01_1", 64, 192)(lambda c: glass(c, flame))
 tex("window01_2", 64, 192)(lambda c: glass(c, river))
 tex("window01_4", 64, 192)(lambda c: glass(c, rays))
 
+# shifter's smaller pieces and obsidian
+def lit(c, x, y, w, h, tone=(255, 236, 130)):  # a lamp in a dark seat
+    c.fill((30, 20, 15), None, np.clip(c.rect(x - 2, y - 2, w + 4, h + 4, .6) * c.k / 2, 0, 1))
+    lamp(c, np.clip(c.rect(x, y, w, h, .4) * c.k / 2, 0, 1), tone)
+
+
+def cover(c, x, y, w, h):  # what is laid here hides the relief below it
+    c.height *= 1 - np.clip(c.rect(x, y, w, h, .3) * c.k / 2 + .5, 0, 1)
+
+
+def teethrow(c, y, h, n, w=1.8, x0=0, x1=None):  # a row of black slots
+    step = ((x1 or c.w) - x0) / n
+    for i in range(n):
+        pit(c, x0 + step * i + (step - w) / 2, y, w, h)
+
+
+def grid(c, n, tone, gap=.8, spread=.14):  # square plates, a dark joint between them
+    c.fill([v * .4 for v in tone], c.grain("metal2_2"))
+    s = c.w / n
+    for j in range(n):
+        for i in range(n):
+            t = 1 + (c.rng.random() - .5) * 2 * spread
+            c.fill([v * t for v in tone], c.grain("metal2_2"), plate(c, i * s + gap / 2, j * s + gap / 2, s - gap, s - gap, .8, .6, .3))
+
+
+def louvre(c, x, w, n=8):  # openings that lie across the post
+    s = 64 / n
+    for i in range(n):
+        pit(c, x, s * i + s * .22, w, s * .42)
+        on = np.clip(c.rect(x, s * i + s * .68, w, s * .22, .2) * c.k / 2, 0, 1)
+        c.height += on * .7
+
+
+def seams(c, tone, n):  # an iron sheet framed by an angle iron
+    c.fill(tone, c.grain("metal2_2"))
+    c.height += c.noise(6) * .1 + c.noise(.9, rough=1.1) * .05
+    c.fill((92, 98, 104), c.grain("metal1_6"), 1 - np.clip(c.rect(2.5, 2.5, c.w - 5, c.h - 5, .5) * c.k / 2, 0, 1))
+    c.height += np.clip((2.5 - c.rect(0, 0, c.w, c.h)) / .5, 0, 1) * .9
+    studs(c, [(x, y) for x in (7, c.w - 7) for y in n], 1.3, (105, 100, 90))
+
+
+def speckle(c, tone, tint, size=5):
+    c.fill(tone, c.grain("metal2_2", 1, 0, .8))
+    c.fill(tint, c.grain("metal2_2"), np.clip(c.noise(size) * .5, 0, .7))
+    c.height += c.noise(3) * .15 + c.noise(.9, rough=1.1) * .1
+
+
+def crazed(c, tone, inlay, nx=6, ny=6):  # big broken slabs
+    on = rocks(c, nx, ny, tone, "city5_3", gap=.5, bevel=1.0, warp=1.2, jitter=1.1, tint=.16, mortar=.25, flat=.8)
+    d, which = c.cells(9, 9, 1.0, 0, 1.0)
+    some = (np.random.default_rng(5).random(81) < .13)[which] * np.clip((d - .4) * c.k / 3, 0, 1) * on
+    c.fill(inlay, c.grain("city5_3"), some * .7)
+
+
+PLUM = (108, 72, 66)
+tex("o_metal4_21")(lambda c: speckle(c, (92, 86, 76), (76, 88, 98)))
+tex("o_metal4_20")(lambda c: speckle(c, (118, 88, 44), (84, 88, 62)))
+tex("det_sld_gold3_1")(lambda c: (c.fill((168, 122, 54), c.grain("metal2_2", 1, 0, .6)), c.fill((196, 142, 52), None, np.clip(c.noise(9, 2) * .35, 0, .5)), c.height.__iadd__(c.noise(5) * .12 + c.noise(.9, rough=1.1) * .05)))
+tex("cr8_li_brick1", 128, 128)(lambda c: masonry(c, bond(11, 4, 128, 128), (135, 100, 52), "city2_8", gap=1.6, bevel=1.0, rough=.5, tint=.3, mortar=.95, amount=.8))
+tex("cr8_li_panels11", 128, 128)(lambda c: sheets(c, [(0, 0, 32, 50), (32, 0, 30, 34), (62, 0, 40, 20), (102, 0, 26, 38), (62, 20, 40, 24), (0, 50, 40, 50), (40, 44, 62, 58), (102, 38, 26, 50), (0, 100, 52, 28), (52, 102, 36, 26), (88, 88, 40, 40)], 1.6))
+tex("cr8_li_czg_2")(lambda c: grid(c, 4, OLIVE))
+tex("cr8_li_czg_1")(lambda c: grid(c, 4, PLUM))
+tex("cr8_li_czg_4", 64, 128)(lambda c: (umber(c), plate(c, 1.5, -8, 61, 144, 1.0), studs(c, [(x, y) for x in (8, 56) for y in (24, 40, 88, 104)], 2.0)))
+tex("cr8_li_31")(lambda c: (umber(c, (112, 78, 54)), [pit(c, 3.5 + 8 * i, 4 + 16 * j, 1.3, 8) for i in range(8) for j in range(4)]))
+tex("o_floor5")(lambda c: (masonry(c, bond(4, 4, 64, 64, 0), (128, 104, 78), "city5_3", gap=1.4, bevel=.7, rough=.08, pits=.12, tint=.12), c.fill((100, 106, 122), c.grain("metal1_6"), np.clip(.6 - c.height, 0, .6))))
+tex("o_floor5e")(lambda c: (masonry(c, bond(4, 4, 64, 64, 0), (128, 104, 78), "city5_3", gap=1.4, bevel=.7, rough=.2, pits=.3, tint=.25), c.fill((100, 106, 122), c.grain("metal1_6"), np.clip(.6 - c.height, 0, .6))))
+SIDE_STUDS = (8, 24, 40, 56, 72, 88, 104, 120)
+tex("o_metal1_11", 64, 128)(lambda c: seams(c, (124, 106, 78), SIDE_STUDS))
+tex("o_metal1_54", 64, 128)(lambda c: (seams(c, (124, 106, 78), (8, 24, 40, 88, 104, 120)), c.fill((84, 72, 54), c.grain("metal2_2"), plate(c, 2, 43, 60, 6, 1.2)), c.fill((92, 78, 58), c.grain("metal2_2"), np.clip(c.rect(2, 49, 60, 30) * c.k / 2, 0, 1)), c.fill((84, 72, 54), c.grain("metal2_2"), plate(c, 2, 79, 60, 6, 1.2))))
+
+
+@tex("o_metal1_35", 64, 128)
+def _(c):  # burnt at the foot
+    seams(c, (124, 106, 78), SIDE_STUDS)
+    burn = np.clip(c.rect(4, 96, 56, 20, 6) / 5 + c.noise(5) * .35, 0, 1)
+    c.fill((34, 22, 16), None, burn * .8)
+    c.fill((150, 82, 34), None, np.clip(c.noise(2) * .7 - .3, 0, 1) * burn)
+
+
+@tex("o_metal4_6", 256, 128)
+def _(c):  # sheets meeting on two riveted straps
+    speckle(c, (112, 98, 64), (84, 90, 74), 9)
+    for x in (62, 194):
+        half = 9 + 5 * np.clip(np.minimum(np.abs(c.wrap(c.y, 64)) - 8, 8) / 8, 0, 1)
+        d = half - np.abs(c.x - x)
+        c.height += np.clip(d / 1.0, 0, 1) * 1.6
+        c.height -= np.exp(-((d + .6) / .6) ** 2) * .7
+        studs(c, [(x, 16 + 32 * j) for j in range(4)], 4.0, (100, 96, 82))
+    for y, side in ((44, 1), (108, 0)):
+        inner = (c.x > 76) & (c.x < 180) if side else (c.x < 48) | (c.x > 208)
+        c.height -= np.exp(-((c.y - y) / .5) ** 2) * inner * 1.2
+
+
+@tex("o_base7_1", 128, 128)
+def _(c):  # sheet iron streaked by rain, under a ledge
+    c.fill((122, 96, 58), c.grain("metal2_2"))
+    c.fill((92, 92, 76), None, np.clip(c.noise(3, 9) * .4, 0, .6))
+    c.height += c.noise(2.5, 6) * .15 + c.noise(.9, rough=1.1) * .06
+    ledge(c, 0, 9, (104, 82, 50))
+
+
+tex("stone_brwn_c1", 128, 128)(lambda c: crazed(c, (140, 108, 80), (128, 126, 128)))
+tex("stone_brwn_c3", 128, 128)(lambda c: crazed(c, (140, 108, 80), (128, 126, 128), 7, 7))
+tex("stone_teal_c1", 128, 128)(lambda c: crazed(c, (88, 126, 100), (110, 148, 128)))
+tex("stone_brwn2_c2", 128, 128)(lambda c: (c.fill((158, 124, 100), c.grain("city5_3")), c.fill((150, 108, 50), c.grain("city5_3"), np.clip(c.noise(9) * .6 - .1, 0, .85)), c.height.__iadd__(c.noise(6) * .4 + c.noise(1.2, rough=1.1) * .22)))
+tex("ground_dblue_1", 128, 128)(lambda c: rocks(c, 26, 26, (92, 90, 138), "ground1_5", gap=.6, bevel=1.3, warp=.5, tint=.35, mortar=.3, jitter=1.0))
+
+
+@tex("cliff_blk_13", 128, 128)
+def _(c):  # slate: leaves lying one over the other
+    ys = c.y + c.noise(16, .4) * 2.4 + c.noise(5, .5) * .8
+    lift = np.zeros_like(c.x)
+    for n, shift in ((16, 0.0), (8, .37)):
+        t = (ys * n / 128 + shift + .35 * np.sin(c.x * 2 * np.pi * 3 / 128)) % 1
+        lift += t ** .6 * (1.6 if n == 16 else 1.2)
+    c.height += lift * 1.5 + c.noise(1.6, rough=1.1) * .2
+    c.fill((124, 128, 130), c.grain("city5_3"))
+    c.color *= (.6 + .22 * lift)[..., None]
+
+
+def cornice(c):  # what shifter's walls have along the ceiling
+    umber(c)
+    ledge(c, 0, 13, UMBER)
+    studs(c, [(8 + 16 * i, 10) for i in range(8)], 1.0)
+    ledge(c, 24, 5, PLUM, 1.4)
+    ledge(c, 40, 8, PLUM, 1.8)
+
+
+@tex("cr8_29", 128, 128)
+def _(c):
+    cornice(c)
+    ledge(c, 84, 26, UMBER, 1.6)
+    ledge(c, 116, 12, UMBER, 1.6)
+    studs(c, [(8 + 16 * i, 122) for i in range(8)], 1.4)
+
+
+@tex("cr8_6", 128, 128)
+def _(c):
+    cornice(c)
+    for i in range(4):
+        cover(c, 8 + 32 * i, 17, 16, 70)
+        c.fill((96, 62, 46), c.grain("metal2_2"), plate(c, 8 + 32 * i, 17, 16, 70, 2.8, 1.0))
+    ledge(c, 87, 24, UMBER, 1.6)
+    ledge(c, 112, 16, UMBER, 1.6)
+    teethrow(c, 116, 8, 32)
+
+
+@tex("cr8_15", 128, 128)
+def _(c):
+    sheets(c, [(-20, 16, 58, 40), (46, 16, 60, 42), (-20, 58, 62, 26), (44, 60, 58, 24)], 1.8)
+    ledge(c, 0, 14, UMBER)
+    studs(c, [(8 + 16 * i, 7) for i in range(8)], 1.0)
+    ledge(c, 86, 16, UMBER)
+    teethrow(c, 90, 8, 32)
+    ledge(c, 114, 14, UMBER)
+
+
+@tex("cr8_303", 128, 128)
+def _(c):  # a hanging plate over two gratings
+    umber(c)
+    ledge(c, 0, 24, UMBER, 1.8)
+    half = 34 - np.clip((c.y - 36) / 18, 0, 1) * 10
+    d = np.minimum(half - np.abs(c.x - 64), 55 - c.y) * (c.y > 20)
+    c.height += np.clip(d / .9, 0, 1) * 1.6
+    studs(c, [(34, 31), (94, 31), (42, 48), (86, 48)], 2.0)
+    for x in (8, 80):
+        pit(c, x, 71, 40, 16)
+        bars(c, x + 2, 73, 36, 12, 3, (104, 70, 54))
+    pit(c, -8, 97, 144, 14)
+    ledge(c, 112, 16, UMBER, 1.4)
+
+
+@tex("cr8_1", 128, 128)
+def _(c):  # two cages behind a riveted frame
+    umber(c)
+    plate(c, 1, 1, 126, 126, 1.4, 1.0)
+    studs(c, [(x, y) for x in (8, 64, 120) for y in (16, 48, 80, 112)], 2.6)
+    for x in (18, 74):
+        pit(c, x, 13, 36, 102)
+        c.fill((58, 40, 32), c.grain("metal2_2"), plate(c, x + 2, 15, 32, 98, 1.0))
+        for j in range(8):
+            for i in range(7):
+                pit(c, x + 4.5 + 4 * i, 17 + 12 * j, 2, 9)
+
+
+@tex("cr8_24", 128, 128)
+def _(c):  # a hatch with a brace across it
+    umber(c)
+    plate(c, 1, 1, 126, 126, 1.6, 1.0)
+    cut = np.minimum(c.rect(8, 8, 112, 112), 72 - (np.abs(c.x - 64) + np.abs(c.y - 64)) / 1.414)
+    brace = 5.5 - np.abs(c.x - c.y) / 1.414
+    hole = np.clip(np.minimum(cut, -brace) * c.k / 2, 0, 1)
+    c.height -= c.blur(hole, .4) * 4
+    c.fill((40, 26, 20), c.grain("metal2_2"), hole)
+
+
+@tex("cr8_21")
+def _(c):  # a tread of folded ribs
+    umber(c, (112, 84, 54))
+    fold = np.abs(c.wrap(c.y, 16)) - 4
+    t = (c.x + fold) % 8 / 8
+    c.height += np.clip(1 - np.abs(t - .5) * 2.6, 0, 1) * 1.7
+    c.color *= (.45 + .55 * np.clip(1.6 - np.abs(t - .5) * 3.2, 0, 1))[..., None]
+
+
+@tex("cr8_34")
+def _(c):  # woven strips
+    umber(c)
+    for j in range(8):
+        for i in range(16):
+            pit(c, 4 * i + 1.2, 8 * j + (1 if i % 2 else 4), 1.6, 4)
+            c.height += np.clip(c.rect(4 * i + .2, 8 * j + (5 if i % 2 else 0), 3.4, 3.6, .4) / .5, 0, 1) * .8
+
+
+def bricks_under(c, top):
+    masonry(c, bond(11, 4, 128, 128), (135, 100, 52), "city2_8", gap=1.6, bevel=1.0, rough=.5, tint=.3, mortar=.95, amount=.8)
+    cover(c, -8, 0, 144, top)
+    ledge(c, 0, top, UMBER)
+
+
+@tex("cr8_brick1trim", 128, 128)
+def _(c):  # a lintel with notches
+    bricks_under(c, 21)
+    for i in range(4):
+        cover(c, 12 + 32 * i, 17, 14, 12)
+        c.fill(UMBER, c.grain("metal2_2"), plate(c, 12 + 32 * i, 17, 14, 12, 2.2, 1.0, .5))
+
+
+@tex("cr8_brick1trim2", 128, 128)
+def _(c):
+    bricks_under(c, 17)
+    studs(c, [(8 + 16 * i, 9) for i in range(8)], 1.2)
+    cover(c, -8, 112, 144, 16)
+    ledge(c, 112, 16, UMBER)
+    teethrow(c, 116, 8, 16, 3.5)
+
+
+def upright(c):
+    umber(c)
+    plate(c, 1, 1, 62, 126, 1.6, 1.0)
+    plate(c, 14, 8, 36, 112, 1.2, 1.0)
+
+
+tex("cr8_28", 64, 128)(lambda c: (upright(c), studs(c, [(x, y) for x in (7, 57) for y in (16, 48, 80, 112)], 2.6), lit(c, 26, 18, 12, 92)))
+tex("cr8_lamp_pan1", 64, 128)(lambda c: (upright(c), studs(c, [(x, y) for x in (7, 57) for y in (8, 64, 120)], 1.8), bars(c, 28, 50, 8, 30, 3, (150, 90, 62), False), [(plate(c, 20, y, 24, 24, 1.4), lit(c, 28, y + 7, 8, 10)) for y in (22, 86)]))
+tex("cr8_lamp1", 128, 32)(lambda c: (umber(c), plate(c, 1, 1, 126, 30, 1.8, 1.0), lit(c, 9, 10, 110, 12)))
+tex("cr8_lampbeam2", 64, 16)(lambda c: (umber(c), lit(c, -8, 5, 80, 6)))
+tex("cr8_lampbtrim")(lambda c: (umber(c), ledge(c, 0, 16, UMBER), ledge(c, 48, 16, UMBER), studs(c, [(8 + 16 * i, y) for i in range(4) for y in (8, 56)], 2.6), lit(c, -8, 27, 80, 10)))
+tex("cr8_trimv1")(lambda c: (umber(c), louvre(c, 16, 32)))
+tex("cr8_trimv2")(lambda c: (umber(c), c.fill((46, 30, 24), c.grain("metal2_2"), np.clip(c.rect(7, -8, 7, 80) * c.k / 2, 0, 1) + np.clip(c.rect(50, -8, 7, 80) * c.k / 2, 0, 1)), louvre(c, 16, 32)))
+tex("cr8_trim64b")(lambda c: (umber(c), plate(c, -8, 1, 80, 62, 1.4, 1.0), studs(c, [(8 + 16 * i, y) for i in range(4) for y in (7, 57)], 2.6)))
+tex("cr8_trim6", 128, 16)(lambda c: (umber(c), plate(c, -8, 1, 144, 14, 1.6, 1.0), teethrow(c, 4, 8, 32)))
+tex("cr8_trim17", 128, 32)(lambda c: (umber(c), plate(c, -8, 1, 144, 30, 1.8, 1.2), teethrow(c, 7, 18, 8, 9)))
+tex("cr8_trim13", 128, 32)(lambda c: (umber(c), ledge(c, 0, 13, UMBER), studs(c, [(8 + 16 * i, 6) for i in range(8)], 1.4), teethrow(c, 17, 9, 5, 2.2, 38, 60), teethrow(c, 17, 9, 5, 2.2, 68, 90)))
+
+
+def coil(c):
+    umber(c)
+    ledge(c, 0, 9, UMBER)
+    ledge(c, 24, 8, UMBER)
+    pit(c, -8, 10, 80, 12)
+    bars(c, -8, 11, 80, 10, 2, (165, 92, 66))
+
+
+tex("cr8_trim18", 64, 32)(coil)
+tex("cr8_trim16", 64, 32)(lambda c: (coil(c), cover(c, 24, 8, 31, 17), c.fill(UMBER, c.grain("metal2_2"), plate(c, 24, 8, 31, 17, 3.0, 1.0))))
+
 
 def make(job):
     name, src, out = job
