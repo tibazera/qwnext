@@ -442,3 +442,5 @@ How that color is put on = Como essa cor é aplicada
 Alone = Sozinha
 Over the skin = Sobre a skin
 Added = Somada
+Texture size = Tamanho das texturas
+Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds. = Maior lado de uma textura. 1024 gasta menos da metade da memória de vídeo; uma placa pequena nunca recebe mais do que cabe nela.

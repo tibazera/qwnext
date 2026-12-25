@@ -2204,6 +2204,11 @@ static void testNewArt() {
     assert(replaceTextures(v, "maps/dm9.bsp", t, false, true) == 2);
     assert(t[0].picture.rgba.empty() && t[4].picture.rgba[0] == 7 && t[5].picture.rgba[0] == 1);  // a box does not use the map's folder
     assert(loadPicture(v, {"textures/none", "textures/dm9/wall"}, false)->rgba[3] == 0 && !loadPicture(v, {"textures/none"}));
+    pictureLimit = 2;  // gl_max_size: 4x2 becomes 2x1
+    const auto small = loadPicture(v, {"textures/dm9/wall"});
+    pictureLimit = 8192;
+    assert(small && small->w == 2 && small->h == 1 && small->rgba.size() == 8 && small->rgba[0] == 100);
+    assert(textureLimit(2048, 16ull << 30) == 2048 && textureLimit(2048, 4ull << 30) == 1024 && textureLimit(256, 2ull << 30) == 256 && textureLimit(0, 1) == 16);
     assert(skinNames("progs/g_rock.mdl", 2) == (std::vector<std::string>{"textures/models/g_rock_2", "textures/g_rock_2"}));
     fs::remove_all(base);
 

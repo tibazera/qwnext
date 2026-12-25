@@ -27,6 +27,19 @@ std::optional<Picture> decode(const Vfs& vfs, const std::string& name) {
     }
     return std::nullopt;
 }
+
+Picture halved(const Picture& from) {
+    Picture p{from.w / 2, from.h / 2, {}};
+    p.rgba.resize(size_t{p.w} * p.h * 4);
+    for (size_t y = 0; y < p.h; y++) {
+        const uint8_t *a = &from.rgba[2 * y * from.w * 4], *b = a + size_t{from.w} * 4;
+        for (size_t i = 0; i < size_t{p.w} * 4; i++) {
+            const size_t at = i / 4 * 8 + i % 4;
+            p.rgba[y * p.w * 4 + i] = static_cast<uint8_t>((a[at] + a[at + 4] + b[at] + b[at + 4] + 2) / 4);
+        }
+    }
+    return p;
+}
 }  // namespace
 
 void parallel(size_t n, const std::function<void(size_t)>& work) {
@@ -38,6 +51,11 @@ void parallel(size_t n, const std::function<void(size_t)>& work) {
     for (size_t t = std::min<size_t>({8, n, std::max(1u, std::thread::hardware_concurrency())}); t > 1; t--) pool.emplace_back(run);
     run();
     for (std::thread& t : pool) t.join();
+}
+
+uint32_t textureLimit(int wanted, uint64_t videoMemory) {  // dm3 in the new art takes 2.5 GB at 2048, 1.1 GB at 1024
+    const uint64_t gb = 1ull << 30;
+    return std::min(static_cast<uint32_t>(std::clamp(wanted, 16, 8192)), videoMemory < 3 * gb ? 512u : videoMemory < 11 * gb / 2 ? 1024u : 8192u);
 }
 
 std::vector<std::string> artFolders(int art) {
@@ -64,6 +82,7 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
                     }
                     t[3] = static_cast<uint8_t>(all ? 255 * glow / all : 0);
                 }
+        while (std::max(p->w, p->h) > pictureLimit && std::min(p->w, p->h) > 1) *p = halved(*p);
         return p;
     }
     return std::nullopt;

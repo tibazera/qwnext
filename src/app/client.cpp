@@ -2421,7 +2421,8 @@ int main(int argc, char** argv) {
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
         // must not stay on screen: drop it and show only the HUD until the new one is complete (A4).
         const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
-        qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins};
+        qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins,
+                                 qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory())};
         if (!playing()) counted = frags;  // a skin earned in a match shows after it: the change loads the map again
         std::erase_if(art.skins, [&](const auto& worn) {  // not here, or not earned yet: our own
             const qw::WeaponSkin* s = skinOf(worn.first, worn.second);

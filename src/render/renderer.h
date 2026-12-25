@@ -125,6 +125,7 @@ public:
     virtual unsigned validationMessages() const = 0;
     // Mean time the GPU spent drawing a frame so far, in microseconds; 0 = the device cannot tell.
     virtual double gpuMicros() const = 0;
+    virtual uint64_t videoMemory() const = 0;  // bytes the card has
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
     virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent

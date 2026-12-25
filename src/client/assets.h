@@ -45,7 +45,7 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; bool operator==(const NewArt&) const = default; } art;
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
     Gallery gallery;  // its skins are set before its map loads, the rest is found then
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models

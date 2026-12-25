@@ -995,6 +995,14 @@ public:
         }
     }
 
+    uint64_t videoMemory() const override {
+        VkPhysicalDeviceMemoryProperties m;
+        vkGetPhysicalDeviceMemoryProperties(pd_, &m);
+        uint64_t most = 0;
+        for (uint32_t i = 0; i < m.memoryHeapCount; i++)
+            if (m.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) most = std::max<uint64_t>(most, m.memoryHeaps[i].size);
+        return most;
+    }
     double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
     std::string gpuName() const override { return gpu_; }

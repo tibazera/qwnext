@@ -80,6 +80,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     map_.clear();
     world_.reset();
     next_ = map;
+    pictureLimit = art.maxSize;
     // Every model the server may show, so none stops the game when it first appears.
     names_.clear();
     for (const std::string& n : precache)

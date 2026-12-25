@@ -54,6 +54,7 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 - **Sem parar a janela:** `beginMap` lê e descompacta os arquivos em outras threads e `step`, uma vez por quadro, entrega ao renderizador o que ficou pronto, um modelo por vez; um modelo a caminho ainda não é desenhado. No `maphub_v2` com a arte nova, o pior quadro da entrada caiu de 1663 para 179 ms (o envio das texturas do mapa). Uma demo espera a carga. `loadMap` faz tudo de uma vez.
 - **Conexão:** `LiveSession::start(false)` resolve o nome e espera a resposta do servidor em outra thread, e `step` continua dali; um servidor mudo não congela mais a tela por 10 s.
 - `ponytail:` imagens em PNG/JPG viram RGBA na placa: uma de 2048x2048 ocupa 22 MB com mipmaps. A arte em 4K vai precisar de texturas comprimidas (BC7).
+- **`gl_max_size`** (como no ezQuake, 2048): imagem maior é reduzida à metade até caber, já na thread que a lê (`loadPicture`, `pictureLimit`). O dm3 com a arte nova gasta 2,5 GB de vídeo em 2048, 1,1 GB em 1024 e 0,7 GB em 512. `textureLimit` baixa o teto sozinho em placa pequena: 512 abaixo de 3 GB e 1024 abaixo de 5,5 GB; sem isso faltava memória e o cliente fechava com "image allocation failed". Trocar no meio do jogo recarrega o mapa.
 
 Conferido no `qwnext-view --newart all|world,weapons,items,players` e ao vivo no dm3, com os pacotes QRP e `models.pk3` do ezQuake.
 
