@@ -44,6 +44,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "client/gallery.h"
 #include "client/csqc_host.h"
 #include "client/motion.h"
 #include "app/smooth.h"
@@ -2059,6 +2060,8 @@ int main(int argc, char** argv) {
                     if (auto bytes = vfs->read(ps.models[1])) collision = qw::Collision::load(*bytes);  // prediction, autoid sight
                     const auto locs = vfs->read("locs/" + std::filesystem::path(ps.models[1]).stem().string() + ".loc");
                     team.locs = locs ? qw::readLocs(std::string(locs->begin(), locs->end())) : std::vector<qw::LocPoint>();
+                    assets->gallerySkins.clear();
+                    for (const qw::WeaponSkin& s : skins) assets->gallerySkins.try_emplace(s.weapon, s.id);
                     assets->beginMap(ps.models[1], ps.models);
                 }
             }
@@ -2151,6 +2154,11 @@ int main(int argc, char** argv) {
                     }
             }
             qw::filterScene({cvarInt("cl_deadbodyfilter"), cvarInt("cl_gibfilter") != 0, cvarInt("cl_backpackfilter") != 0, cvarInt("r_drawflame") == 0}, scene);
+            if (assets && assets->map() == qw::kGalleryMap) {
+                std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model.ends_with("_key.mdl"); });  // KTX marks the spawn points with keys
+                std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallerySkins);
+                std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
+            }
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
             if (fxMode() == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);
@@ -2485,13 +2493,22 @@ int main(int argc, char** argv) {
         }
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         const auto f1 = Clock::now();
-        if (settings.autoId && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
+        const bool gallery = assets && assets->map() == qw::kGalleryMap;
+        if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             const float d2r = 3.14159265f / 180, p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
             const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
             const float rt[3] = {std::sin(y), -std::cos(y), 0};
             const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
             const float focal = (pw / 2.f) / std::tan((zoomed ? 50 : settings.fov) * d2r / 2);
-            for (const qw::SceneEntity& e : scene.entities) {
+            if (gallery)
+                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallerySkins, settings.language == "en")) {
+                    const float d[3] = {l.at[0] - cam.origin[0], l.at[1] - cam.origin[1], l.at[2] - cam.origin[2]};
+                    const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+                    if (z < 16 || z > 260) continue;  // those of the next row would lie over these
+                    const float sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal, sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
+                    hs.labels.push_back({l.text, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
+                }
+            if (settings.autoId) for (const qw::SceneEntity& e : scene.entities) {
                 // live players only: their bodies come from player states (number 0); corpses are packet entities
                 if (e.slot < 0 || e.number || e.model != "progs/player.mdl" || e.slot == scene.tracked ||
                     e.slot >= static_cast<int>(parser()->players.size())) continue;

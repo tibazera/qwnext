@@ -357,3 +357,12 @@ Testado em pub1b.qwd: aparece o jogador "blaps" de costas, com a cor de camisa e
 - **`+zoom`:** enquanto a tecla está apertada, o fov vai para 50, e os nomes sobre os jogadores usam o mesmo fov.
 - **Ações novas que dá para trocar de tecla em Controles:** zoom, placar, chat (T), chat do time (Y), nadar para cima e nadar para baixo.
 - **Tab:** agora é um bind padrão (`+showscores`), então aparece na lista e pode ser trocado.
+
+## Galeria de modelos (`gallery.h`, `gallery.cpp`)
+
+`map galeria`, ou Ajustes > Mapa e modelos > Galeria, abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado ao lado e, nas armas que têm skin no arsenal, a skin numa terceira coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador fica parado 6 s e depois passa por todos os 143 quadros.
+
+- O mapa é nosso, gerado por `python tools/gallery_map.py CAMINHO/qw/maps/galeria.bsp`. O servidor precisa do mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena (`galleryEntities`).
+- `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtOurs`, `kArtSkin`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.
+- As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
+- Para incluir um item novo, basta uma linha em `rows()`. `testGallery` confere que tudo cabe no salão e que as colunas batem.

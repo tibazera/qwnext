@@ -296,3 +296,4 @@ As do jogador = The player's
 Sons do ambiente = Ambient sounds
 Ligados = On
 Desligados = Off
+Galeria (modelos antigos e novos lado a lado) = Gallery (old and new models side by side)

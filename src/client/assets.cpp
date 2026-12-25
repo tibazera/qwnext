@@ -1,4 +1,5 @@
 #include "client/assets.h"
+#include "client/gallery.h"
 
 #include "client/arsenal.h"
 
@@ -39,15 +40,18 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (!bsp) { p.err = "cannot read " + map; return p; }
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
-    for (const std::string& name : precache) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
-        if (hasNewBox(name)) continue;  // a pack's model stands in for it
+    const bool gallery = map == kGalleryMap;
+    std::vector<std::string> boxes = precache;
+    if (gallery) for (const SceneEntity& e : galleryEntities(0, {})) if (e.art == kArtQuake) boxes.push_back(e.model);
+    for (const std::string& name : boxes) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
+        if (!gallery && hasNewBox(name)) continue;  // a pack's model stands in for it
         if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || p.itemBrushes.count(name)) continue;
         std::optional<BspWorld> item;
         if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
         if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
     }
-    if (art.world || art.items) replaceTextures(vfs_, map, p.world->textures, art.world, art.items);
+    if (art.world || art.items) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery);
     std::array<float, 64> normal;
     normal.fill(1.0f);
     p.atlas = buildLightmapAtlas(*p.world, normal);
@@ -75,6 +79,10 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     names_.clear();
     for (const std::string& n : precache)
         if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".mdl") == 0 || hasNewBox(n)) && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
+    if (map == kGalleryMap)
+        for (const SceneEntity& e : galleryEntities(0, gallerySkins))
+            if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
+                if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
     prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
 }
 
@@ -198,7 +206,7 @@ int Assets::bodySkin(int colors) {
 
 // Which of the switches rules a model. The eyes of an invisible player always stay as they are: anything easier to see
 // would be a cheat (ezQuake refuses it too).
-bool Assets::newArt(const std::string& model) const {
+bool Assets::newArt(const std::string& model, const NewArt& art) {
     const std::string n = model.substr(model.find_last_of('/') + 1);
     auto is = [&](std::initializer_list<const char*> starts) {
         return std::any_of(starts.begin(), starts.end(), [&](const char* s) { return n.rfind(s, 0) == 0; });
@@ -216,9 +224,18 @@ bool Assets::hasNewBox(const std::string& name) const {
 }
 
 // Files only, so several threads may read at once.
-Assets::Loaded Assets::readModel(const std::string& name) const {
+Assets::NewArt Assets::artOf(int which) const {
+    if (which == kArtDefault) return art;
+    const bool ours = which != kArtQuake;
+    return {ours, ours, ours, ours, true, which == kArtSkin ? gallerySkins : std::map<std::string, std::string>{}};
+}
+
+Assets::Loaded Assets::readModel(const std::string& key) const {
+    const size_t bar = key.find('|');
+    const std::string name = key.substr(0, bar);
+    const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');
     Loaded l;
-    const bool fresh = newArt(name);
+    const bool fresh = newArt(name, art);
     if (const auto bytes = vfs_.read(name, fresh)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
     const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
     if (!fresh) return l;
@@ -283,7 +300,10 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
             if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
-    if (key == kPlayer && handle >= 0 && from.skins.size() == 3) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}};
+    if (key.rfind(kPlayer, 0) == 0 && handle >= 0 && from.skins.size() == 3) {
+        if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}, {}};
+        body_.models.insert(handle);
+    }
     return models_.insert_or_assign(key, std::make_pair(handle, std::move(from.mdl))).first->second;
 }
 
@@ -331,7 +351,8 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             draw.push_back(de);
             continue;
         }
-        if (simpleItems > 0 && !se.inHand) {
+        const std::string key = se.art ? se.model + "|" + std::to_string(se.art) : se.model;
+        if (simpleItems > 0 && !se.inHand && !se.art) {
             if (const auto& [sprite, middle] = simple(se.model, std::max(0, se.skinnum)); sprite >= 0) {
                 de.model = sprite;
                 for (int k = 0; k < 2; k++) de.origin[k] += middle[k];
@@ -339,7 +360,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
                 continue;
             }
         }
-        if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
+        if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end() && se.art <= kArtQuake) {  // pickup BSP joined to the world
             de.brush = ib->second;
             de.pose = static_cast<uint32_t>(se.frame);
             draw.push_back(de);
@@ -365,17 +386,17 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             draw.push_back(de);
             continue;
         }
-        if (se.model.size() < 4 || (se.model.compare(se.model.size() - 4, 4, ".mdl") != 0 && !models_.count(se.model))) continue;
+        if (se.model.size() < 4 || (se.model.compare(se.model.size() - 4, 4, ".mdl") != 0 && !models_.count(key))) continue;
         const int flame = ownFire ? flameKind(se) : 0;
         if (flame > 1) continue;  // nothing but fire
         static const std::string kStick = "progs/flame.mdl without fire";
-        auto it = models_.find(flame ? kStick : se.model);
+        auto it = models_.find(flame ? kStick : key);
         if (it == models_.end()) {
-            if (pending_.count(se.model)) continue;  // on its way
-            Loaded l = readModel(se.model);
+            if (pending_.count(key)) continue;  // on its way
+            Loaded l = readModel(key);
             if (l.mdl && flame) dropFullbright(*l.mdl);
-            addModel(flame ? kStick : se.model, std::move(l));
-            it = models_.find(flame ? kStick : se.model);
+            addModel(flame ? kStick : key, std::move(l));
+            it = models_.find(flame ? kStick : key);
         }
         if (it->second.first < 0) continue;
         de.model = it->second.first;
@@ -393,7 +414,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(std::fmod(t * 100, 360));  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
-        if (se.colors >= 0 && body_.base && se.model == kPlayer) de.skin = bodySkin(se.colors);
+        if (se.colors >= 0 && body_.models.contains(de.model)) de.skin = bodySkin(se.colors);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         draw.push_back(de);
     }

@@ -4,6 +4,7 @@
 #include "client/obituary.h"
 #include "client/sbar.h"
 #include "client/ezhud.h"
+#include "client/gallery.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -988,6 +989,20 @@ static void testLights() {
     p.now = 10.6;
     buildScene(p, -1, sc);  // past 0.5 s: the light is gone, the sprite stays
     assert(sc.lights.empty() && sc.entities.size() == 1);
+}
+
+static void testGallery() {
+    const std::map<std::string, std::string> skins{{"rl", "moderno"}};
+    const auto all = qw::galleryEntities(0, skins);
+    std::set<int> numbers;
+    int quake = 0, ours = 0, third = 0;
+    for (const auto& e : all) {
+        numbers.insert(e.number);
+        (e.art == qw::kArtQuake ? quake : e.art == qw::kArtOurs ? ours : third)++;
+        assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
+    }
+    assert(numbers.size() == all.size() && quake == ours && third == 3);  // rocket, launcher on the floor and in hand
+    assert(qw::galleryLabels(skins, false).size() == all.size() + static_cast<size_t>(quake));
 }
 
 static void testVisualCvars() {
@@ -2209,6 +2224,7 @@ int main() {
     testSky();
     testBeams();
     testVisualCvars();
+    testGallery();
     testCfgImport();
     testPcxSkin();
     testBrowserParse();

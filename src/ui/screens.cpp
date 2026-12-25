@@ -769,6 +769,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             step("video", "Nitidez das texturas", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Desligado"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
+            step("mundo", "Galeria (modelos antigos e novos lado a lado)", m.t("Abrir"), "map galeria", "map galeria"),
             toggle("mundo", "Líquidos simples", "r_fastturb", settings.fastTurb, "Ligado", "Desligado"),
             toggle("mundo", "Paredes simples", "r_drawflat", settings.drawFlat, "Ligado", "Desligado"),
             toggle("mundo", "Céu 3D", "r_sky3d", settings.sky3d, "Ligado", "Desligado"),

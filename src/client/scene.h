@@ -11,6 +11,8 @@ namespace qw {
 class Motion;
 class Collision;
 
+enum : int { kArtDefault = 0, kArtQuake, kArtOurs, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
+
 struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
     int frame = 0;
@@ -21,6 +23,7 @@ struct SceneEntity {
     int slot = -1;    // the player slot whose colours these are (one translated skin per slot)
     std::string skin;  // userinfo "skin" (skins/NAME.pcx), empty or unsafe = the model's own skin
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
+    int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
 };
 
