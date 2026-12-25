@@ -200,7 +200,9 @@ Configuração `ui_font` (padrão `DejaVu Sans`), comando de console `ui_font FA
 Cada uma tem o mesmo nome de comando do ezQuake, é salva no `qwnext.cfg` e aparece em Ajustes.
 
 - **`show_fps 0|1`** (Vídeo, "Contador de fps"): esconde ou mostra o contador do canto.
-- **`cl_maxfps N`** (Vídeo, "Limite de fps"): 0 = sem limite, ou 30 a 10000. A linha do menu anda por 0, 60, 77, 120, 144, 165, 240, 360, 500 e 1000. O laço espera o resto da fatia do quadro com `SDL_DelayPrecise`. Fica desligado durante `--selftest`, para o benchmark medir sem limite.
+- **`cl_maxfps N`** (Vídeo, "Limite de fps"): 0 = sem limite, ou 30 a 10000. A linha do menu anda por 0, 60, 77, 120, 144, 165, 240, 360, 500 e 1000. O laço espera o resto da fatia do quadro com `SDL_DelayPrecise`. Fica desligado durante `--selftest`, para o benchmark medir sem limite; `--capped` liga. Um quadro atrasado não empurra os seguintes (`nextDue`), senão o fps real ficaria abaixo do pedido.
+- **FPS mais liso para o monitor** (Vídeo, `src/client/pacing.h`): `smoothFps(hz)` procura de 500 a 2400 os múltiplos de 77 que caem a menos de 1% de um múltiplo do Hz, e mostra os três melhores. Em 360 Hz: 1078 (3 × 360 = 1080) e 2156 (6 × 360 = 2160). O melhor é o maior que o PC alcança sempre. O pacote ao servidor tem relógio próprio, de 13 ms, mas sai no quadro seguinte: com fps alto e múltiplo de 77, a espera é curta e regular. O último botão é para G-Sync e FreeSync: `variableFps(hz)` = hz − hz²/3600 (324 em 360 Hz), com V-sync ligado, para o monitor sempre esperar o jogo.
+- **Resolução e Hz** (Vídeo): `vid_usedesktopres 1` (padrão) usa o modo da área de trabalho. Com 0, a tela cheia usa `vid_width`, `vid_height` e `vid_displayfrequency`, ou o modo mais próximo do monitor. São os nomes do ezQuake, então o `importcfg` os traz. O menu só lista o que o monitor informa.
 - **`crosshair 0-3`** (Vídeo, "Mira"): desligada, cruz, ponto ou círculo, no centro do HUD e escondida com o menu aberto.
 - **`invertmouse 0|1`** e **`m_pitch`** (Controles, "Inverter mouse"): `m_pitch` é o grau por pixel no eixo vertical (padrão 0.022); negativo inverte.
 
@@ -263,7 +265,7 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 
 Um cartão por companheiro de time de quem está na tela: cor da camisa, nome, lugar no mapa (`.loc`), arma e duas barras, vida em cima e armadura embaixo, com a cor da armadura. `0` desliga, `1` (padrão) põe à esquerda e `2` à direita. Vale nos nossos HUDs; em `hud_style ezquake` continua o `teaminfo` do jogador.
 
-- **De onde vem:** `watchedNow` (`client.cpp`). Em MVD e QTV, dos stats de cada jogador; jogando, do `//tinfo` do KTX, pedido com `ti 1` no setinfo. Quem não tem informação há mais de 5 s não aparece. Sem `teamplay`, o painel não existe.
+- **De onde vem:** `watchedNow` (`client.cpp`). Em MVD e QTV, dos stats de cada jogador; jogando, do `//tinfo` do KTX, pedido com `ti 1` no setinfo. Quem não tem informação há mais de 5 s não aparece. Sem `teamplay`, o painel não existe. No KTX, o team overlay é opção do servidor (`k_teamoverlay`): se ele não manda, o painel fica vazio, e o cliente não tenta adivinhar.
 - **Leitura rápida:** RL e LG aparecem as duas, porque decidem a partida; sem nenhuma, só a melhor das outras. Vida abaixo de 40 fica vermelha, morto fica apagado, e quad, pent e ring viram Q, P e R. A ordem é a do servidor, para ninguém trocar de lugar.
 
 ### Nomes sobre os jogadores (`scr_autoid`)

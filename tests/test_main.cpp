@@ -17,6 +17,7 @@
 #include "client/sound.h"
 #include "client/live.h"
 #include "client/motion.h"
+#include "client/pacing.h"
 #include "demo/qwd.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
@@ -1493,6 +1494,15 @@ static void testSettings() {
     assert(blank.sendName() == "qwnext");
 }
 
+static void testPacing() {
+    assert((smoothFps(360) == (std::vector<int>{1078, 2156})));
+    assert((smoothFps(165).size() == 3 && smoothFps(165)[0] == 1155));  // 7 x 165 = 15 x 77
+    assert((!smoothFps(60).empty() && !smoothFps(143.98).empty() && smoothFps(0).empty()));
+    assert((variableFps(360) == 324 && variableFps(144) == 138));
+    assert((nextDue(1000, 1000, 100) == 1100 && nextDue(1000, 1040, 100) == 1100));  // a late frame does not push the next
+    assert((nextDue(1000, 5000, 100) == 5100 && nextDue(9000, 1000, 100) == 1100));
+}
+
 // Routes: the port that answers sooner wins, a gain under 1 ms or a server that does not answer changes nothing.
 static void testRoutes() {
     using qw::Routes;
@@ -2769,6 +2779,7 @@ int main() {
     testCfgImport();
     testPcxSkin();
     testRoutes();
+    testPacing();
     testBrowserParse();
     testSettings();
     testPlayerColors();

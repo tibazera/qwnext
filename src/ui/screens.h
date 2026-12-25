@@ -11,6 +11,7 @@
 #include "render/renderer.h"
 #include "client/arsenal.h"
 #include "client/console.h"
+#include "client/pacing.h"
 #include "client/settings.h"
 #include "net/browser.h"
 #include "ui/hud.h"
@@ -51,6 +52,7 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    void setDisplay(Display d);  // for the rows of resolution, refresh rate and FPS
     // Swaps the menu document for ui/themes/NAME/menu.rml ("classico": ui/rml/menu.rml). False (old menu kept) if missing.
     bool setTheme(const std::string& name);
     // "pt-BR" loads ui/lang/pt-BR.txt ("English = Português" lines) and reloads the documents; "en" shows the text as

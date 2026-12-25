@@ -65,3 +65,8 @@ Conceito C, "Rocket jump", escolhido pelo usuário em 24/12/2026: o arco de fuma
 Texturas dos mapas da id e do ztndm3 ficam em `textures/`. Os mapas que usam nomes próprios ou repetidos ficam em `textures/MAPA/` (`textures/schloss/110.jpg`, `textures/phantombase/110.jpg`), que o jogo procura primeiro. O `finish.py` aceita qualquer pasta com `*.pak` e `maps/*.bsp` como raiz. As regras são as mesmas: o gerador recebe só palavras e texturas nossas, nunca as do mapa; logotipos e símbolos do original viram desenhos neutros nossos.
 
 Só ponha em `glow.txt` o que brilha no escuro no original. As cruzes do dm4 (`light3_7`) e a janela do ztndm3 (`window1_3`) parecem lâmpadas, mas só refletem a luz do mapa.
+
+## Arte do HUD de placas (25/12/2026)
+
+- **Ícones:** renderizados dos nossos modelos atuais (armaduras, quad, pentagrama e machado novos) por `modelos/icones_hud.py`. As armas vêm dos modelos fiéis (`modelos/saida_fiel`): lança-foguetes, lança-granadas, super nailgun e raio já existiam; escopeta, super escopeta e nailgun foram feitas agora (`fiel_sg.py`, `fiel_g_shot.py`, `fiel_g_nail.py`), com o mesmo ferro, bronze e madeira. `icones_fim.py` recorta e instala em `textures/hud`.
+- **Placas:** `modelos/painel_hud_quake.py`, ferro escuro com moldura de bronze gasto, no lugar do aço liso. A versão anterior está em `arquivo/hud_antes`.

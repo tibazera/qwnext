@@ -972,7 +972,7 @@ public:
             if (!surface_) throw VkError("no surface attached");
             if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height) return true;  // minimised
-            if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_) {
+            if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_ || swapTearFree_ != tearFree_) {
                 takePresent();
                 recreateSwapchain(width, height);
             }
@@ -1056,6 +1056,8 @@ public:
     }
     double gpuMicros() const override { return gpuFrames_ ? gpuNs_ / 1000 / static_cast<double>(gpuFrames_) : 0; }
     void setVsync(bool on) override { vsync_ = on; }
+    void setTearFree(bool on) override { tearFree_ = on; }
+    bool tearFreeAvailable() const override { return mailbox_; }
     std::string gpuName() const override { return gpu_; }
     bool lowLatencyAvailable() const override { return antiLag_ != nullptr; }
     void setLowLatency(bool on) override {
@@ -2069,7 +2071,7 @@ private:
         sci.preTransform = caps.currentTransform;
         sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
         sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        if (!vsync_) {
+        {
             std::vector<VkPresentModeKHR> modes;
             for (VkResult q = VK_INCOMPLETE; q == VK_INCOMPLETE;) {  // the list may grow between the two calls
                 VK(vkGetPhysicalDeviceSurfacePresentModesKHR(pd_, surface_, &n, nullptr));
@@ -2080,10 +2082,14 @@ private:
             modes.resize(n);
             auto has = [&](VkPresentModeKHR m) { return std::find(modes.begin(), modes.end(), m) != modes.end(); };
             // V-sync off means uncapped: IMMEDIATE (may tear) first, MAILBOX only when the surface lacks it.
-            sci.presentMode = has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
+            mailbox_ = has(VK_PRESENT_MODE_MAILBOX_KHR);
+            if (vsync_) sci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+            else if (tearFree_ && mailbox_) sci.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
+            else sci.presentMode = has(VK_PRESENT_MODE_IMMEDIATE_KHR) ? VK_PRESENT_MODE_IMMEDIATE_KHR
                             : has(VK_PRESENT_MODE_MAILBOX_KHR) ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_FIFO_KHR;
         }
         swapVsync_ = vsync_;
+        swapTearFree_ = tearFree_;
         sci.clipped = VK_TRUE;
         // the surface still has the retired swapchain attached until it is replaced: hand it over as oldSwapchain
         for (auto it = retired_.rbegin(); it != retired_.rend(); ++it)
@@ -2613,7 +2619,7 @@ private:
     VkSemaphore acquired_ = VK_NULL_HANDLE;
     std::vector<VkSemaphore> rendered_;  // per swapchain image: presentation waits on it
     uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
-    bool vsync_ = true, swapVsync_ = true;
+    bool vsync_ = true, swapVsync_ = true, tearFree_ = false, swapTearFree_ = false, mailbox_ = false;
     PFN_vkAntiLagUpdateAMD antiLag_ = nullptr;  // null: the driver has no Anti-Lag 2
     bool lowLatency_ = false;
     uint64_t lagFrame_ = 0;

@@ -68,7 +68,7 @@
 .plate .pic img { height: 56dp; width: auto; vertical-align: middle; }
 .plate .val { display: block; width: 84dp; text-align: right; font-family: Oxanium; font-weight: bold; font-size: 40dp; line-height: 50dp; color: #f4f6fa; }
 #pvida { left: 20dp; padding: 0 18dp 0 14dp; }
-#pvida .sep { display: block; width: 2dp; height: 48dp; margin: 0 12dp 0 18dp; background-color: #3a4048; }
+#pvida .sep { display: block; width: 2dp; height: 48dp; margin: 0 12dp 0 18dp; background-color: #6b4f33; }
 #pvida .val.low { color: #ff6a5a; }
 #pvida .val.over { color: #6fc3ff; }
 #pvida .val.green { color: #6fdc80; }
@@ -84,10 +84,10 @@ slot.active { decorator: ninepatch(ativo, ativo-m); }
 #parmas slot .pic { position: absolute; left: 7dp; top: 16dp; width: 59dp; height: 30dp; opacity: 0.22; }
 #parmas slot.owned .pic { opacity: 1; }
 #parmas slot .pic img { display: block; width: 59dp; height: 27dp; }
-slot .k { position: absolute; left: 8dp; top: 5dp; font-size: 11dp; line-height: 12dp; color: #8d96a3; }
-slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; font-weight: bold; font-size: 14dp; line-height: 15dp; color: #8d96a3; }
-slot.owned .k { color: #b6bfcb; }
-slot.owned .q { color: #f4f6fa; }
+slot .k { position: absolute; left: 8dp; top: 5dp; font-size: 11dp; line-height: 12dp; color: #9c8a74; }
+slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; font-weight: bold; font-size: 14dp; line-height: 15dp; color: #9c8a74; }
+slot.owned .k { color: #d2bfa4; }
+slot.owned .q { color: #fff3df; }
 slot.active .k { color: #ffc894; }
 #ppoder { position: absolute; left: 20dp; bottom: 108dp; display: flex; }
 #ppoder pw { display: flex; align-items: center; height: 60dp; padding: 0 16dp 0 8dp; margin-right: 8dp; decorator: ninepatch(painel, painel-m); }

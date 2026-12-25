@@ -100,12 +100,15 @@ const char* optionHint(const std::string& cmd) {
         {"gfx_preset", "Changes quality and effects at once. Optimized: our look at high fps."},
         {"r_newart", "Map, weapons, items and players together."},
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
-        {"vsync", "Avoids tearing, but adds mouse delay."},
+        {"vsync", "On avoids tearing, but adds mouse delay."},
+        {"vid_width", "In fullscreen only."},
+        {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
         {"renderscale", "Below 100% the map is drawn smaller and enlarged: more fps."},
         {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
         {"r_msaa", "Smooths edges. High values cost fps."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
+        {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
         {"r_newart_world", "Switches between the new QWNext art and the original Quake art."},
@@ -293,6 +296,7 @@ struct Screens::Impl {
         return files && files(path) ? std::vector<std::string>{"game:" + path} : std::vector<std::string>{};
     }
     std::string armorClass;  // green/yellow/red/""
+    Display display;
     std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
     bool canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
@@ -856,6 +860,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     };
      if (m.page == "settings") {
        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
+       const bool desk = var("vid_usedesktopres") != "0";  // the fullscreen mode is the desktop's
+       const int wide = desk ? m.display.now.w : std::atoi(var("vid_width").c_str()), high = desk ? m.display.now.h : std::atoi(var("vid_height").c_str());
+       const auto screenMode = [](const ScreenMode& d) {
+           return "vid_usedesktopres 0; vid_width " + std::to_string(d.w) + "; vid_height " + std::to_string(d.h) + "; vid_displayfrequency " + std::to_string(std::lround(d.hz));
+       };
        const bool built = std::atoi(var("crosshairvec").c_str()) != 0;
         auto num = [](float v, const char* fmt) {
             char b[32];
@@ -999,7 +1008,40 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             mapColors("Lava", 2),
             mapColors("Teleporter", 3),
             toggle("video", "Fullscreen", "fullscreen", settings.fullscreen, "On", "Off"),
-            toggle("video", "V-sync", "vsync", settings.vsync, "On", "Off (lower latency)"),
+            words("video", "Resolution", "vid_width", [&] {
+                std::vector<Swatch> s{{"transparent", "vid_usedesktopres 1", desk, m.t("As the desktop")}};
+                for (const ScreenMode& d : m.display.modes) {
+                    const std::string size = std::to_string(d.w) + "x" + std::to_string(d.h);
+                    if (s.size() < 9 && std::none_of(s.begin(), s.end(), [&](const Swatch& o) { return o.text == size; }))
+                        s.push_back({"transparent", screenMode(d), !desk && size == var("vid_width") + "x" + var("vid_height"), size});
+                }
+                return s;
+            }()),
+            words("video", "Refresh rate", "vid_displayfrequency", [&] {
+                std::vector<Swatch> s;
+                for (const ScreenMode& d : m.display.modes) {
+                    const std::string rate = std::to_string(std::lround(d.hz)) + " Hz";
+                    if (d.w == wide && d.h == high && s.size() < 8 && std::none_of(s.begin(), s.end(), [&](const Swatch& o) { return o.text == rate; }))
+                        s.push_back({"transparent", screenMode(d), std::lround(d.hz) == std::lround(desk ? m.display.now.hz : std::atof(var("vid_displayfrequency").c_str())), rate});
+                }
+                return s;
+            }()),
+            words("video", "Smoothest FPS for this screen", "fps_match", [&] {
+                std::vector<Swatch> s{{"transparent", "cl_maxfps 0", !settings.maxFps, m.t("No limit")}};
+                for (const int f : smoothFps(m.display.now.hz)) s.push_back({"transparent", "vsync 0; cl_maxfps " + std::to_string(f), !settings.vsync && settings.maxFps == f, std::to_string(f)});
+                if (const int v = variableFps(m.display.now.hz); v >= 30)
+                    s.push_back({"transparent", "vsync 1; cl_maxfps " + std::to_string(v), settings.vsync && settings.maxFps == v, "G-Sync / FreeSync: " + std::to_string(v)});
+                return s;
+            }()),
+            step("video", "FPS cap", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Uncapped"),
+                 "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
+            words("video", "V-sync", "vsync", [&] {
+                const bool tearFree = var("vid_tearfree") != "0";
+                std::vector<Swatch> s{{"transparent", "vsync 0; vid_tearfree 0", !settings.vsync && !(tearFree && m.display.tearFree), m.t("Off (lower latency)")}};
+                if (m.display.tearFree) s.push_back({"transparent", "vsync 0; vid_tearfree 1", !settings.vsync && tearFree, m.t("Fast: no tearing, free FPS")});
+                s.push_back({"transparent", "vsync 1", settings.vsync, m.t("On")});
+                return s;
+            }()),
             toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
             step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
@@ -1099,6 +1141,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Screen tints (hits, powerups, liquids)", "gl_polyblend", var("gl_polyblend") != "0", "On", "Off"),
             toggle("arsenal", "Show the weapon chosen for the next shot", "r_viewpreselgun", var("r_viewpreselgun") != "0", "On", "Off"),
             toggle("efeitos", "View bob", "cl_bob", settings.viewBob, "On", "Off"),
+            toggle("jogador", "When the player you watch dies", "cl_track_killer", var("cl_track_killer") != "0", "Go to the killer", "Stay"),
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
             pick("hud", "Over players", "scr_autoid", std::to_string(settings.autoId), {{"Nothing", "0"}, {"Name", "1"}, {"+ bars", "2"}, {"+ armor", "3"}, {"+ RL", "4"}, {"+ weapon", "5"}}),
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
@@ -1152,8 +1195,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
             toggle("hud", "Ping", "show_ping", settings.showPing, "Visible", "Hidden"),
             toggle("hud", "FPS counter", "show_fps", settings.showFps, "Visible", "Hidden"),
-            step("video", "FPS cap", settings.maxFps ? std::to_string(settings.maxFps) : m.t("Uncapped"),
-                 "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, -1)), "cl_maxfps " + std::to_string(fpsStep(settings.maxFps, 1))),
             words("mira", "Crosshair", "crosshair", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 4; n++) s.push_back({"transparent", "crosshairvec 0; crosshair " + std::to_string(n) + (n ? "; crosshairimage \"\"" : ""), !built && settings.crosshair == n && (!n || crossImage.empty()), m.t(kCrossName[n])});
@@ -1786,6 +1827,7 @@ void Screens::moveServer(int by) {
     m.scrollToSel = true;
 }
 const std::string& Screens::selectedServer() const { return impl_->sel.addr; }
+void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 
 void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }

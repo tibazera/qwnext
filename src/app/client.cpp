@@ -57,6 +57,7 @@
 #include "app/smooth.h"
 #include <stb_image_write.h>
 #include "client/obituary.h"
+#include "client/pacing.h"
 #include "client/script.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
@@ -205,7 +206,7 @@ int main(int argc, char** argv) {
     int track = -1, w = 1280, h = 720;
     bool sized = false;  // --size given
     double selftest = 0;
-    bool timedemo = false;
+    bool timedemo = false, capped = false;
     std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
     qw::Smooth smoothEye, smoothPlayers, smoothEntities;  // --selftest, playing
     bool selftestEof = false;
@@ -232,6 +233,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
         else if (!std::strcmp(argv[i], "--timedemo")) timedemo = true;
+        else if (!std::strcmp(argv[i], "--capped")) capped = true;  // the selftest obeys cl_maxfps
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
         else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
         else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
@@ -503,6 +505,14 @@ int main(int argc, char** argv) {
     };
 
     double directedAt = 0;
+    std::string lastKiller;  // who last killed the player shown (trackkiller)
+    double killedAt = -1;    // when, until cl_track_killer went there; -1 = nothing to do
+    bool muted = false;      // mutesound
+    auto followName = [&](const std::string& who) {
+        for (int k = 0; !who.empty() && k < qw::kMaxClients; k++)
+            if (qw::playerPresent(*parser(), k) && qw::qwReadable(qw::infoStr(parser()->players[static_cast<size_t>(k)].userinfo, "name")) == who) { track = k; flying = false; return true; }
+        return false;
+    };
     // Everyone who plays in what we watch. Without what they carry (KTX's //tinfo not sent), health is -1000.
     auto watchedNow = [&] {
         std::vector<qw::Watched> out;
@@ -596,6 +606,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
+        "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
@@ -679,6 +690,31 @@ int main(int argc, char** argv) {
     };
     auto yawLimited = [&] { return cvarInt("allow_scripts") < 2 || (fpd() & 1 << 15); };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
+    // vid_usedesktopres 0: vid_width x vid_height at vid_displayfrequency in fullscreen, or the nearest the screen can do.
+    std::string screenAsked = "1";
+    auto applyScreen = [&] {
+        std::string asked = cvar("vid_usedesktopres").value_or("1");
+        if (std::atoi(asked.c_str()) == 0) asked = *cvar("vid_width") + "x" + *cvar("vid_height") + "@" + *cvar("vid_displayfrequency");
+        else asked = "1";
+        if (asked == screenAsked) return;
+        screenAsked = asked;
+        SDL_DisplayMode closest{};
+        const bool own = asked != "1" && SDL_GetClosestFullscreenDisplayMode(SDL_GetDisplayForWindow(win), cvarInt("vid_width"), cvarInt("vid_height"), cvarFloat("vid_displayfrequency"), false, &closest);
+        if (asked != "1" && !own) console.print("no such screen mode: " + asked + "; the desktop's stays");
+        if (!SDL_SetWindowFullscreenMode(win, own ? &closest : nullptr)) console.print(std::string("screen mode refused: ") + SDL_GetError());
+    };
+    auto lookAtDisplay = [&] {
+        qw::Display d;
+        const SDL_DisplayID id = SDL_GetDisplayForWindow(win);
+        if (const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(id)) d.now = {m->w, m->h, m->refresh_rate};
+        int n = 0;
+        if (SDL_DisplayMode** list = SDL_GetFullscreenDisplayModes(id, &n)) {
+            for (int i = 0; i < n; i++) d.modes.push_back({list[i]->w, list[i]->h, list[i]->refresh_rate});
+            SDL_free(list);
+        }
+        d.tearFree = r->tearFreeAvailable();
+        return d;
+    };
     auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
     auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail
         if (!(f & 3)) return f;
@@ -768,6 +804,7 @@ int main(int argc, char** argv) {
                 }
                 continue;
             }
+            if (!o->suicide && !o->killer.empty() && !o->victim.empty() && o->victim == myName) lastKiller = o->killer, killedAt = wall;
             if (!o->victim.empty()) tally[o->victim].deaths++;
             if (o->suicide) tally[o->victim.empty() ? o->killer : o->victim].self++;
             else if (!o->killer.empty()) (o->teamkill ? tally[o->killer].mates : tally[o->killer].kills)++;
@@ -1011,6 +1048,70 @@ int main(int argc, char** argv) {
             console.print("track NAME, track NUMBER (see users), track next, track prev or track off");
             return;
         }
+        if (c == "trackkiller") {
+            if (!watching()) console.print("trackkiller: only while watching");
+            else if (autoTrack = false, killedAt = -1; !followName(lastKiller)) console.print("trackkiller: nobody killed this player yet");
+            return;
+        }
+        if (c == "trackteam") {  // the next player of a team; no name: of the same one
+            if (!watching()) { console.print("trackteam: only while watching"); return; }
+            const int from = track >= 0 ? track : scene.tracked;
+            const auto teamOf = [&](int k) { return qw::qwReadable(qw::infoStr(parser()->players[static_cast<size_t>(k)].userinfo, "team")); };
+            const std::string wanted = w.size() > 1 ? rest() : from >= 0 ? teamOf(from) : "";
+            autoTrack = false;
+            for (int k = 1; k <= qw::kMaxClients; k++)
+                if (const int s = (from + k + qw::kMaxClients) % qw::kMaxClients; qw::playerPresent(*parser(), s) && teamOf(s) == wanted) { track = s; flying = false; return; }
+            console.print("trackteam: nobody plays for \"" + wanted + "\"");
+            return;
+        }
+        if (c == "play" || c == "playvol") {  // play FILE...; playvol FILE VOLUME...
+            const size_t step = c == "play" ? 1 : 2;
+            if (w.size() < 1 + step) { console.print(step == 1 ? "usage: play SOUND..." : "usage: playvol SOUND VOLUME..."); return; }
+            const float here[3] = {0, 0, 0};
+            for (size_t i = 1; i + step <= w.size(); i += step) {
+                std::string file = w[i];
+                if (const size_t slash = file.find_last_of('/'); file.find('.', slash == std::string::npos ? 0 : slash) == std::string::npos) file += ".wav";
+                const float loud = step == 1 ? 1 : std::clamp(static_cast<float>(std::atof(w[i + 1].c_str())), 0.0f, 1.0f);
+                if (const qw::Wav* s = vfs ? wav(file) : nullptr) mixer.start(-1, 0, s, loud, 0, here), ++soundsStarted;
+                else console.print(c + ": cannot play sound/" + file);
+            }
+            return;
+        }
+        if (c == "stopsound") { mixer.clear(); staticsKey.clear(); return; }  // the map's own ones come back
+        if (c == "mutesound") { muted = !muted; console.print(muted ? "sound muted" : "sound on"); return; }
+        if (c == "centerview") { if (playing() || flying) play.angles[0] = 0; return; }
+        if (c == "version") { console.print(std::string("QWNext ") + __DATE__ + " " + __TIME__); return; }
+        if (c == "user") {  // user NUMBER|NAME: everything the server says of a player
+            const std::string who = rest();
+            if (parser())
+                for (const auto& p : parser()->players)
+                    if (!who.empty() && !p.userinfo.empty() && (std::to_string(p.userid) == who || qw::qwReadable(qw::infoStr(p.userinfo, "name")) == who)) {
+                        std::string at = p.userinfo, key;
+                        for (size_t from = 1, n = 0; from <= at.size(); n++) {
+                            const size_t to = std::min(at.find('\\', from), at.size());
+                            const std::string part = qw::qwReadable(at.substr(from, to - from));
+                            if (n % 2) console.print(key + "  " + part);
+                            else key = part;
+                            from = to + 1;
+                        }
+                        return;
+                    }
+            console.print("usage: user NUMBER or NAME (see users)");
+            return;
+        }
+        if (c == "cvarlist") {  // cvarlist [TEXT]: the script variables, with that in the name
+            auto vars = qw::scriptDefaults();
+            for (const auto& [n, v] : settings.vars) vars[n] = v;
+            for (const auto& [n, v] : vars) if (n.find(qw::lowerName(rest())) != std::string::npos) console.print(n + " \"" + v + "\"");
+            return;
+        }
+        if (c == "vid_restart" || c == "s_restart") { console.print(c + ": not needed, every option here takes effect at once"); return; }
+        if (c == "menu_main" || c == "menu_slist" || c == "menu_demos" || c == "menu_options") {
+            menu.open = true;
+            screens->setPage(c == "menu_main" ? "home" : c == "menu_slist" ? "servers" : c == "menu_demos" ? "demos" : "settings");
+            return;
+        }
+        if (c == "menu_quit") { runCommand({"quit"}); return; }
         if (c == "autotrack") {
             autoTrack = w.size() > 1 ? w[1] != "0" : !autoTrack;
             if (autoTrack) director.reset(), flying = false;
@@ -1133,6 +1234,12 @@ int main(int argc, char** argv) {
             if (w.size() < 2) for (const auto& [n, v] : settings.vars) console.print(n + " \"" + v + "\"");
             else if (w.size() == 2) console.print(w[1] + " \"" + valueOf(qw::lowerName(w[1])).value_or("") + "\"");
             else { std::string v; for (size_t i = 2; i < w.size(); ++i) v += (i > 2 ? " " : "") + w[i]; setVar(qw::lowerName(w[1]), v); }
+            return;
+        }
+        if (c == "set_ex" || c == "set_ex2") {  // set, with the $names and %h of the messages worked out; set_ex: and $x8d
+            if (w.size() != 3) { console.print("usage: " + c + " NAME VALUE"); return; }
+            const std::string v = team.letters(w[2]);
+            setVar(qw::lowerName(w[1]), c == "set_ex" ? qw::funChars(v, false) : v);
             return;
         }
         if (c == "unset" && w.size() == 2 && qw::lowerName(w[1]) == "rate") { setVar("rate", qw::scriptDefaults().at("rate")); return; }
@@ -2146,11 +2253,11 @@ int main(int argc, char** argv) {
             const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
             most = cvarInt("cl_maxfps_menu") >= 30 ? cvarInt("cl_maxfps_menu") : mode && mode->refresh_rate >= 30 ? static_cast<int>(mode->refresh_rate + 0.5f) : 60;
         }
-        if (most && selftest <= 0 && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
+        if (most && (selftest <= 0 || capped) && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
             static Uint64 next = 0;
             const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / most;
             if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
-            next = std::max(next, now) + slice;
+            next = qw::nextDue(next, now, slice);
         }
         if (selftest <= 0 && !timedemo && pageOut.empty() && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
             const SDL_WindowFlags seen = SDL_GetWindowFlags(win);
@@ -2557,6 +2664,10 @@ int main(int argc, char** argv) {
         if (const bool live = session && watching(); live != watched) {
             watched = live;
             if (live && track < 0 && selftest <= 0) flying = true;
+        }
+        if (killedAt >= 0 && wall - killedAt >= 1) {  // cl_track_killer: a second to see the death, then on with whoever did it
+            if (cvarInt("cl_track_killer") && !autoTrack && !flying && watching() && parser()) followName(lastKiller);
+            killedAt = -1;
         }
         if (autoTrack && watching() && parser() && wall - directedAt >= 0.25) {
             directedAt = wall;
@@ -3573,6 +3684,13 @@ int main(int argc, char** argv) {
                               outlines() & 2 ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
             }
             r->setSmoothing(settings.msaa, settings.anisotropy);
+            static Uint64 looked = 0;
+            if (const Uint64 now = SDL_GetTicks(); !looked || now - looked > 250) {  // the screen: a change in the menu or another monitor
+                looked = now;
+                r->setTearFree(cvarInt("vid_tearfree") != 0);
+                applyScreen();
+                if (menu.open) screens->setDisplay(lookAtDisplay());
+            }
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
             {
@@ -3590,7 +3708,7 @@ int main(int argc, char** argv) {
             const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
             {  // sys_inactivesound 0: silent while the window is not focused
                 static float applied = -1;
-                const float want = !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS) ? 0.f : settings.volume;
+                const float want = muted || (!settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;
                 if (want != applied) { mixer.setVolume(want); applied = want; }
             }
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);

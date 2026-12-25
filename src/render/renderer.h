@@ -132,6 +132,9 @@ public:
     virtual uint64_t videoMemory() const = 0;  // bytes the card has
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;
+    // V-sync off without tearing (vid_tearfree): each refresh shows the newest whole frame and the game never waits (MAILBOX).
+    virtual void setTearFree(bool on) = 0;
+    virtual bool tearFreeAvailable() const = 0;
     virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
