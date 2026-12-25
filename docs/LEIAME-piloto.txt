@@ -1,24 +1,31 @@
-QWNext - cliente piloto (Windows 64 bits)
+QWNext - versão de teste (Windows 64 bits)
+
+Precisa de
+  - placa de vídeo com Vulkan 1.3 e driver atualizado
+  - os arquivos do seu Quake: id1\pak0.pak e id1\pak1.pak (não vêm aqui, são da id Software)
 
 Instalação
-  Copie qwnext.exe, SDL3.dll e a pasta qwnext para a pasta do Quake, a que tem id1\pak0.pak
-  (pak1.pak também, para os mapas de deathmatch). Dê dois cliques em qwnext.exe.
-  Em outra pasta: qwnext.exe --basedir "C:\caminho\do\Quake"
-  Precisa de placa de vídeo com Vulkan 1.3 (driver atualizado).
+  1. Crie uma pasta nova, por exemplo C:\qwnext, e extraia tudo nela.
+  2. Copie a pasta id1 do seu Quake para dentro dela.
+  3. Dois cliques em qwnext.exe.
+  Também funciona dentro da pasta do Quake ou do ezQuake: não mexe em nada do que está lá.
 
-Uso
-  Menu (Esc): Servidores (lista do hub, clique para assistir), Demos (.qwd e .mvd em qwnext\demos\, qw\ e qw\demos\),
-  Ajustes (nome, tela cheia, HUD, v-sync, FOV, escala, cores e skins de time/inimigo).
-  O cliente entra como espectador. Para jogar: spectator 0 no console e conecte de novo
-  (W/S/A/D, Espaço pula, mouse mira e atira, 1-8 armas, sensitivity 3).
-  Clique esquerdo troca o jogador seguido; Tab segurado mostra o placar; Espaço pausa a demo; ` (crase) abre o console.
-  Console: help lista os comandos. Exemplos:
-    connect qw.servidor.com:27500     playdemo minhademo.mvd
-    importcfg C:\ezquake\ezquake\configs\config.cfg      (mostra o que dá para trazer; "apply" aplica)
-    bind f2 "hud"
-    volume 0.5
-  As configurações ficam em qwnext\configs\qwnext.cfg, em setores (vídeo, HUD, teclas...).
+Como fica
+  C:\qwnext\qwnext.exe
+  C:\qwnext\SDL3.dll
+  C:\qwnext\id1\pak0.pak, pak1.pak
+  C:\qwnext\qwnext\...
+
+Começar
+  - Esc abre o menu. Home: mapas para testar sozinho. Servers: servidores, com Play e Watch.
+  - Nome, teclas e mouse: Settings. Português: Settings, Interface, Language.
+  - Pesado ou com luz demais? Settings, Video: oito níveis, do Fastest ao Maximum. "Clear view" tira o que atrapalha.
+  - Trazer sua cfg do ezQuake, no console (tecla `): importcfg C:\ezquake\ezquake\configs\config.cfg
+  - Os ajustes só são salvos quando você clica em Save, na barra que aparece em Settings.
+  - Museu: na Home, o mapa Museum mostra tudo lado a lado; mire em uma peça e atire para usar.
 
 Problemas
-  Rode pelo terminal para ver o log: qwnext.exe --validation
-  Mande o texto do terminal e o que você fez.
+  No Prompt de Comando, dentro da pasta: qwnext.exe > log.txt 2>&1
+  Mande o log.txt, qwnext\configs\slow-fps.txt (se existir), sua placa de vídeo e o que você fez.
+
+É uma versão de teste: não repasse, por favor.

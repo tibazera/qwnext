@@ -25,7 +25,7 @@ struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
     bool fullscreen = false;
     bool showHud = true;
-    bool vsync = true;
+    bool vsync = false;  // off: the answer to the mouse comes first
     bool lowLatency = true;  // r_lowlatency: AMD Anti-Lag 2 where the driver has it
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 130;

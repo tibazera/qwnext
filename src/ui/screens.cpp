@@ -93,6 +93,55 @@ struct Opt {
 // One line under a row, where the name does not say enough. nullptr: none.
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
+        {"cl_predict_sound", "Your own jump and landing are heard at once, without waiting for the server."},
+        {"cl_predict_knockback", "Your own rockets push you at once, without waiting for the server."},
+        {"cl_predict_teleport", "You come out of a teleporter at once, without waiting for the server."},
+        {"cl_predict_hook", "The grappling hook answers at once (servers that have it)."},
+        {"cl_predict_players", "Other players are shown where they should be now, not where the last packet left them."},
+        {"_cl_predict_lerp_time", "How long a corrected position takes to settle. Longer is smoother, shorter is truer."},
+        {"r_fullbrightskins", "Players shine in the dark. A server may limit it."},
+        {"r_skincolormode", "How the single color covers the skin of the players above."},
+        {"teamforceskins", "Each teammate wears a skin of their own, so you can tell who is who."},
+        {"enemyforceskins", "Each opponent wears a skin of their own, so you can tell who is who."},
+        {"teamskin", "The skin file that all your teammates wear on your screen."},
+        {"enemyskin", "The skin file that all your opponents wear on your screen."},
+        {"noskins", "Off: everybody wears the model's own skin."},
+        {"v_contentblend", "How strongly the view takes the color of the water, slime or lava you are in."},
+        {"vid_displayfrequency", "How many times a second the monitor draws, in fullscreen. The highest is the best for playing."},
+        {"fx_size", "Smaller particles hide less of the opponent."},
+        {"fx_time", "Shorter ones leave the view clear sooner."},
+        {"r_drawviewmodel", "The weapon you hold, at the bottom of the screen."},
+        {"r_shaftglow", "The light around the bolt. Less of it leaves the view clearer."},
+        {"cl_rollangle", "The view tilts a little to the side you move to."},
+        {"v_kicktime", "The view shakes for a moment when you are hit."},
+        {"v_damagecshift", "The red on the screen when you are hit."},
+        {"cl_bonusflash", "The yellow blink when you take an item."},
+        {"v_gunkick", "The view jumps back a little with each shot."},
+        {"cl_deadbodyfilter", "Hide the dead, so that they are not taken for the living."},
+        {"cl_backpackfilter", "Hide the packs that the dead leave behind."},
+        {"cl_gibfilter", "Hide the pieces of whoever blew up."},
+        {"cl_muzzleflash", "The light of each shot."},
+        {"r_dynamic", "Rockets, explosions and shots light up the walls near them."},
+        {"gl_simpleitems", "Items as flat pictures that always face you: easy to tell apart."},
+        {"gl_polyblend", "All the colors that cover the screen: hits, items, powerups, water."},
+        {"cl_bob", "The view goes up and down with each step."},
+        {"scr_autoid", "Name, life, armor and weapon over players, when you watch or see a demo."},
+        {"scr_damage_floating", "The damage you did jumps off whoever you hit (servers that tell it)."},
+        {"scr_damage_hitbeep", "A short beep at each hit (servers that tell it)."},
+        {"r_tracker_streaks", "Shows who frags several times without dying."},
+        {"show_speed", "Your speed in Quake units a second. Running is 320."},
+        {"cl_smartjump", "Under water, the jump key also swims up."},
+        {"m_accel", "Off: the same hand movement always turns the same."},
+        {"cl_weaponhide_axe", "What you hold after firing: whoever kills you gets less in your pack."},
+        {"r_viewpreselgun", "The weapon in hand changes when you choose it, not when you fire."},
+        {"cl_staticsounds", "The hum of the map: torches, water, machines."},
+        {"cl_confirmquit", "Asks before it closes the game."},
+        {"con_timestamps", "The time of day before each message."},
+        {"sys_inactivesleep", "Uses less of the PC while you are in another window."},
+        {"match_auto_record", "A demo of each match, saved by itself in qwnext/demos."},
+        {"match_auto_sshot", "A picture of the scoreboard at the end of each match."},
+        {"r_newart_players", "New uses the body in qwnext/new, if there is one; else Quake's own."},
+        {"r_newart_items", "Armor, health, ammo and powerups on the map."},
         {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
         {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
         {"tp_loc_color", "In team messages the place wears the color of its item: red armour, quad, water."},
@@ -1575,7 +1624,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         m.findIcons(settings.weaponSkins);
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Quake", "Remastered", "New"};
+            const char* const kLooks[] = {"Quake's own", "Remastered", "New"};
             for (int i = 0; i < 3; i++) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
@@ -1583,7 +1632,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
         o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", "Quake", "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Quake's own"), "", 0}};
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);
@@ -1605,7 +1654,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Attack", "+attack"}, {"Jump", "+jump"}, {"Move forward", "+forward"}, {"Move back", "+back"},
             {"Strafe left", "+moveleft"}, {"Strafe right", "+moveright"}, {"Axe", "impulse 1"}, {"Shotgun", "impulse 2"},
             {"Super shotgun", "impulse 3"}, {"Nailgun", "impulse 4"}, {"Super nailgun", "impulse 5"}, {"Grenade launcher", "impulse 6"},
-            {"Rocket launcher", "impulse 7"}, {"Thunderbolt", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
+            {"Rocket launcher", "impulse 7"}, {"Lightning gun", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
             {"Zoom (hold)", "+zoom"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
             {"Turn left", "+left"}, {"Turn right", "+right"}, {"Look up", "+lookup"}, {"Look down", "+lookdown"}, {"Look straight ahead", "centerview"}, {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
             {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},

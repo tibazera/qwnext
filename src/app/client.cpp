@@ -2082,7 +2082,7 @@ int main(int argc, char** argv) {
             const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
             if (it == presets.end()) { console.print("usage: gfx_preset fastest | fast | faithful | clear | medium | eyecandy | higheyecandy | maximum"); return; }
-            for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "r_shaftlook 1"}) runCommand(qw::Console::split(st));  // what only some of them change
+            for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "r_shaftlook 1", "gl_powerupshells 0"}) runCommand(qw::Console::split(st));  // what only some of them change
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
             settings.gfxPreset = it->first;
