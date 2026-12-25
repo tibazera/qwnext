@@ -276,6 +276,8 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 
 **Texturas do mapa.** `stageTexture` prepara do mesmo modo toda textura do BSP, também as que ainda são do jogo: antes estas iam uma a uma em `loadWorld`, com o quadro parado esperando a GPU (34 ms no schloss, 27 no e1m2). `Assets::step` entrega as cópias com `sendAhead`, ao menos uma por quadro e todas em um décimo de segundo, porque juntas seguravam um quadro por até 38 ms; só depois chama `loadWorld`. As arestas do contorno (`worldCreases`, 5 ms) vêm calculadas da thread em `BspWorld::creases`. Medido em servidor local: o mapa aparece sem quadro acima de 8 ms no schloss e no e1m2; no dm3, de nenhum a um de 10 a 19 ms, conforme a vez.
 
+**Texturas com furos.** Uma textura cujo nome começa com `{` (grades, janelas, folhas, gelo) tem furos onde a do mapa usa a cor 255. `cutHoles` (`render/sky.cpp`) põe isso no alfa e dá aos furos a cor média do resto, para o rosa não vazar nas bordas; o `world.frag` (tipo 0,25) descarta alfa abaixo de 0,333, o limite do ezQuake. Uma imagem de pacote no lugar dela recebe os furos do original, então pode ser `.jpg`; a transparência e o `_luma` próprios dela não são usados.
+
 **Skins dos jogadores.** `pictureSkin`, `tintedSkin` e `bodySkin` passam por `Assets::skinOf`: a imagem é lida, pintada e preparada em outra thread, e o jogador usa a skin do próprio modelo até ela chegar. Antes, o primeiro jogador a aparecer parava o jogo por 34 ms. Com `loadMap` (visualizador, testes) a skin é esperada, para uma imagem só já sair certa.
 
 **Menu.** O cliente monta o menu uma vez, sem mostrar, no primeiro quadro; a primeira abertura em uma demo caiu de 67 para 12 ms.

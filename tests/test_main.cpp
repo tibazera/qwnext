@@ -989,6 +989,20 @@ static void testSky() {
     fill(8, 16, [](uint32_t x, uint32_t y) { return static_cast<uint8_t>(x == 9 && y == 3 ? 8 : 0); });
     assert(!skyTones(t, pal).clouds);  // stars only: stays as Quake draws it
     t.pixels.clear();
+    {  // a grate: colour 255 is a hole, also in a larger picture of it, and takes the colour of the bars
+        WorldTexture g;
+        g.name = "{grate";
+        g.width = g.height = 2;
+        g.pixels = {255, 1, 255, 1};
+        Picture p{4, 4, std::vector<uint8_t>(64, 200)};
+        p.rgba[0] = 9;
+        cutHoles(g, p);
+        assert(hasHoles(g.name) && !hasHoles("grate") && !hasHoles(""));
+        assert(p.rgba[0] == 200 && p.rgba[3] < 128 && p.rgba[7] < 128 && p.rgba[11] >= 128 && p.rgba[15] >= 128);
+        g.pixels.clear();
+        cutHoles(g, p);
+        assert(p.rgba[3] == 255);
+    }
     assert(!skyTones(t, pal).clouds && isSky("SKY1") && isSky("sky4") && !isSky("sk") && !isSky("wsky"));
 
     const Settings plain = Settings::parse("gfx_preset classico\n"), fine = Settings::parse("gfx_preset qwnext\nr_msaa 3\nr_anisotropy 32\n");

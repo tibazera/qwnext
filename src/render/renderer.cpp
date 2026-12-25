@@ -110,7 +110,7 @@ struct PushConstants {
     float ambient;  // light level when lit == 0
     float eye[3];   // camera origin (sky direction)
     float time;     // seconds (water warp, sky scroll)
-    float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*")
+    float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*"), 0.25 = holes ("{" textures)
     float lerp;     // alias models: 0 = previous pose (binding 1), 1 = current pose
     float pad[2];
     float tint[3];  // coloured lights on alias models: added to ambient per channel
@@ -500,7 +500,7 @@ public:
                     if (up->land.cmd) submit(*up);
                     textures_.push_back(std::exchange(up->img, {}));
                 } else {
-                    const bool pic = !t.picture.rgba.empty();
+                    const bool pic = !t.picture.rgba.empty() && !hasHoles(t.name);
                     const Picture own = pic ? Picture{} : ownPicture(t, pal);
                     const uint32_t tw = pic ? t.picture.w : own.w, th = pic ? t.picture.h : own.h;
                     textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
@@ -516,7 +516,7 @@ public:
                     isWater_.push_back(colorOf_.back() == 0);
                 }
                 texKinds_.push_back(!t.name.empty() && t.name[0] == '*' ? 1.0f
-                                    : isSky(t.name) ? 2.0f : 0.0f);
+                                    : isSky(t.name) ? 2.0f : hasHoles(t.name) ? 0.25f : 0.0f);
                 skies_.push_back(texKinds_.back() == 2.0f ? skyTones(t, pal) : SkyTones{});
             }
             {  // the palette as a 256x1 texture: particles sample their colour from it
@@ -712,15 +712,21 @@ public:
     // What the BSP itself has for a texture: its pixels, or a checker when there are none.
     static Picture ownPicture(const WorldTexture& t, const std::array<uint8_t, 768>& pal) {
         Picture p;
+        if (!t.picture.rgba.empty()) {  // a pack's, but the holes are where the map has them
+            p = t.picture;
+            cutHoles(t, p);
+            return p;
+        }
         const bool ok = !t.pixels.empty() && t.width && t.height;
         p.w = ok ? t.width : 8;
         p.h = ok ? t.height : 8;
         p.rgba = ok ? paletteToRgba(t.pixels, pal) : missingTexture();
         if (ok && isSky(t.name)) skyAlpha(t, p.rgba);
+        if (ok && hasHoles(t.name)) cutHoles(t, p);
         return p;
     }
     std::shared_ptr<Staged> stageTexture(const WorldTexture& t, const std::array<uint8_t, 768>& pal) override {
-        try { return t.picture.rgba.empty() ? stagePicture(ownPicture(t, pal)) : stagePicture(t.picture); } catch (const std::exception&) { return nullptr; }
+        try { return t.picture.rgba.empty() || hasHoles(t.name) ? stagePicture(ownPicture(t, pal)) : stagePicture(t.picture); } catch (const std::exception&) { return nullptr; }
     }
     bool sendAhead(Staged& s, std::string& err) override {
         try { submit(static_cast<Ready&>(s)); static_cast<Ready&>(s).ahead = true; } catch (const std::exception& e) { err = e.what(); return false; }

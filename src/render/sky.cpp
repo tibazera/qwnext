@@ -148,6 +148,32 @@ bool isSky(const std::string& name) {
     return name.size() >= 3 && (name[0] | 32) == 's' && (name[1] | 32) == 'k' && (name[2] | 32) == 'y';
 }
 
+bool hasHoles(const std::string& name) { return !name.empty() && name[0] == '{'; }
+
+void cutHoles(const WorldTexture& t, Picture& p) {
+    const bool known = t.width && t.height && t.pixels.size() >= size_t{t.width} * t.height;
+    const auto solid = [&](uint32_t x, uint32_t y) { return t.pixels[size_t{y % t.height} * t.width + x % t.width] == 255 ? 0.f : 255.f; };
+    uint64_t sum[3] = {0, 0, 0}, n = 0;
+    for (uint32_t y = 0; y < p.h; y++)
+        for (uint32_t x = 0; x < p.w; x++) {
+            uint8_t* c = &p.rgba[(size_t{y} * p.w + x) * 4];
+            c[3] = 255;
+            if (!known) continue;
+            // between the four texels around, so that a larger picture gets a smooth edge
+            const float fx = (static_cast<float>(x) + .5f) * static_cast<float>(t.width) / static_cast<float>(p.w) + static_cast<float>(t.width) - .5f;
+            const float fy = (static_cast<float>(y) + .5f) * static_cast<float>(t.height) / static_cast<float>(p.h) + static_cast<float>(t.height) - .5f;
+            const auto ix = static_cast<uint32_t>(fx), iy = static_cast<uint32_t>(fy);
+            const float u = fx - static_cast<float>(ix), v = fy - static_cast<float>(iy);
+            c[3] = static_cast<uint8_t>((solid(ix, iy) * (1 - u) + solid(ix + 1, iy) * u) * (1 - v) + (solid(ix, iy + 1) * (1 - u) + solid(ix + 1, iy + 1) * u) * v + .5f);
+            if (c[3] < 128) continue;
+            for (size_t k = 0; k < 3; k++) sum[k] += c[k];
+            n++;
+        }
+    for (size_t i = 0; n && i < p.rgba.size(); i += 4)
+        if (p.rgba[i + 3] < 128)
+            for (size_t k = 0; k < 3; k++) p.rgba[i + k] = static_cast<uint8_t>(sum[k] / n);
+}
+
 void skyAlpha(const WorldTexture& t, std::vector<uint8_t>& rgba) {
     uint64_t sum[3] = {0, 0, 0}, n = 0;
     auto through = [&](size_t i) { return i % t.width < t.width / 2 && !t.pixels[i]; };

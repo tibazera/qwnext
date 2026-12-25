@@ -3737,7 +3737,7 @@ def _(c):  # rusty sheet, sixteen round holes with a worn rim
 BARE = (150, 150, 148)
 
 
-def panel(c, seams, ribs=()):  # a bare concrete sheet: long joints, notches down both sides
+def sheet(c, seams, ribs=()):  # a bare concrete sheet: long joints, notches down both sides
     concrete(c, BARE, .3, .2)
     for y in seams:
         pit(c, -8, y, c.w + 16, .9)
@@ -3747,9 +3747,9 @@ def panel(c, seams, ribs=()):  # a bare concrete sheet: long joints, notches dow
             pit(c, x, y - 5, 3, 10)
 
 
-tex("base_wall", 256, 256)(lambda c: panel(c, (22, 86, 118, 160, 230), [(88, 28, 1.0)]))
-tex("base_small", 256, 256)(lambda c: panel(c, (18, 92, 182, 244)))
-tex("base_grooved", 256, 128)(lambda c: (panel(c, (4, 122)), [pit(c, -8, y, 272, 1.1) for y in range(10, 120, 5)]))
+tex("base_wall", 256, 256)(lambda c: sheet(c, (22, 86, 118, 160, 230), [(88, 28, 1.0)]))
+tex("base_small", 256, 256)(lambda c: sheet(c, (18, 92, 182, 244)))
+tex("base_grooved", 256, 128)(lambda c: (sheet(c, (4, 122)), [pit(c, -8, y, 272, 1.1) for y in range(10, 120, 5)]))
 tex("e8_base1c", 256, 256)(lambda c: speckle(c, (122, 122, 122), (100, 100, 102), 6))
 tex("e8base_blue", 256, 256)(lambda c: speckle(c, (84, 84, 150), (66, 66, 124), 9))
 tex("kceil0")(lambda c: (speckle(c, (142, 108, 80), (104, 78, 56), 4), c.height.__iadd__(c.noise(3) * .4)))
@@ -3759,7 +3759,7 @@ tex("flr_tmtl_drk", 128, 128)(lambda c: lozenges(c, (100, 106, 88), 12.8))
 tex("stepside_con", 128, 16)(lambda c: (concrete(c, BARE, .3, .2), ledges(c, [(0, 5, 1.6)]), pit(c, -8, 5.4, 144, 1.2)))
 
 
-def slots(c, tone, painted=False):  # standing openings along a sheet
+def standing(c, tone, painted=False):  # standing openings along a sheet
     c.fill(tone, c.grain("metal2_2"))
     c.height += c.noise(4) * .2
     if painted:
@@ -3769,8 +3769,8 @@ def slots(c, tone, painted=False):  # standing openings along a sheet
         pit(c, 16 * i + 4, 9, 8, 46)
 
 
-tex("e8mtltrim1b", 256, 64)(lambda c: slots(c, (122, 122, 120)))
-tex("e8wrntrim2b", 256, 64)(lambda c: slots(c, (132, 130, 126), True))
+tex("e8mtltrim1b", 256, 64)(lambda c: standing(c, (122, 122, 120)))
+tex("e8wrntrim2b", 256, 64)(lambda c: standing(c, (132, 130, 126), True))
 
 
 @tex("e8support06b", 64, 256)
@@ -4033,7 +4033,7 @@ def snowed(c, much=.5):  # snow left in what lies low
     c.fill((222, 224, 230), None, low * np.clip(.8 + .4 * c.noise(12, 1, 2.6), 0, 1))
 
 
-def cracked(c, tone, n, deep=2.0):  # one stone broken in large pieces
+def shattered(c, tone, n, deep=2.0):  # one stone broken in large pieces
     s = c.w / 128
     d, which = c.cells(n, n, 1.0, .5, 1.4)
     line = np.exp(-(d / (.5 * s)) ** 2)
@@ -4053,9 +4053,9 @@ tex("stone_blck2_t7", 512, 512)(lambda c: (concrete(c, GREY, .2, .2), ledges(c, 
 tex("stone_blck_t7", 512, 512)(lambda c: (concrete(c, (134, 134, 138), .2, .2), ledges(c, [(6, 14, 5), (26, 40, 3), (78, 16, 6), (188, 14, 6), (208, 22, 3), (416, 14, 6), (478, 10, 4)]), [pit(c, x, 100, 2, 86) for x in range(20, 512, 40)]))
 tex("stone_blck_7", 512, 512)(lambda c: masonry(c, uneven(c, 38, 34, 512, 512), (134, 134, 138), gap=3, bevel=3, rough=1.0, pits=.8, tint=.18, mortar=.3))
 tex("stone_blck2_14", 512, 512)(lambda c: rocks(c, 18, 24, GREY, gap=3, bevel=5, warp=2, jitter=.7))
-tex("stone_blck2_c3", 512, 512)(lambda c: cracked(c, GREY, 5))
-tex("stn_c08_blk1", 512, 512)(lambda c: cracked(c, (136, 126, 124), 5))
-tex("stn_f10_gry2b", 512, 512)(lambda c: cracked(c, (156, 142, 134), 6))
+tex("stone_blck2_c3", 512, 512)(lambda c: shattered(c, GREY, 5))
+tex("stn_c08_blk1", 512, 512)(lambda c: shattered(c, (136, 126, 124), 5))
+tex("stn_f10_gry2b", 512, 512)(lambda c: shattered(c, (156, 142, 134), 6))
 tex("stn_c05_snow3b", 512, 512)(lambda c: (rocks(c, 13, 13, (140, 136, 138), gap=5, bevel=6, warp=1, jitter=.6), snowed(c, .1)))
 tex("stn_w07_snow4b", 512, 512)(lambda c: (masonry(c, uneven(c, 16, 70, 512, 512), (150, 112, 82), gap=6, bevel=5, rough=1.8, pits=1.2, tint=.2, mortar=.6), snowed(c, .1)))
 tex("cliff_27_sand2", 512, 512)(lambda c: strata(c, (136, 124, 120), (170, 76, 52), 4))
@@ -4067,7 +4067,7 @@ tex("so_s8b", 128, 128)(lambda c: masonry(c, [(32 * i, 0, 32, 128) for i in rang
 tex("so_v12_o", 64, 128)(lambda c: (masonry(c, [(8 + 16 * i, 32 * j, 16, 32) for i in range(3) for j in range(4)], SANDY, gap=1.4, bevel=1.2, mortar=.3), c.fill((140, 26, 18), c.grain("metal2_2"), np.maximum(plate(c, -7, -8, 14, 144, 1.8, 1, .5), 0))))
 tex("so_chess", 128, 128)(lambda c: (grid(c, 4, (112, 98, 92), 1.4, .12), c.fill((78, 82, 128), c.grain("city5_3"), ((c.x // 32 + c.y // 32) % 2 == 1) * .8 * np.clip(c.height, 0, 1))))
 tex("so_s7d", 128, 128)(lambda c: (rusty(c, (92, 96, 124), .1, 6), setattr(c, "height", c.height + np.abs(np.sin(c.x * np.pi / 6)) * 1.2), ledges(c, [(0, 6, 2.6), (62, 5, 2.6), (122, 6, 2.6)])))
-tex("rocks21_1", 256, 128)(lambda c: (cracked(c, (138, 118, 100), 9, 3), c.fill((88, 92, 170), None, np.clip(c.noise(5, 1, 2.6) - 1.3, 0, .8))))
+tex("rocks21_1", 256, 128)(lambda c: (shattered(c, (138, 118, 100), 9, 3), c.fill((88, 92, 170), None, np.clip(c.noise(5, 1, 2.6) - 1.3, 0, .8))))
 tex("j_metpan04")(lambda c: (rusty(c, (126, 94, 66), .35, 3), plate(c, 1, 1, 62, 62, 1.2, 1, .6)))
 tex("j_brickw01p", 256, 256)(lambda c: (masonry(c, bond(32, 8, 256, 256), (118, 104, 60), gap=1.2, bevel=1, rough=.4, tint=.2, mortar=.3), ledges(c, [(0, 6, 3), (248, 8, 3)])))
 tex("florr2_5")(lambda c: rusty(c, (126, 98, 70), .3, 5))
@@ -4098,7 +4098,7 @@ tex("c2")(lambda c: rusty(c, (92, 92, 196), 0, 1))
 tex("c4")(lambda c: rusty(c, (176, 176, 20), 0, 1))
 tex("aardfflrbr256_2", 128, 128)(lambda c: masonry(c, bond(4, 3, 128, 128, .4), (146, 110, 64), gap=3.4, bevel=3, rough=.9, pits=.6, mortar=.2))
 tex("woodf", 128, 128)(lambda c: wood(c, range(0, 128, 16), (134, 98, 54), joints=[(i, 37 * i % 128) for i in range(8)]))
-tex("wall06", 128, 128)(lambda c: cracked(c, NIGHT, 5, 1.2))
+tex("wall06", 128, 128)(lambda c: shattered(c, NIGHT, 5, 1.2))
 tex("wall02", 128, 128)(lambda c: (masonry(c, uneven(c, 8, 20), NIGHT, gap=1, bevel=1, rough=.5, tint=.18, mortar=.4), ledges(c, [(0, 3, 2)])))
 tex("wall01", 128, 128)(lambda c: (masonry(c, uneven(c, 8, 20), NIGHT, gap=1, bevel=1, rough=.6, tint=.18, mortar=.4), ledges(c, [(0, 9, 2.4), (12, 3, 2)]), teethrow(c, 2, 5, 16, 3), setattr(c, "color", c.color * np.clip(1.5 - c.y / 100, .35, 1)[..., None])))
 tex("flr04c", 128, 128)(lambda c: rocks(c, 13, 13, (122, 114, 94), gap=1.1, bevel=1.8, jitter=.7, warp=.4))
@@ -4127,6 +4127,89 @@ def _(c):  # small worn plates of two metals
     grid(c, 8, (150, 148, 140), .5, .1)
     d, which = c.cells(5, 5, 1.0, .5, 1)
     c.fill((156, 122, 100), c.grain("metal2_2"), np.clip((c.each(which, 1) - 1.1) * 2, 0, .55))
+
+
+# four, lady, q3dm6ish, nacmidair, vaporize_beta103, doomed, sacredb1, toxicity_test2 and what was left of anwalk2, hohoho2, chute
+
+
+def edged(c, tone, w=1.6):  # rusted plate with a raised rim
+    rusty(c, tone, .3, 2)
+    for box in ((0, 0, c.w, w), (0, c.h - w, c.w, w), (0, 0, w, c.h), (c.w - w, 0, w, c.h)):
+        plate(c, *box, 1.2, .6, .2)
+
+
+OLIVE = (126, 110, 74)
+
+tex("114", 128, 128)(lambda c: (concrete(c, (122, 122, 130), .3, .2), setattr(c, "height", c.height + c.noise(3) * .5)))
+tex("158", 128, 128)(lambda c: (concrete(c, (120, 126, 132), .3, .2), setattr(c, "height", c.height + c.noise(3) * .5)))
+tex("j0", 128, 128)(lambda c: speckle(c, (150, 112, 74), (112, 84, 54), 4))
+tex("wl12st1", 128, 128)(lambda c: (speckle(c, (156, 126, 104), (110, 88, 72), 5), setattr(c, "height", c.height * .6)))
+tex("metalbridge06c", 128, 128)(lambda c: (speckle(c, (152, 146, 140), (166, 146, 132), 4), setattr(c, "height", c.height + c.noise(2) * .3)))
+tex("goopq1metal798d")(lambda c: (rusty(c, (150, 142, 132), .1, 0), c.fill((118, 142, 130), c.grain("metal1_6"), np.clip(c.noise(7, 1, 2) - .4, 0, .7))))
+tex("mt_pv_m16bb")(lambda c: (rusty(c, (112, 80, 54), .3, 0), c.fill((74, 100, 90), c.grain("metal1_6"), np.clip(c.noise(6, 1, 2) - .7, 0, .6))))
+tex("fgsmetal2", 128, 128)(lambda c: brushed(c, (124, 124, 124), 10))
+tex("techflat1_blk1", 512, 512)(lambda c: (c.fill((128, 126, 122), c.grain("metal1_6", 1, 0, .5)), setattr(c, "height", c.height + c.noise(20, 1, 2.6) * .3 + c.noise(2.4) * .15)))
+tex("stone_blck_c2", 512, 512)(lambda c: (concrete(c, (124, 127, 130), .1, .15), setattr(c, "height", c.height + c.noise(40, 1, 3) * 1.2 + c.noise(8, 1, 2) * .3)))
+tex("stone_blck_5", 512, 512)(lambda c: masonry(c, [(32 * i, 32 * j, 32, 32) for i in range(16) for j in range(16)], (124, 124, 127), gap=2, bevel=2.4, rough=.6, pits=.6, tint=.24, mortar=.4))
+tex("stn_f01c_blk1", 512, 512)(lambda c: (grid(c, 8, (112, 108, 108), 2.0, .12), c.fill((176, 72, 78), c.grain("city5_3"), ((c.x // 64 + c.y // 64) % 2 == 0) * np.clip(c.height, 0, 1) * .9)))
+tex("stn_f07_blk2", 512, 512)(lambda c: masonry(c, [(32 * i + (16 if j % 2 else 0), 32 * j + (0 if i % 2 else 8), 32, 32) for i in range(16) for j in range(16)], (142, 124, 116), gap=4, bevel=4, rough=.6, pits=.5, tint=.2, mortar=.3))
+tex("groundsm_blck01", 512, 512)(lambda c: (dirt(c, (108, 104, 112), .8), mossy(c)))
+tex("aardograss_1", 128, 128)(lambda c: (dirt(c, (136, 122, 44), .7), c.fill((96, 108, 40), c.grain("ground1_5"), np.clip(c.noise(3) * .6, 0, .8)), setattr(c, "height", c.height + c.noise(1.6) * .5)))
+tex("a_1", 128, 128)(lambda c: (masonry(c, bond(8, 3, 128, 128), (164, 120, 104), gap=2.2, bevel=.7, rough=.2, pits=.2, tint=.1, mortar=1.0), brick_mix(c)))
+tex("brck1", 256, 256)(lambda c: masonry(c, bond(20, 7, 256, 256), (164, 124, 84), gap=1.4, bevel=1.0, rough=.3, pits=.3, tint=.22, mortar=.35))
+tex("aardfflrwv32_1")(lambda c: masonry(c, [(0, 0, 16, 32), (16, 0, 16, 16), (32, 0, 32, 16), (16, 16, 32, 16), (48, 16, 16, 32), (0, 32, 32, 16), (32, 32, 16, 32), (0, 48, 16, 16), (16, 48, 16, 16), (48, 48, 16, 16)], (150, 98, 54), gap=1.4, bevel=1.2, rough=.2, pits=.3, tint=.16, mortar=.3))
+tex("aardmtile64_1r")(lambda c: (grid(c, 2, (142, 116, 52), 1.0, .08), c.fill((94, 54, 34), c.grain("metal2_2"), ((c.x // 32 + c.y // 32) % 2 == 1) * .8 * np.clip(c.height, 0, 1))))
+tex("aardmmet32_1", 32, 32)(lambda c: (rusty(c, (140, 104, 60), .1, 0), c.rivets([(6, 6), (22, 6), (6, 22), (22, 22)], 1.8, (150, 112, 70))))
+tex("flr2_l1_1", 128, 128)(lambda c: masonry(c, [(16 * i, 32 * j + 8 * (i * 5 % 4) + (0 if k == 0 else 24), 16, 24 if k == 0 else 8) for i in range(8) for j in range(4) for k in range(2)], (134, 134, 134), gap=.9, bevel=.8, rough=.15, pits=.3, tint=.12, mortar=.4))
+tex("floor03", 128, 128)(lambda c: hexes(c, (134, 106, 98), 2, .7))
+tex("flr04b", 128, 128)(lambda c: (rocks(c, 10, 8, (124, 124, 118), gap=1.0, bevel=1.5, jitter=.5, warp=.4), ledges(c, [(0, 3, 1.6), (125, 3, 1.6)])))
+tex("j_brick01")(lambda c: (masonry(c, uneven(c, 10, 16, 64, 64), (74, 96, 72), gap=.8, bevel=.7, rough=.5, pits=.6, tint=.3, mortar=.3), c.fill((112, 76, 46), c.grain("metal1_6"), np.clip(c.noise(5, 1, 2) - .5, 0, .6))))
+tex("j_brick01p", 256, 256)(lambda c: (masonry(c, uneven(c, 34, 16, 256, 256), (104, 92, 54), gap=.9, bevel=.8, rough=.5, tint=.26, mortar=.3), ledges(c, [(0, 5, 3), (240, 5, 2.4), (250, 6, 3)])))
+tex("j_plaster01", 128, 64)(lambda c: (concrete(c, (112, 106, 72), .4, .3), c.fill((74, 104, 94), c.grain("metal1_6"), np.clip(c.noise(9, 1, 2.4) - .1, 0, .6)), ledges(c, [(0, 11, 3), (11, 2, 1.6), (59, 5, 2.6)]), [pit(c, 16 * i + 6, 4, 4, 3) for i in range(8)]))
+tex("newstuc9")(lambda c: (dirt(c, (158, 124, 100), .5), ledges(c, [(0, 4, 2.4), (62, 2, 1.6)])))
+tex("red15")(lambda c: (rusty(c, (150, 74, 40), .2, 1), ledges(c, [(31, 1.6, 1.4)]), cover(c, 29, -8, 6, 80), c.fill((92, 96, 94), c.grain("metal2_2"), plate(c, 29, -8, 6, 80, 1.8, .8, .3))))
+tex("so_v12_q", 64, 128)(lambda c: (masonry(c, [(8 + 16 * i, 32 * j, 16, 32) for i in range(3) for j in range(4)], SANDY, gap=1.4, bevel=1.2, mortar=.3), c.fill((72, 80, 128), c.grain("metal2_2"), np.maximum(plate(c, -7, -8, 14, 144, 1.8, 1, .5), 0))))
+tex("tunl2_1")(lambda c: tread(c, (134, 106, 66), 4, (1.5, .6)))
+tex("tunl3_4")(lambda c: lozenges(c, (130, 98, 56), 16))
+tex("grip1")(lambda c: tread(c, (128, 86, 50), 4, (1.7, .7), .2))
+tex("fgsfloortrimtop", 128, 128)(lambda c: tread(c, (116, 124, 134), 4, (.9, .9)))
+tex("exmetalrib01_s", 256, 256)(lambda c: (rusty(c, (116, 126, 126), 0, 0), setattr(c, "height", c.height + np.sin(c.y * np.pi / 4) * 1.0)))
+tex("jr32", 128, 128)(lambda c: (rusty(c, (142, 106, 70), .2, 1), [c.fill((142, 106, 70), None, .15 * plate(c, 32 * i + 3, 8 * j + 2, 26, 4, 1.5, 1.2, 1.6)) for i in range(4) for j in range(16)]))
+tex("kmalmet12", 64, 128)(lambda c: (rusty(c, (142, 112, 70), .2, 1), [pan(c, 13, 32 * j + 10, 36, 16) for j in range(4)]))
+tex("mplate_blt1")(lambda c: (rusty(c, (136, 110, 80), .3, 1), c.rivets([(16 * i + 8, 16 * j + 8) for i in range(4) for j in range(4)], 2.4, (92, 80, 66))))
+tex("mtl_rst5", 128, 128)(lambda c: (rusty(c, (142, 108, 70), .3, 4), [pit(c, 6.4 * i + 1.2, 6.6 * j + 1.4, 4.2, 4.2) for i in range(20) for j in range(3)], ledges(c, [(20, 1.6, 1.4), (100, 7, 1.4), (118, 9, 1.4)]), c.fill((196, 150, 50), c.grain("metal2_2"), ((c.x + c.y) % 8 < 4) * (np.abs(c.y - 112.5) < 4)), c.rivets(row(8, 103.5, 120, 103.5, 8) + row(8, 122.5, 120, 122.5, 8), 1.3)))
+tex("e1u2pillar1_2")(lambda c: (edged(c, (112, 108, 116), 2.4), c.rivets([(x, y) for x in (6, 58) for y in (6, 18, 31, 44)], 1.3), slots(c, [(10, 49, 44, 8)], (250, 206, 196), True)))
+tex("fgswallpanel_6", 128, 128)(lambda c: (rusty(c, (104, 108, 130), .1, 0), clear(c, 0, 32, (128, 112, 76)), clear(c, 96, 32, (128, 112, 76))))
+tex("techflr1_brwn1", 512, 512)(lambda c: (grid(c, 8, (150, 114, 90), 1.6, .06), [plate(c, 64 * i + 12, 64 * j + 12, 40, 40, 1.6, 1.4, 2) for i in range(8) for j in range(8)], [pit(c, 64 * i + dx, 64 * j + dy, 6, 3) for i in range(8) for j in range(8) for dx, dy in ((3, 30), (55, 30), (29, 3), (29, 58))]))
+tex("techtrim2_grey1", 512, 512)(lambda c: (brushed(c, (134, 132, 132), 20), ledges(c, [(0, 10, 3), (14, 10, 2), (28, 60, 3), (94, 92, 2), (190, 28, 4), (224, 66, 2), (294, 54, 3), (352, 60, 2), (416, 58, 3), (478, 12, 4), (494, 18, 2)])))
+tex("wall60wal", 128, 128)(lambda c: (rusty(c, (128, 106, 84), .1, 1), [plate(c, 32 * i + (0 if j % 2 else 16) + 1, 10.67 * j + 1, 30, 8.6, 1.2, .9, .6) for i in range(-1, 5) for j in range(12)]))
+tex("z05", 128, 128)(lambda c: (rusty(c, (126, 106, 92), .3, 1), [(plate(c, x + 2, y + 2, 60, 60, 1.8, 1.2, 3), c.rivets([(x + a, y + b) for a in (8, 56) for b in (8, 56)], 2)) for x in (0, 64) for y in (0, 64)]))
+tex("wall08", 128, 160)(lambda c: (masonry(c, uneven(c, 16, 16, 128, 160), (124, 128, 112), gap=.8, bevel=.8, rough=.6, tint=.2, mortar=.4), ledges(c, [(5, 10, 3), (16, 3, 1.6), (154, 6, 2.4)]), [plate(c, x, 16, 9, 140, 1.8, 1, .4) for x in (0, 119)], [pit(c, x, y, 6, 14) for x, y in ((38, 30), (61, 30), (84, 30), (38, 102), (84, 102))]))
+
+
+def mossy(c):  # moss in wide patches over the ground
+    on = np.clip((c.noise(60, 1, 2.8) + .4) * 2 + c.noise(5) * .4, 0, 1)
+    c.fill((84, 132, 106), c.grain("ground1_5", 1, 0, .8), on)
+    c.height += on * (1.2 + c.noise(2.6, 1, 1.6) * .6)
+
+
+def brick_mix(c):  # grey bricks among the red ones, white joints
+    on = np.clip(c.height, 0, 1)
+    c.fill((112, 114, 112), c.grain("city5_3"), np.clip((c.each((c.y // 16).astype(np.int32) * 5 + ((c.x + 21.3 * (c.y // 16 % 2)) // 42.7 % 3).astype(np.int32), 1) - 1.05) * 20, 0, 1) * on)
+    c.fill((236, 236, 238), None, 1 - np.clip(on * 1.6, 0, 1))
+
+
+def pan(c, x, y, w, h):  # a pressed hollow
+    d = c.rect(x, y, w, h, 2)
+    c.height -= np.clip(d / 3, 0, 1) * 3
+    c.color *= (1 - .4 * np.clip(d / 3, 0, 1))[..., None]
+
+
+def clear(c, y, h, tone):  # a strip of fine mesh
+    cover(c, -8, y, c.w + 16, h)
+    on = np.clip(c.rect(-8, y, c.w + 16, h, .3) * c.k / 2, 0, 1)
+    c.fill(tone, c.grain("metal2_2"), on)
+    c.height += on * (1 + np.sin((c.x + c.y) * np.pi / 2) * np.sin((c.x - c.y) * np.pi / 2) * .8)
 
 
 def make(job):

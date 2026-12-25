@@ -28,5 +28,9 @@ bool isSky(const std::string& textureName);  // "sky*"
 // Quake's own sky: alpha 0 where the front layer is see-through and 255 elsewhere. Those texels take the clouds' mean
 // colour, so filtered edges fade out instead of going black.
 void skyAlpha(const WorldTexture& t, std::vector<uint8_t>& rgba);
+// "{NAME", a grate or leaves: colour 255 of the map's own texture is a hole. Sets the alpha of `p`, the picture drawn for it
+// (0 = hole), and gives the holes the mean colour of the rest, so that no pink comes in at the edges.
+bool hasHoles(const std::string& textureName);
+void cutHoles(const WorldTexture& t, Picture& p);
 
 }  // namespace qw
