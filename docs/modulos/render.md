@@ -405,5 +405,7 @@ Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostr
 
 - `kUploads` passou de 3 para 10: com três cópias em andamento, a paleta, o lightmap e os vértices esperavam as texturas do mapa terminarem de copiar (5 ms).
 - As imagens já enviadas são liberadas na thread que lê os modelos (`Assets::step`); no Windows, liberar isso no loop custava 5 ms.
+- O mapa que sai (`destroyWorld`) não é liberado na hora: `scrap` põe cada imagem e buffer na fila de `landing_`, sem fence, e `freeLanded` solta um por vez em outra thread. Trocar de demo e mapa custava um quadro de 148 ms; agora nenhum passa de 9. Por um instante os dois mapas ficam na memória da placa.
+- Medido em 25/12/2026: os quadros de 15 a 20 ms perto de 0,4 s depois de abrir o jogo vêm do `present` e aparecem também no menu, sem mapa: são da janela nova, não da carga.
 - Tela cheia exclusiva (`VK_EXT_full_screen_exclusive`) testada e deixada de fora: permitida ou proibida, três medidas de cada na demo 4on4 da dm2 deram 1604 a 1687 fps, contra 1600 a 1635 sem a extensão, ou seja, nenhum ganho.
 - As hulls de colisão são lidas em outra thread (`hulls`, no `client.cpp`). Ao vivo, a predição começa quando elas chegam; numa demo também não se espera, só no `--timedemo`.

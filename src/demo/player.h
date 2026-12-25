@@ -1,6 +1,7 @@
 // Plays a QWD or an MVD (by extension) in demo time: advance(dt) feeds every record up to the clock into the svc parser.
 #pragma once
 #include "client/chatfilter.h"
+#include <future>
 #include <memory>
 #include <optional>
 #include <set>
@@ -22,6 +23,9 @@ public:
     bool ok() const { return error_.empty(); }
     const std::string& error() const { return error_; }  // file or parse failure, with the reason
 
+    // An MVD is read and unpacked on another thread (60 ms). True until that is over; advance and length would wait for it.
+    bool arriving() const { return loading_.valid() && loading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready; }
+
     // Moves the demo clock by dt seconds (ignored while paused) and parses what is due. False on error.
     bool advance(double dt);
     void setPaused(bool p) { paused_ = p; }
@@ -40,6 +44,8 @@ private:
     bool feed(const QwdRecord& rec);
     bool advanceMvd();  // MVD: the whole file is in mvdData_; records up to clock_
     bool mvd_ = false;
+    void land() { if (loading_.valid()) mvdData_ = loading_.get(); }
+    std::future<std::vector<uint8_t>> loading_;
     std::vector<uint8_t> mvdData_;
     size_t mvdPos_ = 0;
     double mvdTime_ = 0;  // time of the last record read (MVD times are milliseconds since the previous record)

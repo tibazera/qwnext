@@ -618,6 +618,7 @@ public:
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;
         Buffer staging;
+        Image image;  // of a map that is gone (scrap)
     };
     // What a model or a picture needs on the GPU: created, copied to memory of its own and recorded, but not submitted.
     // Nothing here touches the queue or the renderer's lists, so any thread may do it; submit() hands it over.
@@ -754,7 +755,7 @@ public:
     // One copy at a time: the driver makes a frame wait while it frees, and all of a map in a row held one for 30 ms.
     void freeLanded() {
         if (landing_.empty() || (freeing_.valid() && freeing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
-        if (vkGetFenceStatus(dev_, landing_.front().fence) != VK_SUCCESS) return;  // they end in the order they were sent
+        if (landing_.front().fence && vkGetFenceStatus(dev_, landing_.front().fence) != VK_SUCCESS) return;  // they end in the order they were sent
         freeing_ = std::async(std::launch::async, [this, over = landing_.front()]() mutable { destroy(over); });
         landing_.erase(landing_.begin());
     }
@@ -1401,7 +1402,15 @@ private:
             if (l.fence) vkDestroyFence(dev_, l.fence, nullptr);
         }
         destroy(l.staging);
+        destroy(l.image);
         l = {};
+    }
+    // What the GPU no longer uses, to be freed little by little by freeLanded: a map in one go held the frame for 80 ms.
+    void scrap(Image& im) {
+        if (im.img) { landing_.emplace_back(); landing_.back().image = std::exchange(im, {}); }
+    }
+    void scrap(Buffer& b) {
+        if (b.buf) { landing_.emplace_back(); landing_.back().staging = std::exchange(b, {}); }
     }
     void destroy(Model& m) {
         destroy(m.vbuf);
@@ -1426,23 +1435,23 @@ private:
 
     void destroyWorld() {
         if (!dev_) return;
-        for (Image& t : textures_) destroy(t);
+        for (Image& t : textures_) scrap(t);
         textures_.clear();
         paletteTex_ = -1;
-        destroy(lightmap_);
-        destroy(vbuf_);
-        destroy(ibuf_);
-        for (Buffer& b : lineEnds_) destroy(b);
-        destroy(lineCorners_);
+        scrap(lightmap_);
+        scrap(vbuf_);
+        scrap(ibuf_);
+        for (Buffer& b : lineEnds_) scrap(b);
+        scrap(lineCorners_);
         modelLines_.clear();
         if (descPool_ && !idleFailed_) vkDestroyDescriptorPool(dev_, descPool_, nullptr);
         descPool_ = VK_NULL_HANDLE;
         texSets_.clear();
         batches_.clear();
         modelBatches_.clear();
-        for (Model& md : models_) { destroy(md.vbuf); destroy(md.ibuf); }
+        for (Model& md : models_) { scrap(md.vbuf); scrap(md.ibuf); }
         models_.clear();
-        for (Image& t : modelTextures_) destroy(t);
+        for (Image& t : modelTextures_) scrap(t);
         modelTextures_.clear();
         modelSets_.clear();
     }

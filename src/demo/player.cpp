@@ -2,7 +2,9 @@
 
 #include "client/script.h"
 
+#include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -48,9 +50,12 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
     std::string ext = path.size() >= 4 ? path.substr(path.size() - 4) : "";
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     if (ext == ".mvd") {
-        std::ifstream f(utf8Path(path), std::ios::binary);
-        mvdData_.assign(std::istreambuf_iterator<char>(f), {});
-        mvdData_ = gunzip(std::move(mvdData_));
+        loading_ = std::async(std::launch::async, [path] {
+            std::ifstream f(utf8Path(path), std::ios::binary | std::ios::ate);
+            std::vector<uint8_t> all(static_cast<size_t>(std::max<std::streamoff>(f.tellg(), 0)));  // in one read: byte by byte took 20 ms
+            f.seekg(0).read(reinterpret_cast<char*>(all.data()), static_cast<std::streamsize>(all.size()));
+            return gunzip(std::move(all));
+        });
         mvd_ = parser_->mvd = true;
         // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),
         // MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody: SvcParser::readHidden).
@@ -62,6 +67,7 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
 double DemoPlayer::length() {
     if (length_ >= 0) return length_;
     length_ = 0;
+    land();
     if (mvd_) {  // the records as advanceMvd reads them
         for (size_t at = 0; at + 2 <= mvdData_.size();) {
             length_ += mvdData_[at] * 0.001;
@@ -187,6 +193,7 @@ double DemoPlayer::nextTime() const {
 bool DemoPlayer::advance(double dt) {
     if (!ok()) return false;
     if (finished_) return true;
+    land();
     if (!paused_) clock_ += dt;
     if (mvd_) return advanceMvd();
     for (;;) {

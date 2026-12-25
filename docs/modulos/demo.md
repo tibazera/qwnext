@@ -79,5 +79,6 @@ Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do
 ## Demos comprimidas e ficha do servidor
 
 - Um `.mvd` que é na verdade um arquivo gzip (sites de demos servem assim) é aberto direto: `gunzip` em `player.cpp`, com o inflate do `stb_image`.
+- A leitura e o inflate do `.mvd` correm em outra thread (`loading_`); `arriving()` diz se ainda falta. O cliente só chama `advance` depois; quem chamar antes (`qwnext-view`, testes) espera. No quadro em que a demo abre, 81 ms caíram para 9.
 - `fullserverinfo` é o único comando de texto da gravação que o player aplica: é dele que o placar tira nome do servidor, modo e `teamplay`.
 - MVDs com o bit de chat de voz (`VOICECHAT`) são aceitos; a mensagem de voz é pulada.

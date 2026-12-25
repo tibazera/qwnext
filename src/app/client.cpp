@@ -2512,7 +2512,7 @@ int main(int argc, char** argv) {
         if (demo) {
             if (timedemo && demo->finished()) quit = true;
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
-            if (!demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
+            if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
                 if (selftest > 0 && badCurrent.empty()) return fail(why);
                 closeSource(why);
@@ -3302,7 +3302,7 @@ int main(int argc, char** argv) {
                 ws.title = ws.demo ? sourceLabel : qw::qwReadable([&] { const auto it = ps.serverinfo.find("hostname"); return it == ps.serverinfo.end() ? std::string() : it->second; }());
                 ws.automatic = autoTrack;
                 ws.free = flying;
-                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->length(); ws.speed = demoSpeed; }
+                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; }
                 std::vector<std::pair<std::string, std::vector<std::pair<int, qw::WatchState::Player>>>> teams;
                 for (const qw::Watched& p : watchedNow()) {
                     const std::string& ui = ps.players[static_cast<size_t>(p.slot)].userinfo;
