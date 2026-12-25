@@ -33,7 +33,7 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
     return true;
 }
 
-// Files and arithmetic only: runs on another thread.
+// Files, arithmetic and what the renderer takes from any thread: runs on another one.
 Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::string>& precache) const {
     Prepared p;
     auto bsp = vfs_.read(map);
@@ -55,7 +55,11 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     std::array<float, 64> normal;
     normal.fill(1.0f);
     p.atlas = buildLightmapAtlas(*p.world, normal);
-    if (!p.atlas.size) p.err = map + ": lightmaps do not fit a 4096 atlas";
+    if (!p.atlas.size) { p.err = map + ": lightmaps do not fit a 4096 atlas"; return p; }
+    p.ready.resize(p.world->textures.size());
+    parallel(p.ready.size(), [&](size_t i) {
+        if (const Picture& pic = p.world->textures[i].picture; !pic.rgba.empty()) p.ready[i] = r_.stagePicture(pic);
+    });
     return p;
 }
 
@@ -116,7 +120,7 @@ bool Assets::step(std::string& err, bool wait) {
         atlas_ = std::move(p.atlas);
         styles_.fill(1.0f);  // until animateLights sees the server's patterns
         fullbright_ = false;
-        if (!r_.loadWorld(*world_, atlas_, palette_, err)) { err = next_ + ": " + err; return false; }
+        if (!r_.loadWorld(*world_, atlas_, palette_, err, p.ready)) { err = next_ + ": " + err; return false; }
         for (WorldTexture& t : world_->textures) t.picture = {};  // on the GPU now
         floor_ = FloorLight(*world_);
         map_ = next_;
@@ -126,7 +130,12 @@ bool Assets::step(std::string& err, bool wait) {
         reading_ = std::async(std::launch::async, [this] {
             parallel(names_.size(), [this](size_t i) {
                 Loaded l = readModel(names_[i]);
-                if (l.mdl) weld(*l.mdl);
+                if (l.mdl) {
+                    weld(*l.mdl);
+                    auto pic = [&](size_t k) { return k < l.skins.size() && l.skins[k] ? &*l.skins[k] : nullptr; };
+                    l.ready.push_back(r_.stageModel(*l.mdl, palette_, pic(0)));
+                    for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
+                }
                 const std::lock_guard<std::mutex> lock(mutex_);
                 read_.emplace_back(names_[i], std::move(l));
             });
@@ -374,11 +383,12 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
     int handle = -1;
     std::string err = "missing or not a valid MDL";
     auto pic = [&](size_t i) { return i < from.skins.size() && from.skins[i] ? &*from.skins[i] : nullptr; };
-    if (from.mdl) handle = r_.loadModel(*from.mdl, palette_, err, pic(0));
+    from.ready.resize(from.mdl ? from.mdl->moreSkins.size() + 1 : 0);
+    if (from.mdl) handle = r_.loadModel(*from.mdl, palette_, err, pic(0), from.ready[0]);
     if (handle < 0) std::fprintf(stderr, "assets: skipping %s: %s\n", key.c_str(), err.c_str());
     else
         for (size_t i = 0; i < from.mdl->moreSkins.size(); i++) {
-            const int skin = pic(i + 1) ? r_.createSkin(*pic(i + 1), err) : r_.createSkin(handle, from.mdl->moreSkins[i], palette_, err);
+            const int skin = pic(i + 1) ? r_.createSkin(*pic(i + 1), err, from.ready[i + 1]) : r_.createSkin(handle, from.mdl->moreSkins[i], palette_, err);
             if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }

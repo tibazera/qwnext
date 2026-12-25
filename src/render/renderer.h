@@ -75,6 +75,8 @@ struct RendererOptions {
     std::vector<std::string> instanceExtensions;  // e.g. what SDL_Vulkan_GetInstanceExtensions asks for
 };
 
+struct Staged { virtual ~Staged() = default; };  // made by Renderer::stage*, opaque
+
 class Renderer {
 public:
     // Returns nullptr and fills err if Vulkan 1.3 with dynamic rendering is unavailable.
@@ -84,16 +86,23 @@ public:
     // Frees the world and every model; frames then show only the overlay (a source switch, before the new map).
     virtual void unloadWorld() = 0;
     // Uploads the world mesh, its textures (converted with the 768-byte Quake palette) and the lightmap atlas.
+    // ready: per texture, its picture as stagePicture left it, or nothing.
     virtual bool loadWorld(const BspWorld& world, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& palette,
-                           std::string& err) = 0;
+                           std::string& err, const std::vector<std::shared_ptr<Staged>>& ready = {}) = 0;
+    // The costly half of loadModel, createSkin and loadWorld's pictures (GPU memory, copies): from any thread, while frames
+    // are drawn. The result goes to those calls as `ready`, once; dropped instead, it frees itself. Null if it failed: the
+    // call then does it all, and says what is wrong.
+    virtual std::shared_ptr<Staged> stageModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, const Picture* skin) = 0;
+    virtual std::shared_ptr<Staged> stagePicture(const Picture& picture) = 0;
     // Uploads an alias model (all poses) and returns its handle, or -1 with err set.
     // skin: a picture in place of the model's own first skin, of any size.
-    virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err, const Picture* skin = nullptr) = 0;
+    virtual int loadModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, std::string& err, const Picture* skin = nullptr,
+                          const std::shared_ptr<Staged>& ready = nullptr) = 0;
     // Re-uploads the lightmap atlas pixels (lightstyle animation).
     // A second skin for a loaded model (same size as its own): player colours. Returns a skin handle or -1 with err.
     // Skins live until the world is unloaded; updateSkin rewrites one in place, so a fixed set of them is reused.
     virtual int createSkin(int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
-    virtual int createSkin(const Picture& skin, std::string& err) = 0;
+    virtual int createSkin(const Picture& skin, std::string& err, const std::shared_ptr<Staged>& ready = nullptr) = 0;
     virtual bool updateSkin(int skin, int model, const std::vector<uint8_t>& indices, const std::array<uint8_t, 768>& palette, std::string& err) = 0;
     // Rows [first, last) of the atlas; the next frame carries them to the GPU, nothing waits.
     virtual bool updateLightmap(const LightmapAtlas& atlas, std::string& err, uint32_t first = 0, uint32_t last = UINT32_MAX) = 0;

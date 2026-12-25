@@ -116,7 +116,11 @@ private:
     bool hasNewBox(const std::string& name) const;
     std::optional<std::vector<uint8_t>> findMd3(const std::string& stem, int which, std::string* folder = nullptr) const;  // artFolders
     NewArt artOf(int which) const;  // SceneEntity::art
-    struct Loaded { std::optional<MdlModel> mdl; std::vector<std::optional<Picture>> skins; };  // skins: from a pack, by number
+    struct Loaded {
+        std::optional<MdlModel> mdl;
+        std::vector<std::optional<Picture>> skins;    // from a pack, by number
+        std::vector<std::shared_ptr<Staged>> ready;  // the model with skin 0, then the others: what the renderer prepared
+    };
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
@@ -127,7 +131,7 @@ private:
     LightmapAtlas atlas_;
     bool fullbright_ = false;
     std::array<float, 64> styles_{};
-    struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; };
+    struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; std::vector<std::shared_ptr<Staged>> ready; };
     Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
     std::string next_;                 // the map being loaded
     std::vector<std::string> names_;   // its models

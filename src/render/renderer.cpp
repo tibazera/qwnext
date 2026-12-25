@@ -12,6 +12,7 @@
 #endif
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <atomic>
 #include <cmath>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <future>
 #include <map>
 #include <stdexcept>
 #include <thread>
@@ -330,6 +332,7 @@ public:
             VK(vkCreateFence(dev_, &fci, nullptr, &f.fence));
         }
         cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
+        cleanup_.push_back([this] { freeing_ = {}; for (Landing& l : landing_) destroy(l); });
         cleanup_.push_back([this] { for (Upload& u : uploads_) { vkDestroyFence(dev_, u.fence, nullptr); destroy(u.staging); } });
         for (Upload& u : uploads_) {
             VK(vkAllocateCommandBuffers(dev_, &cai, &u.cmd));
@@ -479,7 +482,8 @@ public:
         if (createOverlayTexture(white, 1, 1, terr) != 0) throw VkError("white overlay texture: " + terr);
     }
 
-    bool loadWorld(const BspWorld& w, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& pal, std::string& err) override {
+    bool loadWorld(const BspWorld& w, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& pal, std::string& err,
+                   const std::vector<std::shared_ptr<Staged>>& ready) override {
         try {
             idleOrThrow();
             destroyWorld();
@@ -489,7 +493,8 @@ public:
             isWater_.clear();
             colorOf_.clear();
             skies_.clear();
-            for (const WorldTexture& t : w.textures) {
+            for (size_t ti = 0; ti < w.textures.size(); ti++) {
+                const WorldTexture& t = w.textures[ti];
                 bool ok = !t.pixels.empty() && t.width && t.height;
                 const bool pic = !t.picture.rgba.empty();
                 std::vector<uint8_t> own;
@@ -497,9 +502,15 @@ public:
                 std::vector<uint8_t>& rgba = own;
                 const uint32_t tw = pic ? t.picture.w : ok ? t.width : 8, th = pic ? t.picture.h : ok ? t.height : 8;
                 if (ok && isSky(t.name)) skyAlpha(t, rgba);
-                textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
-                upload(textures_.back(), pic ? t.picture.rgba.data() : rgba.data(), pic ? t.picture.rgba.size() : rgba.size());
+                textures_.reserve(textures_.size() + 1);
+                if (Ready* up = ti < ready.size() ? static_cast<Ready*>(ready[ti].get()) : nullptr; up && pic) {
+                    submit(*up);
+                    textures_.push_back(std::exchange(up->img, {}));
+                } else {
+                    textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
+                    upload(textures_.back(), pic ? t.picture.rgba.data() : rgba.data(), pic ? t.picture.rgba.size() : rgba.size());
+                }
                 texSizes_.push_back({static_cast<float>(t.width ? t.width : 64), static_cast<float>(t.height ? t.height : 64)});
                 {
                     std::string low = t.name;
@@ -605,57 +616,136 @@ public:
         }
     }
 
-    int loadModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, std::string& err, const Picture* skin) override {
+    // A copy on its way: what it needs until its fence says that it is over.
+    struct Landing {
+        VkCommandPool pool = VK_NULL_HANDLE;
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        Buffer staging;
+    };
+    // What a model or a picture needs on the GPU: created, copied to memory of its own and recorded, but not submitted.
+    // Nothing here touches the queue or the renderer's lists, so any thread may do it; submit() hands it over.
+    struct Ready final : Staged {
+        explicit Ready(VkRenderer& r) : r_(r) {}
+        ~Ready() override { r_.destroy(md); r_.destroy(img); r_.destroy(land); }
+        VkRenderer& r_;
+        Landing land;
+        Model md;   // no buffers: only a picture
+        Image img;
+    };
+    std::shared_ptr<Ready> prepare(const MdlModel* m, const std::array<uint8_t, 768>* pal, const Picture* skin) {
+        auto up = std::make_shared<Ready>(*this);
+        std::vector<uint8_t> own;
+        if (!skin) {
+            own = paletteToRgba(m->skin, *pal);
+            if (m->flags & kMdlSpriteFlag)
+                for (size_t i = 0; i < m->skin.size(); i++) own[i * 4 + 3] = m->skin[i] == 255 ? 0 : 255;
+        }
+        const std::vector<uint8_t>& rgba = skin ? skin->rgba : own;
+        const uint32_t w = skin ? skin->w : m->skinWidth, h = skin ? skin->h : m->skinHeight;
+        if (!w || !h || rgba.size() != size_t(w) * h * 4) throw VkError("picture of a wrong size");
+        std::vector<uint32_t> index;
+        VkDeviceSize vertices = 0;
+        if (m) {
+            up->md.vertsPerPose = m->vertsPerPose;
+            up->md.poses = m->vertsPerPose ? static_cast<uint32_t>(m->poses.size() / m->vertsPerPose) : 0;
+            if (!up->md.poses) throw VkError("model has no poses");
+            index = m->indices;
+            if (index.empty()) for (uint32_t i = 0; i < m->vertsPerPose; i++) index.push_back(i);
+            up->md.indices = static_cast<uint32_t>(index.size());
+            up->md.sprite = (m->flags & kMdlSpriteFlag) != 0;
+            up->md.texSize[0] = static_cast<float>(m->skinWidth);
+            up->md.texSize[1] = static_cast<float>(m->skinHeight);
+            vertices = m->poses.size() * sizeof(WorldVertex);
+        }
+        Landing& land = up->land;
+        const VkDeviceSize indices = index.size() * 4, picture = (vertices + indices + 15) / 16 * 16;
+        land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+        uint8_t* to = static_cast<uint8_t*>(land.staging.map);
+        VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+        cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        cpi.queueFamilyIndex = qfi_;
+        VK(vkCreateCommandPool(dev_, &cpi, nullptr, &land.pool));
+        VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+        cai.commandPool = land.pool;
+        cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+        cai.commandBufferCount = 1;
+        VK(vkAllocateCommandBuffers(dev_, &cai, &land.cmd));
+        VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VK(vkCreateFence(dev_, &fci, nullptr, &land.fence));
+        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+        VK(vkBeginCommandBuffer(land.cmd, &bi));
+        if (m) {
+            WorldVertex* v = reinterpret_cast<WorldVertex*>(to);
+            for (const MdlVertex& p : m->poses) {
+                WorldVertex one{};
+                std::memcpy(one.pos, p.pos, sizeof one.pos);
+                std::memcpy(one.st, p.st, sizeof one.st);
+                std::memcpy(one.lm, p.normal, sizeof one.lm);  // nothing else needs that place: a model has no lightmap
+                *v++ = one;
+            }
+            std::memcpy(to + vertices, index.data(), indices);
+            up->md.vbuf = deviceBuffer(land.cmd, land.staging, 0, vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+            up->md.ibuf = deviceBuffer(land.cmd, land.staging, vertices, indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+        }
+        std::memcpy(to + picture, rgba.data(), rgba.size());
+        up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
+        recordUpload(land.cmd, up->img, land.staging.buf, picture, false);
+        VK(vkEndCommandBuffer(land.cmd));
+        return up;
+    }
+    std::shared_ptr<Staged> stageModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, const Picture* skin) override {
+        try { return prepare(&m, &pal, skin); } catch (const std::exception&) { return nullptr; }
+    }
+    std::shared_ptr<Staged> stagePicture(const Picture& p) override {
+        try { return prepare(nullptr, nullptr, &p); } catch (const std::exception&) { return nullptr; }
+    }
+    // Sends it to the GPU ahead of the next frame, which waits for nothing: the queue runs them in order.
+    void submit(Ready& up) {
+        if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
+        if (!up.land.cmd) throw VkError("already handed over");
+        landing_.reserve(landing_.size() + 1);
+        finishPresent();
+        VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+        cbi.commandBuffer = up.land.cmd;
+        VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+        si.commandBufferInfoCount = 1;
+        si.pCommandBufferInfos = &cbi;
+        settled_ = false;
+        VK(vkQueueSubmit2(queue_, 1, &si, up.land.fence));
+        landing_.push_back(std::exchange(up.land, {}));
+    }
+    // Gives back what the copies that are over used, on a thread of its own: freeing 64 MB takes up to 24 ms on Windows.
+    void freeLanded() {
+        if (landing_.empty() || (freeing_.valid() && freeing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
+        std::vector<Landing> over;
+        std::erase_if(landing_, [&](const Landing& l) {
+            if (vkGetFenceStatus(dev_, l.fence) != VK_SUCCESS) return false;
+            over.push_back(l);
+            return true;
+        });
+        if (!over.empty())
+            freeing_ = std::async(std::launch::async, [this, over = std::move(over)]() mutable { for (Landing& l : over) destroy(l); });
+    }
+    int keepPicture(Ready& up) {  // its texture and set, in modelTextures_
+        if (!descPool_) throw VkError("load the world before models");
+        modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
+        modelTextures_.reserve(modelTextures_.size() + 1);
+        const VkDescriptorSet set = makeSet(up.img.view, texSampler_);
+        submit(up);
+        modelSets_.push_back(set);
+        modelTextures_.push_back(std::exchange(up.img, {}));
+        return static_cast<int>(modelTextures_.size() - 1);
+    }
+
+    int loadModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, std::string& err, const Picture* skin, const std::shared_ptr<Staged>& ready) override {
         try {
-            if (!descPool_) throw VkError("load the world before models");
-            Model md;
-            md.vertsPerPose = m.vertsPerPose;
-            md.poses = m.vertsPerPose ? static_cast<uint32_t>(m.poses.size() / m.vertsPerPose) : 0;
-            if (!md.poses) throw VkError("model has no poses");
-            std::vector<WorldVertex> v(m.poses.size());
-            for (size_t i = 0; i < v.size(); i++) {
-                std::memcpy(v[i].pos, m.poses[i].pos, sizeof v[i].pos);
-                std::memcpy(v[i].st, m.poses[i].st, sizeof v[i].st);
-                std::memcpy(v[i].lm, m.poses[i].normal, sizeof v[i].lm);  // nothing else needs that place: a model has no lightmap
-            }
-            // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
-            auto own = skin ? std::vector<uint8_t>() : paletteToRgba(m.skin, pal);
-            const std::vector<uint8_t>& rgba = skin ? skin->rgba : own;
-            const uint32_t sw = skin ? skin->w : m.skinWidth, sh = skin ? skin->h : m.skinHeight;
-            md.sprite = (m.flags & kMdlSpriteFlag) != 0;
-            if (md.sprite)
-                for (size_t i = 0; i < m.skin.size() && !skin; i++) own[i * 4 + 3] = m.skin[i] == 255 ? 0 : 255;
-            modelSets_.reserve(modelSets_.size() + 1);
-            modelTextures_.reserve(modelTextures_.size() + 1);
+            const std::shared_ptr<Ready> up = ready ? std::static_pointer_cast<Ready>(ready) : prepare(&m, &pal, skin);
             models_.reserve(models_.size() + 1);
-            std::vector<uint32_t> index = m.indices;
-            if (index.empty()) for (uint32_t i = 0; i < m.vertsPerPose; i++) index.push_back(i);
-            md.indices = static_cast<uint32_t>(index.size());
-            md.vbuf = createStaticBuffer(v.data(), v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            Image img;
-            try {
-                md.ibuf = createStaticBuffer(index.data(), index.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
-                img = createImage(sw, sh, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                  VK_IMAGE_ASPECT_COLOR_BIT, mipCount(sw, sh));
-            } catch (...) {
-                destroy(md.vbuf);
-                destroy(md.ibuf);
-                throw;
-            }
-            try {
-                upload(img, rgba.data(), rgba.size());
-                modelSets_.push_back(makeSet(img.view, texSampler_));
-            } catch (...) {
-                destroy(img);
-                destroy(md.vbuf);
-                destroy(md.ibuf);
-                throw;
-            }
-            modelTextures_.push_back(img);
-            md.texture = static_cast<int>(modelTextures_.size() - 1);
-            md.texSize[0] = static_cast<float>(m.skinWidth);
-            md.texSize[1] = static_cast<float>(m.skinHeight);
-            models_.push_back(md);
+            const int texture = keepPicture(*up);
+            models_.push_back(std::exchange(up->md, {}));
+            models_.back().texture = texture;
             return static_cast<int>(models_.size() - 1);
         } catch (const std::exception& e) {
             err = e.what();
@@ -667,24 +757,11 @@ public:
         if (model < 0 || static_cast<size_t>(model) >= models_.size()) { err = "no such model"; return -1; }
         const uint32_t w = static_cast<uint32_t>(models_[model].texSize[0]), h = static_cast<uint32_t>(models_[model].texSize[1]);
         if (indices.size() != static_cast<size_t>(w) * h) { err = "skin size differs from the model's"; return -1; }
-        return createSkin({w, h, paletteToRgba(indices, pal)}, err);
+        return createSkin({w, h, paletteToRgba(indices, pal)}, err, nullptr);
     }
-    int createSkin(const Picture& p, std::string& err) override {
+    int createSkin(const Picture& p, std::string& err, const std::shared_ptr<Staged>& ready) override {
         try {
-            if (!descPool_) throw VkError("load the world before skins");
-            modelSets_.reserve(modelSets_.size() + 1);  // no push_back may throw once Vulkan objects exist
-            modelTextures_.reserve(modelTextures_.size() + 1);
-            Image img = createImage(p.w, p.h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(p.w, p.h));
-            try {
-                upload(img, p.rgba.data(), p.rgba.size());
-                modelSets_.push_back(makeSet(img.view, texSampler_));
-            } catch (...) {
-                destroy(img);
-                throw;
-            }
-            modelTextures_.push_back(img);
-            return static_cast<int>(modelTextures_.size() - 1);
+            return keepPicture(ready ? static_cast<Ready&>(*ready) : *prepare(nullptr, nullptr, &p));
         } catch (const std::exception& e) {
             err = e.what();
             return -1;
@@ -1123,7 +1200,17 @@ private:
     // the GPU does not read it over the bus every frame. Not mapped (map stays null).
     Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
         UploadScope up(*this, data, size);
-        const Buffer& staging = up.staging();
+        Buffer b = deviceBuffer(cmd_, up.staging(), 0, size, usage);
+        try {
+            up.submit();
+        } catch (...) {
+            idle();
+            destroy(b);
+            throw;
+        }
+        return b;
+    }
+    Buffer deviceBuffer(VkCommandBuffer cmd, const Buffer& staging, VkDeviceSize at, VkDeviceSize size, VkBufferUsageFlags usage) {
         Buffer b;
         b.size = size;
         try {
@@ -1138,8 +1225,8 @@ private:
             mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             VK(vkAllocateMemory(dev_, &mai, nullptr, &b.mem));
             VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
-            const VkBufferCopy region{0, 0, size};
-            vkCmdCopyBuffer(cmd_, staging.buf, b.buf, 1, &region);
+            const VkBufferCopy region{at, 0, size};
+            vkCmdCopyBuffer(cmd, staging.buf, b.buf, 1, &region);
             VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
             hb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
             hb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -1151,16 +1238,13 @@ private:
             VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
             di.bufferMemoryBarrierCount = 1;
             di.pBufferMemoryBarriers = &hb;
-            vkCmdPipelineBarrier2(cmd_, &di);
-            up.submit();
+            vkCmdPipelineBarrier2(cmd, &di);
         } catch (...) {
-            idle();
             destroy(b);
             throw;
         }
         return b;
     }
-
     static uint32_t mipCount(uint32_t w, uint32_t h) {
         uint32_t n = 1;
         for (uint32_t m = w > h ? w : h; m > 1; m >>= 1) n++;
@@ -1207,7 +1291,7 @@ private:
 
     // After a failed idle wait a copy may still read or write anything: frees become no-ops (the handles are dropped
     // and left to process exit, no allocation on this path), and nothing reuses the command buffer.
-    bool idleFailed_ = false;
+    std::atomic<bool> idleFailed_{false};  // read by the threads that prepare models too
 
     // The one way to wait for the device: a failure latches idleFailed_ for good (frees become no-ops, no submits).
     // No submitted work pending: set by a successful fence wait or idle wait, cleared by each submit. Then idle() is free,
@@ -1245,6 +1329,20 @@ private:
         if (b.buf) vkDestroyBuffer(dev_, b.buf, nullptr);
         if (b.mem) vkFreeMemory(dev_, b.mem, nullptr);
         b = {};
+    }
+    std::vector<Landing> landing_;
+    std::future<void> freeing_;
+    void destroy(Landing& l) {
+        if (!idleFailed_) {
+            if (l.pool) vkDestroyCommandPool(dev_, l.pool, nullptr);
+            if (l.fence) vkDestroyFence(dev_, l.fence, nullptr);
+        }
+        destroy(l.staging);
+        l = {};
+    }
+    void destroy(Model& m) {
+        destroy(m.vbuf);
+        destroy(m.ibuf);
     }
     void destroy(Image& im) {
         if (idleFailed_) {
@@ -1424,7 +1522,8 @@ private:
         vkUpdateDescriptorSets(dev_, 1, &wr, 0, nullptr);
     }
 
-    void imageBarrier(VkImage img, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 s0,
+    template <class... A> void imageBarrier(A... a) { barrier(cmd_, a...); }
+    static void barrier(VkCommandBuffer cmd, VkImage img, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 s0,
                       VkAccessFlags2 a0, VkPipelineStageFlags2 s1, VkAccessFlags2 a1, uint32_t mip = 0,
                       uint32_t mipCount = VK_REMAINING_MIP_LEVELS) {
         VkImageMemoryBarrier2 b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -1440,7 +1539,7 @@ private:
         VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
         di.imageMemoryBarrierCount = 1;
         di.pImageMemoryBarriers = &b;
-        vkCmdPipelineBarrier2(cmd_, &di);
+        vkCmdPipelineBarrier2(cmd, &di);
     }
 
     void submitAndWait() {
@@ -1460,40 +1559,41 @@ private:
     void upload(Image& im, const void* data, size_t bytes, bool wasSampled = false) {
         if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
         UploadScope up(*this, data, bytes);
-        const Buffer& staging = up.staging();
-        {
-            imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, wasSampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
-                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
-                         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);  // the copy and the mip blits
-            VkBufferImageCopy reg{};
-            reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-            reg.imageExtent = {im.w, im.h, im.d};
-            vkCmdCopyBufferToImage(cmd_, staging.buf, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
-            // Mip chain: each level a linear blit of the one above, which then goes to shader reads.
-            int32_t mw = static_cast<int32_t>(im.w), mh = static_cast<int32_t>(im.h), md = static_cast<int32_t>(im.d);
-            for (uint32_t i = 1; i < im.mips; i++) {
-                imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-                             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
-                             VK_ACCESS_2_TRANSFER_READ_BIT, i - 1, 1);
-                VkImageBlit blit{};
-                blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
-                blit.srcOffsets[1] = {mw, mh, md};
-                mw = mw > 1 ? mw / 2 : 1;
-                mh = mh > 1 ? mh / 2 : 1;
-                md = md > 1 ? md / 2 : 1;
-                blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
-                blit.dstOffsets[1] = {mw, mh, md};
-                vkCmdBlitImage(cmd_, im.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
-                               VK_FILTER_LINEAR);
-                imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                             VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, i - 1, 1);
-            }
-            imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, im.mips - 1, 1);
-        }
+        recordUpload(cmd_, im, up.staging().buf, 0, wasSampled);
         up.submit();
+    }
+    void recordUpload(VkCommandBuffer cmd, const Image& im, VkBuffer staging, VkDeviceSize at, bool wasSampled) {
+        barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, wasSampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
+                     VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
+                     VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);  // the copy and the mip blits
+        VkBufferImageCopy reg{};
+        reg.bufferOffset = at;
+        reg.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        reg.imageExtent = {im.w, im.h, im.d};
+        vkCmdCopyBufferToImage(cmd, staging, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &reg);
+        // Mip chain: each level a linear blit of the one above, which then goes to shader reads.
+        int32_t mw = static_cast<int32_t>(im.w), mh = static_cast<int32_t>(im.h), md = static_cast<int32_t>(im.d);
+        for (uint32_t i = 1; i < im.mips; i++) {
+            barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
+                         VK_ACCESS_2_TRANSFER_READ_BIT, i - 1, 1);
+            VkImageBlit blit{};
+            blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i - 1, 0, 1};
+            blit.srcOffsets[1] = {mw, mh, md};
+            mw = mw > 1 ? mw / 2 : 1;
+            mh = mh > 1 ? mh / 2 : 1;
+            md = md > 1 ? md / 2 : 1;
+            blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+            blit.dstOffsets[1] = {mw, mh, md};
+            vkCmdBlitImage(cmd, im.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                           VK_FILTER_LINEAR);
+            barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                         VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                         VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, i - 1, 1);
+        }
+        barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, im.mips - 1, 1);
     }
 
     VkShaderModule module(const uint32_t* code, size_t bytes) {
@@ -2185,6 +2285,7 @@ private:
           }
         };
         drawModels(false);
+        vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);  // the sky and the water: models leave their own there
         if (skyLeft) {  // after all that is solid, so no hidden pixel of it is worked out
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, skyPipeline_[hdr]);
             vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
@@ -2344,6 +2445,7 @@ private:
         Frame& f = frames_[frameIndex_];
         const VkResult r = vkWaitForFences(dev_, 1, &f.fence, VK_TRUE, UINT64_MAX);
         if (r != VK_SUCCESS) { idle(); check(r, "vkWaitForFences"); }
+        freeLanded();
         uint64_t t[2];
         if (timed_[frameIndex_] && vkGetQueryPoolResults(dev_, timePool_, 2 * frameIndex_, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
             gpuNs_ += static_cast<double>((t[1] - t[0]) & tickMask_) * tickNs_;

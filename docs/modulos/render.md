@@ -263,6 +263,10 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 
 **Uploads sem espera.** `UploadScope` copia texturas e geometria num command buffer próprio (`kUploads = 3`, com a memória de staging mantida entre usos). Nenhum quadro espera por ele e ele não espera quadro nenhum: a fila executa na ordem. Antes, cada textura parava a GPU e pedia memória nova ao Windows.
 
+**Modelos e imagens preparados fora do quadro.** `stageModel` e `stagePicture` fazem em qualquer thread a parte cara: alocam a memória da GPU, copiam vértices e pixels para um staging próprio e gravam o command buffer (pool, buffer e fence próprios, em `Landing`). A thread principal recebe o resultado (`Staged`) em `loadModel`, `createSkin` ou `loadWorld` e só cria o descritor e envia à fila (`submit`). Sem `ready`, essas chamadas fazem tudo na hora, pelo mesmo caminho. O que não for usado se libera sozinho. `freeLanded`, no começo de cada quadro, devolve o staging das cópias terminadas em outra thread: no Windows, liberar 64 MB levou até 24 ms. No dm4 a 1920x1080, com a arte nova, entrar no mapa tinha 25 quadros acima de 8 ms (até 43 ms); ficaram dois durante a conexão: 41 ms da interface e 72 ms na chegada do mundo.
+
+**Buffer de índices.** Os modelos usam o seu; depois deles o do mapa é ligado de novo, para o céu 3D e a água transparente. O contador `validation messages` do cliente só funciona com `--validation`; ao ligar a camada por `VK_LOADER_LAYERS_ENABLE`, procurar `VUID` na saída.
+
 **Modelos indexados.** `weld` (`world/mdl`) junta os cantos de triângulos que são o mesmo vértice em todas as poses; `loadModel` manda também os índices. O corpo do jogador novo, com 57 mil cantos por pose, ocupava 156 MB. Na CPU fica só a primeira pose, que o `padSkin` usa.
 
 Entrada na dm4 ao vivo, com esses dois: todos os modelos prontos em 1,35 s (eram 3,4 s) e pior quadro depois do mapa de 49 ms (era 137 ms).
