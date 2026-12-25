@@ -1,6 +1,7 @@
 #include "ui/hud_draw.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "ui/charset.h"
@@ -76,12 +77,17 @@ void HudPainter::forget(const std::string& name) {
 const std::optional<Picture>& HudPainter::picture(const std::string& name) {
     auto [pic, fresh] = pictures_.try_emplace(name);
     if (fresh) {
-        pic->second = files_(name);
-        if (name != "#" && pic->second)
-            for (size_t i = 0; i + 3 < pic->second->rgba.size(); i += 4)
-                for (size_t k = 0; k < 3; k++) pic->second->rgba[i + k] = static_cast<uint8_t>(pic->second->rgba[i + k] * pic->second->rgba[i + 3] / 255);
+        pic->second.coming = std::async(std::launch::async, [load = files_(name), glyphs = name == "#"] {
+            std::optional<Picture> p = load();
+            if (!glyphs && p)
+                for (size_t i = 0; i + 3 < p->rgba.size(); i += 4)
+                    for (size_t k = 0; k < 3; k++) p->rgba[i + k] = static_cast<uint8_t>(p->rgba[i + k] * p->rgba[i + 3] / 255);
+            return p;
+        });
     }
-    return pic->second;
+    Entry& e = pic->second;
+    if (e.coming.valid() && e.coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) e.picture = e.coming.get();
+    return e.picture;
 }
 
 std::pair<uint32_t, uint32_t> HudPainter::size(const std::string& name) {

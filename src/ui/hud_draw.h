@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <future>
 #include <map>
 #include <optional>
 #include <string>
@@ -17,22 +18,25 @@ namespace qw {
 
 class HudPainter {
 public:
-    using Files = std::function<std::optional<Picture>(const std::string&)>;  // a picture by name, "#" = the charset
+    // A picture by name, "#" = the charset. Asked on the main thread; what it returns runs on another, so it holds copies of what may change.
+    using Load = std::function<std::optional<Picture>()>;
+    using Files = std::function<Load(const std::string&)>;
     HudPainter(Renderer& r, Files files) : r_(r), files_(std::move(files)) {}
     ~HudPainter() { reload(); }
     HudPainter(const HudPainter&) = delete;
     HudPainter& operator=(const HudPainter&) = delete;
-    void reload();  // other pictures or another charset from now on
+    void reload();  // other pictures or another charset from now on; waits for what is still being read
     void forget(const std::string& name);  // a picture that will not be asked for again
     void draw(Overlay& o, const std::vector<HudQuad>& quads, float scale);  // scale: pixels of a 2D unit
-    std::pair<uint32_t, uint32_t> size(const std::string& name);  // of a picture, 0 = there is none
+    std::pair<uint32_t, uint32_t> size(const std::string& name);  // of a picture, 0 = there is none, or not yet
 
 private:
     const std::optional<Picture>& picture(const std::string& name);
     int texture(const std::string& name, uint32_t want);  // of about `want` pixels: what is much larger would flicker
     Renderer& r_;
     Files files_;
-    std::map<std::string, std::optional<Picture>> pictures_;  // premultiplied; nothing = there is none
+    struct Entry { std::optional<Picture> picture; std::future<std::optional<Picture>> coming; };
+    std::map<std::string, Entry> pictures_;  // premultiplied; nothing = there is none, or it is still coming
     std::map<std::pair<std::string, uint32_t>, int> textures_;
 };
 

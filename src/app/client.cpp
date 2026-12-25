@@ -622,15 +622,17 @@ int main(int argc, char** argv) {
     std::map<std::string, Tally> tally;  // by name, out of the death messages: of this match, or since we came
     struct { int server = -1; double now = 0; bool standby = false; } tallied;
     std::string hudFolder, crossNow[2];  // the drawn crosshair and its outline, by the names of their pictures
-    qw::HudPainter hudPainter(*r, [&](const std::string& name) -> std::optional<qw::Picture> {
-        if (name == "#") {
-            if (settings.charset != "off")
-                if (auto p = qw::loadCharset(*vfs, settings.charset)) return p;
-            return qw::loadCharset(*vfs, "original");
-        }
-        if (auto p = qw::vectorCross(name)) return p;
-        if (name.rfind("crosshairs/", 0) == 0) return qw::loadCrosshair(*vfs, name.substr(11));
-        return qw::loadWadPicture(*vfs, name, hudFolder != "original", hudFolder.find("..") == std::string::npos ? hudFolder : "wad");
+    qw::HudPainter hudPainter(*r, [&](const std::string& name) -> qw::HudPainter::Load {
+        return [&files = *vfs, name, charset = settings.charset, folder = hudFolder]() -> std::optional<qw::Picture> {
+            if (name == "#") {
+                if (charset != "off")
+                    if (auto p = qw::loadCharset(files, charset)) return p;
+                return qw::loadCharset(files, "original");
+            }
+            if (auto p = qw::vectorCross(name)) return p;
+            if (name.rfind("crosshairs/", 0) == 0) return qw::loadCrosshair(files, name.substr(11));
+            return qw::loadWadPicture(files, name, folder != "original", folder.find("..") == std::string::npos ? folder : "wad");
+        };
     });
     bool hudDragStart = false, hudStale = true, hudEditing = false, hudWasEditing = false;
     qw::HudEdit hudEdit;
@@ -2452,6 +2454,7 @@ int main(int argc, char** argv) {
                         vfsGame = ps.gamedir;
                         resetSound();  // the cached sounds came from the old gamedir
                         assets.reset();
+                        hudPainter.reload();  // its threads read from the old one
                         vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
                         skins = qw::findSkins(*vfs);
                         screens->setArsenal(skins, frags);
