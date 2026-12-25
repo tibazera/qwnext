@@ -1085,7 +1085,7 @@ static void testMouse() {
 }
 
 static void testVwep() {
-    qw::SvcParser p;
+    qw::SvcParser p({});
     p.readVwep("//vwep vwplayer w_axe - models/x.md3\n");
     assert((p.vwep == std::vector<std::string>{"progs/vwplayer.mdl", "progs/w_axe.mdl", "-", "models/x.md3"}));
     p.readVwep("//vwep ../../x");
@@ -1639,7 +1639,7 @@ static void testBinds() {
     qw::Settings st;
     st.binds["f2"] = "hud; fov 110";
     const qw::Settings back = qw::Settings::parse(st.serialize() + "bind nosuchkey hud\nbind \" hud\nbind q\n");
-    assert(back.binds.size() == 1 && back.binds.at("f2") == "hud; fov 110");
+    assert(back.binds.size() == 2 && back.binds.at("f2") == "hud; fov 110" && back.binds.at("q").empty());  // "bind q": a cleared key
     std::string k = "KP_Enter";
     assert(qw::Settings::keyName(k) && k == "kp_enter");
     k = ";";
@@ -2131,6 +2131,19 @@ static void testScript() {
     assert(cond("if rl isin sg/rl echo sim") == "echo sim" && cond("if 1 > 2 echo sim") == "" && !cond("if a ?? b echo") && !cond("if a = b"));
     assert(cond("if ('dm3' =~ 'e1m2|dm[23]') then echo a else echo b") == "echo a" && cond("if (1 = 2 or 'a b' = 'a b') then x y else z") == "x y");
     assert(cond("if (1 = 1 and 2 = 3) then x else z") == "z" && !cond("if (1 = 1 then x") && !cond("if () x"));
+    assert(scriptDefaults().at("cl_safeswitch") == "0" && scriptDefaults().at("rate") == "25000");
+    assert(validPlace("fps", "@clock", value) && !validPlace("fps", "@fps", value) && !validPlace("fps", "bogus", value));
+    assert(!validPlace("gameclock", "@fps", value));  // fps already hangs from gameclock
+    assert(validRate("500") && validRate("300000") && !validRate("499") && !validRate("300001") && !validRate("500x"));
+    assert(demoMultiplier("150") == 1.5 && demoMultiplier("10") == 0.1 && !demoMultiplier("1601") && !demoMultiplier("nan"));
+    assert(calculate({"strlen", "a b"}) == "3" && calculate({"int", "-2.9"}) == "-2");
+    assert(calculate({"substr", "mapname", "1", "2"}, value) == "m3" && calculate({"substr", "abc", "0"}) == "a");
+    assert(!calculate({"substr", "abc", "-1"}) && !calculate({"substr", "abc", "0", "1e99"}) && !calculate({"int", "nan"}));
+    assert(matchingNames("^map", vars) == std::vector<std::string>{"mapname"});
+    assert(!matchingNames("[", vars) && !matchingNames("(a+)+$", vars) && !matchingNames(std::string(129, 'x'), vars));
+    assert(easyRecordName("20260101", "dm3", {"one", "two"}) == "20260101_dm3_one_two");
+    assert(recordName(easyRecordName("../", "C:\\bad", std::vector<std::string>(32, std::string(100, '/')))));
+    assert(!recordName("../x") && !recordName("C:x") && !recordName("NUL") && !recordName(std::string(129, 'x')));
     assert(calculate({"6", "/", "4"}) == "1.5" && calculate({"7", "div", "2"}) == "3" && calculate({"0.022"}) == "0.022" && !calculate({"1", "/", "0"}) && !calculate({"a"}));
     assert(funChars("$[ok$] $x8d$R ^a $$", false) == "\x10ok\x11 \x8d\x87 \xe1 $" && funChars("^a $", true) == "^a $");
     const std::vector<TextRun> runs = colorRuns("a&cf13rl&r b&c0f0", "n");
@@ -2209,6 +2222,48 @@ static void testEzHud() {
     v["hud_group1_place"] = "armor"; v["hud_armor_place"] = "group1";  // a circle: neither, and no end of it either
     hud.configure(cvar); hud.build(s);
     assert(!hud.box("group1") && !hud.box("armor"));
+
+    HudPickups clock;
+    constexpr int quad = 4194304;
+    assert(clock.update(2, quad, 1, 10)[0] == -1);
+    clock.update(2, 0, 1, 11);
+    assert(clock.update(2, quad, 1, 12)[0] == 0);
+    assert(clock.update(2, 0, 1, 15.5)[0] == 3);
+    assert(clock.update(3, quad, 1, 16)[0] == -1);
+    clock.update(3, 0, 1, 17);
+    clock.update(3, quad, 1, 18);
+    assert(clock.update(3, quad, 1, 14)[0] == -1);
+    assert(clock.update(3, quad, 2, 15)[0] == -1);
+
+    const char* extra[] = {"net", "speed", "itemsclock", "ownfrags", "tracker", "notify", "radar"};
+    for (const char* n : extra) {
+        const std::string key = std::string("hud_") + n + "_show";
+        assert(scriptDefaults().contains(key));
+        v[key] = "1";
+    }
+    v["hud_notify_cols"] = "3";
+    v["hud_notify_rows"] = "2";
+    hud.configure(cvar);
+    hud.build(s, true);
+    for (const char* n : extra) assert(hud.box(n));
+    hud.build(s);
+    for (const char* n : extra) assert(!hud.box(n));
+    s.network = true; s.speed = 320; s.ownFrag = "a > b";
+    s.tracker = {"a [rl] b", "b [lg] a"}; s.notify = {"old", "abcdef"};
+    s.elapsed[0] = 5; s.radar = {{-10, 0, 0xff0000, true}, {10, 0, 0x0000ff, false}};
+    hud.build(s);
+    assert(hud.box("net") && hud.box("ownfrags") && is("speed", 304, 364, 160, 15));
+    assert(is("tracker", 0, 48, 64, 16) && is("notify", 0, 0, 24, 16));
+    assert(!hud.box("itemsclock") && !hud.box("radar"));
+    s.spectator = true;
+    hud.build(s);
+    assert(hud.box("itemsclock") && is("radar", 0, 276, 230, 108));
+    edit.selected = "radar";
+    assert(edit.wheel(hud, 1, false).front().second == "32%");
+    assert(edit.wheel(hud, -1, true).front().second == "23%");
+    s.spectator = false; s.demo = true; s.network = false;
+    hud.build(s);
+    assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));
 
     SvcParser p{SvcEvents{}};
     assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);

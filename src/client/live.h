@@ -52,6 +52,7 @@ struct LiveOptions {
     std::function<std::string(const std::string&)> cvar;  // a setting as the module reads it (cvar, autocvar_*), "" = none
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
     double duration = 1800;
+    int rate = 25000;
     int msec = 13;  // ~77 packets per second
 };
 

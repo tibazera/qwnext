@@ -25,7 +25,13 @@ std::string expandNames(const std::string& line, const Lookup& value);
 std::optional<std::string> ifCommand(const std::vector<std::string>& words);
 
 // set_calc NAME A OP B, or A alone: + - * / % div and or. Nothing if it cannot be worked out.
-std::optional<std::string> calculate(const std::vector<std::string>& words);  // {A, OP, B}
+std::optional<std::string> calculate(const std::vector<std::string>& words, const Lookup& value = {});
+bool validPlace(const std::string& element, const std::string& target, const Lookup& value);
+bool validRate(const std::string& s);
+std::optional<double> demoMultiplier(const std::string& percent);
+std::optional<std::vector<std::string>> matchingNames(const std::string& pattern, const std::map<std::string, std::string>& vars);
+bool recordName(const std::string& name);
+std::string easyRecordName(const std::string& date, const std::string& map, const std::vector<std::string>& players);
 
 std::string numberText(double v);  // as Quake prints a cvar: no zeros at the end
 

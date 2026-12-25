@@ -10,8 +10,7 @@
 
 namespace qw {
 
-// NAME|key=value..., from the HUD_Register calls of ezQuake. ponytail: not here yet: radar, itemsclock, mapvote, net, speed,
-// ownfrags, notify, tracker, centerprint, weaponstats, gamesummary, custom images and proportional fonts.
+// NAME|key=value..., following ezQuake's HUD_Register defaults.
 static const char* const kElements[] = {
     "group1|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=.5|frame_color=0 0 0|order=0|width=64|height=64",
     "group2|show=0|place=screen|align_x=center|align_y=top|pos_x=0|pos_y=0|frame=.5|frame_color=0 0 0|order=0|width=64|height=64",
@@ -73,6 +72,13 @@ static const char* const kElements[] = {
     "frags|show=0|place=top|align_x=right|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=4|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1",
     "teamfrags|show=1|place=ibar|align_x=center|align_y=before|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=2|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1",
     "teaminfo|show=0|place=|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=20 20 20|order=0|layout=%p%n $x10%l$x11 %a/%H %w|align_right=0|loc_width=5|name_width=6|low_health=25|armor_style=3|weapon_style=0|show_ammo=0|show_countdown=1|show_enemies=0|show_self=1|show_headers=1|scale=1|powerup_style=1|flag_style=1|header_spacing=1",
+    "net|show=0|place=top|align_x=left|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=0 0 0|order=7|scale=1",
+    "speed|show=0|place=top|align_x=center|align_y=bottom|pos_x=0|pos_y=-5|frame=0|frame_color=0 0 0|order=7|xyz=0|width=160|height=15|opacity=1",
+    "itemsclock|show=0|place=screen|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=1|scale=1",
+    "ownfrags|show=1|place=screen|align_x=center|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=0 0 100|order=1|timeout=3|scale=1.5",
+    "tracker|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=48|frame=0|frame_color=0 0 0|order=0|scale=1|align_right=0",
+    "notify|show=0|place=top|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=8|rows=4|cols=30|scale=1|time=4",
+    "radar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|width=30%|height=25%|opacity=0.5",
 };
 
 static const std::map<std::string, std::string> kWhole = {
@@ -167,6 +173,22 @@ static std::string minutes(int t) {
 }
 
 enum : int { kShells = 256, kNails = 512, kRockets = 1024, kCells = 2048, kGreen = 8192, kYellow = 16384, kRed = 32768, kRing = 524288, kPent = 1048576, kQuad = 4194304 };
+
+std::array<int, 3> HudPickups::update(int who, int bits, int map, double now) {
+    // An inventory on entry or after a seek tells us nothing about pickup times.
+    if (who < 0 || who != slot || server != map || now < last || last < 0) {
+        taken.fill(-1);
+        items = bits;
+    }
+    const int powers[] = {kQuad, kPent, kRing};
+    std::array<int, 3> age{};
+    for (size_t i = 0; i < age.size(); i++) {
+        if (who >= 0 && (bits & ~items & powers[i])) taken[i] = now;
+        age[i] = taken[i] < 0 ? -1 : static_cast<int>(now - taken[i]);
+    }
+    slot = who; items = bits; server = map; last = now;
+    return age;
+}
 
 struct EzHud::Painter {
     EzHud& hud;
@@ -603,6 +625,39 @@ struct EzHud::Painter {
         }
     }
 
+    void lines(Element& e, const std::vector<std::string>& list) {
+        if (list.empty()) return;
+        int x, y, cols = 0;
+        for (const auto& t : list) cols = std::max(cols, letters(t));
+        const float cell = 8 * scale(e);
+        if (!put(e, static_cast<int>(cols * cell), static_cast<int>(list.size() * cell), x, y)) return;
+        float up = static_cast<float>(y);
+        for (const auto& t : list) {
+            text(t, x + (whole(e, "align_right") ? cols - letters(t) : 0) * cell, up, scale(e));
+            up += cell;
+        }
+    }
+    void radar(Element& e) {
+        if ((!s.demo && !s.spectator) || s.radar.empty()) return;
+        const auto dim = [&](const char* key, int span) {
+            const int size = whole(e, key);
+            return std::clamp(str(e, key).ends_with('%') ? span * std::clamp(size, 0, 100) / 100 : size, 10, 4096);
+        };
+        int x, y;
+        const int w = dim("width", s.width), h = dim("height", s.height);
+        if (!put(e, w, h, x, y)) return;
+        fill(x, y, w, h, {0, 0, 0, static_cast<uint8_t>(255 * std::clamp(num(e, "opacity"), 0.0, 1.0))});
+        // Keep both axes at the same scale, with room for the marker on each edge.
+        const auto [left, right] = std::minmax_element(s.radar.begin(), s.radar.end(), [](auto a, auto b) { return a.x < b.x; });
+        const auto [low, high] = std::minmax_element(s.radar.begin(), s.radar.end(), [](auto a, auto b) { return a.y < b.y; });
+        const float unit = std::min((w - 8) / std::max(1.f, right->x - left->x), (h - 8) / std::max(1.f, high->y - low->y));
+        for (const auto& p : s.radar) {
+            const float cx = x + w * .5f + (p.x - (left->x + right->x) * .5f) * unit;
+            const float cy = y + h * .5f - (p.y - (low->y + high->y) * .5f) * unit;
+            if (p.self) fill(cx - 4, cy - 4, 8, 8, {255, 255, 255, 255});
+            fill(cx - 2, cy - 2, 4, 4, {static_cast<uint8_t>(p.colour >> 16), static_cast<uint8_t>(p.colour >> 8), static_cast<uint8_t>(p.colour), 255});
+        }
+    }
     void body(Element& e) {  // the draw function of each element; those that place nothing take their children with them
         const std::string& n = e.name;
         const bool alive = s.health > 0, pent = s.items & kPent;
@@ -637,6 +692,54 @@ struct EzHud::Painter {
             if (!s.demo || editing) line(e, t, whole(e, "style"));
             return;
         }
+        if (n == "net") {
+            if (!s.network && !editing) return;
+            char b[96];
+            std::snprintf(b, sizeof b, "%d/%d/%d ms  +/- %d.%d ms  %d%% loss", s.minPing, s.ping, s.maxPing, s.jitter / 10, s.jitter % 10, s.loss);
+            return line(e, b);
+        }
+        if (n == "speed") {
+            const int v = whole(e, "xyz") ? s.speed3d : s.speed;
+            if (v < 0 && !editing) return;
+            const std::string t = std::to_string(v < 0 ? 320 : v);
+            const int tw = letters(t) * 8, w = std::max(tw, whole(e, "width")), h = std::max(8, whole(e, "height"));
+            if (!put(e, w, h, x, y)) return;
+            alpha *= std::clamp(num(e, "opacity"), 0.0, 1.0);
+            fill(x, y, w, h, {0, 0, 0, 128});
+            text(t, x + (w - tw) * .5f, y + (h - 8) * .5f, 1);
+            return;
+        }
+        if (n == "itemsclock") {
+            if (!s.demo && !s.spectator) return;
+            const char* names[] = {"Quad", "Pent", "Ring"};
+            std::vector<std::string> rows;
+            for (size_t i = 0; i < s.elapsed.size(); i++)
+                if (s.elapsed[i] >= 0) rows.push_back(names[i] + std::string(" +") + minutes(s.elapsed[i]));
+            return lines(e, rows);
+        }
+        if (n == "ownfrags") { if (!s.ownFrag.empty()) line(e, s.ownFrag); return; }
+        if (n == "tracker") return lines(e, s.tracker);
+        if (n == "notify") {
+            const size_t cols = static_cast<size_t>(std::clamp(whole(e, "cols"), 1, 256));
+            const size_t rows = static_cast<size_t>(std::clamp(whole(e, "rows"), 1, 32));
+            std::vector<std::string> out;
+            for (const auto& t : s.notify) {
+                size_t start = 0, count = 0;
+                for (size_t i = 0; i < t.size(); i++) {
+                    if (colourCode(t, i)) i += 4;
+                    else if (colourEnd(t, i)) i++;
+                    else if (++count == cols) {
+                        out.push_back(t.substr(start, i + 1 - start));
+                        start = i + 1;
+                        count = 0;
+                    }
+                }
+                if (count) out.push_back(t.substr(start));
+            }
+            if (out.size() > rows) out.erase(out.begin(), out.end() - rows);
+            return lines(e, out);
+        }
+        if (n == "radar") return radar(e);
         if (n == "netproblem") { if (s.netProblem || editing) icon(e, "net", 32); return; }
         if (n == "tracking") {
             std::string t;
@@ -742,6 +845,12 @@ void EzHud::build(const EzHudState& state, bool editing) {
     if (state.hidden && !editing) return;
     EzHudState sample = state;
     if (editing) {  // something in every element
+        sample.spectator = true;
+        if (sample.elapsed[0] < 0) sample.elapsed[0] = 8;
+        if (sample.ownFrag.empty()) sample.ownFrag = "player > other";
+        if (sample.tracker.empty()) sample.tracker = {"player [rl] other"};
+        if (sample.notify.empty()) sample.notify = {"Message"};
+        if (sample.radar.empty()) sample.radar = {{-1, 1, 0xd33f3f, true}, {1, -1, 0x3f5fd3, false}};
         if (!sample.player || sample.health <= 0) sample.player = true, sample.health = 100, sample.armor = 150, sample.items = kYellow | kRockets, sample.active = 32, sample.ammo = 25, sample.counts = {50, 80, 25, 60};
         sample.items |= 127 | 131072 | 262144 | kRing | kPent | kQuad | 2097152;
         sample.items &= ~(kRing | kPent | kQuad) | state.items;
@@ -814,7 +923,10 @@ std::vector<HudEdit::Change> HudEdit::drag(const EzHud& hud, float x, float y) {
 std::vector<HudEdit::Change> HudEdit::wheel(const EzHud& hud, float dy, bool other) const {
     if (const std::string s = hud.value(selected, "scale"); !s.empty()) return {{name(selected, "scale"), tidy(std::clamp(std::atof(s.c_str()) + (dy > 0 ? 0.1 : -0.1), 0.2, 10.0))}};
     const char* key = other ? "height" : "width";
-    if (const std::string s = hud.value(selected, key); !s.empty()) return {{name(selected, key), tidy(std::clamp(std::atof(s.c_str()) + (dy > 0 ? 2 : -2), 2.0, 2000.0))}};
+    if (const std::string s = hud.value(selected, key); !s.empty()) {
+        const bool percent = s.ends_with('%');
+        return {{name(selected, key), tidy(std::clamp(std::atof(s.c_str()) + (dy > 0 ? 2 : -2), 2.0, percent ? 100.0 : 2000.0)) + (percent ? "%" : "")}};
+    }
     return {};
 }
 

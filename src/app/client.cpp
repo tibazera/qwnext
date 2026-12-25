@@ -19,6 +19,7 @@
 #include <sstream>
 #include <utility>
 #include <cstdio>
+#include <ctime>
 #include <filesystem>
 #include <future>
 #include <functional>
@@ -265,6 +266,13 @@ int main(int argc, char** argv) {
     if (configPath.empty()) configPath = basedir + "/qwnext.cfg";
     const std::string settingsPath = configPath;
     qw::Settings settings = qw::Settings::load(settingsPath);
+    if (settings.vars.contains("rate") && !qw::validRate(settings.vars.at("rate"))) settings.vars.erase("rate");
+    for (auto it = settings.info.begin(); it != settings.info.end();) {
+        if (qw::lowerName(it->first) == "rate") {
+            if (!settings.vars.contains("rate") && qw::validRate(it->second)) settings.vars["rate"] = it->second;
+            it = settings.info.erase(it);
+        } else ++it;
+    }
     if (std::error_code ec; !sized && gMessageBox && !std::filesystem::exists(qw::utf8Path(settingsPath), ec))
         settings.fullscreen = true;  // first run: the desktop's own resolution, not a small window
     if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");  // a test must not take the keyboard from whoever uses the PC
@@ -437,6 +445,7 @@ int main(int argc, char** argv) {
         lo.server = what;
         lo.basedir = basedir;
         lo.name = settings.sendName();
+        if (settings.vars.contains("rate")) lo.rate = std::atoi(settings.vars.at("rate").c_str());
         lo.spectator = std::exchange(joinAsSpectator, std::nullopt).value_or(settings.spectator);
         lo.team = settings.team;
         lo.skin = settings.skin;
@@ -569,6 +578,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
+        "rate", "cl_safeswitch", "easyrecord", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -584,6 +594,7 @@ int main(int argc, char** argv) {
     std::string centerText;
     double centerUntil = 0;  // con_notifytime: server prints shown 4 s, at most 4
     bool zoomed = false;
+    std::map<std::string, std::string> temporary;
     std::map<std::string, std::string> aliases;  // alias NAME COMMANDS from the server's stufftext; the player's own are in settings
     // Quake's command buffer: what still has to run. "wait" leaves the rest for the next frame.
     std::deque<std::string> commands;
@@ -591,6 +602,10 @@ int main(int argc, char** argv) {
     // The element HUD (hud_style ezquake) and hud_editor.
     qw::EzHud ezHud;
     qw::EzHudState ezState;
+    qw::HudPickups pickups;
+    std::string ownFrag;
+    double fragAt = -1;
+    int fragSlot = -1;
     std::string hudFolder;
     qw::HudPainter hudPainter(*r, [&](const std::string& name) -> std::optional<qw::Picture> {
         if (name == "#") {
@@ -658,6 +673,11 @@ int main(int argc, char** argv) {
             if (where == 1) notifyLines.push_back({wall, line});
             if (!o) continue;
             const bool mine = !myName.empty() && (o->killer == myName || o->victim == myName);
+            if (mine && o->killer == myName && !o->victim.empty() && !ours(o->victim) && !o->teamkill && !o->suicide) {
+                ownFrag = myName + " > " + o->victim;
+                fragAt = wall;
+                fragSlot = me;
+            }
             if (cvarInt("r_tracker") && (cvarInt("r_tracker_frags") == 2 || (cvarInt("r_tracker_frags") == 1 && mine))) {
                 const bool friends = o->teamkill || (!o->killer.empty() && !o->victim.empty() && ours(o->killer) && ours(o->victim));
                 const char* look = friends ? "team" : ours(o->victim) ? "bad" : ours(o->killer) ? "good" : "";
@@ -682,7 +702,8 @@ int main(int argc, char** argv) {
         return session && dm != session->parser().serverinfo.end() && dm->second == "1" ? m - duel + 1 : 0;
     };
     auto pickWeapon = [&] {
-        const int best = qw::bestWeapon(weaponOrder, stats(), weaponOrder[0]);
+        const int best = qw::bestWeapon(weaponOrder, stats(), cvarInt("cl_safeswitch") ? 0 : weaponOrder[0]);
+        if (!best) return 0;
         if (cvarInt("cl_weaponforgetorder")) weaponOrder = {best, best == 2 || cvarInt("cl_weaponhide_axe") ? 1 : 2, best == 2 || cvarInt("cl_weaponhide_axe") ? 0 : 1};
         return best;
     };
@@ -811,12 +832,46 @@ int main(int argc, char** argv) {
         };
         auto setVar = [&](const std::string& n, const std::string& v) {
             if (!qw::Settings::scriptName(n) || v.find_first_of("\"\r\n") != std::string::npos || v.size() > 1024) { console.print(c + ": invalid name or value"); return; }
+            if (n == "rate" && !qw::validRate(v)) { console.print("rate: 500-300000"); return; }
             if (!cvar(n) && settings.cvars().contains(n)) { runCommand({n, v}); return; }
             if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: too many variables"); return; }
             if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
             else settings.vars[n] = v;
+            if (n == "rate" && session) session->forward("setinfo rate " + v);
             scriptsChanged = hudStale = true;
         };
+        if (c == "userinfo") {
+            auto info = settings.info;
+            info["name"] = settings.sendName();
+            info["team"] = settings.team;
+            info["skin"] = settings.skin;
+            info["rate"] = *cvar("rate");
+            info["spectator"] = (session ? session->parser().spectator : settings.spectator) ? "1" : "0";
+            info["topcolor"] = std::to_string(settings.topColor);
+            info["bottomcolor"] = std::to_string(settings.bottomColor);
+            if (!info.contains("ti")) info["ti"] = "1";
+            if (!info.contains("msg")) info["msg"] = "1";
+            for (const auto& [k, v] : info) if (qw::lowerName(k) != "password") console.print(k + " " + v);
+            return;
+        }
+        if (c == "place") {
+            if (w.size() != 3 || !qw::validPlace(w[1], w[2], cvar)) console.print("usage: place ELEMENT AREA");
+            else setVar("hud_" + qw::lowerName(w[1]) + "_place", qw::lowerName(w[2]));
+            return;
+        }
+        if (c == "toggle_re") {
+            auto vars = qw::scriptDefaults();
+            for (const auto& [n, v] : settings.vars) vars[n] = v;
+            const auto matches = qw::matchingNames(w.size() == 2 ? w[1] : "", vars);
+            if (!matches) console.print("usage: toggle_re PATTERN");
+            else for (const auto& n : *matches) setVar(n, std::atof(vars.at(n).c_str()) != 0 ? "0" : "1");
+            return;
+        }
+        if (c == "demo_setspeed") {
+            if (const auto speed = qw::demoMultiplier(w.size() == 2 ? w[1] : "")) runCommand({"cl_demospeed", qw::numberText(*speed)});
+            else console.print("demo_setspeed: 10-1600%");
+            return;
+        }
         if (c == "wait") { waiting = true; return; }
         if (c == "echo") { 
             const std::string text = rest();  // UTF-8 text is not Quake's characters
@@ -832,7 +887,7 @@ int main(int argc, char** argv) {
         }
         if (c == "if_exists" && w.size() >= 4) {
             const std::string n = qw::lowerName(w[2]);
-            const bool yes = w[1] == "alias" ? settings.aliases.contains(n) || aliases.contains(n) : w[1] == "cvar" && valueOf(n);
+            const bool yes = w[1] == "alias" ? temporary.contains(n) || settings.aliases.contains(n) || aliases.contains(n) : w[1] == "cvar" && valueOf(n);
             if (yes) queueText(w[3], true);
             else if (w.size() > 4) queueText(w[4], true);
             return;
@@ -843,6 +898,7 @@ int main(int argc, char** argv) {
             else { std::string v; for (size_t i = 2; i < w.size(); ++i) v += (i > 2 ? " " : "") + w[i]; setVar(qw::lowerName(w[1]), v); }
             return;
         }
+        if (c == "unset" && w.size() == 2 && qw::lowerName(w[1]) == "rate") { setVar("rate", qw::scriptDefaults().at("rate")); return; }
         if (c == "unset") { if (w.size() == 2) scriptsChanged |= settings.vars.erase(qw::lowerName(w[1])) > 0, hudStale = true; return; }
         if ((c == "set_calc" && w.size() >= 3) || (c == "inc" && (w.size() == 2 || w.size() == 3)) || (c == "toggle" && w.size() == 2)) {
             const std::string n = qw::lowerName(w[1]);
@@ -851,7 +907,7 @@ int main(int argc, char** argv) {
                 const std::string now = valueOf(n).value_or("0");
                 sum = c == "inc" ? std::vector<std::string>{now, "+", w.size() == 3 ? w[2] : "1"} : std::vector<std::string>{std::atof(now.c_str()) != 0 ? "0" : "1"};
             }
-            if (const auto v = qw::calculate(sum)) setVar(n, *v);
+            if (const auto v = qw::calculate(sum, valueOf)) setVar(n, *v);
             else console.print(c + ": invalid sum");
             return;
         }
@@ -880,15 +936,17 @@ int main(int argc, char** argv) {
                 if (w.size() == 1 || t.alias == w[1]) console.print(t.alias + " : \"" + t.text + "\" level " + std::to_string(t.level));
             return;
         }
-        if (c == "unalias") { if (w.size() == 2) scriptsChanged |= settings.aliases.erase(qw::lowerName(w[1])) > 0; return; }
+        if (c == "unalias") { if (w.size() == 2 && !temporary.erase(qw::lowerName(w[1]))) scriptsChanged |= settings.aliases.erase(qw::lowerName(w[1])) > 0; return; }
         if (c == "viewalias" && w.size() == 2) {
-            const auto it = settings.aliases.find(qw::lowerName(w[1]));
-            console.print(it == settings.aliases.end() ? "viewalias: there is no " + w[1] : it->first + " : \"" + it->second + "\"");
+            const auto& list = temporary.contains(qw::lowerName(w[1])) ? temporary : settings.aliases;
+            const auto it = list.find(qw::lowerName(w[1]));
+            console.print(it == list.end() ? "viewalias: there is no " + w[1] : it->first + " : \"" + it->second + "\"");
             return;
         }
         if (c == "setinfo") {
             if (w.size() == 1) for (const auto& [k, v] : settings.info) console.print(k + " " + v);
             else if (w.size() > 3 || !qw::Settings::scriptName(w[1]) || w[1][0] == '*' || (w.size() == 3 && !qw::Settings::infoText(w[2]))) console.print("usage: setinfo KEY \"VALUE\"");
+            else if (qw::lowerName(w[1]) == "rate") setVar("rate", w.size() == 3 && !w[2].empty() ? w[2] : qw::scriptDefaults().at("rate"));
             else if (w[1] == "name" || w[1] == "team" || w[1] == "skin") runCommand({w[1], w.size() == 3 ? w[2] : ""});
             else {
                 const std::string v = w.size() == 3 ? w[2] : "";
@@ -1098,23 +1156,40 @@ int main(int argc, char** argv) {
                 if (session) for (const auto& [k, v] : {std::pair{"topcolor", settings.topColor}, std::pair{"bottomcolor", settings.bottomColor}})
                     session->forward(std::string("setinfo \"") + k + "\" \"" + std::to_string(v) + "\""); }
             console.print("color " + std::to_string(settings.topColor) + " " + std::to_string(settings.bottomColor));
-        } else if (c == "alias") {
-            if (w.size() == 1) for (const auto& [n, b] : settings.aliases) console.print(n + " : " + b);
+        } else if (c == "alias" || c == "tempalias") {
+            auto& list = c == "alias" ? settings.aliases : temporary;
+            if (w.size() == 1) for (const auto& [n, b] : list) console.print(n + " : " + b);
             else {
                 std::string b;
                 for (size_t i = 2; i < w.size(); ++i) b += (i > 2 ? " " : "") + w[i];
-                if (!qw::Settings::scriptName(w[1]) || b.find_first_of("\r\n") != std::string::npos || b.size() > 4096 || settings.aliases.size() >= 4096) console.print("alias: invalid name or commands");
-                else settings.aliases[qw::lowerName(w[1])] = b, scriptsChanged = true;
+                if (!qw::Settings::scriptName(w[1]) || b.find_first_of("\r\n") != std::string::npos || b.size() > 4096 || list.size() >= 4096) console.print("alias: invalid name or commands");
+                else {
+                    list[qw::lowerName(w[1])] = b;
+                    if (c == "alias") temporary.erase(qw::lowerName(w[1])), scriptsChanged = true;
+                }
             }
+        } else if (temporary.contains(c)) {
+            queueText(qw::aliasArguments(temporary.at(c), w), true);
         } else if (const auto mine = settings.aliases.find(c), theirs = aliases.find(c); mine != settings.aliases.end() || theirs != aliases.end()) {
             queueText(qw::aliasArguments(mine != settings.aliases.end() ? mine->second : theirs->second, w), true);
         } else if ((c[0] == '+' || c[0] == '-') && c.size() > 1) {  // a "+" alias without its "-", or the reverse: nothing to release
         } else if (const auto var = cvar(c)) {
             if (w.size() > 1) setVar(c, rest());
             else console.print(c + " \"" + *var + "\"");
+        } else if (c == "easyrecord") {
+            char date[32] = "demo";
+            const auto now = std::time(nullptr);
+            if (const auto* t = std::localtime(&now)) std::strftime(date, sizeof date, "%Y%m%d-%H%M%S", t);
+            std::vector<std::string> players;
+            if (session) for (const auto& p : session->parser().players) {
+                const auto name = qw::infoStr(p.userinfo, "name");
+                if (!name.empty() && qw::infoStr(p.userinfo, "*spectator") != "1") players.push_back(qw::qwReadable(name.substr(0, 24)));
+            }
+            const auto map = scene.map.substr(scene.map.find_last_of("/\\") + 1);
+            runCommand({"record", qw::easyRecordName(date, map.substr(0, map.find_last_of('.')), players)});
         } else if (c == "record") {  // record NAME: qw/NAME.qwd from the server's next signon
             if (!session) console.print("record: only while connected to a server");
-            else if (w.size() != 2 || w[1].find_first_of("/\\:.") != std::string::npos) console.print("usage: record NAME (no extension or folder)");
+            else if (w.size() != 2 || !qw::recordName(w[1])) console.print("usage: record NAME (no extension or folder)");
             else {
                 std::filesystem::create_directories(qw::utf8Path(basedir + "/qw"));
                 const std::string path = basedir + "/qw/" + w[1] + ".qwd";
@@ -1179,6 +1254,8 @@ int main(int argc, char** argv) {
             particles.reset();
             effects.reset();
             soundSeen = demo->parser().soundEventCount;  // no burst of the skipped sounds
+            pickups = {};
+            ownFrag.clear();
             tempSeen = demo->parser().tempEventCount;
             demo->takePrints();
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
@@ -1475,8 +1552,8 @@ int main(int argc, char** argv) {
     static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
                                      "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
     // hud_style ezquake: what the elements show, then their quads, under the menus.
-    auto drawEzHud = [&](qw::Overlay& overlay, const qw::HudState& hs, double wall, int pw, int ph) {
-        if (settings.hudStyle != "ezquake" || !settings.showHud) return;
+    auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
+        if (settings.hudStyle != "ezquake" || !settings.showHud) { pickups = {}; return; }
         const std::string folder = cvar("hud_pictures").value_or("wad");
         if (hudStale) {
             ezHud.configure(cvar);
@@ -1489,7 +1566,8 @@ int main(int argc, char** argv) {
         const int who = playing() ? ps.playernum : scene.tracked;
         const int conLine = console.open ? static_cast<int>(static_cast<float>(ph) * static_cast<float>(settings.conSize) / 100 / hudScale) : 0;
         const bool late = wall - ezSeen.at > 0.02 || wall < ezSeen.at;
-        if (hudStale || hudEditing != hudWasEditing || late || ps.lastSequence != ezSeen.sequence || conLine != ezState.console || hs.scores != ezState.hidden) {
+        if (hudStale || hudEditing != hudWasEditing || late || who != ezSeen.slot || ps.spectator != ezState.spectator || (demo != nullptr) != ezState.demo ||
+            ps.lastSequence != ezSeen.sequence || conLine != ezState.console || hs.scores != ezState.hidden) {
             if (who != ezSeen.slot || !ezState.player) {  // somebody else: nothing was lost or just taken
                 ezSeen.slot = who;
                 ezSeen.health = ps.stats[0]; ezSeen.armor = ps.stats[4]; ezSeen.items = ps.stats[15];
@@ -1540,6 +1618,26 @@ int main(int argc, char** argv) {
             s.blink = std::fmod(wall, 1.0) >= 0.5;
             s.fps = ezSeen.fps; s.minFps = ezSeen.minFps;
             s.demo = demo != nullptr;
+            s.spectator = ps.spectator;
+            s.network = session && session->active();
+            if (ezHud.shown("speed") && who >= 0 && (playing() || qw::playerCurrent(ps, who))) {
+                const auto& state = ps.playerStates[static_cast<size_t>(who)];
+                const auto pose = motion.player(who, state);  // MVD carries positions instead of velocity
+                const float* v = playing() ? own.velocity : ps.mvd ? pose.velocity : state.velocity;
+                s.speed = static_cast<int>(std::hypot(v[0], v[1]) + .5f);
+                s.speed3d = static_cast<int>(std::hypot(v[0], v[1], v[2]) + .5f);
+            }
+            const bool observing = !playing() && (s.demo || s.spectator);
+            const bool hasStats = observing && who >= 0 && (ps.mvd || who == ps.playernum || (session && ps.spectator));
+            s.elapsed = pickups.update(hasStats ? who : -1, ps.mvd && hasStats ? ps.playerStats[static_cast<size_t>(who)][15] : st[15], ps.servercount, ps.now);
+            if (fragSlot != who || wall < fragAt) ownFrag.clear();
+            if (!ownFrag.empty() && wall - fragAt < cvarFloat("hud_ownfrags_timeout")) s.ownFrag = ownFrag;
+            if (ezHud.shown("tracker"))
+                for (const auto& k : hs.kills) {
+                    const auto name = [](const std::string& t) { return t == "aliado" ? std::string("teammate") : t; };
+                    s.tracker.push_back(name(k.killer) + (k.weapon.empty() ? " > " : " [" + k.weapon + "] ") + name(k.victim));
+                }
+            if (ezHud.shown("notify")) s.notify = hs.notify;
             if (session) {
                 const qw::NetTimes n = session->net();
                 static double read = -1;  // once a second, or nobody could read it
@@ -1555,6 +1653,7 @@ int main(int argc, char** argv) {
             if (who >= 0) s.name = qw::infoStr(ps.players[static_cast<size_t>(who)].userinfo, "name");
             s.team = mine;
             const std::string tp = info("teamplay");
+            const bool radar = observing && ezHud.shown("radar");
             for (int k = 0; k < qw::kMaxClients; k++) {
                 const qw::PlayerInfo& pi = ps.players[static_cast<size_t>(k)];
                 const std::string name = qw::infoStr(pi.userinfo, "name");
@@ -1563,6 +1662,10 @@ int main(int argc, char** argv) {
                 const auto rgb = [&](int n) { return static_cast<uint32_t>(std::strtoul(kColor[n % 14] + 1, nullptr, 16)); };
                 const std::string on = qw::infoStr(pi.userinfo, "team");
                 s.players.push_back({name, pi.frags, k == who, rgb(c >> 4), rgb(c & 15)});
+                if (radar && qw::playerCurrent(ps, k)) {
+                    const auto& p = ps.playerStates[static_cast<size_t>(k)];
+                    s.radar.push_back({p.origin[0], p.origin[1], rgb(c & 15), k == who});
+                }
                 auto t = std::find_if(s.teams.begin(), s.teams.end(), [&](const auto& x) { return x.name == on; });
                 if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(c >> 4), rgb(c & 15)});
                 else t->frags += pi.frags;
@@ -1594,6 +1697,9 @@ int main(int argc, char** argv) {
             hudStale = false;
             hudWasEditing = hudEditing;
         }
+        if (ezHud.box("speed")) hs.speed.clear();
+        if (ezHud.box("tracker")) hs.kills.clear();
+        if (ezHud.shown("notify")) hs.notify.clear();
         hudPainter.draw(overlay, ezHud.quads, hudScale);
         if (hudEditing && !menu.open) {
             if (const int px = std::max(ph * 16 / 1080, 10); px != hudFontSize) hudFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), hudFontSize = px;
@@ -2143,6 +2249,9 @@ int main(int argc, char** argv) {
                 const std::string key = ps.models[1] + "#" + std::to_string(ps.servercount);
                 if (key != mapKey) {
                     mapKey = key;
+                    pickups = {};
+                    ownFrag.clear();
+                    hudStale = true;
                     effects.reset();  // particles and trails of the old map
                     motion.reset();
                     own.reset();
@@ -2247,7 +2356,7 @@ int main(int argc, char** argv) {
                     if (const auto& e = ps.soundEvents[i]; e.entity == ps.playernum + 1 && e.sound >= 0 && static_cast<size_t>(e.sound) < ps.sounds.size()) mine.push_back(ps.sounds[e.sound]);
                 teamSounds = ps.soundEventCount;
                 for (const std::string& f : team.frame(ps, scene, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, play.angles, collision ? &*collision : nullptr, mine, session->clock()))
-                    if (settings.aliases.contains(f)) runText(f);
+                    if (temporary.contains(f) || settings.aliases.contains(f)) runText(f);
             }
             if (view->drawn) {
                 if (!view->engineEntities) scene.entities.clear();
@@ -2431,7 +2540,10 @@ int main(int argc, char** argv) {
                 const float* v = playing() ? own.velocity : parser()->playerStates[scene.tracked].velocity;
                 hs.speed = std::to_string(static_cast<int>(std::sqrt(v[0] * v[0] + v[1] * v[1]) + 0.5f));
             }
-            while (!notifyLines.empty() && (notifyLines.size() > static_cast<size_t>(settings.notifyLines) || wall - notifyLines.front().first > settings.notifyTime))
+            const bool customNotify = settings.hudStyle == "ezquake" && settings.showHud && cvarInt("hud_notify_show") == 1;
+            const int rows = customNotify ? std::clamp(cvarInt("hud_notify_rows"), 1, 32) : settings.notifyLines;
+            const double duration = customNotify ? cvarFloat("hud_notify_time") : settings.notifyTime;
+            while (!notifyLines.empty() && (notifyLines.size() > static_cast<size_t>(rows) || wall - notifyLines.front().first > duration || wall < notifyLines.front().first))
                 notifyLines.pop_front();
             for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
             const int most = std::clamp(cvarInt("r_tracker_messages"), 0, 30);

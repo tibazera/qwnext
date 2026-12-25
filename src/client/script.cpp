@@ -39,7 +39,7 @@ std::string expandNames(const std::string& line, const Lookup& value) {
 static bool number(const std::string& s, double& v) {
     char* end = nullptr;
     v = std::strtod(s.c_str(), &end);
-    return !s.empty() && !*end && std::isfinite(v);
+    return !s.empty() && end == s.c_str() + s.size() && std::isfinite(v);
 }
 
 static std::optional<bool> compare(const std::string& a, const std::string& op, const std::string& b) {
@@ -111,8 +111,91 @@ std::string numberText(double v) {
     return s == "-0" ? "0" : s;
 }
 
-std::optional<std::string> calculate(const std::vector<std::string>& w) {
+bool validPlace(const std::string& element, const std::string& target, const Lookup& value) {
+    if (element.size() > 48 || target.size() > 48) return false;
+    const auto name = lowerName(element);
+    if (!hudDefaults().contains("hud_" + name + "_place")) return false;
+    static const std::vector<std::string> areas = {"screen", "top", "view", "sbar", "sfree", "ibar", "ifree", "hbar", "hfree"};
+    std::string on = lowerName(target);
+    // A parent must not depend on the element being moved.
+    for (int depth = 0; depth < 64; ++depth) {
+        if (std::find(areas.begin(), areas.end(), on) != areas.end()) return true;
+        if (on.starts_with('@')) on.erase(0, 1);
+        const auto key = "hud_" + on + "_place";
+        if (on == name || !hudDefaults().contains(key)) return false;
+        on = value(key).value_or(hudDefaults().at(key));
+    }
+    return false;
+}
+
+bool validRate(const std::string& s) {
+    return s.size() >= 3 && s.size() <= 6 && s.find_first_not_of("0123456789") == std::string::npos &&
+           std::atoi(s.c_str()) >= 500 && std::atoi(s.c_str()) <= 300000;
+}
+
+std::optional<double> demoMultiplier(const std::string& percent) {
+    double v;
+    if (percent.size() > 32 || !number(percent, v) || v < 10 || v > 1600) return std::nullopt;
+    return v / 100;
+}
+
+std::optional<std::vector<std::string>> matchingNames(const std::string& pattern, const std::map<std::string, std::string>& vars) {
+    // Keep the regex stack small and rule out nested or competing repetitions.
+    if (pattern.empty() || pattern.size() > 128 || pattern.find_first_of("(){}") != std::string::npos) return std::nullopt;
+    bool repeat = false;
+    for (size_t i = 0; i < pattern.size(); ++i) {
+        const char c = pattern[i];
+        if (c == '\\') {
+            if (++i == pattern.size() || std::isdigit(static_cast<unsigned char>(pattern[i]))) return std::nullopt;
+        } else if (c == '*' || c == '+' || c == '?') {
+            if (repeat) return std::nullopt;
+            repeat = true;
+        }
+    }
+    std::vector<std::string> names;
+    try {
+        const std::regex re(pattern);
+        for (const auto& [n, _] : vars)
+            if (n.size() <= 128 && std::regex_search(n, re)) names.push_back(n);
+    } catch (const std::regex_error&) { return std::nullopt; }
+    return names;
+}
+
+bool recordName(const std::string& name) {
+    if (name.empty() || name.size() > 128 || name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_- ") != std::string::npos ||
+        name.front() == ' ' || name.back() == ' ') return false;
+    const auto n = lowerName(name);
+    return n != "con" && n != "prn" && n != "aux" && n != "nul" &&
+           !(n.size() == 4 && (n.starts_with("com") || n.starts_with("lpt")) && n[3] >= '0' && n[3] <= '9');
+}
+
+std::string easyRecordName(const std::string& date, const std::string& map, const std::vector<std::string>& players) {
+    auto part = [](const std::string& s) {
+        std::string out;
+        for (char c : s.substr(0, 24))
+            out += (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' ? c : '_';
+        return out.empty() ? std::string("unknown") : out;
+    };
+    std::string name = part(date) + "_" + part(map);
+    for (const auto& p : players) {
+        if (name.size() + 25 > 128) break;
+        name += "_" + part(p);
+    }
+    return name;
+}
+
+std::optional<std::string> calculate(const std::vector<std::string>& w, const Lookup& value) {
     double a = 0, b = 0;
+    for (const auto& word : w) if (word.size() > 1024) return std::nullopt;
+    if (w.size() == 2 && lowerName(w[0]) == "strlen") return std::to_string(w[1].size());
+    if (w.size() == 2 && lowerName(w[0]) == "int" && number(w[1], a) && std::fabs(a) <= 1e15) return numberText(std::trunc(a));
+    if ((w.size() == 3 || w.size() == 4) && lowerName(w[0]) == "substr") {
+        const auto s = value ? value(lowerName(w[1])).value_or(w[1]) : w[1];
+        b = 1;
+        if (!number(w[2], a) || (w.size() == 4 && !number(w[3], b)) || a < 0 || a > s.size() || b < 0 || b > 1024 ||
+            a != std::trunc(a) || b != std::trunc(b)) return std::nullopt;
+        return s.substr(static_cast<size_t>(a), static_cast<size_t>(b));
+    }
     if (w.empty() || !number(w[0], a)) return std::nullopt;
     if (w.size() == 1) return numberText(a);
     if (w.size() != 3 || !number(w[2], b)) return std::nullopt;
@@ -227,6 +310,7 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"},
         {"r_drawflame", "1"}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"},
         {"r_viewmodelsize", "1"}, {"r_viewmodeloffset", ""}, {"crosshairimage", ""}, {"crosshairalpha", "1"}, {"cl_crossx", "0"}, {"cl_crossy", "0"},
+        {"rate", "25000"}, {"cl_safeswitch", "0"},
          {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
         {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},

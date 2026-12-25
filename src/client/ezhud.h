@@ -27,6 +27,13 @@ struct HudBox {  // an element as placed, frame included
     int x = 0, y = 0, w = 0, h = 0;
 };
 
+struct HudPickups {
+    int slot = -1, items = 0, server = -1;
+    double last = -1;
+    std::array<double, 3> taken{};
+    std::array<int, 3> update(int who, int bits, int map, double now);
+};
+
 struct EzHudState {
     int width = 0, height = 0;   // the 2D screen
     int console = 0;             // how far down the console comes
@@ -45,6 +52,18 @@ struct EzHudState {
     int ping = 0, minPing = 0, maxPing = 0, loss = 0, jitter = 0;  // jitter: tenths of ms, the standard deviation
     bool demo = false, netProblem = false, hidden = false;  // hidden: the scoreboard or the end of the match
     bool tracking = false;
+    bool spectator = false, network = false;
+    int speed = -1, speed3d = -1;
+    std::array<int, 3> elapsed{-1, -1, -1};
+    std::string ownFrag;
+    std::vector<std::string> tracker, notify;
+    struct Dot {
+        float x, y;
+        uint32_t colour;
+        bool self;
+        bool operator==(const Dot&) const = default;
+    };
+    std::vector<Dot> radar;
     std::string name, team;                 // the followed player's, in Quake's characters
     bool teamplay = false;
     struct Score {

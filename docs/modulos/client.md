@@ -278,9 +278,17 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`set`, `unset`, `inc`, `toggle`, `set_calc NOME A + B`** (`+ - * / div % and or`). O nome de um ajuste passa pelo comando dele, que confere o valor. As variáveis ficam em `qwnext.cfg`, gravadas ao sair.
 - **`echo`, `setinfo`, `w_switch`, `b_switch`, `reconnect`, `serverinfo`, `users`, `toggleconsole`, `togglemenu`.** `name`, `team`, `skin` e `color` agora valem na hora, por `setinfo`.
 
+- **`set_calc n strlen TEXTO`** conta bytes. **`int -2.9`** dá −2. **`substr mapname 1 2`** lê dois bytes a partir da posição 1 da variável (a primeira posição é 0). Sem comprimento, lê um byte. Também aceita texto literal.
+- **`toggle_re PADRÃO`** alterna entre 0 e 1 as variáveis de script cujo nome corresponde à expressão regular. A busca inclui os padrões do cliente. Use uma expressão específica. O limite é de 128 bytes para a expressão, sem grupos, chaves ou referências a grupos e com no máximo um quantificador.
+- **`tempalias NOME COMANDOS`** vale até sair. Se já houver um alias salvo com esse nome, `unalias NOME` volta a expô-lo.
+- **`rate`** aceita de 500 a 300000 bytes por segundo (padrão 25000). A mudança segue para o servidor e vale nas próximas conexões. **`userinfo`** mostra os dados locais sem a senha.
+- **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. Como espectador, o cliente reconecta. Como jogador, começa a gravar na próxima mudança de mapa. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).
+- **`place fps screen`** posiciona o contador em relação à tela. Use `place fps @clock` para posicioná-lo em relação à borda externa do relógio.
+
 ### Armas: `weapon`, `impulse` e `+fire`
 
 - **`weapon 7 6 5 3 2 4 1`** guarda a ordem e escolhe a primeira que o jogador tem com munição (`bestWeapon`); 10 é a próxima e 12 a anterior. **`impulse 7 6 2`** escolhe na hora. **`+fire 7 6`** escolhe e atira (`+fire_ar` faz o mesmo).
+- **`cl_safeswitch 1`** mantém a arma atual quando nenhuma arma da lista está disponível com munição. O padrão é 0.
 - **`cl_weaponpreselect`**: 1 só troca no `+attack`; 2 troca na hora se o `+attack` está preso; 3 e 4 são 1 e 2 só em deathmatch 1.
 - **`cl_weaponhide`** (2 = só em deathmatch 1): ao soltar o tiro, volta à espingarda, ou ao machado com `cl_weaponhide_axe`. **`cl_weaponforgetorder`** esquece a lista depois de escolher.
 - Um clique mais curto que um pacote atira com a arma certa e só depois a guarda: `LiveSession` segura até dois impulses.
