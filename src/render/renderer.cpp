@@ -1,18 +1,25 @@
 #include "render/renderer.h"
 
 #include <vulkan/vulkan.h>
+#ifdef _WIN32
+#undef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
 #include <algorithm>
 #include <cctype>
 #include <atomic>
 #include <cmath>
-#include <condition_variable>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <functional>
 #include <map>
-#include <mutex>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -128,12 +135,29 @@ constexpr uint32_t kBloomLevels = 5;  // half size down to 1/32
 constexpr size_t kMaxLights = 32;  // MAX_DLIGHTS; world.frag has the same array size
 
 struct Model {
-    Buffer vbuf;
-    uint32_t vertsPerPose = 0, poses = 0;
+    Buffer vbuf, ibuf;
+    uint32_t vertsPerPose = 0, poses = 0, indices = 0;
     int texture = -1;  // index into modelTextures_
     float texSize[2] = {1, 1};
     bool sprite = false;  // kMdlSpriteFlag: faces the camera, index 255 see-through, fullbright
 };
+
+// Sleeping on a word. MinGW's own atomic wait goes through winpthreads semaphores, some 40 us a frame.
+void waitWhile(std::atomic<uint32_t>& state, uint32_t value) {
+#ifdef _WIN32
+    while (state.load(std::memory_order_acquire) == value) WaitOnAddress(&state, &value, sizeof value, INFINITE);
+#else
+    state.wait(value, std::memory_order_acquire);
+#endif
+}
+void setState(std::atomic<uint32_t>& state, uint32_t value) {
+    state.store(value, std::memory_order_release);
+#ifdef _WIN32
+    WakeByAddressAll(&state);
+#else
+    state.notify_all();
+#endif
+}
 
 VKAPI_ATTR VkBool32 VKAPI_CALL onDebug(VkDebugUtilsMessageSeverityFlagBitsEXT, VkDebugUtilsMessageTypeFlagsEXT type,
                                        const VkDebugUtilsMessengerCallbackDataEXT* m, void* user) {
@@ -306,6 +330,11 @@ public:
             VK(vkCreateFence(dev_, &fci, nullptr, &f.fence));
         }
         cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
+        cleanup_.push_back([this] { for (Upload& u : uploads_) { vkDestroyFence(dev_, u.fence, nullptr); destroy(u.staging); } });
+        for (Upload& u : uploads_) {
+            VK(vkAllocateCommandBuffers(dev_, &cai, &u.cmd));
+            VK(vkCreateFence(dev_, &fci, nullptr, &u.fence));
+        }
         cmd_ = frames_[0].cmd;
         fence_ = frames_[0].fence;
 
@@ -568,21 +597,27 @@ public:
                 v[i].lm[0] = v[i].lm[1] = 0;
             }
             // every CPU allocation first, so nothing below the first Vulkan object can throw outside a guard
-            auto rgba = skin ? skin->rgba : paletteToRgba(m.skin, pal);
+            auto own = skin ? std::vector<uint8_t>() : paletteToRgba(m.skin, pal);
+            const std::vector<uint8_t>& rgba = skin ? skin->rgba : own;
             const uint32_t sw = skin ? skin->w : m.skinWidth, sh = skin ? skin->h : m.skinHeight;
             md.sprite = (m.flags & kMdlSpriteFlag) != 0;
             if (md.sprite)
-                for (size_t i = 0; i < m.skin.size(); i++) rgba[i * 4 + 3] = m.skin[i] == 255 ? 0 : 255;
+                for (size_t i = 0; i < m.skin.size() && !skin; i++) own[i * 4 + 3] = m.skin[i] == 255 ? 0 : 255;
             modelSets_.reserve(modelSets_.size() + 1);
             modelTextures_.reserve(modelTextures_.size() + 1);
             models_.reserve(models_.size() + 1);
+            std::vector<uint32_t> index = m.indices;
+            if (index.empty()) for (uint32_t i = 0; i < m.vertsPerPose; i++) index.push_back(i);
+            md.indices = static_cast<uint32_t>(index.size());
             md.vbuf = createStaticBuffer(v.data(), v.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
             Image img;
             try {
+                md.ibuf = createStaticBuffer(index.data(), index.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
                 img = createImage(sw, sh, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                   VK_IMAGE_ASPECT_COLOR_BIT, mipCount(sw, sh));
             } catch (...) {
                 destroy(md.vbuf);
+                destroy(md.ibuf);
                 throw;
             }
             try {
@@ -591,6 +626,7 @@ public:
             } catch (...) {
                 destroy(img);
                 destroy(md.vbuf);
+                destroy(md.ibuf);
                 throw;
             }
             modelTextures_.push_back(img);
@@ -640,7 +676,6 @@ public:
             Image& img = modelTextures_[skin];
             if (indices.size() != static_cast<size_t>(img.w) * img.h) throw VkError("skin size differs");
             auto rgba = paletteToRgba(indices, pal);
-            idleOrThrow();  // the old pixels may still be sampled by the frame in flight
             upload(img, rgba.data(), rgba.size(), true);
             return true;
         } catch (const std::exception& e) {
@@ -1015,12 +1050,57 @@ private:
         return b;
     }
 
+    // One copy to the GPU, in a command buffer and staging memory of its own: no frame waits for it and it waits for none,
+    // because the queue runs them in order. kUploads may be under way; the staging memory is kept and only grows.
+    struct Upload {
+        VkCommandBuffer cmd = VK_NULL_HANDLE;
+        VkFence fence = VK_NULL_HANDLE;
+        Buffer staging;
+    };
+    static constexpr uint32_t kUploads = 3;
+    Upload uploads_[kUploads];
+    uint32_t uploadIndex_ = 0;
+    class UploadScope {  // cmd_ is the upload's while it lives
+    public:
+        UploadScope(VkRenderer& r, const void* data, VkDeviceSize bytes) : r_(r), up_(r.uploads_[r.uploadIndex_]), frame_(r.cmd_) {
+            r.uploadIndex_ = (r.uploadIndex_ + 1) % kUploads;
+            VK(vkWaitForFences(r.dev_, 1, &up_.fence, VK_TRUE, UINT64_MAX));
+            if (!up_.staging.buf || up_.staging.size < bytes) {
+                r.destroy(up_.staging);
+                up_.staging = r.createBuffer(std::max<VkDeviceSize>(bytes, 1 << 20), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
+            }
+            std::memcpy(up_.staging.map, data, bytes);
+            VK(vkResetCommandBuffer(up_.cmd, 0));
+            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            VK(vkBeginCommandBuffer(up_.cmd, &bi));
+            r.cmd_ = up_.cmd;
+        }
+        ~UploadScope() { r_.cmd_ = frame_; }
+        const Buffer& staging() const { return up_.staging; }
+        void submit() {
+            VK(vkEndCommandBuffer(up_.cmd));
+            r_.finishPresent();
+            VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
+            cbi.commandBuffer = up_.cmd;
+            VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
+            si.commandBufferInfoCount = 1;
+            si.pCommandBufferInfos = &cbi;
+            VK(vkResetFences(r_.dev_, 1, &up_.fence));
+            r_.settled_ = false;
+            VK(vkQueueSubmit2(r_.queue_, 1, &si, up_.fence));
+        }
+    private:
+        VkRenderer& r_;
+        Upload& up_;
+        VkCommandBuffer frame_;
+    };
+
     // Geometry that never changes after loading (world, model poses): device-local, filled through a staging copy, so
     // the GPU does not read it over the bus every frame. Not mapped (map stays null).
     Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
-        idleOrThrow();  // cmd_ may belong to a frame still in flight
-        Buffer staging = createBuffer(size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        std::memcpy(staging.map, data, size);
+        UploadScope up(*this, data, size);
+        const Buffer& staging = up.staging();
         Buffer b;
         b.size = size;
         try {
@@ -1035,10 +1115,6 @@ private:
             mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
             VK(vkAllocateMemory(dev_, &mai, nullptr, &b.mem));
             VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
-            VK(vkResetCommandBuffer(cmd_, 0));
-            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            VK(vkBeginCommandBuffer(cmd_, &bi));
             const VkBufferCopy region{0, 0, size};
             vkCmdCopyBuffer(cmd_, staging.buf, b.buf, 1, &region);
             VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
@@ -1053,14 +1129,12 @@ private:
             di.bufferMemoryBarrierCount = 1;
             di.pBufferMemoryBarriers = &hb;
             vkCmdPipelineBarrier2(cmd_, &di);
-            VK(vkEndCommandBuffer(cmd_));
-            submitAndWait();
+            up.submit();
         } catch (...) {
-            destroy(staging);
+            idle();
             destroy(b);
             throw;
         }
-        destroy(staging);
         return b;
     }
 
@@ -1179,7 +1253,7 @@ private:
         texSets_.clear();
         batches_.clear();
         modelBatches_.clear();
-        for (Model& md : models_) destroy(md.vbuf);
+        for (Model& md : models_) { destroy(md.vbuf); destroy(md.ibuf); }
         models_.clear();
         for (Image& t : modelTextures_) destroy(t);
         modelTextures_.clear();
@@ -1359,14 +1433,9 @@ private:
     // Uploads tightly packed pixels into a sampled image and leaves it in SHADER_READ_ONLY_OPTIMAL.
     void upload(Image& im, const void* data, size_t bytes, bool wasSampled = false) {
         if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
-        idleOrThrow();  // cmd_ may belong to a frame still in flight
-        Buffer staging = createBuffer(bytes, VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        std::memcpy(staging.map, data, bytes);
-        try {
-            VK(vkResetCommandBuffer(cmd_, 0));
-            VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-            bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            VK(vkBeginCommandBuffer(cmd_, &bi));
+        UploadScope up(*this, data, bytes);
+        const Buffer& staging = up.staging();
+        {
             imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, wasSampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
                          VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
                          VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);  // the copy and the mip blits
@@ -1397,16 +1466,8 @@ private:
             imageBarrier(im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                          VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
                          VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, im.mips - 1, 1);
-            VK(vkEndCommandBuffer(cmd_));
-            submitAndWait();
-        } catch (...) {
-            // a copy may be in flight: if even the idle wait fails, every later free (this staging, the caller's
-            // image) becomes a no-op and the objects are left to process exit rather than freed under the GPU
-            idle();  // latches idleFailed_ on failure: from then on frees are no-ops
-            destroy(staging);
-            throw;
         }
-        destroy(staging);
+        up.submit();
     }
 
     VkShaderModule module(const uint32_t* code, size_t bytes) {
@@ -2057,7 +2118,8 @@ private:
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[tex], 0, nullptr);
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
-            vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
+            vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
+            vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
             if (e.inHand) setView(w, h);
           }
         };
@@ -2241,36 +2303,30 @@ private:
     // vkQueuePresentKHR costs up to a third of a frame on Windows: it runs beside the next frame's CPU work. One at a time;
     // finishPresent waits for it before anything else touches the queue, the swapchain or the semaphores.
     std::thread presenter_;
-    std::mutex presentLock_;
-    std::condition_variable presentWake_;
     std::function<void()> presentJob_;
-    bool presentStop_ = false;
-    std::atomic<bool> presentBusy_{false};
+    std::atomic<uint32_t> presentState_{0};  // 0 idle, 1 a job waits or runs, 2 stop
     VkResult presentResult_ = VK_SUCCESS;
     void presentAside(std::function<void()> job) {
         if (!presenter_.joinable())
             presenter_ = std::thread([this] {
-                std::unique_lock lock(presentLock_);
                 for (;;) {
-                    presentWake_.wait(lock, [this] { return presentStop_ || presentJob_; });
-                    if (!presentJob_) return;
-                    const std::function<void()> run = std::move(presentJob_);
-                    presentJob_ = nullptr;
-                    lock.unlock();
-                    run();
-                    presentBusy_ = false;
-                    presentBusy_.notify_all();
-                    lock.lock();
+                    waitWhile(presentState_, 0);
+                    if (presentState_.load(std::memory_order_acquire) == 2) return;
+                    presentJob_();
+                    setState(presentState_, 0);
                 }
             });
-        presentBusy_ = true;
-        {
-            std::lock_guard lock(presentLock_);
-            presentJob_ = std::move(job);
-        }
-        presentWake_.notify_one();
+        presentJob_ = std::move(job);
+        setState(presentState_, 1);
     }
-    void finishPresent() { presentBusy_.wait(true); }
+    void finishPresent() { waitWhile(presentState_, 1); }
+    void stopPresenter() {
+        finishPresent();
+        if (!presenter_.joinable()) return;
+        setState(presentState_, 2);
+        presenter_.join();
+        presentState_ = 0;
+    }
     void takePresent() {  // waits for the frame before and looks at how its present went
         finishPresent();
         if (!std::exchange(presented_, false)) return;
@@ -2284,13 +2340,6 @@ private:
         // SUBOPTIMAL keeps the chain (still presents); only OUT_OF_DATE or a size/V-sync change recreates it
         if (pr == VK_ERROR_OUT_OF_DATE_KHR) destroySwapchain();
         else if (pr != VK_SUBOPTIMAL_KHR) check(pr, "vkQueuePresentKHR");
-    }
-    void stopPresenter() {
-        finishPresent();
-        if (!presenter_.joinable()) return;
-        { std::lock_guard lock(presentLock_); presentStop_ = true; }
-        presentWake_.notify_one();
-        presenter_.join();
     }
     int paletteTex_ = -1;                    // textures_ index of the 256x1 palette (particle colours)
     // World.

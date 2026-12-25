@@ -259,6 +259,12 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 
 **Lightmap sem parar a GPU.** `updateLightmap` só guarda as linhas que mudaram; `flushLightmap` as copia no command buffer do próximo quadro, a partir de um buffer do slot. Antes, cada passo dos lightstyles (10 por segundo) recompunha o atlas inteiro e esperava a GPU ficar parada. `updateLightmapAtlas` agora refaz só as faces cujo estilo mudou.
 
+**Uploads sem espera.** `UploadScope` copia texturas e geometria num command buffer próprio (`kUploads = 3`, com a memória de staging mantida entre usos). Nenhum quadro espera por ele e ele não espera quadro nenhum: a fila executa na ordem. Antes, cada textura parava a GPU e pedia memória nova ao Windows.
+
+**Modelos indexados.** `weld` (`world/mdl`) junta os cantos de triângulos que são o mesmo vértice em todas as poses; `loadModel` manda também os índices. O corpo do jogador novo, com 57 mil cantos por pose, ocupava 156 MB. Na CPU fica só a primeira pose, que o `padSkin` usa.
+
+Entrada na dm4 ao vivo, com esses dois: todos os modelos prontos em 1,35 s (eram 3,4 s) e pior quadro depois do mapa de 49 ms (era 137 ms).
+
 Medida (demo 4on4 na dm3, 1920x1080 em tela cheia, MSAA 8x, bloom, anisotropia 16x, com outros programas usando a GPU): de cerca de 1200 para 1520 fps. Sem MSAA e bloom: 2270. O MSAA 8x custa cerca de 130 µs de GPU por quadro e o bloom, 115.
 
 `present()` não espera mais a GPU a cada quadro. Há `kFrames = 3` slots (eram 2 na medida abaixo) (`struct Frame`). Cada slot tem o que a CPU reescreve por quadro: command buffer, fence, semáforo de acquire, buffer de luzes e o descriptor dele, buffers do overlay e das partículas.

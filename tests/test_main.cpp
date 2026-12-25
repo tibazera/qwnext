@@ -700,6 +700,16 @@ static void testMdl() {
         qw::MdlModel cold = *m;
         qw::dropFullbright(cold);
         assert(cold.vertsPerPose == 3 && cold.poses.size() == 9);
+        qw::MdlModel two;  // a square in two poses: the shared corners join, except where a pose or the picture tells them apart
+        two.vertsPerPose = 6;
+        for (const float z : {0.0f, 1.0f})
+            for (const auto& c : {std::array<float, 2>{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}}) two.poses.push_back({{c[0], c[1], z}, {c[0], c[1]}});
+        auto apart = two;
+        apart.poses[6 + 3].pos[2] = 5;
+        qw::weld(two);
+        assert(two.vertsPerPose == 4 && two.poses.size() == 8 && (two.indices == std::vector<uint32_t>{0, 1, 2, 0, 2, 3}) && two.poses[7].pos[1] == 1 && two.poses[7].pos[2] == 1);
+        qw::weld(apart);
+        assert(apart.vertsPerPose == 5 && apart.indices[3] == 3);
         std::fill(cold.skin.begin(), cold.skin.end(), uint8_t{230});
         qw::dropFullbright(cold);
         assert(cold.vertsPerPose == 0 && cold.poses.empty());

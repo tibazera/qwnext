@@ -19,7 +19,8 @@ struct MdlModel {
     uint32_t skinWidth = 0, skinHeight = 0;
     std::vector<uint8_t> skin;  // first skin (first of a group), palette indices
     std::vector<std::vector<uint8_t>> moreSkins;  // skins 1 and up (first of a group each), same size
-    uint32_t vertsPerPose = 0;  // 3 * triangles
+    uint32_t vertsPerPose = 0;  // 3 * triangles, until weld
+    std::vector<uint32_t> indices;     // of the triangles' corners in a pose; empty: every three vertices are a triangle
     // Poses in file order: a simple frame is one pose, a group frame contributes all its poses.
     std::vector<MdlVertex> poses;      // poseCount * vertsPerPose
     std::vector<uint32_t> frameFirstPose, frameNumPoses;  // per frame index as the server sends it
@@ -47,6 +48,10 @@ std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& d
 // Gives each texel no triangle uses the colour of the nearest one in use. The rest of a skin is a background (blue around
 // flames, black around players) that filtering and mipmaps pull into the model's edges from afar. loadMdl does its own skins.
 void padSkin(const MdlModel& m, std::vector<uint8_t>& skin);
+
+// Joins the corners that are the same vertex in every pose (a quarter to a sixth is left) and fills `indices`. The last step:
+// the other functions here want whole triangles, except padSkin.
+void weld(MdlModel& m);
 
 // Leaves out every triangle with a fullbright corner: a torch without its fire. May leave none (vertsPerPose 0).
 void dropFullbright(MdlModel& m);

@@ -40,7 +40,7 @@ target_include_directories(qwcore PUBLIC src)
 target_include_directories(qwcore SYSTEM PUBLIC ${stb_SOURCE_DIR})
 target_link_libraries(qwcore PUBLIC Threads::Threads)
 if(WIN32)
-  target_link_libraries(qwcore PUBLIC ws2_32 ntdll)
+  target_link_libraries(qwcore PUBLIC ws2_32 ntdll synchronization)
 endif()
 
 # Live spectator and its map download (POSIX *at() calls, or pinned directory handles on Windows).

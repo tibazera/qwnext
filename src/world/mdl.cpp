@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 #include <utility>
 
 namespace qw {
@@ -253,8 +254,10 @@ void padSkin(const MdlModel& m, std::vector<uint8_t>& skin) {
     std::vector<int> queue;
     size_t work = 0;
     auto take = [&](int i) { if (!used[i]) { used[i] = 1; queue.push_back(i); } };
-    for (uint32_t t = 0; t + 2 < m.vertsPerPose; t += 3) {
-        const float *a = m.poses[t].st, *b = m.poses[t + 1].st, *c = m.poses[t + 2].st;
+    const size_t corners = m.indices.empty() ? m.vertsPerPose : m.indices.size();
+    const auto corner = [&](size_t i) { return m.poses[m.indices.empty() ? i : m.indices[i]].st; };
+    for (size_t t = 0; t + 2 < corners; t += 3) {
+        const float *a = corner(t), *b = corner(t + 1), *c = corner(t + 2);
         auto range = [&](int k, int size, int& lo, int& hi) {
             lo = static_cast<int>(std::clamp(std::min({a[k], b[k], c[k]}) - 1, 0.0f, size - 1.0f));
             hi = static_cast<int>(std::clamp(std::max({a[k], b[k], c[k]}) + 1, 0.0f, size - 1.0f));
@@ -279,6 +282,31 @@ void padSkin(const MdlModel& m, std::vector<uint8_t>& skin) {
         for (const auto& [ok, j] : {std::pair{x > 0, i - 1}, std::pair{x + 1 < w, i + 1}, std::pair{y > 0, i - w}, std::pair{y + 1 < h, i + w}})
             if (ok && !used[j]) { skin[j] = skin[i]; take(j); }
     }
+}
+
+void weld(MdlModel& m) {
+    const uint32_t n = m.vertsPerPose;
+    if (!n || !m.indices.empty() || m.poses.size() % n) return;
+    std::vector<uint64_t> key(n, 1469598103934665603u);  // of a corner's whole life: FNV over its bits in every pose
+    for (size_t p = 0; p < m.poses.size(); p++) {
+        uint32_t bits[5];
+        std::memcpy(bits, &m.poses[p], sizeof bits);
+        for (const uint32_t b : bits) key[p % n] = (key[p % n] ^ b) * 1099511628211u, key[p % n] ^= key[p % n] >> 29;
+    }
+    std::unordered_map<uint64_t, uint32_t> seen;
+    std::vector<uint32_t> keep;
+    m.indices.reserve(n);
+    for (uint32_t i = 0; i < n; i++) {
+        const auto [it, fresh] = seen.try_emplace(key[i], static_cast<uint32_t>(keep.size()));
+        if (fresh) keep.push_back(i);
+        m.indices.push_back(it->second);
+    }
+    size_t out = 0;
+    for (size_t p = 0; p < m.poses.size(); p += n)
+        for (const uint32_t i : keep) m.poses[out++] = m.poses[p + i];
+    m.poses.resize(out);
+    m.poses.shrink_to_fit();
+    m.vertsPerPose = static_cast<uint32_t>(keep.size());
 }
 
 void dropFullbright(MdlModel& m) {

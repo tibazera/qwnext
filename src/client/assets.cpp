@@ -126,6 +126,7 @@ bool Assets::step(std::string& err, bool wait) {
         reading_ = std::async(std::launch::async, [this] {
             parallel(names_.size(), [this](size_t i) {
                 Loaded l = readModel(names_[i]);
+                if (l.mdl) weld(*l.mdl);
                 const std::lock_guard<std::mutex> lock(mutex_);
                 read_.emplace_back(names_[i], std::move(l));
             });
@@ -385,6 +386,10 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
         if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}, {}};
         body_.models.insert(handle);
     }
+    if (from.mdl && handle >= 0) {  // the GPU has them; the first pose stays for padSkin
+        from.mdl->poses.resize(from.mdl->vertsPerPose);
+        from.mdl->poses.shrink_to_fit();
+    }
     return models_.insert_or_assign(key, std::make_pair(handle, std::move(from.mdl))).first->second;
 }
 
@@ -476,6 +481,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (it == models_.end()) {
             if (pending_.count(key)) continue;  // on its way
             Loaded l = readModel(key);
+            if (l.mdl) weld(*l.mdl);
             if (l.mdl && flame) dropFullbright(*l.mdl);
             addModel(flame ? kStick : key, std::move(l));
             it = models_.find(flame ? kStick : key);
