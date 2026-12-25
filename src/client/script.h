@@ -42,6 +42,9 @@ std::string aliasArguments(const std::string& body, const std::vector<std::strin
 // and the powerup held, by its bit in STAT_ITEMS. strength: the v_...cshift settings.
 std::array<float, 4> screenTint(int items, double damage, bool armour, double bonus, const std::function<double(const char*)>& strength);
 
+// A line of the server as shown: level 3 (chat) starts again at a carriage return and loses its colour codes; "" = not to be shown.
+std::string printLine(int level, const std::string& raw);
+
 // cvars that exist only for scripts and messages, with ezQuake's defaults.
 const std::map<std::string, std::string>& scriptDefaults();
 

@@ -1,0 +1,63 @@
+#include "client/obituary.h"
+
+namespace qw {
+namespace {
+enum Kind { By, Kills, Alone, Suicide, Mate, KillsMate };  // Y killed X, X killed Y, X died, X killed themself, a teammate killed X, X killed a teammate
+constexpr struct { Kind kind; const char *before, *after, *weapon; } kLines[] = {
+    {By, " was ax-murdered by ", "", "axe"}, {By, " was axed to pieces by ", "", "axe"},
+    {By, " chewed on ", "'s boomstick", "sg"}, {By, " was lead poisoned by ", "", "sg"},
+    {By, " ate 2 loads of ", "'s buckshot", "ssg"}, {By, " ate 8 loads of ", "'s buckshot", "ssg"},
+    {By, " was nailed by ", "", "ng"}, {By, " was body pierced by ", "", "ng"},
+    {By, " was punctured by ", "", "sng"}, {By, " was perforated by ", "", "sng"}, {By, " was ventilated by ", "", "sng"}, {By, " was straw-cuttered by ", "", "sng"},
+    {By, " eats ", "'s pineapple", "gl"}, {By, " was gibbed by ", "'s grenade", "gl"},
+    {By, " rides ", "'s rocket", "rl"}, {By, " was gibbed by ", "'s rocket", "rl"}, {By, " was brutalized by ", "'s quad rocket", "rl"},
+    {By, " was smeared by ", "'s quad rocket", "rl"}, {Kills, " rips ", " a new one", "rl"},
+    {By, " accepts ", "'s shaft", "lg"}, {By, " accepts ", "'s discharge", "lg"}, {By, " drains ", "'s batteries", "lg"}, {By, " gets a natural disaster from ", "", "lg"},
+    {By, " was railed by ", "", "rail"}, {By, " was instagibbed by ", "", "rail"},
+    {By, " was telefragged by ", "", "tele"}, {Mate, " was telefragged by his teammate", "", "tele"}, {Mate, " was telefragged by her teammate", "", "tele"},
+    {By, " softens ", "'s fall", "stomp"}, {By, " tried to catch ", "", "stomp"}, {By, " was crushed by ", "", "stomp"}, {By, " was jumped by ", "", "stomp"},
+    {By, " was literally stomped into particles by ", "", "stomp"}, {Kills, " stomps ", "", "stomp"},
+    {Mate, " was crushed by his teammate", "", "stomp"}, {Mate, " was crushed by her teammate", "", "stomp"},
+    {Mate, " was jumped by his teammate", "", "stomp"}, {Mate, " was jumped by her teammate", "", "stomp"},
+    {Kills, " squishes ", "", "squish"}, {KillsMate, " squished a teammate", "", "squish"}, {Alone, " was squished", "", "squish"},
+    {KillsMate, " mows down a teammate", "", "team"}, {KillsMate, " checks his glasses", "", "team"}, {KillsMate, " checks her glasses", "", "team"},
+    {KillsMate, " gets a frag for the other team", "", "team"}, {KillsMate, " loses another friend", "", "team"},
+    {Suicide, " tries to put the pin back in", "", "gl"}, {Suicide, " becomes bored with life", "", "rl"}, {Suicide, " discovers blast radius", "", "rl"},
+    {Suicide, " electrocutes himself", "", "lg"}, {Suicide, " electrocutes herself", "", "lg"}, {Suicide, " railcutes himself", "", "rail"}, {Suicide, " railcutes herself", "", "rail"},
+    {Suicide, " discharges into the slime", "", "lg"}, {Suicide, " discharges into the lava", "", "lg"}, {Suicide, " discharges into the water", "", "lg"},
+    {Suicide, " heats up the water", "", "lg"}, {Suicide, " suicides", "", ""},
+    {Alone, " sleeps with the fishes", "", "water"}, {Alone, " sucks it down", "", "water"},
+    {Alone, " gulped a load of slime", "", "slime"}, {Alone, " can't exist on slime alone", "", "slime"},
+    {Alone, " burst into flames", "", "lava"}, {Alone, " turned into hot slag", "", "lava"}, {Alone, " visits the Volcano God", "", "lava"},
+    {Alone, " cratered", "", "fall"}, {Alone, " fell to his death", "", "fall"}, {Alone, " fell to her death", "", "fall"},
+    {Alone, " blew up", "", "trap"}, {Alone, " was spiked", "", "trap"}, {Alone, " was zapped", "", "trap"}, {Alone, " ate a lavaball", "", "trap"},
+    {Alone, " died", "", ""}, {Alone, " tried to leave", "", ""},
+};
+}  // namespace
+
+std::optional<Obituary> readObituary(const std::string& line, const std::vector<std::string>& names) {
+    for (const std::string& a : names) {
+        if (a.empty() || !line.starts_with(a)) continue;
+        const std::string_view rest = std::string_view(line).substr(a.size());
+        for (const auto& l : kLines) {
+            if (!rest.starts_with(l.before)) continue;
+            const std::string_view tail = rest.substr(std::string_view(l.before).size());
+            if (l.kind == Alone || l.kind == Suicide || l.kind == Mate || l.kind == KillsMate) {
+                if (!tail.empty()) continue;
+                Obituary o{l.kind == KillsMate ? a : "", l.kind == KillsMate ? "" : a, l.weapon, l.kind == Suicide, l.kind == Mate || l.kind == KillsMate};
+                return o;
+            }
+            for (const std::string& b : names) {  // "'" alone after a name that ends in s; "!" closes KTX's instagib lines
+                if (b.empty() || !tail.starts_with(b)) continue;
+                std::string_view end = tail.substr(b.size());
+                if (end.ends_with('!')) end.remove_suffix(1);
+                const std::string_view after = l.after;
+                if (end != after && !(after.starts_with("'s") && end.starts_with("'") && end.substr(1) == after.substr(2))) continue;
+                return l.kind == By ? Obituary{b, a, l.weapon} : Obituary{a, b, l.weapon};
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace qw

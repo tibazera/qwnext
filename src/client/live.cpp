@@ -650,13 +650,7 @@ bool Session::start(bool wait) {
     SvcEvents ev;
     ev.stufftext = [this](const std::string& s) { onStufftext(s); };
     ev.print = [this](int lvl, const std::string& s) {
-        std::string raw = s;
-        if (lvl == 3) {  // chat: a carriage return starts the line again (a nick in place of the name), and the colour codes are not shown
-            if (raw.find("#inlay#") != std::string::npos) return;  // ezQuake's table of the team, sent as chat
-            if (const size_t cr = raw.rfind('\r'); cr != std::string::npos && raw.find_first_not_of("\r\n", cr) != std::string::npos) raw.erase(0, cr + 1);
-            raw = plainText(raw);
-        }
-        const std::string t = qwReadable(raw);  // drops the line breaks too
+        const std::string t = printLine(lvl, s);
         log("print", std::to_string(lvl) + " " + t);
         if (!t.empty()) {
             lastPrint_ = t;

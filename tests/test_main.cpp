@@ -1,6 +1,7 @@
 #include "net/browser.h"
 #include "client/arsenal.h"
 #include "client/settings.h"
+#include "client/obituary.h"
 #include "client/sbar.h"
 #include "client/script.h"
 #include "client/teamplay.h"
@@ -2066,9 +2067,12 @@ static void testCharset() {
 
 static void testArsenal() {
     assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
-    assert(killWeapon("bob rides me's rocket", "me") == "rl" && killWeapon("bob accepts me's shaft", "me") == "lg" && killWeapon("bob was nailed by me", "me") == "ng");
-    assert(killWeapon("me rips bob a new one", "me") == "rl" && killWeapon("me rides bob's rocket", "me").empty() && killWeapon("bob rides some's rocket", "me").empty());
-    assert(killWeapon("eve: bob rides me's rocket", "me").empty() && killWeapon("bob rides 's rocket", "").empty());
+    const std::vector<std::string> who{"me", "bob", "", "bob rides", "chris"};
+    const auto o = [&](const char* line) { const auto r = readObituary(line, who); return r ? r->killer + ">" + r->weapon + ">" + r->victim + (r->suicide ? "!" : "") + (r->teamkill ? "=" : "") : "none"; };
+    assert(o("bob rides me's rocket") == "me>rl>bob" && o("bob accepts me's shaft") == "me>lg>bob" && o("bob was nailed by me") == "me>ng>bob" && o("bob was axed to pieces by me!") == "me>axe>bob");
+    assert(o("me rips bob a new one") == "me>rl>bob" && o("me rides chris' rocket") == "chris>rl>me" && o("bob rides some's rocket") == "none");
+    assert(o("eve: bob rides me's rocket") == "none" && o("bob rides 's rocket") == "none" && o("bob died of joy") == "none");
+    assert(o("me discovers blast radius") == ">rl>me!" && o("bob mows down a teammate") == "bob>team>=" && o("bob was telefragged by his teammate") == ">tele>bob=" && o("me cratered") == ">fall>me");
     const WeaponSkin s = parseSkin("rl", "x", "name Um Dois\r\nfrags 50\nauthor eu\nlixo\nfrags\n");
     assert(s.name == "Um Dois" && s.frags == 50 && s.author == "eu" && skinId("a_b-1") && !skinId("../a") && !skinId("A") && !skinId(""));
     Settings c = Settings::parse("weapon_skin rl moderno\nweapon_skin zz a\nweapon_skin lg ../x\nruleset qcon\n");

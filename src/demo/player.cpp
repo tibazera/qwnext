@@ -1,5 +1,7 @@
 #include "demo/player.h"
 
+#include "client/script.h"
+
 #include <cctype>
 #include <cstring>
 #include <fstream>
@@ -32,6 +34,14 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path) {
         if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
     };
     ev.disconnect = [this](const std::string&) { finished_ = true; };
+    ev.print = [this](int level, const std::string& s) {
+        const std::string t = printLine(level, s);
+        if (mvdTime_ != printTime_) printed_.clear();
+        printTime_ = mvdTime_;
+        if (t.empty() || prints_.size() >= 256) return;
+        if (mvd_ && !printed_.insert(t).second) return;  // an MVD keeps a copy of a team message for each player who got it
+        prints_.push_back(t);
+    };
     parser_ = std::make_unique<SvcParser>(ev);
     if (!reader_.ok()) { error_ = "cannot open " + path; return; }
     std::string ext = path.size() >= 4 ? path.substr(path.size() - 4) : "";

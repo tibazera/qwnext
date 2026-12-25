@@ -1,5 +1,7 @@
 #include "client/script.h"
 
+#include "proto/qwchar.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -168,6 +170,16 @@ std::string aliasArguments(const std::string& body, const std::vector<std::strin
     return out;
 }
 
+std::string printLine(int level, const std::string& s) {
+    std::string raw = s;
+    if (level == 3) {  // a carriage return: a nick in place of the name
+        if (raw.find("#inlay#") != std::string::npos) return {};  // ezQuake's table of the team, sent as chat
+        if (const size_t cr = raw.rfind('\r'); cr != std::string::npos && raw.find_first_not_of("\r\n", cr) != std::string::npos) raw.erase(0, cr + 1);
+        raw = plainText(raw);
+    }
+    return qwReadable(raw);  // drops the line breaks too
+}
+
 std::array<float, 4> screenTint(int items, double damage, bool armour, double bonus, const std::function<double(const char*)>& strength) {
     std::array<float, 4> out{};  // V_CalcBlend: each colour over the ones before
     const auto add = [&](float r, float g, float b, double percent) {
@@ -190,7 +202,7 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = {
-        {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
+        {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
         {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},
         {"tp_name_rl", "{&cf13rl&cfff}"}, {"tp_name_lg", "{&c2aalg&cfff}"}, {"tp_name_rlg", "{&cf13rl&cfff}{&c2aag&cfff}"},

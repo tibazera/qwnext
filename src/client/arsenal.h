@@ -27,9 +27,6 @@ std::vector<WeaponSkin> findSkins(const Vfs& vfs);  // by weapon, then the easie
 // moves as the original does). False if it has some other number of frames.
 bool fitModel(const MdlModel& original, MdlModel& m);
 
-// Which weapon `me` killed with, from the server's obituary (KTX and the original game); "" = not a kill of ours.
-std::string killWeapon(const std::string& line, const std::string& me);
-
 // The frags of this computer, "rl 12" a line. ponytail: a plain file anybody can edit; a skin that must be earned
 // for real needs a server that keeps the count.
 std::map<std::string, int> loadFrags(const std::string& path);

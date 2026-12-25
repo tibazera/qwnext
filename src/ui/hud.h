@@ -21,6 +21,11 @@ struct HudState {
     // The tracked or own player's QW stats; health < 0 = none (free camera, not connected).
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0;
     int shells = 0, nails = 0, rockets = 0, cells = 0;
+    struct Kill {  // the frag list (r_tracker); look: good, bad, team or self, as seen by the player shown
+        std::string killer, weapon, victim, look;
+    };
+    std::vector<Kill> kills;
+    bool killsRight = true;
     bool pain = false;    // hurt in the last 0.2 s
     double now = 0;       // seconds, for the weapons that flash when taken
     struct Frags {  // the four best, on Quake's bar: "[12]" for our own

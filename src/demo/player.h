@@ -2,7 +2,9 @@
 #pragma once
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 #include "demo/qwd.h"
 #include "proto/svc.h"
@@ -26,6 +28,7 @@ public:
     double time() const { return clock_; }       // seconds since the first record
     const SvcParser& parser() const { return *parser_; }
     double nextTime() const;                     // clock value at which the next record is due; time() when unknown
+    std::vector<std::string> takePrints() { return std::exchange(prints_, {}); }  // chat and deaths since the last call
     int serverdataCount() const { return serverdatas_; }  // bumps on every svc_serverdata (map change)
 
 private:
@@ -36,6 +39,9 @@ private:
     size_t mvdPos_ = 0;
     double mvdTime_ = 0;  // time of the last record read (MVD times are milliseconds since the previous record)
     int mvdSeq_ = 0;      // frame number: a new one each time the record time moves (ezQuake CL_PeekDemoTime)
+    std::vector<std::string> prints_;
+    std::set<std::string> printed_;  // those of the moment printTime_
+    double printTime_ = -1;
     QwdReader reader_;
     std::unique_ptr<SvcParser> parser_;
     std::optional<QwdRecord> pending_;  // next record, read ahead to know its time

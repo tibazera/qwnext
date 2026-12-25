@@ -71,7 +71,7 @@ Uma skin é uma pasta `arsenal/ARMA/ID` na pasta do jogo ou num `.pk3`, com ARMA
 
 O que faltar na pasta vem da nossa arte. `fitModel` encaixa o modelo: escala e centro do original, para nada tampar a tela nem deixar um projétil mais visível. Um modelo de um quadro só anda com o recuo do original; com outro número de quadros é recusado, com aviso no terminal.
 
-**Conquista:** `killWeapon` lê a mensagem de morte (KTX e jogo original) e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
+**Conquista:** `readObituary` lê a mensagem de morte (ver "Lista de frags") e `arsenal.txt`, ao lado do `qwnext.cfg`, guarda os frags por arma. A skin liberada no meio da partida só veste depois dela, porque a troca recarrega o mapa. `ponytail:` o arquivo é local e qualquer um edita; conquista de verdade precisa de um servidor que conte. Só o próprio jogador vê as skins que usa.
 
 ## Itens simples (`gl_simpleitems`)
 
@@ -279,6 +279,15 @@ Testes: `testScript`, `testTeamplay`.
 ### Dano, itens e powerups na tela (`screenTint`)
 
 `svc_damage` avermelha a visão (mais claro quando a armadura segurou), e quad, traje, anel e pentagrama a tingem enquanto duram, com as cores e o tempo do ezQuake. A força vem de `v_damagecshift` (0,2), `v_quadcshift`, `v_suitcshift`, `v_ringcshift` e `v_pentcshift` (0,5); `cl_bonusflash 1` liga o clarão dourado ao pegar um item. Fica por baixo do HUD. ponytail: sem o tranco da câmera (`v_kicktime`, `v_gunkick`), que o ezQuake traz desligado.
+
+### Lista de frags (`r_tracker`, `obituary.{h,cpp}`)
+
+`readObituary` lê as mensagens de morte do servidor (as do `fragfile.dat` do ezQuake para DM e TDM: jogo original, KTPro e KTX) e diz quem matou, quem morreu e com que arma. O nome precisa ser o de um jogador presente, então o chat não engana. Vale ao vivo e em demos, e é também o que conta os frags do arsenal.
+
+- **Na tela:** quem matou, o ícone da arma (com a skin em uso) e quem morreu. Verde: frag nosso ou do time; vermelho: morte nossa ou do time; amarelo: fogo amigo.
+- **Ajustes:** `r_tracker` (1), `r_tracker_frags` (2 todos, 1 só os nossos), `r_tracker_messages` (20), `r_tracker_time` (4 s), `r_tracker_align_right` (1).
+- **`con_fragmessages`:** 1 mostra a frase do servidor no console e na tela, 2 só no console, 0 em lugar nenhum.
+- ponytail: a tabela está no código e o `fragfile.dat` não é lido, então mods com outras armas (TF) ficam só com a frase; sem sequências de frags, bandeiras e `r_tracker_pickups`.
 
 ### Velocidades, foto, senha e rcon
 

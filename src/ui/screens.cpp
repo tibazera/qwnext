@@ -171,6 +171,12 @@ struct Screens::Impl {
         std::string src, left, top, width, height;
         bool operator==(const Piece&) const = default;
     };
+    struct Kill {
+        std::string killer, icon, how, victim, look;  // icon: the weapon's picture, or how: the death in words
+        bool operator==(const Kill&) const = default;
+    };
+    std::vector<Kill> kills;
+    std::string killsSide = "right";
     std::vector<Piece> pieces;
     std::vector<HudState::Frags> best;
     int heldItems = -1;  // to see which weapons are new
@@ -480,6 +486,16 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     hc.RegisterArray<std::vector<Screens::Impl::Piece>>();
     hc.Bind("pieces", &m.pieces);
+    if (auto p = hc.RegisterStruct<Screens::Impl::Kill>()) {
+        p.RegisterMember("killer", &Screens::Impl::Kill::killer);
+        p.RegisterMember("icon", &Screens::Impl::Kill::icon);
+        p.RegisterMember("how", &Screens::Impl::Kill::how);
+        p.RegisterMember("victim", &Screens::Impl::Kill::victim);
+        p.RegisterMember("look", &Screens::Impl::Kill::look);
+    }
+    hc.RegisterArray<std::vector<Screens::Impl::Kill>>();
+    hc.Bind("kills", &m.kills);
+    hc.Bind("kills_side", &m.killsSide);
     if (auto p = hc.RegisterStruct<HudState::Frags>()) {
         p.RegisterMember("frags", &HudState::Frags::frags);
         p.RegisterMember("top", &HudState::Frags::top);
@@ -1004,6 +1020,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {4096, "AXE", -1}, {1, "SG", 0}, {2, "SSG", 0}, {4, "NG", 1}, {8, "SNG", 1}, {16, "GL", 2}, {32, "RL", 2}, {64, "LG", 3}};
         m.findIcons(settings.weaponSkins);
         const int ammoOf[4] = {hud->shells, hud->nails, hud->rockets, hud->cells};
+        static const std::map<std::string, const char*> kHow = {{"tele", "telefrag"}, {"stomp", "pisão"}, {"squish", "esmagamento"}, {"rail", "rail"}, {"water", "afogamento"},
+            {"slime", "slime"}, {"lava", "lava"}, {"fall", "queda"}, {"trap", "armadilha"}, {"team", "fogo amigo"}, {"", "morte"}};
+        std::vector<Impl::Kill> kills;
+        if (!menu.open)
+            for (const HudState::Kill& k : hud->kills) {
+                const auto w = m.weaponIcons.find(k.weapon);
+                const auto how = kHow.find(k.weapon);
+                const bool pic = m.hasArt && w != m.weaponIcons.end();
+                kills.push_back({k.killer, pic ? w->second : "", pic ? "" : how != kHow.end() ? m.t(how->second) : k.weapon, k.victim, k.look});
+            }
+        sync(m.hudModel, "kills", m.kills, kills);
+        sync(m.hudModel, "kills_side", m.killsSide, std::string(hud->killsRight ? "right" : "left"));
         std::vector<Weapon> ws;
         for (int k = 0; k < 8; k++) {
             const auto& w = kWeapons[k];

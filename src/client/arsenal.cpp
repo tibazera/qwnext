@@ -126,24 +126,6 @@ bool fitModel(const MdlModel& original, MdlModel& m) {
     return true;
 }
 
-std::string killWeapon(const std::string& line, const std::string& me) {
-    static constexpr struct { const char *before, *after, *weapon; } kDeaths[] = {
-        {" was ax-murdered by ", "", "axe"}, {" was axed to pieces by ", "!", "axe"},
-        {" chewed on ", "'s boomstick", "sg"}, {" was lead poisoned by ", "", "sg"},
-        {" ate 2 loads of ", "'s buckshot", "ssg"}, {" ate 8 loads of ", "'s buckshot", "ssg"},
-        {" was nailed by ", "", "ng"}, {" was body pierced by ", "", "ng"},
-        {" was punctured by ", "", "sng"}, {" was perforated by ", "", "sng"}, {" was ventilated by ", "", "sng"}, {" was straw-cuttered by ", "", "sng"},
-        {" eats ", "'s pineapple", "gl"}, {" was gibbed by ", "'s grenade", "gl"},
-        {" rides ", "'s rocket", "rl"}, {" was gibbed by ", "'s rocket", "rl"}, {" was brutalized by ", "'s quad rocket", "rl"}, {" was smeared by ", "'s quad rocket", "rl"},
-        {" accepts ", "'s shaft", "lg"}, {" accepts ", "'s discharge", "lg"}, {" drains ", "'s batteries", "lg"}, {" gets a natural disaster from ", "", "lg"}};
-    if (me.empty() || line.find(": ") != std::string::npos) return {};  // chat
-    for (const auto& d : kDeaths) {
-        const std::string end = d.before + me + d.after;
-        if (line.size() > end.size() && line.ends_with(end)) return d.weapon;
-    }
-    return line.starts_with(me + " rips ") && line.ends_with(" a new one") ? "rl" : "";
-}
-
 std::map<std::string, int> loadFrags(const std::string& path) {
     std::map<std::string, int> out;
     std::ifstream f(utf8Path(path));

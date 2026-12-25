@@ -46,6 +46,7 @@
 #include "client/motion.h"
 #include "app/smooth.h"
 #include <stb_image_write.h>
+#include "client/obituary.h"
 #include "client/script.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
@@ -544,6 +545,47 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
+    // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
+    std::deque<std::pair<double, qw::HudState::Kill>> kills;
+    auto showPrints = [&](const std::vector<std::string>& lines, const qw::SvcParser& ps, double wall) {
+        if (lines.empty()) return;
+        std::vector<std::string> names, teams;
+        for (const qw::PlayerInfo& p : ps.players) {
+            names.push_back(qw::qwReadable(qw::infoStr(p.userinfo, "name")));
+            teams.push_back(qw::infoStr(p.userinfo, "team"));
+        }
+        const auto tp = ps.serverinfo.find("teamplay");
+        const bool teamGame = tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0;
+        const int me = playing() ? ps.playernum : scene.tracked;
+        const std::string myName = me >= 0 ? names[static_cast<size_t>(me)] : "", myTeam = me >= 0 ? teams[static_cast<size_t>(me)] : "";
+        const auto ours = [&](const std::string& n) {  // us, or our team
+            if (n.empty() || myName.empty()) return false;
+            const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
+            return n == myName || (teamGame && at < teams.size() && teams[at] == myTeam);
+        };
+        for (const std::string& line : lines) {
+            const auto o = qw::readObituary(line, names);
+            const int where = o ? cvarInt("con_fragmessages") : 1;  // 2: only in the console
+            if (where) console.print(line);
+            if (where == 1) notifyLines.push_back({wall, line});
+            if (!o) continue;
+            const bool mine = !myName.empty() && (o->killer == myName || o->victim == myName);
+            if (cvarInt("r_tracker") && (cvarInt("r_tracker_frags") == 2 || (cvarInt("r_tracker_frags") == 1 && mine))) {
+                const bool friends = o->teamkill || (!o->killer.empty() && !o->victim.empty() && ours(o->killer) && ours(o->victim));
+                const char* look = friends ? "team" : ours(o->victim) ? "bad" : ours(o->killer) ? "good" : "";
+                kills.push_back({wall, {o->killer, o->weapon, o->victim.empty() ? "aliado" : o->victim, look}});
+                if (o->killer.empty() && o->teamkill) kills.back().second.killer = "aliado";
+                if (o->suicide) kills.back().second.look = ours(o->victim) ? "bad self" : "self";
+            }
+            if (!playing() || o->killer != myName || o->victim == myName) continue;
+            if (std::none_of(qw::weapons().begin(), qw::weapons().end(), [&](const auto& w) { return o->weapon == w.id; })) continue;
+            const int now = ++frags[o->weapon];
+            qw::saveFrags(fragsPath, frags);
+            for (const qw::WeaponSkin& s : skins)
+                if (s.weapon == o->weapon && s.frags == now) notifyLines.push_back({wall, "Skin liberada: " + s.name});
+            screens->setArsenal(skins, frags);
+        }
+    };
     // 0 off, 1 on; the modes from `duel` on count only in deathmatch 1.
     auto weaponMode = [&](const std::string& n, int duel) {
         const int m = cvarInt(n);
@@ -970,6 +1012,7 @@ int main(int argc, char** argv) {
             effects.reset();
             soundSeen = demo->parser().soundEventCount;  // no burst of the skipped sounds
             tempSeen = demo->parser().tempEventCount;
+            demo->takePrints();
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
@@ -1615,18 +1658,7 @@ int main(int argc, char** argv) {
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
                 for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
-                for (const std::string& line : session->takePrints()) {  // chat and frags: the console, and a few seconds on screen
-                    console.print(line);
-                    notifyLines.push_back({wall, line});
-                    if (!playing()) continue;
-                    const std::string with = qw::killWeapon(line, qw::qwReadable(qw::infoStr(session->parser().players[session->parser().playernum].userinfo, "name")));
-                    if (with.empty()) continue;
-                    const int now = ++frags[with];
-                    qw::saveFrags(fragsPath, frags);
-                    for (const qw::WeaponSkin& s : skins)
-                        if (s.weapon == with && s.frags == now) notifyLines.push_back({wall, "Skin liberada: " + s.name});
-                    screens->setArsenal(skins, frags);
-                }
+                showPrints(session->takePrints(), session->parser(), wall);
             }
             drive();
             if (ready && session && !playing()) {  // Cam_Lock: whom we follow decides what the server sends (stats, sounds, what is in sight)
@@ -1655,6 +1687,7 @@ int main(int argc, char** argv) {
                 closeSource(why);
             } else {
                 ready = true;
+                if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall);
             }
         }
         // Between a new serverdata and its first world frame (live signon, or the gap inside a demo), the old map
@@ -1936,6 +1969,11 @@ int main(int argc, char** argv) {
             while (!notifyLines.empty() && (notifyLines.size() > static_cast<size_t>(settings.notifyLines) || wall - notifyLines.front().first > settings.notifyTime))
                 notifyLines.pop_front();
             for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
+            const int most = std::clamp(cvarInt("r_tracker_messages"), 0, 30);
+            const double keep = std::atof(cvar("r_tracker_time").value_or("4").c_str());
+            while (!kills.empty() && (kills.size() > static_cast<size_t>(most) || wall - kills.front().first > keep || wall < kills.front().first)) kills.pop_front();
+            for (const auto& [t, k] : kills) hs.kills.push_back(k);
+            hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
                 // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then
