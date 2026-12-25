@@ -111,6 +111,8 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 #kills .self i, #kills .self img { margin-left: 0; }
 #kills .good b { color: #7cf07c; }
 #kills .bad b, #kills .bad span { color: #ff8f7d; }
+#kills .streak i { color: #ffb347; }
+#kills .us b { color: #7cf07c; }
 #kills .team b, #kills .team span { color: #f2d15c; }
 #center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
 #center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }

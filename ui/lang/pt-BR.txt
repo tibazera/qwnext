@@ -449,3 +449,4 @@ Darker view behind the scoreboard = Escurecer o jogo atrás do placar
 Time of day on the scoreboard = Hora no placar
 A little = Um pouco
 Much = Muito
+Frag streaks in the frag list = Sequências de frags na lista de mortes

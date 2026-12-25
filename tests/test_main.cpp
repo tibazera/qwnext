@@ -2536,6 +2536,7 @@ static void testArsenal() {
     assert(weaponOf("progs/missile.mdl") == "rl" && weaponOf("progs/spike.mdl") == "ng" && weaponOf("progs/player.mdl").empty());
     const std::vector<std::string> who{"me", "bob", "", "bob rides", "chris"};
     const auto o = [&](const char* line) { const auto r = readObituary(line, who); return r ? r->killer + ">" + r->weapon + ">" + r->victim + (r->suicide ? "!" : "") + (r->teamkill ? "=" : "") : "none"; };
+    assert(streakName(4, false).empty() && streakName(5, true) == "on a killing spree" && streakName(6, true).empty() && streakName(12, false) == "on a rampage");
     assert(o("bob rides me's rocket") == "me>rl>bob" && o("bob accepts me's shaft") == "me>lg>bob" && o("bob was nailed by me") == "me>ng>bob" && o("bob was axed to pieces by me!") == "me>axe>bob");
     assert(o("me rips bob a new one") == "me>rl>bob" && o("me rides chris' rocket") == "chris>rl>me" && o("bob rides some's rocket") == "none");
     assert(o("eve: bob rides me's rocket") == "none" && o("bob rides 's rocket") == "none" && o("bob died of joy") == "none");

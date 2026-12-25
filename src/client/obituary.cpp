@@ -1,5 +1,7 @@
 #include "client/obituary.h"
 
+#include <utility>
+
 namespace qw {
 namespace {
 enum Kind { By, Kills, Alone, Suicide, Mate, KillsMate };  // Y killed X, X killed Y, X died, X killed themself, a teammate killed X, X killed a teammate
@@ -58,6 +60,13 @@ std::optional<Obituary> readObituary(const std::string& line, const std::vector<
         }
     }
     return std::nullopt;
+}
+
+std::string streakName(int frags, bool exact) {
+    static constexpr std::pair<int, const char*> kNames[] = {{100, "teh chet"}, {50, "the master now"}, {20, "godlike"}, {15, "unstoppable"}, {10, "on a rampage"}, {5, "on a killing spree"}};
+    for (const auto& [n, name] : kNames)
+        if (frags >= n) return exact && frags != n ? "" : name;
+    return "";
 }
 
 }  // namespace qw

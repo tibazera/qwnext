@@ -1010,6 +1010,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
             pick("hud", "Over players", "scr_autoid", std::to_string(settings.autoId), {{"Nothing", "0"}, {"Name", "1"}, {"+ bars", "2"}, {"+ armor", "3"}, {"+ RL", "4"}, {"+ weapon", "5"}}),
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
+            toggle("hud", "Frag streaks in the frag list", "r_tracker_streaks", var("r_tracker_streaks") != "0", "Shown", "Hidden"),
             toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
             toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
             pick("hud", "Scoreboard size", "scr_scoreboard_scale", var("scr_scoreboard_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),

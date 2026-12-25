@@ -618,7 +618,7 @@ int main(int argc, char** argv) {
     std::string ownFrag;
     double fragAt = -1;
     int fragSlot = -1;
-    struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0; };
+    struct Tally { int kills = 0, deaths = 0, mates = 0, self = 0, streak = 0; };
     std::map<std::string, Tally> tally;  // by name, out of the death messages: of this match, or since we came
     struct { int server = -1; double now = 0; bool standby = false; } tallied;
     std::string hudFolder, crossNow[2];  // the drawn crosshair and its outline, by the names of their pictures
@@ -740,6 +740,16 @@ int main(int argc, char** argv) {
                 if (o->killer.empty() && o->teamkill) kills.back().second.killer = "teammate";
                 if (o->suicide) kills.back().second.look = ours(o->victim) ? "bad self" : "self";
             }
+            // r_tracker_streaks: frags in a row without dying, told at 5, 10, 15, 20, 50 and 100 and when they end
+            const std::string dead = o->victim.empty() && o->suicide ? o->killer : o->victim;
+            const auto tell = [&](const std::string& who, const std::string& what, const std::string& by) {
+                if (cvarInt("r_tracker") && cvarInt("r_tracker_streaks")) kills.push_back({wall, {who, what, by, ours(who) ? "streak us" : "streak"}});
+            };
+            if (!o->suicide && !o->teamkill && !o->killer.empty())
+                if (const int n = ++tally[o->killer].streak; !qw::streakName(n, true).empty()) tell(o->killer, "is " + qw::streakName(n, true) + " (" + std::to_string(n) + " kills)", "");
+            if (!dead.empty())
+                if (const int n = std::exchange(tally[dead].streak, 0); !qw::streakName(n, false).empty())
+                    tell(dead, "streak of " + std::to_string(n) + (o->suicide ? " ended" : " ended by"), o->suicide ? "" : o->killer.empty() ? "teammate" : o->killer);
             if (!playing() || o->killer != myName || o->victim == myName) continue;
             if (std::none_of(qw::weapons().begin(), qw::weapons().end(), [&](const auto& w) { return o->weapon == w.id; })) continue;
             const int now = ++frags[o->weapon];
