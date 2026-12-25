@@ -862,6 +862,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
             step("efeitos", "Blood", var("r_blood") == "0" ? m.t("Off") : var("r_blood") + "x", "r_blood " + num(std::max(0.f, std::strtof(var("r_blood").c_str(), nullptr) - 0.5f), "%.1f"),
                  "r_blood " + num(std::min(3.f, std::strtof(var("r_blood").c_str(), nullptr) + 0.5f), "%.1f")),
+            words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
+                std::vector<Swatch> s;
+                for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), std::strtof(var("cl_rollangle").c_str(), nullptr) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
+                return s;
+            }()),
+            words("efeitos", "Jolt when hurt", "v_kicktime", {
+                {"transparent", "v_kicktime 0", var("v_kicktime") == "0", m.t("Off")},
+                {"transparent", "v_kicktime 0.5; v_kickroll 0.6; v_kickpitch 0.6", var("v_kicktime") != "0", m.t("As in Quake")}}),
+            toggle("efeitos", "Weapon recoil", "v_gunkick", var("v_gunkick") != "0", "On", "Off"),
             toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Gibs", "cl_gibfilter", var("cl_gibfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Muzzle flashes", "cl_muzzleflash", var("cl_muzzleflash") != "0", "On", "Off"),

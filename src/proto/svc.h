@@ -127,7 +127,10 @@ public:
     std::string centerprint;     // the newest svc_centerprint text (raw Quake chars)
     // svc_damage: what our player lost, to armour and to health; and the "bf" of an item taken. Counts of all ever seen.
     int damageArmor = 0, damageBlood = 0;
+    float damageFrom[3] = {0, 0, 0};
     uint64_t damageCount = 0, bonusCount = 0;
+    uint64_t kickCount = 0;  // svc_smallkick and svc_bigkick: our own shots
+    bool kickBig = false;
     uint64_t centerprintCount = 0;  // bumps on each one, so readers see repeats of the same text
     std::array<std::string, 64> lightstyles;  // svc_lightstyle patterns ("m" = normal); index >= 64 ignored
     std::map<std::string, std::string> serverinfo;

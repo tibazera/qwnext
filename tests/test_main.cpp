@@ -5,6 +5,7 @@
 #include "client/sbar.h"
 #include "client/ezhud.h"
 #include "client/fchecks.h"
+#include "client/viewkick.h"
 #include "client/gallery.h"
 #include "client/director.h"
 #include "client/mouse.h"
@@ -2347,6 +2348,28 @@ static void testCharset() {
     fs::remove_all(dir);
 }
 
+static void testViewKick() {
+    qw::ViewKick k;
+    qw::ViewKick::Vars v;
+    k.shot(true);
+    k.hurt(50, 1, 1, v);
+    qw::ViewKick::Out o = k.step(320, 0.05f, v);
+    assert(o.pitch == 0 && o.roll == 0 && o.forward == 0);  // ezQuake's defaults: nothing moves
+    v = {2, 200, 20, 0.5f, 0.6f, 0.6f, true};
+    k = {};
+    for (int i = 0; i < 20; i++) o = k.step(-320, 0.05f, v);
+    assert(std::fabs(o.roll + 2) < 0.001f && o.pitch == 0);
+    k = {};
+    k.shot(false);
+    o = k.step(0, 0.05f, v);
+    assert(o.forward == -1 && o.pitch == -0.5f);
+    for (int i = 0; i < 20; i++) o = k.step(0, 0.05f, v);
+    assert(o.forward == 0);
+    k.hurt(20, -1, 0, v);
+    o = k.step(0, 0.25f, v);
+    assert(o.roll == -12 && std::fabs(k.step(0, 0.25f, v).roll + 6) < 0.001f && k.step(0, 0.1f, v).roll == 0);
+}
+
 static void testFChecks() {
     assert(qw::fRequest("f_version") == "f_version" && qw::fRequest("f_system 12 ") == "f_system" && qw::fRequest("f_modifiedx").empty() && qw::fRequest("say f_version").empty());
     qw::FFacts f{"Dec 25 2026", "Windows", "CPU \"x\"; quit", "GPU $a", 32700};
@@ -2395,6 +2418,7 @@ static void testArsenal() {
 
 int main() {
     testFChecks();
+    testViewKick();
     testArsenal();
     testScript();
     testSbar();

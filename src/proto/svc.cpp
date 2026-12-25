@@ -128,7 +128,7 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             }
             case svc_damage:
                 if (const int armor = r.u8(), blood = r.u8(); !forOthers) damageArmor = armor, damageBlood = blood, ++damageCount;
-                skipCoords(r, 3);
+                for (float& v : damageFrom) { const float at = r.coord(); if (!forOthers) v = at; }
                 break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
@@ -256,9 +256,11 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             }
             case svc_killedmonster:
             case svc_foundsecret:
+            case svc_sellscreen: break;
             case svc_smallkick:
             case svc_bigkick:
-            case svc_sellscreen: break;
+                if (!forOthers) ++kickCount, kickBig = cmd == svc_bigkick;
+                break;
             case svc_updatestat: {
                 int i = r.u8();
                 int v = r.u8();

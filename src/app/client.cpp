@@ -47,6 +47,7 @@
 #include "client/effects.h"
 #include "client/director.h"
 #include "client/gallery.h"
+#include "client/viewkick.h"
 #include "client/fchecks.h"
 #include "client/csqc_host.h"
 #include "client/motion.h"
@@ -589,6 +590,9 @@ int main(int argc, char** argv) {
     double hurt = 0, bonus = 0, hurtAt = 0;  // the red and the gold over the view, in 255ths
     double painUntil = 0;  // the face on the status bar
     uint64_t hurtSeen = 0, bonusSeen = 0;
+    qw::ViewKick viewKick;
+    uint64_t kickHurt = 0, kickShot = 0;
+    double kickAt = 0;
     bool swallowText = false, rawPressed = false;  // the text event of the console key itself
     std::deque<std::pair<double, std::string>> notifyLines;
     uint64_t centerSeen = 0;
@@ -2478,6 +2482,30 @@ int main(int argc, char** argv) {
                     bob = static_cast<float>(std::clamp(b * 0.3 + b * 0.7 * std::sin(c), -7.0, 4.0));
                     cam.origin[2] += bob;
                 }
+                if (const float h = cvarFloat("v_viewheight"); h != 0) cam.origin[2] += std::clamp(h, -7.0f, 4.0f) - bob, bob = std::clamp(h, -7.0f, 4.0f);  // in place of the bob
+                {
+                    qw::ViewKick::Vars k{cvarFloat("cl_rollangle"), cvarFloat("cl_rollspeed"), cvarFloat("cl_rollalpha"), cvarFloat("v_kicktime"), cvarFloat("v_kickroll"), cvarFloat("v_kickpitch"), cvarInt("v_gunkick") != 0};
+                    if (playing() && settings.ruleset != "default") k.rollAngle = std::clamp(k.rollAngle, 0.0f, 5.0f);
+                    float fw[3], rt[3], up[3];
+                    qw::angleVectors(cam.angles, fw, rt, up);
+                    if (ps.damageCount != kickHurt && !ps.mvd) {
+                        float d[3], len = 0;
+                        for (int a = 0; a < 3; a++) d[a] = ps.damageFrom[a] - cam.origin[a], len += d[a] * d[a];
+                        len = std::max(std::sqrt(len), 1.0f);
+                        if (ps.damageCount > kickHurt) viewKick.hurt(std::max(10.0f, static_cast<float>(ps.damageArmor + ps.damageBlood) * 0.5f), (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / len, (d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]) / len, k);
+                    }
+                    if (ps.kickCount > kickShot && !ps.mvd) viewKick.shot(ps.kickBig);
+                    kickHurt = ps.damageCount;
+                    kickShot = ps.kickCount;
+                    const float* v = playing() ? own.velocity : ps.playerStates[scene.tracked].velocity;
+                    const qw::ViewKick::Out o = viewKick.step(v[0] * rt[0] + v[1] * rt[1] + v[2] * rt[2], static_cast<float>(std::clamp(wall - kickAt, 0.0, 0.1)), k);
+                    kickAt = wall;
+                    if (o.pitch != 0 || o.roll != 0 || o.forward != 0) {
+                        cam.angles[0] += o.pitch;
+                        cam.angles[2] += o.roll;
+                        for (int a = 0; a < 3; a++) cam.origin[a] += fw[a] * o.forward;
+                    }
+                }
                 if (settings.chaseCam && !playing()) {  // cl_chasecam: 100 units behind and 16 above, pulled in by walls
                     const float y = cam.angles[1] * 3.14159265f / 180, pi = cam.angles[0] * 3.14159265f / 180;
                     const float back[3] = {cam.origin[0] - std::cos(pi) * std::cos(y) * 100, cam.origin[1] - std::cos(pi) * std::sin(y) * 100,
@@ -2498,7 +2526,7 @@ int main(int argc, char** argv) {
                     scene.entities.push_back({ps.models[wm], ps.playerStates[scene.tracked].weaponframe,
                                               {cam.origin[0] + std::cos(yaw) * std::cos(pitch) * f, cam.origin[1] + std::sin(yaw) * std::cos(pitch) * f,
                                                cam.origin[2] - std::sin(pitch) * f},
-                                              {-cam.angles[0], cam.angles[1], 0}});
+                                              {-cam.angles[0], cam.angles[1], cam.angles[2]}});
                     scene.entities.back().inHand = true;
                 }
                 for (qw::SceneEntity gun : view->weapons) {  // the module's own: placed from the eye, bobbing with it
@@ -2508,6 +2536,7 @@ int main(int argc, char** argv) {
                     for (int k = 0; k < 3; k++) gun.origin[k] = cam.origin[k] + fw[k] * o[0] - rt[k] * o[1] + up[k] * o[2];
                     gun.angles[0] -= cam.angles[0];
                     gun.angles[1] += cam.angles[1];
+                    gun.angles[2] += cam.angles[2];
                     gun.inHand = true;
                     scene.entities.push_back(std::move(gun));
                 }
