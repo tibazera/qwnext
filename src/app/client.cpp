@@ -727,6 +727,13 @@ int main(int argc, char** argv) {
     qw::ChatFilter chatFilter;
     std::map<std::string, double> fAnswered;  // when each f_ question was last answered
     std::vector<std::string> firedTriggers;  // aliases of msg_trigger, run once the lines are shown
+    static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
+                                     "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
+    const auto colorCss = [](int c) {
+        char css[8];
+        std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(qw::kPlayerColors[std::clamp(c, 0, qw::kLastColor)].rgb));
+        return c >= 0 && c < 14 ? std::string(kColor[c]) : std::string(css);
+    };
     auto showPrints = [&](const std::vector<qw::ServerPrint>& lines, const qw::SvcParser& ps, double wall) {
         if (lines.empty()) return;
         std::vector<std::string> names, teams;
@@ -792,6 +799,16 @@ int main(int argc, char** argv) {
                     else console.print("trigger \"" + a + "\" has no matching alias");
                 }
             const auto o = qw::readObituary(plain, names);
+            if (!o && ((plain.starts_with("no weapon") && cvarInt("ignore_no_weapon")) || (plain.starts_with("not enough ammo") && cvarInt("ignore_not_enough_ammo")))) continue;
+            if (const int how = cvarInt("scr_coloredfrags"); o && how) {  // 1: the shirt of each; 2: our side and the other
+                const auto css = [&](const std::string& n) -> std::string {
+                    const auto at = static_cast<size_t>(std::find(names.begin(), names.end(), n) - names.begin());
+                    if (n.empty() || at >= names.size()) return "";
+                    const std::string own = qw::trackerRgb(cvar(ours(n) ? "scr_coloredfrags_team" : "scr_coloredfrags_enemy").value_or(""));
+                    return !own.empty() ? own : how == 2 ? (ours(n) ? "#66dd88" : "#ff7766") : colorCss(qw::topOf(qw::playerColors(ps.players[at].userinfo)));
+                };
+                line = qw::colourNames(line, o->killer, css(o->killer), o->victim, css(o->victim));
+            }
             const int where = o ? cvarInt("con_fragmessages") : 1;  // 2: only in the console
             if (where) console.print(line);
             if (where == 1) notifyLines.push_back({wall, line});
@@ -1986,13 +2003,6 @@ int main(int argc, char** argv) {
             }
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
         } else console.print("unknown command: " + c + " (help lists the commands)");
-    };
-    static const char* kColor[14] = {"#e8e8e8", "#8f6a3a", "#7f9fd3", "#3f8f3f", "#d33f3f", "#c99a2e", "#e3a07b", "#cdb49a",
-                                     "#9c6fc1", "#d36fbf", "#b8a07a", "#3f9f8f", "#e5d24a", "#3f5fd3"};
-    const auto colorCss = [](int c) {
-        char css[8];
-        std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(qw::kPlayerColors[std::clamp(c, 0, qw::kLastColor)].rgb));
-        return c >= 0 && c < 14 ? std::string(kColor[c]) : std::string(css);
     };
     auto wantedScale = [&](int ph) {
         const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());

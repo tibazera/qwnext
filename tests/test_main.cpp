@@ -1495,6 +1495,8 @@ static void testSettings() {
 }
 
 static void testPacing() {
+    assert(qw::colourNames("bob rides ann's rocket", "ann", "#ff0000", "bob", "#003000") == "&c0c0bob&r rides &cf00ann&r's rocket");
+    assert(qw::colourNames("abc ate a's rocket", "a", "#ffffff", "abc", "#ff0000") == "&cf00abc&r ate &cfffa&r's rocket");
     assert((smoothFps(360) == (std::vector<int>{1078, 2156})));
     assert((smoothFps(165).size() == 3 && smoothFps(165)[0] == 1155));  // 7 x 165 = 15 x 77
     assert((!smoothFps(60).empty() && !smoothFps(143.98).empty() && smoothFps(0).empty()));

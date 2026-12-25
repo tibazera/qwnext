@@ -578,3 +578,7 @@ While you play, only if the server sends it (KTX, team overlay). In demos and as
 No limit = Sem limite
 Steady sending to the server = Envio regular ao servidor
 With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn. = Com limite de fps, seus movimentos saem a cada 13 ms, e não só quando um quadro é desenhado.
+Names in death messages = Nomes nas mensagens de morte
+Friend and enemy = Amigo e inimigo
+Messages: no weapon = Avisos: sem a arma
+Messages: not enough ammo = Avisos: munição insuficiente

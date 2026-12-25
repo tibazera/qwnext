@@ -29,4 +29,7 @@ std::string trackerRgb(const std::string& text);
 // ezQuake's names for frags in a row without dying ("on a killing spree" from 5), "" for fewer. exact: only when `frags` is the number that earns the name.
 std::string streakName(int frags, bool exact);
 
+// The line with the two names in colour (&cRGB...&r). css "#rrggbb", "" = left as it is; dark ones are made light enough to read.
+std::string colourNames(std::string line, const std::string& a, const std::string& cssA, const std::string& b, const std::string& cssB);
+
 }  // namespace qw

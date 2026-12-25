@@ -1195,6 +1195,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
             step("interface", "Console opacity", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
                  "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
+            pick("interface", "Names in death messages", "scr_coloredfrags", var("scr_coloredfrags"), {{"Plain", "0"}, {"Shirt color", "1"}, {"Friend and enemy", "2"}}),
+            toggle("interface", "Messages: no weapon", "ignore_no_weapon", var("ignore_no_weapon") != "0", "Hidden", "Shown"),
+            toggle("interface", "Messages: not enough ammo", "ignore_not_enough_ammo", var("ignore_not_enough_ammo") != "0", "Hidden", "Shown"),
             toggle("hud", "Ping", "show_ping", settings.showPing, "Visible", "Hidden"),
             toggle("hud", "FPS counter", "show_fps", settings.showFps, "Visible", "Hidden"),
             words("mira", "Crosshair", "crosshair", [&] {

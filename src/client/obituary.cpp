@@ -2,6 +2,7 @@
 
 #include "client/settings.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 
@@ -106,6 +107,33 @@ std::string streakName(int frags, bool exact) {
     for (const auto& [n, name] : kNames)
         if (frags >= n) return exact && frags != n ? "" : name;
     return "";
+}
+
+std::string colourNames(std::string line, const std::string& a, const std::string& cssA, const std::string& b, const std::string& cssB) {
+    if (b.size() > a.size()) return colourNames(std::move(line), b, cssB, a, cssA);  // the longer first: it may hold the other
+    size_t from = std::string::npos, to = 0;  // what the first name took
+    const auto find = [&](const std::string& name, size_t start) {  // as a word: a player called "a" is not in "ate"
+        const auto letter = [&](size_t k) { return k < line.size() && std::isalnum(static_cast<unsigned char>(line[k])); };
+        size_t at = line.find(name, start);
+        while (at != std::string::npos && ((at > 0 && letter(at - 1)) || letter(at + name.size()))) at = line.find(name, at + 1);
+        return at;
+    };
+    const auto paint = [&](const std::string& name, const std::string& css) {
+        if (name.empty() || css.size() != 7) return;
+        size_t at = find(name, 0);
+        if (from != std::string::npos && at != std::string::npos && at + name.size() > from && at < to) at = find(name, to);
+        if (at == std::string::npos) return;
+        int c[3];
+        for (size_t k = 0; k < 3; k++) c[k] = std::stoi(css.substr(1 + 2 * k, 2), nullptr, 16);
+        const int most = std::max({c[0], c[1], c[2], 1});
+        std::string code = "&c";
+        for (const int v : c) code += "0123456789abcdef"[std::min(15, (most < 200 ? v * 200 / most : v) / 16)];
+        line = line.substr(0, at) + code + name + "&r" + line.substr(at + name.size());
+        if (from == std::string::npos) from = at, to = at + code.size() + name.size() + 2;
+    };
+    paint(a, cssA);
+    paint(b, cssB);
+    return line;
 }
 
 }  // namespace qw
