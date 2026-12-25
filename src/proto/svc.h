@@ -111,6 +111,22 @@ struct TempEvent {
     double time = 0;          // SvcParser::now when it arrived
 };
 
+// ezQuake's r_explosiontype on a TE_EXPLOSION: 0 all of it, 1 only the fireball, 2 teleport splash, 3 lightning blood, 4 blood,
+// 5 gunshots, 6 blob, 9 only the particles, 10 nothing. Other events stay as they are; type -1 = draw none.
+inline TempEvent asExplosion(TempEvent e, int kind) {
+    if (e.type != 3) return e;
+    switch (kind) {
+        case 1: case 10: e.type = -1; break;
+        case 2: e.type = 11; break;
+        case 3: e.type = 13; break;
+        case 4: e.type = 12; e.count = 32; break;
+        case 5: e.type = 2; e.count = 14; break;
+        case 6: e.type = 4; break;
+        default: break;  // ponytail: 7 (detpack) and 8 (fuel rod) are drawn as 0
+    }
+    return e;
+}
+
 class SvcParser {
 public:
     explicit SvcParser(SvcEvents ev) : ev_(std::move(ev)) {}

@@ -1238,8 +1238,20 @@ static void testPlayerColorScene() {
     qw::forceLooks(p, 0, {-1, -1, "", "red", true}, sc);
     assert(sc.entities[0].skin == "red");
     sc.entities[0].effects = 64;
-    qw::forceLooks(p, 0, {-1, -1, "", "red", true, {}, {"pink", "", ""}}, sc);
+    qw::forceLooks(p, 0, {-1, -1, "", "red", true, 0, 0, {}, {"pink", "", ""}}, sc);
     assert(sc.entities[0].skin == "pink");  // enemyquadskin
+    sc.entities[0].effects = 0;
+    p.players[3].userinfo = "\\team\\blue\\name\\Big Joe";
+    p.players[3].userid = 77;
+    for (const auto& [kind, name] : {std::pair{1, "big_joe"}, {2, "77"}, {3, "e1"}}) {
+        qw::forceLooks(p, 0, {-1, -1, "", "", true, 0, kind}, sc);
+        assert(sc.entities[0].skin == name);
+    }
+    const qw::ForcedLooks want{1, 2, "a", "b", false, 1, 1, {}, {"q", "", ""}};
+    assert(qw::allowedLooks(want, 0).enemySkin == "b" && qw::allowedLooks(want, 0).enemyByPlayer == 1);
+    assert(qw::allowedLooks(want, 256).enemySkin.empty() && qw::allowedLooks(want, 256).enemyPower[0].empty() && qw::allowedLooks(want, 256).enemyColors == 2);
+    assert(qw::allowedLooks(want, 512).enemyColors == -1 && qw::allowedLooks(want, 512).teamSkin == "a" && qw::allowedLooks(want, 512).enemyByPlayer == 0);
+    assert(qw::asExplosion({3, 1}, 0).type == 3 && qw::asExplosion({3, 1}, 10).type == -1 && qw::asExplosion({3, 1}, 4).count == 32 && qw::asExplosion({2, 5}, 10).type == 2);
     // the light under a point: a floor of 32 x 32 at z 0, dark on one side and bright on the other
     qw::BspWorld lit;
     lit.lighting = {0, 128, 0, 128};

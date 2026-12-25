@@ -1,5 +1,7 @@
 #include "client/scene.h"
 
+#include "proto/qwchar.h"
+
 #include "client/motion.h"
 
 #include <algorithm>
@@ -69,6 +71,28 @@ std::string safeSkinName(std::string s) {
     return s;
 }
 
+ForcedLooks allowedLooks(ForcedLooks f, int fpd) {
+    if (fpd & (256 | 512)) f.enemyByPlayer = 0;
+    if (fpd & 256) f.teamSkin.clear(), f.enemySkin.clear(), f.teamPower = {}, f.enemyPower = {};
+    if (fpd & 512) f.teamColors = f.enemyColors = -1;
+    return f;
+}
+
+// Skin_AsNameOrId of ezQuake. Empty: this player keeps the skin they chose.
+static std::string skinOfPlayer(const SvcParser& p, int slot, int kind, bool mate, const std::string& team) {
+    if (kind == 1) {
+        std::string name = qwReadable(infoStr(p.players[slot].userinfo, "name"));
+        for (char& c : name) c = std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '.' ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
+        return safeSkinName(name);
+    }
+    if (kind == 2) return std::to_string(p.players[slot].userid);
+    if (kind != 3) return {};
+    int n = 0;  // TP_PlayersNumber: their place among the players of that side
+    for (int i = 0; i <= slot; i++)
+        if (playerPresent(p, i) || i == slot) n += (!team.empty() && infoStr(p.players[i].userinfo, "team") == team) == mate;
+    return (mate ? "t" : "e") + std::to_string(n);
+}
+
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s) {
     const std::string team = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
     for (SceneEntity& e : s.entities) {
@@ -76,6 +100,7 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
         const bool mate = e.slot == refSlot || (!team.empty() && infoStr(p.players[e.slot].userinfo, "team") == team);
         if (const int c = mate ? f.teamColors : f.enemyColors; c >= 0) e.colors = c;
         if (f.noSkins) e.skin.clear();
+        if (const std::string k = skinOfPlayer(p, e.slot, mate ? f.teamByPlayer : f.enemyByPlayer, mate && !team.empty(), team); !k.empty()) e.skin = k;
         if (const std::string& k = mate ? f.teamSkin : f.enemySkin; !k.empty()) e.skin = k;
         const int power = (e.effects & 64 ? 1 : 0) + (e.effects & 128 ? 2 : 0);
         if (const auto& all = mate ? f.teamPower : f.enemyPower; power && !all[power - 1].empty()) e.skin = all[power - 1];
@@ -205,7 +230,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         if (x.start < 0 || now < x.start || now - x.start >= 1) continue;
         if (now - x.start < 0.5 && opt.explosionLight > 0)  // CL_ParseTEnt: radius 350, decay 300 per second, gone after 0.5 s
             out.lights.push_back({{x.pos[0], x.pos[1], x.pos[2]}, static_cast<float>(150 + 200 * std::min(opt.explosionLight, 1.0f) - 300 * (now - x.start)), {1.35f, 0.88f, 0.48f}});
-        out.entities.push_back({"progs/s_explod.spr", static_cast<int>((now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
+        if (opt.explosionSprite) out.entities.push_back({"progs/s_explod.spr", static_cast<int>((now - x.start) * 10), {x.pos[0], x.pos[1], x.pos[2]}, {0, 0, 0}});
     }
     std::optional<Solids> solids;
     static std::minstd_rand dice;

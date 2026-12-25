@@ -1934,6 +1934,11 @@ int main(int argc, char** argv) {
             if (next > now && next - now <= slice) SDL_DelayPrecise(next - now);
             next = std::max(next, now) + slice;
         }
+        if (selftest <= 0 && !timedemo && pageOut.empty() && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
+            const SDL_WindowFlags seen = SDL_GetWindowFlags(win);
+            if (seen & SDL_WINDOW_MINIMIZED) SDL_Delay(50);
+            else if (!(seen & SDL_WINDOW_INPUT_FOCUS)) SDL_Delay(20);
+        }
         const auto f0 = Clock::now();
         waiting = false;
         if (!commands.empty()) runCommands();
@@ -2508,7 +2513,7 @@ int main(int argc, char** argv) {
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
-                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr});
+                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }()});
             if (demo) demo->watch(scene.tracked);
             if (playing() && ps.lastSequence != teamSequence) {
                 teamSequence = ps.lastSequence;
@@ -2537,6 +2542,7 @@ int main(int argc, char** argv) {
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
             effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
+            effects.explosions = particles.explosions = cvarInt("r_explosiontype");
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
             if (fxMode() == 2) {
                 effects.feed(ps, collision ? &*collision : nullptr, &scene);
@@ -2577,8 +2583,8 @@ int main(int argc, char** argv) {
                 tempSeen = ps.tempEventCount;
             }
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
-                           {settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins,
-                            {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")}}, scene);
+                           qw::allowedLooks({settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins, cvarInt("teamforceskins"), cvarInt("enemyforceskins"),
+                            {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")}}, demo || ps.spectator ? 0 : std::atoi(ps.serverinfo.contains("fpd") ? ps.serverinfo.at("fpd").c_str() : "0")), scene);
             if (ps.intermission) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = ps.intermissionOrigin[k]; cam.angles[k] = ps.intermissionAngles[k]; }
                 camMap = mapKey;

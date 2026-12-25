@@ -92,14 +92,15 @@ void Effects::burst(const Look& k, int count, const float org[3], const float di
     }
 }
 
-void Effects::effect(const TempEvent& e, const Collision* solid) {
+void Effects::effect(const TempEvent& event, const Collision* solid) {
+    if (event.type == 11 && !teleports) return;
+    const TempEvent e = asExplosion(event, explosions == 1 ? 0 : explosions);  // 1 has no particles, and ours are one thing
     const double t = e.time;
     if (epoch_ < 0) epoch_ = t;
     float n[3], at[3];
     surfaceNormal(solid, e.pos, n);
     for (int k = 0; k < 3; k++) at[k] = e.pos[k] + n[k] * 1.5f;
     const int count = std::clamp(e.count, 1, 24);
-    if (e.type == 11 && !teleports) return;
     switch (e.type) {
         case 0: case 1: {  // TE_SPIKE, TE_SUPERSPIKE: nails strike sparks
             const int m = e.type ? 2 : 1;

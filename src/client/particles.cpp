@@ -31,9 +31,10 @@ void Particles::runEffect(const float org[3], int color, int count, double now) 
     }
 }
 
-void Particles::effect(const TempEvent& e) {
+void Particles::effect(const TempEvent& event) {
+    if (event.type == 11 && !teleports) return;
+    const TempEvent e = asExplosion(event, explosions);
     const double t = e.time;
-    if (e.type == 11 && !teleports) return;
     switch (e.type) {
         case 0: runEffect(e.pos, 0, 10, t); break;                     // TE_SPIKE
         case 1: runEffect(e.pos, 0, 20, t); break;                     // TE_SUPERSPIKE

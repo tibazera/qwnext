@@ -69,8 +69,11 @@ struct ForcedLooks {
     int teamColors = -1, enemyColors = -1;  // -1 = the player's own
     std::string teamSkin, enemySkin;        // safe skin names (playerSkinName rules), empty = the player's own
     bool noSkins = false;                   // every body uses the model's skin (before team/enemy skins)
+    int teamByPlayer = 0, enemyByPlayer = 0;  // teamforceskins, enemyforceskins: a skin per player, called 1 name, 2 userid, 3 t1 t2 / e1 e2
     std::array<std::string, 3> teamPower = {}, enemyPower = {};  // team/enemy quadskin, pentskin and bothskin, empty = as without them
 };
+// What the server lets a player force (serverinfo fpd: 256 no skins, 512 no colours). Demos and spectators are free.
+ForcedLooks allowedLooks(ForcedLooks f, int fpd);
 // Bodies on refSlot's team (same non-empty "team" key, or refSlot itself) get the team looks, the rest the enemy ones.
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);
 
@@ -91,6 +94,7 @@ struct SceneOptions {
     float explosionLight = 1;  // r_explosionlight: 0 none, else 150 + 200 of it as the radius
     // SvcParser::vwep with "" where a model's file is missing (that player shows the usual body); none: no such weapons.
     const std::vector<std::string>* vwep = nullptr;
+    bool explosionSprite = true;  // r_explosiontype: some kinds have none
 };
 
 // ezQuake's filters of what is not worth seeing: cl_deadbodyfilter (1 bodies that lie still, 2 and 3 all of them),

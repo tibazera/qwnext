@@ -84,12 +84,17 @@ São variáveis de script (`scriptDefaults`): valem no console, no `importcfg` e
 | `cl_muzzleflash`, `r_powerupglow` | 0 sem luz, 1 todos, 2 menos a do jogador da câmera |
 | `r_rocketlight`, `r_explosionlight` | 0 a 1, tamanho da luz |
 | `r_rockettrail`, `r_grenadetrail` | 0 nenhum, 1 o próprio, 2 o do outro. ponytail: os tipos 3 a 13 do ezQuake saem como 1 |
+| `r_explosiontype` | Tipo da explosão, com os números do ezQuake: 0 completa, 1 só a bola de fogo, 2 teleporte, 3 pequena, 4 sangue, 5 tiros, 6 bolha, 9 só as faíscas, 10 nada. 7 e 8 saem como 0 |
+| `teamforceskins`, `enemyforceskins` | Uma skin por jogador: 1 pelo nome, 2 pelo userid, 3 `t1`, `t2`... ou `e1`, `e2`... `teamskin` e `enemyskin` passam por cima |
+| `sys_inactivesleep` | 1 (padrão): sem foco o jogo cai para até 50 quadros por segundo, minimizado para 20 |
 | `r_telesplash`, `r_drawflame`, `cl_staticsounds` | 0 tira o efeito do teleporte, as chamas do mapa, os sons do ambiente |
 | `r_viewmodelsize` | 0 a 1: a arma na mão vai de metade a todo o comprimento, só no eixo do cano |
 | `r_viewmodeloffset` | `"direita baixo frente"`, em unidades |
 | `crosshairimage` | figura de `crosshairs/`, no lugar da mira desenhada; `crosshairsize 2` mostra pixel por pixel |
 | `crosshairalpha`, `cl_crossx`, `cl_crossy` | transparência e deslocamento em pixels, só da figura |
 | `crosshaircolor` | 0 a 5, ou `R G B` |
+
+O `fpd` do servidor é respeitado em jogo, como no ezQuake: 256 proíbe forçar skins, 512 proíbe forçar cores. Demos e espectadores ficam livres (`allowedLooks`).
 
 `filterScene` (`scene.cpp`) tira as entidades depois do módulo CSQC, então vale também para o que ele desenha. As luzes são decididas em `buildScene` e `Assets::lights`. No `importcfg`, `crosshairsize` é dobrado (a nossa escala anda em metades) e qualquer `crosshair` acima de 0 vira a cruz: os outros números são desenhos próprios do ezQuake. ponytail: `crosshairvec*` e `crosshairscale` ainda não existem.
 
