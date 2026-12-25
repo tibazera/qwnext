@@ -24,6 +24,24 @@ Roteadores no caminho dividem os pacotes entre vários enlaces conforme endereç
 - O console diz o que achou. Servidor que não responde ao ping custa meio segundo e nada muda.
 - As variáveis `cl_portpingprobe_probes`, `_port_probes` e `_delay` do ezQuake não têm efeito.
 
+### Passar por proxies (`route.h`, `cl_bestroute`, `connectbr`)
+
+Para servidor distante, ir por um ou dois proxies qwfwd pode ser mais curto que o caminho do provedor. `findProxyRoute` roda na thread da conexão:
+
+- Pergunta aos masters e acha os proxies pelo `*version` da resposta (só na primeira vez de cada execução; depois a lista fica guardada).
+- Mede o nosso ping até cada proxy e até o servidor (o menor de três) e pede a cada um os pings dele (`pingstatus`).
+- `shortestRoute` escolhe com no máximo dois proxies. Cada um conta 3 ms a mais, porque é outra máquina que pode falhar; ganho menor que isso fica no caminho direto. O ezQuake não tem essa margem nem esse limite.
+- A conexão vai para o primeiro proxy, com o resto do caminho em `prx` no userinfo.
+- Leva uns dois segundos. O console diz os pings: `Proxies: 162 ms through A and B, down from 217` (medido num servidor da Europa em 25/12/2026).
+
+| Ajuste | O que faz |
+|---|---|
+| `cl_bestroute` | 1 = em toda conexão (menu Player; padrão 0) |
+| `connectbr` / `observebr ENDEREÇO` | só nesta conexão |
+| `cl_proxyaddr` | caminho fixo, `PRIMEIRO@SEGUNDO`; vale por cima dos outros |
+
+A sonda de IP real do servidor (`packet`) é respondida direto a ele, sem passar pelo proxy.
+
 ## 2. `netchan`: o canal do QuakeWorld
 
 ### Cabeçalho que o cliente envia

@@ -1,4 +1,5 @@
 // Live spectator session (M1 signon, downloads, recording), driven step by step. See docs/modulos/app-spectate.md.
+#include <mutex>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -16,6 +17,8 @@
 #include <utility>
 #include <vector>
 
+#include "net/browser.h"
+#include "net/route.h"
 #include "client/csqc_host.h"
 #include "client/live.h"
 #include "client/script.h"
@@ -228,6 +231,8 @@ private:
     std::array<Usercmd, kUpdateBackup> sent_{};  // by outgoing sequence: the three-command window of each move
     Clock::time_point start_ = Clock::now();
     UdpSocket sock_;
+    Addr target_;        // the server itself; server_ is the first proxy when we go through one
+    std::string prx_;    // what the proxies read: the rest of the way
     std::string route_;  // what findRoute found, for the console
     Addr server_{};
     uint16_t qport_ = 0;
@@ -331,14 +336,43 @@ void Session::stringCmd(const std::string& s) {
 bool Session::handshake() {
     std::vector<uint8_t> buf;
     Addr from;
+    std::vector<Addr> via;
+    if (!opt_.proxies.empty()) {
+        for (size_t at = 0; at <= opt_.proxies.size() && via.size() < 4;) {
+            const size_t end = std::min(opt_.proxies.find('@', at), opt_.proxies.size());
+            const auto a = Addr::resolve(opt_.proxies.substr(at, end - at));
+            if (!a) { fail("cl_proxyaddr: unknown address " + opt_.proxies.substr(at, end - at)); return false; }
+            via.push_back(*a);
+            at = end + 1;
+        }
+        route_ = "Through the proxy of cl_proxyaddr";
+    } else if (opt_.bestProxies) {
+        static std::mutex one;
+        static std::vector<Addr> known;  // for the next connections of this run
+        const std::lock_guard lock(one);
+        const ProxyRoute r = findProxyRoute(target_, known, kDefaultMasters, cancel_);
+        via = r.via;
+        char t[160];
+        if (known.empty()) std::snprintf(t, sizeof t, "Proxies: none answered, going directly");
+        else if (via.empty()) std::snprintf(t, sizeof t, "Proxies: the direct way is the best, %.0f ms (%d proxies asked)", r.direct, static_cast<int>(known.size()));
+        else if (r.direct < 0) std::snprintf(t, sizeof t, "Proxies: %.0f ms through %s; the server does not answer directly", r.best, via[0].str().c_str());
+        else std::snprintf(t, sizeof t, "Proxies: %.0f ms through %s%s, down from %.0f", r.best, via[0].str().c_str(), via.size() > 1 ? (" and " + via[1].str()).c_str() : "", r.direct);
+        route_ = t;
+    }
+    if (!route_.empty()) log("route", route_);
+    if (!via.empty()) {
+        server_ = via[0];
+        for (size_t i = 1; i < via.size(); i++) prx_ += via[i].str() + "@";
+        prx_ += target_.str();
+    }
     if (opt_.findRoute) {
         const Routes r = Routes::best(sock_, server_, 24, 4, cancel_);
         char t[128] = "Best route: this server does not answer pings";
         if (r.answered && r.after < r.before) std::snprintf(t, sizeof t, "Best route: %.1f ms, down from %.1f (%d ports tried)", r.after, r.before, r.answered);
         else if (r.answered && r.before <= 0) std::snprintf(t, sizeof t, "Best route: %.1f ms; the usual port was losing packets", r.after);
         else if (r.answered) std::snprintf(t, sizeof t, "Best route: %.1f ms, the usual port is as good as any (%d tried)", r.after, r.answered);
-        route_ = t;
-        log("route", route_);
+        route_ += (route_.empty() ? "" : "\n") + std::string(t);
+        log("route", t);
     }
     for (int attempt = 0; attempt < 5 && !cancel_; ++attempt) {
         sendOob("getchallenge\n");
@@ -370,6 +404,7 @@ bool Session::handshake() {
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;
             userinfo += opt_.info;
+            if (!prx_.empty()) userinfo += "\\prx\\" + prx_;
             userinfo += "\\topcolor\\" + std::to_string(opt_.topColor) + "\\bottomcolor\\" + std::to_string(opt_.bottomColor);
             const Vfs vfs(opt_.basedir, "qw");  // "pmodel" and "emodel": the CRC of the models we draw; the server warns everyone when they are missing
             for (const auto& [key, file, packs] : {std::tuple{"pmodel", "progs/player.mdl", opt_.newPlayers}, std::tuple{"emodel", "progs/eyes.mdl", false}})
@@ -437,8 +472,8 @@ void Session::onStufftext(const std::string& text) {
             if (realipProbe(text) && !active_) {
                 std::vector<uint8_t> p{0xff, 0xff, 0xff, 0xff};
                 p.insert(p.end(), text.begin(), text.end());
-                sock_.send(server_, p.data(), p.size());
-                log("send", "packet " + server_.str() + " \"" + text + "\" (server named " + where + ")");
+                sock_.send(target_, p.data(), p.size());  // directly: a proxy would hide who we are
+                log("send", "packet " + target_.str() + " \"" + text + "\" (server named " + where + ")");
             } else {
                 log("stuff", "(refused) " + line);
             }
@@ -755,7 +790,7 @@ bool Session::start(bool wait) {
     joined_ = std::async(std::launch::async, [this] {
         const auto a = Addr::resolve(opt_.server);
         if (!a) { fail("cannot resolve " + opt_.server); return false; }
-        server_ = *a;
+        server_ = target_ = *a;
         log("connect", server_.str() + " qport " + std::to_string(qport_));
         return handshake();
     });

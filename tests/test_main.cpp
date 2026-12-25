@@ -18,6 +18,7 @@
 #include "client/live.h"
 #include "client/motion.h"
 #include "client/nettrace.h"
+#include "net/route.h"
 #include "client/pacing.h"
 #include "demo/qwd.h"
 #include "client/console.h"
@@ -1506,6 +1507,20 @@ static void testStatusSearch() {
         assert(!StatusSearch::parse(bad, wrong));
 }
 
+static void testProxyRoute() {
+    const auto at = [](uint32_t ip) { return Addr{ip, 7}; };
+    const uint8_t reply[] = {0xff, 0xff, 0xff, 0xff, 'n', 1, 0, 0, 0, 7, 0, 40, 0, 2, 0, 0, 0, 7, 0, 0xff, 0xff, 9, 9};  // the second unreachable, then cut short
+    const auto list = parsePingStatus(reply, sizeof reply);
+    assert(list.size() == 1 && list[0].ms == 40 && parsePingStatus(reply, 3).empty());
+    ProxyPings a{at(10), 20, {{at(1), 100}, {at(11), 30}}}, b{at(11), 90, {{at(1), 40}}}, dead{at(12), -1, {{at(1), 1}}};
+    ProxyRoute r = shortestRoute(at(1), 200, {a, b, dead});
+    assert(r.best == 90 && r.via.size() == 2 && r.via[0] == at(10) && r.via[1] == at(11) && r.direct == 200);
+    assert(shortestRoute(at(1), 92, {a, b}).via.empty());  // gains too little
+    r = shortestRoute(at(1), -1, {b});  // no answer: any way is good
+    assert(r.via.size() == 1 && r.best == 130);
+    assert(shortestRoute(Addr{1, 9}, 200, {b}).best == 130 && shortestRoute(at(5), 200, {a, b}).via.empty());  // another port of the machine; nobody knows it
+}
+
 static void testNetTrace() {
     NetTrace t;
     double now = 1;
@@ -2814,6 +2829,7 @@ int main() {
     testRoutes();
     testPacing();
     testNetTrace();
+    testProxyRoute();
     testStatusSearch();
     testBrowserParse();
     testSettings();

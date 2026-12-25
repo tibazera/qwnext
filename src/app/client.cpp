@@ -429,6 +429,7 @@ int main(int argc, char** argv) {
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
+    bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     auto openSource = [&](const std::string& what) -> bool {
@@ -477,6 +478,9 @@ int main(int argc, char** argv) {
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
         const auto probe = settings.vars.find("cl_portpingprobe_enable");
         lo.findRoute = probe != settings.vars.end() && probe->second != "0";
+        const auto own = [&](const char* n) { const auto it = settings.vars.find(n); return it == settings.vars.end() ? std::string() : it->second; };
+        lo.proxies = own("cl_proxyaddr");
+        lo.bestProxies = std::exchange(joinBestRoute, false) || std::atoi(own("cl_bestroute").c_str()) != 0;
         const auto patience = settings.vars.find("cl_timeout");
         const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;
         lo.timeout = seconds > 0 ? std::min(seconds, 86400) : 60;
@@ -607,7 +611,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -1602,6 +1606,12 @@ int main(int argc, char** argv) {
             act(qw::Menu::Action::Open);
             joinAsSpectator.reset();
             if (!hasSource()) menu.open = true;
+        }
+        else if (c == "connectbr" || c == "observebr") {  // connect, by proxies where that is shorter
+            if (w.size() != 2 || !qw::Settings::address(w[1])) { console.print("usage: " + c + " HOST:PORT"); return; }
+            joinBestRoute = true;
+            runCommand({c == "connectbr" ? "connect" : "observe", w[1]});
+            joinBestRoute = false;
         }
         else if ((c == "join" || c == "observe") && w.size() == 2 && qw::Settings::address(w[1])) {  // ezQuake's join / observe ADDRESS
             joinAsSpectator = c == "observe";

@@ -26,13 +26,13 @@
   <div class="sv-main">
     <div class="sv-tiles" data-if="view == 'cards'">
       <card class="tile" data-for="s : tiles" data-if="s.addr != ''" data-class-sel="s.sel" data-class-fav="s.fav" data-event-click="action('select', s.addr)" data-event-dblclick="action('cmd', 'join ' + s.addr)">
-        <shot data-style-background-color="s.tint">
+        <shot data-style-background-color="s.tint == '' ? 'transparent' : s.tint">
           <img data-if="s.shot != ''" data-attr-src="s.shot"/>
           <shade></shade>
           <tags><tag class="mode">{{ s.mode }}</tag><tag class="live" data-if="s.live">LIVE</tag><tag class="star" data-if="s.fav">Favourite</tag><gap></gap><tag class="ping" data-style-color="s.pcol">{{ s.ping }}</tag></tags>
           <crew data-if="s.busy">
-            <side><who data-for="p : s.left"><shirt data-if="p.top != ''"><i data-style-background-color="p.top"></i><i data-style-background-color="p.bottom"></i></shirt><nick>{{ p.name }}</nick></who></side>
-            <side><who data-for="p : s.right"><shirt data-if="p.top != ''"><i data-style-background-color="p.top"></i><i data-style-background-color="p.bottom"></i></shirt><nick>{{ p.name }}</nick></who></side>
+            <side><who data-for="p : s.left"><shirt data-if="p.top != ''"><i data-style-background-color="p.top == '' ? 'transparent' : p.top"></i><i data-style-background-color="p.bottom == '' ? 'transparent' : p.bottom"></i></shirt><nick>{{ p.name }}</nick></who></side>
+            <side><who data-for="p : s.right"><shirt data-if="p.top != ''"><i data-style-background-color="p.top == '' ? 'transparent' : p.top"></i><i data-style-background-color="p.bottom == '' ? 'transparent' : p.bottom"></i></shirt><nick>{{ p.name }}</nick></who></side>
           </crew>
           <mapname>{{ s.map }}</mapname>
           <go><button class="primary" data-event-click="action('cmd', 'join ' + s.addr)">Play</button><button data-event-click="action('cmd', 'observe ' + s.addr)">Watch</button></go>
@@ -79,7 +79,7 @@
       <div class="sv-scroll">
         <div class="sv-sec"><span>Players</span> <span>{{ sel.players }}</span></div>
         <div class="sv-none" data-if="people.size == 0">Empty server. Join and wait, or watch another.</div>
-        <div class="sv-person" data-for="p : people"><shirt><i data-style-background-color="p.top"></i><i data-style-background-color="p.bottom"></i></shirt><span class="p-name">{{ p.name }}</span><span class="p-team">{{ p.team }}</span><span class="p-num">{{ p.frags }}</span><span class="p-num">{{ p.ping }} ms</span></div>
+        <div class="sv-person" data-for="p : people"><shirt><i data-style-background-color="p.top == '' ? 'transparent' : p.top"></i><i data-style-background-color="p.bottom == '' ? 'transparent' : p.bottom"></i></shirt><span class="p-name">{{ p.name }}</span><span class="p-team">{{ p.team }}</span><span class="p-num">{{ p.frags }}</span><span class="p-num">{{ p.ping }} ms</span></div>
         <div data-if="watchers != ''"><div class="sv-sec">Watching</div><div class="sv-text">{{ watchers }}</div></div>
         <div class="sv-sec">Rules</div>
         <div class="sv-rule" data-for="r : rules"><span class="r-key">{{ r.key }}</span><span class="r-value">{{ r.value }}</span></div>

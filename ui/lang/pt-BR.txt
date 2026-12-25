@@ -615,3 +615,5 @@ Native = Nativa
 Sharper = Mais nítida
 Sharpest = Nitidez máxima
 Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp. = Abaixo de 100%: desenhado menor e ampliado pelo FSR, para placas antigas. Acima: desenhado maior, para resolução baixa com Hz alto. O HUD fica sempre nítido.
+Go through proxies when that is faster = Passar por proxies quando for mais rápido
+For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting. = Para servidores distantes. Pergunta aos proxies de QuakeWorld do mundo por um caminho mais curto; leva uns dois segundos ao conectar.

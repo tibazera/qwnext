@@ -161,12 +161,12 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="rtc" data-if="rtc != ''">{{ rtc }}</div>
 <div id="notify"><div class="nl" data-for="l : notify"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
 <div id="kills" data-attr-class="kills_side" data-style-font-size="kills_size"><kl data-for="k : kills" data-attr-class="k.look" data-style-margin-bottom="kills_gap"><b data-if="k.killer != ''" data-style-color="k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon" data-style-width="kills_iw" data-style-height="kills_ih"/><i data-if="k.how != ''">{{ k.how }}</i><b class="after" data-if="k.after != ''" data-style-color="k.left">{{ k.after }}</b><span data-style-color="k.right">{{ k.victim }}</span></kl></div>
-<div data-for="a : labels"><div class="aid" data-style-left="a.left" data-style-top="a.top">{{ a.name }}</div></div>
+<div data-for="a : labels"><div class="aid" data-style-left="a.left == '' ? '0px' : a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
 <div id="team" data-if="bar &amp;&amp; !scores" data-attr-class="team_side">
-  <mt data-for="t : team" data-attr-class="t.look"><span class="c" data-style-background-color="t.color"></span>
+  <mt data-for="t : team" data-attr-class="t.look"><span class="c" data-style-background-color="t.color == '' ? 'transparent' : t.color"></span>
     <span class="who"><b>{{ t.name }}</b><i>{{ t.place }}</i></span>
     <span class="pw" data-if="t.power != ''">{{ t.power }}</span>
     <img class="gun" data-if="t.gun != ''" data-attr-src="t.gun"/><img class="gun" data-if="t.gun2 != ''" data-attr-src="t.gun2"/>
@@ -175,9 +175,9 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 </div>
 <div id="match" data-if="match &amp;&amp; !scores">
   <strip>
-    <side><span class="nm l">{{ side_a.name }}</span><span class="tr" data-style-background-color="side_a.top"></span><span class="fr">{{ side_a.frags }}</span></side>
+    <side><span class="nm l">{{ side_a.name }}</span><span class="tr" data-style-background-color="side_a.top == '' ? 'transparent' : side_a.top"></span><span class="fr">{{ side_a.frags }}</span></side>
     <span class="tm" data-if="match_time != ''" data-class-end="match_ending">{{ match_time }}</span><span class="tm note" data-if="match_time == ''">{{ match_note }}</span>
-    <side><span class="fr">{{ side_b.frags }}</span><span class="tr" data-if="side_b.top != ''" data-style-background-color="side_b.top"></span><span class="nm">{{ side_b.name }}</span></side>
+    <side><span class="fr">{{ side_b.frags }}</span><span class="tr" data-if="side_b.top != ''" data-style-background-color="side_b.top == '' ? 'transparent' : side_b.top"></span><span class="nm">{{ side_b.name }}</span></side>
   </strip>
   <div class="wt" data-if="match_time != '' &amp;&amp; match_note != ''"><i>{{ match_note }}</i></div>
   <div class="wt" data-if="match_watching != ''"><span>Watching</span> <i>{{ match_watching }}</i></div>
@@ -208,11 +208,11 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   </div>
 </div>
 <div id="classic" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
-  <piece data-for="p : pieces"><img data-attr-src="p.src" data-style-left="p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/></piece>
-  <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top"></sw><sw data-style-background-color="f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
+  <piece data-for="p : pieces"><img data-attr-src="p.src" data-style-left="p.left == '' ? '0px' : p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/></piece>
+  <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top == '' ? 'transparent' : f.top"></sw><sw data-style-background-color="f.bottom == '' ? 'transparent' : f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
 </div>
-<div id="scorefade" data-if="scores &amp;&amp; score_fade != ''" data-style-background-color="score_fade"></div>
-<div id="scores" data-if="scores" data-class-bare="!score_border" data-class-side="score_left == '0px'" data-style-left="score_left" data-style-margin-left="score_margin" data-style-transform="score_move" data-class-dense="dense" data-class-wide="stats" data-style-background-color="score_fill">
+<div id="scorefade" data-if="scores &amp;&amp; score_fade != ''" data-style-background-color="score_fade == '' ? 'transparent' : score_fade"></div>
+<div id="scores" data-if="scores" data-class-bare="!score_border" data-class-side="score_left == '0px'" data-style-left="score_left == '' ? '0px' : score_left" data-style-margin-left="score_margin == '' ? '0px' : score_margin" data-style-transform="score_move" data-class-dense="dense" data-class-wide="stats" data-style-background-color="score_fill == '' ? 'transparent' : score_fill">
   <div class="title" data-if="score_head"><b>{{ score_title }}</b><i>{{ score_info }}</i></div>
   <srow class="head"><span class="frags">Frags</span><span class="name">Player</span><span class="tm" data-if="!grouped">Team</span><span class="n k" data-if="stats">Kills</span><span class="n k" data-if="stats">Deaths</span><span class="n k" data-if="stats">TKs</span><span class="n k" data-if="stats">Self</span><span class="n">Minutes</span><span class="n">Ping</span><span class="n">Loss</span></srow>
   <div data-for="r : rows">
@@ -220,8 +220,8 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
       <span class="frags">{{ r.frags }}</span><span class="name">{{ r.name }}</span>
       <span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>
     </srow>
-    <srow data-if="!r.head" data-style-background-color="r.fill">
-      <span class="frags"><sw class="t" data-style-background-color="r.top"></sw><sw class="b" data-style-background-color="r.bottom"></sw><b>{{ r.frags }}</b></span>
+    <srow data-if="!r.head" data-style-background-color="r.fill == '' ? 'transparent' : r.fill">
+      <span class="frags"><sw class="t" data-style-background-color="r.top == '' ? 'transparent' : r.top"></sw><sw class="b" data-style-background-color="r.bottom == '' ? 'transparent' : r.bottom"></sw><b>{{ r.frags }}</b></span>
       <span class="name"><span data-if="r.mark != ''" data-style-color="r.mark_color">{{ r.mark }}</span><span data-style-color="r.name_color">{{ r.name }}</span></span><span class="tm" data-if="!grouped">{{ r.team }}</span>
       <span class="n k" data-if="stats">{{ r.kills }}</span><span class="n k" data-if="stats">{{ r.deaths }}</span><span class="n k" data-if="stats">{{ r.mates }}</span><span class="n k" data-if="stats">{{ r.self }}</span>
       <span class="n">{{ r.minutes }}</span><span class="n" data-class-bad="r.lagging">{{ r.ping }}</span><span class="n" data-class-bad="r.losing">{{ r.pl }}%</span>

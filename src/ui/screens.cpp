@@ -129,6 +129,7 @@ const char* optionHint(const std::string& cmd) {
         {"fx_*", "Changes every look below at once."},
         {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
+        {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
         {"cl_run", "Always moves at full speed."},
     };
@@ -969,6 +970,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
+            toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
             colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
