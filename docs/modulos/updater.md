@@ -1,0 +1,31 @@
+# Atualização do cliente (`updater`)
+
+O cliente procura uma versão nova quando abre. Se houver, baixa, confere, troca os arquivos, fecha e abre de novo na versão nova. Código em `src/client/updater.{h,cpp}`; a ligação com o menu e o console está em `client.cpp` (`followUpdate`).
+
+## Para o jogador
+
+- **Menu:** Settings, Interface, "New versions of QWNext": `Install by itself` (padrão, `cl_update 1`), `Ask me` (`2`, só avisa) ou `Off` (`0`, nem procura). A linha abaixo procura na hora, igual ao comando `update`.
+- **Nunca durante um jogo:** o download só começa e a troca só acontece sem servidor nem demo abertos. Se a partida começar durante o download, a troca espera ela acabar.
+- **O que muda:** `qwnext.exe`, `SDL3.dll`, `qwnext/ui`, `qwnext/server` e os textos de ajuda. `qwnext/configs`, mapas, texturas, demos e o resto da pasta do Quake ficam como estão.
+- **Sem internet ou sem versão nova:** nada aparece; só o comando `update` mostra o motivo.
+
+## Como funciona
+
+1. `curl.exe` do Windows (10 em diante) busca `update.txt` da última release do GitHub: `version`, `file`, `sha256` e `notes`, um por linha. O programa é chamado pelo caminho completo do System32, e só por HTTPS.
+2. Se a versão for maior que a nossa (`project(... VERSION)` no `CMakeLists.txt`), baixa o pacote para `qwnext/update` e compara o SHA-256. Se não bater, para ali e nada é trocado.
+3. O `tar.exe` do Windows abre o pacote. `installFiles` renomeia cada arquivo antigo para `.old`, o que funciona até com o programa aberto, e copia o novo. Se um falhar, todos voltam como estavam.
+4. O cliente fecha e abre o novo com os mesmos argumentos, mais `--updated VERSÃO`, que mostra o aviso e pula a procura dessa vez. Os `.old` são apagados nessa abertura.
+
+Tudo roda fora do quadro. Fechar o cliente no meio encerra o download.
+
+- **Só em pacote instalado:** vale quando existe `qwnext/ui` ao lado do `.exe`. A compilação do repositório nunca se troca sozinha.
+- **Segurança:** o SHA-256 vem da mesma release, então protege de download cortado ou corrompido, não de uma conta do GitHub invadida. ponytail: assinar o `update.txt` com uma chave nossa se o público crescer.
+- **Só Windows:** não há pacote para Linux.
+
+## Para publicar uma versão
+
+1. Subir a versão em `project(qwnext VERSION x.y.z)` e compilar `build/win`.
+2. `sh tools/release.sh "uma linha sobre ela"` monta `dist/release` com o pacote e o `update.txt`, e para se o programa compilado não for dessa versão.
+3. Com `--publish` no fim, cria a release `vX.Y.Z` no GitHub. A partir daí todos os clientes atualizam.
+
+Teste: `testUpdater` cobre versões, hash, `update.txt` inválido, pacote trocado e volta atrás. Na prática, `--update-from file:///PASTA/` usa uma pasta no lugar do GitHub.

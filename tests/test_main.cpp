@@ -13,6 +13,7 @@
 #include "client/mouse.h"
 #include "client/match.h"
 #include "client/script.h"
+#include "client/updater.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
 #include "client/live.h"
@@ -1525,6 +1526,58 @@ static void testStatusSearch() {
 }
 
 // EZCSQC: the server's weapon table read from the wire, and our commands played on it.
+static void testUpdater() {
+    namespace fs = std::filesystem;
+    using namespace qw;
+    const auto hash = [](const std::string& s) { return sha256({s.begin(), s.end()}); };
+    assert(hash("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" && hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert(hash("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+    assert(newerVersion("0.10.0", "0.9.3") && newerVersion("1.0", "0.9.9") && !newerVersion("0.1.0", "0.1") && !newerVersion("0.0.9", "0.1.0"));
+    const std::string h = hash("x");
+    const auto r = parseRelease("version 0.2.0\r\nfile a.zip\nsha256 " + h + "\nnotes two words\n");
+    assert(r && r->version == "0.2.0" && r->file == "a.zip" && r->notes == "two words");
+    for (const std::string& bad : std::vector<std::string>{"version 0.2.0\nfile ../a.zip\nsha256 " + h, "version 0.2.0\nfile a.zip\nsha256 12", "version x\nfile a.zip\nsha256 " + h, std::string("<html>")}) assert(!parseRelease(bad));
+    const fs::path base = fs::temp_directory_path() / "qwnext-updater", to = base / "to", site = base / "site";
+    fs::remove_all(base);
+    const auto put = [](const fs::path& p, const std::string& s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; };
+    const auto get = [](const fs::path& p) { std::ifstream f(p, std::ios::binary); return std::string{std::istreambuf_iterator<char>(f), {}}; };
+    put(to / "qwnext.exe", "old"), put(to / "qwnext/configs/qwnext.cfg", "mine"), put(to / "qwnext/ui/a.rml", "old");
+    put(site / "package.zip", "zip");
+    // curl copies from "site" and tar "unpacks" a new version: only the programs are stood in for
+    const auto run = [&](const std::vector<std::string>& a) {
+        if (a[1] == "-xf") { const fs::path out = a[4]; put(out / "qwnext.exe", "new"), put(out / "qwnext/ui/a.rml", "new"), put(out / "qwnext/ui/b.rml", "new"), put(out / "qwnext/configs/qwnext.cfg", "theirs"); return true; }
+        fs::path from = a.back(), out;
+        for (size_t i = 0; i + 1 < a.size(); i++) if (a[i] == "-o") out = a[i + 1];
+        std::error_code ec;
+        return fs::copy_file(from, out, fs::copy_options::overwrite_existing, ec);
+    };
+    const auto wait = [](Updater& u) { Updater::State s; while ((s = u.poll()) == Updater::State::Checking || s == Updater::State::Fetching) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return s; };
+    Updater u(to, site.string() + "/", "0.1.0", run);
+    u.check();
+    assert(wait(u) == Updater::State::Failed);  // no release yet
+    put(site / "update.txt", "version 0.1.0\nfile package.zip\nsha256 " + hash("zip"));
+    u.check();
+    assert(wait(u) == Updater::State::Current);
+    put(site / "update.txt", "version 0.2.0\nfile package.zip\nsha256 " + hash("another"));
+    u.check();
+    assert(wait(u) == Updater::State::Found);
+    u.fetch();
+    std::string err;
+    assert(wait(u) == Updater::State::Failed && !u.install(err) && get(to / "qwnext.exe") == "old");  // not what was announced
+    put(site / "update.txt", "version 0.2.0\nfile package.zip\nsha256 " + hash("zip"));
+    u.check();
+    assert(wait(u) == Updater::State::Found);
+    u.fetch();
+    assert(wait(u) == Updater::State::Ready && u.install(err));
+    assert(get(to / "qwnext.exe") == "new" && get(to / "qwnext.exe.old") == "old" && get(to / "qwnext/ui/b.rml") == "new" && get(to / "qwnext/configs/qwnext.cfg") == "mine" && !fs::exists(to / "qwnext/update"));
+    removeOld(to);
+    assert(!fs::exists(to / "qwnext.exe.old") && !fs::exists(to / "qwnext/ui/a.rml.old") && fs::exists(to / "qwnext/ui/a.rml"));
+    // half way through something cannot be written: all as before
+    put(base / "from/a.txt", "2"), put(base / "from/b/c.txt", "2"), put(base / "dest/a.txt", "1"), put(base / "dest/b", "a file where a folder goes");
+    assert(!installFiles(base / "from", base / "dest", err) && get(base / "dest/a.txt") == "1" && !err.empty());
+    fs::remove_all(base);
+}
+
 static void testCfgParts() {
     using qw::Settings;
     Settings s;
@@ -2972,6 +3025,7 @@ int main() {
     testWeaponSim();
     testEvaluate();
     testCfgParts();
+    testUpdater();
     testStatusSearch();
     testBrowserParse();
     testSettings();

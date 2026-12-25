@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(qwnext LANGUAGES CXX)
+project(qwnext VERSION 0.1.0 LANGUAGES CXX)  # the version: tools/release.sh and the updater go by it
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,7 +33,7 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp src/net/browser.cpp src/net/route.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
@@ -106,6 +106,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       enable_language(RC)
       target_sources(qwnext PRIVATE src/app/qwnext.rc)
     endif()
+    target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}")
     target_link_libraries(qwnext PRIVATE qwrender SDL3::SDL3)
     # The UI documents and the shipped font go next to the executable, where the client looks for ui/.
     add_custom_command(TARGET qwnext POST_BUILD

@@ -350,7 +350,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"effects", {"fx_*", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "log_dir", "sshot_dir", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
-        {"interface", {"language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
+        {"interface", {"cl_update", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
         {"chat", {"tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "k_*"}},
     };
     static const std::map<std::string, size_t> kIndex = [] {

@@ -13,6 +13,7 @@
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cmath>
 #include <map>
@@ -60,6 +61,7 @@
 #include "client/obituary.h"
 #include "client/pacing.h"
 #include "client/script.h"
+#include "client/updater.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
 #include "client/textures.h"
@@ -213,7 +215,36 @@ static std::string quakeKeyName(SDL_Keycode k) {
     return {};
 }
 
+// A program with its arguments, no window; waits for it. For the updater, on its own thread. Closing the client ends it.
+std::atomic<bool> leaving{false};
+bool runHidden(const std::vector<std::string>& args) {
+    std::vector<const char*> a;
+    for (const std::string& s : args) a.push_back(s.c_str());
+    a.push_back(nullptr);
+    SDL_Process* p = SDL_CreateProcess(a.data(), false);
+    if (!p) return false;
+    int code = 1;
+    while (!SDL_WaitProcess(p, false, &code)) {
+        if (leaving) { SDL_KillProcess(p, true); SDL_WaitProcess(p, true, nullptr); code = 1; break; }
+        SDL_Delay(20);
+    }
+    SDL_DestroyProcess(p);
+    return code == 0;
+}
+
 int main(int argc, char** argv) {
+    struct Relaunch {  // after an update: the last thing this program does is to start the new one
+        std::vector<std::string> args;
+        ~Relaunch() {
+            if (args.empty()) return;
+            std::vector<const char*> a;
+            for (const std::string& s : args) a.push_back(s.c_str());
+            a.push_back(nullptr);
+            if (SDL_Process* p = SDL_CreateProcess(a.data(), false)) SDL_DestroyProcess(p);
+            else std::fprintf(stderr, "qwnext: updated, but could not start again: %s\n", SDL_GetError());
+        }
+    } relaunch;
+    std::string updateUrl, updatedTo;  // --update-from URL: another place for the releases (tests); --updated VERSION: started by the updater
     std::string basedir, game = "qw", demoPath, server;
     int track = -1, w = 1280, h = 720;
     bool sized = false;  // --size given
@@ -240,6 +271,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
         else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = argv[++i];
         else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
+        else if (!std::strcmp(argv[i], "--update-from") && need(1)) updateUrl = argv[++i];
+        else if (!std::strcmp(argv[i], "--updated") && need(1)) updatedTo = argv[++i];
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { sized = true; if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
@@ -289,6 +322,10 @@ int main(int argc, char** argv) {
     }
     if (configPath.empty()) configPath = settingsFile(basedir);
     const std::string settingsPath = configPath;
+    std::optional<qw::Updater> updater;
+    struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
+    bool updateAsked = false;
+    qw::Updater::State updateSeen = qw::Updater::State::Idle;
     qw::Settings settings = qw::Settings::load(settingsPath);
     if (settings.vars.contains("rate") && !qw::validRate(settings.vars.at("rate"))) settings.vars.erase("rate");
     for (auto it = settings.info.begin(); it != settings.info.end();) {
@@ -322,9 +359,9 @@ int main(int argc, char** argv) {
     r->setRenderScale(settings.renderScale);
     r->setFsr(settings.fsr);
     r->setGamma(settings.gamma);
-    // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe, else qwnext/ui in the Quake folder.
+    // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe, else qwnext/ui by the exe or in the Quake folder.
     if (uiDir.empty())
-        for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui", basedir + "/" + qw::kOwnFolder + "/ui"})
+        for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui", std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + qw::kOwnFolder + "/ui", basedir + "/" + qw::kOwnFolder + "/ui"})
             if (FILE* f = std::fopen((c + "/rml/menu.rml").c_str(), "rb")) { std::fclose(f); uiDir = c; break; }
     if (uiDir.empty()) return fail("UI documents not found (ui/rml/menu.rml); pass --ui DIR");
     std::unique_ptr<qw::Screens> screens;
@@ -628,7 +665,7 @@ int main(int argc, char** argv) {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
-        "loadsky", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "update", "loadsky", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1119,7 +1156,7 @@ int main(int argc, char** argv) {
         if (c == "stopsound") { mixer.clear(); staticsKey.clear(); return; }  // the map's own ones come back
         if (c == "mutesound") { muted = !muted; console.print(muted ? "sound muted" : "sound on"); return; }
         if (c == "centerview") { if (playing() || flying) play.angles[0] = 0; return; }
-        if (c == "version") { console.print(std::string("QWNext ") + __DATE__ + " " + __TIME__); return; }
+        if (c == "version") { console.print(std::string("QWNext " QWNEXT_VERSION ", ") + __DATE__ + " " + __TIME__); return; }
         if (c == "user") {  // user NUMBER|NAME: everything the server says of a player
             const std::string who = rest();
             if (parser())
@@ -1269,6 +1306,14 @@ int main(int argc, char** argv) {
             if (!v) console.print(c + ": not understood: " + text);
             else if (c == "eval") console.print(*v);
             else setVar(qw::lowerName(w[1]), *v);
+            return;
+        }
+        if (c == "update") {  // looks now, and installs what it finds
+            updateAsked = true;
+            if (!updater) console.print("update: this copy was not installed from a package (qwnext/ui beside the program), so it is updated from its source");
+            else if (hasSource()) console.print("update: leave the game first (disconnect)"), updateAsked = false;
+            else if (updater->poll() == qw::Updater::State::Found) updater->fetch();
+            else updater->check();
             return;
         }
         if (c == "loadsky") {  // loadsky [NAME|none]
@@ -2455,7 +2500,44 @@ int main(int argc, char** argv) {
     double tLoop = 0, tUi = 0, tPresent = 0;
     for (const std::string& dir : {basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
+#ifdef _WIN32  // the only package there is
+    if (const auto program = qw::utf8Path(SDL_GetBasePath() ? SDL_GetBasePath() : ""); std::filesystem::exists(program / "qwnext" / "ui" / "rml" / "menu.rml")) {
+        qw::removeOld(program);
+        updater.emplace(program, updateUrl.empty() ? "https://github.com/tibazera/qwnext/releases/latest/download/" : updateUrl, QWNEXT_VERSION, runHidden);
+        if (updatedTo.empty() && cvarInt("cl_update") && selftest <= 0 && !timedemo && pageOut.empty()) updater->check();
+    }
+#endif
+    if (!updatedTo.empty()) menu.status = "Updated to QWNext " + updatedTo;
+    // A new version: found when the client opens or by the command "update"; fetched and installed only with no game open.
+    auto followUpdate = [&] {
+        using S = qw::Updater::State;
+        const S now = updater->poll();
+        const bool go = updateAsked || cvarInt("cl_update") == 1;
+        const std::string name = "QWNext " + updater->release().version;
+        if (now != updateSeen) {
+            updateSeen = now;
+            const std::string what = now == S::Found ? name + " is out" + (updater->release().notes.empty() ? "" : ": " + updater->release().notes) + (go ? "" : ". Type update in the console, or Settings, Interface")
+                                   : now == S::Fetching ? "Downloading " + name + "..." : now == S::Ready ? name + " is ready: it opens as soon as no game is running"
+                                   : now == S::Failed && updateAsked ? "Update: " + updater->error() : now == S::Current && updateAsked ? "QWNext " QWNEXT_VERSION " is the last version" : "";
+            if (!what.empty()) console.print(what);
+            if (!what.empty() && !hasSource()) menu.status = what;
+            if (now == S::Current || now == S::Failed) updateAsked = false;
+        }
+        if (hasSource() || !go) return;
+        if (now == S::Found) updater->fetch();
+        if (now != S::Ready || console.open) return;
+        localServer.stop();  // its program is replaced too
+        std::string err;
+        if (!updater->install(err)) { menu.status = "Update: " + err + ". The version you had is still in place"; return; }
+        relaunch.args = {utf8(qw::utf8Path(SDL_GetBasePath()) / "qwnext.exe")};
+        for (int i = 1; i < argc; i++)
+            if (!std::strcmp(argv[i], "--updated")) i++;
+            else relaunch.args.push_back(argv[i]);
+        relaunch.args.insert(relaunch.args.end(), {"--updated", updater->release().version});
+        quit = true;
+    };
     while (!quit) {
+        if (updater) followUpdate();
         int most = settings.maxFps;
         bool sendOnly = false;  // this round reads the input and talks to the server, and draws nothing
         // Nothing moving fast: spare the processor and the card, with cl_maxfps_menu or as many frames as the screen shows.
