@@ -384,7 +384,7 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 
 - **`r_drawviewmodel`** agora vai de 0 a 1: abaixo de 1 a arma na mão fica transparente (a transparência do poder do anel continua valendo se for maior).
 - **`v_viewheight`** ganhou linha em Efeitos. Diferente de 0, substitui o balanço.
-- **`cl_smartspawn 1`**: morto, o botão de tiro é enviado como pulo, então renasce sem disparar.
+- **`cl_smartspawn 1`**: morto, o botão de tiro é enviado como pulo, então renasce sem disparar. O aperto se gasta aí: com a tecla ainda presa na volta, o jogador não atira até apertar de novo. Conferido no dm4 contra bots: antes a munição caía de 25 para 22 logo após renascer; agora fica em 25.
 - **`sshot_autoname 1`** põe o mapa na frente do nome da captura. **`vid_minimize_on_focus_loss`**: vazio deixa o SDL decidir.
 - Controles lista também `+left`, `+right`, `+lookup`, `+lookdown` e `centerview`.
 

@@ -432,7 +432,7 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
 | high eyecandy | o mesmo com todas as luzes, halos, cáusticas e contorno dos poderes | `higheyecandy` |
 | não tem | efeitos de plasma, brilho (bloom), céu 3D | `medio`, `qwnext`, `alto`, `maximo` |
 
-`eyecandy` e `higheyecandy` usam a aparência "Fogo e fumaça" (`fx_* 2`); os quatro nossos usam a de plasma (`fx_* 1`). Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `eyecandy` devolver as luzes. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
+`eyecandy` e `higheyecandy` usam a aparência "Fogo e fumaça" (`fx_* 2`); os quatro nossos usam a de plasma (`fx_* 1`). Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `eyecandy` devolver as luzes. O `eyecandy` também apaga o brilho do raio (`r_shaftglow 0`); os outros voltam ao padrão, 0,3. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
 
 ### Resolução alvo dos benchmarks
 
