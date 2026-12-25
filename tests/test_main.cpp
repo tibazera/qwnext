@@ -3008,6 +3008,22 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // fx_amount, fx_size, fx_time and the colours
+        const auto blast = [](float amount, int color) {
+            qw::Effects fx;
+            fx.blasts = qw::Effects::Fire;
+            fx.amount = amount, fx.blastColor = color, fx.size = 2;
+            qw::TempEvent e{};
+            e.type = 3, e.time = 1;
+            fx.effect(e, nullptr);
+            bool cleared = false;
+            return fx.take(cleared);
+        };
+        const auto one = blast(1, -1), none = blast(0, -1), three = blast(3, 0x0000ff);
+        assert(!one.empty() && none.size() < one.size() && three.size() > one.size());
+        for (const auto& p : three) assert(p.color0[2] >= p.color0[0] && p.color0[2] >= p.color0[1]);
+        assert(qw::bobSize("1") == 0.02f && qw::bobSize("0") == 0 && qw::bobSize("0.01") == 0.01f);
+    }
     {  // r_shadows: who throws one, nearest first
         qw::Scene sc;
         sc.entities.resize(4);

@@ -10,6 +10,17 @@
 
 namespace qw {
 
+// cl_bob in Quake's numbers, 0 to 0.1; from 0.5 up it was an on/off switch of ours: Quake's own 0.02.
+inline float bobSize(const std::string& v) {
+    const float f = std::strtof(v.c_str(), nullptr);
+    return !(f > 0) ? 0.0f : f >= 0.5f ? 0.02f : f > 0.1f ? 0.1f : f;
+}
+inline std::string bobText(float f) {
+    char b[24];
+    std::snprintf(b, sizeof b, "%g", static_cast<double>(f));
+    return b;
+}
+
 struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
     bool fullscreen = false;
@@ -41,7 +52,7 @@ struct Settings {
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..kLastColor (Quake "color TOP BOTTOM")
     bool showFps = true;
     bool showClock = false;
-    bool viewBob = true;
+    float viewBob = 0.02f;  // cl_bob: how far the view rises and falls with the steps, 0 = not
     bool noLerp = false;  // cl_nolerp: players and entities jump from packet to packet, as they come
     float fakeShaft = 1;  // cl_fakeshaft: 0 = lightning where the server last said, 1 = where the shooter looks now
     int autoId = 5;                         // scr_autoid: 1 names, 2 bars too, 3 the armour, 4 a rocket launcher, 5 the best weapon

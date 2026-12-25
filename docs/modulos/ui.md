@@ -369,3 +369,10 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`gl_modulate 0.5..3`** (Vídeo, "Light of the map"): multiplica só a luz gravada no mapa (`look.y`). O teto continua sendo o dobro da textura.
 - **`r_fx_fog`** (Mapa, "Fog"): 0 desligada (padrão), 1 em todo lugar, 2 só com os olhos dentro de líquido. `r_fx_fog_model` 0 usa `r_fx_fog_start` e `r_fx_fog_end`; 1 e 2 usam `r_fx_fog_density`. A cor vem de `r_fx_fog_color_air`, `_water`, `_slime` ou `_lava`, e `r_fx_fog_sky` diz quanto dela o céu pega. A conta fica no fim de `world.frag`, pela profundidade; partículas e brilhos não recebem neblina. A neblina gravada no mapa (`r_fx_fog_usemap`) não é lida.
 - **`sshot_format`**: `png`, `jpg` (qualidade em `image_jpeg_quality_level`) ou `tga`.
+
+### Partículas e balanço (Efeitos)
+
+- **`fx_amount` 0..3, `fx_size` e `fx_time` 0,2..3**: quantidade, tamanho e duração, aplicados em `Effects::take` a tudo o que os nossos efeitos emitem. Peças únicas (clarão, onda, marca, fita do rastro) não são multiplicadas nem somem; as tochas do mapa ficam como são.
+- **`fx_explosion_color`, `fx_trail_color`, `fx_blood_color`** ("R G B", vazio = como feito): `dye` troca só a parte colorida. O branco do calor e o cinza da fumaça continuam.
+- **`cl_bob`** agora usa os números do Quake (0 a 0,1; padrão 0,02), com `cl_bobcycle` e `cl_bobup`. O antigo `cl_bob 1` vale 0,02.
+- Só agem com `r_particles 2`; o conjunto clássico segue o Quake.

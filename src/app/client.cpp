@@ -2201,9 +2201,12 @@ int main(int argc, char** argv) {
             if (v.size() == 1 && v[0] >= '0' && v[0] <= '6') { settings.autoId = v[0] - '0'; saveSettings(); }
             else if (!blank(v)) console.print(c + ": 0 nothing, 1 names, 2 bars, 3 armor, 4 rocket launchers, 5 best weapon");
             console.print(c + " " + std::to_string(settings.autoId));
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "cl_bob") {
+            if (w.size() > 1) { settings.viewBob = qw::bobSize(w[1]); saveSettings(); }
+            console.print("cl_bob " + qw::bobText(settings.viewBob));
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
-                    : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
+                    : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun
                     : c == "cl_chasecam" ? settings.chaseCam
@@ -3392,10 +3395,13 @@ int main(int argc, char** argv) {
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
+            const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
             effects.blasts = cvarInt("fx_explosions"), effects.trails = cvarInt("fx_trails"), effects.impacts = cvarInt("fx_impacts");
             effects.gore = cvarInt("fx_blood"), effects.gates = cvarInt("fx_teleports"), effects.bolts = cvarInt("fx_lightning");
             effects.marks = cvarInt("fx_marks") != 0;
             effects.boltGlow = shaftGlow;
+            effects.amount = std::clamp(cvarFloat("fx_amount"), 0.0f, 3.0f), effects.size = std::clamp(cvarFloat("fx_size"), 0.2f, 3.0f), effects.time = std::clamp(cvarFloat("fx_time"), 0.2f, 3.0f);
+            effects.blastColor = rgb("fx_explosion_color", -1), effects.trailColor = rgb("fx_trail_color", -1), effects.bloodColor = rgb("fx_blood_color", -1);
             effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
             effects.explosions = particles.explosions = cvarInt("r_explosiontype");
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
@@ -3437,7 +3443,6 @@ int main(int argc, char** argv) {
                     }
                 tempSeen = ps.tempEventCount;
             }
-            const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
             const bool disguises = ps.serverinfo.contains("*gamedir") && ps.serverinfo.at("*gamedir") == "fortress";  // no colours of ours there
             qw::forceLooks(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum,
                            qw::allowedLooks({settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins, cvarInt("teamforceskins"), cvarInt("enemyforceskins"),
@@ -3454,16 +3459,16 @@ int main(int argc, char** argv) {
             } else if (scene.tracked >= 0) {
                 for (int k = 0; k < 3; k++) { cam.origin[k] = scene.eye[k]; cam.angles[k] = playing() && view->drawn && view->turned ? view->angles[k] : scene.angles[k]; }
                 camMap = mapKey;
-                // V_CalcBob (cl_bob 0.02, cl_bobcycle 0.6, cl_bobup 0.5): view and weapon rise and fall with the walking speed
+                // V_CalcBob (cl_bob, cl_bobcycle, cl_bobup): view and weapon rise and fall with the walking speed
                 static float bob = 0;
-                if (!settings.viewBob) bob = 0;
+                if (settings.viewBob <= 0 || cvarFloat("cl_bobcycle") <= 0) bob = 0;
                 else if (playing() && !own.onground) cam.origin[2] += bob;  // in the air and swimming it stays as it was
                 else {
                     const auto v = walking(ps, scene.tracked);
-                    const double t = SDL_GetTicksNS() / 1e9, kCycle = 0.6, kUp = 0.5;
+                    const double t = SDL_GetTicksNS() / 1e9, kCycle = cvarFloat("cl_bobcycle"), kUp = std::clamp(cvarFloat("cl_bobup"), 0.01f, 0.99f);
                     double c = std::fmod(t, kCycle) / kCycle;
                     c = c < kUp ? 3.14159265 * c / kUp : 3.14159265 + 3.14159265 * (c - kUp) / (1 - kUp);
-                    const double b = std::sqrt(v[0] * v[0] + v[1] * v[1]) * 0.02;
+                    const double b = std::sqrt(v[0] * v[0] + v[1] * v[1]) * settings.viewBob;
                     bob = static_cast<float>(std::clamp(b * 0.3 + b * 0.7 * std::sin(c), -7.0, 4.0));
                     cam.origin[2] += bob;
                 }

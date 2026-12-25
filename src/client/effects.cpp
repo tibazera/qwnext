@@ -64,7 +64,21 @@ void Effects::reset() {
 std::vector<FxParticle> Effects::take(bool& cleared) {
     cleared = cleared_;
     cleared_ = false;
-    return std::exchange(out_, {});
+    std::vector<FxParticle> all = std::exchange(out_, {});
+    if (amount == 1 && size == 1 && time == 1) return all;
+    std::vector<FxParticle> kept;
+    for (FxParticle p : all) {
+        const int shape = static_cast<int>(p.shape);
+        if (shape != S::Flame) p.size0 *= size, p.size1 *= size, p.life *= time;  // the torches of the map stay as they are
+        const bool small = shape == S::Smoke || shape == S::Spark || shape == S::Fire || shape == S::Drop || shape == S::Thread || shape == S::Mote;
+        float left = small ? amount : 1;
+        if (small && left != std::floor(left)) left = std::floor(left) + (rnd() < left - std::floor(left) ? 1 : 0);
+        for (int n = 0; n < static_cast<int>(left) && kept.size() < 16384; n++) {
+            if (n) for (float& v : p.vel) v = v * (0.7f + 0.6f * rnd()) + crnd() * 12;  // a twin goes its own way
+            kept.push_back(p);
+        }
+    }
+    return kept;
 }
 
 void Effects::emit(const Look& k, const float org[3], const float vel[3], double when, float lifeScale) {
@@ -195,7 +209,22 @@ bool Effects::novaEffect(const TempEvent& e, const float at[3], const float n[3]
     }
 }
 
-void Effects::effect(const TempEvent& event, const Collision* solid) {
+void Effects::dye(size_t since, int rgb) {
+    if (rgb < 0) return;
+    for (size_t i = since; i < out_.size(); i++)
+        for (uint8_t* c : {out_[i].color0, out_[i].color1}) {
+            const int most = std::max({c[0], c[1], c[2]}), least = std::min({c[0], c[1], c[2]});
+            for (int k = 0; k < 3; k++) c[k] = static_cast<uint8_t>(least + (most - least) * (rgb >> (16 - 8 * k) & 255) / 255);
+        }
+}
+
+void Effects::effect(const TempEvent& e, const Collision* solid) {
+    const size_t since = out_.size();
+    effectAsMade(e, solid);
+    dye(since, e.type == 3 || e.type == 4 || e.type == 10 ? blastColor : e.type >= 12 ? bloodColor : -1);
+}
+
+void Effects::effectAsMade(const TempEvent& event, const Collision* solid) {
     if (event.type == 11 && !teleports) return;
     const TempEvent e = asExplosion(event, explosions == 1 || (blasts == New && explosions < 7) ? 0 : explosions);  // 1 has no particles, and ours are one thing. The new look is only ever itself, big or green
     const double t = e.time;
@@ -398,6 +427,12 @@ void Effects::recolour(size_t since, bool green) {
 }
 
 void Effects::trail(int number, uint32_t flags, const float org[3], double now) {
+    const size_t since = out_.size();
+    trailAsMade(number, flags, org, now);
+    dye(since, flags & 3 ? trailColor : flags & (4 | 32) ? bloodColor : -1);
+}
+
+void Effects::trailAsMade(int number, uint32_t flags, const float org[3], double now) {
     // MdlModel::flags: 1 rocket, 2 grenade, 4 gib, 16 wizard, 32 zombie gib, 64 knight, 128 vore
     const int type = flags & 1 ? 1 : flags & 2 ? 2 : flags & 4 ? 4 : flags & 32 ? 32 : flags & 16 ? 16 : flags & 64 ? 64 : flags & 128 ? 128 : 0;
     if (!type || trails == None) return;

@@ -29,6 +29,8 @@ public:
     int blasts = New, trails = New, impacts = New, gore = New, gates = New, bolts = New;
     float boltGlow = 1;  // r_shaftglow
     bool marks = true;  // fx_marks: what the new ones leave on walls and floors
+    float amount = 1, size = 1, time = 1;  // fx_amount, fx_size, fx_time: how many small pieces, how large, how long they last
+    int blastColor = -1, trailColor = -1, bloodColor = -1;  // fx_explosion_color and the like: 0xRRGGBB, -1 = as made
     float blood = 1;        // r_blood, 0 to 3: how much of it
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
     // then throw their sparks away from the wall. A clock going back (another demo or session) clears. seen: the scene
@@ -53,6 +55,9 @@ private:
     bool novaEffect(const TempEvent& e, const float at[3], const float n[3], bool wall, double t);  // false: not one of its own
     void flat(FxParticle::Shape shape, float size0, float size1, uint32_t rgba0, uint32_t rgba1, float life, const float org[3], const float n[3], bool wall, double when);
     void ribbon(const float a[3], const float b[3], float from, float to, float width0, float width1, uint32_t rgba0, uint32_t rgba1, float life, double when);
+    void effectAsMade(const TempEvent& e, const Collision* solid);
+    void trailAsMade(int number, uint32_t modelFlags, const float org[3], double now);
+    void dye(size_t since, int rgb);  // the coloured part of what was emitted after out_[since]; its white heat and grey smoke stay
     void recolour(size_t since, bool green);  // the fire emitted after out_[since]: blue instead of orange, or green
     float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
     float crnd() { return rnd() * 2 - 1; }
