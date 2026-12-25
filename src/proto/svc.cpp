@@ -315,7 +315,11 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 if (staticSounds.size() < 1024) staticSounds.push_back(s);
                 break;
             }
-            case svc_fte_precache: r.u16(); r.str(); break;
+            case svc_fte_precache:
+                if (!(ext.mvd1 & kMvdEzcsqc)) { r.u16(); r.str(); }  // with that extension the number is svc_ezcsqc_setup
+                else if (csqc) csqc->setup(r);
+                else r.seek(r.size());  // ponytail: a demo of such a server; needs the predictor in the demo player
+                break;
             case svc_fte_effect: skipCoords(r, 3); r.skip(4); break;
             case svc_fte_effect2: skipCoords(r, 3); r.skip(6); break;
             case svc_fte_trailparticles: readEntityRef(r); r.u16(); skipCoords(r, 6); break;
@@ -726,7 +730,7 @@ void SvcParser::parseTempEntity(MsgReader& r) {
             for (float& v : b.start) v = r.coord();
             for (float& v : b.end) v = r.coord();
             b.endTime = now + 0.2;
-            addBeam(b);
+            if (!csqc || !csqc->ownBeam(b)) addBeam(b);
             return;
         }
         case 18:  // TEQW_BEAM
@@ -763,7 +767,7 @@ void SvcParser::parseTempEntity(MsgReader& r) {
                 type == 75 || type == 78) {
                 float pos[3];
                 for (float& v : pos) v = r.coord();
-                if (type <= 13) addEffect(type, pos, now);  // the Quake ones get drawn
+                if (type <= 13 && !(type == 3 && csqc && csqc->exploded(pos))) addEffect(type, pos, now);  // the Quake ones get drawn
                 return;
             }
             throw ProtocolError("unknown temp entity " + std::to_string(type));

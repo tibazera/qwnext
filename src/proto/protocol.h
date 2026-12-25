@@ -34,6 +34,7 @@ inline constexpr uint32_t kFteChunkedDownloads = 0x20000000;  // temp entities 1
 inline constexpr uint32_t kFte2ReplacementDeltas = 0x00000008;
 // MVD_PEXT1_*
 inline constexpr uint32_t kMvdFloatCoords = 1u << 0;
+inline constexpr uint32_t kMvdEzcsqc = 1u << 10;  // the weapons and what flies, for a client that predicts them itself
 // Z_EXT_*
 inline constexpr int kZExtPmType = 1 << 0, kZExtPmTypeNew = 1 << 1, kZExtViewHeight = 1 << 2,
                      kZExtServerTime = 1 << 3, kZExtPitchLimits = 1 << 4, kZExtJoinObserve = 1 << 5,

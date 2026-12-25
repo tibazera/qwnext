@@ -13,6 +13,7 @@ constexpr double kMaxAhead = 0.1;          // a silent source: things stop after
 constexpr float kSnap = 64, kSnapSpeed = 3000;  // farther and faster than any move: a teleport
 
 float fadeAfter(double t) { return static_cast<float>(std::exp(-t / kFade)); }
+float fadeAfter(double t, float smooth) { return smooth < 0.1f ? 0 : fadeAfter(t / std::min(smooth, 2.0f)); }
 float length(const float* v) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
 }  // namespace
 
@@ -216,7 +217,7 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
         const PmoveState o = fresh ? play(base_) : s;
         float oldRide[3];
         lift(base_, ground_, oldRide, nullptr);
-        const float f = fadeAfter(now - errAt_);
+        const float f = fadeAfter(now - errAt_, smooth);
         for (int k = 0; k < 3; k++) {
             const float gap = o.origin[k] + oldRide[k] - at[k];
             err_[k] = err_[k] * f + gap;
@@ -233,7 +234,7 @@ void OwnView::frame(const SvcParser& p, const Collision& c, const PendingMoves& 
 
     if (jumped) stairs_ = Stairs{at[2]};
     onground = s.onground;
-    const float f = fadeAfter(now - errAt_);
+    const float f = fadeAfter(now - errAt_, smooth);
     for (int k = 0; k < 3; k++) origin[k] = at[k] + err_[k] * f;
     origin[2] += stairs_.step(at[2], s.onground, dt);
 }

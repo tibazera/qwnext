@@ -189,9 +189,13 @@ std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const 
         }
     }
     const std::string start = lower(dir) + "/";
-    for (const auto& [name, entry] : zipEntries_)
-        if (name.starts_with(start))
-            if (const size_t slash = name.find('/', start.size()); (slash == std::string::npos) == files && name.size() > start.size()) out.push_back(name.substr(start.size(), slash - start.size()));
+    const auto packed = [&](const std::string& name) {
+        if (!name.starts_with(start) || name.size() <= start.size()) return;
+        if (const size_t slash = name.find('/', start.size()); (slash == std::string::npos) == files) out.push_back(name.substr(start.size(), slash - start.size()));
+    };
+    for (const Source& src : sources_)
+        for (const PakEntry& e : src.entries) packed(lower(e.name));
+    for (const auto& [name, entry] : zipEntries_) packed(name);
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;

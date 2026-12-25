@@ -44,7 +44,7 @@ def shoot(name):
     views.sort(key=lambda v: v[0])
     best = None
     with tempfile.TemporaryDirectory() as t:
-        for rank, pos, ang in views[:4]:
+        for rank, pos, ang in views[:1 + 11]:
             try:
                 subprocess.run([exe, '--basedir', base, '--map', f'maps/{name}.bsp', '--pos', *map(str, pos), '--angles', *map(str, ang), '--fov', '100',
                                 '--size', '1280x720', '--newart', 'world', '--out', t + '/a.ppm'], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
@@ -52,7 +52,10 @@ def shoot(name):
             except (OSError, subprocess.TimeoutExpired): continue
             os.remove(t + '/a.ppm')
             s = ImageStat.Stat(im.convert('L'))
-            score = s.stddev[0] + (20 if rank == 0 else 0)  # the picture with most to see; the mapper's own camera when it is not a dark one
+            small = im.convert('L').resize((32, 18))
+            black = sum(v < 10 for v in small.tobytes()) / 576
+            # the picture with most to see: large shapes, little of it black, and neither the sky nor the floor alone; the mapper's own camera when it is as good
+            score = ImageStat.Stat(small).stddev[0] - 40 * black - max(0, abs(ang[0]) - 25) + (8 if rank == 0 else 0)
             if best is None or score > best[0]: best = (score, s.mean[0], im)
     if best is None: return name
     _, mean, im = best

@@ -48,6 +48,7 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 - **Tempo:** `clientcommandframe` é o comando ainda em montagem e `input_timelength`, os milissegundos já passados dele. Por isso a previsão vai até o instante do quadro.
 - **Sons:** cada som do servidor passa por `CSQC_Event_Sound`; se o módulo já o tocou, não toca de novo.
 - **Ajustes do módulo:** `cl_nopred_weapon`, `cl_predict_*`, `cl_r2g` e `cl_gun*` são guardados no `qwnext.cfg` e chegam ao módulo como `autocvar_*`.
+- **No menu:** Settings > Prediction tem todos, cada um com Off. `cl_weaponpreselect` e `r_viewpreselgun` também chegam ao módulo. No cliente, com ou sem módulo: `cl_predict_smoothview` (0 a 2, quão devagar uma correção da visão some; 0 na hora) e `cl_predict_players` (0: os outros são desenhados um pacote atrás, sem adivinhar).
 - **Servidor:** o KTX só manda projéteis e armas pelo módulo com `sv_antilag 1`. O `csprogs.dat` precisa vir da mesma versão do `qwprogs.so`; com versões diferentes, a leitura das mensagens falha.
 - **Limites atuais:** sem mistura de poses, transparência ou escala nas entidades do módulo; os traços não acertam caixas de entidades que não são do mapa. Estão marcados com `ponytail:` no código.
 
@@ -59,3 +60,10 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 
 
 `testCsqcStream` cobre as mensagens acima. `testCsqcVm` monta um módulo à mão e roda também 3000 versões corrompidas, com ASan. Com o módulo real do KTX (compilado com `fteqcc`) e os builtins que faltam trocados por funções vazias, `CSQC_Init` termina e 1000 chamadas de `CSQC_UpdateView` levam 0,95 ms.
+
+## Predição própria (EZCSQC)
+
+Só para servidores que oferecem a extensão EZCSQC em vez de um módulo (`cl_pext_ezcsqc`, 1 por padrão). O ezquakesv não a oferece: lá o módulo CSQC roda como sempre. `EzPredictor` (`src/client/ezpredict.h`) lê a tabela de armas do servidor e joga nela os comandos ainda não respondidos; o som, o clarão, o raio e o projétil aparecem na hora, e o eco do servidor é calado. Obedece aos mesmos `cl_predict_*`. `cl_predict_debug 1` escreve no terminal cada tiro previsto e quando o servidor o confirmou.
+
+- **Conferido:** teste unitário da tabela e do ritmo das armas; ao vivo com 80 ms de ping, a espingarda soa no próprio comando e o eco chega 70 a 90 ms depois, calado.
+- **Falta conferir ao vivo:** foguetes, granadas, pregos e raio. ponytail: o empurrão da própria explosão não é previsto, nem há EZCSQC em demos.

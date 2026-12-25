@@ -315,6 +315,8 @@ std::string Settings::moduleCvar(const std::string& name) const {
     if (name == "r_drawviewmodel") return drawViewModel ? "1" : "0";
     if (name == "cl_nolerp") return noLerp ? "1" : "0";
     if (name == "r_drawviewmodelinvis") return "1";
+    if (name == "cl_weaponpreselect" || name == "r_viewpreselgun")
+        if (const auto it = vars.find(name); it != vars.end()) return it->second;
     return "";  // cl_independentPhysics too: the command being typed is in the replay, so the module need not smooth the steps
 }
 

@@ -105,7 +105,9 @@ O `fpd` do servidor é respeitado em jogo, como no ezQuake: 256 proíbe forçar 
 
 ## Itens simples (`gl_simpleitems`)
 
-`gl_simpleitems 1` troca cada item por uma imagem virada para a câmera, como no ezQuake; `gl_simpleitems_size` (1 a 16) é metade do lado. `loadSimple` procura as nossas imagens em `textures/qwnext/simple_NOME_SKIN` e as do jogador em `textures/models`, `textures/bmodels` ou `textures`; `r_newart_items` e `r_newart_weapons` dizem quais vêm primeiro. Item sem imagem continua modelo. Jogador e olhos do invisível nunca viram imagem, e a mochila segue o ruleset. `gl_simpleitems_ours 0` usa as do jogador mesmo com a arte nova ligada.
+`gl_simpleitems 1` troca cada item por uma imagem virada para a câmera, como no ezQuake; `gl_simpleitems_size` (1 a 16) é metade do lado. `loadSimple` procura as nossas imagens em `textures/qwnext` (`sign_NOME_SKIN`, os símbolos, e `simple_NOME_SKIN`, as miniaturas) e as do jogador em `textures/models`, `textures/bmodels` ou `textures`; `r_newart_items` e `r_newart_weapons` dizem quais vêm primeiro. Item sem imagem continua modelo. Jogador e olhos do invisível nunca viram imagem, e a mochila segue o ruleset. `gl_simpleitems_ours` escolhe: 1 símbolos (padrão), 2 miniaturas, 0 as do jogador mesmo com a arte nova ligada.
+
+`leaveOutAround` tira da cena o item em que a câmera está dentro (26 unidades), porque de dentro só se vê o avesso do modelo; vale também para os corpos com que o KTX marca os pontos de nascimento.
 
 `Assets::simple` monta o quadrado como um sprite do Quake; nas caixas (`maps/b_*.bsp`) o centro vem do próprio BSP. `ponytail:` só existe a orientação 2 do ezQuake (a padrão), sem `gl_simpleitems_orientation`.
 

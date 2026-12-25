@@ -54,7 +54,7 @@ public:
     float itemHeight = 0;
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
     float skinLight = 1;     // r_fullbrightSkins: 0 players lit by the place, 1 fully lit
-    bool simpleOurs = true;  // gl_simpleitems_ours 0: the player's own pictures, even while our art is on
+    int simpleOurs = 1;      // gl_simpleitems_ours: 0 the player's own pictures, even while our art is on, 1 our signs, 2 our little models
     bool ownFire = false;  // r_particles 2: the map's flames are particles (Effects::flames), so resolve leaves them out
     // Applies the server's lightstyle patterns at time t (Quake steps them 10 times a second); re-uploads the
     // lightmap only when a scale changed. false with err if the upload failed.
@@ -69,7 +69,7 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
-    std::map<std::tuple<std::string, int, float, bool>, std::pair<int, std::array<float, 2>>> simple_;  // model, skin, size -> sprite (-1 = none) and the middle of a box
+    std::map<std::tuple<std::string, int, float, int>, std::pair<int, std::array<float, 2>>> simple_;  // model, skin, size -> sprite (-1 = none) and the middle of a box
     const std::pair<int, std::array<float, 2>>& simple(const std::string& model, int skin);
     std::map<std::string, std::vector<int>> sprites_;  // sprite name -> renderer model per frame (empty = unusable)
     std::optional<BspWorld> world_;

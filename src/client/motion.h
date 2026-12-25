@@ -88,9 +88,10 @@ struct Stairs {
 // A correction by the server fades instead of jumping, a lift carries the eye, and stairs are climbed, not jumped.
 class OwnView {
 public:
-    void reset() { *this = OwnView{}; }
+    void reset() { const float s = smooth; *this = OwnView{}; smooth = s; }
     // After Motion::frame of the same frame. Holds still while the server is paused.
     void frame(const SvcParser& p, const Collision& c, const PendingMoves& in, const Motion& m);
+    float smooth = 1;  // cl_predict_smoothview: how slowly a correction fades; 0: at once
     float origin[3] = {0, 0, 0}, velocity[3] = {0, 0, 0};  // the eye is 22 above origin
     bool onground = false;
     int waterlevel() const { return base_.state.waterlevel; }

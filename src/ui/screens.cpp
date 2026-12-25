@@ -36,6 +36,7 @@ struct Card {
     std::string addr, name, map, mode, players, ping, roster, state, watching;
     bool live = false, sel = false, fav = false, busy = false;  // busy: somebody is playing
     std::string shot = {}, tint = {}, pingColor = {}, fill = {};  // picture of the map and what shows without one, colour of the ping, share of the slots taken
+    bool watch = false;  // it takes one more spectator
     std::vector<Person> left = {}, right = {};  // who is playing, over the picture: the two teams, or two columns
     bool operator==(const Card&) const = default;
 };
@@ -92,6 +93,16 @@ struct Opt {
 // One line under a row, where the name does not say enough. nullptr: none.
 const char* optionHint(const std::string& cmd) {
     static const std::unordered_map<std::string, const char*> kHints = {
+        {"cl_nopred_weapon", "Shots show at once instead of after your ping. Off turns off all of the weapon rows below."},
+        {"cl_predict_weaponsound", "With antilag 1: only on servers that make up for your ping (sv_antilag 1)."},
+        {"cl_predict_projectiles", "With antilag 1: only on servers that make up for your ping (sv_antilag 1)."},
+        {"cl_predict_beam", "Your own lightning follows the crosshair without delay."},
+        {"cl_predict_explosions", "Your rocket explodes on a wall without waiting for the server."},
+        {"cl_predict_smoothview", "How slowly your view goes to the right place after a hit or a lost packet."},
+        {"cl_predict_buffer", "More: fewer wrong guesses, later shots."},
+        {"cl_predict_legacy", "For high pings: shows shots only as early as the server can make up for."},
+        {"cl_csqc", "The module of KTX servers. Takes effect when you join again."},
+        {"cl_pext_ezcsqc", "For antilag 1 servers without a module. Takes effect when you join again."},
         {"spectator", "Used by connect and the Home page. In the server list, Play and Watch decide."},
         {"ruleset", "ezQuake's. Limits effects and models while you play. Changes only outside a server."},
         {"gl_consolefont", "The letters of the console, the chat and the HUD. Off: the text font. More of them go in qw/textures/charsets."},
@@ -179,7 +190,16 @@ struct Screens::Impl {
     std::string watchers;
     std::vector<DemoFile> demos, allDemos;  // the rows that match the search; every demo found
     std::vector<DemoFile> recent;           // Início: the newest ones
-    std::vector<std::string> maps;
+    std::vector<std::string> maps;          // every map of this computer
+    std::vector<Card> mapTiles;             // Início: those of the chosen set that match what was typed
+    std::string mapSet = "played", mapFirst, mapsFor = "-";  // the set, the map that Enter opens, what the tiles were made for
+    int mapsMore = 0, mapsShown = 48;
+    // Servidores: under a mouse about to click nothing changes place, or the click would go to another server.
+    std::vector<std::string> order;  // the rows as they are
+    std::string orderFor;            // the page, filter, search and column they are for
+    std::chrono::steady_clock::time_point freeUntil{}, aimedAt{};
+    bool aiming = false;
+    void makeMaps(const std::string& typed);
     std::vector<WeaponSkin> skins;
     std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
@@ -418,6 +438,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("tint", &Card::tint);
         c.RegisterMember("pcol", &Card::pingColor);
         c.RegisterMember("fill", &Card::fill);
+        c.RegisterMember("watch", &Card::watch);
         c.RegisterMember("left", &Card::left);
         c.RegisterMember("right", &Card::right);
     }
@@ -452,7 +473,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("demos", &m.demos);
     mc.Bind("recent", &m.recent);
     mc.RegisterArray<std::vector<std::string>>();
-    mc.Bind("maps", &m.maps);
+    mc.Bind("maps", &m.mapTiles);
+    mc.Bind("map_set", &m.mapSet);
+    mc.Bind("map_first", &m.mapFirst);
+    mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
     if (auto s = mc.RegisterStruct<Swatch>()) {
         s.RegisterMember("css", &Swatch::css);
@@ -520,9 +544,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
     Impl* ip = &m;
-    mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& args) {
+    mc.BindEventCallback("action", [ip](Rml::DataModelHandle, Rml::Event& ev, const Rml::VariantList& args) {
         const Rml::String a = args.empty() ? "" : args[0].Get<Rml::String>();
         if (a == "cmd") {  // an Ajustes row: the client runs the line like a console command
+            if (ev.GetType() == "dblclick" && ev.GetTargetElement() && ev.GetTargetElement()->GetTagName() == "button") return;  // Watch in a picture whose double click plays
             ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
             return;
         }
@@ -549,6 +574,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         if (a == "clear-search") {
             ip->typed().clear();
             ip->typedChanged();
+            return;
+        }
+        if (a == "maps") {
+            const std::string v = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            if (v == "more") ip->mapsShown += 48;
+            else { ip->mapSet = v; ip->mapsShown = 48; ip->menuModel.DirtyVariable("map_set"); }
+            ip->mapsFor = "-";
             return;
         }
         if (a == "filter") {  // a view choice, not a client action
@@ -901,6 +933,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
             return words(tab, label, cmd.c_str(), std::move(s));
         };
+        const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
         auto wear = [&](const char* label, const char* cmd, const std::string& now) {
             std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t("Their own")}};
             for (const auto& [name, file] : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name, false, "", "gun", "DejaVu Sans", {file}});
@@ -971,6 +1004,21 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
             toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
+            pick("predicao", "Predict my weapons", "cl_nopred_weapon", mod("cl_nopred_weapon"), {{"On", "0"}, {"Off", "1"}}),
+            pick("predicao", "Weapon sounds", "cl_predict_weaponsound", mod("cl_predict_weaponsound"), {{"Off", "0"}, {"With antilag 1", "1"}, {"Always", "2"}}),
+            pick("predicao", "Rockets, grenades and nails", "cl_predict_projectiles", mod("cl_predict_projectiles"), {{"Off", "0"}, {"With antilag 1", "1"}, {"Always", "2"}}),
+            toggle("predicao", "Lightning beam", "cl_predict_beam", mod("cl_predict_beam") != "0", "On", "Off"),
+            toggle("predicao", "Explosions of my rockets", "cl_predict_explosions", mod("cl_predict_explosions") != "0", "On", "Off"),
+            toggle("predicao", "Jump and landing sounds", "cl_predict_sound", mod("cl_predict_sound") != "0", "On", "Off"),
+            toggle("predicao", "Knockback", "cl_predict_knockback", mod("cl_predict_knockback") != "0", "On", "Off"),
+            toggle("predicao", "Teleports", "cl_predict_teleport", mod("cl_predict_teleport") != "0", "On", "Off"),
+            toggle("predicao", "Grappling hook", "cl_predict_hook", mod("cl_predict_hook") != "0", "On", "Off"),
+            pick("predicao", "Smooth corrections", "cl_predict_smoothview", mod("cl_predict_smoothview"), {{"Off", "0"}, {"Short", "0.5"}, {"Normal", "1"}, {"Long", "2"}}),
+            pick("predicao", "Commands to wait before a shot shows", "cl_predict_buffer", mod("cl_predict_buffer"), {{"0", "0"}, {"1", "1"}, {"2", "2"}, {"3", "3"}}),
+            toggle("predicao", "Timing of the old antilag", "cl_predict_legacy", mod("cl_predict_legacy") != "0", "On", "Off"),
+            toggle("predicao", "Other players ahead of the packets", "cl_predict_players", mod("cl_predict_players") != "0", "On", "Off"),
+            toggle("predicao", "Server's game module (CSQC)", "cl_csqc", mod("cl_csqc") != "0", "On", "Off"),
+            toggle("predicao", "Built-in prediction (EZCSQC)", "cl_pext_ezcsqc", mod("cl_pext_ezcsqc") != "0", "On", "Off"),
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
             colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
@@ -1141,7 +1189,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             art("Map textures", "r_newart_world", settings.newWorld),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
-            toggle("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours") != "0", "Remastered", "The player's"),
+            pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
             art("Items", "r_newart_items", settings.newItems),
             art("Players", "r_newart_players", settings.newPlayers),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
@@ -1361,7 +1409,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
+        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
             {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"mira", "Crosshair"}, {"controles", "Controls"}, {"som", "Sound"}, {"letras", "Fonts and charset"}, {"interface", "Interface"}};
         std::vector<Opt> shown;
         for (const auto& [tab, title] : kSections) {
@@ -1395,14 +1443,23 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (Rml::Element* e = m.menuDoc->QuerySelector(".cfg-row.sel")) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
         }
     }
-    if (m.page == "servers" || m.page == "home" || m.page == "cast") {
-        const bool cast = m.page == "cast", home = m.page == "home" || cast;  // the home page lists where people are playing, whatever the search says
+    if (m.page == "home") m.makeMaps(menu.input);
+    if (m.page == "servers" || m.page == "cast") {
+        const bool cast = m.page == "cast", home = cast;  // the broadcast page lists where people are playing, whatever the search says
         auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
         auto watching = [](const ServerInfo& s) { return std::count_if(s.people.begin(), s.people.end(), [](const auto& p) { return p.spectator; }); };
         struct Row { const ServerInfo* s; std::string addr; bool fav; };
         sync(m.menuModel, "view", m.view, std::string(var("menu_serverview") == "list" ? "list" : "cards"));
         const bool tiles = !home && m.view == "cards";
         const ServerInfo* best = nullptr;
+        const auto clock = std::chrono::steady_clock::now();
+        if (const std::string what = m.page + '|' + m.view + '|' + m.filter + '|' + m.query + '|' + m.sort + (m.sortUp ? '+' : '-'); what != m.orderFor) {
+            m.orderFor = what;
+            m.order.clear();
+            m.freeUntil = clock + std::chrono::seconds(3);  // the answers are still coming
+        }
+        const bool held = !m.order.empty() && m.aiming && (clock > m.freeUntil || clock - m.aimedAt < std::chrono::seconds(1));
+        const auto place = [&](const std::string& a) { return std::find(m.order.begin(), m.order.end(), a) - m.order.begin(); };
         std::vector<Row> up;
         size_t answered = 0, playing = 0;
         for (const ServerInfo& s : servers) {
@@ -1412,6 +1469,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             Row row{&s, s.addr.str(), false};
             row.fav = favourite(row.addr);
             if (s.players > 0 && s.players < s.maxPlayers && (!best || s.pingMs < best->pingMs)) best = &s;
+            if (held && place(row.addr) < static_cast<std::ptrdiff_t>(m.order.size())) { up.push_back(std::move(row)); continue; }
             if (tiles && m.filter == "all" && m.query.empty() && !s.players && !row.fav) continue;  // pictures: where people are; the search and the list have them all
             if (home ? s.players == 0 && (cast || !row.fav)
                      : (m.filter == "players" ? s.players == 0 : m.filter == "fav" ? !row.fav : m.filter != "all" && s.mode != m.filter) || !serverMatches(s, m.query))
@@ -1427,11 +1485,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                         : by == "state" ? p.matchStatus.compare(q.matchStatus) : by == "ping" ? p.pingMs - q.pingMs : p.players - q.players;
             return c ? c < 0 : x.s->pingMs < y.s->pingMs;
         });
+        if (held) std::stable_sort(up.begin(), up.end(), [&](const Row& x, const Row& y) { return place(x.addr) < place(y.addr); });
         constexpr size_t kShown = 150;  // ponytail: elements for the first 150 rows; the search reaches the rest
         const size_t shown = std::min(up.size(), home ? size_t{12} : tiles ? size_t{48} : kShown);
         // the row the user chose; until then, or when the search hides it, the first one
-        const bool chosen = std::any_of(up.begin(), up.end(), [&](const Row& x) { return x.addr == m.selected; });
-        const std::string current = chosen ? m.selected : up.empty() ? "" : up[0].addr;
+        const auto here = [&](const std::string& a) { return std::any_of(up.begin(), up.end(), [&](const Row& x) { return x.addr == a; }); };
+        const std::string current = here(m.selected) ? m.selected : held && here(m.sel.addr) ? m.sel.addr : up.empty() ? "" : up[0].addr;
+        if (!held) m.order.clear();
+        for (size_t i = held ? m.order.size() : 0; i < std::min(up.size(), shown); i++) m.order.push_back(up[i].addr);
         std::vector<Card> cards;
         Card sel;
         for (size_t i = 0; i < up.size(); ++i) {
@@ -1443,6 +1504,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             Card c{row.addr, s->name.empty() ? row.addr : s->name, s->map, s->mode, std::to_string(s->players) + "/" + std::to_string(s->maxPlayers),
                    std::to_string(s->pingMs) + " ms", s->roster, s->matchStatus, w ? std::to_string(w) : "",
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
+            const auto seats = s->rules.find("maxspectators");
+            c.watch = seats != s->rules.end() && w < std::atoi(seats->second.c_str());  // a server that takes none does not say it
             c.pingColor = s->pingMs < 40 ? "#5fd38a" : s->pingMs < 80 ? "#bfd159" : s->pingMs < 140 ? "#f2a640" : "#ff6b5e";
             const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), shirtCss(p.top), shirtCss(p.bottom)}; };
             if (tiles || isSel) c.shot = m.shotOf(s->map);
@@ -1507,7 +1570,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         Card quick;
         if (best) quick.addr = best->addr.str(), quick.map = best->map, quick.mode = best->mode, quick.ping = std::to_string(best->pingMs) + " ms";
-        sync(m.menuModel, "quick", m.quick, quick);
+        if (!held || m.quick.addr.empty()) sync(m.menuModel, "quick", m.quick, quick);
         sync(m.menuModel, "sel", m.sel, sel);
         if (m.scrollToSel) {
             m.scrollToSel = false;
@@ -1737,6 +1800,60 @@ void Screens::setFps(const std::string& text) { sync(impl_->hudModel, "fps", imp
 
 const std::string& Screens::page() const { return impl_->page; }
 
+// The Início page: a picture of each map of this computer.
+void Screens::Impl::makeMaps(const std::string& typed) {
+    struct Known { const char *name, *title, *mode; };
+    static const Known kKnown[] = {  // the usual ones first, in this order
+        {"dm3", "The Abandoned Base", "4on4"}, {"dm2", "Claustrophobopolis", "4on4"}, {"e1m2", "Castle of the Damned", "4on4"}, {"schloss", "Schloss Adler, by Zaka", "4on4"}, {"phantombase", "Phantom Base", "4on4"}, {"cmt4", "Andromeda Nine, by Slayer", "4on4"},
+        {"aerowalk", "Aerowalk", "1on1"}, {"ztndm3", "Blood Run", "1on1"}, {"dm4", "The Bad Place", "1on1"}, {"dm6", "The Dark Zone", "1on1"}, {"bravado", "Bravado, by foogs", "1on1"}, {"skull", "Skull Hunt, by Zaka", "1on1"}, {"metron", "Megatron, by alice", "1on1"}, {"catalyst", "The Catalyst, by thct", "1on1"},
+        {"toxicity", "Toxicity, by thefury", "1on1"}, {"shifter", "Shifter, by foogs", "1on1"}, {"pocket", "Pocket Infinity", "1on1"}, {"povdmm4", "DMM4 Arena, by Povo-Hat", "dmm4"}, {"obsidian", "Obsidian, by queen", "4on4"}, {"dad2", "Dad's Playground 2", "1on1"}, {"sacredb1", "Sacred", ""}, {"rwild", "Running Wild, by qurnel", ""}, {"genocide", "XL Genocide Crush", ""}, {"nova", "Nova, by alice", ""}, {"outpost", "The Outpost, by Bugsy", ""},
+        {"cpm1qw", "Wicked, by SamoN", ""}, {"q3dm6qw", "The Campgrounds, by SamoN", ""}, {"kjdm7", "MeatPacker, by killjoy", ""}, {"cmt1b", "Silverdome, by Zaka", ""}, {"cmt3", "DeutschMaschine", ""}, {"travelert6", "Le voyageur cosmique", ""}, {"qobblestone", "Qobblestone", ""}, {"dm1", "Place of Two Deaths", ""}, {"dm5", "The Cistern", ""}};
+    const bool address = typed.find_first_of(".:/\\") != std::string::npos;  // a server or a demo: not a search
+    const std::string search = address ? "" : typed;
+    const std::string what = mapSet + '|' + search;
+    if (what == mapsFor) return;
+    if (mapsFor.rfind(what, 0) != 0 && mapsFor != "-") mapsShown = 48;
+    mapsFor = what;
+    const auto id = [](const std::string& n) {  // the maps that come with the game
+        return n == "start" || n == "end" || (n.size() == 4 && n[0] == 'e' && std::isdigit(static_cast<unsigned char>(n[1])) && n[2] == 'm') || (n.size() == 3 && n[0] == 'd' && n[1] == 'm' && n[2] <= '6');
+    };
+    std::vector<Card> out;
+    const auto put = [&](const std::string& name, const char* title, const char* mode) {
+        if (!wordsMatch(name + ' ' + title + ' ' + mode, search)) return;
+        Card c;
+        c.addr = c.map = name;
+        c.name = *title ? title : id(name) ? "Quake" : t("Custom map");
+        c.mode = mode;
+        out.push_back(std::move(c));
+    };
+    const auto has = [&](const std::string& n) { return std::find(maps.begin(), maps.end(), n) != maps.end(); };
+    for (const Known& k : kKnown)
+        if (has(k.name) && (mapSet != "quake" || !search.empty() || id(k.name))) put(k.name, k.title, k.mode);
+    if (mapSet != "played" || !search.empty())  // a search looks everywhere
+        for (const std::string& n : maps)
+            if (std::none_of(std::begin(kKnown), std::end(kKnown), [&](const Known& k) { return n == k.name; }) && (mapSet == "all" || !search.empty() || id(n))) put(n, "", "");
+    std::string first;
+    if (!search.empty()) {
+        for (const Card& c : out) if (first.empty() || c.map == search) first = c.map;
+    }
+    // ponytail: 48 pictures at a time, each is a texture of its own
+    const int more = std::max(0, static_cast<int>(out.size()) - mapsShown);
+    out.resize(out.size() - static_cast<size_t>(more));
+    for (Card& c : out) {
+        c.shot = shotOf(c.map);
+        const size_t h = std::hash<std::string>{}(c.map);
+        char tint[8];
+        std::snprintf(tint, sizeof tint, "#%02x%02x%02x", static_cast<unsigned>(24 + h % 40), static_cast<unsigned>(24 + h / 40 % 32), static_cast<unsigned>(30 + h / 1280 % 40));
+        c.tint = tint;
+    }
+    if (out.size() < mapTiles.size()) out.resize(mapTiles.size());  // as in the server list: an empty one is only hidden
+    sync(menuModel, "maps", mapTiles, out);
+    sync(menuModel, "map_first", mapFirst, first);
+    sync(menuModel, "maps_more", mapsMore, more);
+}
+
+const std::string& Screens::firstMap() const { return impl_->mapFirst; }
+
 void Screens::setPage(const std::string& page) { sync(impl_->menuModel, "page", impl_->page, page); }
 
 void Screens::setDemos(std::vector<DemoFile> demos) {
@@ -1752,7 +1869,7 @@ void Screens::setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, in
 }
 void Screens::setMaps(std::vector<std::string> maps) {
     impl_->maps = std::move(maps);
-    impl_->menuModel.DirtyVariable("maps");
+    impl_->mapsFor = "-";
 }
 void Screens::setWatch(const WatchState& w) {
     Impl& m = *impl_;
@@ -1849,7 +1966,14 @@ std::string Screens::translated(const std::string& english) const { return impl_
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 
-void Screens::hover(float x, float y) { impl_->ui->context().ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0); }
+void Screens::hover(float x, float y) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    impl_->aimedAt = std::chrono::steady_clock::now();
+    impl_->aiming = false;
+    for (Rml::Element* e = ctx.GetHoverElement(); e && !impl_->aiming; e = e->GetParentNode())
+        impl_->aiming = e->GetTagName() == "card" || e->IsClassSet("sv-side") || e->GetId() == "sv-quick";
+}
 
 void Screens::button(float x, float y, bool down) {
     Rml::Context& ctx = impl_->ui->context();

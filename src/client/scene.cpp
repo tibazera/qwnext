@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <string_view>
 #include <cstdlib>
 #include <optional>
 #include <random>
@@ -340,6 +341,18 @@ void filterScene(const SceneFilter& f, Scene& s) {
         if (f.nails && isNail(e.model)) return true;
         if (f.rockets && e.model == "progs/missile.mdl") return true;
         return f.flames && flameKind(e) != 0;
+    });
+}
+
+void leaveOutAround(const float camera[3], Scene& s) {
+    std::erase_if(s.entities, [&](const SceneEntity& e) {
+        if (e.inHand || e.model.rfind("progs/", 0) != 0) return false;
+        const std::string_view n = std::string_view(e.model).substr(6);
+        const bool mark = isBody(e.model) && e.slot < 0 && !(e.frame >= 41 && e.frame <= 102);
+        const bool item = n.rfind("g_", 0) == 0 || n.ends_with("_key.mdl") || n == "armor.mdl" || n == "backpack.mdl" || n == "quaddama.mdl" || n == "invulner.mdl" || n == "invisibl.mdl" || n == "suit.mdl";
+        if (!mark && !item) return false;
+        const float up = camera[2] - e.origin[2];
+        return std::hypot(camera[0] - e.origin[0], camera[1] - e.origin[1]) < 26 && up > (mark ? -30.0f : -12.0f) && up < (mark ? 40.0f : 60.0f);
     });
 }
 

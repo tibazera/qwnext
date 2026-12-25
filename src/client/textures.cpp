@@ -88,15 +88,17 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
     return std::nullopt;
 }
 
-std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int skin, bool ours) {
+std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int skin, int ours) {
     const size_t slash = model.find_last_of('/') + 1, dot = model.find_last_of('.');
     if (dot == std::string::npos || dot <= slash) return std::nullopt;
-    const std::string stem = model.substr(slash, dot - slash), name = "simple_" + stem + "_" + std::to_string(skin);
+    const std::string stem = model.substr(slash, dot - slash), end = stem + "_" + std::to_string(skin), name = "simple_" + end;
     if (stem == "player" || stem == "eyes") return std::nullopt;
-    std::vector<std::string> places = {"textures/qwnext/", stem.rfind("b_", 0) == 0 ? "textures/bmodels/" : "textures/models/", "textures/"};
-    if (!ours) std::rotate(places.begin(), places.begin() + 1, places.end());
+    const std::string mine = "textures/qwnext/";
+    std::vector<std::string> places = {mine + "sign_" + end, mine + name, (stem.rfind("b_", 0) == 0 ? "textures/bmodels/" : "textures/models/") + name, "textures/" + name};
+    if (ours == 2) std::swap(places[0], places[1]);
+    if (!ours) std::rotate(places.begin(), places.begin() + 2, places.end());
     for (const std::string& p : places)
-        if (auto pic = decode(vfs, p + name)) return pic;
+        if (auto pic = decode(vfs, p)) return pic;
     return std::nullopt;
 }
 

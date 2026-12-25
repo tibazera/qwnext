@@ -28,10 +28,10 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items);
 
-// The picture that stands for a model with gl_simpleitems, a = its transparency: ours (textures/qwnext/simple_NAME_SKIN)
-// or the player's, named as in ezQuake (textures/models, textures/bmodels, textures); the wanted ones first. Never for
+// The picture that stands for a model with gl_simpleitems, a = its transparency: ours 1 (textures/qwnext/sign_NAME_SKIN), 2 (simple_NAME_SKIN)
+// or the player's, 0, named as in ezQuake (textures/models, textures/bmodels, textures); the wanted ones first. Never for
 // players and the eyes of an invisible one.
-std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int skin, bool ours);
+std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int skin, int ours);
 
 // Quake charsets, 16x16 glyphs with real transparency: "original" is the game's own (gfx.wad), the others are the pictures of
 // textures/charsets, as in ezQuake. charsetNames: "off", "original" and what there is.

@@ -13,7 +13,21 @@
 #include "proto/protocol.h"
 
 namespace qw {
-namespace csqc { class Module; }
+struct Beam;
+class MsgReader;
+
+// Who reads what the server says to its client-side game (svc_fte_csqcentities and the like).
+class GameStream {
+public:
+    virtual ~GameStream() = default;
+    virtual bool updateEntity(int number, MsgReader& r) = 0;  // false: the rest of the packet cannot be read
+    virtual void removeEntity(int number) = 0;
+    virtual bool event(MsgReader& r) = 0;
+    virtual bool tempEntity(MsgReader& r) = 0;  // true: taken; false: nothing was read
+    virtual void setup(MsgReader&) {}           // svc_ezcsqc_setup
+    virtual bool ownBeam(const Beam&) { return false; }         // true: shown already
+    virtual bool exploded(const float /*pos*/[3]) { return false; }
+};
 
 struct EntityState {
     int number = 0;
@@ -187,7 +201,7 @@ public:
     // Every stat as the CSQC module asks for it (getstatf, getstats): the server may send up to 256, as numbers or text.
     std::array<float, 256> statNumbers{};
     std::map<int, std::string> statTexts;
-    csqc::Module* csqc = nullptr;  // the running module, owned by the session
+    GameStream* csqc = nullptr;  // the running module or our own predictor, owned by the session
     std::array<float, 10> movevars{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};  // svc_serverdata: gravity .. entgravity
     float setAngles[3] = {0, 0, 0};  // the last svc_setangle (spawn, teleport): a player's own view snaps to it
     uint64_t setAngleCount = 0;      // svc_setangle messages seen

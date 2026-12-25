@@ -54,6 +54,7 @@ struct LiveOptions {
     std::string info;  // more of the userinfo, "\\key\\value" pairs (setinfo)
     std::string skin;  // userinfo "skin", safe names only (playerSkinName rules); empty = none
     bool skinDownloads = true;  // ask the server for missing skins/NAME.pcx at the "skins" stage
+    bool ezcsqc = false;  // announce MVD_PEXT1_EZCSQC and predict weapons and projectiles ourselves (EzPredictor)
     bool csqc = false;  // announce FTE_PEXT_CSQC, fetch the server's module and run it
     std::function<std::string(const std::string&)> cvar;  // a setting as the module reads it (cvar, autocvar_*), "" = none
     bool chunked = true;  // --no-chunked: do not announce FTE chunked downloads (tests the classic path)
@@ -63,7 +64,7 @@ struct LiveOptions {
 };
 
 class Session;
-class CsqcHost;
+class GameSide;
 struct NetTimes {  // of the last second or so, in ms
     float average = 0, least = 0, most = 0, deviation = 0;
     int loss = 0;        // % of the packets from the server
@@ -97,7 +98,7 @@ public:
     bool recording() const;
     void rcon(const std::string& password, const std::string& command);  // the answer comes as a print
     PendingMoves pending() const;  // for the prediction
-    CsqcHost* csqc() const;  // the server's module while it runs, else null; a new map brings another
+    GameSide* csqc() const;  // the server's module while it runs, else null; a new map brings another
     NetTimes net() const;
     const NetTrace& trace() const;  // packet by packet, for r_netgraph
     int acknowledged() const;  // the newest outgoing sequence the server answered

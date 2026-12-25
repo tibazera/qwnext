@@ -39,7 +39,8 @@ col1:hover { color: #ffffff; }
 .sv-go { flex: 0 0 44dp; display: flex; height: 44dp; }
 .sv-go button { flex: 1; height: 24dp; line-height: 24dp; padding: 9dp 0; margin: 0 8dp 0 0; font-size: 15dp; letter-spacing: 0; white-space: nowrap; border-width: 1dp; }
 .sv-go button:last-child { margin-right: 0; }
-#sv #status { flex: 0 0 auto; margin-top: 8dp; min-height: 18dp; font-size: 14dp; }
+#sv .sv-alert { display: block; flex: 0 0 34dp; height: 34dp; line-height: 34dp; margin: 10dp 0 0; padding: 0 14dp; font-size: 16dp; white-space: nowrap; overflow: hidden; background-color: #a02818d8; color: #ffffff; }
+.sv-full { margin-top: 8dp; }
 .sv-scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .sv-sec { display: block; margin: 16dp 0 6dp; padding-bottom: 5dp; font-size: 14dp; font-weight: bold; color: #ffffff; border-bottom: 1dp #ffffff28; }
 .sv-sec span { margin-right: 8dp; }

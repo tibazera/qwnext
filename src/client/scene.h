@@ -115,6 +115,9 @@ struct SceneFilter {
     bool nails = false, rockets = false;  // cl_hidenails, cl_hiderockets
 };
 void filterScene(const SceneFilter& f, Scene& s);
+// The items (and the bodies that only mark a place, as KTX's spawn points) the camera stands in are left out: from inside
+// a model only its back faces are seen.
+void leaveOutAround(const float camera[3], Scene& s);
 
 // gl_custom_lg|rocket|grenade|spike_color and _fullbright: what flies in one plain colour, 0xRRGGBB, -1 = as it is.
 struct ProjectileColor {

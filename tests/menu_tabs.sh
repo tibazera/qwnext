@@ -8,7 +8,7 @@ one() {
     grep -q 'SELFTEST: PASS' "$out/$1.log" || { echo "FAIL $1: $(grep -i fail "$out/$1.log" | tail -1)"; : >"$out/failed"; }
 }
 mkdir -p "$out"; rm -f "$out/failed"
-set -- jogador time video mundo arsenal cores efeitos hud mira controles som letras interface
+set -- jogador predicao time video mundo arsenal cores efeitos hud mira controles som letras interface
 while [ $# -gt 0 ]; do
     for t in "$1" "$2" "$3"; do [ -n "$t" ] && one "$t" & done
     wait

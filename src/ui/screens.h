@@ -85,6 +85,7 @@ public:
     void moveServer(int by);
     void setArsenal(std::vector<WeaponSkin> skins, std::map<std::string, int> frags);  // the Arsenal section of Ajustes
     void setMaps(std::vector<std::string> maps);  // the Início page: maps of this computer to play on
+    const std::string& firstMap() const;          // the one that what was typed there finds; empty: nothing typed, or an address
     void setWatch(const WatchState& w);  // each frame the menu is open
     void moveDemo(int by);                    // the Demos page: arrows choose a row,
     const std::string& selectedDemo() const;  // "" when the list is empty

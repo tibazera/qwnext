@@ -475,6 +475,7 @@ int main(int argc, char** argv) {
         lo.bottomColor = settings.bottomColor;
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         lo.csqc = settings.module["cl_csqc"] != "0";
+        lo.ezcsqc = settings.module["cl_pext_ezcsqc"] != "0";
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
         const auto probe = settings.vars.find("cl_portpingprobe_enable");
         lo.findRoute = probe != settings.vars.end() && probe->second != "0";
@@ -2587,7 +2588,10 @@ int main(int argc, char** argv) {
                         openSource(screens->selectedDemo());
                 } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
-                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") act(qw::Menu::Action::Open);
+                    if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") {
+                        if (const std::string map = screens->firstMap(); !map.empty()) menu.input.clear(), runBind("map " + map, true);
+                        else act(qw::Menu::Action::Open);
+                    }
                 } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) {
                     if (!ev.key.repeat) runBind(*l, true);
                 } else {
@@ -2941,10 +2945,11 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright && (!playing() || session->parser().serverinfo.contains("*cheats")), err)) return fail(err);
             // Everything moves on every frame, not only when a packet comes.
-            motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp});
+            motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing() && settings.module["cl_predict_players"] != "0", collision ? &*collision : nullptr, settings.noLerp});
             if (playing()) {
                 qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
                 if (collision && ps.stats[0] > 0) {
+                    own.smooth = std::strtof(settings.module["cl_predict_smoothview"].c_str(), nullptr);
                     own.frame(ps, *collision, session->pending(), motion);
                     for (int k = 0; k < 3; k++) me.origin[k] = own.origin[k];
                 } else own.reset();
@@ -2963,7 +2968,7 @@ int main(int argc, char** argv) {
                         }
                 }
             } else own.reset();
-            qw::CsqcHost* const module = session && session->active() ? session->csqc() : nullptr;
+            qw::GameSide* const module = session && session->active() ? session->csqc() : nullptr;
             static const qw::CsqcView kNoView;
             const qw::CsqcView* view = &kNoView;
             if (module && !ps.intermission) {
@@ -3145,6 +3150,8 @@ int main(int argc, char** argv) {
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
                 const bool ownStats = scene.tracked == ps.playernum || ps.mvd || (session && session->active() && ps.spectator);
                 int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
+                int gunFrame = scene.tracked >= 0 ? ps.playerStates[scene.tracked].weaponframe : 0;
+                if (view->weaponModel) wm = view->weaponModel, gunFrame = view->weaponFrame;
                 if (demo && cvarInt("r_viewmodellastfired")) {  // demos: the weapon the watched player shot last, not the one it waits with
                     if (!wm || ps.playerStates[scene.tracked].weaponframe || lastFired.first != scene.tracked || !lastFired.second) lastFired = {scene.tracked, wm};
                     else wm = lastFired.second;
@@ -3157,7 +3164,7 @@ int main(int argc, char** argv) {
                 if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
-                    scene.entities.push_back({ps.models[wm], ps.playerStates[scene.tracked].weaponframe,
+                    scene.entities.push_back({ps.models[wm], gunFrame,
                                               {cam.origin[0] + std::cos(yaw) * std::cos(pitch) * f, cam.origin[1] + std::sin(yaw) * std::cos(pitch) * f,
                                                cam.origin[2] - std::sin(pitch) * f},
                                               {-cam.angles[0], cam.angles[1], cam.angles[2]}});
@@ -3499,15 +3506,14 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "home" || pageName == "cast" ? browsed && !browser.busy() : pageName == "demos" ? demosListed
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && ++settled > 30 : pageName == "demos" ? demosListed
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
-        if (menu.open && (screens->page() == "servers" || screens->page() == "cast" || (screens->page() == "home" && selftest <= 0 && (pageName.empty() || pageName == "home") && !timedemo)) && !browsed) act(qw::Menu::Action::Refresh);
+        if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "home" && !mapsListed) {
-            // ponytail: a fixed list of the usual maps, checked once per run; a map page when people ask for the others
             std::vector<std::string> here;
-            for (const char* name : {"dm2", "dm3", "dm4", "dm6", "e1m2", "aerowalk", "ztndm3", "bravado", "schloss", "skull"})
-                if (vfs->read(std::string("maps/") + name + ".bsp")) here.push_back(name);
+            for (const std::string& f : vfs->folders("maps", true))
+                if (f.size() > 4 && f.ends_with(".bsp") && f.rfind("b_", 0) != 0 && qw::LocalServer::safeMap(f.substr(0, f.size() - 4))) here.push_back(f.substr(0, f.size() - 4));  // b_*: ammunition boxes
             screens->setMaps(std::move(here));
             mapsListed = true;
         }
@@ -3781,8 +3787,9 @@ int main(int argc, char** argv) {
             }
         }
         if (menu.open && menuSeen) menuDrawn = true;
-        const bool simpleOurs = cvarInt("gl_simpleitems_ours") != 0;
+        const int simpleOurs = cvarInt("gl_simpleitems_ours");
         if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
+        qw::leaveOutAround(cam.origin, scene);
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
@@ -3950,11 +3957,23 @@ int main(int argc, char** argv) {
                 SDL_PushEvent(&e);
                 settingsRebind = true;
             } else {
+            if (pageName == "home") {
+                if (!screens->firstCentre("card.tile", cx, cy)) return fail("selftest-page: no map shown");
+                screens->click(cx, cy);
+                if (screens->takeCommand().rfind("map ", 0) != 0) return fail("selftest-page: a map did not answer the click");
+                if (!screens->firstCentre(".hm-demos demo", cx, cy)) { pageChecked = quit = true; continue; }  // no demos on this computer
+            }
             if (!screens->firstCentre(pageName == "home" ? ".hm-demos demo" : "card", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
             if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
                 screens->click(cx, cy);
-                if (!screens->firstCentre("#sv-watch", cx, cy)) return fail("selftest-page: no Watch button");
+                if (!screens->firstCentre("#sv-watch", cx, cy)) {  // it takes no spectators: Play is somebody's game, so the click is all
+                    if (!screens->firstCentre("#sv-play", cx, cy)) return fail("selftest-page: no Play button");
+                    screens->click(cx, cy);
+                    if (screens->takeCommand().rfind("join ", 0) != 0) return fail("selftest-page: Play did not answer the click");
+                    pageChecked = quit = true;
+                    continue;
+                }
                 screens->click(cx, cy);
                 const std::string c = screens->takeCommand();
                 if (c.rfind("observe ", 0) != 0) return fail("selftest-page: Watch did not answer the click");

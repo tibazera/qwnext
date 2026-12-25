@@ -41,6 +41,7 @@ struct CsqcView {
     std::vector<SceneLight> lights;
     struct Trail { int key; uint32_t flags; float from[3], to[3]; };  // flags as MdlModel::flags; the key is one flight's
     std::vector<Trail> trails;
+    int weaponModel = 0, weaponFrame = 0;            // with engineWeapon: this precached one is in hand instead of what the server says
 };
 
 struct CsqcSound {
@@ -49,19 +50,32 @@ struct CsqcSound {
     float volume = 1, attenuation = 1, pos[3] = {0, 0, 0};
 };
 
-class CsqcHost {
+// Whoever predicts the server's game for us: its own module (CsqcHost) or our knowledge of KTX (EzPredictor).
+class GameSide {
+public:
+    virtual ~GameSide() = default;
+    virtual bool ok() const = 0;
+    virtual void packet(int acknowledged, double now) = 0;  // before it is parsed
+    virtual void command(int sequence, Usercmd& c, int msec, double now) = 0;  // before it is sent; it may be changed
+    virtual const CsqcView& frame(const CsqcFrame& f, const PendingMoves& moves) = 0;
+    virtual bool heard(int entity, int channel, const std::string& name, float volume, float attenuation, const float pos[3]) = 0;  // true: it played already
+    virtual std::vector<CsqcSound> takeSounds() = 0;
+};
+
+class CsqcHost : public GameSide {
 public:
     // Throws csqc::VmError when the file is no module. p, files and cvar outlive the host.
     CsqcHost(const std::vector<uint8_t>& file, SvcParser& p, const Vfs& files, const Collision* world, std::function<std::string(const std::string&)> cvar);
 
     csqc::Module& module() { return m_; }
+    bool ok() const override { return m_.ok(); }
     bool start() { publish(p_.now); cvars(); return m_.start(); }
-    void packet(int acknowledged, double now) { acknowledged_ = acknowledged; publish(now); }  // before it is parsed
+    void packet(int acknowledged, double now) override { acknowledged_ = acknowledged; publish(now); }  // before it is parsed
     // Before a command is sent; the module may change it.
-    void command(int sequence, Usercmd& c, int msec, double now);
-    const CsqcView& frame(const CsqcFrame& f, const PendingMoves& moves);
-    bool heard(int entity, int channel, const std::string& name, float volume, float attenuation, const float pos[3]);  // the module takes this sound of the server's
-    std::vector<CsqcSound> takeSounds() { return std::exchange(sounds_, {}); }
+    void command(int sequence, Usercmd& c, int msec, double now) override;
+    const CsqcView& frame(const CsqcFrame& f, const PendingMoves& moves) override;
+    bool heard(int entity, int channel, const std::string& name, float volume, float attenuation, const float pos[3]) override;  // the module takes this sound of the server's
+    std::vector<CsqcSound> takeSounds() override { return std::exchange(sounds_, {}); }
 
 private:
     struct Command { int sequence = 0; Usercmd cmd; float ms = 0; };

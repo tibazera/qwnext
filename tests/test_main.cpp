@@ -55,6 +55,7 @@
 #include <cmath>
 #include "csqc/module.h"
 #include "client/csqc_host.h"
+#include "client/ezpredict.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -1269,6 +1270,15 @@ static void testVisualCvars() {
     qw::filterScene(hide, s);
     assert(s.entities.size() == 2);
 
+    // Standing on an item: not seen from inside; the weapon in hand, a real player and what is a step away stay.
+    s.entities = {{"progs/g_rock2.mdl"}, {"progs/player.mdl", 12}, {"progs/player.mdl", 12}, {"progs/v_rock2.mdl"}, {"progs/g_shot.mdl"}, {"progs/missile.mdl"}, {"progs/player.mdl", 49}};
+    s.entities[2].slot = 3;
+    s.entities[3].inHand = true;
+    s.entities[4].origin[0] = 40;
+    const float camera[3] = {5, 0, 30};
+    qw::leaveOutAround(camera, s);
+    assert(s.entities.size() == 5 && s.entities[0].slot == 3 && s.entities[1].inHand);
+
     SvcParser p{SvcEvents{}};
     p.now = 10;
     p.explosions[0].start = 10;
@@ -1505,6 +1515,55 @@ static void testStatusSearch() {
     assert(is({"", "h=100", "+lg", "or", "+rl"}) && !is({"", "h<1", "+rl", "or", "+lg"}) && is({"", "QUAD", "or", "LG"}));
     for (const std::vector<std::string>& bad : std::vector<std::vector<std::string>>{{""}, {"", "or", "rl"}, {"", "rl", "or"}, {"", "x>1"}, {"", "h>"}, {"", "h>1x"}, {"", "+ya"}, {"", ""}})
         assert(!StatusSearch::parse(bad, wrong));
+}
+
+// EZCSQC: the server's weapon table read from the wire, and our commands played on it.
+static void testWeaponSim() {
+    using S = qw::WeaponStep;
+    std::vector<uint8_t> b{1, 2};  // setup: version, weapons
+    const auto s16 = [&](int v) { b.push_back(static_cast<uint8_t>(v)); b.push_back(static_cast<uint8_t>(v >> 8)); };
+    // 7, the rocket launcher: 0.8 s; at rest, then one frame with the rocket and its sound, then one more
+    b.insert(b.end(), {4, 7, 7}); s16(800); s16(50); b.insert(b.end(), {7, 5, 3});
+    b.insert(b.end(), {127, S::Default | S::Attack, 1, 0});
+    b.insert(b.end(), {128, S::Sound | S::Projectile}); s16(9); s16(0); s16(60); s16(0); s16(1000); s16(0); b.insert(b.end(), {0, 8, 16, 2, 10});
+    b.insert(b.end(), {129, 0, 0, 10});
+    // 2, the shotgun: 0.5 s
+    b.insert(b.end(), {4, 7, 2}); s16(500); s16(51); b.insert(b.end(), {2, 0, 1, 127, S::Default | S::Attack, 0, 0});
+    SvcParser p{SvcEvents{}};
+    const qw::Vfs files(".", "qw");
+    qw::EzPredictor ez(p, files, nullptr, [](const std::string&) { return std::string("1"); });
+    bool told = false;
+    ez.onSetup = [&] { told = true; };
+    qw::MsgReader r(b.data(), b.size());
+    ez.setup(r);
+    assert(told && r.pos() == b.size());
+    qw::WeaponSim sim = ez.weapons();
+    assert(sim.ready(7) && sim.ready(2) && !sim.ready(3) && sim.rules[7].item == 32 && sim.rules[7].steps[1].velocity[1] == 1000);
+    sim.items = 32 | 1;
+    std::vector<float> shots;
+    sim.effect = [&](const S& a, const qw::WeaponState& s) { if (a.has(S::Projectile)) shots.push_back(s.time); };
+    qw::WeaponState w;
+    w.weapon = 7; w.rockets = 5; w.shells = 5;
+    qw::Usercmd c;
+    c.buttons = 1;
+    for (int i = 0; i < 100; i++) sim.run(w, c, 0.013f, true);  // 1.3 s held: two rockets, 0.8 s apart
+    assert(shots.size() == 2 && std::fabs(shots[1] - shots[0] - 0.8f) < 0.014f);
+    c.impulse = 2;  // the change waits for the launcher
+    sim.run(w, c, 0.013f, true);
+    c.impulse = 0;
+    c.buttons = 0;
+    assert(w.weapon == 7);
+    for (int i = 0; i < 60; i++) sim.run(w, c, 0.013f, true);
+    assert(w.weapon == 2 && shots.size() == 2 && w.frame == 0);
+    c.impulse = 7;
+    w.rockets = 0;  // nothing to shoot with it
+    sim.run(w, c, 0.013f, true);
+    assert(w.weapon == 2 && !w.impulse);
+    b[1] = 3;  // one weapon more than there is
+    qw::MsgReader cut(b.data(), b.size());
+    bool threw = false;
+    try { ez.setup(cut); } catch (const std::exception&) { threw = true; }
+    assert(threw);
 }
 
 static void testProxyRoute() {
@@ -2693,11 +2752,12 @@ static void testCharset() {
         std::ofstream(dir / "id1/textures" / f, std::ios::binary) << s;
     };
     tga("qwnext/simple_b_bh10_0.tga", 10);
+    tga("qwnext/sign_b_bh10_0.tga", 15);
     tga("bmodels/simple_b_bh10_0.tga", 20);
     tga("simple_player_0.tga", 30);
     const Vfs items(dir.string(), "id1");
-    assert(loadSimple(items, "maps/b_bh10.bsp", 0, true)->rgba[2] == 10 && loadSimple(items, "maps/b_bh10.bsp", 0, false)->rgba[2] == 20);
-    assert(!loadSimple(items, "maps/b_bh10.bsp", 1, true) && !loadSimple(items, "progs/player.mdl", 0, true) && !loadSimple(items, "x", 0, true));
+    assert(loadSimple(items, "maps/b_bh10.bsp", 0, 1)->rgba[2] == 15 && loadSimple(items, "maps/b_bh10.bsp", 0, 2)->rgba[2] == 10 && loadSimple(items, "maps/b_bh10.bsp", 0, 0)->rgba[2] == 20);
+    assert(!loadSimple(items, "maps/b_bh10.bsp", 1, 1) && !loadSimple(items, "progs/player.mdl", 0, 1) && !loadSimple(items, "x", 0, 1));
     assert((importEzCfg("sensitivity 4.5\ngl_simpleitems \"1\"\nskin \"a;b\"\n", {}).commands == std::vector<std::string>{"sensitivity 4.5", "gl_simpleitems 1"}));
     fs::remove_all(dir);
 }
@@ -2830,6 +2890,7 @@ int main() {
     testPacing();
     testNetTrace();
     testProxyRoute();
+    testWeaponSim();
     testStatusSearch();
     testBrowserParse();
     testSettings();

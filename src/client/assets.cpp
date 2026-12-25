@@ -468,7 +468,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
 const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& model, int skin) {
     const auto [it, fresh] = simple_.try_emplace({model, skin, simpleItems, simpleOurs}, -1, std::array<float, 2>{});
     if (!fresh) return it->second;
-    const auto pic = loadSimple(vfs_, model, skin, simpleOurs && newArt(model) != 0);
+    const auto pic = loadSimple(vfs_, model, skin, newArt(model) != 0 ? simpleOurs : 0);
     if (!pic) return it->second;
     MdlModel m;
     m.flags = kMdlSpriteFlag;

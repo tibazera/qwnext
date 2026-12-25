@@ -20,6 +20,7 @@
 #include "net/browser.h"
 #include "net/route.h"
 #include "client/csqc_host.h"
+#include "client/ezpredict.h"
 #include "client/live.h"
 #include "client/script.h"
 #include "client/scene.h"  // playerSkinName
@@ -144,7 +145,7 @@ public:
         return m;
     }
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
-    CsqcHost* csqc() const { return csqc_ && csqc_->module().ok() ? csqc_.get() : nullptr; }
+    GameSide* csqc() const { return csqc_ && csqc_->ok() ? csqc_.get() : nullptr; }
     const NetTrace& trace() const { return trace_; }
     int acknowledged() const { return chan_ ? chan_->incomingAcknowledged() : 0; }
     NetTimes net() const {
@@ -253,10 +254,12 @@ private:
     bool csqcResolved_ = false;  // this signon knows whether it has the server's module
     std::optional<Vfs> csqcFiles_;  // what the running module reads
     std::optional<Collision> csqcWorld_;
-    std::unique_ptr<CsqcHost> csqc_;
+    std::unique_ptr<GameSide> csqc_;
     void startCsqc(const std::vector<uint8_t>& module);
     bool csqcTried_ = false;  // one download per signon
     bool resolveCsqc();
+    void startEzcsqc();
+    void loadCsqcWorld();
     std::vector<std::string> skinsTried_;    // per map: names already queued (signon or later), so each is asked once
     std::vector<std::string> skinsArrived_;  // downloaded skins not yet taken by the client (LiveSession::takeArrivedSkins)
     // A player who joins (or changes skin) after the signon: ask for the missing skin while active, no new "begin".
@@ -396,6 +399,7 @@ bool Session::handshake() {
             announced_ = {offered_.fte & kSupported.fte, offered_.fte2 & kSupported.fte2, offered_.mvd1 & kSupported.mvd1};
             if (!opt_.chunked) announced_.fte &= ~kFteChunkedDownloads;
             if (opt_.csqc) announced_.fte |= offered_.fte & kFteCsqc;
+            if (opt_.ezcsqc && offered_.fte & kFteCsqc && offered_.mvd1 & kMvdEzcsqc) announced_.fte |= kFteCsqc, announced_.mvd1 |= kMvdEzcsqc;
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
@@ -425,7 +429,8 @@ bool Session::handshake() {
                     std::string why = oobText(buf, 5);
                     log("server", why);
                     if (why.find("connecting as spectator") != std::string::npos) continue;  // full: the server lets us in to watch
-                    fail("server refused the connection: " + why);
+                    if (why.find("server is full") != std::string::npos) fail(opt_.spectator ? "this server has no room for spectators" : "the server is full");
+                    else fail("server refused the connection: " + why);
                     return false;
                 }
             }
@@ -563,6 +568,7 @@ void Session::onModellistDone(int next) {
 bool Session::resolveCsqc() {
     csqcResolved_ = true;
     if (!(parser_->ext.fte & kFteCsqc)) return true;
+    if (parser_->ext.mvd1 & kMvdEzcsqc) { startEzcsqc(); return true; }  // it sends no module then
     const auto offer = csqcOffer(parser_->serverinfo);
     if (!offer) return true;
     Vfs vfs(opt_.basedir, parser_->gamedir);
@@ -582,22 +588,41 @@ bool Session::resolveCsqc() {
     return false;
 }
 
-void Session::startCsqc(const std::vector<uint8_t>& module) {
+void Session::loadCsqcWorld() {
     csqcFiles_.emplace(opt_.basedir, parser_->gamedir);
     csqcWorld_.reset();
     if (parser_->models.size() > 1)
         if (const auto map = csqcFiles_->read(parser_->models[1])) csqcWorld_ = Collision::load(*map);
+}
+
+void Session::startEzcsqc() {
+    loadCsqcWorld();
+    auto ez = std::make_unique<EzPredictor>(*parser_, *csqcFiles_, csqcWorld_ ? &*csqcWorld_ : nullptr,
+                                            opt_.cvar ? opt_.cvar : [](const std::string&) { return std::string(); });
+    ez->onSetup = [this] {
+        log("csqc", "the weapons of the server are here: shots are predicted");
+        stringCmd("ezcsqc_ready 2");  // 2: we know the respawn count in the weapon's number
+    };
+    parser_->csqc = ez.get();
+    csqc_ = std::move(ez);
+    stringCmd("enablecsqc");
+    log("csqc", "EZCSQC: our own prediction");
+}
+
+void Session::startCsqc(const std::vector<uint8_t>& module) {
+    loadCsqcWorld();
     auto failed = [this](const std::string& why) {
         log("csqc", "module off: " + why);
         stringCmd("disablecsqc");
     };
     try {
-        csqc_ = std::make_unique<CsqcHost>(module, *parser_, *csqcFiles_, csqcWorld_ ? &*csqcWorld_ : nullptr,
+        auto host = std::make_unique<CsqcHost>(module, *parser_, *csqcFiles_, csqcWorld_ ? &*csqcWorld_ : nullptr,
                                            opt_.cvar ? opt_.cvar : [](const std::string&) { return std::string(); });
+        host->module().onError = failed;
+        if (!host->start()) return;
+        parser_->csqc = &host->module();
+        csqc_ = std::move(host);
     } catch (const csqc::VmError& e) { failed(e.what()); return; }
-    csqc_->module().onError = failed;
-    if (!csqc_->start()) return;
-    parser_->csqc = &csqc_->module();
     stringCmd("enablecsqc");
     log("csqc", "module running");
 }
@@ -685,7 +710,7 @@ void Session::sendMove() {
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
     sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
-    if (active_ && csqc_ && csqc_->module().ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
+    if (active_ && csqc_ && csqc_->ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
     tapped_ = 0;
     const Usercmd null;
@@ -943,7 +968,7 @@ bool Session::step(int maxWaitMs) {
             const float trip = static_cast<float>((clock() - sentAt_[static_cast<size_t>(chan_->incomingAcknowledged() & kUpdateMask)]) * 1000);
             const uint64_t full = parser_->rdResets + parser_->counts[svc_packetentities];
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
-            if (csqc_ && csqc_->module().ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
+            if (csqc_ && csqc_->ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
             if (active_) trace_.came(trip, static_cast<int>(buf.size()), chan_->dropped(), static_cast<int>(parser_->choked - choked), clock());
             // Record only packets that parsed, minus any "packet" stufftext (it must not replay). The signon's are always
@@ -1086,7 +1111,7 @@ void LiveSession::rcon(const std::string& p, const std::string& c) { s_->rcon("r
 bool LiveSession::recording() const { return s_->recording(); }
 PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }
-CsqcHost* LiveSession::csqc() const { return s_->csqc(); }
+GameSide* LiveSession::csqc() const { return s_->csqc(); }
 int LiveSession::acknowledged() const { return s_->acknowledged(); }
 NetTimes LiveSession::net() const { return s_->net(); }
 

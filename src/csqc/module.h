@@ -7,12 +7,11 @@
 #include <vector>
 
 #include "csqc/vm.h"
-
-namespace qw { class MsgReader; }
+#include "proto/svc.h"
 
 namespace qw::csqc {
 
-class Module {
+class Module : public GameStream {
 public:
     // Throws VmError when the file is not a sane module.
     explicit Module(const std::vector<uint8_t>& file);
@@ -25,10 +24,10 @@ public:
 
     // One record of svc_fte_csqcentities: the module reads the payload. False when it cannot be read (no such callback, a
     // fault): without a length the rest of the packet is lost.
-    bool updateEntity(int number, MsgReader& r);
-    void removeEntity(int number);
-    bool event(MsgReader& r);       // svc_fte_cgamepacket; same meaning of the result
-    bool tempEntity(MsgReader& r);  // true: the module took it; false: nothing was read
+    bool updateEntity(int number, MsgReader& r) override;
+    void removeEntity(int number) override;
+    bool event(MsgReader& r) override;       // svc_fte_cgamepacket; same meaning of the result
+    bool tempEntity(MsgReader& r) override;  // true: the module took it; false: nothing was read
     int entityOf(int number) const { auto it = numbers_.find(number); return it == numbers_.end() ? 0 : it->second; }
 
     // Runs a callback the module may not have; false when it has none or it failed.

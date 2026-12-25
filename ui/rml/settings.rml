@@ -14,6 +14,7 @@
   <div class="cfg-main">
     <div class="cfg-nav">
       <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Player</span></sec>
+      <sec id="tab-predicao" data-class-on="cfg_query == '' &amp;&amp; stab == 'predicao'" data-event-click="action('stab', 'predicao')"><icon class="i-play"></icon><span>Prediction</span></sec>
       <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Team and enemy</span></sec>
       <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Video</span></sec>
       <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Map and models</span></sec>
