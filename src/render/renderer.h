@@ -29,6 +29,7 @@ struct DrawEntity {
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x
     int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
+    int shell = -1;       // 0xRRGGBB of a wide bright line around it, wins over outline (gl_powerupshells), -1 = none
     float glow = 1;       // below 1 less of the extra light that fullbright texels have with bloom (0 = none)
     float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
@@ -136,6 +137,7 @@ public:
     // V-sync off without tearing (vid_tearfree): each refresh shows the newest whole frame and the game never waits (MAILBOX).
     virtual void setTearFree(bool on) = 0;
     virtual bool tearFreeAvailable() const = 0;
+    virtual void setFxaa(bool on) = 0;  // vid_framebuffer_fxaa: jagged edges smoothed in the finished 3D picture, below the HUD
     virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.

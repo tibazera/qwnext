@@ -126,6 +126,17 @@ void outlineModels(const SvcParser& p, int refSlot, int color, int team, int ene
     }
 }
 
+void powerupShells(Scene& s) {
+    std::array<int, kMaxClients> of;
+    of.fill(-1);
+    for (const SceneEntity& e : s.entities)
+        if (e.slot >= 0 && e.slot < kMaxClients && e.effects & (64 | 128)) of[static_cast<size_t>(e.slot)] = !(e.effects & 128) ? 0x3070ff : !(e.effects & 64) ? 0xff2818 : 0xd040ff;
+    for (SceneEntity& e : s.entities) {
+        const int slot = e.slot >= 0 ? e.slot : e.holder;
+        if (slot >= 0 && slot < kMaxClients && e.model.ends_with(".mdl") && e.model != "progs/eyes.mdl") e.shell = of[static_cast<size_t>(slot)];
+    }
+}
+
 int flameKind(const SceneEntity& e) {
     if (e.number < kRdMaxEdicts) return 0;
     return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;

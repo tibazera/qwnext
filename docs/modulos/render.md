@@ -163,6 +163,14 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 
 Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho está na tabela seguinte.
 
+### FXAA (`vid_framebuffer_fxaa`, padrão 0)
+
+Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sobre a ideia do FXAA de Timothy Lottes). A cena vai para `scene_` e `drawSmooth` a passa para `color_`, já na escala final. Com FSR 1 ativo, roda antes dele: o resultado vai para `smooth_`, que troca de lugar com `scene_`. Qualquer valor diferente de 0 liga; os números de 1 a 17 do ezQuake não mudam a qualidade. Na RX 6800 XT, 1920x1080, dm2: 24 µs de GPU por quadro, contra 45 µs do MSAA 4x (uma execução de cada).
+
+### Contorno de quad e pentagrama (`gl_powerupshells`, padrão 0)
+
+`powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 4 pixels em 1080 linhas, e com bloom a cor passa de 1 e brilha. Respeita a profundidade: não aparece através de parede.
+
 ### Custo na GPU e placas modestas
 
 RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por quadro (uma execução de 8 s cada; diferenças de poucos µs são ruído):

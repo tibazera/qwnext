@@ -3443,6 +3443,7 @@ int main(int argc, char** argv) {
                            qw::allowedLooks({settings.teamColor, settings.enemyColor, settings.teamSkin, settings.enemySkin, settings.noSkins, cvarInt("teamforceskins"), cvarInt("enemyforceskins"),
                             {powerSkin("teamquadskin"), powerSkin("teampentskin"), powerSkin("teambothskin")}, {powerSkin("enemyquadskin"), powerSkin("enemypentskin"), powerSkin("enemybothskin")},
                             disguises ? -1 : rgb("r_teamskincolor", -1), disguises ? -1 : rgb("r_enemyskincolor", -1), cvarInt("r_skincolormode"), cvarInt("r_skincolormodedead")}, demo || ps.spectator ? 0 : std::atoi(ps.serverinfo.contains("fpd") ? ps.serverinfo.at("fpd").c_str() : "0")), scene);
+            if (cvarInt("gl_powerupshells")) qw::powerupShells(scene);
             if (outlines() & 1) {
                 qw::outlineModels(ps, scene.tracked >= 0 ? scene.tracked : ps.spectator ? -1 : ps.playernum, rgb("gl_outline_color_model", 0), rgb("gl_outline_color_team", -1),
                                   rgb("gl_outline_color_enemy", -1), scene);
@@ -4209,6 +4210,7 @@ int main(int argc, char** argv) {
             }
             if (menu.quitAsked && (!menu.open || SDL_GetTicks() - quitAskedAt > 4000)) menu.quitAsked = false;
             r->setContrast(cvarFloat("v_contrast"));
+            r->setFxaa(cvarInt("vid_framebuffer_fxaa") != 0);
             r->setMapLight(cvarFloat("gl_modulate"));
             {  // r_fx_fog: 1 always, 2 only with the eyes under water, slime or lava, which have colours of their own
                 qw::Renderer::Fog fog;

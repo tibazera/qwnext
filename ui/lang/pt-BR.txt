@@ -802,3 +802,7 @@ Swamp = Pântano
 Hell = Inferno
 Things far away fade into a color. It hides distant players: off for a match. = O que está longe some numa cor. Esconde jogadores distantes: desligue em partida.
 Screenshots saved as = Capturas salvas em
+Smooth edges (FXAA) = Suavizar bordas (FXAA)
+Much lighter than MSAA, a little softer. The HUD stays sharp. = Bem mais leve que o MSAA, um pouco mais macio. O HUD continua nítido.
+Outline of quad and pentagram = Contorno de quad e pentagrama
+A bright line around whoever carries them: blue, red, or purple for both. = Uma linha brilhante em volta de quem carrega: azul, vermelha, ou roxa com os dois.

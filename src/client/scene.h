@@ -32,6 +32,7 @@ struct SceneEntity {
     float alpha = 1;      // r_shaftalpha
     int tint = -1, tintMode = 0;  // r_teamskincolor, r_enemyskincolor: 0xRRGGBB over the skin and r_skincolormode; -1 = none
     bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)
+    int shell = -1;  // gl_powerupshells
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
 };
 
@@ -85,6 +86,8 @@ ForcedLooks allowedLooks(ForcedLooks f, int fpd);
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s);
 
 // gl_outline 1: a line around every model but eyes, fire and lightning. team and enemy: of the players, -1 = as the rest.
+// gl_powerupshells: a bright line around players with quad (blue), pentagram (red) or both, and around the weapon they hold.
+void powerupShells(Scene& s);
 void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, Scene& s);
 
 // Players in the newest playerinfo batch, minus spectators.

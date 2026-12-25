@@ -3008,6 +3008,18 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // gl_powerupshells: the carrier and the weapon it holds, nobody else
+        qw::Scene sc;
+        sc.entities.resize(4);
+        for (auto& e : sc.entities) e.model = "progs/player.mdl";
+        sc.entities[0].slot = 3, sc.entities[0].effects = 64;
+        sc.entities[1].holder = 3, sc.entities[1].slot = -1;
+        sc.entities[2].slot = 4;
+        sc.entities[3].slot = 5, sc.entities[3].effects = 64 | 128;
+        qw::powerupShells(sc);
+        assert(sc.entities[0].shell == 0x3070ff && sc.entities[1].shell == 0x3070ff);
+        assert(sc.entities[2].shell == -1 && sc.entities[3].shell == 0xd040ff);
+    }
     testFChecks();
     testViewKick();
     testArsenal();
