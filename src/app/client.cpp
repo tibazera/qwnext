@@ -4154,11 +4154,24 @@ int main(int argc, char** argv) {
                 float fw[3], rt[3], up[3];
                 qw::angleVectors(cam.angles, fw, rt, up);
                 galleryAt = qw::galleryLook(pieces, cam.origin, fw);
+                const bool english = settings.language == "en";
+                static double takenAt = -9;  // the choice is confirmed for a moment
                 if (galleryAt >= 0) {
                     const qw::GalleryPiece& p = pieces[static_cast<size_t>(galleryAt)];
-                    if (std::exchange(galleryTake, false) && !inUse(p))
+                    if (std::exchange(galleryTake, false) && !inUse(p)) {
                         for (const std::string& line : qw::Console::statements(qw::galleryCommand(p, assets->gallery))) runCommand(qw::Console::split(line));
-                    hs.labels.push_back({screens->translated(inUse(p) ? "You use this one" : "Attack: use this one"), std::to_string(pw / 2 - 100) + "px", std::to_string(ph * 58 / 100) + "px"});
+                        takenAt = wall;
+                        static const float here[3] = {0, 0, 0};
+                        if (const qw::Wav* w = wav("misc/menu2.wav")) mixer.start(-1, 0, w, 1, 0, here);
+                    }
+                    hs.museumTitle = english ? p.english : p.name;
+                    for (const qw::GalleryPiece& o : pieces)
+                        if (std::string_view(o.name) == p.name)
+                            hs.museum.push_back({qw::galleryArt(o, assets->gallery, english), inUse(o) ? (o.art == p.art ? "both" : "use") : o.art == p.art ? "aim" : "", ""});
+                    hs.museumHint = screens->translated(!inUse(p) ? "Press attack to use this one" : wall - takenAt < 3 ? "Done! To keep it: Esc, Settings, Save" : "You are using this one");
+                } else {
+                    hs.museumTitle = screens->translated("Choose what the game looks like");
+                    hs.museumHint = screens->translated("Walk up to a piece, aim at it and press attack");
                 }
                 galleryTake = false;
                 for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en", inUse)) {

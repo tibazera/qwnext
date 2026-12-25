@@ -469,6 +469,8 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 
 ## Galeria de modelos (`gallery.h`, `gallery.cpp`)
 
+No museu, um painel na parte de baixo da tela diz o que fazer. Ao mirar numa peça de perto (até 260 unidades), ele mostra o nome dela, os visuais que existem com o que está em uso marcado, e "Press attack to use this one"; ao escolher, toca um som e lembra de salvar a cfg. As peças não recebem as cores e skins forçadas de time e inimigo.
+
 O **Museum** (primeiro cartão da Home, `map museum`, ou Settings > Map and models) abre um salão com todos os modelos refeitos, item por item: o do Quake à esquerda, o remodelado (de `remaster/`), o novo (os três lugares aparecem sempre; o que não tem arquivo fica vazio com "falta") e, nas armas que têm skin no arsenal, a skin na última coluna. São cinco fileiras: jogador, armaduras e poderes; mochila, vidas e projéteis; munição; armas no chão; armas na mão. O jogador mostra cada uma das oito armas nas mãos por 3 s (com `progs/vwplayer.mdl`), fica parado 6 s e depois passa por todos os 143 quadros.
 
 - **É também onde se escolhe**: mirar em uma peça a menos de 260 unidades e apertar o ataque passa a usá-la (`galleryLook`, `galleryCommand`). A marca "(em uso)" mostra a atual. Cada modelo fica com a própria escolha em **`model_art MODELO quake|remastered|new|off`** (por exemplo `model_art s_spike new`), gravada na cfg e acima de `r_newart_*`; `model_art off` esquece todas. A arma na mão leva junto a que os outros seguram (`w_`), a coluna da skin grava `weapon_skin`, e o relâmpago grava `r_shaftlook`. As regras do servidor continuam valendo para o corpo do jogador e a mochila. No menu: Arsenal, "Choose by walking".

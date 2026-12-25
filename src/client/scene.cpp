@@ -98,7 +98,7 @@ static std::string skinOfPlayer(const SvcParser& p, int slot, int kind, bool mat
 void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s) {
     const std::string team = refSlot >= 0 && refSlot < kMaxClients ? infoStr(p.players[refSlot].userinfo, "team") : std::string();
     for (SceneEntity& e : s.entities) {
-        if (e.slot < 0) continue;
+        if (e.slot < 0 || e.art != kArtDefault) continue;  // the pieces of the museum show their own look
         const bool mate = e.slot == refSlot || (!team.empty() && infoStr(p.players[e.slot].userinfo, "team") == team);
         if (const int c = mate ? f.teamColors : f.enemyColors; c >= 0) e.colors = c;
         if (f.noSkins) e.skin.clear();

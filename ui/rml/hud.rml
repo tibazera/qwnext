@@ -159,6 +159,14 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 #center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
 #center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }
 .aid { position: absolute; width: 200px; text-align: center; font-size: 14dp; color: #f0f3f8; font-effect: outline(1dp #000000d0); }
+#museum { position: absolute; left: 50%; top: 64%; width: 680dp; margin-left: -340dp; padding: 14dp 0; text-align: center;
+  background-color: #0b0c0fe6; border: 1dp #ff8a1e; }
+#museum b { display: block; font-size: 26dp; color: #ffffff; }
+#museum i { display: block; font-size: 18dp; color: #ffb469; font-style: normal; margin-top: 10dp; }
+#museum p { display: block; margin-top: 10dp; }
+#museum u { display: inline-block; text-decoration: none; font-size: 18dp; color: #aab2bc; padding: 6dp 18dp; margin: 0 5dp; border: 2dp #30353d; }
+#museum u.use { color: #ffffff; background-color: #a8530a; }
+#museum u.aim { border-color: #ffffff; color: #ffffff; }
 #speed { position: absolute; left: 50%; top: 58%; width: 120dp; margin-left: -60dp; text-align: center; color: #f4f6fa;
          font-family: Oxanium; font-weight: bold; font-size: 22dp; font-effect: outline(1dp #000000d0); }
 #speed span { font-size: 13dp; color: #c8d0d8; }
@@ -172,6 +180,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="notify"><div class="nl" data-for="l : notify"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
 <div id="kills" data-attr-class="kills_side" data-style-font-size="kills_size"><kl data-for="k : kills" data-attr-class="k.look" data-style-margin-bottom="kills_gap"><b data-if="k.killer != ''" data-style-color="k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon" data-style-width="kills_iw" data-style-height="kills_ih"/><i data-if="k.how != ''">{{ k.how }}</i><b class="after" data-if="k.after != ''" data-style-color="k.left">{{ k.after }}</b><span data-style-color="k.right">{{ k.victim }}</span></kl></div>
 <div data-for="a : labels"><div class="aid" data-style-left="a.left == '' ? '0px' : a.left" data-style-top="a.top">{{ a.name }}</div></div>
+<div id="museum" data-if="museum_title != ''"><b>{{ museum_title }}</b><p><u data-for="o : museum" data-class-use="o.left == 'use' || o.left == 'both'" data-class-aim="o.left == 'aim' || o.left == 'both'">{{ o.name }}</u></p><i>{{ museum_hint }}</i></div>
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>

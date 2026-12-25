@@ -30,9 +30,11 @@ struct GalleryPiece {
     std::string model;  // progs/s_spike.mdl
     int art = kArtQuake;
     float at[3];        // its middle
+    const char *name = "", *english = "";  // of the thing itself, the same for all its looks
 };
 std::vector<GalleryPiece> galleryPieces(const Gallery& g);
 int galleryLook(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]);  // which of them, -1 = none
+std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Quake", "Remastered", "New" or the arsenal skin
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g);
 // inUse: whether that column of that model is what the game shows now.
 std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english, const std::function<bool(const GalleryPiece&)>& inUse = {});

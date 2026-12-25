@@ -100,7 +100,7 @@ std::vector<SceneEntity> galleryEntities(double t, const Gallery& g) {
 std::vector<GalleryPiece> galleryPieces(const Gallery& g) {
     std::vector<GalleryPiece> out;
     each(g, [&](const Item& it, int art, float x, float, float y) {
-        if (there(g, it, art)) out.push_back({it.model, art, {x, y, it.lift + (it.lift == 0 ? 16.0f : 4.0f)}});
+        if (there(g, it, art)) out.push_back({it.model, art, {x, y, it.lift + (it.lift == 0 ? 16.0f : 4.0f)}, it.name, it.english});
     });
     return out;
 }
@@ -116,6 +116,10 @@ int galleryLook(const std::vector<GalleryPiece>& pieces, const float eye[3], con
         if (away = std::sqrt(away); away < least) least = away, best = static_cast<int>(i);
     }
     return best;
+}
+
+std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
+    return p.art == kArtQuake ? "Quake" : p.art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : p.art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(p.model));
 }
 
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
@@ -135,7 +139,7 @@ std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english, const st
     each(g, [&](const Item& it, int art, float x, float middle, float y) {
         const float top = it.model == std::string(kPlayerModel) ? 64.0f : it.lift + 44;
         if (art == kArtQuake) out.push_back({english ? it.english : it.name, {middle, y, top + 20}});
-        std::string text = art == kArtQuake ? "Quake" : art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : art == kArtNew ? (english ? "New" : "Novo") : g.skins.at(weaponOf(it.model));
+        std::string text = galleryArt({it.model, art, {}}, g, english);
         if (!there(g, it, art)) text += english ? ": none" : ": falta";
         else if (inUse && inUse({it.model, art, {}})) text += english ? " (in use)" : " (em uso)";
         out.push_back({std::move(text), {x, y, there(g, it, art) ? top : it.lift + 24}});
