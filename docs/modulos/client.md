@@ -59,7 +59,7 @@ Conferido no `qwnext-view --newart all|world,weapons,items,players` e ao vivo no
 
 ## Arsenal: skins de arma (`arsenal.{h,cpp}`)
 
-Cada arma tem três fontes: a do Quake, a nossa e as skins. `weapon_skin ARMA ID` escolhe (Ajustes > Arsenal); `quake` é a original e `qwnext` a nossa. Com `r_newart_weapons 0` vale tudo do Quake.
+Cada arma tem três fontes: a do Quake, a nossa e as skins. `weapon_skin ARMA ID` escolhe. Em Ajustes > Arsenal, a primeira linha troca o visual de todas (`r_newart_weapons`) e cada arma mostra as opções lado a lado; a trancada traz os frags feitos e os que faltam ("0/100"); `quake` é a original e `qwnext` a nossa. Com `r_newart_weapons 0` vale tudo do Quake.
 
 Uma skin é uma pasta `arsenal/ARMA/ID` na pasta do jogo ou num `.pk3`, com ARMA `axe`, `sg`, `ssg`, `ng`, `sng`, `gl`, `rl` ou `lg`:
 

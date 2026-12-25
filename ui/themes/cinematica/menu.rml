@@ -55,7 +55,7 @@ card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-
        background-color: #ffffff0c; border: 1dp #ffffff10; transition: background-color 0.12s linear-in-out; }
 card:hover { background-color: #ff8c1a1c; border-color: #ff8c1a70; }
 card.live { border-color: #ff3b3b60; }
-
+
 
 /* Servidores (rml/servers.rml): this theme's accent */
 #svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
@@ -69,7 +69,7 @@ col1.by { color: #ff8c1a; }
 /* Ajustes (rml/settings.rml) */
 sec.on { background-color: #ff8c1a; color: #140800; }
 .cfg-row.sel { background-color: #ff8c1a30; }
-#cfg button.toggle.on { background-color: #ff8c1a; color: #140800; border-color: #ff8c1a; decorator: none; }
+#cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #ff8c1a; color: #140800; border-color: #ff8c1a; decorator: none; }
 </style>
 </head>
 <body data-model="menu">

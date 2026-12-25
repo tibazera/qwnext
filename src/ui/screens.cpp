@@ -39,6 +39,8 @@ struct Rule {
 struct Swatch {
     std::string css, cmd;  // colour shown, console line that chooses it
     bool on = false;
+    std::string text = {};  // a word to pick in place of a colour
+    bool locked = false;    // a weapon skin still to be earned
     bool operator==(const Swatch&) const = default;
 };
 // Lines with ezQuake's colour codes, as the documents draw them.
@@ -67,6 +69,8 @@ struct Opt {
     std::vector<Swatch> swatches = {};  // colours to pick from, in place of the value and its steps
     std::string cmd = {}, hint = {}, head = {};  // console command, what it does, title of the section it opens in a search
     bool sel = false;  // the row the arrow keys are on
+    std::string icon = {};  // a picture before the name
+    bool wide = false;      // swatches with words: more room for them
     bool operator==(const Opt&) const = default;
 };
 
@@ -395,6 +399,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         s.RegisterMember("css", &Swatch::css);
         s.RegisterMember("cmd", &Swatch::cmd);
         s.RegisterMember("on", &Swatch::on);
+        s.RegisterMember("text", &Swatch::text);
+        s.RegisterMember("locked", &Swatch::locked);
     }
     mc.RegisterArray<std::vector<Swatch>>();
     if (auto o = mc.RegisterStruct<Opt>()) {
@@ -406,6 +412,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         o.RegisterMember("on", &Opt::on);
         o.RegisterMember("id", &Opt::id);
         o.RegisterMember("swatches", &Opt::swatches);
+        o.RegisterMember("icon", &Opt::icon);
+        o.RegisterMember("wide", &Opt::wide);
         o.RegisterMember("cmd", &Opt::cmd);
         o.RegisterMember("hint", &Opt::hint);
         o.RegisterMember("head", &Opt::head);
@@ -891,11 +899,26 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("interface", "Text font", m.font, "ui_font " + cycle(m.fonts, m.font, -1), "ui_font " + cycle(m.fonts, m.font, 1)),
             step("interface", "Console and HUD letters", settings.charset == "off" ? m.font : settings.charset == "original" ? m.t("Quake original") : "Charset " + settings.charset,
                  "gl_consolefont " + cycle(m.charsets, settings.charset, -1), "gl_consolefont " + cycle(m.charsets, settings.charset, 1)),
-            step("interface", "Menu theme", m.theme, "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
+            step("interface", "Menu theme", m.t(m.theme == "cinematica" ? "Cinematic" : m.theme == "esports" ? "Esports" : m.theme == "industrial" ? "Industrial" : "Classic"), "menu_theme " + themeAfter(m.theme, -1), "menu_theme " + themeAfter(m.theme, 1)),
         };
-        // Arsenal: a row per weapon. A skin not earned yet can be chosen; the hint says what is missing, and ours shows until then.
+        // Arsenal: the look of all the weapons, then a row for each with every skin it has in sight. One not earned yet can be
+        // chosen; the hint says what is missing, and the common look shows until then.
+        m.findIcons(settings.weaponSkins);
+        auto words = [&](const char* label, std::vector<Swatch> s) {
+            Opt row{"arsenal", m.t(label), "", "", ""};
+            row.swatches = std::move(s);
+            row.wide = true;
+            return row;
+        };
+        {
+            std::vector<Swatch> s;
+            const char* const kLooks[] = {"Quake", "Remastered", "New"};
+            for (int i = 0; i < 3; i++) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
+            o.push_back(words("All weapons", std::move(s)));
+            o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
+        }
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", "QWNext", "", 0}, {w.id, "quake", m.t("Quake original"), "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", "Quake", "", 0}};
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);
@@ -903,9 +926,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             size_t at = 0;
             for (size_t i = 0; i < n; i++)
                 if (worn != settings.weaponSkins.end() && all[i].id == worn->second) at = i;
-            auto line = [&](size_t i) { return std::string("weapon_skin ") + w.id + " " + all[i].id; };
-            Opt row = step("arsenal", w.name, all[at].name, line((at + n - 1) % n), line((at + 1) % n));
             const int have = m.frags.contains(w.id) ? m.frags.at(w.id) : 0;
+            std::vector<Swatch> s;
+            for (size_t i = 0; i < n; i++) s.push_back({"transparent", std::string("weapon_skin ") + w.id + " " + all[i].id, i == at, m.t(all[i].name) + (have < all[i].frags ? "  " + std::to_string(have) + "/" + std::to_string(all[i].frags) : ""), have < all[i].frags});
+            Opt row = words(w.name, std::move(s));
+            if (m.hasArt) row.icon = m.weaponIcons[w.id];
             if (have < all[at].frags) row.hint = m.t("Locked") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
             else if (!all[at].author.empty()) row.hint = m.t("Author") + ": " + all[at].author;
             o.push_back(std::move(row));

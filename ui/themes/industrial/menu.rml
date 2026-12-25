@@ -100,7 +100,7 @@ col1.by { color: #e0902f; }
 /* Ajustes (rml/settings.rml) */
 sec.on { background-color: #e0962f; color: #221005; }
 .cfg-row.sel { background-color: #e0962f30; }
-#cfg button.toggle.on { background-color: #e0962f; color: #221005; border-color: #e0962f; decorator: none; }
+#cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #e0962f; color: #221005; border-color: #e0962f; decorator: none; }
 </style>
 </head>
 <body data-model="menu">

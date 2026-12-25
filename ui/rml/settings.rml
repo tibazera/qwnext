@@ -29,11 +29,12 @@
       <div class="sv-none" data-if="opts.size == 0">No setting matches these words. The console takes any command (key ').</div>
       <div class="cfg-item" data-for="o : opts">
         <div class="cfg-head" data-if="o.head != ''">{{ o.head }}</div>
-        <div class="cfg-row" data-class-sel="o.sel">
+        <div class="cfg-row" data-class-sel="o.sel" data-class-wide="o.wide">
+          <img class="cfg-icon" data-if="o.icon != ''" data-attr-src="o.icon"/>
           <div class="cfg-text"><div class="cfg-label">{{ o.label }}</div><div class="cfg-hint" data-if="o.hint != ''">{{ o.hint }}</div></div>
-          <span class="cfg-cmd">{{ o.cmd }}</span>
+          <span class="cfg-cmd" data-if="!o.wide">{{ o.cmd }}</span>
           <div class="cfg-ctl">
-            <sw data-for="s : o.swatches"><swatch data-class-on="s.on" data-style-background-color="s.css" data-event-click="action('cmd', s.cmd)">{{ s.css == 'transparent' ? '×' : '' }}</swatch></sw>
+            <sw data-for="s : o.swatches"><chip data-if="s.text != ''" data-class-on="s.on" data-class-locked="s.locked" data-event-click="action('cmd', s.cmd)">{{ s.text }}</chip><swatch data-if="s.text == ''" data-class-on="s.on" data-style-background-color="s.css" data-event-click="action('cmd', s.cmd)">{{ s.css == 'transparent' ? '×' : '' }}</swatch></sw>
             <button class="toggle" data-if="o.id != ''" data-attr-id="o.id" data-class-on="o.on" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
             <button class="cfg-edit" data-if="o.id == '' &amp;&amp; o.dec == '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.inc)">{{ o.value }}</button>
             <button class="step" data-if="o.dec != '' &amp;&amp; o.inc != ''" data-event-click="action('cmd', o.dec)">−</button>
