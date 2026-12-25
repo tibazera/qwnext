@@ -1562,6 +1562,18 @@ static void testPlayerMove() {
         }
         assert(std::fabs(s.velocity[0]) > 300);
     }
+    {  // a spectator speeds up to the server's limit, stops when the keys are let go, and flies where they look
+        float at[3] = {0, 0, 0}, v[3] = {0, 0, 0};
+        PmoveCmd fly;
+        fly.angles[1] = 90;
+        fly.forward = 800;
+        fly.msec = 10;
+        for (int i = 0; i < 100; i++) spectatorMove(kMoves, fly, at, v);
+        assert(v[1] > 400 && v[1] <= kMoves.spectatormaxspeed + 1 && std::fabs(at[0]) < 1 && at[1] > 300);
+        fly.forward = 0;
+        for (int i = 0; i < 200; i++) spectatorMove(kMoves, fly, at, v);
+        assert(v[1] == 0);
+    }
     PmoveState s;
     s.origin[2] = 24;
     int jumps = 0, landed = 0;

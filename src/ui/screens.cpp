@@ -91,7 +91,7 @@ struct Weapon {
 };
 
 struct Screens::Impl {
-    std::vector<Card> cards;
+    std::vector<Card> cards, crowd;  // Servidores; Início
     Rml::String filter = "all";  // servers page: all, 1on1, 2on2, 4on4, ffa, or "players" (someone playing); UI-only state
     std::string query, sort = "players", selected;  // search text, column sorted by, address of the selected row
     bool sortUp = false, scrollToSel = false;
@@ -336,6 +336,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("rules", &m.rules);
     mc.Bind("watchers", &m.watchers);
     mc.Bind("servers", &m.cards);
+    mc.Bind("crowd", &m.crowd);
     mc.Bind("filter", &m.filter);
     if (auto d = mc.RegisterStruct<DemoFile>()) {
         d.RegisterMember("path", &DemoFile::path);
@@ -946,10 +947,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (i < shown) cards.push_back(std::move(c));
         }
         // Rows a search leaves out stay as empty ones, not shown: taking elements away stops the game for a tenth of a second.
-        if (!home && cards.size() < m.cards.size()) cards.resize(m.cards.size());
-        if (cards != m.cards) {
-            m.cards = std::move(cards);
-            m.menuModel.DirtyVariable("servers");
+        // Each page has its own list, or going from one to the other would make every row again.
+        std::vector<Card>& rows = home ? m.crowd : m.cards;
+        if (!home && cards.size() < rows.size()) cards.resize(rows.size());
+        if (cards != rows) {
+            rows = std::move(cards);
+            m.menuModel.DirtyVariable(home ? "crowd" : "servers");
         }
         sync(m.menuModel, "sel", m.sel, sel);
         if (m.scrollToSel) {

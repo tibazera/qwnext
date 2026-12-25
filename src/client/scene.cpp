@@ -152,7 +152,8 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     if (p.models.size() >= 2) out.map = p.models[1];
     auto modelName = [&](int idx) { return idx > 0 && static_cast<size_t>(idx) < p.models.size() ? p.models[idx] : std::string(); };
 
-    if (!playerCurrent(p, track)) {
+    if (track == kNobody) track = -1;
+    else if (!playerCurrent(p, track)) {
         track = -1;
         for (int i = 0; i < kMaxClients && track < 0; i++)
             if (playerCurrent(p, i)) track = i;

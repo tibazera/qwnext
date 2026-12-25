@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <charconv>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <sstream>
 #include <string_view>
+#include <thread>
 #include <utility>
 
 namespace qw {
@@ -178,21 +180,36 @@ void ServerBrowser::refresh(const std::vector<std::string>& masters) {
     sentAt_.clear();
     masters_.clear();
     startedAt_ = -1;
-    for (const std::string& m : masters)
-        if (auto a = Addr::resolve(m)) masters_.push_back(*a);
-    busy_ = false;
-    if (masters_.empty()) return;  // keep the old socket: an unbound one could be handed the old port later
+    std::promise<std::vector<Addr>> answer;
+    asked_ = answer.get_future();
+    std::thread([masters, answer = std::move(answer)]() mutable {  // detached: a future of std::async would wait for it at exit
+        std::vector<Addr> found;
+        for (const std::string& m : masters)
+            if (auto a = Addr::resolve(m)) found.push_back(*a);
+        answer.set_value(std::move(found));
+    }).detach();
+    busy_ = true;
+}
+
+void ServerBrowser::ask() {
+    masters_ = asked_.get();
+    busy_ = !masters_.empty();
+    if (!busy_) return;  // keep the old socket: an unbound one could be handed the old port later
     // Fresh port for each refresh, so late replies to an older one cannot land here. The first send binds the new
     // socket to an ephemeral port while the old socket still holds its own, so the OS cannot hand the old port back.
     auto fresh = std::make_unique<UdpSocket>();
     static const uint8_t query[] = {'c', '\n'};
     for (const Addr& a : masters_) fresh->send(a, query, sizeof query);
     sock_ = std::move(fresh);
-    busy_ = !masters_.empty();
 }
 
 void ServerBrowser::poll(double nowMs) {
     if (!busy_) return;
+    if (asked_.valid()) {
+        if (asked_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        ask();
+        if (!busy_) return;
+    }
     if (startedAt_ < 0) startedAt_ = nowMs;
     std::vector<uint8_t> buf;
     Addr from;

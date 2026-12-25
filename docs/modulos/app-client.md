@@ -167,5 +167,6 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 ## Teclas, soltura e teste
 
 - A soltura de uma tecla sempre roda a metade `-` do comando, mesmo com o mapa trocando. Sem isso, entrar num portal com W apertado deixava o jogador andando sozinho, e S só anulava o W.
+- `--selftest-do "SEGUNDOS:mouse X Y [N]"` move o mouse até X Y em N eventos, `click X Y` clica ali, `mouse+` e `mouse-` apertam e soltam o botão. Todo quadro acima de 8 ms sai no log do selftest, com a parte que demorou e a página aberta.
 - `--selftest-do SEGUNDOS:key+w` e `key-w` apertam e soltam a tecla de verdade, pelo SDL.
 - Jogando ou assistindo, o cliente pede `pings` a cada 2 s, como o ezQuake com o placar aberto: o servidor só informa ping e perda a quem pede.

@@ -79,4 +79,7 @@ struct PmoveCmd {
 // PM_PlayerMove for one command (CL_PredictUsercmd: split in halves above 50 ms). ents[0] must be the world.
 void playerMove(const Collision& c, const std::vector<Collision::Physent>& ents, const Movevars& mv, const PmoveCmd& cmd, PmoveState& s);
 
+// PM_SpectatorMove: a spectator flies through everything.
+void spectatorMove(const Movevars& mv, const PmoveCmd& cmd, float origin[3], float velocity[3]);
+
 }  // namespace qw

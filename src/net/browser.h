@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstdint>
+#include <future>
 #include <map>
 #include <memory>
 #include <string>
@@ -58,7 +59,9 @@ private:
     static uint64_t key(const Addr& a) { return uint64_t(a.ip) << 16 | a.port; }
     std::vector<double> sentAt_;  // per server, 0 = not sent yet
     double startedAt_ = -1;
+    void ask();
     bool busy_ = false;
+    std::future<std::vector<Addr>> asked_;  // the masters' addresses, from another thread: a slow DNS stopped the game
 };
 
 }  // namespace qw

@@ -591,4 +591,23 @@ void playerMove(const Collision& c, const std::vector<Collision::Physent>& ents,
     Pm{c, ents, mv, cmd, s}.run();
 }
 
+void spectatorMove(const Movevars& mv, const PmoveCmd& cmd, float origin[3], float velocity[3]) {
+    const float dt = cmd.msec * 0.001f, r = 3.14159265f / 180, p = cmd.angles[0] * r, y = cmd.angles[1] * r;
+    if (const float speed = std::hypot(velocity[0], velocity[1], velocity[2]); speed < 1) velocity[0] = velocity[1] = velocity[2] = 0;
+    else {
+        const float left = std::max(0.0f, speed - std::max(speed, mv.stopspeed) * mv.friction * 1.5f * dt) / speed;
+        for (int k = 0; k < 3; k++) velocity[k] *= left;
+    }
+    float wish[3] = {std::cos(p) * std::cos(y) * cmd.forward + std::sin(y) * cmd.side, std::cos(p) * std::sin(y) * cmd.forward - std::cos(y) * cmd.side,
+                     -std::sin(p) * cmd.forward + cmd.up};
+    if (const float want = std::hypot(wish[0], wish[1], wish[2]); want > 0) {
+        for (float& w : wish) w /= want;
+        const float top = std::min(want, mv.spectatormaxspeed);
+        const float more = top - (velocity[0] * wish[0] + velocity[1] * wish[1] + velocity[2] * wish[2]);
+        if (more > 0)
+            for (int k = 0; k < 3; k++) velocity[k] += std::min(mv.accelerate * dt * top, more) * wish[k];
+    }
+    for (int k = 0; k < 3; k++) origin[k] += velocity[k] * dt;
+}
+
 }  // namespace qw

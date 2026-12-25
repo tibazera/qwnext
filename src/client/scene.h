@@ -79,6 +79,7 @@ struct SceneOptions {
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.
+constexpr int kNobody = -2;  // as the track: follow nobody (a free camera); -1 is whoever is in sight
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o = {});
 
 }  // namespace qw
