@@ -230,6 +230,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_dynamic 0|1`** (Vídeo, "Luzes dinâmicas"): desligado, o renderer recebe a lista de luzes vazia.
 - **`r_fullbright 0|1`** (Vídeo, "Mundo sem sombras"): `Assets::animateLights` manda ao renderer uma cópia do atlas com todos os luxels em 128 (luz normal) e para de animar os lightstyles. Ao desligar, o atlas é refeito a partir dos estilos do momento.
 - **`r_particles 0|1|2`** (Vídeo, "Partículas"): desligadas, clássicas do Quake ou efeitos QWNext (`render.md`).
+- **Visual de cada efeito** (Efeitos), com `r_particles 2`: `fx_explosions`, `fx_trails`, `fx_impacts`, `fx_blood`, `fx_teleports` e `fx_lightning` valem `1` (novo, padrão), `2` (fogo, fumaça e faíscas) ou `0` (desligado). "Visual de todos os efeitos" troca os seis de uma vez. `fx_marks 0` tira as marcas do chão e das paredes. No visual novo, do `r_explosiontype` só valem 7 (grande) e 8 (verde), e do `r_rockettrail`/`r_grenadetrail` só 0, 8 (azul) e 10 (verde): os outros números, comuns em cfg importada, esconderiam o visual escolhido.
 - **`r_wateralpha 0.1-1`** (Vídeo, "Opacidade da água"): abaixo de 1, a água própria do QWNext (`render.md`); em 1, a do Quake.
 - **`r_colorlights 0|1`** (Vídeo, "Luzes coloridas"): cor nas luzes dinâmicas (`render.md`). Precisa de `r_dynamic 1`.
 - **`r_msaa 0|2|4|8`** (Vídeo, "Antisserrilhado (MSAA)") e **`r_anisotropy 1|2|4|8|16`** (Vídeo, "Nitidez das texturas"): `render.md`, "Nitidez". O importador traduz `gl_multisamples`, `vid_framebuffer_multisample` e `gl_anisotropy`.
@@ -249,6 +250,14 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - Os padrões de `fillcolored` e `fillalpha` são nossos; os do ezQuake (2 e 0.7) entram pela importação da cfg. **Espectadores:** `spectator_name` é o texto antes deles (vazio = "Spectators:", espaços = nada); `showtracking` (0) diz quem cada um segue, no formato de `showtracking_format` (`%n` é o nome, padrão " (%n)"), com até `showtracking_namewidth` (15) letras. Faltam `nick_*`, `showflagstats`, `proportional`, `wipeout`, `classic`, `showqtvusers` e `qtv_name`.
 - **Lugar e tamanho:** `centered` (1; 0 = encostado à esquerda), `posx` e `posy` (somados à nossa posição, em unidades da tela 2D), `scale` (0.3 a 3).
 - **Moldura:** `drawtitle` (1) mostra a linha do servidor, do mapa e do estado; `showclock` (0) põe a hora nela; `borderless` (0 aqui, 1 no ezQuake) tira a borda; `fadescreen` (0 a 1) escurece o jogo atrás. O mapa já aparece sempre no título, por isso `showmapname` não existe.
+
+### Faixa da partida (`hud_match`)
+
+No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Substitui o `cl_gameclock` e o `score_*` do ezQuake por uma peça só. `hud_match` 0 desliga, 1 (padrão) mostra nos nossos HUDs, 2 também com `hud_style ezquake`.
+
+- **Lados (`matchSides`, `client/matchstrip.h`):** com `teamplay` e dois times ou mais, a soma de cada time; senão, jogadores. Jogando, o nosso lado fica à esquerda, contra o melhor dos outros. Assistindo, a ordem é por nome, para os lados não trocarem de lugar quando a câmera muda de jogador.
+- **Tempo:** do `status` do KTX (`matchClock` em `client.cpp`, o mesmo do HUD de elementos). Fica vermelho no último minuto, vira "+0:12" na prorrogação e dá lugar a "Warmup" ou "Get ready" antes do início. Sem `timelimit`, conta para cima.
+- **Assistindo:** o nome de quem a câmera segue fica logo abaixo. A faixa some com o placar aberto e no intervalo.
 
 ### Nomes sobre os jogadores (`scr_autoid`)
 

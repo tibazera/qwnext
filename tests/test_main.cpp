@@ -1,5 +1,6 @@
 #include "net/browser.h"
 #include "client/arsenal.h"
+#include "client/matchstrip.h"
 #include "client/settings.h"
 #include "client/obituary.h"
 #include "client/sbar.h"
@@ -875,7 +876,35 @@ static void testEffects() {
     MsgReader r(w.buf.data(), w.size());
     p.now = 5;
     p.parse(r, 1, 2);
+    {   // the new look, and each kind off by itself
+        qw::Effects n;
+        bool c = false;
+        n.feed(p, nullptr);
+        const auto all = n.take(c);
+        const auto has = [](const std::vector<qw::FxParticle>& v, qw::FxParticle::Shape k) {
+            return std::any_of(v.begin(), v.end(), [&](const qw::FxParticle& q) { return q.shape == static_cast<float>(k); });
+        };
+        assert(has(all, qw::FxParticle::Plasma) && has(all, qw::FxParticle::Mote) && !has(all, qw::FxParticle::Fire) && !has(all, qw::FxParticle::Scar));  // no wall, no scar
+        n.explosions = 3;  // an imported r_explosiontype does not hide it
+        n.effect({3, 1, {0, 0, 0}, 5}, nullptr);
+        assert(has(n.take(c), qw::FxParticle::Plasma));
+        const float a[3] = {0, 0, 0};
+        n.trail(1, 1, a, 5);
+        for (int i = 1; i <= 60; i++) { const float at[3] = {float(i), 0, 0}; n.trail(1, 1, at, 5); }
+        float end = 0;  // the pieces of the ribbon join, in place and in length
+        for (const qw::FxParticle& q : n.take(c))
+            if (q.shape == static_cast<float>(qw::FxParticle::Ribbon)) {
+                assert(q.org[0] == end && q.drag == end && q.gravity == end + q.vel[0]);
+                end += q.vel[0];
+            }
+        assert(end == 60);
+        n.blasts = n.trails = n.impacts = n.gore = n.gates = qw::Effects::None;
+        for (int type : {0, 1, 2, 3, 4, 11, 12, 13}) n.effect({type, 9, {0, 0, 0}, 5}, nullptr);
+        n.trail(1, 1, a, 5);
+        assert(n.take(c).empty());
+    }
     qw::Effects fx;
+    fx.blasts = fx.trails = fx.impacts = fx.gore = fx.gates = fx.bolts = qw::Effects::Fire;
     fx.feed(p, nullptr);
     bool clear = false;
     auto out = fx.take(clear);
@@ -901,6 +930,7 @@ static void testEffects() {
     {   // r_rockettrail's looks: every one but 0 leaves something, plasma is blue, the fuel rod green
         assert(qw::trailOf(1, 1) == 1 && qw::trailOf(2, 1) == 2 && qw::trailOf(1, 2) == 2 && qw::trailOf(2, 2) == 1 && qw::trailOf(1, 0) == 0 && qw::trailOf(8, 5) == 8);
         qw::Effects t;
+        t.trails = qw::Effects::Fire;
         for (int kind = 2; kind <= 12; kind++) {
             t.trail(kind, qw::trailOf(1, kind), a, 5);
             t.trail(kind, qw::trailOf(1, kind), b, 5);
@@ -1504,6 +1534,10 @@ static void testPlayerColors() {
     assert(qw::playerColors("\\topcolor\\  12") == qw::colorPair(12, 0));
     qw::setInfoKey(info, "team", "");
     assert(info == "\\name\\a\\topcolor\\11");
+    const std::vector<std::pair<std::string, qw::MatchSide>> men = {{"z", {"a", 3, 0, true}}, {"b", {"c", 9}}, {"z", {"d", 4}}, {"k", {"e", 8}}};
+    const auto play = qw::matchSides(men, true, true), watch = qw::matchSides(men, true, false), alone = qw::matchSides(men, false, true);
+    assert(play.size() == 2 && play[0].name == "z" && play[0].frags == 7 && play[1].name == "b" && watch[0].name == "b" && alone[0].name == "a" && alone[1].name == "c");
+    assert(qw::matchSides({}, true, true).empty() && qw::matchTime(600, 541) == "0:59" && qw::matchTime(600, 612) == "+0:12" && qw::matchTime(0, 75) == "1:15");
     std::array<uint8_t, 768> pal;
     for (size_t i = 0; i < pal.size(); i++) pal[i] = static_cast<uint8_t>(i / 3);
     const auto worn = qw::playerPalette(pal, qw::colorPair(4, 12)), lime = qw::playerPalette(pal, qw::colorPair(17, 1));

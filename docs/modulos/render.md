@@ -193,6 +193,22 @@ As partículas clássicas (acima) são o `r_particles 1`. O `2`, padrão da pred
 | `Drop` | gota com luz de cima | cobre |
 | `Flame` | chama contínua das tochas: em pé, com ruído que sobe, entorta a ponta e solta línguas | cobre 88% |
 
+| `Plasma` | bola de volume: o shader anda por dentro dela em 9 passos de ruído 3D, com veios mais quentes; rasga e queima até sumir | cobre 90% |
+| `Shell` | casca de esfera, clara na borda, com fios de luz correndo | soma luz |
+| `Wave` | onda deitada na superfície, que se rasga em línguas | soma luz |
+| `Scar` | rachaduras em brasa que esfriam, sobre fuligem | cobre |
+| `Ribbon` | pedaço de rastro: dois fios em hélice em volta de um miolo quente, que se abrem e desfiam | quase só soma |
+| `Stain` | mancha na superfície, que escorre e seca | cobre |
+| `Thread` | gota esticada no sentido do voo | cobre |
+| `Mote` | lasca de luz que vagueia, gira e pisca | soma luz |
+
+As oito últimas são o **visual novo** (`fx_* 1`). Cada coisa tem duas cores: a que queima e a que resta quando esfria (âmbar e violeta para fogo, gelo e índigo para raio e teleporte, ácido e petróleo para granada).
+
+- **Deitadas (`Wave`, `Scar`, `Stain`):** ficam paradas, e `vel` guarda para onde a superfície olha. `nearestWall` (`effects.cpp`) traça 14 raios para achar a parede, porque o foguete explode algumas unidades antes dela. O shader apaga o que passa da borda (a profundidade atrás fica longe demais).
+- **`Ribbon`:** um pedaço a cada 12 unidades ou mais, de `org` até `org + vel`; `drag` e `gravity` guardam o comprimento do rastro nas duas pontas, e por isso a hélice não quebra na emenda.
+- **Custo:** uma explosão a 160 unidades, em 1920x1080 numa RX 6800 XT, leva 777 µs de GPU por quadro, contra 745 µs no visual de fogo e fumaça. Numa demo de dm2, 1996 fps contra 1991.
+- **Ver sem jogar:** `qwnext-view --fx --nova --te 3 0.12` (100 e 101 no lugar do 3: rastro de foguete e de granada).
+
 O alfa é pré-multiplicado, então um pipeline só atende às duas misturas (alfa 0 soma, alfa 1 cobre).
 
 - **Anel de instâncias:** `addFx` escreve em `fxBuf_`, um anel de 32768 partículas em memória do host. `[fxTail_, fxHead_)` é o que pode estar vivo. Um lugar só é reusado quando a partícula morreu **e** nenhum quadro em voo ainda o lê (`fxDrawn_` guarda, por slot, a partícula mais antiga que o quadro lê). Com o anel cheio, as novas são descartadas.

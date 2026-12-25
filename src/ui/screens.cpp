@@ -120,7 +120,9 @@ const char* optionHint(const std::string& cmd) {
         {"r_wateralpha", "In a match, only as far as the server allows (watervis)."},
         {"r_watercolor", "Water surface. Another color: r_watercolor R G B in the console."},
         {"r_underwatercolor", "The tint of the screen when you dive."},
-        {"r_particles", "Classic means Quake's little squares."},
+        {"r_particles", "Classic means Quake's little squares. The looks below are QWNext's own."},
+        {"fx_*", "Changes every look below at once."},
+        {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_run", "Always moves at full speed."},
     };
@@ -254,6 +256,9 @@ struct Screens::Impl {
     std::string killsSide = "right", killsSize = "15dp", killsGap = "0.2em", killsIconW = "2.93em", killsIconH = "1.33em";
     std::vector<Piece> pieces;
     std::vector<HudState::Frags> best;
+    bool match = false, matchEnding = false;
+    HudState::Frags sideA, sideB;
+    std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
     bool art = false, hasArt = false;  // the HUD of steel plates; whether its pictures are there
@@ -648,9 +653,17 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         p.RegisterMember("frags", &HudState::Frags::frags);
         p.RegisterMember("top", &HudState::Frags::top);
         p.RegisterMember("bottom", &HudState::Frags::bottom);
+        p.RegisterMember("name", &HudState::Frags::name);
     }
     hc.RegisterArray<std::vector<HudState::Frags>>();
     hc.Bind("best", &m.best);
+    hc.Bind("match", &m.match);
+    hc.Bind("match_ending", &m.matchEnding);
+    hc.Bind("side_a", &m.sideA);
+    hc.Bind("side_b", &m.sideB);
+    hc.Bind("match_time", &m.matchTime);
+    hc.Bind("match_note", &m.matchNote);
+    hc.Bind("match_watching", &m.matchWatching);
     hc.Bind("art", &m.art);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
@@ -979,6 +992,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
@@ -986,6 +1000,27 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
                 return s;
             }()),
+            pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
+            words("efeitos", "Look of all the effects", "fx_*", [&] {
+                std::vector<Swatch> s;
+                for (const auto& [name, v] : {std::pair{"New", "1"}, std::pair{"Fire and smoke", "2"}}) {
+                    Swatch w{"transparent", "", settings.particles == 2, m.t(name)};
+                    for (const char* c : {"fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}) {
+                        w.cmd += std::string(c) + " " + v + "; ";
+                        w.on = w.on && var(c) == v;
+                    }
+                    w.cmd += "r_particles 2";
+                    s.push_back(w);
+                }
+                return s;
+            }()),
+            pick("efeitos", "Explosion look", "fx_explosions", var("fx_explosions"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Rocket and grenade trail look", "fx_trails", var("fx_trails"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Shots on walls", "fx_impacts", var("fx_impacts"), {{"New", "1"}, {"Fire and smoke", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Teleport look", "fx_teleports", var("fx_teleports"), {{"New", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
+            pick("efeitos", "Lightning on walls", "fx_lightning", var("fx_lightning"), {{"New", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
+            toggle("efeitos", "Marks on walls and floors", "fx_marks", var("fx_marks") != "0", "On", "Off"),
             toggle("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, "Visible", "Hidden"),
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
@@ -1041,7 +1076,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             art("Players", "r_newart_players", settings.newPlayers),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
-            pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
             toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
             toggle("mundo", "Items rise and fall", "cl_model_bobbing", var("cl_model_bobbing") != "0", "On", "Off"),
             toggle("efeitos", "Screen tints (hits, powerups, liquids)", "gl_polyblend", var("gl_polyblend") != "0", "On", "Off"),
@@ -1534,7 +1568,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         sync(m.hudModel, "pieces", m.pieces, pieces);
         sync(m.hudModel, "best", m.best, hud->best);
+        sync(m.hudModel, "side_a", m.sideA, hud->sideA);
+        sync(m.hudModel, "side_b", m.sideB, hud->sideB);
+        sync(m.hudModel, "match_time", m.matchTime, hud->matchTime);
+        sync(m.hudModel, "match_ending", m.matchEnding, hud->matchEnding);
+        sync(m.hudModel, "match_note", m.matchNote, m.t(hud->matchNote.c_str()));
+        sync(m.hudModel, "match_watching", m.matchWatching, hud->watching);
     }
+    sync(m.hudModel, "match", m.match, hud != nullptr && settings.showHud && hud->match);
     sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud && settings.hudStyle != "ezquake");
     const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"
     if (hudOn && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);

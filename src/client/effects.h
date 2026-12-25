@@ -24,6 +24,10 @@ class Effects {
 public:
     bool teleports = true;  // r_telesplash
     int explosions = 0;     // r_explosiontype
+    // Which look each kind has (fx_explosions, fx_trails and so on). New: plasma, waves, ribbons and motes; Fire: fire, smoke and sparks.
+    enum Style { None, New, Fire };
+    int blasts = New, trails = New, impacts = New, gore = New, gates = New, bolts = New;
+    bool marks = true;  // fx_marks: what the new ones leave on walls and floors
     float blood = 1;        // r_blood, 0 to 3: how much of it
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts
     // then throw their sparks away from the wall. A clock going back (another demo or session) clears. seen: the scene
@@ -44,6 +48,9 @@ private:
     void emit(const Look& k, const float org[3], const float vel[3], double when, float lifeScale = 1);
     void burst(const Look& k, int count, const float org[3], const float dir[3], float spread, float speedMin, float speedMax,
                double when, float jitter = 0);
+    bool novaEffect(const TempEvent& e, const float at[3], const float n[3], bool wall, double t);  // false: not one of its own
+    void flat(FxParticle::Shape shape, float size0, float size1, uint32_t rgba0, uint32_t rgba1, float life, const float org[3], const float n[3], bool wall, double when);
+    void ribbon(const float a[3], const float b[3], float from, float to, float width0, float width1, uint32_t rgba0, uint32_t rgba1, float life, double when);
     void recolour(size_t since, bool green);  // the fire emitted after out_[since]: blue instead of orange, or green
     float rnd() { seed_ = seed_ * 1103515245u + 12345u; return static_cast<float>((seed_ >> 16) & 0x7fff) / 32768.0f; }  // 0..1
     float crnd() { return rnd() * 2 - 1; }
@@ -51,7 +58,7 @@ private:
     bool cleared_ = true;
     double epoch_ = -1, now_ = -1;
     uint64_t seen_ = 0;
-    struct Trail { std::array<float, 3> org; float left = 0; int count = 0; };  // left: units still to go to the next puff
+    struct Trail { std::array<float, 3> org; float left = 0; int count = 0; std::array<float, 3> last{}; float drawn = 0; };  // left: units still to go to the next puff; last, drawn: where the ribbon ends, and its length
     std::map<int, Trail> trails_;
     std::array<double, 32> beamNext_{};
     std::map<int, double> flameNext_;  // by entity number: when the next lick leaves

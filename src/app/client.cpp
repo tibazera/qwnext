@@ -39,6 +39,7 @@
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
 #include "client/arsenal.h"
+#include "client/matchstrip.h"
 #include "client/assets.h"
 #include "client/live.h"
 #include "client/scene.h"
@@ -678,7 +679,10 @@ int main(int argc, char** argv) {
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
     auto trailFlags = [&](uint32_t f) {  // r_rockettrail and r_grenadetrail
-        return f & 3 ? qw::trailOf(f, cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail")) : f;
+        if (!(f & 3)) return f;
+        const int kind = cvarInt(f & 1 ? "r_rockettrail" : "r_grenadetrail");
+        const bool own = fxMode() == 2 && cvarInt("fx_trails") == qw::Effects::New && kind != 0 && kind != 8 && kind != 10;  // the new look: off, blue, green or its own
+        return qw::trailOf(f, own ? 1 : kind);
     };
     // Chat and deaths: the console, a few seconds on screen, the frag list and the arsenal's count.
     std::deque<std::pair<double, qw::HudState::Kill>> kills;
@@ -1892,6 +1896,25 @@ int main(int argc, char** argv) {
         const float* v = playing() ? own.velocity : ps.mvd ? pose.velocity : state.velocity;
         return std::array<float, 3>{v[0], v[1], v[2]};
     };
+    struct MatchClock {
+        int limit = 0, gone = 0;  // seconds
+        std::string status;       // KTX's, in small letters
+        bool waiting() const { return status == "standby" || status == "countdown"; }
+    };
+    // From KTX's "status": set again by every change of it, so it is right to the second from then on.
+    const auto matchClock = [&](const qw::SvcParser& ps) {
+        const auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };
+        MatchClock m;
+        m.status = qw::lowerName(info("status"));
+        m.limit = std::max(std::atoi(info("timelimit").c_str()), 0) * 60;
+        if (m.status != ezSeen.status || ps.now < ezSeen.matchStart) {
+            if (const int left = std::atoi(m.status.c_str()); m.status.find("min left") != std::string::npos) ezSeen.matchStart = ps.now - std::max(m.limit - left * 60, 0);
+            else ezSeen.matchStart = m.status.empty() ? 0 : ps.now;
+            ezSeen.status = m.status;
+        }
+        m.gone = static_cast<int>((session ? session->clock() : ps.now) - ezSeen.matchStart);
+        return m;
+    };
     auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
         if (settings.hudStyle != "ezquake" || !settings.showHud) { pickups = {}; return; }
         const std::string folder = cvar("hud_pictures").value_or("wad");
@@ -1939,17 +1962,11 @@ int main(int argc, char** argv) {
             }
             ezSeen.items = st[15];
             const auto info = [&](const char* k) { const auto it = ps.serverinfo.find(k); return it == ps.serverinfo.end() ? std::string() : qw::qwReadable(it->second); };
-            // The match's clock, from KTX's "status": set again by every change of it, so it is right to the second from then on.
-            const std::string status = qw::lowerName(info("status"));
-            s.timeLimit = std::max(std::atoi(info("timelimit").c_str()), 0) * 60;
-            if (status != ezSeen.status || ps.now < ezSeen.matchStart) {
-                if (const int left = std::atoi(status.c_str()); status.find("min left") != std::string::npos) ezSeen.matchStart = ps.now - std::max(s.timeLimit - left * 60, 0);
-                else ezSeen.matchStart = status.empty() ? 0 : ps.now;
-                ezSeen.status = status;
-            }
-            s.standby = status == "standby" || status == "countdown";
+            const MatchClock match = matchClock(ps);
+            s.timeLimit = match.limit;
+            s.standby = match.waiting();
             const double moment = session ? session->clock() : ps.now;
-            s.gameTime = static_cast<int>(moment - ezSeen.matchStart);
+            s.gameTime = match.gone;
             s.demoTime = demo ? static_cast<int>(demo->time()) : -1;
             s.connected = static_cast<int>(moment);
             s.uptime = static_cast<int>(wall);
@@ -2775,6 +2792,9 @@ int main(int argc, char** argv) {
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
+            effects.blasts = cvarInt("fx_explosions"), effects.trails = cvarInt("fx_trails"), effects.impacts = cvarInt("fx_impacts");
+            effects.gore = cvarInt("fx_blood"), effects.gates = cvarInt("fx_teleports"), effects.bolts = cvarInt("fx_lightning");
+            effects.marks = cvarInt("fx_marks") != 0;
             effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
             effects.explosions = particles.explosions = cvarInt("r_explosiontype");
             effects.teleports = particles.teleports = cvarInt("r_telesplash") != 0;
@@ -3015,6 +3035,33 @@ int main(int argc, char** argv) {
             hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
+            if (const int strip = cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
+                const qw::SvcParser& ps = *parser();
+                const int who = playing() ? ps.playernum : scene.tracked;
+                std::vector<std::pair<std::string, qw::MatchSide>> everyone;
+                std::set<std::string> teams;
+                for (int k = 0; k < qw::kMaxClients; k++) {
+                    const qw::PlayerInfo& pi = ps.players[k];
+                    const std::string name = qw::infoStr(pi.userinfo, "name");
+                    if (name.empty() || pi.userinfo.find("\\*spectator\\1") != std::string::npos) continue;
+                    everyone.push_back({qw::infoStr(pi.userinfo, "team"), {name, pi.frags, qw::playerColors(pi.userinfo), k == who}});
+                    teams.insert(everyone.back().first);
+                }
+                const auto tp = ps.serverinfo.find("teamplay");
+                const auto sides = qw::matchSides(everyone, teams.size() > 1 && tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0, playing());
+                const auto show = [&](const qw::MatchSide& s) {
+                    return qw::HudState::Frags{std::to_string(s.frags), colorCss(qw::topOf(s.colors)), colorCss(qw::bottomOf(s.colors)), settings.charset == "off" ? qw::qwReadable(s.name) : qw::qwGlyphs(s.name)};
+                };
+                hs.match = !sides.empty();
+                if (sides.size() > 0) hs.sideA = show(sides[0]);
+                if (sides.size() > 1) hs.sideB = show(sides[1]);
+                const MatchClock clock = matchClock(ps);
+                hs.matchTime = clock.waiting() ? "" : qw::matchTime(clock.limit, clock.gone);
+                hs.matchNote = clock.status == "standby" ? "Warmup" : clock.status == "countdown" ? "Get ready" : clock.limit && clock.gone > clock.limit ? "Overtime" : "";
+                hs.matchEnding = !clock.waiting() && clock.limit && clock.limit - clock.gone <= 60;
+                if (!playing() && who >= 0) hs.watching = hs.player;
+                hs.player.clear();
+            }
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
                 // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then

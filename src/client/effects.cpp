@@ -30,6 +30,25 @@ bool surfaceNormal(const Collision* solid, const float p[3], float n[3]) {
         for (int k = 0; k < 3; k++) n[k] = sum[k] / len;
     return len > 0.5f;
 }
+
+// The nearest wall within reach of p, on where it is and which way it faces: a rocket goes off a few units short of what it hit.
+bool nearestWall(const Collision* solid, const float p[3], float reach, float at[3], float n[3]) {
+    if (!solid) return false;
+    float best = 1;
+    for (int x = -1; x <= 1; x++)
+        for (int y = -1; y <= 1; y++)
+            for (int z = -1; z <= 1; z++) {
+                const int axes = (x != 0) + (y != 0) + (z != 0);
+                if (axes != 1 && axes != 3) continue;
+                const float len = reach * (axes == 1 ? 1.0f : 0.57735f), to[3] = {p[0] + x * len, p[1] + y * len, p[2] + z * len};
+                const Collision::Trace t = solid->traceLine({{}}, p, to);
+                if (t.startsolid || t.fraction >= best) continue;
+                best = t.fraction;
+                std::copy(t.normal, t.normal + 3, n);
+                for (int k = 0; k < 3; k++) at[k] = t.endpos[k] + n[k];
+            }
+    return best < 1;
+}
 }  // namespace
 
 void Effects::reset() {
@@ -92,14 +111,108 @@ void Effects::burst(const Look& k, int count, const float org[3], const float di
     }
 }
 
+void Effects::flat(S shape, float size0, float size1, uint32_t rgba0, uint32_t rgba1, float life, const float org[3], const float n[3], bool wall, double when) {
+    emit({shape, size0, size1, rgba0, rgba1, life, 0, wall ? 1.0f : 0.0f}, org, n, when);
+}
+
+void Effects::ribbon(const float a[3], const float b[3], float from, float to, float width0, float width1, uint32_t rgba0, uint32_t rgba1, float life, double when) {
+    const float way[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const size_t n = out_.size();
+    emit({S::Ribbon, width0, width1, rgba0, rgba1, life, from, to}, a, way, when);
+    if (out_.size() > n) out_.back().size0 = width0, out_.back().size1 = width1, out_.back().seed = 0;  // the pieces join: nothing at random
+}
+
+namespace {
+// The colours of the set: each thing has two, the one it burns with and the one it dies with.
+constexpr uint32_t kAmber = 0xff9428ff, kViolet = 0x8420c8ff, kIce = 0x70e8ffff, kIndigo = 0x4038ffff, kAcid = 0x90ff50ff, kTeal = 0x00907cff;
+}
+
+bool Effects::novaEffect(const TempEvent& e, const float at[3], const float n[3], bool wall, double t) {
+    const float scale = explosions == 7 ? 1.5f : 1;
+    switch (e.type) {
+        case 0: case 1: case 2: {  // nails and pellets: a small wave on the wall, and splinters
+            const float m = e.type == 1 ? 1.5f : 1;
+            const int count = std::clamp(e.count, 1, 24);
+            flat(S::Wave, 1, 7 * m, kAmber, kViolet, 0.22f, at, n, wall, t);
+            if (wall && marks && e.type != 0) flat(S::Scar, 2.5f * m, 3 * m, 0xff9428c0, kViolet, 0.9f, at, n, true, t);
+            burst({S::Spark, 0.35f, 0.12f, kAmber, kViolet, 0.32f, 2.5f, 350}, e.type == 2 ? 2 * count : static_cast<int>(5 * m), at, n, 0.7f, 90, 330, t, e.type == 2 ? 5.0f : 0);
+            burst({S::Mote, 0.5f, 0.2f, kAmber, kViolet, 0.8f, 3, -10}, e.type == 2 ? 1 + count / 3 : 2, at, n, 0.8f, 30, 130, t);
+            return true;
+        }
+        case 3: {
+            const size_t since = out_.size();
+            float c[3];
+            for (int k = 0; k < 3; k++) c[k] = e.pos[k] + n[k] * 10;
+            emit({S::Plasma, 14 * scale, 50 * scale, kAmber, kViolet, 0.5f, 0, 0}, c, kNone, t);
+            emit({S::Shell, 10 * scale, 78 * scale, 0xff9428b0, kViolet, 0.26f, 0, 0}, c, kNone, t);
+            emit({S::Glow, 90 * scale, 60 * scale, 0xffa05048, 0x8420c800, 0.12f, 0, 0}, c, kNone, t);
+            if (wall) {
+                flat(S::Wave, 14, 92 * scale, kAmber, kViolet, 0.42f, at, n, true, t);
+                if (marks) flat(S::Scar, 26 * scale, 30 * scale, kAmber, kViolet, 2.6f, at, n, true, t);
+            }
+            burst({S::Spark, 0.7f, 0.15f, kAmber, kViolet, 0.55f, 3.2f, 120}, 26, c, n, 0.95f, 380, 900, t, 6);
+            burst({S::Plasma, 3, 7, kAmber, kViolet, 0.5f, 2.2f, 260}, 6, c, n, 0.9f, 140, 330, t, 8);  // pieces thrown out
+            burst({S::Mote, 0.9f, 0.4f, kAmber, kViolet, 1.7f, 2.6f, -14}, 26, c, n, 0.95f, 60, 300, t, 14);
+            if (explosions == 8) recolour(since, true);
+            return true;
+        }
+        case 12: case 13: {  // blood: threads of it, and a splash on the wall behind
+            const int hit = e.type == 12 ? std::clamp(e.count, 1, 60) : 14;
+            const auto much = [&](float v) { return static_cast<int>(std::lround(v * blood)); };
+            burst({S::Thread, 1.1f, 0.5f, 0xc8100cff, 0x500404ff, 0.75f, 0.6f, 620}, much(8 + 1.6f * hit), e.pos, kUp, 2, 90, 330, t, 4);
+            burst({S::Smoke, 3, 13, 0x8c0a08c0, 0x4a040400, 0.35f, 3, 60}, much(1 + hit / 10.0f), e.pos, kUp, 2, 15, 60, t, 3);
+            if (e.type == 13) burst({S::Spark, 0.5f, 0.15f, kIce, kIndigo, 0.25f, 3, 200}, 8, e.pos, kUp, 2, 140, 420, t, 3);
+            if (wall && marks && blood > 0) flat(S::Stain, 6 + 0.35f * hit, 9 + 0.45f * hit, 0x960c08e8, 0x3c0404ff, 6, at, n, true, t + 0.12);
+            return true;
+        }
+        case 4:  // a tarbaby, and r_explosiontype's blue
+            emit({S::Plasma, 14, 54, kIce, kIndigo, 0.55f, 0, 0}, e.pos, kNone, t);
+            emit({S::Shell, 10, 84, kIce, kIndigo, 0.3f, 0, 0}, e.pos, kNone, t);
+            burst({S::Spark, 0.7f, 0.15f, kIce, kIndigo, 0.6f, 3, 120}, 26, e.pos, kUp, 2, 340, 800, t, 6);
+            burst({S::Mote, 0.9f, 0.4f, kIce, kIndigo, 1.7f, 2.6f, -14}, 24, e.pos, kUp, 2, 60, 300, t, 14);
+            return true;
+        case 7: case 8:
+            flat(S::Wave, 1, 14, e.type == 7 ? kAcid : kAmber, e.type == 7 ? kTeal : kViolet, 0.3f, at, n, wall, t);
+            burst({S::Spark, 0.5f, 0.15f, e.type == 7 ? kAcid : kAmber, e.type == 7 ? kTeal : kViolet, 0.4f, 2.5f, 300}, 10, at, n, 0.8f, 80, 300, t);
+            return true;
+        case 11: {  // a teleport: a shell that bursts, rings that climb, and threads of light from floor to head
+            const float c[3] = {e.pos[0], e.pos[1], e.pos[2] + 4};
+            emit({S::Shell, 14, 46, kIce, kIndigo, 0.45f, 0, 0}, c, kNone, t);
+            emit({S::Glow, 56, 30, 0x70e8ff90, 0x4038ff00, 0.25f, 0, 0}, c, kNone, t);
+            for (int i = 0; i < 4; i++) {
+                const float ring[3] = {e.pos[0], e.pos[1], e.pos[2] - 22 + 18.0f * i};
+                flat(S::Wave, 10, 40.0f - 5 * i, kIce, kIndigo, 0.38f, ring, kUp, false, t + 0.05 * i);
+            }
+            burst({S::Mote, 0.8f, 0.3f, kIce, kIndigo, 1.3f, 2.2f, -45}, 22, c, kUp, 2, 20, 110, t, 24);
+            for (int i = 0; i < 6; i++) {
+                const float a = i * 1.0472f + rnd(), x = e.pos[0] + std::cos(a) * 15, y = e.pos[1] + std::sin(a) * 15;
+                const float low[3] = {x, y, e.pos[2] - 24}, top[3] = {x, y, e.pos[2] + 44};
+                ribbon(low, top, 40.0f * i, 40.0f * i + 68, 2, 7, kIce, kIndigo, 0.5f + 0.25f * rnd(), t);
+            }
+            return true;
+        }
+        default: return false;
+    }
+}
+
 void Effects::effect(const TempEvent& event, const Collision* solid) {
     if (event.type == 11 && !teleports) return;
-    const TempEvent e = asExplosion(event, explosions == 1 ? 0 : explosions);  // 1 has no particles, and ours are one thing
+    const TempEvent e = asExplosion(event, explosions == 1 || (blasts == New && explosions < 7) ? 0 : explosions);  // 1 has no particles, and ours are one thing. The new look is only ever itself, big or green
     const double t = e.time;
     if (epoch_ < 0) epoch_ = t;
     float n[3], at[3];
-    surfaceNormal(solid, e.pos, n);
+    bool wall = surfaceNormal(solid, e.pos, n);
     for (int k = 0; k < 3; k++) at[k] = e.pos[k] + n[k] * 1.5f;
+    const int style = e.type == 3 || e.type == 4 || e.type == 10 ? blasts : e.type == 11 ? gates : e.type >= 12 ? gore : impacts;
+    if (style == None) return;
+    if (style == New) {
+        if (e.type != 11) {
+            float spot[3], out[3];
+            wall = nearestWall(solid, e.pos, e.type == 3 ? 40.0f : e.type >= 12 ? 72.0f : 12.0f, spot, out);
+            if (wall) std::copy(spot, spot + 3, at), std::copy(out, out + 3, n);
+        }
+        if (novaEffect(e, at, n, wall, t)) return;
+    }
     const int count = std::clamp(e.count, 1, 24);
     switch (e.type) {
         case 0: case 1: {  // TE_SPIKE, TE_SUPERSPIKE: nails strike sparks
@@ -203,6 +316,14 @@ void Effects::feed(const SvcParser& p, const Collision* solid, const Scene* seen
         float n[3];
         if (!surfaceNormal(solid, end, n)) continue;  // it ends in the air or in a player: nothing to burn
         const float at[3] = {end[0] + n[0] * 3, end[1] + n[1] * 3, end[2] + n[2] * 3};  // out of the wall, or it hides half of it
+        if (bolts == None) continue;
+        if (bolts == New) {
+            emit({S::Shell, 5, 15, kIce, kIndigo, 0.14f, 0, 0}, at, kNone, now);
+            flat(S::Wave, 3, 24, kIce, kIndigo, 0.2f, at, n, true, now);
+            if (marks) flat(S::Scar, 6, 7, kIce, kIndigo, 1.1f, at, n, true, now);
+            burst({S::Spark, 0.6f, 0.15f, kIce, kIndigo, 0.3f, 3, 200}, 5, at, n, 0.8f, 160, 480, now);
+            continue;
+        }
         emit({S::Glow, 34, 20, 0x90c0ffd0, 0x3050ff00, 0.1f, 0, 0}, at, kNone, now);
         emit({S::Glow, 7, 3, 0xffc890ff, 0xff401000, 0.7f, 0, 0}, at, kNone, now);  // the spot stays hot: a trail where the bolt went
         burst({S::Spark, 0.6f, 0.2f, 0xe0f0ffff, 0x4060ffd0, 0.4f, 2, 600}, 7, at, n, 0.8f, 120, 380, now);
@@ -273,7 +394,7 @@ void Effects::recolour(size_t since, bool green) {
 void Effects::trail(int number, uint32_t flags, const float org[3], double now) {
     // MdlModel::flags: 1 rocket, 2 grenade, 4 gib, 16 wizard, 32 zombie gib, 64 knight, 128 vore
     const int type = flags & 1 ? 1 : flags & 2 ? 2 : flags & 4 ? 4 : flags & 32 ? 32 : flags & 16 ? 16 : flags & 64 ? 64 : flags & 128 ? 128 : 0;
-    if (!type) return;
+    if (!type || trails == None) return;
     if (epoch_ < 0) epoch_ = now;
     auto [it, first] = trails_.try_emplace(number, Trail{{org[0], org[1], org[2]}});
     Trail& tr = it->second;
@@ -281,8 +402,22 @@ void Effects::trail(int number, uint32_t flags, const float org[3], double now) 
     float d[3] = {org[0] - from[0], org[1] - from[1], org[2] - from[2]};
     const float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     tr.org = {org[0], org[1], org[2]};
+    if (first) tr.last = tr.org;
     if (first || len <= 0) return;
-    if (len >= 200) { tr.left = 0; return; }
+    if (len >= 200) { tr.left = 0; tr.last = tr.org; return; }
+    // A rocket and a grenade draw one ribbon, a piece at a time: what is not there yet hides behind the model.
+    if (trails == New && (type == 1 || type == 2) && !(flags & (kTrailThin | kTrailSmoky | kTrailLava | kTrailWave))) {
+        const float dx = org[0] - tr.last[0], dy = org[1] - tr.last[1], dz = org[2] - tr.last[2], piece = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (piece < 12) return;
+        const size_t since = out_.size();
+        if (type == 1) ribbon(tr.last.data(), org, tr.drawn, tr.drawn + piece, 5, 13, kAmber, kViolet, 0.75f, now);
+        else ribbon(tr.last.data(), org, tr.drawn, tr.drawn + piece, 2.5f, 6, kAcid, kTeal, 0.6f, now);
+        if (flags & (kTrailBlue | kTrailGreen)) recolour(since, flags & kTrailGreen);
+        if (rnd() < piece / 60) burst({S::Mote, 0.6f, 0.25f, type == 1 ? kAmber : kAcid, type == 1 ? kViolet : kTeal, 0.9f, 1.5f, -8}, 1, org, kUp, 2, 8, 40, now);
+        tr.last = tr.org;
+        tr.drawn = std::fmod(tr.drawn + piece, 5711.986f);  // whole turns of the threads (fx.frag: 0.11 a unit)
+        return;
+    }
     for (float& v : d) v /= len;
     const float step = type == 1 ? 5 : type == 2 ? 7 : type == 32 ? 14 : 8;
     for (; tr.left < len; tr.left += step, tr.count++) {

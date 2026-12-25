@@ -13,6 +13,9 @@ layout(location = 2) flat out vec2 vlook;
 layout(location = 3) out float age;   // 0..1
 layout(location = 4) out float dist;  // distance along the view
 layout(location = 5) flat out float softness;
+layout(location = 6) out float along;  // Ribbon: units from where the trail began; Wave: 1 = on a wall
+layout(location = 7) flat out vec3 cool;  // the colour it dies with, whatever its age
+layout(location = 8) flat out vec3 hot;
 const vec2 corners[6] = vec2[](vec2(-1, -1), vec2(1, -1), vec2(1, 1), vec2(-1, -1), vec2(1, 1), vec2(-1, 1));
 void main() {
     float t = pc.right.w - orgBorn.w;
@@ -22,15 +25,27 @@ void main() {
     tint = mix(color0, color1, clamp(age, 0.0, 1.0));
     dist = 0.0;
     softness = 1.0;
+    along = motion.y;
+    cool = color1.rgb;
+    hot = color0.rgb;
     if (age < 0.0 || age >= 1.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }  // not born yet or dead: clipped away
     float decay = exp(-motion.x * t);
-    vec3 p = orgBorn.xyz + velLife.xyz * (motion.x > 0.001 ? (1.0 - decay) / motion.x : t);
-    p.z -= 0.5 * motion.y * t * t;
-    float grow = look.x == 1.0 || look.x == 3.0 || look.x == 4.0 ? 1.0 - (1.0 - age) * (1.0 - age) : age;  // puffs open fast
+    bool still = look.x > 8.5 && look.x < 12.5;  // Wave, Scar, Ribbon, Stain
+    vec3 p = orgBorn.xyz;
+    if (!still) p += velLife.xyz * (motion.x > 0.001 ? (1.0 - decay) / motion.x : t);
+    if (!still) p.z -= 0.5 * motion.y * t * t;
+    float grow = look.x == 1.0 || look.x == 3.0 || look.x == 4.0 || (look.x > 6.5 && look.x < 9.5) ? 1.0 - (1.0 - age) * (1.0 - age) : age;  // puffs open fast
     float size = look.x == 6.0 ? motion.z : mix(motion.z, motion.w, grow);
     softness = clamp(size * 0.5, 0.5, 16.0);
     vec3 ax = pc.right.xyz, ay = pc.up.xyz;
-    if (look.x == 2.0) {  // spark: a streak along the way it moves
+    if (look.x == 14.0) {  // mote: its way winds more and more, and it turns
+        float w = min(t * 1.6, 1.0) * 5.0, h = look.y * 40.0;
+        p += vec3(sin(t * 3.1 + h) + sin(t * 5.3 + h * 1.7) * 0.5, cos(t * 2.7 + h * 1.3) + sin(t * 4.9 + h) * 0.5, sin(t * 2.3 + h * 2.1)) * w;
+        float a = h + t * (look.y * 14.0 - 7.0);
+        ax = pc.right.xyz * cos(a) + pc.up.xyz * sin(a);
+        ay = (pc.up.xyz * cos(a) - pc.right.xyz * sin(a)) * 3.2;
+        tint.a *= 0.55 + 0.45 * sin(t * (17.0 + look.y * 14.0) + h);
+    } else if (look.x == 2.0 || look.x == 13.0) {  // spark: a streak along the way it moves
         vec3 v = velLife.xyz * decay;
         v.z -= motion.y * t;
         float speed = length(v);
@@ -47,6 +62,22 @@ void main() {
         vec3 side = cross(vec3(0.0, 0.0, 1.0), p - pc.eye.xyz);
         ax = side / max(length(side), 0.001);
         ay = normalize(vec3(0.0, 0.0, 1.0) + pc.up.xyz * 0.3) * motion.w / motion.z;
+    }
+    if (look.x == 9.0 || look.x == 10.0 || look.x == 12.0) {  // flat on what it faces
+        vec3 n = normalize(velLife.xyz);
+        float a = look.x == 12.0 ? 0.0 : look.y * 6.2831853;  // a stain runs down
+        vec3 s = normalize(cross(n, abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0))), u = cross(n, s);
+        ax = s * cos(a) + u * sin(a);
+        ay = u * cos(a) - s * sin(a);
+        softness = 0.5;
+    } else if (look.x == 11.0) {
+        float end = quad.y * 0.5 + 0.5;
+        along = mix(motion.x, motion.y, end);
+        p += velLife.xyz * end;
+        vec3 side = cross(velLife.xyz, p - pc.eye.xyz);
+        ax = side / max(length(side), 0.001);
+        ay = vec3(0.0);
+        softness = 2.0;
     }
     // a particle thinner than about a pixel keeps a pixel's width and dims instead, so far sparks do not flicker
     float d = max(dot(p - pc.eye.xyz, cross(pc.up.xyz, pc.right.xyz)), 1.0);

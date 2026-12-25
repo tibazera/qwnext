@@ -2,7 +2,7 @@
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
 // --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
-// --te TYPE AGE: a temp entity (TE_* number) AGE seconds old, 160 units ahead of the camera.
+// --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
 #include <algorithm>
@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
     bool havePos = false;
     int scale = 100;
     int playerColor = -1;
+    bool nova = false;
     float itemHeight = 0;
     bool fx = false, bloom = false, colored = false, bench = false, sky3d = false;
     int msaa = 0, aniso = 1;
@@ -139,6 +140,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--skin") && need(2)) { art.skins[argv[i + 1]] = argv[i + 2]; i += 2; }  // WEAPON ID, after client/arsenal.h
         else if (!std::strcmp(argv[i], "--item-height") && need(1)) itemHeight = std::strtof(argv[++i], nullptr);  // cl_model_height; below 0: cl_model_bobbing
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
+        else if (!std::strcmp(argv[i], "--nova")) nova = true;  // the new look (without it: fire and smoke)
         else if (!std::strcmp(argv[i], "--color") && need(1)) playerColor = std::clamp(std::atoi(argv[++i]), 0, qw::kLastColor);  // of the next --model progs/player.mdl
         else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
             qw::SceneEntity e;
@@ -165,6 +167,7 @@ int main(int argc, char** argv) {
         else return usage();
     }
     effects.explosions = explosion;
+    if (!nova) effects.blasts = effects.trails = effects.impacts = effects.gore = effects.gates = effects.bolts = qw::Effects::Fire;
     if (!demo.empty()) {
         std::string err;
         if (!demoScene(demo, demoTime, track, scene, lightstyles, precache, particles, fx ? &effects : nullptr, trail, qw::Vfs(basedir, game), err)) {
@@ -246,8 +249,19 @@ int main(int argc, char** argv) {
     if (te >= 0) {
         float f[3], right[3], up[3];
         qw::angleVectors(cam.angles, f, right, up);
-        const qw::TempEvent e{te, 4, {cam.origin[0] + f[0] * 160, cam.origin[1] + f[1] * 160, cam.origin[2] + f[2] * 160}, demoTime - teAge};
-        if (fx) effects.effect(e, nullptr);
+        qw::TempEvent e{te, 4, {cam.origin[0] + f[0] * 160, cam.origin[1] + f[1] * 160, cam.origin[2] + f[2] * 160}, demoTime - teAge};
+        std::optional<qw::Collision> hulls;
+        if (auto bytes = vfs.read(map)) hulls = qw::Collision::load(*bytes);
+        if (hulls) {  // on the wall, if there is one before that
+            const auto t = hulls->traceLine({{}}, cam.origin, e.pos);
+            for (int k = 0; k < 3; k++) e.pos[k] = t.endpos[k] - (t.fraction < 1 ? f[k] * (te == 3 ? 8 : 1) : 0);
+        }
+        if (fx && te >= 100) {  // 100 a rocket, 101 a grenade: one that flew across the view until AGE seconds ago
+            for (int i = 0; i <= 40; i++) {
+                const float s = (i - 20) * 8.0f, at[3] = {e.pos[0] + right[0] * s, e.pos[1] + right[1] * s, e.pos[2] + s * 0.15f};
+                effects.trail(1, te == 100 ? 1 : 2, at, e.time - (40 - i) * 0.01);
+            }
+        } else if (fx) effects.effect(e, hulls ? &*hulls : nullptr);
         else {
             qw::Particles one;
             one.effect(e);

@@ -33,10 +33,14 @@ struct HudState {
     bool pain = false;    // hurt in the last 0.2 s
     double now = 0;       // seconds, for the weapons that flash when taken
     struct Frags {  // the four best, on Quake's bar: "[12]" for our own
-        std::string frags, top, bottom;
+        std::string frags, top, bottom, name = {};
         bool operator==(const Frags&) const = default;
     };
     std::vector<Frags> best;
+    bool match = false;  // hud_match: the strip at the top, with one side or two, the time, and what the match waits for
+    Frags sideA, sideB;
+    std::string matchTime, matchNote, watching;  // note: "Warmup" and the like; watching: whom the camera follows, "" when playing
+    bool matchEnding = false;                    // the last minute, or past the limit
     bool scores = false;  // Tab held: the scoreboard
     bool stats = false;   // with kills, deaths, teammates and suicides
     std::string scoreFill = "#0a0d13f0";

@@ -15,6 +15,20 @@
 #fps { position: absolute; top: 36dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
        border-radius: 4dp; font-size: 14dp; }
 
+/* The match at a glance (hud_match): two sides, their frags and the time that is left. */
+#match { position: absolute; top: 6dp; left: 50%; width: 560dp; margin-left: -280dp; }
+#match strip { display: flex; height: 40dp; line-height: 40dp; background-color: #0a0d13d8; border-bottom: 2dp #ff8c1a; }
+#match side { display: flex; flex: 1 1 0; min-width: 0; }
+#match .nm { flex: 1; min-width: 0; padding: 0 12dp; font-size: 16dp; color: #e8edf4; white-space: nowrap; overflow: hidden; }
+#match .nm.l { text-align: right; }
+#match .fr { display: block; flex: 0 0 56dp; width: 56dp; text-align: center; font-family: Oxanium; font-weight: bold; font-size: 26dp; color: #ffffff; font-effect: outline(1dp #000000); }
+#match .tr { display: block; flex: 0 0 6dp; width: 6dp; height: 40dp; }
+#match .tm { flex: 0 0 104dp; width: 104dp; text-align: center; font-family: Oxanium; font-weight: bold; font-size: 24dp; color: #f4f6fa; }
+#match .tm.end { color: #ff6a5a; }
+#match .tm.note { font-size: 15dp; color: #ffc894; }
+#match .wt { display: block; margin-top: 4dp; text-align: center; font-size: 14dp; color: #f4f6fa; font-effect: outline(1dp #000000d0); }
+#match .wt i { margin-left: 8dp; color: #ffb060; }
+
 /* Quake's own bar (hud_style simples and original): 320x48 units of 2.5dp, placed by classicBar. */
 #classic { position: absolute; left: 50%; bottom: 0; width: 800dp; height: 120dp; margin-left: -400dp; }
 #classic img { position: absolute; }
@@ -31,7 +45,7 @@
 .plate { position: absolute; bottom: 16dp; height: 84dp; display: flex; align-items: center; decorator: ninepatch(painel, painel-m); }
 .plate .pic { display: block; width: 64dp; height: 60dp; text-align: center; line-height: 60dp; }
 .plate .pic img { height: 56dp; width: auto; vertical-align: middle; }
-.plate .val { display: block; width: 98dp; text-align: right; font-family: Oxanium; font-weight: bold; font-size: 46dp; line-height: 50dp; color: #f4f6fa; }
+.plate .val { display: block; width: 84dp; text-align: right; font-family: Oxanium; font-weight: bold; font-size: 40dp; line-height: 50dp; color: #f4f6fa; }
 #pvida { left: 20dp; padding: 0 18dp 0 14dp; }
 #pvida .sep { display: block; width: 2dp; height: 48dp; margin: 0 12dp 0 18dp; background-color: #3a4048; }
 #pvida .val.low { color: #ff6a5a; }
@@ -42,13 +56,13 @@
 #pvida .val.none { color: #8d96a3; }
 #pmun { right: 20dp; padding: 0 18dp 0 14dp; }
 #pmun .val.low { color: #ff6a5a; }
-#parmas { left: 50%; margin-left: -352dp; width: 680dp; height: 84dp; padding: 0 12dp; }
-slot { position: relative; display: block; width: 81dp; height: 64dp; margin: 0 2dp; decorator: ninepatch(vazio, vazio-m); }
+#parmas { left: 50%; margin-left: -320dp; width: 616dp; height: 84dp; padding: 0 12dp; }
+slot { position: relative; display: block; width: 73dp; height: 64dp; margin: 0 2dp; decorator: ninepatch(vazio, vazio-m); }
 slot.owned { decorator: ninepatch(slot, slot-m); }
 slot.active { decorator: ninepatch(ativo, ativo-m); }
-#parmas slot .pic { position: absolute; left: 7dp; top: 14dp; width: 66dp; height: 30dp; opacity: 0.22; }
+#parmas slot .pic { position: absolute; left: 7dp; top: 16dp; width: 59dp; height: 30dp; opacity: 0.22; }
 #parmas slot.owned .pic { opacity: 1; }
-#parmas slot .pic img { display: block; width: 66dp; height: 30dp; }
+#parmas slot .pic img { display: block; width: 59dp; height: 27dp; }
 slot .k { position: absolute; left: 8dp; top: 5dp; font-size: 11dp; line-height: 12dp; color: #8d96a3; }
 slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; font-weight: bold; font-size: 14dp; line-height: 15dp; color: #8d96a3; }
 slot.owned .k { color: #b6bfcb; }
@@ -130,6 +144,15 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l" data-style-color="r.css">{{ r.text }}</span></div></div>
 <div id="speed" data-if="speed != ''">{{ speed }}<span> ups</span></div>
 <div id="cross" data-if="cross != ''"><span data-style-color="crosscolor" data-style-font-size="crosssize">{{ cross }}</span></div>
+<div id="match" data-if="match &amp;&amp; !scores">
+  <strip>
+    <side><span class="nm l">{{ side_a.name }}</span><span class="tr" data-style-background-color="side_a.top"></span><span class="fr">{{ side_a.frags }}</span></side>
+    <span class="tm" data-if="match_time != ''" data-class-end="match_ending">{{ match_time }}</span><span class="tm note" data-if="match_time == ''">{{ match_note }}</span>
+    <side><span class="fr">{{ side_b.frags }}</span><span class="tr" data-if="side_b.top != ''" data-style-background-color="side_b.top"></span><span class="nm">{{ side_b.name }}</span></side>
+  </strip>
+  <div class="wt" data-if="match_time != '' &amp;&amp; match_note != ''"><i>{{ match_note }}</i></div>
+  <div class="wt" data-if="match_watching != ''"><span>Watching</span> <i>{{ match_watching }}</i></div>
+</div>
 <div id="bar" data-if="bar">
   <span id="state">{{ state }}</span>
   <span id="source">{{ source }}</span>
