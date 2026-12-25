@@ -1579,14 +1579,13 @@ int main(int argc, char** argv) {
             if (v.size() == 1 && v[0] >= '0' && v[0] <= '6') { settings.autoId = v[0] - '0'; saveSettings(); }
             else if (!blank(v)) console.print(c + ": 0 nothing, 1 names, 2 bars, 3 armor, 4 rocket launchers, 5 best weapon");
             console.print(c + " " + std::to_string(settings.autoId));
-        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_drawflat" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
+        } else if (c == "show_fps" || c == "invertmouse" || c == "r_drawviewmodel" || c == "scr_clock" || c == "cl_bob" || c == "gl_simpleitems" || c == "cl_nolerp" || c == "r_dynamic" || c == "r_fullbright" || c == "r_bloom" || c == "r_colorlights" || c == "r_sky3d" || c == "sys_inactivesound" || c == "cl_run" || c == "cl_chasecam" || c == "r_fastsky" || c == "r_fastturb" || c == "show_speed" || c == "show_ping") {
             bool& b = c == "show_fps" ? settings.showFps : c == "invertmouse" ? settings.invertMouse : c == "scr_clock" ? settings.showClock
                     : c == "gl_simpleitems" ? settings.simpleItems : c == "cl_bob" ? settings.viewBob : c == "cl_nolerp" ? settings.noLerp : c == "r_dynamic" ? settings.dynamicLights : c == "r_fullbright" ? settings.fullbright
                     : c == "r_bloom" ? settings.bloom : c == "r_colorlights" ? settings.colorLights : c == "r_sky3d" ? settings.sky3d : c == "sys_inactivesound" ? settings.inactiveSound
                     : c == "cl_run" ? settings.alwaysRun
                     : c == "cl_chasecam" ? settings.chaseCam
                     : c == "r_fastsky" ? settings.fastSky
-                    : c == "r_drawflat" ? settings.drawFlat
                     : c == "r_fastturb" ? settings.fastTurb
                     : c == "show_speed" ? settings.showSpeed
                     : c == "show_ping" ? settings.showPing : settings.drawViewModel;
@@ -3235,7 +3234,13 @@ int main(int argc, char** argv) {
             r->setSmoothing(settings.msaa, settings.anisotropy);
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
-            r->setDrawFlat(settings.drawFlat && !(playing() && qw::rulesetOf(settings.ruleset).noDrawFlat));
+            {
+                int floors = -1, walls = -1;  // no colour: the texture's own
+                if (!qw::Settings::parseRgb(cvar("r_floorcolor").value_or(""), floors)) floors = -1;
+                if (!qw::Settings::parseRgb(cvar("r_wallcolor").value_or(""), walls)) walls = -1;
+                const int flat = playing() && qw::rulesetOf(settings.ruleset).noDrawFlat ? 0 : cvarInt("r_drawflat");
+                r->setDrawFlat(flat == 1 || flat == 2, flat == 1 || flat == 3, floors, walls);
+            }
             r->setFastTurb(settings.fastTurb);
             r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
         }

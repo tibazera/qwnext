@@ -49,7 +49,6 @@ struct Settings {
     float mYaw = 0.022f;                   // Quake m_yaw: degrees per pixel per sensitivity unit, sideways (negative inverts)
     bool chaseCam = false;
     bool fastSky = false;
-    bool drawFlat = false;
     bool fastTurb = false;
     bool showPing = false;                 // show_ping: own ping next to the fps counter
     bool showSpeed = false;                // ezQuake show_speed: speedometer on the HUD                 // ezQuake r_fastturb: plain liquids

@@ -86,7 +86,13 @@ void main() {
         vec2 st = uv * pc.texSize;
         tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
     }
-    vec4 t = pc.kind > 4.5 && pc.kind < 5.5 ? textureLod(tex, vec2(0.5), 16.0) : texture(tex, tc);  // 5: r_drawflat, one colour per texture
+    vec4 t = texture(tex, tc);
+    if (pc.kind > 4.5 && pc.kind < 5.5) {  // r_drawflat: tint.x is the colour of floors and ceilings, y that of walls (0xRRGGBB; -1 the texture's average, -2 textured)
+        vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
+        float want = abs(n.z) > 0.5 ? pc.tint.x : pc.tint.y;
+        if (want > -0.5) t = vec4(vec3(ivec3(int(want)) >> ivec3(16, 8, 0) & 255) / 255.0, 0.0);
+        else if (want > -1.5) t = textureLod(tex, vec2(0.5), 16.0);
+    }
     if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
     vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)

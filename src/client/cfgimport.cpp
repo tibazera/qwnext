@@ -16,7 +16,7 @@ namespace qw {
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 // Settings with the name and the values they have in ezQuake.
-static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky", "r_drawflat",
+static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
                                     "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend"};
 

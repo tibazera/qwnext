@@ -1096,7 +1096,12 @@ public:
             std::fprintf(stderr, "vulkan: no sky noise: %s\n", e.what());
         }
     }
-    void setDrawFlat(bool on) override { drawFlat_ = on; }
+    void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) override {
+        drawFlat_ = floors || walls;
+        flat_[0] = floors ? static_cast<float>(floorColor) : -2.0f;  // as the shader wants it: -1 the texture's average, -2 textured
+        flat_[1] = walls ? static_cast<float>(wallColor) : -2.0f;
+    }
+    float flat_[2] = {-2, -2};
     void setWater(float alpha) override { water_ = alpha; }
     void setOutline(float models, float world, int worldColor) override { outlineModels_ = models; outlineWorld_ = world; outlineColor_ = worldColor; }
     void setMapColors(const std::array<std::array<float, 3>, 5>& colors) override { mapColors_ = colors; }
@@ -2212,6 +2217,7 @@ private:
                 for (int k = 0; k < 3; k++) pc.tint[k] = own >= 0 ? mapColors_[own][k] : 0.0f;
                 pc.kind = water ? 7.0f : fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
                         : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
+                if (pc.kind == 5.0f) pc.tint[0] = flat_[0], pc.tint[1] = flat_[1];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
             }

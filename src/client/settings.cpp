@@ -240,7 +240,7 @@ Settings Settings::parse(const std::string& text) {
         }
         else if (key == "cl_chasecam" && (value == "0" || value == "1")) s.chaseCam = value == "1";
         else if (key == "r_fastsky" && (value == "0" || value == "1")) s.fastSky = value == "1";
-        else if (key == "r_drawflat" && (value == "0" || value == "1")) s.drawFlat = value == "1";
+        else if (key == "r_drawflat") { if (value == "1") s.vars[key] = value; }  // files from when it was a setting of its own
         else if (key == "r_fastturb" && (value == "0" || value == "1")) s.fastTurb = value == "1";
         else if (key == "show_ping" && (value == "0" || value == "1")) s.showPing = value == "1";
         else if (key == "show_speed" && (value == "0" || value == "1")) s.showSpeed = value == "1";
@@ -327,7 +327,7 @@ std::string Settings::serialize() const {
         std::snprintf(b, sizeof b, "%.2f", volume);
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + (viewBob ? "1" : "0") + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + std::to_string(autoId) + "\ncon_notifytime " + std::to_string(notifyTime) +
-           "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\nm_pitch " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mPitch); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_drawflat " + (drawFlat ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
+           "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\nm_pitch " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mPitch); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
            "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
         std::string t;
         for (size_t i = 0; i < mapColors.size(); i++) t += std::string("\n") + kColorKeys[i] + " " + rgbText(mapColors[i]);

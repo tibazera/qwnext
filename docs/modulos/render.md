@@ -326,7 +326,7 @@ ponytail: sem sombra das nuvens no chão e sem céu em skybox (V8). As nuvens de
 
 ### Paredes simples (`r_drawflat`)
 
-Superfícies comuns do mundo (kind 0) viram kind 5, desenhadas com a cor média da textura (menor mip) multiplicada pelo lightmap e pelas luzes dinâmicas, como no GLQuake. Água e céu continuam como antes. O `world.frag` agora testa cada kind por faixa, para que os novos números não caiam no ramo errado.
+Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap e pelas luzes dinâmicas. Os valores são os do ezQuake: 1 tudo, 2 só pisos e tetos (normal com |z| > 0,5), 3 só paredes. `r_floorcolor` e `r_wallcolor` dão a cor ("R G B"); vazias, o padrão, cada superfície fica com a cor média da textura (menor mip). `setDrawFlat` leva as duas ao `world.frag` em `pc.tint` (x piso, y parede, em 0xRRGGBB; -1 cor média, -2 com textura). Água e céu continuam como antes. O `r_drawflat_mode` do ezQuake não existe. O ruleset `mtfl` desliga tudo para quem joga.
 
 ### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
 

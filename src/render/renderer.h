@@ -152,7 +152,8 @@ public:
     virtual void setGamma(float g) = 0;
     virtual void setFastSky(bool on) = 0;
     virtual void setSky3d(bool on) = 0;  // r_sky3d: clouds with volume (render/sky.h) in place of Quake's two moving layers
-    virtual void setDrawFlat(bool on) = 0;
+    // Floors and ceilings, walls: without texture. A colour is 0xRRGGBB, -1 the average of each texture.
+    virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) = 0;
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
     virtual void setWater(float alpha) = 0;
     // Own colours, linear 0..1 RGB, for water, slime, lava, teleporters and sky; all zero = as the map has them.
