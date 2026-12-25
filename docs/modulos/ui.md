@@ -246,7 +246,9 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 
 - **`showfrags`** (1): colunas de mortes feitas, mortes, companheiros mortos e suicídios, contadas pelas mensagens de morte. A conta zera na troca de mapa e quando a partida começa; quem entra no meio conta dali em diante. Voltar uma demo também recomeça a conta.
 - **`teamsort`** (1): agrupa por time. **`highlightself`** (1): destaca a própria linha. **`fillcolored`** (0): linhas na cor da camisa. **`fillalpha`** (0.94): opacidade do fundo. **`afk`** (1): "(afk)" ou "(chat)" ao lado do nome.
-- Os padrões de `fillcolored` e `fillalpha` são nossos; os do ezQuake (2 e 0.7) entram pela importação da cfg. As demais cvars do placar ainda não existem.
+- Os padrões de `fillcolored` e `fillalpha` são nossos; os do ezQuake (2 e 0.7) entram pela importação da cfg. Faltam `spectator_name`, `showtracking*`, `login_*`, `nick_*`, `forcecolors`, `showflagstats`, `proportional`, `wipeout`, `classic`, `showqtvusers` e `qtv_name`.
+- **Lugar e tamanho:** `centered` (1; 0 = encostado à esquerda), `posx` e `posy` (somados à nossa posição, em unidades da tela 2D), `scale` (0.3 a 3).
+- **Moldura:** `drawtitle` (1) mostra a linha do servidor, do mapa e do estado; `showclock` (0) põe a hora nela; `borderless` (0 aqui, 1 no ezQuake) tira a borda; `fadescreen` (0 a 1) escurece o jogo atrás. O mapa já aparece sempre no título, por isso `showmapname` não existe.
 
 ### Nomes sobre os jogadores (`scr_autoid`)
 

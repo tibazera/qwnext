@@ -216,7 +216,8 @@ struct Screens::Impl {
     std::vector<HudState::Label> labels;
     bool stats = false;
     std::string scoreFill = "#0a0d13f0";
-    std::string scoreTitle, scoreInfo;
+    std::string scoreTitle, scoreInfo, scoreMove = "none", scoreLeft, scoreMargin, scoreFade;
+    bool scoreHead = true, scoreBorder = true;
     bool grouped = false, dense = false;
     std::string spectators, speed, crossColor = "#ffffffd0", crossSize = "22dp";
     std::string conInput;
@@ -557,6 +558,12 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("labels", &m.labels);
     hc.Bind("score_title", &m.scoreTitle);
     hc.Bind("score_info", &m.scoreInfo);
+    hc.Bind("score_move", &m.scoreMove);
+    hc.Bind("score_left", &m.scoreLeft);
+    hc.Bind("score_margin", &m.scoreMargin);
+    hc.Bind("score_fade", &m.scoreFade);
+    hc.Bind("score_head", &m.scoreHead);
+    hc.Bind("score_border", &m.scoreBorder);
     hc.Bind("grouped", &m.grouped);
     hc.Bind("dense", &m.dense);
     hc.Bind("stats", &m.stats);
@@ -1005,6 +1012,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
             toggle("hud", "Kills and deaths on the scoreboard", "scr_scoreboard_showfrags", var("scr_scoreboard_showfrags") != "0", "Shown", "Hidden"),
             toggle("hud", "Scoreboard rows", "scr_scoreboard_fillcolored", var("scr_scoreboard_fillcolored") != "0", "In the shirt's color", "Plain"),
+            pick("hud", "Scoreboard size", "scr_scoreboard_scale", var("scr_scoreboard_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),
+            pick("hud", "Darker view behind the scoreboard", "scr_scoreboard_fadescreen", var("scr_scoreboard_fadescreen"), {{"Off", "0"}, {"A little", "0.4"}, {"Much", "0.75"}}),
+            toggle("hud", "Time of day on the scoreboard", "scr_scoreboard_showclock", var("scr_scoreboard_showclock") != "0", "Shown", "Hidden"),
             toggle("hud", "Speedometer", "show_speed", settings.showSpeed, "Visible", "Hidden"),
             toggle("hud", "Clock", "scr_clock", settings.showClock, "Visible", "Hidden"),
             toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
@@ -1374,6 +1384,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "labels", m.labels, hud->labels);
         sync(m.hudModel, "score_title", m.scoreTitle, hud->scoreTitle);
         sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
+        sync(m.hudModel, "score_move", m.scoreMove, hud->scoreMove);
+        sync(m.hudModel, "score_left", m.scoreLeft, hud->scoreLeft);
+        sync(m.hudModel, "score_margin", m.scoreMargin, hud->scoreMargin);
+        sync(m.hudModel, "score_fade", m.scoreFade, hud->scoreFade);
+        sync(m.hudModel, "score_head", m.scoreHead, hud->scoreHead);
+        sync(m.hudModel, "score_border", m.scoreBorder, hud->scoreBorder);
         sync(m.hudModel, "grouped", m.grouped, hud->grouped);
         sync(m.hudModel, "dense", m.dense, hud->rows.size() > 18);
         sync(m.hudModel, "stats", m.stats, hud->stats);

@@ -37,6 +37,8 @@ struct HudState {
     bool scores = false;  // Tab held: the scoreboard
     bool stats = false;   // with kills, deaths, teammates and suicides
     std::string scoreFill = "#0a0d13f0";
+    std::string scoreMove = "none", scoreLeft, scoreMargin, scoreFade;  // transform, left and margin-left of the scoreboard; what darkens the view behind it, "" = nothing
+    bool scoreHead = true, scoreBorder = true;
     std::string scoreTitle, scoreInfo;  // the server's name; map, mode and state of the match
     bool grouped = false;     // two or more teams: rows go under a heading per team
     std::string spectators;   // their names, "" when none

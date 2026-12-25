@@ -2827,10 +2827,30 @@ int main(int argc, char** argv) {
                     hs.scoreTitle = info("hostname");
                     hs.scoreInfo = ps.models.size() > 1 && ps.models[1].size() > 9 ? ps.models[1].substr(5, ps.models[1].size() - 9) : "";
                     for (const std::string& more : {info("mode"), info("status")}) if (!more.empty()) hs.scoreInfo += ", " + more;
+                    if (cvarInt("scr_scoreboard_showclock")) {
+                        const std::time_t t = std::time(nullptr);
+                        char clock[16];
+                        std::strftime(clock, sizeof clock, "%H:%M:%S", std::localtime(&t));
+                        hs.scoreInfo += (hs.scoreInfo.empty() ? "" : ", ") + std::string(clock);
+                    }
                     hs.stats = !tally.empty() && cvarInt("scr_scoreboard_showfrags");
                     char fill[16];
                     std::snprintf(fill, sizeof fill, "#0a0d13%02x", static_cast<unsigned>(std::clamp(cvarFloat("scr_scoreboard_fillalpha"), 0.0f, 1.0f) * 255 + 0.5f));
                     hs.scoreFill = fill;
+                    hs.scoreHead = cvarInt("scr_scoreboard_drawtitle");
+                    hs.scoreBorder = !cvarInt("scr_scoreboard_borderless");
+                    const bool middle = cvarInt("scr_scoreboard_centered");
+                    const float size = cvarFloat("scr_scoreboard_scale"), unit = static_cast<float>(wantedScale(ph));  // positions in units of the 2D screen, as in ezQuake
+                    hs.scoreLeft = middle ? "50%" : "0px";
+                    hs.scoreMargin = !middle ? "0px" : hs.stats ? "-480dp" : "-360dp";
+                    char move[96];
+                    std::snprintf(move, sizeof move, "translate(%.0fpx, %.0fpx) scale(%.2f)", static_cast<double>(cvarFloat("scr_scoreboard_posx") * unit), static_cast<double>(cvarFloat("scr_scoreboard_posy") * unit),
+                                  static_cast<double>(size > 0 ? std::clamp(size, 0.3f, 3.0f) : 1.0f));
+                    hs.scoreMove = move;
+                    if (const float dark = std::clamp(cvarFloat("scr_scoreboard_fadescreen"), 0.0f, 1.0f); dark > 0) {
+                        std::snprintf(fill, sizeof fill, "#000000%02x", static_cast<unsigned>(dark * 255 + 0.5f));
+                        hs.scoreFade = fill;
+                    }
                     struct Sum { int frags = 0, players = 0, ping = 0, pl = 0; std::string top, bottom; };
                     std::map<std::string, Sum> teams;
                     std::vector<std::pair<int, qw::HudState::Row>> rows;
