@@ -480,3 +480,4 @@ Color of nails = Cor dos pregos
 Color of the lightning = Cor do raio
 Nails in flight = Pregos no ar
 Rockets in flight = Foguetes no ar
+Whom each spectator follows = Quem cada espectador assiste

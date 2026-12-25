@@ -2943,7 +2943,13 @@ int main(int argc, char** argv) {
                         std::string name = shownName(own);
                         if (name.empty()) continue;
                         if (const int chat = std::atoi(qw::infoStr(pi.userinfo, "chat").c_str()); chat && cvarInt("scr_scoreboard_afk") && !(chat & 2 && cvarInt("scr_scoreboard_afk_style") == 1 && pi.userinfo.find("\\*spectator\\1") == std::string::npos)) name += chat & 2 ? " (afk)" : " (chat)";
-                        if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) { hs.spectators += (hs.spectators.empty() ? "" : ", ") + name; continue; }
+                        if (pi.userinfo.find("\\*spectator\\1") != std::string::npos) {
+                            hs.spectators += (hs.spectators.empty() ? "" : ", ") + name;
+                            const int seen = !cvarInt("scr_scoreboard_showtracking") ? -1 : k == ps.playernum && ps.spectator ? scene.tracked : ps.following[k];  // the server tells of the others only
+                            if (seen >= 0 && ps.players[seen].userinfo.find("\\*spectator\\1") == std::string::npos)
+                                if (const std::string who = shownName(qw::infoStr(ps.players[seen].userinfo, "name")); !who.empty()) hs.spectators += " (" + who + ")";
+                            continue;
+                        }
                         const bool mate = k == me || (!myTeam.empty() && qw::infoStr(pi.userinfo, "team") == myTeam);
                         const int look = !cvarInt("scr_scoreboard_forcecolors") ? -1 : mate ? forced.teamColors : forced.enemyColors, c = look >= 0 ? look : qw::playerColors(pi.userinfo);
                         qw::HudState::Row r{name, shownName(qw::infoStr(pi.userinfo, "team")), std::to_string(pi.frags), std::to_string(pi.ping), std::to_string(pi.pl),

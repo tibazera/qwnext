@@ -172,6 +172,9 @@ public:
     };
     std::array<TeamInfo, kMaxClients> teamInfo{};
     bool readTeamInfo(const std::string& line);  // "//tinfo CLIENT X Y Z HEALTH ARMOR ITEMS "NICK" SHELLS NAILS ROCKETS CELLS"
+    // KTX's "//spi SPECTATOR PLAYER": whom each spectator follows, -1 = nobody or not told.
+    std::array<int, kMaxClients> following = [] { std::array<int, kMaxClients> a; a.fill(-1); return a; }();
+    bool readSpectatorInfo(const std::string& line);
     // Every stat as the CSQC module asks for it (getstatf, getstats): the server may send up to 256, as numbers or text.
     std::array<float, 256> statNumbers{};
     std::map<int, std::string> statTexts;

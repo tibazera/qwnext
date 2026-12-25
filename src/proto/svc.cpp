@@ -421,6 +421,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     stats = {};
     playerStats = {};
     teamInfo = {};
+    following.fill(-1);
     lightstyles = {};  // CL_ClearState: the new map sends its own
     paused = intermission = false;
     beams = {};
@@ -1017,6 +1018,13 @@ bool SvcParser::readTeamInfo(const std::string& line) {
     std::sscanf(line.c_str() + end + 1, "%d %d %d %d", &t.counts[0], &t.counts[1], &t.counts[2], &t.counts[3]);  // older servers send none
     t.when = now;
     teamInfo[static_cast<size_t>(slot)] = std::move(t);
+    return true;
+}
+
+bool SvcParser::readSpectatorInfo(const std::string& line) {
+    int spectator = -1, player = -1;
+    if (std::sscanf(line.c_str(), "//spi %d %d", &spectator, &player) != 2 || spectator < 0 || spectator >= kMaxClients) return false;
+    following[static_cast<size_t>(spectator)] = player >= 0 && player < kMaxClients ? player : -1;
     return true;
 }
 
