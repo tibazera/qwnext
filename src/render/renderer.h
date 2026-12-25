@@ -159,6 +159,9 @@ public:
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;
+    struct Fog { int model = -1; float start = 0, end = 0, density = 0, sky = 0; int rgb = 0; };  // model: -1 none, 0 linear, 1 exponential, 2 squared
+    virtual void setFog(const Fog& f) = 0;
+    virtual void setMapLight(float times) = 0;  // gl_modulate: what the light baked in the map is multiplied by
     virtual void setContrast(float c) = 0;  // v_contrast: what the scene is multiplied by, 1 = as it is
     virtual void setFastSky(bool on) = 0;
     // Six square pictures of size x size RGBA8, one after the other: ft, bk, up, dn, rt and lf, the order of a cube's faces (loadSkybox); size 0 = none.

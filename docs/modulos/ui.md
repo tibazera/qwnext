@@ -363,3 +363,9 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - **`vid_win_borderless 1`**: janela sem moldura.
 - **`vid_win_save_pos`, `vid_win_save_size`** (ligados): a janela volta ao lugar e ao tamanho de antes, guardados em `vid_xpos`, `vid_ypos`, `vid_win_width` e `vid_win_height` um segundo depois da última mudança. O lugar só vale se o monitor ainda existe. `--size` e os testes não usam nem gravam.
 - **`vid_flashonactivity`** (ligado): o botão na barra de tarefas pisca quando alguém escreve ou a partida começa e o jogador está em outro programa.
+
+### Luz do mapa, neblina e formato das capturas
+
+- **`gl_modulate 0.5..3`** (Vídeo, "Light of the map"): multiplica só a luz gravada no mapa (`look.y`). O teto continua sendo o dobro da textura.
+- **`r_fx_fog`** (Mapa, "Fog"): 0 desligada (padrão), 1 em todo lugar, 2 só com os olhos dentro de líquido. `r_fx_fog_model` 0 usa `r_fx_fog_start` e `r_fx_fog_end`; 1 e 2 usam `r_fx_fog_density`. A cor vem de `r_fx_fog_color_air`, `_water`, `_slime` ou `_lava`, e `r_fx_fog_sky` diz quanto dela o céu pega. A conta fica no fim de `world.frag`, pela profundidade; partículas e brilhos não recebem neblina. A neblina gravada no mapa (`r_fx_fog_usemap`) não é lida.
+- **`sshot_format`**: `png`, `jpg` (qualidade em `image_jpeg_quality_level`) ou `tga`.

@@ -395,7 +395,7 @@ public:
         VK(vkCreateDescriptorPool(dev_, &lpi, nullptr, &lightPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, lightPool_, nullptr); });
         for (Frame& f : frames_) {  // one light buffer per frame slot: the CPU rewrites it while the other frame draws
-            f.light = createBuffer(32 + 32 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            f.light = createBuffer(48 + 32 * kMaxLights, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
             std::memset(f.light.map, 0, f.light.size);
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = lightPool_;
@@ -1144,6 +1144,8 @@ public:
     }
     void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
     void setGamma(float g) override { gamma_ = g; }
+    void setFog(const Fog& f) override { fog_ = f; }
+    void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.5f, 3.0f); }
     void setContrast(float c) override { contrast_ = std::clamp(c, 1.0f, 3.0f); }
     void setFastSky(bool on) override { fastSky_ = on; }
     void setSkybox(const uint8_t* faces, uint32_t size) override {
@@ -1198,6 +1200,8 @@ public:
     void setOutline(float models, float world, int worldColor) override { outlineModels_ = models; outlineWorld_ = world; outlineColor_ = worldColor; }
     void setMapColors(const std::array<std::array<float, 3>, 5>& colors) override { mapColors_ = colors; }
     void setFastTurb(bool on) override { fastTurb_ = on; }
+    Fog fog_;
+    float mapLight_ = 1;
     float gamma_ = 1, contrast_ = 1, water_ = 0;
     bool fastSky_ = false, drawFlat_ = false, fastTurb_ = false, sky3d_ = false, skyFailed_ = false;
     bool settle() override {  // the one authoritative shutdown wait; the destructor reuses its result
@@ -2296,7 +2300,13 @@ private:
         lb[2] = hdr ? 0.8f : 0.0f;
         lb[3] = hdr ? 1.6f : 0.0f;
         lb[4] = contrast_;
-        lb += 4;
+        lb[5] = mapLight_;
+        const bool foggy = fog_.model >= 0;
+        lb[6] = fog_.model == 0 ? fog_.start : fog_.density;
+        lb[7] = !foggy ? 0.0f : fog_.model == 0 ? std::max(fog_.end, 1.0f) : fog_.model == 1 ? -1.0f : -2.0f;
+        for (int k = 0; k < 3; k++) lb[8 + k] = std::pow(float(fog_.rgb >> (16 - 8 * k) & 255) / 255.0f, gamma_);
+        lb[11] = foggy ? std::clamp(fog_.sky, 0.0f, 1.0f) : 0.0f;
+        lb += 8;
         for (size_t i = 0; i < nLights; i++) {
             std::memcpy(lb + 4 + 4 * i, lights_[i].origin, 3 * sizeof(float));
             lb[4 + 4 * i + 3] = lights_[i].radius;

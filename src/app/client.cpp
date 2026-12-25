@@ -706,6 +706,11 @@ int main(int argc, char** argv) {
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
+    auto shotKind = [&] {  // sshot_format
+        const auto it = settings.vars.find("sshot_format");
+        const std::string k = it == settings.vars.end() ? "png" : qw::lowerName(it->second);
+        return std::string(k == "jpg" || k == "jpeg" ? "jpg" : k == "tga" ? "tga" : "png");
+    };
     std::string shotPath;       // screenshot: the file for the frame being made
     std::future<bool> shotDone;  // written by another thread, so the game does not stop
     double hurt = 0, bonus = 0, hurtAt = 0;  // the red and the gold over the view, in 255ths
@@ -786,6 +791,7 @@ int main(int argc, char** argv) {
     auto yawLimited = [&] { return cvarInt("allow_scripts") < 2 || (fpd() & 1 << 15); };
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     // vid_usedesktopres 0: vid_width x vid_height at vid_displayfrequency in fullscreen, or the nearest the screen can do.
+    int viewIn = 0;  // what the eyes are in
     std::string screenAsked = "1";
     auto applyScreen = [&] {
         std::string asked = cvar("vid_usedesktopres").value_or("1");
@@ -1150,7 +1156,7 @@ int main(int argc, char** argv) {
             else if (ours) name();
             size_t others = 0;
             for (size_t i = 0; i < ps.players.size(); i++) others += static_cast<int>(i) != ps.playernum && !ps.players[i].userinfo.empty() && qw::infoStr(ps.players[i].userinfo, "*spectator").empty();
-            if (cvarInt("match_auto_sshot") && ours && others) shotPath = matchFile(gameFolder("sshot_dir", "qwnext/screenshots"), "png");
+            if (cvarInt("match_auto_sshot") && ours && others) shotPath = matchFile(gameFolder("sshot_dir", "qwnext/screenshots"), shotKind().c_str());
         } else if (match.running && !match.standby && standby) endMatch(true);
         match.standby = standby;
         match.over = ps.intermission;
@@ -1763,7 +1769,7 @@ int main(int argc, char** argv) {
         if (c == "screenshot") {  // screenshot [NAME]: qwnext/screenshots/NAME.png
             std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
             if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("usage: screenshot [NAME] (no folder or extension)"); return; }
-            shotPath = basedir + "/" + gameFolder("sshot_dir", "qwnext/screenshots") + "/" + n + ".png";
+            shotPath = basedir + "/" + gameFolder("sshot_dir", "qwnext/screenshots") + "/" + n + "." + shotKind();
             return;
         }
         if (c == "toggleconsole") { console.open = !console.open; swallowText = console.open; return; }
@@ -4146,8 +4152,9 @@ int main(int argc, char** argv) {
             const auto t = qw::screenTint(ps->stats[0] > 0 ? ps->stats[15] : 0, hurt, ps->damageArmor > 0, bonus, strength);
             if (const float a = t[3] * tints; a > 0) tintView(static_cast<int>(t[0] * 255) << 16 | static_cast<int>(t[1] * 255) << 8 | static_cast<int>(t[2] * 255), a);
         } else hurt = bonus = 0, hurtSeen = bonusSeen = 0;
+        viewIn = collision && hasSource() ? collision->pointContents(cam.origin) : 0;
         if (collision && hasSource() && settings.contentBlend > 0 && tints > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
-            const int in = collision->pointContents(cam.origin);
+            const int in = viewIn;
             int tint = in == qw::kContentsWater ? 0x825032 : in == qw::kContentsSlime ? 0x001905 : in == qw::kContentsLava ? 0xff5000 : -1;
             if (in == qw::kContentsWater && settings.mapColors[5] >= 0) tint = settings.mapColors[5];
             if (tint >= 0) {
@@ -4202,6 +4209,19 @@ int main(int argc, char** argv) {
             }
             if (menu.quitAsked && (!menu.open || SDL_GetTicks() - quitAskedAt > 4000)) menu.quitAsked = false;
             r->setContrast(cvarFloat("v_contrast"));
+            r->setMapLight(cvarFloat("gl_modulate"));
+            {  // r_fx_fog: 1 always, 2 only with the eyes under water, slime or lava, which have colours of their own
+                qw::Renderer::Fog fog;
+                const int on = cvarInt("r_fx_fog");
+                const bool under = viewIn == qw::kContentsWater || viewIn == qw::kContentsSlime || viewIn == qw::kContentsLava;
+                if (on == 1 || (on == 2 && under)) {
+                    const char* name = viewIn == qw::kContentsWater ? "r_fx_fog_color_water" : viewIn == qw::kContentsSlime ? "r_fx_fog_color_slime"
+                                     : viewIn == qw::kContentsLava ? "r_fx_fog_color_lava" : "r_fx_fog_color_air";
+                    fog = {std::clamp(cvarInt("r_fx_fog_model"), 0, 2), cvarFloat("r_fx_fog_start"), cvarFloat("r_fx_fog_end"), std::clamp(cvarFloat("r_fx_fog_density"), 0.0f, 64.0f) / 64, cvarFloat("r_fx_fog_sky"), 0};
+                    if (!qw::Settings::parseRgb(cvar(name).value_or(""), fog.rgb) || fog.rgb < 0) fog.rgb = 0x998067;
+                }
+                r->setFog(fog);
+            }
             r->setSmoothing(settings.msaa, settings.anisotropy, qw::lowerName(cvar("gl_texturemode").value_or("")).rfind("gl_nearest", 0) == 0, cvarInt("gl_miptexlevel"));
             static Uint64 looked = 0;
             if (const Uint64 now = SDL_GetTicks(); !looked || now - looked > 250) {  // the screen: a change in the menu or another monitor
@@ -4260,9 +4280,12 @@ int main(int argc, char** argv) {
             std::filesystem::create_directories(qw::utf8Path(shotPath).parent_path(), ec);
             if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
             for (size_t i = 3; i < rgba.size(); i += 4) rgba[i] = 255;
-            shotDone = std::async(std::launch::async, [path = shotPath, rgba = std::move(rgba), pw, ph] {
+            shotDone = std::async(std::launch::async, [path = shotPath, rgba = std::move(rgba), pw, ph, quality = std::clamp(cvarInt("image_jpeg_quality_level"), 1, 100)] {
                 std::ofstream f(qw::utf8Path(path), std::ios::binary);
-                stbi_write_png_to_func([](void* to, void* data, int n) { static_cast<std::ofstream*>(to)->write(static_cast<char*>(data), n); }, &f, pw, ph, 4, rgba.data(), pw * 4);
+                const auto put = [](void* to, void* data, int n) { static_cast<std::ofstream*>(to)->write(static_cast<char*>(data), n); };
+                if (path.ends_with(".jpg")) stbi_write_jpg_to_func(put, &f, pw, ph, 4, rgba.data(), quality);
+                else if (path.ends_with(".tga")) stbi_write_tga_to_func(put, &f, pw, ph, 4, rgba.data());
+                else stbi_write_png_to_func(put, &f, pw, ph, 4, rgba.data(), pw * 4);
                 return f.good();
             });
             console.print("screenshot: " + shotPath);

@@ -2,7 +2,7 @@
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast; light: xyz origin, w radius (MAX_DLIGHTS)
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; vec4 light[32]; vec4 lightColor[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast, y light of the map, z start of the fog or its density, w its end, or -1 (exponential), -2 (squared), 0 (none); fog: colour, a how much of it the sky takes; light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) centroid in vec2 lmuv;  // centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
 layout(location = 2) in vec3 wpos;
@@ -12,7 +12,7 @@ vec3 dye(vec3 c) {
     float sum = pc.tint.r + pc.tint.g + pc.tint.b;
     return sum > 0.0 ? min(pc.tint * (c.r + c.g + c.b) / sum, 1.0) : c;
 }
-void main() {
+void shade() {
     if (pc.kind > 7.5) {  // the lines of gl_outline
         color = vec4(pc.tint, 1.0);
         return;
@@ -100,7 +100,7 @@ void main() {
     if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
     vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
-        light = vec3(texture(lightmap, lmuv).r * 2.0);
+        light = vec3(texture(lightmap, lmuv).r * 2.0 * dl.look.y);
         vec3 dyn = vec3(0.0);
         for (int i = 0; i < int(dl.count.x); i++) dyn += dl.lightColor[i].rgb * (max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5);
         float most = max(dyn.r, max(dyn.g, dyn.b));
@@ -108,4 +108,13 @@ void main() {
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
     color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
+}
+void main() {
+    shade();
+    if (dl.look.w == 0.0) return;
+    float far = 1.0 / gl_FragCoord.w, clear;  // the depth, whatever the model's own space
+    if (pc.kind > 1.5 && pc.kind < 2.5 || pc.kind > 3.5 && pc.kind < 4.5) clear = 1.0 - dl.fog.a;
+    else if (dl.look.w > 0.0) clear = (dl.look.w - far) / max(dl.look.w - dl.look.z, 1.0);
+    else clear = exp(-pow(far * dl.look.z, -dl.look.w));
+    color.rgb = mix(dl.fog.rgb * color.a, color.rgb, clamp(clear, 0.0, 1.0));
 }

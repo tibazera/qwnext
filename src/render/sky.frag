@@ -3,7 +3,7 @@
 // They hang at a height in map units, so walking shifts near ones more than far ones.
 layout(push_constant) uniform PC { mat4 mvp; uvec4 tone; vec3 eye; float time; float kind; float lerp; } pc;  // tone: SkyTones
 layout(set = 1, binding = 0) uniform sampler3D noise;  // skyNoise: r cloud shapes, g frayed edges
-layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; } dl;  // count.y gamma, look.x contrast
+layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; } dl;  // count.y gamma, look.x contrast, fog rgb and how much of it the sky takes
 layout(location = 2) in vec3 wpos;
 layout(location = 0) out vec4 color;
 
@@ -91,5 +91,6 @@ void main() {
     }
     vec3 c = behind * clear + sum;
     c = pow(max(c, vec3(0.0)), vec3(dl.count.y)) * dl.look.x;
+    c = mix(c, dl.fog.rgb, dl.fog.a);
     color = vec4(c + (jitter - 0.5) / 255.0, 1.0);  // dark slopes in 8 bits would show steps
 }
