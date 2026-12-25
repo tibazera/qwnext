@@ -27,6 +27,7 @@ struct SceneEntity {
     bool inHand = false;  // the weapon of the view: drawn in front of the walls it reaches into
     int art = kArtDefault;
     float length = 1;     // of the weapon of the view, along the barrel (r_viewmodelsize)
+    float alpha = 1;      // r_shaftalpha
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.

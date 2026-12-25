@@ -60,6 +60,7 @@
 #include "client/teamplay.h"
 #include "client/textures.h"
 #include "client/sound.h"
+#include "client/match.h"
 #include "world/pmove.h"
 #include "proto/qwchar.h"
 #include "demo/player.h"
@@ -100,34 +101,39 @@ std::string utf8(const std::filesystem::path& p) {
     return {s.begin(), s.end()};
 }
 
-std::vector<qw::DemoFile> listDemos(const std::string& basedir) {
+std::vector<qw::DemoFile> listDemos(const std::string& basedir, const std::string& demoDir) {
     namespace fs = std::filesystem;
     const fs::path base = qw::utf8Path(basedir);
     std::vector<std::pair<fs::file_time_type, qw::DemoFile>> found;
-    std::error_code ec;
+    std::set<std::string> seen;
     // increment(ec), never operator++: a read error mid-scan must not throw out of the frame loop
+    const auto add = [&](auto it) {
+        std::error_code ec;
+        for (const decltype(it) end; it != end; it.increment(ec)) {
+            if (ec) return;
+            const fs::directory_entry& f = *it;
+            std::error_code fec;
+            if (!isQwd(utf8(f.path())) || !f.is_regular_file(fec) || !seen.insert(utf8(f.path())).second) continue;
+            const auto bytes = f.file_size(fec);
+            if (fec) continue;
+            const auto when = f.last_write_time(fec);
+            if (fec) continue;
+            char size[32], date[32] = "";
+            std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
+            const std::string rel = utf8(fs::relative(f.path().parent_path(), base, fec));
+            const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(when)));
+            if (const std::tm* lt = std::localtime(&secs)) std::strftime(date, sizeof date, "%Y-%m-%d %H:%M", lt);
+            found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel, date, size}});
+        }
+    };
+    std::error_code ec;
     for (fs::directory_iterator gi(base, ec), end; !ec && gi != end; gi.increment(ec)) {
-        const fs::directory_entry game = *gi;
         std::error_code gec;
-        if (!game.is_directory(gec)) continue;
-        for (const fs::path& dir : {game.path(), game.path() / "demos"})
-            for (fs::directory_iterator fi(dir, gec); !gec && fi != end; fi.increment(gec)) {
-                const fs::directory_entry& f = *fi;
-                std::error_code fec;
-                if (!isQwd(utf8(f.path())) || !f.is_regular_file(fec)) continue;
-                char size[32];
-                const auto bytes = f.file_size(fec);
-                if (fec) continue;
-                const auto when = f.last_write_time(fec);
-                if (fec) continue;
-                std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
-                const std::string rel = utf8(fs::relative(f.path().parent_path(), base, fec));
-                const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(when)));
-                char date[32] = "";
-                if (const std::tm* lt = std::localtime(&secs)) std::strftime(date, sizeof date, "%Y-%m-%d %H:%M", lt);
-                found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel, date, size}});
-            }
+        if (!gi->is_directory(gec)) continue;
+        add(fs::directory_iterator(gi->path(), gec));
+        add(fs::recursive_directory_iterator(gi->path() / "demos", gec));
     }
+    if (demoDir.find('/') != std::string::npos) add(fs::recursive_directory_iterator(base / qw::utf8Path(demoDir), ec));  // the matches' folders are inside
     std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     std::vector<qw::DemoFile> out;
     for (auto& [t, d] : found)
@@ -413,7 +419,7 @@ int main(int argc, char** argv) {
     qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
-    std::string joinPassword, recordNext, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
+    std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
@@ -461,7 +467,6 @@ int main(int argc, char** argv) {
         lo.skinDownloads = !settings.noSkins;  // noskins: the skins would not be shown anyway
         lo.csqc = settings.module["cl_csqc"] != "0";
         lo.cvar = [&](const std::string& name) { return settings.moduleCvar(name); };
-        lo.record = std::exchange(recordNext, {});
         session = std::make_unique<qw::LiveSession>(lo);
         if (!session->start(false)) { menu.status = session->error(); session.reset(); return false; }
         sourceLabel = "live " + what;
@@ -581,7 +586,7 @@ int main(int argc, char** argv) {
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::vector<std::string> kCommands = {
-        "rate", "cl_safeswitch", "easyrecord", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_point", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "noskins", "playdemo", "quit", "gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -763,6 +768,94 @@ int main(int argc, char** argv) {
     };
     auto runTriggers = [&] { for (const std::string& a : std::exchange(firedTriggers, {})) queueText(a, false); };
     auto runText = [&](const std::string& text) { queueText(text, running); if (!running && !waiting) runCommands(); };
+    std::pair<int, int> lastFired{-1, 0};  // r_viewmodellastfired: player, weapon model
+    // The match tools of ezQuake: a match (KTX's "status") is recorded, photographed and logged by itself.
+    struct { bool standby = false, over = false, running = false, recording = false, ownDemo = false, ready = false, force = false; int map = 0; double start = 0, end = 0; std::string name, log; } match;
+    const auto gameFolder = [&](const char* var, const char* fallback) {  // a folder inside the basedir, whatever the cfg says
+        const std::string dir = qw::safeRelative(cvar(var).value_or(""));
+        return dir.empty() ? std::string(fallback) : dir;
+    };
+    const auto matchTemp = [&] { return basedir + "/" + gameFolder("demo_dir", "qw") + "/temp/_!_temp_!_.qwd"; };
+    const auto matchFile = [&](const std::string& dir, const char* ext) {  // the first free NAME_000.ext, its folder made
+        const std::string base = basedir + "/" + dir + "/" + match.name;
+        std::error_code ec;
+        std::filesystem::create_directories(qw::utf8Path(base).parent_path(), ec);
+        for (int n = 0; n < 1000; n++) {
+            char tail[16];
+            std::snprintf(tail, sizeof tail, "_%03d.", n);
+            if (!std::filesystem::exists(qw::utf8Path(base + tail + ext), ec)) return base + tail + ext;
+        }
+        return std::string();
+    };
+    const auto saveMatchDemo = [&] {
+        match.ready = false;
+        const std::string to = matchFile(gameFolder("demo_dir", "qw"), "qwd");
+        std::error_code ec;
+        if (!to.empty()) std::filesystem::rename(qw::utf8Path(matchTemp()), qw::utf8Path(to), ec);
+        console.print(to.empty() || ec ? "match demo: could not save " + match.name : "match demo saved: " + to);
+        demosListed = false;
+    };
+    const auto endMatch = [&](bool cancelled) {
+        const double lasted = SDL_GetTicksNS() / 1e9 - match.start;
+        const bool keep = !cancelled || lasted > cvarFloat("match_auto_minlength");
+        match.running = false;
+        match.end = 0;
+        if (match.ownDemo) {
+            if (session && session->recording()) session->stopRecord();
+            match.recording = match.ownDemo = false;
+            match.ready = true;
+        }
+        if (match.ready) {
+            if (cvarInt("match_auto_record") == 2 && keep) saveMatchDemo();
+            else if (cvarInt("match_auto_record") == 1) console.print("match demo recorded: match_save keeps it");
+        }
+        if (console.log) {
+            console.log = nullptr;
+            if (const std::string to = keep ? matchFile(gameFolder("log_dir", "qw/logs"), "log") : ""; !to.empty()) std::ofstream(qw::utf8Path(to), std::ios::binary) << match.log;
+        }
+    };
+    const auto matchFrame = [&] {
+        const double wall = SDL_GetTicksNS() / 1e9;
+        const bool on = session && session->active();
+        if ((match.running || match.end) && (!on || session->mapChanges() != match.map)) endMatch(!match.end);
+        if (match.end && wall > match.end) endMatch(false);
+        if (!on) { match.standby = match.over = false; return; }
+        const auto& ps = session->parser();
+        match.map = session->mapChanges();
+        const auto it = ps.serverinfo.find("status");
+        const std::string status = it == ps.serverinfo.end() ? "" : qw::lowerName(qw::qwReadable(it->second));
+        const bool standby = status == "standby" || status == "countdown";
+        const auto name = [&] {
+            const std::time_t now = std::time(nullptr);
+            const std::string map = ps.models.size() > 1 ? std::filesystem::path(ps.models[1]).stem().string() : "";
+            match.name = qw::matchName(ps, map, *std::localtime(&now), [&](const std::string& n) { return cvar(n).value_or(""); }).name;
+        };
+        const bool ours = !ps.spectator || cvarInt("match_auto_spectating");
+        if ((match.standby && !standby && !ps.intermission && ours) || std::exchange(match.force, false)) {
+            if (match.running || match.end) endMatch(!match.end);
+            name();
+            match.running = true;
+            match.ready = false;
+            match.start = wall;
+            if (cvarInt("match_auto_record")) {
+                std::error_code ec;
+                std::filesystem::create_directories(qw::utf8Path(matchTemp()).parent_path(), ec);
+                if (session->recording()) console.print("match demo: skipped, already recording");
+                else if (session->startRecord(matchTemp())) match.recording = match.ownDemo = true, console.print("recording this match");
+                else console.print("match demo: cannot create " + matchTemp());
+            }
+            if (cvarInt("match_auto_logconsole")) { match.log.clear(); console.log = &match.log; }
+        }
+        if (!match.over && ps.intermission) {
+            if (match.running) match.running = false, match.end = wall + 4;  // MT_SCOREBOARD_SHOWIME: the scoreboard is in the demo
+            else if (ours) name();
+            size_t others = 0;
+            for (size_t i = 0; i < ps.players.size(); i++) others += static_cast<int>(i) != ps.playernum && !ps.players[i].userinfo.empty() && qw::infoStr(ps.players[i].userinfo, "*spectator").empty();
+            if (cvarInt("match_auto_sshot") && ours && others) shotPath = matchFile(gameFolder("sshot_dir", "qw/screenshots"), "png");
+        } else if (match.running && !match.standby && standby) endMatch(true);
+        match.standby = standby;
+        match.over = ps.intermission;
+    };
     std::function<void(const std::vector<std::string>&)> runCommand;
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -1039,10 +1132,16 @@ int main(int argc, char** argv) {
             saveSettings();
             return;
         }
+        if (c == "match_save" || c == "match_forcestart") {
+            if (c == "match_forcestart") { if (session) match.force = true; else console.print("match_forcestart: only while connected to a server"); }
+            else if (match.ready) saveMatchDemo();
+            else console.print(match.recording ? "match_save: the match is still being recorded" : "match_save: nothing to save");
+            return;
+        }
         if (c == "screenshot") {  // screenshot [NAME]: qw/screenshots/NAME.png
             std::string n = w.size() == 2 ? w[1] : *team.macro("dateiso") + "_" + std::to_string(SDL_GetTicks() % 100000);
             if (n.find_first_of("/\\:.*?\"<>|") != std::string::npos) { console.print("usage: screenshot [NAME] (no folder or extension)"); return; }
-            shotPath = basedir + "/qw/screenshots/" + n + ".png";
+            shotPath = basedir + "/" + gameFolder("sshot_dir", "qw/screenshots") + "/" + n + ".png";
             return;
         }
         if (c == "toggleconsole") { console.open = !console.open; swallowText = console.open; return; }
@@ -1222,21 +1321,19 @@ int main(int argc, char** argv) {
             }
             const auto map = scene.map.substr(scene.map.find_last_of("/\\") + 1);
             runCommand({"record", qw::easyRecordName(date, map.substr(0, map.find_last_of('.')), players)});
-        } else if (c == "record") {  // record NAME: qw/NAME.qwd from the server's next signon
+        } else if (c == "record") {  // record NAME: demo_dir/NAME.qwd, from this moment on
             if (!session) console.print("record: only while connected to a server");
             else if (w.size() != 2 || !qw::recordName(w[1])) console.print("usage: record NAME (no extension or folder)");
             else {
-                std::filesystem::create_directories(qw::utf8Path(basedir + "/qw"));
-                const std::string path = basedir + "/qw/" + w[1] + ".qwd";
+                std::error_code ec;
+                const std::string dir = basedir + "/" + gameFolder("demo_dir", "qw"), path = dir + "/" + w[1] + ".qwd";
+                std::filesystem::create_directories(qw::utf8Path(dir), ec);
                 if (session->recording()) console.print("record: already recording (stop ends it)");
-                else if (session->parser().spectator) {  // a spectator loses nothing: reconnect, recording from the signon
-                    recordNext = path;
-                    console.print(openSource(liveServer) ? "recording " + path + " (reconnected)" : "record: could not reconnect");
-                } else
-                    console.print(session->startRecord(path) ? "recording of " + path + " starts at the next map change"
-                                                             : "record: cannot create " + path);
+                else console.print(session->startRecord(path) ? "recording " + path : "record: cannot create " + path);
             }
         } else if (c == "stop") {
+            match.recording = false;  // a match being recorded by itself: what there is stays to be saved
+            if (match.ownDemo) { match.ownDemo = false; match.ready = true; }
             if (session && session->recording()) console.print(session->stopRecord() ? "demo recorded" : "stop: error writing the demo");
             else console.print("stop: nothing is being recorded");
         } else if (c == "con_notifytime" || c == "_con_notifylines" || c == "m_yaw") {  // settings parse validates the value
@@ -2537,7 +2634,11 @@ int main(int argc, char** argv) {
                 }
                 // the weapon in hand: ours, or the tracked player's while spectating live (the server sends their stats)
                 const bool ownStats = scene.tracked == ps.playernum || ps.mvd || (session && session->active() && ps.spectator);
-                const int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
+                int wm = ps.stats[2];  // STAT_WEAPON: model index of the view weapon
+                if (demo && cvarInt("r_viewmodellastfired")) {  // demos: the weapon the watched player shot last, not the one it waits with
+                    if (!wm || ps.playerStates[scene.tracked].weaponframe || lastFired.first != scene.tracked || !lastFired.second) lastFired = {scene.tracked, wm};
+                    else wm = lastFired.second;
+                }
                 if (settings.drawViewModel && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
@@ -2558,6 +2659,8 @@ int main(int argc, char** argv) {
                     gun.inHand = true;
                     scene.entities.push_back(std::move(gun));
                 }
+                if (const float shaft = std::clamp(cvarFloat("r_shaftalpha"), 0.0f, 1.0f); shaft < 1)
+                    for (qw::SceneEntity& e : scene.entities) if (e.model.rfind("progs/bolt", 0) == 0) e.alpha = shaft;
                 {  // ezQuake's r_viewmodelsize (0 to 1: half to all of its length) and r_viewmodeloffset (right, down, forward)
                     float off[3] = {0, 0, 0}, fw[3], rt[3], up[3];
                     std::sscanf(cvar("r_viewmodeloffset").value_or("").c_str(), "%f %f %f", &off[0], &off[1], &off[2]);
@@ -2778,7 +2881,8 @@ int main(int argc, char** argv) {
             mapsListed = true;
         }
         if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
-        else if (!demosListed) { screens->setDemos(listDemos(basedir)); demosListed = true; }
+        else if (!demosListed) { screens->setDemos(listDemos(basedir, gameFolder("demo_dir", "qw"))); demosListed = true; }
+        matchFrame();
         browser.poll(SDL_GetTicksNS() / 1e6);
         {  // FPS counter, always on: frames and the mean frame time over the last half second
             static Uint64 fpsSince = SDL_GetTicksNS();

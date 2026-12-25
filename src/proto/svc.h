@@ -215,6 +215,7 @@ public:
     std::vector<RdEntity> rdEntities, rdBaselines;  // sized kRdMaxEdicts on first use
     bool rdValid = false;                           // a reset-world marker arrived
     float rdTime = 0;
+    uint64_t rdResets = 0;  // reset-world markers seen: a frame with one needs nothing from before
     void setServerinfo(std::string info);  // "\\key\\value...", quoted or not: replaces it all (CL_FullServerinfo_f)
     int rdLive() const;                             // entities present in the current frame     // precache index of progs/player.mdl, the default player model
     uint64_t counts[256] = {};

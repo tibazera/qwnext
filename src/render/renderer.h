@@ -28,6 +28,7 @@ struct DrawEntity {
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x
+    float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
 
 // One particle: a small camera-facing square in a palette colour, depth tested (GLQuake gl_particles).

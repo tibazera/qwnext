@@ -3,6 +3,7 @@
 namespace qw {
 
 void Console::print(const std::string& text) {
+    if (log) *log += text + "\n";
     size_t i = 0;
     while (i <= text.size()) {
         size_t e = text.find('\n', i);

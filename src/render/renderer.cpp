@@ -1982,8 +1982,9 @@ private:
             if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
                 drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), e.pose != 0);
         // Alias models.
-        for (const DrawEntity& e : entities) {
-            if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
+        const auto drawModels = [&](bool seeThrough) {
+          for (const DrawEntity& e : entities) {
+            if (e.model < 0 || static_cast<size_t>(e.model) >= models_.size() || (e.alpha < 1) != seeThrough || e.alpha <= 0) continue;
             const Model& md = models_[e.model];
             if (e.pose >= md.poses) continue;
             DrawEntity facing = e;
@@ -1993,7 +1994,7 @@ private:
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
             pc.lit = 0;
-            pc.kind = md.sprite ? 3.0f : 0.0f;
+            pc.kind = md.sprite ? 3.0f : seeThrough ? -e.alpha : 0.0f;
             pc.lerp = e.lerp;
             // Without culling the inside of a model shows where the near plane cuts it (the view weapon).
             vkCmdSetCullMode(cmd_, md.sprite ? VK_CULL_MODE_NONE : VK_CULL_MODE_BACK_BIT);
@@ -2018,7 +2019,9 @@ private:
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdDraw(cmd_, md.vertsPerPose, 1, 0, 0);
             if (e.inHand) setView(w, h);
-        }
+          }
+        };
+        drawModels(false);
         if (skyLeft) {  // after all that is solid, so no hidden pixel of it is worked out
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, skyPipeline_[hdr]);
             vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
@@ -2053,6 +2056,11 @@ private:
             for (const DrawEntity& e : entities)
                 if (e.model < 0 && e.brush > 0 && static_cast<size_t>(e.brush) < modelBatches_.size())
                     drawBatches(static_cast<uint32_t>(e.brush), mul(m, entityMatrix(e)), e.pose != 0, true);
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
+        }
+        if (std::any_of(entities.begin(), entities.end(), [](const DrawEntity& e) { return e.model >= 0 && e.alpha < 1; })) {
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
+            drawModels(true);
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         }
         vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);

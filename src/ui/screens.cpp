@@ -922,6 +922,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, "Visible", "Hidden"),
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
+            toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
+            step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
+                 "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
             pick("efeitos", "Blood", "r_blood", num(std::strtof(var("r_blood").c_str(), nullptr), "%g"), {{"Off", "0"}, {"1x", "1"}, {"2x", "2"}, {"3x", "3"}}),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
@@ -975,6 +978,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
+            pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Keep with match_save", "1"}, {"Always", "2"}}),
+            toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
+            toggle("interface", "Save the console of each match", "match_auto_logconsole", var("match_auto_logconsole") != "0", "On", "Off"),
+            toggle("interface", "Also when spectating", "match_auto_spectating", var("match_auto_spectating") != "0", "On", "Off"),
+            step("interface", "Folder for the demos", var("demo_dir").empty() ? "qw" : var("demo_dir"), "", "edit demo_dir " + var("demo_dir")),
             step("interface", "On-screen messages (seconds)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
             step("interface", "On-screen messages (lines)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),

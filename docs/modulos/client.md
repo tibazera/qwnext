@@ -290,7 +290,7 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`toggle_re PADRÃO`** alterna entre 0 e 1 as variáveis de script cujo nome corresponde à expressão regular. A busca inclui os padrões do cliente. Use uma expressão específica. O limite é de 128 bytes para a expressão, sem grupos, chaves ou referências a grupos e com no máximo um quantificador.
 - **`tempalias NOME COMANDOS`** vale até sair. Se já houver um alias salvo com esse nome, `unalias NOME` volta a expô-lo.
 - **`rate`** aceita de 500 a 300000 bytes por segundo (padrão 25000). A mudança segue para o servidor e vale nas próximas conexões. **`userinfo`** mostra os dados locais sem a senha.
-- **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. Como espectador, o cliente reconecta. Como jogador, começa a gravar na próxima mudança de mapa. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).
+- **`easyrecord`** chama `record` com data, hora, mapa e nomes dos jogadores. A gravação começa na hora. **`demo_setspeed 150`** equivale a `cl_demospeed 1.5` (de 10% a 1600%).
 - **`place fps screen`** posiciona o contador em relação à tela. Use `place fps @clock` para posicioná-lo em relação à borda externa do relógio.
 
 ### Armas: `weapon`, `impulse` e `+fire`
@@ -339,13 +339,21 @@ Testes: `testScript`, `testTeamplay`.
 
 ### Gravar demo (record / stop)
 
-`record NOME` grava `qw/NOME.qwd`; o nome vai sem pasta e sem extensão. `stop` fecha o arquivo.
+`record NOME` grava `NOME.qwd` em `demo_dir` (padrão `qw`) a partir daquele momento, também no meio do mapa; o nome vai sem pasta e sem extensão. `stop` fecha o arquivo.
 
-- **Por que não começa na hora:** a demo precisa começar no `svc_serverdata`, e um cliente já em jogo não consegue pedir o signon de novo, porque o servidor ignora o `new`. O ezQuake contorna isso escrevendo um signon falso a partir do próprio estado, o que ainda não temos.
-- **Espectador:** reconecta na hora com `LiveOptions::record`, e a gravação começa no signon. Não se perde nada.
-- **Jogador:** a gravação fica armada e começa na próxima troca de mapa, para não tirar ninguém da partida.
+- **Como começa no meio do mapa:** uma demo precisa começar no `svc_serverdata`, e um cliente já em jogo não consegue pedir o signon de novo. Por isso a sessão guarda os pacotes do signon do mapa atual (`signon_`). Ao gravar, ela escreve esses pacotes, depois mensagens feitas do estado do parser (serverinfo, jogadores, frags, stats, estilos de luz, pausa) e segue com os pacotes ao vivo (`Session::catchUp`).
+- **Quando começa de fato:** ao gravar, o cliente para de pedir deltas; a demo começa no primeiro quadro que não depende de outro, cerca de um ping depois.
+- **Limite:** entidades do CSQC que já existiam não são reenviadas; aparecem a partir da próxima atualização delas.
+- **Teste:** `qwnext-spectate HOST --record ARQ --record-late [--play]` começa a gravar na metade da duração. As demos assim gravadas tocam até o fim no QWNext e no ezQuake.
 
-Testado no KTX local com espectador: deu 80 KB e a demo tocou até o fim no próprio cliente.
+### Partidas gravadas sozinhas (match tools)
+
+`src/client/match.*` dá o tipo da partida e o nome dos arquivos; o quadro da partida (`matchFrame`) fica em `client.cpp`. O começo é a saída de `Standby`/`Countdown` no `status` do KTX, e o fim é o placar final (mais 4 s), a volta para `Standby`, a troca de mapa ou a desconexão.
+
+- **`match_auto_record`:** 0 desligado, 1 grava e espera `match_save`, 2 guarda sempre. Uma partida interrompida só é guardada se passou de `match_auto_minlength` segundos.
+- **`match_auto_sshot`** fotografa o placar final em `sshot_dir`; **`match_auto_logconsole`** salva o console da partida em `log_dir`; **`match_auto_spectating`** faz tudo isso também como espectador. `match_forcestart` começa na hora.
+- **Nomes:** `match_format_duel`, `_2on2`, `_4on4` e os outros, com as mesmas letras do ezQuake (`%n %p %e %t %b %M %D %y %m %d`...), e `match_name_and/versus/on/nick/spec`. O nome pode ter pastas, mas nunca sai da pasta escolhida (`safeRelative`).
+- **Diferenças:** não há Team Fortress nem corrida (`race`), e a demo é sempre `.qwd` (`demo_format` não é usado).
 
 ### Controle de demo: velocidade e pulos
 
@@ -408,3 +416,8 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 Sangue (`r_blood`, 0 a 3, padrão 1): quantas gotas e quanta névoa saem de cada acerto em alguém, com `r_particles 2`. A quantidade segue o dano que o servidor manda no `TE_BLOOD`.
 
 Movimento da tela (`viewkick.h`, nomes e contas do ezQuake): `cl_rollangle`, `cl_rollspeed` e `cl_rollalpha` inclinam a vista ao andar de lado; `v_kicktime`, `v_kickroll` e `v_kickpitch` dão o tranco ao levar dano, para o lado de onde ele veio; `v_gunkick 1` dá o coice do tiro; `v_viewheight` (-7 a 4) troca o balanço por uma altura fixa. Tudo desligado por padrão, como no ezQuake. Só muda o que se vê: o ângulo enviado ao servidor continua o mesmo. Num ruleset diferente de `default`, a inclinação para em 5 graus. ponytail: numa demo MVD o dano e os tiros não mexem a vista.
+
+### Raio e arma como no ezQuake
+
+- **`r_shaftalpha`** (0 a 1): opacidade do raio da LG. Abaixo de 1 o renderer desenha o modelo depois de tudo que é sólido, misturado e sem escrever profundidade (`DrawEntity::alpha`).
+- **`r_viewmodellastfired 1`**: nas demos mostra a última arma que o jogador atirou, e não a que está na mão.

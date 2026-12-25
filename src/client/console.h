@@ -20,6 +20,7 @@ public:
     static constexpr size_t kMaxLines = 200;
     bool open = false;
     std::string input;
+    std::string* log = nullptr;  // match_auto_logconsole: every line goes here too
 
     void print(const std::string& line);  // splits on '\n', drops the oldest past kMaxLines
     const std::deque<std::string>& lines() const { return lines_; }

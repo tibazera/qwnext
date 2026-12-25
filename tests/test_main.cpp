@@ -9,6 +9,7 @@
 #include "client/gallery.h"
 #include "client/director.h"
 #include "client/mouse.h"
+#include "client/match.h"
 #include "client/script.h"
 #include "client/teamplay.h"
 #include "client/sound.h"
@@ -1992,6 +1993,33 @@ static void testOwnView() {
     }
 }
 
+// The files of a match are named as ezQuake names them, and never leave their folder.
+static void testMatchName() {
+    SvcParser p({});
+    const auto put = [&](int i, const char* name, const char* team, bool spec = false) {
+        p.players[static_cast<size_t>(i)].userinfo = std::string("\\name\\") + name + "\\team\\" + team + (spec ? "\\*spectator\\1" : "");
+    };
+    std::map<std::string, std::string> v = scriptDefaults();
+    const auto cvar = [&](const std::string& n) { return v[n]; };
+    std::tm t{};
+    t.tm_year = 126; t.tm_mon = 11; t.tm_mday = 25;
+    p.playernum = 1;
+    p.gamedir = "qw";
+    p.serverinfo = {{"deathmatch", "3"}, {"teamplay", "0"}};
+    put(0, "a b", "red"); put(1, "me", "blue"); put(5, "watcher", "", true);
+    assert(matchName(p, "dm4", t, cvar).name == "duel/me - me_vs_a_b - [dmm3] - [dm4]");
+    p.serverinfo["teamplay"] = "2";
+    put(2, "c", "red"); put(3, "d", "blue");
+    v["match_format_2on2"] = "2on2/%M/%y-%m-%d_%b_[%M]";
+    const MatchName m = matchName(p, "dm2", t, cvar);
+    assert(m.type == "2on2" && m.name == "2on2/dm2/26-12-25_red_vs_blue_[dm2]");
+    v["match_format_2on2"] = "%t %e %O %E %C %a %k";
+    assert(matchName(p, "dm2", t, cvar).name == "blue red 2 2 4 2on2 me_&_d");
+    p.serverinfo["teamplay"] = "0";
+    assert(matchName(p, "dm2", t, cvar).type == "ffa");
+    assert(safeRelative("..\\..//C:/x?y/ con /b. ") == "C_/x_y/_con/b" && safeRelative("../..").empty());
+}
+
 // A recording made while playing keeps where we looked, and plays back with it: the server never sends a player its own angles.
 static void testRecordedAngles() {
     const std::string path = (std::filesystem::temp_directory_path() / "qwnext-angles.qwd").string();
@@ -2465,6 +2493,7 @@ int main() {
     testMotion();
     testOwnView();
     testRecordedAngles();
+    testMatchName();
     testSprite();
     testSound();
     testUsercmd();

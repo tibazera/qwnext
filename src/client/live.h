@@ -41,6 +41,7 @@ struct LiveOptions {
     std::string basedir = ".";
     std::string name = "qwnext-m1";
     std::string record;
+    bool recordLate = false;  // qwnext-spectate: startRecord in the middle of the session instead
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..13
@@ -83,7 +84,7 @@ public:
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
     void follow(const float* origin);  // spectating: where the followed player is, so that the server keeps us there; null = nobody
-    bool startRecord(const std::string& path);  // false if already recording or the file cannot be created
+    bool startRecord(const std::string& path);  // from now on, in the middle of a map too; false if already recording, not in yet, or no such file
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
     void rcon(const std::string& password, const std::string& command);  // the answer comes as a print

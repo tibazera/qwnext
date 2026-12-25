@@ -426,6 +426,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         for (int k = 0; k < 3; k++) { de.origin[k] = se.origin[k]; de.angles[k] = se.angles[k]; }
         de.inHand = se.inHand;
         de.length = se.length;
+        de.alpha = se.alpha;
         if (se.model.size() > 1 && se.model[0] == '*') {  // BSP submodel of the current map
             de.brush = std::atoi(se.model.c_str() + 1);
             de.pose = static_cast<uint32_t>(se.frame);

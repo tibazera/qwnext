@@ -178,15 +178,18 @@ public:
         following_ = o != nullptr;
         if (o) for (int k = 0; k < 3; k++) follow_[k] = o[k];
     }
-    // record: a QWD from the next serverdata on (the next map). A spawned client cannot ask for the signon again
-    // (the server ignores "new"); ezQuake writes a fake signon from its state instead.
-    // ponytail: no fake signon; the window reconnects a spectator with LiveOptions::record for an immediate start.
+    // record: a QWD from now on. A spawned client cannot ask for the signon again (the server ignores "new"), so the
+    // packets of this map's signon are kept, and what changed since goes as messages made from the parser's state.
     bool startRecord(const std::string& path) {
         if (demo_ || joined_.valid()) return false;
         demo_ = std::make_unique<QwdWriter>(path);
         if (!demo_->ok()) { demo_.reset(); return false; }
         opt_.record = path;
-        demoStarted_ = false;
+        demoStarted_ = false;  // active: step() begins at the first frame that needs no older one (we stop asking for deltas)
+        if (!active_ && haveServerdata_) {
+            for (const auto& s : signon_) demo_->read(now(), s.data(), s.size());
+            demoStarted_ = true;
+        }
         return true;
     }
     bool stopRecord() {
@@ -285,6 +288,8 @@ private:
         haveServerdata_ = false;
     }
     bool haveServerdata_ = false;
+    std::vector<std::vector<uint8_t>> signon_;  // this map's packets up to the first frame, as a demo keeps them
+    bool catchUp(int sequence);
     StuffFilter stuffFilter_;  // keeps "packet" out of the demo, cbuf_svc-style
     Clock::time_point signonStart_ = Clock::now();
     std::string lastPrint_;
@@ -701,6 +706,8 @@ bool Session::start(bool wait) {
         csqc_.reset();
         // Like ezQuake's QWDs, the demo starts at the packet that carries svc_serverdata;
         // the handshake before it (pext, realip probe) would stall playback.
+        signon_.clear();
+        stuffFilter_ = {};
         if (demo_ && !demoStarted_) {
             demoStarted_ = true;
             log("demo", "recording " + opt_.record);
@@ -730,6 +737,64 @@ bool Session::start(bool wait) {
         return handshake();
     });
     return !wait || finishStart(joined_.get());
+}
+
+// A recording that begins in the middle of a map: the signon as it came, then what changed since, in messages that take
+// the sequence numbers just before the packet `sequence`, which follows them. False: too soon after the signon.
+bool Session::catchUp(int sequence) {
+    const SvcParser& p = *parser_;
+    std::vector<std::vector<uint8_t>> states;
+    MsgWriter w;
+    const auto flush = [&](size_t room) {
+        if (w.size() + room <= 1200 || !w.size()) return;
+        states.push_back(std::move(w.buf));
+        w.clear();
+    };
+    for (const auto& [k, v] : p.serverinfo) {
+        flush(k.size() + v.size() + 3);
+        w.u8(svc_serverinfo); w.str(k); w.str(v);
+    }
+    for (size_t i = 0; i < p.players.size(); i++) {
+        const PlayerInfo& pl = p.players[i];
+        flush(pl.userinfo.size() + 30);
+        const auto slot = static_cast<uint8_t>(i);
+        w.u8(svc_updateuserinfo); w.u8(slot); w.s32(pl.userid); w.str(pl.userinfo);
+        if (pl.userinfo.empty()) continue;
+        w.u8(svc_updatefrags); w.u8(slot); w.s16(static_cast<int16_t>(pl.frags));
+        w.u8(svc_updateping); w.u8(slot); w.s16(static_cast<int16_t>(pl.ping));
+        w.u8(svc_updatepl); w.u8(slot); w.u8(static_cast<uint8_t>(pl.pl));
+        w.u8(svc_updateentertime); w.u8(slot); w.f32(static_cast<float>(p.now - pl.entered));
+    }
+    for (size_t i = 0; i < p.stats.size(); i++) {
+        flush(6);
+        w.u8(svc_updatestatlong); w.u8(static_cast<uint8_t>(i)); w.s32(p.stats[i]);
+    }
+    for (size_t i = 0; i < p.lightstyles.size(); i++) {
+        flush(p.lightstyles[i].size() + 3);
+        w.u8(svc_lightstyle); w.u8(static_cast<uint8_t>(i)); w.str(p.lightstyles[i]);
+    }
+    flush(20);
+    w.u8(svc_maxspeed); w.f32(p.movevars[2]);
+    w.u8(svc_entgravity); w.f32(p.movevars[9]);
+    w.u8(svc_setpause); w.u8(p.paused);
+    states.push_back(std::move(w.buf));
+
+    const int first = sequence - static_cast<int>(states.size());
+    int32_t last = 0;
+    for (const auto& s : signon_) { int32_t n; std::memcpy(&n, s.data(), 4); last = std::max(last, n & 0x7fffffff); }
+    if (signon_.empty() || first <= last) return false;
+    for (const auto& s : signon_) demo_->read(now(), s.data(), s.size());
+    demo_->set(now(), first - 1, chan_->outgoingSequence());
+    for (size_t i = 0; i < states.size(); i++) {
+        MsgWriter m;
+        m.s32(first + static_cast<int>(i));
+        m.s32(chan_->incomingAcknowledged());
+        m.raw(states[i].data(), states[i].size());
+        demo_->read(now(), m.buf.data(), m.size());
+    }
+    stuffFilter_ = {};
+    log("demo", "recording " + opt_.record + " from the middle of the map");
+    return true;
 }
 
 bool Session::finishStart(bool ok) {
@@ -813,18 +878,23 @@ bool Session::step(int maxWaitMs) {
         MsgReader r(buf.data() + off, buf.size() - off);
         try {
             int before = parser_->validSequence;
+            const uint64_t full = parser_->rdResets + parser_->counts[svc_packetentities];
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             if (csqc_ && csqc_->module().ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
-            // Record only packets that parsed, minus any "packet" stufftext (it must not replay).
-            if (demo_ && demoStarted_) {
+            // Record only packets that parsed, minus any "packet" stufftext (it must not replay). The signon's are always
+            // kept, for a recording that begins later.
+            const bool begins = demo_ && !demoStarted_ && active_ && parser_->rdResets + parser_->counts[svc_packetentities] != full &&
+                                catchUp(chan_->incomingSequence());
+            if (begins) demoStarted_ = true;
+            if ((demo_ && demoStarted_) || (haveServerdata_ && !active_)) {
                 // Edits in message order: stufftexts rewritten by the filter, svc_download removed
                 // (ezQuake csqc aborts a classic download message in playback; it strips them too).
                 struct Edit { size_t start, end; std::vector<uint8_t> with; };
                 std::vector<Edit> edits;
                 for (auto& st : parser_->stuffs) {
                     std::string t = stuffFilter_.feed(st.text);
-                    if (stuffFilter_.overflow()) fail("demo: server stuffed more than 8 KiB without a command end");
+                    if (stuffFilter_.overflow() && demo_) fail("demo: server stuffed more than 8 KiB without a command end");
                     if (t == st.text) continue;
                     Edit e{st.start, st.end, {}};
                     if (!t.empty()) {
@@ -844,7 +914,8 @@ bool Session::step(int maxWaitMs) {
                     at = e.end;
                 }
                 kept.insert(kept.end(), buf.begin() + static_cast<long>(off + at), buf.end());
-                demo_->read(now(), kept.data(), kept.size());
+                if (demo_ && demoStarted_) demo_->read(now(), kept.data(), kept.size());
+                if (!active_) signon_.push_back(std::move(kept));
             }
             if (!active_ && !reconnectPending_ && begun_ && parser_->validSequence && parser_->validSequence != before) {
                 active_ = true;

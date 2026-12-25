@@ -20,7 +20,7 @@ namespace {
 void usage() {
     std::fprintf(stderr,
                  "usage: qwnext-spectate --browse [master:port...]  (list servers from QuakeWorld masters)\n"
-                 "       qwnext-spectate <host:port> [--duration seconds] [--record file.qwd]\n"
+                 "       qwnext-spectate <host:port> [--duration seconds] [--record file.qwd [--record-late: from half the duration on]]\n"
                  "                       [--basedir dir] [--name name] [--skin name] [--no-chunked] [--csqc]\n"
                  "                       [--play]  (join as a player and walk forward: prints how far we moved)\n");
 }
@@ -40,6 +40,7 @@ std::optional<LiveOptions> parseArgs(int argc, char** argv) {
         else if (a == "--skin") { auto v = next(); if (!v) return std::nullopt; o.skin = *v; }
         else if (a == "--no-chunked") o.chunked = false;
         else if (a == "--csqc") o.csqc = true;
+        else if (a == "--record-late") o.recordLate = true;
         else if (a == "--play") o.spectator = false;
         else if (!a.empty() && a[0] != '-' && o.server.empty()) o.server = a;
         else return std::nullopt;
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     const double duration = o->duration;
+    std::string recordAt = o->recordLate ? std::exchange(o->record, {}) : std::string();
     qw::LiveSession s(*o);
     if (!s.start()) {
         std::fprintf(stderr, "FAIL: %s\n", s.error().c_str());
@@ -94,6 +96,8 @@ int main(int argc, char** argv) {
     double errSum = 0, errMax = 0;
     int compared = 0, exact = 0, lastAck = -1;
     while (std::chrono::steady_clock::now() < deadline && s.step(o->spectator ? 1000 : 10)) {
+        if (!recordAt.empty() && std::chrono::steady_clock::now() > t0 + std::chrono::duration<double>(duration / 2))
+            std::printf("record in the middle: %s\n", s.startRecord(std::exchange(recordAt, {})) ? "ok" : "FAIL");
         if (o->spectator || !s.active() || s.parser().spectator) continue;
         const qw::PlayerState& me = s.parser().playerStates[s.parser().playernum];
         if (!me.sequence) continue;

@@ -940,6 +940,7 @@ void SvcParser::parseRdEntities(MsgReader& r, int incomingSequence) {
         if (!number && remove && !last) {  // reset-world marker
             std::fill(next.begin(), next.end(), RdEntity{});
             valid = true;
+            ++rdResets;
             continue;
         }
         if (!number || static_cast<int>(number) <= last) throw ProtocolError("RD: entity numbers not ascending");
