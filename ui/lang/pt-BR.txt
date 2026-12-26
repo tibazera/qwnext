@@ -1067,3 +1067,11 @@ Entering a server to watch: behind a player at once, with their HUD, or with the
 Record video = Gravar vídeo
 Frames per second of a demo's video = Quadros por segundo do vídeo de uma demo
 Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops. = Gravar vídeo, nos botões sobre a demo, ou demo_capture start: um AVI em qwnext/capture, sem perder quadros por mais lento que seja. Esc para.
+My demos = Minhas demos
+From the hub = Do hub
+saved = salva
+The latest matches of hub.quakeworld.nu show here. A click downloads one and plays it. = As últimas partidas do hub.quakeworld.nu aparecem aqui. Um clique baixa a demo e já toca.
+The hub did not answer. = O hub não respondeu.
+Could not download this demo. = Não foi possível baixar esta demo.
+Download the map a demo needs = Baixar o mapa que a demo precisa
+When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts. = Ao abrir uma demo de um mapa que você não tem, ele vem do maps.quakeworld.nu e a demo começa.

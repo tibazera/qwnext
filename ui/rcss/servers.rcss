@@ -54,6 +54,7 @@ col1:hover { color: #ffffff; }
 .sv-keys { flex: 0 0 24dp; height: 24dp; margin-top: 10dp; line-height: 24dp; font-size: 13dp; color: #ffffff98; }
 .sv-keys b { color: #ffffff; font-weight: normal; margin: 0 4dp 0 14dp; }
 /* Cards view: a picture of the map with who is on it. */
+.sv-tools button.on { background-color: #ffffffe0; color: #101010; }
 .sv-tools button#sv-quick { flex: 0 0 auto; width: auto; padding: 10dp 18dp; white-space: nowrap; }
 #sv-quick b { font-weight: bold; margin: 0 6dp; }
 .sv-count { margin-right: 14dp; }

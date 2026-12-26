@@ -68,6 +68,7 @@
 #include "client/pacing.h"
 #include "client/script.h"
 #include "client/updater.h"
+#include "client/hub.h"
 #include "client/video.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
@@ -210,6 +211,7 @@ int main(int argc, char** argv) {
     if (configPath.empty()) configPath = settingsFile(basedir);
     const std::string settingsPath = configPath;
     std::optional<qw::Updater> updater;
+    qw::Hub hub(runHidden);
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
     bool updateAsked = false;
     qw::Updater::State updateSeen = qw::Updater::State::Idle;
@@ -597,6 +599,9 @@ int main(int argc, char** argv) {
     float mouseScale = 1;  // window points to pixels
 
     qw::ServerBrowser browser;
+    std::future<std::string> mapComing;  // a map that a demo needs, on its way
+    std::string mapAsked, mapFor;        // the last map asked for; the demo that waits for it
+    bool hubShown = false, hubListed = false;  // the Demos page: the hub's list is wanted; it is the one there now
     bool browsed = false, demosListed = false, mapsListed = false, pageChecked = false, consoleRan = false;
     // ponytail: DNS for the masters blocks the frame once per refresh; resolve on a thread if it ever stalls.
     // The file is the player's: it changes when asked (cfg_save), or at every change with cfg_autosave 1. Where the window
@@ -619,6 +624,11 @@ int main(int argc, char** argv) {
         return writeSettings();
     };
     Uint64 quitAskedAt = 0, unsavedAt = 0;
+    const auto hubFolder = [&] {  // inside the folder of the demos, so that they are in the list of our own too
+        const auto own = settings.vars.find("demo_dir");
+        const std::string dir = own == settings.vars.end() ? "" : qw::safeRelative(own->second);
+        return basedir + "/" + (dir.empty() ? "qwnext/demos" : dir) + "/hub";
+    };
     auto act = [&](qw::Menu::Action a) {
         if (a == qw::Menu::Action::Quit) {  // cl_confirmquit: 1 asks every time, 2 only during a match of ours
             const auto own = settings.vars.find("cl_confirmquit");
@@ -662,6 +672,12 @@ int main(int argc, char** argv) {
         if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters); browsed = true; }
         if (std::string addr = screens->takeChosen(); a == qw::Menu::Action::Open && !addr.empty()) menu.input = addr;
         if (a == qw::Menu::Action::Resume && hasSource()) menu.open = false;
+        if (a == qw::Menu::Action::Open && menu.input.rfind("hub:", 0) == 0) {  // a row of the hub's list: fetched first, played by the loop
+            for (const qw::HubDemo& d : hub.demos())
+                if (d.file == menu.input.substr(4)) hub.fetch(d, hubFolder()), menu.status = "Downloading " + d.players + "...";
+            menu.input.clear();
+            return;
+        }
         if (a == qw::Menu::Action::Open && !menu.input.empty() && openSource(menu.input)) { menu.status.clear(); menu.open = false; }
     };
 
@@ -676,7 +692,7 @@ int main(int argc, char** argv) {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
-        "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "cfg_discard", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1329,6 +1345,12 @@ int main(int argc, char** argv) {
             if (w[1] == "reset") mapTurn = mapLean = 0;
             else if (w[1] == "left" || w[1] == "right") mapTurn = (mapTurn + (w[1] == "left" ? 15 : 345)) % 360;
             else mapLean = std::clamp(mapLean + (w[1] == "up" ? 8 : -8), -32, 32);
+            return;
+        }
+        if (c == "demo_hub") {  // the Demos page: the latest demos of hub.quakeworld.nu, or our own
+            hubShown = w.size() < 2 ? !hubShown : w[1] == "on" || w[1] == "1";
+            demosListed = false;
+            menu.status.clear();
             return;
         }
         if (c == "demo_capture") {  // ezQuake's: start [SECONDS] [NAME] | stop
@@ -3558,6 +3580,14 @@ int main(int argc, char** argv) {
             // The map loads beside the frames; only a benchmark stops for it.
             do {
                 if (assets->step(err, timedemo)) continue;  // the source is unusable without its map
+                if (const std::string need = ps.models.size() > 1 ? ps.models[1] : ""; demo && !timedemo && err.rfind("cannot read " + need, 0) == 0 && need != mapAsked && qw::plainMapName(need) && cvarInt("demo_getmaps") && !mapComing.valid()) {
+                    mapAsked = need;  // once for each map; the demo starts again when it is here
+                    mapFor = demoFile;
+                    mapComing = std::async(std::launch::async, [need, basedir] { return qw::fetchMap(runHidden, need, basedir); });
+                    closeSource("Downloading the map " + need.substr(5) + "...");
+                    ready = false;
+                    continue;
+                }
                 if (selftest > 0 && badCurrent.empty()) return fail(err);
                 closeSource(err);
                 ready = false;
@@ -4368,7 +4398,30 @@ int main(int argc, char** argv) {
             mapsListed = true;
         }
         if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
-        else if (!demosListed) { screens->setDemos(listDemos(basedir, gameFolder("demo_dir", "qwnext/demos"))); demosListed = true; }
+        else if (const bool wanted = hubShown && screens->page() == "demos"; !demosListed || wanted != hubListed) {
+            demosListed = true;
+            if ((hubListed = wanted)) {
+                hub.refresh(hubFolder());
+                std::vector<qw::DemoFile> rows;
+                std::error_code ec;
+                for (const qw::HubDemo& d : hub.demos()) rows.push_back({"hub:" + d.file, d.players, d.match, d.date, std::filesystem::exists(qw::utf8Path(hubFolder() + "/" + d.file), ec) ? "saved" : ""});
+                screens->setDemos(std::move(rows), true);
+            } else screens->setDemos(listDemos(basedir, gameFolder("demo_dir", "qwnext/demos")));
+        }
+        if (mapComing.valid() && mapComing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            const std::string why = mapComing.get();
+            menu.status = why;
+            if (why.empty() && !hasSource() && openSource(std::string(mapFor))) menu.open = false;
+        }
+        if (hub.poll()) {
+            demosListed = false;
+            menu.status = hub.error();
+            if (const std::string file = hub.takeFile(); !file.empty()) {
+                if (menu.open && screens->page() == "demos" && !playing()) {
+                    if (openSource(file)) menu.open = false;
+                } else console.print("demo saved: " + file);
+            }
+        }
         matchFrame();
         browser.poll(SDL_GetTicksNS() / 1e6);
         if (sought.asked && !browser.busy()) {

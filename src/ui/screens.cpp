@@ -199,6 +199,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
         {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
         {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
         {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
@@ -344,6 +345,7 @@ struct Screens::Impl {
     std::vector<WeaponSkin> skins;
     std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
+    bool demoHub = false;
     std::string demoQuery, demoSel;         // search text, path of the selected demo
     std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
@@ -655,6 +657,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
     mc.Bind("demo_query", &m.demoQuery);
+    mc.Bind("demo_hub", &m.demoHub);
     if (auto w = mc.RegisterStruct<WatchView>()) {
         w.RegisterMember("on", &WatchView::on);
         w.RegisterMember("live", &WatchView::live);
@@ -1627,6 +1630,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("mundo", "Fog: color in the air", "r_fx_fog_color_air", "\"" + var("r_fx_fog_color_air") + "\"", {{"Dust", "\"153 128 103\""}, {"Mist", "\"150 160 170\""}, {"Night", "\"20 24 40\""}, {"Swamp", "\"70 90 50\""}, {"Hell", "\"110 30 10\""}}),
             toggle("video", "Map in screenshot names", "sshot_autoname", var("sshot_autoname") != "0", "On", "Off"),
             pick("video", "When you switch window", "vid_minimize_on_focus_loss", var("vid_minimize_on_focus_loss"), {{"Automatic", ""}, {"Minimize", "1"}, {"Stay open", "0"}}),
+            toggle("video", "Download the map a demo needs", "demo_getmaps", var("demo_getmaps") != "0", "On", "Off"),
             pick("video", "Frames per second of a demo's video", "demo_capture_fps", var("demo_capture_fps"), {{"30", "30"}, {"60", "60"}, {"120", "120"}}),
             pick("video", "Screenshots saved as", "sshot_format", var("sshot_format"), {{"PNG", "png"}, {"JPG", "jpg"}, {"TGA", "tga"}}),
             pick("video", "Contrast", "v_contrast", var("v_contrast"), {{"Normal", "1"}, {"A little", "1.2"}, {"More", "1.5"}, {"Strong", "2"}}),
@@ -2441,9 +2445,12 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
 
 void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
 
-void Screens::setDemos(std::vector<DemoFile> demos) {
+void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {
     impl_->allDemos = std::move(demos);
     impl_->filterDemos();
+    impl_->demoHub = hub;
+    impl_->menuModel.DirtyVariable("demo_hub");
+    if (hub) return;
     const auto& all = impl_->allDemos;
     impl_->recent.assign(all.begin(), all.begin() + static_cast<long>(std::min<size_t>(all.size(), 4)));
     impl_->menuModel.DirtyVariable("recent");

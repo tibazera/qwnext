@@ -544,7 +544,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
     }
     validSequence = incomingSequence;
     nf.sequence = incomingSequence;
-    const size_t maxEntities = (ext.fte & kFte256PacketEntities) ? 256 : 64;
+    const size_t maxEntities = 300;  // MAX_MVD_PACKET_ENTITIES, as ezQuake whatever was agreed: demos of KTX servers pass the 64 of the protocol
 
     std::vector<EntityState> out;
     size_t oldindex = 0;

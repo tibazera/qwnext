@@ -23,6 +23,7 @@
 #include "net/route.h"
 #include "client/pacing.h"
 #include "render/camera.h"
+#include "client/hub.h"
 #include "client/video.h"
 #include "demo/item_clock.h"
 #include "demo/moments.h"
@@ -929,6 +930,20 @@ static void testVideo() {
     for (size_t k = 0; k < 40; k++) assert(all.substr(movi + u32(index + 16 + k * 16), 4) == (k % 2 ? "01wb" : "00dc"));
     f.close();
     std::filesystem::remove(path);
+}
+
+static void testHub() {
+    const auto row = [](const std::string& file, const std::string& url) { return "{\"qtv_address\":\"x:1\",\"time\":\"2026-12-24T01:11:00Z\",\"filename\":\"" + file + "\",\"n\": 3,\"download_url\":\"" + url + "\"}"; };
+    const std::string good = "duel_a_vs_b[dm6]2026.mvd", at = "http://x.pl:28000/dl/";
+    const auto d = qw::parseHubDemos("[" + row(good, at + good) + "," + row("ffa.mvd", "https://x.pl/ffa.mvd") + "]");
+    assert(d.size() == 2 && d[0].file == good && d[0].url == at + "duel_a_vs_b%5Bdm6%5D2026.mvd" && d[0].players == "a vs b" && d[0].match == "duel, dm6" && d[0].date.size() == 16);
+    assert(d[1].players == "ffa.mvd");
+    assert(qw::plainMapName("maps/dm6.bsp") && qw::plainMapName("maps/a-b_2.1.bsp"));
+    for (const char* bad : {"dm6.bsp", "maps/../a.bsp", "maps/a/b.bsp", "maps/a b.bsp", "maps/-o.bsp", "maps/a.exe", "maps/a?.bsp"}) assert(!qw::plainMapName(bad));
+    for (const std::string& bad : {row("../a.mvd", at + "../a.mvd"), row("a.exe", at + "a.exe"), row("a\\\\b.mvd", at + "a\\\\b.mvd"), row("C:a.mvd", at + "C:a.mvd"), row("a.mvd", "file:///a.mvd"), row("a.mvd", at + "b.mvd"), row("-o.mvd", at + "-o.mvd")})
+        assert(qw::parseHubDemos("[" + bad + "]").empty());
+    const std::string all = "[" + row(good, at + good) + "]";
+    for (size_t n = 0; n < all.size() - 1; n++) assert(qw::parseHubDemos(all.substr(0, n)).empty());
 }
 
 static void testMoments() {
@@ -3387,6 +3402,7 @@ int main() {
     testSpawn();
     testLightstyle();
     testVideo();
+    testHub();
     testMoments();
     testLinkedFolders();
     testViewParts();

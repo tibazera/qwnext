@@ -33,14 +33,16 @@ std::string tool(const char* name) {
     return name;
 #endif
 }
-std::vector<std::string> get(const std::string& url, const fs::path& to, const char* seconds, uintmax_t most) {
+constexpr uintmax_t kMostText = 64 << 10, kMostPackage = 1u << 30;
+}  // namespace
+
+std::vector<std::string> downloadArgs(const std::string& url, const fs::path& to, const char* seconds, uintmax_t most) {
     std::vector<std::string> a = {tool("curl"), "-fsL", "--retry", "1", "--max-time", seconds, "--max-filesize", std::to_string(most), "-o", utf8(to)};
     if (url.rfind("https://", 0) == 0) a.insert(a.end(), {"--proto", "=https"});  // and no redirect to anything else
+    else a.insert(a.end(), {"--proto", "=http,https"});
     a.push_back(url);
     return a;
 }
-constexpr uintmax_t kMostText = 64 << 10, kMostPackage = 1u << 30;
-}  // namespace
 
 std::optional<Release> parseRelease(const std::string& text) {
     Release r;
@@ -164,7 +166,7 @@ void Updater::check() {
         fs::remove_all(work_, ec);
         fs::create_directories(work_, ec);
         const fs::path list = work_ / "update.txt";
-        if (!run_(get(url_ + "update.txt", list, "20", kMostText)))
+        if (!run_(downloadArgs(url_ + "update.txt", list, "20", kMostText)))
             return "no answer about new versions";
         const auto text = slurp(list);
         const auto r = text ? parseRelease({text->begin(), text->end()}) : std::nullopt;
@@ -179,7 +181,7 @@ void Updater::fetch() {
     state_ = State::Fetching;
     job_ = std::async(std::launch::async, [this]() -> std::string {
         const fs::path zip = work_ / "package.zip", out = work_ / "new";
-        if (!run_(get(url_ + release_.file, zip, "900", kMostPackage)))
+        if (!run_(downloadArgs(url_ + release_.file, zip, "900", kMostPackage)))
             return "the download of " + release_.version + " did not end well";
         const auto bytes = slurp(zip);
         if (!bytes || sha256(*bytes) != release_.sha256) return "the download of " + release_.version + " is not what was announced; nothing was changed";
