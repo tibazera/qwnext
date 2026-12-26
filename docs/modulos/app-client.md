@@ -185,7 +185,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - As câmeras são o mesmo modelo nas duas (`watch.rml`): jogadores por time com frags, vida, armadura, RL/LG e poderes; clique segue; botões Automática, Livre, Anterior e Próxima. `Screens::setWatch` recebe o estado a cada quadro em que uma das páginas está aberta.
 - Comandos novos: `autotrack`, `pause` (na demo, ou pedida ao servidor), `track next`, `track prev`.
 - `DemoPlayer::length()` lê os registros do arquivo uma vez para saber a duração.
-- O HUD de transmissão do PR 54 do unezQuake está em `ui.md` (`hud_broadcast`). Falta, dele: lista de mortes navegável, minimapa, mapa de calor, tela dividida e ligar cada peça por comando (`viewer_hud`).
+- O HUD de transmissão do PR 54 do unezQuake está em `ui.md` (`hud_broadcast`). O minimapa também está lá (`viewer_map`). Falta, dele: lista de mortes navegável, mapa de calor, tela dividida e ligar cada peça por comando (`viewer_hud`).
 
 ## Idioma
 

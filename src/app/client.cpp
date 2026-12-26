@@ -40,6 +40,7 @@
 
 #include "app/local_server.h"
 #include "client/crosshair.h"
+#include "client/minimap.h"
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
 #include "ui/netgraph.h"
@@ -470,7 +471,14 @@ int main(int argc, char** argv) {
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
     screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
-    screens->setPictures([&vfs](const std::string& name, bool packed) { if (auto p = qw::vectorCross(name)) return p; return qw::loadWadPicture(*vfs, name, packed); });
+    std::map<std::string, qw::Picture> mapPictures;  // the small map of the broadcast HUD, until the interface has taken it
+    screens->setPictures([&vfs, &mapPictures](const std::string& name, bool packed) -> std::optional<qw::Picture> {
+        if (name == "@cone") return qw::miniMapCone(128);
+        if (name == "@glow") return qw::miniMapCone(128, 180);
+        if (const auto it = mapPictures.find(name); it != mapPictures.end()) return it->second;
+        if (auto p = qw::vectorCross(name)) return p;
+        return qw::loadWadPicture(*vfs, name, packed);
+    });
     screens->setCharsets(qw::charsetNames(*vfs));
     {  // hud_pictures: ours, the game's own and every textures/hud_NAME
         std::vector<std::string> sets{"wad", "original"};
@@ -3858,6 +3866,43 @@ int main(int argc, char** argv) {
                 seenAt = ps.now;
                 int number = 0;
                 const auto teams = castTeams();
+                // The small map: its picture is drawn on another thread, once per map and view.
+                struct MapJob { qw::MiniMapView view; qw::Picture picture; };
+                static std::future<MapJob> mapJob;
+                static std::string mapDrawn, mapAsked;  // names of pictures
+                static qw::MiniMapView mapView;
+                const int mapKind = std::clamp(cvarInt("viewer_map"), 0, 2);
+                const std::string mapName = assets && assets->world() && !assets->map().empty() ? "@" + std::filesystem::path(assets->map()).stem().string() + "-" + std::to_string(mapKind) : "";
+                if (mapJob.valid() && mapJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                    MapJob done = mapJob.get();
+                    mapView = done.view;
+                    mapDrawn = mapAsked;
+                    mapPictures.clear();
+                    mapPictures[mapDrawn] = std::move(done.picture);
+                }
+                if (mapKind && !mapName.empty() && mapName != mapDrawn && !mapJob.valid()) {
+                    mapAsked = mapName;
+                    mapJob = std::async(std::launch::async, [shape = qw::miniMapShape(*assets->world()), tilted = mapKind == 2] {
+                        const qw::MiniMapView v = qw::miniMapView(shape, tilted);
+                        return MapJob{v, qw::drawMiniMap(shape, v, 768)};
+                    });
+                }
+                const bool mapped = mapKind && !mapName.empty() && mapName == mapDrawn;
+                static std::vector<qw::HudState::Cast::Mark> marks;
+                static double marksAt = -1;
+                const bool remark = mapped && (wall < marksAt || wall - marksAt >= 1.0 / 60);  // the eye asks no more of it
+                std::vector<qw::HudState::Cast::Mark> people;
+                struct Fallen { std::array<float, 3> at; double when; std::string color; };
+                static std::deque<Fallen> fallen;
+                static std::array<bool, qw::kMaxClients> wasDead;
+                if (fresh) fallen.clear(), wasDead.fill(true);
+                const auto mark = [&](const float at[3], std::string kind, std::string text, const std::string& color) {
+                    const auto xy = mapView.at(at);
+                    char l[16], t[16];
+                    std::snprintf(l, sizeof l, "%.1f%%", static_cast<double>(xy[0]) * 100);
+                    std::snprintf(t, sizeof t, "%.1f%%", static_cast<double>(xy[1]) * 100);
+                    return qw::HudState::Cast::Mark{std::move(kind), std::move(text), l, t, color, "none"};
+                };
                 std::vector<qw::HudState::Frags> sides;
                 for (const auto& [name, players] : teams) {
                     qw::HudState::Cast::Team t{shown(name), "", {}};
@@ -3877,6 +3922,23 @@ int main(int argc, char** argv) {
                             if (known && p.items & kPower[k] && row.tag.size() < 3) row.tag = kPowerName[k];
                         }
                         held[at] = p.items;
+                        const bool gone = known && p.health <= 0;
+                        float place[3] = {}, yaw = 0;
+                        bool placed = false;
+                        if (p.slot == who && !flying) std::copy_n(scene.eye, 3, place), yaw = scene.angles[1], placed = true;
+                        else for (const qw::SceneEntity& e : scene.entities)
+                            if (e.slot == p.slot && e.holder < 0 && !e.inHand) { std::copy_n(e.origin, 3, place), yaw = e.angles[1], placed = true; break; }
+                        if (placed && gone && !wasDead[at]) fallen.push_back({{place[0], place[1], place[2]}, ps.now, color});
+                        if (placed || !gone) wasDead[at] = gone;
+                        if (remark && placed && !gone) {
+                            std::string kind = p.slot == who ? "pl me" : "pl";
+                            if (p.items & 4194304) kind += " quad";
+                            else if (p.items & 1048576) kind += " pent";
+                            else if (p.items & 524288) kind += " ring";
+                            auto k = mark(place, kind, std::to_string(number), color);
+                            k.turn = "rotate(" + std::to_string(std::lround(mapView.turn(yaw))) + "deg)";
+                            people.push_back(std::move(k));
+                        }
                         row.name = shown(qw::infoStr(info, "name"));
                         row.me = p.slot == who;
                         if (known) {
@@ -3895,6 +3957,40 @@ int main(int argc, char** argv) {
                     if (number <= 16) cast.teams.push_back(std::move(t));  // more would run out of the screen
                 }
                 if (sides.size() == 2) cast.a = sides[0], cast.b = sides[1];
+                while (!fallen.empty() && ps.now - fallen.front().when > 4) fallen.pop_front();
+                if (remark) {  // items below, then the fallen, then the players, the one on camera last
+                    struct Spot { std::array<float, 3> at; int kind; bool up; };
+                    static std::vector<Spot> spots;  // where items were seen
+                    static std::string spotsOf;
+                    if (spotsOf != assets->map()) spotsOf = assets->map(), spots.clear();
+                    for (Spot& s : spots) s.up = !ps.mvd;  // a live spectator is not told of what is out of sight
+                    for (const qw::SceneEntity& e : scene.entities) {
+                        if (e.slot >= 0 || e.holder >= 0 || e.inHand) continue;
+                        for (int k = 0; k < 13; k++) {
+                            const qw::ItemKind& kind = qw::kItemKinds[k];
+                            if (!kind.model || e.model != kind.model || (e.model == "progs/armor.mdl" && e.skinnum != kind.skin)) continue;
+                            const auto it = std::find_if(spots.begin(), spots.end(), [&](const Spot& s) { return s.kind == k && std::fabs(s.at[0] - e.origin[0]) + std::fabs(s.at[1] - e.origin[1]) < 32; });
+                            if (it != spots.end()) it->up = true;
+                            else if (spots.size() < 64) spots.push_back({{e.origin[0], e.origin[1], e.origin[2]}, k, true});
+                        }
+                    }
+                    const auto due = demo ? demo->items().due(ps.now, 60) : std::vector<qw::ItemClock::Entry>{};
+                    marks.clear();
+                    for (const Spot& s : spots) {
+                        const qw::ItemKind& kind = qw::kItemKinds[s.kind];
+                        std::string text = kind.key, look = s.up ? "it" : "it out";
+                        for (char& ch : text) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+                        if (!s.up)
+                            for (const auto& e : due)
+                                if (e.kind == s.kind && !e.pack && e.due > ps.now && std::fabs(e.at[0] - s.at[0]) + std::fabs(e.at[1] - s.at[1]) < 64) { text += " " + std::to_string(static_cast<int>(std::ceil(e.due - ps.now))), look = e.due - ps.now <= 5 ? "it soon" : "it wait"; break; }
+                        marks.push_back(mark(s.at.data(), look, text, kind.css));
+                    }
+                    for (const Fallen& f : fallen) marks.push_back(mark(f.at.data(), "dead", "X", f.color));
+                    std::stable_sort(people.begin(), people.end(), [](const auto& a, const auto& b) { return (a.kind.rfind("pl me", 0) == 0) < (b.kind.rfind("pl me", 0) == 0); });
+                    marks.insert(marks.end(), people.begin(), people.end());
+                    marksAt = wall;
+                }
+                if (mapped) cast.mapImage = "wad:" + mapDrawn, cast.marks = marks;
                 const MatchClock clock = matchClock(ps);
                 cast.time = clock.status == "standby" ? "WARMUP" : clock.status == "countdown" ? "GET READY" : qw::matchTime(clock.limit, clock.gone);
                 cast.ending = !clock.waiting() && clock.limit && clock.limit - clock.gone <= 60;

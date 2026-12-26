@@ -6,6 +6,7 @@
 #include "client/sbar.h"
 #include "client/ezhud.h"
 #include "client/crosshair.h"
+#include "client/minimap.h"
 #include "client/fchecks.h"
 #include "client/viewkick.h"
 #include "client/gallery.h"
@@ -598,6 +599,18 @@ static void testBspWorld() {
     assert(w && w->faces.size() == 1 && w->vertices.size() == 4 && w->indices.size() == 6);
     const auto& f = w->faces[0];
     assert(f.lmW == 5 && f.lmH == 3 && f.lightofs == 0 && f.styles[0] == 0 && f.texture == 0);
+    {  // the small map: what is on the map falls on its picture, and a floor is painted
+        const auto shape = qw::miniMapShape(*w);
+        for (const bool tilted : {false, true}) {
+            const auto v = qw::miniMapView(shape, tilted);
+            for (const auto& t : shape.tris) for (const auto& p : t.p) { const auto xy = v.at(p.data()); assert(xy[0] > 0 && xy[0] < 1 && xy[1] > 0 && xy[1] < 1); }
+            assert(std::fabs(v.turn(90 - v.yaw * 57.29578f)) < 0.01f);  // looking away from the viewer is up
+        }
+        qw::MiniMapShape floor;
+        floor.tris.push_back({{{0, 0, 0}, {64, 0, 0}, {0, 64, 0}}, {0, 0, 1}, 0});
+        const auto pic = qw::drawMiniMap(floor, qw::miniMapView(floor, false), 32);
+        assert(pic.rgba[(24 * 32 + 8) * 4 + 3] > 150 && pic.rgba[(4 * 32 + 28) * 4 + 3] == 0);  // north is up
+    }
     assert(w->textures[0].name == "wall" && w->textures[0].pixels.size() == 256 && w->textures[0].pixels[255] == 255);
     assert(w->vertices[2].st[0] == 64 && w->vertices[2].st[1] == 32);
     assert(w->vertices[2].lm[0] == 4.5f && w->vertices[2].lm[1] == 2.5f && w->vertices[0].lm[0] == 0.5f);

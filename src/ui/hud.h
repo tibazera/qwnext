@@ -60,6 +60,12 @@ struct HudState {
             std::vector<Player> players;
             bool operator==(const Team&) const = default;
         };
+        struct Mark {  // on the small map (viewer_map)
+            std::string kind, text, left, top, color, turn;  // kind: its classes in broadcast.rml; turn: where a player looks, as a transform
+            bool operator==(const Mark&) const = default;
+        };
+        std::string mapImage;  // "" = no small map
+        std::vector<Mark> marks;
         bool on = false, ending = false;
         Frags a, b;               // the two sides; b.frags "" = no such thing here
         std::string time, map, pov;

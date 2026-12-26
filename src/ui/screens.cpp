@@ -195,6 +195,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_save", "Type a name after cfg_save and press Enter. It shows in the list above."},
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
+        {"viewer_map", "The map in the corner of the broadcast HUD: who is where, where they look, and which items are up."},
         {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
@@ -842,6 +843,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         t.RegisterMember("players", &HudState::Cast::Team::players);
     }
     hc.RegisterArray<std::vector<HudState::Cast::Team>>();
+    if (auto k = hc.RegisterStruct<HudState::Cast::Mark>()) {
+        using K = HudState::Cast::Mark;
+        for (const auto& [name, member] : {std::pair{"kind", &K::kind}, {"text", &K::text}, {"left", &K::left}, {"top", &K::top}, {"color", &K::color}, {"turn", &K::turn}}) k.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::Mark>>();
+    hc.Bind("bc_marks", &m.cast.marks);
+    hc.Bind("bc_mapimage", &m.cast.mapImage);
     hc.Bind("bc_on", &m.cast.on);
     hc.Bind("bc_ending", &m.cast.ending);
     hc.Bind("bc_a", &m.cast.a);
@@ -1316,6 +1324,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD while watching", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"Live games", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
@@ -2099,6 +2108,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
+        sync(m.hudModel, "bc_marks", m.cast.marks, c.marks);
+        sync(m.hudModel, "bc_mapimage", m.cast.mapImage, c.mapImage);
         sync(m.hudModel, "bc_time", m.cast.time, c.time);
         sync(m.hudModel, "bc_map", m.cast.map, c.map);
         sync(m.hudModel, "bc_pov", m.cast.pov, c.pov);

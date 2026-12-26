@@ -1003,3 +1003,7 @@ Pick your config.cfg. What QWNext knows is brought over; the file itself is not 
 Type a name after cfg_save and press Enter. It shows in the list above. = Digite um nome depois de cfg_save e aperte Enter. Ele aparece na lista acima.
 Brings back what you had before the last load, import or reset. = Traz de volta o que você tinha antes da última troca, importação ou volta ao padrão.
 Everything as QWNext comes, but your name. = Tudo como o QWNext vem, menos o seu nome.
+Small map in the broadcast HUD = Mapa pequeno no HUD de transmissão
+From above = Visto de cima
+3D model = Maquete 3D
+The map in the corner of the broadcast HUD: who is where, where they look, and which items are up. = O mapa no canto do HUD de transmissão: onde está cada um, para onde olha e quais itens estão no lugar.
