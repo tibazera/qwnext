@@ -106,6 +106,7 @@ int main(int argc, char** argv) {
     std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
     float caustics = 0;
+    int refraction = 0;
     int shadows = 0;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -113,6 +114,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--map") && need(1)) map = argv[++i];
         else if (!std::strcmp(argv[i], "--out") && need(1)) out = argv[++i];
+        else if (!std::strcmp(argv[i], "--refraction") && need(1)) refraction = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--caustics") && need(1)) caustics = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--shadows") && need(1)) shadows = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--pos") && need(3)) { for (float& v : cam.origin) v = std::strtof(argv[++i], nullptr); havePos = true; }
@@ -295,6 +297,7 @@ int main(int argc, char** argv) {
         std::printf("view: %zu effect particles emitted\n", fresh.size());
     }
     r->setWater(water);
+    r->setRefraction(refraction);
     r->setMapColors(dyes);
     r->setSky3d(sky3d);
     if (!sky.empty()) {

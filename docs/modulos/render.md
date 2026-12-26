@@ -350,7 +350,22 @@ Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity
 
 O desenho não usa PVS, então o fundo aparece em qualquer mapa, mesmo sem `vis` para água. O servidor, porém, pode não enviar entidades submersas. Quem joga só vê através da água até onde o `watervis` do serverinfo permite (`1 - watervis` é a opacidade mínima, regra do ezQuake); demos e espectadores não têm limite. Com opacidade 1 (o que sobra para quem joga sem `watervis`), a água volta ao passe opaco e grava profundidade: nada submerso aparece por cima dela. Um `watervis` inválido ou negativo conta como 0.
 
-ponytail: sem refração nem reflexo da cena; com opacidade parcial, os efeitos submersos são desenhados depois da água, com força total (o ezQuake usa a mesma ordem); superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
+ponytail: com opacidade parcial, os efeitos submersos são desenhados depois da água, com força total (o ezQuake usa a mesma ordem); superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
+
+### Refração, espuma e reflexo (`r_refraction`, padrão 0)
+
+Menu: Mundo, "Water surface". 1 distorce o que está embaixo e faz espuma onde a água é rasa (paredes, quem está dentro); 2 também reflete a sala. Os ajustes High e Eyecandy usam 1; High eyecandy e Maximum, 2; os outros, 0. Só vale com `r_wateralpha` abaixo de 1 e sem `r_fastturb`.
+
+- **Como:** antes da água, `beforeWater_` fecha o passe, copia a cor (`keepOpaque`) e deixa a profundidade só para leitura; o passe reabre e a água sai por `refractPipeline_`, que é `world.frag` compilado com `REFRACT` (kind 7 apenas; o set 1 vira a cópia e o set 3, a profundidade).
+- **Refração:** o ponto atrás da água é deslocado pela inclinação da onda, mais quanto mais fundo, e projetado de novo. Se cair em algo na frente da água, usa o pixel sem desvio: a arma não vaza para dentro dela.
+- **Reflexo:** 24 passos pelo que está na tela. O que está fora dela não reflete, e some aos poucos perto da borda.
+- **Jogo justo:** a opacidade nunca fica abaixo da pedida, então nada aparece além do que `watervis` permite.
+- **Janela:** com refração, as imagens da janela também servem de origem de cópia; ligar ou desligar recria o swapchain.
+- **HUD com modelos 3D:** grava profundidade, então ganha um passe próprio depois da água ou dos efeitos (`overlayAlone`).
+- **Custo** (RX 6800 XT, 1920x1080, 26/12/2026): demo 4on4 da dm3, média de duas execuções, 3089 fps sem, 2867 com 1, 2829 com 2. Com a água enchendo boa parte da tela, a GPU vai de 62 para 97 e 139 µs por quadro. O passe extra é pago em todo mapa com água, mesmo com ela fora da tela.
+- **Limite:** com a tela dividida a água volta a ser simples. Efeitos submersos seguem com força total.
+
+`qwnext-view` aceita `--refraction N` junto de `--water ALFA`.
 
 ### Cores do mapa (`r_watercolor` e outras)
 

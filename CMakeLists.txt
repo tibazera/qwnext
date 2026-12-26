@@ -92,6 +92,13 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
+  # world.frag once more, for water that bends what is behind it (r_refraction)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/refract.frag.h)
+  add_custom_command(OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
+    COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V -DREFRACT --vn refract_frag -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/src/render/world.frag
+    DEPENDS src/render/world.frag VERBATIM)
+  list(APPEND QW_SHADERS ${out})
   # AMD FSR 2.2.1 (src/render/fsr2, see README.md there): its shaders in the one variant temporal.cpp asks for, and its C++ with the
   # warnings off. port.h gives GCC what the files expect of Microsoft's compiler.
   set(QW_FSR2 ${CMAKE_CURRENT_SOURCE_DIR}/src/render/fsr2)

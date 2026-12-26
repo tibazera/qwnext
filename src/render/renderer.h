@@ -188,6 +188,7 @@ public:
     // Floors and ceilings, walls: without texture. A colour is 0xRRGGBB, -1 the average of each texture.
     virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) = 0;
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
+    virtual void setRefraction(int mode) = 0;  // see-through water: 0 a plain sheet, 1 bends what is behind it and foams at its edge, 2 also mirrors the scene
     virtual void setWater(float alpha) = 0;
     // Own colours, linear 0..1 RGB, for water, slime, lava, teleporters and sky; all zero = as the map has them.
     // gl_outline: how wide the lines are, in pixels, around the models that ask for one and along the map's edges (0 = none).
