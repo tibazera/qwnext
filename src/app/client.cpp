@@ -316,6 +316,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
+    double ptrackedAt = 0;                 // when
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
     int autoViews = 0;         // viewer_auto: with autoTrack, how many views the director wants; 0 = that is up to cl_multiview
     int mapTurn = 0, mapLean = 0;  // viewer_map left, right, up and down: degrees
@@ -3374,8 +3375,11 @@ int main(int argc, char** argv) {
                 }
                 const int whom = flying ? -1 : track;
                 const auto key = std::make_pair(ps.servercount, whom);
-                if (key != ptracked) {
+                // The server refuses whoever is still loading the map ("Invalid client to track") and then sends nothing of them: ask again.
+                const bool silent = whom >= 0 && ps.stats[0] == 0 && ps.stats[15] == 0;  // STAT_HEALTH, STAT_ITEMS
+                if (key != ptracked || (silent && wall - ptrackedAt >= 1)) {
                     ptracked = key;
+                    ptrackedAt = wall;
                     session->forward(whom < 0 ? "ptrack" : "ptrack " + std::to_string(whom));
                 }
                 const float here[3] = {cam.origin[0], cam.origin[1], cam.origin[2] - 22};
