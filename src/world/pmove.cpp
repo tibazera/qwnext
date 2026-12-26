@@ -66,7 +66,8 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
     Collision c;
     for (size_t i = 0; i < lp->n; i++) {
         const size_t o = lp->ofs + i * 20;
-        c.planes_.push_back({{f32(b, o), f32(b, o + 4), f32(b, o + 8)}, f32(b, o + 12), s32(b, o + 16)});
+        const int type = s32(b, o + 16);  // 0 to 2 are an axis, and used as an index
+        c.planes_.push_back({{f32(b, o), f32(b, o + 4), f32(b, o + 8)}, f32(b, o + 12), type >= 0 && type < 3 ? type : 3});
     }
     auto planeOk = [&](int p) { return p >= 0 && static_cast<size_t>(p) < c.planes_.size(); };
     auto node = [&](size_t o, size_t count) {

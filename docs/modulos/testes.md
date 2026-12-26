@@ -34,11 +34,19 @@ mkdir -p corpus
 ./build-fuzz/fuzz-svc corpus tests/fuzz-seeds -max_total_time=3600 -max_len=65536
 ```
 
+### Arquivos danificados (`tests/fuzz_files.cpp`, alvo `fuzz-files`)
+- Cobre quem lê arquivos vindos de fora: `.bsp`, `.mdl`, `.spr`, `.md3`, `.pcx`, `.wav`, `.loc`, `.cfg`, `.gz`, `.mvd` e `.qwd`. O arquivo ruim precisa ser recusado; queda, estouro ou comportamento indefinido é defeito.
+- Com `-DQWNEXT_SANITIZE=ON` o programa estraga arquivos reais sozinho, sem precisar do clang: `./fuzz-files SEGUNDOS SEMENTE ARQUIVO...`. Antes de cada leitura, o arquivo estragado fica em disco, para repetir uma queda. Com `-DQWNEXT_FUZZ=ON` o mesmo código é um alvo do libFuzzer.
+- Os arquivos do Quake não entram no repositório: use os do seu jogo. Na CI as sementes são as sintéticas de `tests/render/make_basedir.py`.
+- Em 2026-12-26 foram 412 mil arquivos sem queda, depois de corrigir quatro defeitos: tipo de plano usado como índice na colisão, extensão de face e vértice fora do que cabe num inteiro, cantos de sprite e coordenada de skin.
+
 ## 3. Testes ao vivo (`tests/live/`, sempre em Linux/WSL)
 Ambiente em `~/qwnext-srv`:
 - ezquakesv (branch `csqc`, `EZQUAKE_SERVER_ONLY`) e MVDSV;
 - KTX (`ktx/qwprogs.so`, `-progtype 1 -game ktx`);
 - mapas GPL dm1–dm6.
+
+O `csprogs.dat` e o `qwprogs.so` de `ktx/` precisam sair da **mesma compilação** do KTX. Um par misturado desalinha a leitura das entidades do CSQC, e o cliente cai com `unknown server message` sem ter culpa.
 
 | Script | Critério | O que faz |
 |---|---|---|

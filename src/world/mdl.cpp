@@ -132,7 +132,7 @@ std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& d
             m.skinWidth = static_cast<uint32_t>(w);
             m.skinHeight = static_cast<uint32_t>(h);
             m.skin.assign(data.begin() + static_cast<std::ptrdiff_t>(r.p), data.begin() + static_cast<std::ptrdiff_t>(r.p + size_t(w) * h));
-            const float left = static_cast<float>(ox), right = static_cast<float>(ox + w), up = static_cast<float>(oy), down = static_cast<float>(oy - h);
+            const float left = static_cast<float>(ox), right = left + static_cast<float>(w), up = static_cast<float>(oy), down = up - static_cast<float>(h);
             const MdlVertex c[4] = {{{0, -left, up}, {0, 0}}, {{0, -right, up}, {float(w), 0}}, {{0, -right, down}, {float(w), float(h)}},
                                     {{0, -left, down}, {0, float(h)}}};
             m.poses = {c[0], c[1], c[2], c[0], c[2], c[3]};
@@ -216,7 +216,7 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
                 MdlVertex out;
                 for (int a = 0; a < 3; a++) out.pos[a] = scale[a] * pv[a] + translate[a];
                 const St& s = st[t.v[k]];
-                out.st[0] = static_cast<float>(s.s + (!t.front && s.onseam ? sw / 2 : 0)) + 0.5f;
+                out.st[0] = static_cast<float>(s.s) + (!t.front && s.onseam ? static_cast<float>(sw / 2) : 0.0f) + 0.5f;
                 out.st[1] = static_cast<float>(s.t) + 0.5f;
                 m.poses.push_back(out);
             }

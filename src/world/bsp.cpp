@@ -117,6 +117,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
                 if (v >= nVerts) return std::nullopt;
                 WorldVertex wv{};
                 for (int k = 0; k < 3; k++) wv.pos[k] = r.f32(lv->ofs + v * 12 + k * 4);
+                for (float c : wv.pos) if (!(std::fabs(c) <= 65536)) return std::nullopt;  // nor NaN; twice the largest world there is: grids are made over these
                 for (int a = 0; a < 2; a++) {
                     // Quake computes extents in double precision; float here shifts luxels on far-out maps.
                     double s = static_cast<double>(wv.pos[0]) * vecs[a][0] + static_cast<double>(wv.pos[1]) * vecs[a][1] +
@@ -130,6 +131,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
             if (!(flags & 1) && lightofs >= 0) {
                 int bmin[2], ext[2];
                 for (int a = 0; a < 2; a++) {
+                    if (!(std::fabs(mins[a]) < 1e9f && std::fabs(maxs[a]) < 1e9f)) return std::nullopt;  // no number an int holds
                     bmin[a] = static_cast<int>(std::floor(mins[a] / 16));
                     ext[a] = static_cast<int>(std::ceil(maxs[a] / 16)) - bmin[a] + 1;
                 }

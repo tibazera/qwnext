@@ -2239,6 +2239,15 @@ static void testPlayerMove() {
     std::memcpy(&clips, loop.data() + 4 + 9 * 8, 4);
     loop[static_cast<size_t>(clips) + 4] = loop[static_cast<size_t>(clips) + 5] = 0;
     assert(!Collision::load(loop));
+
+    std::vector<uint8_t> odd = boxMap();  // a plane whose axis is no axis: not used as an index
+    int32_t planes;
+    std::memcpy(&planes, odd.data() + 4 + 1 * 8, 4);
+    const int32_t wrong = -100000000;
+    for (size_t i = 0; i < 4; i++) std::memcpy(&odd[static_cast<size_t>(planes) + i * 20 + 16], &wrong, 4);
+    const float above[3] = {0, 0, 200}, below[3] = {0, 0, -200};
+    const auto same = Collision::load(odd);
+    assert(same && std::fabs(same->traceLine({{0, {0, 0, 0}}}, above, below).endpos[2]) < 0.1f);
 }
 
 // Another player and a rocket seen while we play: 1000 frames a second out of 77 packets a second whose arrival jitters.

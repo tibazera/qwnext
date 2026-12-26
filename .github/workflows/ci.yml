@@ -21,6 +21,12 @@ jobs:
           cmake --build build -j
       - name: Unit tests
         run: ./build/qwnext-tests
+      - name: Damaged maps, models and configs (1 min)
+        run: |
+          mkdir seeds
+          python3 tests/render/make_basedir.py seeds
+          printf 'bind w +forward\nalias a "wait; b"\nset sensitivity 3\n' > seeds/a.cfg
+          find seeds -type f \( -name '*.bsp' -o -name '*.mdl' -o -name '*.cfg' \) -print0 | xargs -0 ./build/fuzz-files 60 "$GITHUB_RUN_NUMBER"
 
   render:
     runs-on: ubuntu-24.04

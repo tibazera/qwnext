@@ -22,14 +22,14 @@ fi
 sleep 2
 rm -f "$OUT"
 log=$(timeout 60 xvfb-run -a "$BUILD/qwnext" --basedir "$BASE" --connect 127.0.0.1:$PORT --validation --selftest ${SECONDS_RUN:-14} \
-      --selftest-capture "$OUT" $FIRST --size 640x360 2>&1) || { echo "$log" | tail -5; pkill -f "$SRV -port $PORT"; exit 1; }
+      --selftest-capture "$OUT" $FIRST --size 640x360 2>&1) || { printf '%s\n' "$log" | tail -5; pkill -f "$SRV -port $PORT"; exit 1; }
 pkill -f "$SRV -port $PORT" || true
-echo "$log" | grep -E "captured|PASS|dropped"
+printf '%s\n' "$log" | grep -E "captured|PASS|dropped"
 if [ -n "$CHANGE_TO" ]; then
-    echo "$log" | grep -q "map dropped while the next one signs on" || { echo "FAIL: old map not dropped during the change"; exit 1; }
-    echo "$log" | grep -q "first frame" || { echo "FAIL: no first frame of $CHANGE_TO"; exit 1; }
+    printf '%s\n' "$log" | grep -q "map dropped while the next one signs on" || { echo "FAIL: old map not dropped during the change"; exit 1; }
+    printf '%s\n' "$log" | grep -q "first frame" || { echo "FAIL: no first frame of $CHANGE_TO"; exit 1; }
 fi
-echo "$log" | grep -q "captured 640x360 to $OUT (map maps/$EXPECT.bsp" || { echo "FAIL: no $EXPECT capture"; exit 1; }
+printf '%s\n' "$log" | grep -q "captured 640x360 to $OUT (map maps/$EXPECT.bsp" || { echo "FAIL: no $EXPECT capture"; exit 1; }
 python3 - "$OUT" <<'EOF'
 import sys
 d = open(sys.argv[1], 'rb').read()
@@ -40,8 +40,8 @@ def at(x, y): o = (y * w + x) * 3; return tuple(px[o:o + 3])
 colours = {at(x, y) for y in range(0, h - 60, 3) for x in range(0, w, 3)}
 dark = sum(1 for y in range(0, h - 60, 3) for x in range(0, w, 3) if max(at(x, y)) < 8)
 total = len(range(0, h - 60, 3)) * len(range(0, w, 3))
-# HUD: the accent line (40,170,230) across the top of the bar, near the bottom of the frame.
-accent = [y for y in range(h - 60, h) if sum(1 for x in range(0, w, 8) if abs(at(x, y)[0] - 40) <= 3 and abs(at(x, y)[1] - 170) <= 3 and abs(at(x, y)[2] - 230) <= 3) > (w // 8) * 0.9]
+# HUD: the orange line under the score at the top, over a third of the width.
+accent = [y for y in range(60) if sum(1 for x in range(0, w, 8) if at(x, y)[0] > 180 and 80 < at(x, y)[1] < 170 and at(x, y)[2] < 90) > (w // 8) * 0.33]
 print(f"view colours {len(colours)}, near-black {dark}/{total}, HUD accent rows {accent}")
 ok = len(colours) > 200 and dark < total * 0.5 and accent
 print("A1 WINDOW: PASS" if ok else "A1 WINDOW: FAIL")

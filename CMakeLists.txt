@@ -162,6 +162,12 @@ if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_test(NAME unit COMMAND qwnext-tests)
 endif()
 
+if(QWNEXT_SANITIZE)
+  add_executable(fuzz-files tests/fuzz_files.cpp)  # damages real files by itself; no clang needed
+  target_compile_definitions(fuzz-files PRIVATE FUZZ_MAIN)
+  target_link_libraries(fuzz-files PRIVATE qwcore)
+endif()
+
 if(QWNEXT_FUZZ)
   # Instrument the code under test too, or libFuzzer gets no coverage from the parser.
   target_compile_options(qwcore PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all)
@@ -170,4 +176,8 @@ if(QWNEXT_FUZZ)
   target_compile_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
   target_link_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined)
   target_link_libraries(fuzz-svc PRIVATE qwcore)
+  add_executable(fuzz-files tests/fuzz_files.cpp)
+  target_compile_options(fuzz-files PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+  target_link_options(fuzz-files PRIVATE -fsanitize=fuzzer,address,undefined)
+  target_link_libraries(fuzz-files PRIVATE qwcore)
 endif()

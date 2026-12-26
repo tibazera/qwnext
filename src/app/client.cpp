@@ -4388,7 +4388,7 @@ int main(int argc, char** argv) {
                 galleryTake = false;
                 for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en", inUse)) {
                     if (const float z = project(l.at, sx, sy); z < 16 || z > 260) continue;  // those of the next row would lie over these
-                    hs.labels.push_back({l.text, std::to_string(int(sx) - 100) + "px", std::to_string(int(sy) - 22) + "px"});
+                    hs.labels.push_back({l.text, std::to_string(int(sx) - 200) + "px", std::to_string(int(sy) - 22 * std::max(ph, 810) / 1080) + "px"});
                 }
             }
             const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
@@ -4794,9 +4794,10 @@ int main(int argc, char** argv) {
             if (pageName == "servers" && !up) return fail("selftest-page: no server answered");
             float cx, cy;  // the first entry, clicked like a user would: it must open that source
             if (pageName == "console") {
+                runCommand({"cfg_save"});  // the cfg only changes when the player asks
                 bool help = false, unknown = false;
                 for (const std::string& l : console.lines()) {
-                    help |= l.rfind("comandos:", 0) == 0;
+                    help |= l.rfind("commands:", 0) == 0;
                     unknown |= l.rfind("unknown command: bogus", 0) == 0;
                 }
                 if (!screens->consoleShown() || console.input != "" || settings.name != "console test" || qw::Settings::load(settingsPath).name != "console test" || !help || !unknown)
@@ -4805,6 +4806,7 @@ int main(int argc, char** argv) {
                 pageChecked = true;
                 quit = true;
             } else if (pageName == "settings" && settingsRebind) {
+                if (settings.binds.count("j")) runCommand({"cfg_save"});
                 if (settings.binds.count("j") && settings.binds["j"] == "+jump" && captureCmd.empty() && qw::Settings::load(settingsPath).binds.count("j")) {
                     std::printf("qwnext: page settings rebind: j -> +jump saved\n");
                     pageChecked = true;
@@ -4823,6 +4825,7 @@ int main(int argc, char** argv) {
                 if (!screens->firstCentre("#hud", cx, cy)) return fail("selftest-page: no HUD toggle shown");
                 act(screens->click(cx, cy));
                 if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);  // option rows run console lines
+                runCommand({"cfg_save"});  // the cfg only changes when the player asks
                 std::ifstream saved(qw::utf8Path(settingsPath), std::ios::binary);
                 const std::string text((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
                 if (settings.showHud == before || !menu.status.empty() || text != settings.serialize())

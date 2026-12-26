@@ -357,6 +357,7 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
         err = "RmlUi cannot create a context";
         return nullptr;
     }
+    ui->resize(width, height);
     return ui;
 }
 
@@ -374,7 +375,14 @@ std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p
 
 void RmlUi::setTranslations(std::unordered_map<std::string, std::string> table) { impl_->system.translations = std::move(table); }
 
-void RmlUi::resize(int width, int height) { impl_->context->SetDimensions({width, height}); }
+// A dp is one pixel at 1080 lines and follows the window, so everything keeps its share of the screen at 1440p and 4K.
+// Tall windows go by the width; below three quarters the text could not be read.
+static float dpRatio(int width, int height) { return std::max(std::min(static_cast<float>(height) / 1080, static_cast<float>(width) / 1440), 0.75f); }
+
+void RmlUi::resize(int width, int height) {
+    impl_->context->SetDimensions({width, height});
+    impl_->context->SetDensityIndependentPixelRatio(dpRatio(width, height));
+}
 
 void RmlUi::render(Overlay& out) {
     impl_->context->Update();

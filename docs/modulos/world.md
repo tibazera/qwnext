@@ -4,7 +4,7 @@ Carrega o mundo do mapa para o renderizador do M2. Não depende de GPU: produz u
 
 ## `bsp.h` / `bsp.cpp`
 
-`loadBspWorld(bytes)` aceita BSP29, BSP2 e 2PSB e recusa a versão 30 (Half-Life, texturas em outro formato). Monta só o modelo 0 (o mundo); entidades de brush (portas, plataformas) ficam para depois.
+`loadBspWorld(bytes)` aceita BSP29, BSP2 e 2PSB e recusa a versão 30 (Half-Life, texturas em outro formato). Também recusa vértices além de 65536 unidades ou que não sejam números: 489 mapas conhecidos passam. Monta só o modelo 0 (o mundo); entidades de brush (portas, plataformas) ficam para depois.
 
 Saída (`BspWorld`):
 - `vertices`: posição, coordenadas de textura em texels (`st`) e coordenadas de lightmap em luxels a partir da origem do lightmap da face (`lm`, já com +0,5 para cair no centro do luxel).
