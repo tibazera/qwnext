@@ -190,6 +190,11 @@ const char* optionHint(const std::string& cmd) {
         {"r_fx_fog", "Things far away fade into a color. It hides distant players: off for a match."},
         {"gl_miptexlevel", "Less detail on walls and floors makes players easier to see. Shows most with Quake's own textures."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
+        {"cfg_load", "One click puts all of it in use: keys, mouse, HUD, graphics. The files are in the folder qwnext/configs."},
+        {"cfg_import", "Pick your config.cfg. What QWNext knows is brought over; the file itself is not touched."},
+        {"cfg_save", "Type a name after cfg_save and press Enter. It shows in the list above."},
+        {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
+        {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
@@ -321,7 +326,7 @@ struct Screens::Impl {
         menuModel.DirtyVariable("demos");
     }
     std::string browse;  // line above the cards: counting or empty
-    std::string chosen, command, stab = "jogador", capture;
+    std::string chosen, command, stab = "cfgs", capture;
     std::string cfgQuery;  // search text of the Ajustes page
     std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
     bool scrollToOpt = false;
@@ -347,7 +352,8 @@ struct Screens::Impl {
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
-    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"}, configs;
+    std::string configLoaded;
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
@@ -933,6 +939,11 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
             }
     impl_->ui->prefetch(std::move(ahead), 256);
 }
+void Screens::setConfigs(std::vector<std::string> names, const std::string& loaded) {
+    impl_->configs = std::move(names);
+    impl_->configLoaded = loaded;
+}
+
 void Screens::setHudPictures(std::vector<std::string> names) {
     Impl& m = *impl_;
     m.hudPictures = std::move(names);
@@ -1501,6 +1512,16 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
+            words("cfgs", "Load a config", "cfg_load", [&] {
+                std::vector<Swatch> s;
+                for (const std::string& n : m.configs) s.push_back({"transparent", "cfg_load " + n, n == m.configLoaded, n});
+                if (s.empty()) s.push_back({"transparent", "edit cfg_save ", false, m.t("None saved yet")});
+                return s;
+            }()),
+            step("cfgs", "Import from ezQuake or unezQuake", m.t("Choose the file"), "", "cfg_import"),
+            step("cfgs", "Save what I have now under a name", m.t("Type a name"), "", "edit cfg_save "),
+            [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
+            step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             pick("video", "Light of the map", "gl_modulate", var("gl_modulate"), {{"Darker", "0.7"}, {"As the map is", "1"}, {"Brighter", "1.5"}, {"Much brighter", "2"}, {"Brightest", "3"}}),
@@ -1727,7 +1748,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
+        static const std::pair<const char*, const char*> kSections[] = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
             {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"mira", "Crosshair"}, {"controles", "Controls"}, {"som", "Sound"}, {"letras", "Fonts and charset"}, {"interface", "Interface"}};
         std::vector<Opt> shown;
         for (const auto& [tab, title] : kSections) {

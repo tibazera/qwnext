@@ -2479,9 +2479,8 @@ private:
             if ((e.shell >= 0 || (e.outline >= 0 && outlineModels_ > 0)) && !seeThrough && !md.sprite && !e.inHand) {  // its far side, a little larger, in one colour
                 const float light = pc.ambient;
                 pc.kind = 8;
-                pc.ambient = (e.shell >= 0 ? float(h) / 270 : outlineModels_) * pixel;  // a shell: 4 pixels at 1080 lines
+                pc.ambient = (e.shell >= 0 ? float(h) / 540 : outlineModels_) * pixel;  // a shell: 2 pixels at 1080 lines
                 paint(e.shell >= 0 ? e.shell : e.outline);
-                if (e.shell >= 0 && hdr) for (float& t : pc.tint) t *= 2.2f;  // the bloom takes it
                 vkCmdSetCullMode(cmd_, VK_CULL_MODE_FRONT_BIT);
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);

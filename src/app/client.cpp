@@ -19,6 +19,7 @@
 #include <cctype>
 #include <cmath>
 #include <map>
+#include <mutex>
 #include <sstream>
 #include <utility>
 #include <cstdio>
@@ -344,6 +345,7 @@ int main(int argc, char** argv) {
             return fail("selftest-page: cannot create a new directory " + utf8(selftestDir));
         if (!configPath.empty() && !std::filesystem::copy_file(qw::utf8Path(configPath), selftestDir / "qwnext.cfg", ec))  // --config: a copy of it, for its theme
             return fail("selftest-page: cannot copy " + configPath);
+        if (!configPath.empty()) std::filesystem::copy_file(qw::utf8Path(configPath), selftestDir / qw::utf8Path("saved.cfg"), ec);  // something for My configs to list
         configPath = utf8(selftestDir / "qwnext.cfg");
     }
     if (configPath.empty()) configPath = settingsFile(basedir);
@@ -537,6 +539,8 @@ int main(int argc, char** argv) {
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
+    std::string cfgLoaded;        // the last name cfg_load opened
+    static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
     bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
@@ -760,7 +764,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -2137,6 +2141,14 @@ int main(int argc, char** argv) {
                 const std::string path = utf8(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
                 console.print(settings.save(path) ? "settings saved as " + qw::lowerName(w[1]) : "cfg_save: could not write " + path);
             }
+        } else if (c == "cfg_import") {  // the system's window to choose a file; the answer comes later, from any thread
+            static const SDL_DialogFileFilter kCfg[] = {{"Quake config", "cfg"}};
+            SDL_ShowOpenFileDialog([](void* to, const char* const* files, int) {
+                if (!files || !*files) return;  // closed without a choice
+                auto& at = *static_cast<PickedCfg*>(to);
+                const std::lock_guard hold(at.lock);
+                at.path = *files;
+            }, &pickedCfg, win, kCfg, 1, nullptr, false);
         } else if (c == "cfg_reset" || c == "cfg_load" || c == "cfg_discard") {  // everything back to our defaults but the player's name; "undo" brings the last file back
             const std::string kept = settingsPath + ".before-reset";
             const bool undo = w.size() == 2 && w[1] == "undo";
@@ -2169,6 +2181,8 @@ int main(int argc, char** argv) {
             hudPainter.reload();
             hudStale = true;
             saveSettings();
+            cfgLoaded = named.empty() ? "" : qw::lowerName(w[1]);
+            if (menu.open) menu.status = !named.empty() ? cfgLoaded + ": " + screens->translated("this config is in use now") : "";
             console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : c == "cfg_discard" ? "back to what your cfg says" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
@@ -4392,6 +4406,28 @@ int main(int argc, char** argv) {
                 }
             }
             screens->setWatch(ws);
+        }
+        if (static double listedAt = -1; menu.open && screens->page() == "settings" && (wall - listedAt > 1 || wall < listedAt)) {  // the files cfg_load can open
+            listedAt = wall;
+            std::vector<std::string> names;
+            std::error_code ec;
+            for (std::filesystem::directory_iterator it(qw::utf8Path(settingsPath).parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
+                const std::string n = utf8(it->path().stem());
+                if (it->path().extension() == ".cfg" && n != "qwnext" && n != "autoexec" && n != "hud-mine" && qw::Settings::scriptName(n)) names.push_back(n);
+            }
+            std::sort(names.begin(), names.end());
+            screens->setConfigs(std::move(names), cfgLoaded);
+        }
+        {
+            std::string from;
+            { const std::lock_guard hold(pickedCfg.lock); from.swap(pickedCfg.path); }
+            if (!from.empty()) {
+                if (!settings.save(settingsPath + ".before-reset")) menu.status = screens->translated("Could not keep a copy of your settings, so nothing was imported");
+                else {
+                    runCommand({"importcfg", from, "apply"});
+                    menu.status = utf8(qw::utf8Path(from).filename()) + ": " + screens->translated("imported. The console tells what was left out");
+                }
+            }
         }
         if (static bool warm = false; !std::exchange(warm, true) && !menu.open) {  // laid out once unseen while the game starts: the first menu in a match took 60 ms
             qw::Menu unseen = menu;

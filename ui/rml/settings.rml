@@ -13,6 +13,7 @@
   </div>
   <div class="cfg-main">
     <div class="cfg-nav">
+      <sec id="tab-cfgs" data-class-on="cfg_query == '' &amp;&amp; stab == 'cfgs'" data-event-click="action('stab', 'cfgs')"><icon class="i-gear"></icon><span>My configs</span></sec>
       <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Player</span></sec>
       <sec id="tab-predicao" data-class-on="cfg_query == '' &amp;&amp; stab == 'predicao'" data-event-click="action('stab', 'predicao')"><icon class="i-play"></icon><span>Prediction</span></sec>
       <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Team and enemy</span></sec>

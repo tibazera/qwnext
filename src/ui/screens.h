@@ -75,6 +75,7 @@ public:
     void setTexturePacks(std::vector<TexturePack> packs);  // the player's sets of map textures
     void setSkies(std::vector<std::string> names);        // the values of r_skyname
     void setCrosshairs(std::vector<std::string> names);   // the values of crosshairimage, "" first
+    void setConfigs(std::vector<std::string> names, const std::string& loaded);  // what cfg_load can open, and the last one it did
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it

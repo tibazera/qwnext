@@ -169,7 +169,7 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 ### Contorno de quad e pentagrama (`gl_powerupshells`, padrão 0)
 
-`powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 4 pixels em 1080 linhas, e com bloom a cor passa de 1 e brilha. Respeita a profundidade: não aparece através de parede.
+`powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 2 pixels em 1080 linhas, e a cor não passa de 1, para o bloom não a espalhar: com 4 pixels e brilho, um jogador distante virava um borrão (25/12/2026). Respeita a profundidade: não aparece através de parede.
 
 ### Sombras no chão (`r_shadows`, padrão 0; 1 nos ajustes prontos High e Maximum)
 
