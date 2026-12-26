@@ -1,7 +1,7 @@
 #version 450
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
-layout(set = 1, binding = 0) uniform sampler2D lightmap; // r = Quake luxel / 255 (0.5 = normal light)
+layout(set = 1, binding = 0) uniform sampler2D lightmap; // rgb = Quake luxel / 255 (0.5 = normal light), the same three times in a map with grey light
 layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; vec4 more; vec4 light[32]; vec4 lightColor[32]; vec4 shade[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast, y light of the map, z start of the fog or its density, w its end, or -1 (exponential), -2 (squared), 0 (none); fog: colour, a how much of it the sky takes; more: x shadows, y strength of the caustics; shade: xyz who casts it, w its radius; light: xyz origin, w radius (MAX_DLIGHTS)
 layout(location = 0) in vec2 uv;
 layout(location = 1) centroid in vec2 lmuv;  // x is 2 more on faces under water; centroid: with MSAA a pixel's centre may lie off the face, in another one's lightmap
@@ -111,7 +111,7 @@ void paint() {
     if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
     vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
-        light = vec3(texture(lightmap, vec2(lmuv.x - (lmuv.x > 1.5 ? 2.0 : 0.0), lmuv.y)).r * 2.0 * dl.look.y);
+        light = vec3(texture(lightmap, vec2(lmuv.x - (lmuv.x > 1.5 ? 2.0 : 0.0), lmuv.y)).rgb * 2.0 * dl.look.y);
         if (dl.more.y > 0.0 && lmuv.x > 1.5) {
             vec3 an = abs(cross(dFdx(wpos), dFdy(wpos)));
             vec2 p = an.z > max(an.x, an.y) ? wpos.xy : an.x > an.y ? wpos.yz : wpos.xz;

@@ -632,6 +632,37 @@ static void testBspWorld() {
         assert(none.first >= none.second);
         assert(qw::lightstyleScale("m", 0) == 1.0f && qw::lightstyleScale("az", 0.1) == 25 * 22 / 264.0f);
     }
+    {  // coloured light: a .lit file beside the map or RGBLIGHTING inside it, and the same light in grey for the rest
+        auto wa = *w;
+        std::vector<uint8_t> lit = {'Q', 'L', 'I', 'T', 1, 0, 0, 0};
+        for (const uint8_t l : wa.lighting) lit.insert(lit.end(), {l, uint8_t(l / 2), 0});
+        auto other = lit;
+        other.pop_back();
+        assert(!qw::readLit(wa, other) && wa.colors.empty() && qw::readLit(wa, lit) && wa.colors.size() == wa.lighting.size() * 3);
+        const std::vector<uint8_t> rgb = wa.colors;
+        std::array<float, 64> one; one.fill(1.0f);
+        const auto atlas = qw::buildLightmapAtlas(wa, one);
+        const uint8_t* last = &atlas.pixels[(2 * 256 + 4) * 4];
+        assert(atlas.channels == 4 && atlas.pixels.size() == 256 * 256 * 4 && last[0] == 140 && last[1] == 70 && last[2] == 0 && last[3] == 140);
+        qw::appendBspModel(wa, *w);  // an item box, grey
+        assert(wa.colors.size() == wa.lighting.size() * 3);
+        auto more = bsp;
+        while (more.size() & 3) more.push_back(0);
+        auto put = [&](size_t v) { for (int i = 0; i < 4; i++) more.push_back(uint8_t(v >> 8 * i)); };
+        more.insert(more.end(), {'B', 'S', 'P', 'X'});
+        put(1);
+        const std::string name = "RGBLIGHTING";
+        more.insert(more.end(), name.begin(), name.end());
+        more.resize(more.size() + 24 - name.size());
+        put(more.size() + 8);
+        put(rgb.size());
+        more.insert(more.end(), rgb.begin(), rgb.end());
+        const auto x = qw::loadBspWorld(more);
+        assert(x && x->colors == rgb);
+        more.pop_back();
+        const auto cut = qw::loadBspWorld(more);
+        assert(cut && cut->colors.empty());
+    }
     {  // a face without light in a lit map is black, and dynamic lights still reach it
         auto wa = *w;
         wa.faces[0].lightofs = -1;

@@ -40,6 +40,9 @@ mkdir -p corpus
 - Os arquivos do Quake não entram no repositório: use os do seu jogo. Na CI as sementes são as sintéticas de `tests/render/make_basedir.py`.
 - Em 2026-12-26 foram 412 mil arquivos sem queda, depois de corrigir quatro defeitos: tipo de plano usado como índice na colisão, extensão de face e vértice fora do que cabe num inteiro, cantos de sprite e coordenada de skin.
 
+### Partida inteira sob ASan e UBSan
+Cinco clientes ao mesmo tempo, em `xvfb-run`, cada um a partir de um ponto da mesma demo (`--selftest 80 --selftest-do "5:demo_jump SEGUNDOS"`, a cada 240 s), com `--validation`. Cobre 20 minutos de jogo em dois. Marque o `demo_jump` antes de um quarto do tempo do `--selftest`: durante a pausa ele é acusado como relógio andando. Inclua sempre um pulo para 0, que esvazia o estado do servidor.
+
 ## 3. Testes ao vivo (`tests/live/`, sempre em Linux/WSL)
 Ambiente em `~/qwnext-srv`:
 - ezquakesv (branch `csqc`, `EZQUAKE_SERVER_ONLY`) e MVDSV;

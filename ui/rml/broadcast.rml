@@ -66,6 +66,7 @@
 #bc-map { position: absolute; left: 2vh; bottom: 2vh; width: 43vh; height: 43vh; }
 #bc-map .plan { display: block; width: 43vh; height: 43vh; opacity: 0.94; }
 #bc-map mk { display: block; position: absolute; width: 0; height: 0; }
+#bc-map mk.off { display: none; }
 #bc-map mk .cone { display: none; }
 #bc-map mk .glow { display: none; position: absolute; left: -3.4vh; top: -3.4vh; width: 6.8vh; height: 6.8vh; }
 #bc-map mk .dot { display: block; position: absolute; text-align: center; font-weight: 900; font-effect: shadow(0vh 0.1vh #000000e0); }

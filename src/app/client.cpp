@@ -3414,6 +3414,7 @@ int main(int argc, char** argv) {
         const qw::Ruleset rules = qw::rulesetOf(settings.ruleset);
         qw::Assets::NewArt art{settings.newWorld, settings.newWeapons, settings.newItems, rules.ownPlayer ? 0 : settings.newPlayers, !rules.ownPack, settings.weaponSkins,
                                  qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory()), {}, settings.modelArt};
+        art.colorLight = cvarInt("gl_loadlitfiles") != 0;
         if (rules.ownPlayer) std::erase_if(art.models, [](const auto& m) { return qw::isBody("progs/" + m.first + ".mdl"); });
         if (rules.ownPack) art.models.erase("backpack");
         if (const std::string own = cvar("r_playermodel").value_or(""); !rules.ownPlayer && std::find(bodies.begin(), bodies.end(), own) != bodies.end()) art.body = own;
@@ -3761,7 +3762,7 @@ int main(int argc, char** argv) {
                         for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
                     }
                 }
-            } else if (camMap != mapKey && !assets->loading()) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera
+            } else if (camMap != mapKey && !assets->map().empty() && mapKey.rfind(assets->map() + "#", 0) == 0) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera. Its models may still be coming
                 if (const auto& sp = assets->spawn()) {
                     cam = qw::Camera{};
                     for (int k = 0; k < 3; k++) cam.origin[k] = sp->origin[k];

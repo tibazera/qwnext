@@ -65,6 +65,10 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (!bsp) { p.err = "cannot read " + map; return p; }
     p.world = loadBspWorld(*bsp);
     if (!p.world) { p.err = map + " is not a loadable BSP (truncated, corrupt or Half-Life format)"; return p; }
+    if (!art.colorLight) p.world->colors.clear();
+    else if (const auto lit = vfs_.read(map.substr(0, map.size() - std::min<size_t>(map.size(), 4)) + ".lit")) {
+        if (!readLit(*p.world, *lit)) std::fprintf(stderr, "assets: the .lit file is not of this %s\n", map.c_str());
+    }
     if (const auto hulls = Collision::load(*bsp)) markWet(*p.world, *hulls);
     p.sky = skyTriangles(*p.world);
     fillBlankTextures(vfs_, map, p.world->textures);

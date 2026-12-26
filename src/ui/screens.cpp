@@ -188,6 +188,7 @@ const char* optionHint(const std::string& cmd) {
         {"gl_texturemode", "Smooth blends the dots of a texture up close; square shows each one."},
         {"gl_modulate", "Only walls and floors, lamps included. Gamma and contrast change everything."},
         {"r_fx_fog", "Things far away fade into a color. It hides distant players: off for a match."},
+        {"gl_loadlitfiles", "Lamps, lava and slime light the walls in their own colors, in maps that come with them or have a .lit file beside."},
         {"gl_miptexlevel", "Less detail on walls and floors makes players easier to see. Shows most with Quake's own textures."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
         {"cfg_load", "One click puts all of it in use: keys, mouse, HUD, graphics. The files are in the folder qwnext/configs."},
@@ -1413,6 +1414,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             pick("video", "Texture size", "gl_max_size", var("gl_max_size"), {{"256", "256"}, {"512", "512"}, {"1024", "1024"}, {"Full", "2048"}}),
             pick("video", "Texture pixels", "gl_texturemode", var("gl_texturemode").rfind("gl_nearest", 0) == 0 ? "gl_nearest_mipmap_linear" : "gl_linear_mipmap_linear", {{"Smooth", "gl_linear_mipmap_linear"}, {"Square", "gl_nearest_mipmap_linear"}}),
+            toggle("mundo", "Colored light of the map", "gl_loadlitfiles", var("gl_loadlitfiles") != "0", "On", "Off"),
             pick("mundo", "Texture detail", "gl_miptexlevel", var("gl_miptexlevel"), {{"Full", "0"}, {"Less", "1"}, {"Little", "2"}, {"Plain blocks", "3"}}),
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
@@ -2108,7 +2110,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
-        sync(m.hudModel, "bc_marks", m.cast.marks, c.marks);
+        std::vector<HudState::Cast::Mark> marks = c.marks;  // the list only grows, with hidden ones at the end: RmlUi complains of each row of a shorter one
+        if (marks.size() < m.cast.marks.size()) marks.resize(m.cast.marks.size(), {"off", "", "0", "0", "#ffffff", "none"});
+        sync(m.hudModel, "bc_marks", m.cast.marks, marks);
         sync(m.hudModel, "bc_mapimage", m.cast.mapImage, c.mapImage);
         sync(m.hudModel, "bc_time", m.cast.time, c.time);
         sync(m.hudModel, "bc_map", m.cast.map, c.map);

@@ -551,8 +551,8 @@ public:
                 texKinds_.push_back(0);
             }
             const uint32_t lmSize = atlas.size ? atlas.size : 1;
-            std::vector<uint8_t> lmPixels = atlas.size ? atlas.pixels : std::vector<uint8_t>{128};
-            lightmap_ = createImage(lmSize, lmSize, VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+            std::vector<uint8_t> lmPixels = atlas.size ? atlas.pixels : std::vector<uint8_t>(atlas.channels, 128);
+            lightmap_ = createImage(lmSize, lmSize, atlas.channels == 4 ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                                     VK_IMAGE_ASPECT_COLOR_BIT);
             upload(lightmap_, lmPixels.data(), lmPixels.size());
             lmPixels_ = std::move(lmPixels);  // whole, so that any of its rows can be sent again
@@ -834,14 +834,14 @@ public:
     }
 
     bool updateLightmap(const LightmapAtlas& atlas, std::string& err, uint32_t first, uint32_t last) override {
-        if (!lightmap_.img || atlas.size != lightmap_.w) {
+        const size_t row = size_t(atlas.size) * atlas.channels;
+        if (!lightmap_.img || atlas.size != lightmap_.w || atlas.pixels.size() != lmPixels_.size()) {
             err = "lightmap atlas size changed; reload the world";
             return false;
         }
         last = std::min(last, atlas.size);
         if (first >= last) return true;
-        lmPixels_.resize(atlas.pixels.size());
-        std::memcpy(&lmPixels_[size_t(first) * atlas.size], &atlas.pixels[size_t(first) * atlas.size], size_t(last - first) * atlas.size);
+        std::memcpy(&lmPixels_[first * row], &atlas.pixels[first * row], (last - first) * row);
         lmFirst_ = lmLast_ > lmFirst_ ? std::min(lmFirst_, first) : first;
         lmLast_ = std::max(lmLast_, last);
         return true;
@@ -854,8 +854,8 @@ public:
             destroy(b);
             b = createBuffer(lmPixels_.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
         }
-        const VkDeviceSize at = VkDeviceSize(lmFirst_) * lightmap_.w;
-        std::memcpy(static_cast<uint8_t*>(b.map) + at, &lmPixels_[at], size_t(lmLast_ - lmFirst_) * lightmap_.w);
+        const VkDeviceSize row = lmPixels_.size() / lightmap_.h, at = lmFirst_ * row;
+        std::memcpy(static_cast<uint8_t*>(b.map) + at, &lmPixels_[at], size_t(lmLast_ - lmFirst_) * row);
         imageBarrier(lightmap_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                      VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
         VkBufferImageCopy reg{};
@@ -1406,6 +1406,7 @@ private:
         vci.image = im.img;
         vci.viewType = layers == 6 ? VK_IMAGE_VIEW_TYPE_CUBE : d > 1 ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
         vci.format = fmt;
+        if (fmt == VK_FORMAT_R8_UNORM) vci.components = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_R};  // one value is a grey
         vci.subresourceRange = {aspect, 0, mips, 0, layers};
         if (vkCreateImageView(dev_, &vci, nullptr, &im.view) != VK_SUCCESS) {
             destroy(im);
