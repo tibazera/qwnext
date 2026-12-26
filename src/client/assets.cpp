@@ -507,7 +507,7 @@ static MdlModel ownBolt() {
         constexpr int kSides = 5;
         const auto ring = [&](size_t i, int k) {
             const float a = static_cast<float>(k % kSides) * 6.2831853f / kSides, r = thick * (path[i][0] <= 0 || path[i][0] >= 30 || thick > 0.3f ? 1.0f : 0.8f);
-            return MdlVertex{{path[i][0], path[i][1] + r * std::cos(a), path[i][2] + r * std::sin(a)}, {u, 0.5f}};
+            return MdlVertex{{path[i][0], path[i][1] + r * std::cos(a), path[i][2] + r * std::sin(a)}, {u, path[i][0] / 30}};  // the colour is one along it, but a texture read at one point only has no size to filter by: black dots
         };
         for (size_t i = 0; i + 1 < path.size(); i++)
             for (int k = 0; k < kSides; k++)
@@ -540,7 +540,7 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
 }
 
 Assets::Loaded Assets::readArt(const std::string& key) const {
-    if (key.rfind(kOwnBolt, 0) == 0) return {ownBolt(), {Picture{2, 1, {226, 244, 255, 255, 88, 168, 255, 255}}}};
+    if (key.rfind(kOwnBolt, 0) == 0) return {ownBolt(), {Picture{2, 1, {176, 218, 255, 255, 88, 168, 255, 255}}}};
     const size_t bar = key.find('|');
     const std::string name = key.substr(0, bar);
     const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');

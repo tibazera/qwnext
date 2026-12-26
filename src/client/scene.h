@@ -117,6 +117,7 @@ struct SceneOptions {
     const std::vector<std::string>* vwep = nullptr;
     bool explosionSprite = true;  // r_explosiontype: some kinds have none
     bool greenExplosions = false;  // r_explosiontype 8
+    float muzzleScale = 1, glowScale = 1;  // cl_muzzleflash_scale, r_powerupglow_scale: how bright those lights are
 };
 
 // ezQuake's filters of what is not worth seeing: cl_deadbodyfilter (1 bodies that lie still, 2 and 3 all of them),

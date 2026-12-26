@@ -1253,7 +1253,7 @@ public:
     void setLights(std::vector<DrawLight> lights) override { lights_ = std::move(lights); }
     void setGamma(float g) override { gamma_ = g; }
     void setFog(const Fog& f) override { fog_ = f; }
-    void setShadows(const std::vector<std::array<float, 4>>& s) override { shadows_ = s; }
+    void setShadows(const std::vector<std::array<float, 4>>& s, float dark) override { shadows_ = s; shadowDark_ = dark; }
     void setModelShade(int mode) override { modelShade_ = mode; }
     void setCaustics(float s) override { caustics_ = std::clamp(s, 0.0f, 2.0f); }
     void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.5f, 3.0f); }
@@ -2386,7 +2386,7 @@ private:
         const float zn = 4, zf = 16384;
         pc.depthA = zf / (zf - zn);
         pc.depthB = -zn * zf / (zf - zn);
-        pc.boost = hdr ? 1.7f : 1.0f;
+        pc.boost = hdr ? 1 + 0.7f * std::min(bloom_ / 0.55f, 1.0f) : 1.0f;
         pc.pixel = std::tan(cam.fovX * 3.14159265f / 360) / float(w);
         pc.wet = cam.wet;
         pc.through = water_ > 0 && water_ < 1 && !fastTurb_ ? 1 - water_ : 1;  // opaque water hides by its depth
@@ -2819,7 +2819,7 @@ private:
         float* lb = static_cast<float*>(lightBuf_.map);
         lb[0] = static_cast<float>(nLights);
         lb[1] = gamma_;
-        lb[2] = hdr ? 0.8f : 0.0f;
+        lb[2] = hdr ? 0.8f * std::min(bloom_ / 0.55f, 1.0f) : 0.0f;
         lb[3] = hdr ? 1.6f : 0.0f;
         lb[4] = contrast_;
         lb[5] = mapLight_;
@@ -2832,6 +2832,7 @@ private:
         lb[12] = static_cast<float>(nShadows);
         lb[13] = caustics_;
         lb[14] = refraction_ > 1 ? 1.0f : 0.0f;
+        lb[15] = shadowDark_;
         lb += 12;
         for (size_t i = 0; i < nShadows; i++) std::memcpy(lb + 4 + 4 * (2 * kMaxLights + i), shadows_[i].data(), 4 * sizeof(float));
         for (size_t i = 0; i < nLights; i++) {
@@ -3171,7 +3172,7 @@ private:
     Buffer fxBuf_;
     std::vector<float> fxDies_;  // when each slot's particle dies
     uint64_t fxTail_ = 0, fxHead_ = 0;
-    float fxClock_ = 0, bloom_ = 0;
+    float fxClock_ = 0, bloom_ = 0, shadowDark_ = 1;
     Image hdr_, bloomImg_[kBloomLevels];
     // Overlay.
     VkPipeline uiPipeline_ = VK_NULL_HANDLE;

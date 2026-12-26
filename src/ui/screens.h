@@ -128,6 +128,7 @@ public:
     void hover(float x, float y);
     void button(float x, float y, bool down);  // raw left button, for dragging (console scrollbar)
     void wheel(float dy);  // SDL wheel units, positive = away from the user
+    void release();  // the left button came up: a bar of Settings stops following the mouse (click presses and lets go at once)
     Menu::Action click(float x, float y);  // pixels; the action of the button hit, if any
     bool buttonCentre(Menu::Action a, float& x, float& y);
     bool firstCentre(const char* tag, float& x, float& y);  // first element of that tag in the menu (page selftest)

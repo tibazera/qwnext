@@ -286,11 +286,15 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
         if (!playerCurrent(p, j)) continue;
         const Motion::Pose o = pose(j);
-        if (opt.powerupGlow == 1 || (opt.powerupGlow == 2 && j != track)) effectLight(p.playerStates[j].effects, o.origin, out);
+        if (opt.powerupGlow == 1 || (opt.powerupGlow == 2 && j != track)) {
+            const size_t before = out.lights.size();
+            effectLight(p.playerStates[j].effects, o.origin, out);
+            for (size_t k = before; k < out.lights.size(); k++) for (float& c : out.lights[k].color) c *= opt.glowScale;
+        }
         if (opt.muzzleFlash != 0 && !(opt.muzzleFlash == 2 && j == track) && p.muzzleFlash[j] >= 0 && now >= p.muzzleFlash[j] && now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
             const float yaw = o.angles[1] / 57.29578f, pitch = o.angles[0] / 57.29578f;
             const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
-            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f, 0.98f, 0.65f}});
+            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f * opt.muzzleScale, 0.98f * opt.muzzleScale, 0.65f * opt.muzzleScale}});
         }
     }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it

@@ -4,6 +4,7 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 
 `qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S [--selftest-eof]] [--timedemo]`
 
+- **`+COMANDO`:** como no Quake, `+map dm3 +fov 110` roda as linhas depois da config e do `autoexec.cfg` (`Options::startLines`).
 - **Janela:** SDL3 (`SDL_WINDOW_VULKAN`, redimensionável). As extensões de instância vêm de `SDL_Vulkan_GetInstanceExtensions`, a superfície de `SDL_Vulkan_CreateSurface` na `VkInstance` do renderizador. `Renderer::attachSurface` assume a superfície e a destrói no final.
 - **Desenho:** `Renderer::present` desenha exatamente como as capturas e copia a imagem para a swapchain com `vkCmdBlitImage`. Assim a janela e o `qwnext-view` usam o mesmo caminho (critério A6).
   - Swapchain FIFO em UNORM, para não reaplicar sRGB nas cores da paleta.
@@ -13,7 +14,7 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 - **Demo:** `DemoPlayer` avança no tempo real.
   - A cada `svc_serverdata` (primeiro mapa ou troca), `Assets::loadMap` recarrega o mundo e esquece os modelos.
   - `buildScene` dá a câmera; sem jogador atual, a câmera fica onde estava (fallback da M2-D4).
-- **Teclas:** Espaço pausa e retoma, Tab passa para o próximo jogador atual, Esc sai.
+- **Teclas:** Espaço pausa e retoma uma demo gravada; no QTV passa para o próximo jogador, como o `+jump` de quem assiste; Tab passa para o próximo jogador atual, Esc sai.
 - **HUD provisório:** o título da janela mostra mapa, origem (demo), estado (playing, paused ou end), tempo da demo e nome do jogador acompanhado. O HUD em RmlUi (M2-D3) substitui isso.
 - **`--selftest S`:** toca a demo em 4x durante S segundos de relógio:
   - pausa aos 25% e confere que o relógio da demo não anda até os 35%;

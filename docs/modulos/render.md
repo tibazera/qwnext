@@ -342,7 +342,7 @@ Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity
 
 `Renderer::setLights` recebe até 32 `DrawLight` (origem, raio; o `MAX_DLIGHTS` do Quake) que vão para um uniform buffer no conjunto 2 (`std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; }`), reescrito a cada quadro depois da espera da fence. Em superfície com lightmap, o `world.frag` soma `(raio - distância) / 127,5` por luz (R_AddDynamicLights, em luxels na escala do lightmap, onde 128 é a luz normal). Num modelo alias, a mesma soma entra no ambiente, calculada na CPU pela origem da entidade e limitada a 1,5 (o teto de 192 do GLQuake). ponytail: a distância usa a posição em espaço de modelo, então uma porta ou plataforma deslocada recebe a luz no lugar errado; corrigir passando a origem do submodelo quando incomodar.
 
-**Teto da luz nas paredes.** A luz de uma superfície para em 2 vezes a textura, como no `R_BuildLightMap`. Com o bloom ligado há ainda um limite suave para a parte dinâmica (`count.w` = 1,6): um clarão encostado na parede chega perto desse valor sem passar, na mesma cor. Sem ele, o raio batendo numa parede a 24 unidades somava 3,5 vezes a textura e a tela ficava branca.
+**Teto da luz nas paredes.** A luz de uma superfície para em 2 vezes a textura, como no `R_BuildLightMap`. Com o bloom ligado há ainda um limite suave para a parte dinâmica (`count.w` = 1,6): um clarão encostado na parede chega perto desse valor sem passar, na mesma cor. Sem ele, o raio batendo numa parede a 24 unidades somava 3,5 vezes a textura e a tela ficava branca. Esse limite também depende da textura: a parte dinâmica só ocupa o que falta para a parede chegar ao branco (no mínimo 0,1), então mármore claro continua com desenho debaixo do clarão e parede escura acende como antes. Sem bloom vale só o limite do Quake.
 
 ### Água transparente (`r_wateralpha`)
 
@@ -503,7 +503,11 @@ Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap 
 
 Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair do `limpo` devolver as luzes. As cores da tela (`v_*cshift`) ficam como o jogador deixou.
 
-**`r_shaftlook`** (Efeitos, "Lightning bolt"): 1 desenha o nosso raio (padrão; núcleo fino e dois fios, criado em `ownBolt`, 40 formas por segundo), 0 o modelo do Quake (`classico`, `competitivo` e `minimo` usam este). Vale também para os raios desenhados pelo módulo CSQC, assim como `r_shaftglow`.
+**`r_shaftlook`** (Efeitos, "Lightning bolt"): 1 desenha o nosso raio (padrão; núcleo fino e dois fios, criado em `ownBolt`, 40 formas por segundo), 0 o modelo do Quake. Vale também para os raios desenhados pelo módulo CSQC, assim como `r_shaftglow`.
+
+O perfil não mexe em `r_shaftlook`: o raio é escolha do jogador, e os dois ficam no menu.
+
+**Brilho sem estourar o branco:** `fx.frag` cobre o fundo na proporção da cor somada, e `world.frag` limita a luz dinâmica ao que falta para o branco; assim explosão e raio aparecem também sobre parede clara. Normal de triângulo menor que um pixel vale "para cima" (`facing`), e o raio fino tem coordenada de textura que varia ao longo dele: sem isso o filtro de textura devolvia pontos pretos.
 
 ### Resolução alvo dos benchmarks
 

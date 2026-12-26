@@ -31,6 +31,7 @@ public:
     float boltGlow = 1;  // r_shaftglow
     bool marks = true;  // fx_marks: what the new ones leave on walls and floors
     float amount = 1, size = 1, time = 1;  // fx_amount, fx_size, fx_time: how many small pieces, how large, how long they last
+    float alpha = 1, blastAlpha = 1;  // fx_alpha, fx_explosions_alpha: how visible all of them and the explosions are
     int blastColor = -1, trailColor = -1, bloodColor = -1;  // fx_explosion_color and the like: 0xRRGGBB, -1 = as made
     float blood = 1;        // r_blood, 0 to 3: how much of it
     // Emits the parser's events not seen yet and the hits of its active beams. solid (may be null) is the map: impacts

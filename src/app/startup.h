@@ -25,6 +25,7 @@ struct Options {
     std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
     std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
     bool validation = false;
+    std::string startLines;  // +map dm3 +skill 2: console lines, run after the config and autoexec.cfg, as in Quake
 
     bool parse(int argc, const char* const* argv);  // false: something is not understood, or two things exclude each other
 };

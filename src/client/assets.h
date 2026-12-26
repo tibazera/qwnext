@@ -108,7 +108,7 @@ public:
         for (auto& both : slotSkins_) for (SlotSkin& s : both)
             if (s.name == name) s.colors = -2;  // no player has these colours: the next resolve rebuilds the slot
     }
-    std::vector<DrawLight> lights(const Scene& scene, bool colored, float rocket = 1, int trail = 1) const {  // colored: r_colorlights; rocket: r_rocketlight, 0 to 1; trail: r_rockettrail, 8 is blue and 10 green
+    std::vector<DrawLight> lights(const Scene& scene, bool colored, float rocket = 1, int trail = 1, float scale = 1) const {  // scale: r_dynamic_scale, how bright; colored: r_colorlights; rocket: r_rocketlight, 0 to 1; trail: r_rockettrail, 8 is blue and 10 green
         std::vector<DrawLight> out;
         for (const SceneLight& l : scene.lights) {
             if (l.extra && !colored) continue;
@@ -121,6 +121,7 @@ public:
                 if (colored && (trail == 8 || trail == 10)) out.back().color[0] = 0.45f, out.back().color[1] = trail == 8 ? 0.85f : 1.35f, out.back().color[2] = trail == 8 ? 1.35f : 0.45f;
                 else if (colored) out.back().color[0] = 1.35f, out.back().color[1] = 0.85f, out.back().color[2] = 0.45f;
             }
+        for (DrawLight& l : out) for (float& c : l.color) c *= scale;
         return out;
     }
 private:

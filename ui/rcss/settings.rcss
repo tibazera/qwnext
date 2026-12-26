@@ -28,6 +28,14 @@ swatch.on { border-color: #ffffff; }
 .cfg-row.wide { min-height: 64dp; align-items: flex-start; padding: 8dp 20dp; }
 .cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
 .cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; margin: 3dp 0; }
+/* A bar as a volume control: 21 steps side by side, the first one is nothing. */
+.cfg-row.wide sw.seg { flex: 0 0 24dp; width: 24dp; margin: 0; }
+seg { display: block; width: 22dp; height: 16dp; margin: 10dp 2dp 10dp 0; background-color: #ffffff1c; cursor: pointer; }
+seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: border-box; }
+seg.on { background-color: #ff8c1a; }
+seg:hover { background-color: #ffffffa0; }
+seg.none.on { background-color: #ffffff60; }
+.cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; width: 160dp; margin-left: 8dp; height: 36dp; line-height: 34dp; padding: 0 4dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }

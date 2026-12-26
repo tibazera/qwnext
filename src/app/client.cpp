@@ -182,7 +182,7 @@ int main(int argc, char** argv) {
     } relaunch;
     Options options;
     if (!options.parse(argc, argv)) return usage();
-    auto& [updateUrl, updatedTo, basedir, game, demoPath, server, track, w, h, sized, selftest, timedemo, capped, selftestEof, selftestScores, selftestDo, uiDir, uiFont, configPath, captureOut, captureFirst, pageName, pageOut, pageQuery, uiSource, selftestBad, validation] = options;
+    auto& [updateUrl, updatedTo, basedir, game, demoPath, server, track, w, h, sized, selftest, timedemo, capped, selftestEof, selftestScores, selftestDo, uiDir, uiFont, configPath, captureOut, captureFirst, pageName, pageOut, pageQuery, uiSource, selftestBad, validation, startLines] = options;
     qw::RendererOptions opt;
     opt.validation = validation;
     std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
@@ -1267,7 +1267,7 @@ int main(int argc, char** argv) {
             else if (!followNext(1)) console.print("nobody to follow");
             return;
         }
-        if (watching() && !flying && (c == "+jump" || c == "+movedown")) { followNext(c == "+jump" ? 1 : -1); return; }
+        if (watching() && !flying && (c == "+jump" || c == "+movedown")) { autoTrack = false; followNext(c == "+jump" ? 1 : -1); return; }
         if (c == "track") {  // track NAME or its number in "users"; track off: the free camera
             if (!watching()) { console.print("track: only while watching"); return; }
             const std::string who = rest();
@@ -2241,8 +2241,8 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
-                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"},
-                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"},
+                {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"},
+                {"classico", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"},
                 {"qwnext", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
                 {"medio", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 4; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
                 {"alto", "r_msaa 4; r_shadows 1; gl_caustics 1; r_refraction 1; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
@@ -2252,12 +2252,12 @@ int main(int argc, char** argv) {
                 {"eyecandy", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 1; gl_coronas 0; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.3"},
                 {"higheyecandy", "r_msaa 4; r_shadows 1; gl_caustics 1; r_refraction 2; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.6"},
                 {"maximo", "r_msaa 8; r_shadows 1; gl_caustics 1; r_refraction 2; gl_coronas 1; r_anisotropy 16; r_newart 1; r_fastsky 0; r_drawflat 0; r_fastturb 0; r_dynamic 1; r_particles 2; r_bloom 1; r_colorlights 1; r_sky3d 1; r_wateralpha 0.6; r_drawviewmodel 1; r_fullbright 0; renderscale 100; gl_powerupshells 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; fx_explosions 1; fx_trails 1; fx_impacts 1; fx_blood 1; fx_teleports 1; fx_lightning 1; r_shaftglow 0.6"},
-                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1; r_shaftlook 0"}};
+                {"minimo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 1; r_fastturb 1; r_dynamic 0; r_particles 0; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 0; r_fullbright 1; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"}};
             static const std::map<std::string, const char*> english = {{"minimum", "minimo"}, {"competitive", "competitivo"}, {"medium", "medio"}, {"optimized", "qwnext"}, {"high", "alto"}, {"maximum", "maximo"}, {"classic", "classico"}, {"fastest", "minimo"}, {"faithful", "classico"}, {"clear", "limpo"}, {"fast", "competitivo"}};
             const auto en = w.size() == 2 ? english.find(w[1]) : english.end();
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
             if (it == presets.end()) { console.print("usage: gfx_preset fastest | fast | faithful | clear | medium | eyecandy | higheyecandy | maximum"); return; }
-            for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "r_shaftlook 1", "gl_powerupshells 0"}) runCommand(qw::Console::split(st));  // what only some of them change
+            for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "gl_powerupshells 0"}) runCommand(qw::Console::split(st));  // what only some of them change
             for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
             if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
             settings.gfxPreset = it->first;
@@ -3014,7 +3014,7 @@ int main(int argc, char** argv) {
         if (key.empty()) return nullptr;
         if (auto b = settings.binds.find(key); b != settings.binds.end()) return &b->second;
         const auto& kPlayKeys = qw::Settings::defaultBinds();
-        if (!playing() && !release && (!watching() || (demo && key == "space"))) return nullptr;  // Space pauses a demo
+        if (!playing() && !release && (!watching() || (demo && !demo->live() && key == "space"))) return nullptr;  // Space pauses a demo; on QTV it is the next player
         auto d = kPlayKeys.find(key);
         if (d == kPlayKeys.end()) return nullptr;
         for (const auto& [k, line] : settings.binds)  // a command the user moved to another key leaves its default key
@@ -3039,6 +3039,7 @@ int main(int argc, char** argv) {
     double tLoop = 0, tUi = 0, tPresent = 0;
     for (const std::string& dir : {basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
+    if (!startLines.empty()) runText(startLines);
     if (const std::string first = qw::lowerName(cvar("cl_onload").value_or("menu")); !goodPending && !hasSource() && pageOut.empty() && first != "menu") {  // where the client opens
         if (first == "browser") screens->setPage("servers");
         else if (first == "demos") screens->setPage("demos");
@@ -3330,7 +3331,7 @@ int main(int argc, char** argv) {
                 } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) {
                     if (!ev.key.repeat) runBind(*l, true);
                 } else {
-                    if (ev.key.key == SDLK_SPACE && demo) demo->setPaused(!demo->paused());
+                    if (ev.key.key == SDLK_SPACE && demo && !demo->live()) demo->setPaused(!demo->paused());
                     if (demo && (ev.key.key == SDLK_RIGHT || ev.key.key == SDLK_LEFT))  // unbound arrows: 10 s jumps, x2 / /2 speed
                         runBind(ev.key.key == SDLK_RIGHT ? "demo_jump +10" : "demo_jump -10", true);
                     if (demo && (ev.key.key == SDLK_UP || ev.key.key == SDLK_DOWN)) {
@@ -3358,6 +3359,7 @@ int main(int argc, char** argv) {
                     rawPressed = true;
                 } else if (menu.open) act(screens->click(ev.button.x * mouseScale, ev.button.y * mouseScale));
             }
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) screens->release();
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT && rawPressed) {
                 screens->button(ev.button.x * mouseScale, ev.button.y * mouseScale, false);
                 rawPressed = false;
@@ -3807,7 +3809,7 @@ int main(int argc, char** argv) {
                 if (const auto it = ps.serverinfo.find(key); it != ps.serverinfo.end() && !it->second.empty()) shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {(settings.chaseCam && !playing()) || splitCount() > 1, &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
-                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
+                                                                              cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8, std::clamp(cvarFloat("cl_muzzleflash_scale"), 0.0f, 1.0f), std::clamp(cvarFloat("r_powerupglow_scale"), 0.0f, 1.0f)});
             if (demo) demo->watch(scene.tracked);
             static int followed = -1;
             qw::pickViews(ps, scene.tracked, static_cast<size_t>(splitCount() - 1), split, followed);
@@ -3862,7 +3864,7 @@ int main(int argc, char** argv) {
             effects.gore = cvarInt("fx_blood"), effects.gates = cvarInt("fx_teleports"), effects.bolts = cvarInt("fx_lightning");
             effects.marks = cvarInt("fx_marks") != 0;
             effects.boltGlow = shaftGlow;
-            effects.amount = std::clamp(cvarFloat("fx_amount"), 0.0f, 3.0f), effects.size = std::clamp(cvarFloat("fx_size"), 0.2f, 3.0f), effects.time = std::clamp(cvarFloat("fx_time"), 0.2f, 3.0f);
+            effects.amount = std::clamp(cvarFloat("fx_amount"), 0.0f, 3.0f), effects.size = std::clamp(cvarFloat("fx_size"), 0.2f, 3.0f), effects.time = std::clamp(cvarFloat("fx_time"), 0.2f, 3.0f), effects.alpha = std::clamp(cvarFloat("fx_alpha"), 0.0f, 1.0f), effects.blastAlpha = std::clamp(cvarFloat("fx_explosions_alpha"), 0.0f, 1.0f);
             effects.blastColor = rgb("fx_explosion_color", -1), effects.trailColor = rgb("fx_trail_color", -1), effects.bloodColor = rgb("fx_blood_color", -1);
             effects.blood = std::clamp(cvarFloat("r_blood"), 0.0f, 3.0f);
             effects.explosions = particles.explosions = cvarInt("r_explosiontype");
@@ -4551,6 +4553,7 @@ int main(int argc, char** argv) {
             screens->setMaps(std::move(here));
             mapsListed = true;
         }
+        if (!menu.open || screens->page() != "home") mapsListed = false;  // a map put there meanwhile
         if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
         else if (const bool wanted = hubShown && screens->page() == "demos"; !demosListed || wanted != hubListed) {
             demosListed = true;
@@ -4958,7 +4961,7 @@ int main(int argc, char** argv) {
             hurt = std::max(0.0, hurt - 150 * past);
             bonus = std::max(0.0, bonus - 100 * past);
             if (ps->damageCount > hurtSeen) hurt = std::min(150.0, hurt + 3 * std::max(10.0, (ps->damageArmor + ps->damageBlood) * 0.5)) * std::clamp(strength("v_damagecshift"), 0.0, 1.0);
-            if (ps->bonusCount > bonusSeen && strength("cl_bonusflash") > 0) bonus = 50;
+            if (ps->bonusCount > bonusSeen && strength("cl_bonusflash") > 0) bonus = 50 * std::min(strength("cl_bonusflash"), 1.0);
             hurtSeen = ps->damageCount;
             bonusSeen = ps->bonusCount;
             const auto t = qw::screenTint(ps->stats[0] > 0 ? ps->stats[15] : 0, hurt, ps->damageArmor > 0, bonus, strength);
@@ -5045,7 +5048,7 @@ int main(int argc, char** argv) {
             bool fxClear = false;
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear, collision ? &*collision : nullptr);
             r->addFx(fresh, effects.clock(scene.now), fxClear);
-            r->setBloom(settings.bloom ? 0.55f : 0.0f);
+            r->setBloom(settings.bloom ? 0.55f * std::clamp(cvarFloat("r_bloom_scale"), 0.02f, 1.0f) : 0.0f);
             float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;
             if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
                 const auto& si = parser()->serverinfo;
@@ -5119,11 +5122,11 @@ int main(int argc, char** argv) {
                 r->setDrawFlat(flat == 1 || flat == 2, flat == 1 || flat == 3, floors, walls, std::clamp(cvarInt("r_drawflat_mode"), 0, 2));
             }
             r->setFastTurb(settings.fastTurb);
-            r->setShadows(hasSource() ? qw::shadowsOf(scene, cvarInt("r_shadows"), cam.origin) : std::vector<std::array<float, 4>>{});
+            r->setShadows(hasSource() ? qw::shadowsOf(scene, cvarInt("r_shadows"), cam.origin) : std::vector<std::array<float, 4>>{}, std::clamp(cvarFloat("r_shadows_scale"), 0.0f, 1.0f));
             r->setRefraction(static_cast<int>(cvarFloat("r_refraction")));
             r->setModelShade(cvarInt("gl_smoothmodels") == 1 ? 1 : cvarInt("gl_smoothmodels") == 0 ? 2 : 0);
             r->setCaustics(settings.fastTurb ? 0.0f : cvarFloat("gl_caustics"));
-            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail")) : std::vector<qw::DrawLight>{});
+            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail"), std::clamp(cvarFloat("r_dynamic_scale"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;

@@ -47,6 +47,13 @@ bool Options::parse(int argc, const char* const* argv) {
             if (!line) return false;
             selftestDo.push_back({std::atof(argv[i]), line + 1});
         }
+        else if (argv[i][0] == '+' && argv[i][1]) {
+            startLines += std::string(startLines.empty() ? "" : "\n") + (argv[i] + 1);
+            while (i + 1 < argc && argv[i + 1][0] != '+' && std::strncmp(argv[i + 1], "--", 2) != 0) {
+                const std::string word = argv[++i];
+                startLines += word.empty() || word.find_first_of(" ;") != std::string::npos ? " \"" + word + "\"" : " " + word;
+            }
+        }
         else return false;
     }
     if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0 || (timedemo && (demoPath.empty() || selftest > 0))) return false;

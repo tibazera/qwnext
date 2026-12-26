@@ -64,6 +64,11 @@ void look(vec3 n, vec3 bent, vec3 view, float edge) {
     }
 }
 #endif
+vec3 facing() {  // of the triangle; one thinner than a pixel may have none, and dividing by 0 would paint it black
+    vec3 n = cross(dFdx(wpos), dFdy(wpos));
+    float l = length(n);
+    return l > 0.0 ? n / l : vec3(0.0, 0.0, 1.0);
+}
 void paint() {
     if (KIND > 8.5) {  // what a wall hides of a player (gl_spec_xray)
         color = vec4(pc.tint, 1.0) * 0.6;
@@ -175,7 +180,7 @@ void paint() {
             light = light * (1.0 + dl.more.y * (net - 0.35)) + dl.more.y * net * 0.12;  // the second part shows where the map has no light
         }
         if (dl.more.x > 0.0 && pc.eye.z > wpos.z) {  // floors: what is seen from above
-            vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
+            vec3 n = facing();
             float dark = 0.0;
             if (abs(n.z) > 0.7)
                 for (int i = 0; i < int(dl.more.x); i++) {
@@ -184,16 +189,20 @@ void paint() {
                     float high = max(d.z - 28.0, 0.0) / 122.0;  // above the ground it is on: wider and fainter
                     dark = max(dark, (1.0 - smoothstep(0.35, 1.0, length(d.xy) / (dl.shade[i].w * (1.0 + high)))) * (1.0 - high));
                 }
-            light *= 1.0 - 0.6 * dark;
+            light *= 1.0 - 0.6 * dl.more.w * dark;
         }
         vec3 dyn = vec3(0.0);
         for (int i = 0; i < int(dl.count.x); i++) dyn += dl.lightColor[i].rgb * (max(dl.light[i].w - distance(wpos, dl.light[i].xyz), 0.0) / 127.5);
         float most = max(dyn.r, max(dyn.g, dyn.b));
-        if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
+        if (dl.count.w > 0.0 && most > 0.0) {  // a flash beside a wall keeps its colour, and a pale wall its picture: it only fills what is left up to white
+            float pale = max(max(t.r, max(t.g, t.b)), 0.05), lit = max(light.r, max(light.g, light.b));
+            float room = min(max(1.0 - pale * lit, 0.1) / pale, dl.count.w);
+            dyn *= room * (1.0 - exp(-most / room)) / most;
+        }
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
     else if (pc.shade != vec2(0.0))  // an alias model, lit from above and one side
-        light *= dot(pc.shade, pc.shade) < 1.0 ? lmuv.x : 1.0 - 0.4 * dot(normalize(cross(dFdx(wpos), dFdy(wpos))), vec3(pc.shade * 0.5, 0.7071));
+        light *= dot(pc.shade, pc.shade) < 1.0 ? lmuv.x : 1.0 - 0.4 * dot(facing(), vec3(pc.shade * 0.5, 0.7071));
     color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (KIND < 0.0 ? -KIND : 1.0);
 }
 void fogged() {

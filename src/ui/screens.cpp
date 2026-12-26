@@ -90,6 +90,7 @@ struct Opt {
     bool sel = false;  // the row the arrow keys are on
     std::string icon = {};  // a picture before the name
     bool wide = false;      // swatches with words: more room for them
+    bool bar = false;       // the swatches are the steps of one bar, as a volume control
     bool operator==(const Opt&) const = default;
 };
 
@@ -125,6 +126,8 @@ const char* optionHint(const std::string& cmd) {
         {"cl_gibfilter", "Hide the pieces of whoever blew up."},
         {"cl_muzzleflash", "The light of each shot."},
         {"r_dynamic", "Rockets, explosions and shots light up the walls near them."},
+        {"fx_alpha", "Every effect of ours, fainter or as it was made."},
+        {"fx_explosions_alpha", "How much an explosion hides of what is behind it."},
         {"gl_simpleitems", "Items as flat pictures that always face you: easy to tell apart."},
         {"gl_polyblend", "All the colors that cover the screen: hits, items, powerups, water."},
         {"cl_bob", "The view goes up and down with each step."},
@@ -148,6 +151,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_newart_items", "Armor, health, ammo and powerups on the map."},
         {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
         {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
+        {"hud_pictures", "Numbers, faces and weapons of the ezQuake elements. Choosing one changes to that HUD style."},
         {"tp_loc_color", "In team messages the place wears the color of its item: red armour, quad, water."},
         {"cl_nopred", "Your view answers the keys at once. Off: only after your ping."},
         {"cl_predict_half", "Half: they overshoot less when they turn, but your aim must lead them."},
@@ -414,6 +418,7 @@ struct Screens::Impl {
     // control hidden in each button, changing section took up to 0.3 s.
     struct RowClick : Rml::EventListener {
         Impl* m = nullptr;
+        std::string held;  // the bar the button went down on: it follows the mouse until the button is up
         void ProcessEvent(Rml::Event& ev) override;
     } rowClick;
     void showRows(std::vector<Opt> now);
@@ -1279,6 +1284,26 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
             return words(tab, label, cmd.c_str(), std::move(s));
         };
+        // An effect's strength, as a volume control: nothing at the left end, TOP at the right one, and FULL is what reads 100%.
+        // SWITCH: the command that turns the effect off and on, where its strength is another one's.
+        constexpr int kSteps = 20;
+        auto bar = [&](const char* tab, const char* label, const std::string& cmd, float now, float top, float full = 1, const std::string& onOff = "", bool on = true) {
+            Opt o{tab, m.t(label), "", "", "", "", false};
+            if (!on) now = 0;
+            const int at = now <= 0 ? 0 : std::clamp(static_cast<int>(std::lround(now / top * kSteps)), 1, kSteps);
+            for (int i = 0; i <= kSteps; i++) {
+                std::string line = cmd + " " + num(top * static_cast<float>(i) / kSteps, "%g");
+                if (!onOff.empty()) line = i == 0 ? onOff + " 0" : on ? line : onOff + " 1; " + line;
+                Swatch w{"transparent", line, i ? i <= at : at == 0};
+                w.look = "seg";
+                o.swatches.push_back(std::move(w));
+            }
+            o.value = now <= 0 ? m.t("Off") : num(now / full * 100, "%.0f") + "%";
+            o.cmd = onOff.empty() ? cmd : onOff;
+            o.wide = o.bar = true;
+            return o;
+        };
+        const auto real = [&](const char* name) { return std::strtof(var(name).c_str(), nullptr); };
         auto presetRow = [&](size_t k) {  // one row each: the name, what it changes, and the button
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
@@ -1419,11 +1444,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("video", "All settings", "cfg_reset", {{"transparent", "cfg_reset", false, m.t("Reset everything")}, {"transparent", "cfg_reset undo", false, m.t("Undo the reset")}}),
             mapColors("Water", 0),
             mapColors("Under water", 5),
-            words("cores", "Tint inside liquids", "v_contentblend", [&] {
-                std::vector<Swatch> s;
-                for (int v : {0, 25, 50, 100}) s.push_back({"transparent", "v_contentblend " + num(v / 100.f, "%.2f"), settings.contentBlend == v, v ? std::to_string(v) + "%" : m.t("Off")});
-                return s;
-            }()),
+            bar("cores", "Tint inside liquids", "v_contentblend", settings.contentBlend / 100.f, 1),
             mapColors("Sky", 4),
             mapColors("Slime", 1),
             mapColors("Lava", 2),
@@ -1503,7 +1524,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
+                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -1526,30 +1547,31 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
             pick("efeitos", "Teleport look", "fx_teleports", var("fx_teleports"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
             pick("efeitos", "Lightning on walls", "fx_lightning", var("fx_lightning"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Particles: how many", "fx_amount", var("fx_amount"), {{"Few", "0.3"}, {"Less", "0.6"}, {"Normal", "1"}, {"Double", "2"}, {"Triple", "3"}}),
+            bar("efeitos", "Effects: how visible", "fx_alpha", real("fx_alpha"), 1),
+            bar("efeitos", "Explosions: how visible", "fx_explosions_alpha", real("fx_explosions_alpha"), 1),
+            bar("efeitos", "Particles: how many", "fx_amount", real("fx_amount"), 3),
             pick("efeitos", "Particles: size", "fx_size", var("fx_size"), {{"Tiny", "0.4"}, {"Small", "0.7"}, {"Normal", "1"}, {"Large", "1.5"}}),
             pick("efeitos", "Particles: how long", "fx_time", var("fx_time"), {{"Brief", "0.4"}, {"Shorter", "0.7"}, {"Normal", "1"}, {"Longer", "1.6"}}),
             tints("efeitos", "Color of explosions", "fx_explosion_color"),
             tints("efeitos", "Color of rocket and grenade trails", "fx_trail_color"),
             tints("efeitos", "Color of blood", "fx_blood_color"),
             toggle("efeitos", "Marks on walls and floors", "fx_marks", var("fx_marks") != "0", "On", "Off"),
-            pick("efeitos", "Weapon in hand", "r_drawviewmodel", bobText(settings.drawViewModel), {{"Hidden", "0"}, {"Faint", "0.25"}, {"Half", "0.5"}, {"Visible", "1"}}),
+            bar("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, 1),
             pick("efeitos", "Eye height", "v_viewheight", var("v_viewheight"), {{"Lower", "-4"}, {"As in Quake", "0"}, {"Higher", "4"}}),
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
             pick("efeitos", "My lightning bolt follows", "cl_fakeshaft", num(settings.fakeShaft, "%g"), {{"The server", "0"}, {"In between", "0.5"}, {"My crosshair", "1"}}),
-            pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Quake's", "0"}, {"Ours, thin", "1"}}),
-            pick("efeitos", "Glow of the lightning gun", "r_shaftglow", var("r_shaftglow"), {{"None", "0"}, {"Soft", "0.3"}, {"Strong", "0.6"}, {"Full", "1"}}),
-            step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
-                 "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
+            pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Thick, the first one", "0"}, {"Thin, the new one", "1"}}),
+            bar("efeitos", "Glow of the lightning gun", "r_shaftglow", real("r_shaftglow"), 1),
+            bar("efeitos", "Lightning opacity", "r_shaftalpha", real("r_shaftalpha"), 1),
             tints("efeitos", "Color of rockets", "gl_custom_rocket_color"),
             tints("efeitos", "Color of grenades", "gl_custom_grenade_color"),
             tints("efeitos", "Color of nails", "gl_custom_spike_color"),
             tints("efeitos", "Color of the lightning", "gl_custom_lg_color"),
             toggle("efeitos", "Nails in flight", "cl_hidenails", var("cl_hidenails") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Rockets in flight", "cl_hiderockets", var("cl_hiderockets") != "0", "Hidden", "Shown"),
-            pick("efeitos", "Blood", "r_blood", num(std::strtof(var("r_blood").c_str(), nullptr), "%g"), {{"Off", "0"}, {"1x", "1"}, {"2x", "2"}, {"3x", "3"}}),
+            bar("efeitos", "Blood", "r_blood", real("r_blood"), 3),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
                 for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), std::strtof(var("cl_rollangle").c_str(), nullptr) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
@@ -1559,26 +1581,27 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 {"transparent", "v_kicktime 0", var("v_kicktime") == "0", m.t("Off")},
                 {"transparent", "v_kicktime 0.5; v_kickroll 0.6; v_kickpitch 0.6", var("v_kicktime") != "0", m.t("As in Quake")}}),
             pick("efeitos", "Explosions", "r_explosiontype", var("r_explosiontype"), {{"Full", "0"}, {"Big", "7"}, {"Green", "8"}, {"Fireball only", "1"}, {"Sparks only", "9"}, {"Teleport splash", "2"}, {"Small", "3"}, {"Blood", "4"}, {"Gunshots", "5"}, {"Blob", "6"}, {"None", "10"}}),
-            pick("efeitos", "Flash when you take damage", "v_damagecshift", var("v_damagecshift"), {{"Off", "0"}, {"Weak", "0.1"}, {"Normal", "0.2"}, {"Strong", "0.5"}}),
-            toggle("efeitos", "Flash when you take an item", "cl_bonusflash", var("cl_bonusflash") != "0", "On", "Off"),
+            bar("efeitos", "Flash when you take damage", "v_damagecshift", real("v_damagecshift"), 0.5f, 0.5f),
+            bar("efeitos", "Flash when you take an item", "cl_bonusflash", real("cl_bonusflash"), 1),
             toggle("efeitos", "Outline of quad and pentagram", "gl_powerupshells", var("gl_powerupshells") != "0", "On", "Off"),
-            toggle("efeitos", "Glow of quad and pentagram", "r_powerupglow", var("r_powerupglow") != "0", "On", "Off"),
+            bar("efeitos", "Glow of quad and pentagram", "r_powerupglow_scale", real("r_powerupglow_scale"), 1, 1, "r_powerupglow", var("r_powerupglow") != "0"),
             toggle("efeitos", "Weapon recoil", "v_gunkick", var("v_gunkick") != "0", "On", "Off"),
             toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Backpacks", "cl_backpackfilter", var("cl_backpackfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Gibs", "cl_gibfilter", var("cl_gibfilter") != "0", "Hidden", "Shown"),
-            toggle("efeitos", "Muzzle flashes", "cl_muzzleflash", var("cl_muzzleflash") != "0", "On", "Off"),
-            toggle("efeitos", "Rocket light", "r_rocketlight", var("r_rocketlight") != "0", "On", "Off"),
-            toggle("efeitos", "Explosion light", "r_explosionlight", var("r_explosionlight") != "0", "On", "Off"),
+            bar("efeitos", "Muzzle flashes", "cl_muzzleflash_scale", real("cl_muzzleflash_scale"), 1, 1, "cl_muzzleflash", var("cl_muzzleflash") != "0"),
+            bar("efeitos", "Rocket light", "r_rocketlight", real("r_rocketlight"), 1),
+            bar("efeitos", "Explosion light", "r_explosionlight", real("r_explosionlight"), 1),
             pick("efeitos", "Rocket trail", "r_rockettrail", var("r_rockettrail"), {{"Off", "0"}, {"Its own", "1"}, {"Grenade's", "2"}, {"Thin", "3"}, {"Smoky", "12"}, {"Plasma, blue", "8"}, {"Lava", "9"}, {"Fuel rod, green", "10"}, {"Spiral", "11"}, {"Light blood", "4"}, {"Blood", "5"}, {"Tracer, green", "6"}, {"Tracer, orange", "7"}}),
             pick("efeitos", "Grenade trail", "r_grenadetrail", var("r_grenadetrail"), {{"Off", "0"}, {"Its own", "1"}, {"Rocket's", "2"}, {"Thin", "3"}, {"Smoky", "12"}, {"Plasma, blue", "8"}, {"Lava", "9"}, {"Fuel rod, green", "10"}, {"Spiral", "11"}, {"Light blood", "4"}, {"Blood", "5"}, {"Tracer, green", "6"}, {"Tracer, orange", "7"}}),
             toggle("efeitos", "Torch flames", "r_drawflame", var("r_drawflame") != "0", "On", "Off"),
-            toggle("efeitos", "Dynamic lights", "r_dynamic", settings.dynamicLights, "On", "Off"),
-            pick("efeitos", "Rain under the open sky", "gl_weather_rain", var("gl_weather_rain"), {{"Off", "0"}, {"Light", "0.4"}, {"Steady", "1"}, {"Heavy", "2.5"}}),
+            bar("efeitos", "Dynamic lights", "r_dynamic_scale", real("r_dynamic_scale"), 1, 1, "r_dynamic", settings.dynamicLights),
+            bar("efeitos", "Rain under the open sky", "gl_weather_rain", real("gl_weather_rain"), 2.5f),
             pick("efeitos", "Shadows on the floor", "r_shadows", var("r_shadows"), {{"Off", "0"}, {"Players", "1"}, {"Players and items", "2"}}),
-            pick("efeitos", "Glow around lamps", "gl_coronas", var("gl_coronas"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.8"}}),
+            bar("efeitos", "Shadows: how dark", "r_shadows_scale", real("r_shadows_scale"), 1),
+            bar("efeitos", "Glow around lamps", "gl_coronas", real("gl_coronas"), 2),
             pick("mundo", "Water surface", "r_refraction", var("r_refraction"), {{"Simple", "0"}, {"Refraction", "1"}, {"Refraction and reflections", "2"}}),
-            pick("efeitos", "Light moving under water", "gl_caustics", var("gl_caustics"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.6"}}),
+            bar("efeitos", "Light moving under water", "gl_caustics", real("gl_caustics"), 2),
             toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
             art("Map textures", "r_newart_world", settings.newWorld),
             step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
@@ -1623,9 +1646,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
-            toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
+            bar("efeitos", "Bloom", "r_bloom_scale", real("r_bloom_scale"), 1, 1, "r_bloom", settings.bloom),
             toggle("mundo", "Items rise and fall", "cl_model_bobbing", var("cl_model_bobbing") != "0", "On", "Off"),
-            toggle("efeitos", "Screen tints (hits, powerups, liquids)", "gl_polyblend", var("gl_polyblend") != "0", "On", "Off"),
+            bar("efeitos", "Screen tints (hits, powerups, liquids)", "gl_cshiftpercent", real("gl_cshiftpercent"), 100, 100, "gl_polyblend", var("gl_polyblend") != "0"),
             toggle("arsenal", "Show the weapon chosen for the next shot", "r_viewpreselgun", var("r_viewpreselgun") != "0", "On", "Off"),
             pick("efeitos", "View bob", "cl_bob", bobText(settings.viewBob), {{"Off", "0"}, {"A little", "0.01"}, {"As in Quake", "0.02"}, {"Strong", "0.04"}}),
             pick("jogador", "Send each move again (against packet loss)", "cl_c2sdupe", var("cl_c2sdupe"), {{"Off", "0"}, {"Once", "1"}, {"Twice", "2"}, {"Three times", "3"}}),
@@ -2382,6 +2405,7 @@ void Screens::Impl::makeMaps(const std::string& typed) {
     struct Known { const char *name, *title, *mode; };
     static const Known kKnown[] = {  // the usual ones first, in this order
         {"museum", "Old and new models", "models"},  // our own hall (client/gallery.h)
+        {"undertow", "Undertow, our own", "4on4"},
         {"dm3", "The Abandoned Base", "4on4"}, {"dm2", "Claustrophobopolis", "4on4"}, {"e1m2", "Castle of the Damned", "4on4"}, {"schloss", "Schloss Adler, by Zaka", "4on4"}, {"phantombase", "Phantom Base", "4on4"}, {"cmt4", "Andromeda Nine, by Slayer", "4on4"},
         {"aerowalk", "Aerowalk", "1on1"}, {"ztndm3", "Blood Run", "1on1"}, {"dm4", "The Bad Place", "1on1"}, {"dm6", "The Dark Zone", "1on1"}, {"bravado", "Bravado, by foogs", "1on1"}, {"skull", "Skull Hunt, by Zaka", "1on1"}, {"metron", "Megatron, by alice", "1on1"}, {"catalyst", "The Catalyst, by thct", "1on1"},
         {"toxicity", "Toxicity, by thefury", "1on1"}, {"shifter", "Shifter, by foogs", "1on1"}, {"pocket", "Pocket Infinity", "1on1"}, {"povdmm4", "DMM4 Arena, by Povo-Hat", "dmm4"}, {"obsidian", "Obsidian, by queen", "4on4"}, {"dad2", "Dad's Playground 2", "1on1"}, {"sacredb1", "Sacred", ""}, {"rwild", "Running Wild, by qurnel", ""}, {"genocide", "XL Genocide Crush", ""}, {"nova", "Nova, by alice", ""}, {"outpost", "The Outpost, by Bugsy", ""},
@@ -2457,7 +2481,8 @@ static std::string rowRml(const Opt& o) {
         const Swatch& s = o.swatches[i];
         const std::string n = " n=\"" + std::to_string(i) + "\"";
         const bool gun = s.look == "gun";
-        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}}) + ">";
+        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}, {"seg", s.look == "seg"}}) + ">";
+        if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
         if (gun || s.look == "hud") {
             r += "<hudset" + n + cls({{"gun", gun}, {"locked", s.locked}, {"on", s.on}}) + "><pics>";
             for (const std::string& p : s.pics) r += "<piece><img src=\"" + e(p) + "\"/></piece>";
@@ -2471,6 +2496,7 @@ static std::string rowRml(const Opt& o) {
         r += "</sw>";
     }
     const std::string value = e(o.value);
+    if (o.bar) r += "<span class=\"cfg-value\">" + value + "</span>";
     if (!o.id.empty()) r += "<button n=\"inc\" id=\"" + e(o.id) + "\"" + cls({{"toggle", true}, {"on", o.on}}) + ">" + value + "</button>";
     else if (o.dec.empty() && !o.inc.empty()) r += "<button n=\"inc\" class=\"cfg-edit\">" + value + "</button>";
     if (!o.dec.empty() && !o.inc.empty()) r += "<button n=\"dec\" class=\"step\">−</button>";
@@ -2481,6 +2507,7 @@ static std::string rowRml(const Opt& o) {
 
 void Screens::Impl::RowClick::ProcessEvent(Rml::Event& ev) {
     Rml::Element *host = ev.GetCurrentElement(), *at = ev.GetTargetElement();
+    if (!at || (ev.GetType() == "mouseover" && held.empty()) || (ev.GetType() != "click") != (at->GetTagName() == "seg")) return;
     std::string n;
     for (; at && at->GetParentNode() != host; at = at->GetParentNode())
         if (n.empty()) n = at->GetAttribute<Rml::String>("n", "");
@@ -2489,6 +2516,8 @@ void Screens::Impl::RowClick::ProcessEvent(Rml::Event& ev) {
         if (host->GetChild(i) != at) continue;
         const Opt& o = m->opts[static_cast<size_t>(i)];
         const size_t k = static_cast<size_t>(std::atoi(n.c_str()));
+        if (ev.GetType() == "mousedown") held = o.cmd + o.label;
+        else if (ev.GetType() == "mouseover" && held != o.cmd + o.label) return;
         m->command = n == "inc" ? o.inc : n == "dec" ? o.dec : k < o.swatches.size() ? o.swatches[k].cmd : std::string();
         m->optsFresh = 4;
         return;
@@ -2501,7 +2530,7 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
     if (!host->HasAttribute("wired")) {  // the first time, or another theme's page
         host->SetAttribute("wired", true);
         rowClick.m = this;
-        host->AddEventListener("click", &rowClick);
+        for (const char* what : {"click", "mousedown", "mouseover"}) host->AddEventListener(what, &rowClick);
     }
     const bool fresh = host->GetNumChildren() != static_cast<int>(opts.size());
     while (host->GetNumChildren() > static_cast<int>(now.size())) host->RemoveChild(host->GetLastChild());
@@ -2514,12 +2543,14 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
             Opt same = opts[i];
             same.sel = now[i].sel;
             bool alike = same.swatches.size() == now[i].swatches.size() && !same.swatches.empty();
+            if (same.bar && now[i].bar) same.value = now[i].value;
             for (size_t k = 0; alike && k < same.swatches.size(); k++) same.swatches[k].on = now[i].swatches[k].on, same.swatches[k].cmd = now[i].swatches[k].cmd;
             Rml::ElementList buttons;
             if (alike && same == now[i]) item->GetElementsByTagName(buttons, "sw");
             if (alike && buttons.size() == same.swatches.size()) {
                 for (size_t k = 0; k < buttons.size(); k++)
                     if (Rml::Element* b = buttons[k]->GetFirstChild()) b->SetClass("on", now[i].swatches[k].on);
+                if (Rml::Element* v = now[i].bar ? item->QuerySelector(".cfg-value") : nullptr) v->SetInnerRML(Rml::StringUtilities::EncodeRml(now[i].value));
                 if (Rml::Element* row = item->QuerySelector(".cfg-row")) row->SetClass("sel", now[i].sel);
                 continue;
             }
@@ -2680,6 +2711,11 @@ std::string Screens::optionLine(int dir) const {
     for (const Opt& o : impl_->opts) {
         if (!o.sel) continue;
         const int n = static_cast<int>(o.swatches.size());
+        if (o.bar) {  // full up to where it is, and it stops at both ends
+            int at = 0;
+            for (int i = 1; i < n; i++) if (o.swatches[i].on) at = i;
+            return o.swatches[std::clamp(at + dir, 0, n - 1)].cmd;
+        }
         for (int i = 0; i < n; i++)
             if (o.swatches[i].on) return o.swatches[(i + dir + n) % n].cmd;
         return n ? o.swatches[0].cmd : dir < 0 && !o.dec.empty() ? o.dec : o.inc;
@@ -2735,6 +2771,8 @@ void Screens::button(float x, float y, bool down) {
 }
 
 void Screens::wheel(float dy) { impl_->ui->context().ProcessMouseWheel(-dy, 0); }
+
+void Screens::release() { impl_->rowClick.held.clear(); }
 
 Menu::Action Screens::click(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();
