@@ -92,7 +92,7 @@ private:
         std::string name;                        // skins/NAME.pcx shown, empty = the model's skin
         bool ok = false;                         // the skin shows these colours
     };
-    std::array<SlotSkin, 32> slotSkins_{};
+    std::array<std::array<SlotSkin, 2>, 32> slotSkins_{};  // one for each body: a corpse (player.mdl) and who holds a gun (vwplayer.mdl) show at once
 public:
     // Flags of an alias model already loaded by resolve (MdlModel::flags), 0 otherwise.
     uint32_t modelFlags(const std::string& model) const {
@@ -103,7 +103,7 @@ public:
     // A skin downloaded mid-map: drop the "missing" verdict so the players wearing it are rebuilt.
     void skinArrived(const std::string& name) {
         pcxSkins_.erase(name);
-        for (SlotSkin& s : slotSkins_)
+        for (auto& both : slotSkins_) for (SlotSkin& s : both)
             if (s.name == name) s.colors = -2;  // no player has these colours: the next resolve rebuilds the slot
     }
     std::vector<DrawLight> lights(const Scene& scene, bool colored, float rocket = 1, int trail = 1) const {  // colored: r_colorlights; rocket: r_rocketlight, 0 to 1; trail: r_rockettrail, 8 is blue and 10 green

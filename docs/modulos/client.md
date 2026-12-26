@@ -48,6 +48,7 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 - **Céu:** fica o do mapa, que o `r_sky3d` usa para tirar as cores das nuvens.
 - **Jogo limpo**, como no ezQuake: os olhos do jogador invisível (`progs/eyes.mdl`) nunca trocam, e a mochila (`progs/backpack.mdl`) não aceita luma.
 - **Jogador:** `progs/player.md3` vale se tiver os mesmos quadros do `.mdl` e a imagem `textures/models/player_0`. `player_0_shirt` e `player_0_pants` são cinzas e recebem as cores do time, no tom da linha da paleta (`Assets::bodySkin`, uma skin por par de cores). Com ele os `skins/*.pcx` não aparecem, porque dependem do desenho do modelo original; `r_newart_players 0` os traz de volta.
+- **Skin de cada jogador:** `slotSkins_` guarda duas por jogador, uma para `player.mdl` (cadáver) e uma para `vwplayer.mdl` (quem segura a arma), porque os dois corpos aparecem no mesmo quadro. Com uma vaga só, as duas eram refeitas a cada quadro (68 fps em vez de 4000 com `r_newart_players 0`).
 - **Armadura:** um modelo só; as três cores são `armor_0`, `armor_1` e `armor_2`.
 - **Trocar no meio do jogo** recarrega o mapa atual com os outros arquivos.
 - **Carregamento antecipado:** `loadMap` já sobe todos os modelos que o servidor anunciou. Antes cada um era lido na primeira vez que aparecia, no meio do jogo. Um que falta só é avisado se chegar a aparecer.

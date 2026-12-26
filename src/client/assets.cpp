@@ -263,12 +263,13 @@ std::vector<uint8_t> Assets::dressed(const MdlModel& md, const std::string& name
 
 int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {
     if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
-    SlotSkin& s = slotSkins_[slot];
+    auto& both = slotSkins_[static_cast<size_t>(slot)];
+    SlotSkin& s = both[0].model == model || both[0].model < 0 ? both[0] : both[1];
     if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
     const std::vector<uint8_t> skin = dressed(md, name);
     std::string err;
     if (s.skin >= 0 && s.model == model) s.ok = r_.updateSkin(s.skin, model, skin, playerPalette(palette_, colors), err);
-    else {  // first use of the slot (only progs/player.mdl is coloured, so one skin per slot per map)
+    else {  // first use of the slot (the two bodies are all that is coloured, so two skins per slot per map)
         const int made = r_.createSkin(model, skin, playerPalette(palette_, colors), err);
         s.ok = made >= 0;
         if (s.ok) s.skin = made;
