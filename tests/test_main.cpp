@@ -2000,6 +2000,28 @@ static void testBrowserParse() {
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st23.data()), st23.size(), s23));
     assert(s23.mode == "race" && s23.players == 1 && s23.people.size() == 2 && s23.people[0].team == "red" && s23.people[1].spectator);
     assert(!qw::parseStatusReply(m, sizeof m, si));
+    const std::string st55 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\map\\x\n") + "qtv 1 \"some QTV (4)\" \"4@qtv.example.net:28000\" 3\n1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n";
+    qw::ServerInfo s55;
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st55.data()), st55.size(), s55));
+    assert(s55.qtv == "4@qtv.example.net:28000" && s55.players == 1 && s55.people.size() == 1);  // the QTV is no player
+    const std::string odd = std::string("\xff\xff\xff\xffn\\maxclients\\4\\map\\x\n") + "qtv 1 \"a\" \"4@host;quit\" 3\nqtv 1\nqtv \"\n";
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(odd.data()), odd.size(), s55) && s55.qtv.empty());
+}
+
+static void testQtv() {
+    const auto a = qw::QtvAddress::parse("2@inner:1@host.net");
+    assert(a && a->stream == "2@inner:1" && a->host == "host.net:28000");  // chained proxies; the usual port
+    assert(qw::QtvAddress::parse("host:1")->stream.empty());
+    for (const char* bad : {"", "@host", "4@", "4@ho st", "4\n@host", "4@host;quit", "4\"@host"}) assert(!qw::QtvAddress::parse(bad));
+    const auto read = [](const std::string& s) { return qw::QtvAnswer::read(std::vector<uint8_t>(s.begin(), s.end())); };
+    assert(!read("QTV") && !read("QTVSV 1\nBEGIN: x\n"));  // not all of it yet
+    const auto ok = read("QTVSV 1\nBEGIN: dm3\n\n\x05\x06");
+    assert(ok && ok->error.empty() && ok->rest == 20);
+    assert(read("HTTP/1.1 400")->error == "this is not a QTV" && read("QTVSV 2.0\nBEGIN\n\n")->error.find("version") != std::string::npos);
+    assert(read("QTVSV 1\nPERROR: Stream\x01 5 is gone\n\n")->error == "QTV: Stream 5 is gone");
+    assert(read("QTVSV 1\nAUTH: SHA3_512\nCHALLENGE: x\n\n")->error.find("password") != std::string::npos);
+    assert(!read("QTVSV 1\nASOURCE: 1: a\n\n")->error.empty());
+    assert(!read("QTVSV 1\n" + std::string(20000, 'x'))->error.empty());  // endless header
 }
 
 static void testPlayerColors() {
@@ -3447,6 +3469,7 @@ int main() {
     testLinkedFolders();
     testViewParts();
     testDemoPlayer();
+    testQtv();
     testMapChecksums();
     testMdl();
     testBspWorld();

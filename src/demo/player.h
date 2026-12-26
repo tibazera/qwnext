@@ -10,6 +10,7 @@
 #include <vector>
 #include "demo/item_clock.h"
 #include "demo/qwd.h"
+#include "net/qtv.h"
 #include "proto/svc.h"
 
 namespace qw {
@@ -20,6 +21,9 @@ std::vector<uint8_t> gunzip(std::vector<uint8_t> file);
 class DemoPlayer {
 public:
     explicit DemoPlayer(const std::string& path);
+    DemoPlayer(std::unique_ptr<QtvStream> stream, double buffer);  // a game going on: plays `buffer` seconds behind what has arrived
+    bool live() const { return stream_ != nullptr; }
+    double ahead() const { return tailTime_ - clock_; }  // live: seconds that have arrived and are still to be shown
     bool ok() const { return error_.empty(); }
     const std::string& error() const { return error_; }  // file or parse failure, with the reason
 
@@ -43,6 +47,13 @@ public:
 
 private:
     bool feed(const QwdRecord& rec);
+    void listen();  // parser_ and what it tells us
+    bool hear(double dt);  // live: takes what arrived and moves the clock
+    std::unique_ptr<QtvStream> stream_;
+    double buffer_ = 1, tailTime_ = 0;
+    size_t tail_ = 0;     // live: end and time of the last whole record in mvdData_
+    bool over_ = false;    // live: nothing more will arrive
+    bool filling_ = true;  // live: the clock waits for buffer_ seconds
     bool advanceMvd();  // MVD: the whole file is in mvdData_; records up to clock_
     bool mvd_ = false;
     void land() { if (loading_.valid()) mvdData_ = loading_.get(); }

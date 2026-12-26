@@ -401,7 +401,7 @@ A página Demos tem dois botões: "My demos" e "From the hub" (comando `demo_hub
 - **Rede:** nada é pedido antes de abrir a lista, e a lista no máximo uma vez por minuto. Quem baixa é o `curl` do sistema, o mesmo caminho do atualizador (`downloadArgs`), fora do laço do jogo.
 - **Segurança (`src/client/hub.*`):** o nome do arquivo só vale se for simples, em ASCII, terminado em `.mvd` ou `.qwd`; o endereço, só http ou https e terminado no mesmo nome. A lista tem limite de 4 MB e a demo, de 256 MB. O arquivo só ganha o nome final depois de completo.
 - **Mapa que falta (`demo_getmaps`, padrão 1):** ao abrir uma demo de um mapa que não está na pasta, `fetchMap` o busca em `https://maps.quakeworld.nu/all/`, confere se é mesmo um BSP, grava em `qw/maps` e abre a demo de novo. Cada mapa é pedido uma vez.
-- **Jogos ao vivo:** ficam na página Transmissão, que pergunta direto aos servidores. O protocolo QTV ainda não existe no cliente.
+- **Jogos ao vivo:** ficam na página Transmissão, que pergunta direto aos servidores. A linha com "QTV" abre a partida pelo QTV do servidor (`demo.md`, "QTV ao vivo"); sem ele, entra como espectador. Em Servidores, o botão "Watch over QTV" faz o mesmo e mantém o HUD do jogador.
 
 ## Escolhas à vista em Ajustes
 

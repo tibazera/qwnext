@@ -474,6 +474,16 @@ int main(int argc, char** argv) {
         flying = false;
         collision.reset();
         if (!assets->loadPalette(err)) { menu.status = err; return false; }
+        if (what.rfind("qtv:", 0) == 0) {
+            const auto to = qw::QtvAddress::parse(what.substr(4));
+            if (!to) { menu.status = "QTV: [STREAM@]HOST[:PORT]"; return false; }
+            const auto kept = settings.vars.find("qtv_buffertime");
+            demo = std::make_unique<qw::DemoPlayer>(std::make_unique<qw::QtvStream>(*to, settings.sendName()), std::clamp(kept == settings.vars.end() ? 1.0 : std::atof(kept->second.c_str()), 0.5, 10.0));
+            sourceLabel = "qtv " + what.substr(4);
+            demoFile = what;
+            demoSpeed = 1;
+            return true;
+        }
         const bool isDemo = isQwd(what);
         if (isDemo) {
             demo = std::make_unique<qw::DemoPlayer>(what);
@@ -690,7 +700,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -791,7 +801,7 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
     };
     std::vector<int> split;  // the slots of the other views, with cl_multiview
-    auto castHud = [&] { return castAsked.value_or(demo ? cvarInt("hud_broadcast") >= 2 : casting && cvarInt("hud_broadcast") >= 1); };
+    auto castHud = [&] { return castAsked.value_or(demo && !demo->live() ? cvarInt("hud_broadcast") >= 2 : casting && cvarInt("hud_broadcast") >= 1); };
     auto castWanted = [&] { return watching() && parser() && settings.showHud && (castHud() || splitCount() > 1); };
     auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
     auto fullSkins = [&] {  // r_fullbrightSkins, up to what the server allows (fbskins; none in Team Fortress)
@@ -1195,6 +1205,10 @@ int main(int argc, char** argv) {
         };
         // ezQuake names with a QWNext equivalent (docs/estudos/nomes-comandos.md)
         const std::string c = w[0] == "vid_vsync" ? "vsync" : w[0] == "vid_fullscreen" ? "fullscreen" : w[0];
+        if (demo && demo->live() && (c.rfind("demo_jump", 0) == 0 || c == "demo_capture" || c == "cl_demospeed" || c == "demo_setspeed")) {
+            console.print(c + ": not over QTV, the game is going on");
+            return;
+        }
         // on/off commands: no argument toggles, 0 or 1 sets; false = bad argument (already reported)
         auto toggleWanted = [&](bool now) {
             const std::string v = rest();
@@ -2062,10 +2076,19 @@ int main(int argc, char** argv) {
             runCommand({c == "connectbr" ? "connect" : "observe", w[1]});
             joinBestRoute = false;
         }
+        else if (c == "qtvplay" || c == "qtvreconnect") {  // ezQuake's: a game over QTV
+            const std::string to = c == "qtvplay" ? (w.size() > 1 ? w[1] : "") : demoFile.rfind("qtv:", 0) == 0 ? demoFile.substr(4) : "";
+            if (!qw::QtvAddress::parse(to)) { console.print(c == "qtvplay" ? "usage: qtvplay [STREAM@]HOST[:PORT]" : "qtvreconnect: no QTV yet"); return; }
+            menu.input = "qtv:" + to;
+            act(qw::Menu::Action::Open);
+            menu.input.clear();
+            if (!hasSource()) menu.open = true;
+        }
         else if (c == "broadcast") {  // observe, with the screen made for viewers
-            if (w.size() != 2 || !qw::Settings::address(w[1])) { console.print("usage: broadcast HOST:PORT"); return; }
+            const bool qtv = w.size() == 2 && w[1].find('@') != std::string::npos;
+            if (w.size() != 2 || (qtv ? !qw::QtvAddress::parse(w[1]) : !qw::Settings::address(w[1]))) { console.print("usage: broadcast HOST:PORT, or STREAM@HOST:PORT over QTV"); return; }
             castNext = true;
-            runCommand({"observe", w[1]});
+            runCommand({qtv ? "qtvplay" : "observe", w[1]});
             castNext = false;
         }
         else if ((c == "join" || c == "observe") && w.size() == 2 && qw::Settings::address(w[1])) {  // ezQuake's join / observe ADDRESS
@@ -3488,19 +3511,19 @@ int main(int argc, char** argv) {
             static double endedAt = -1;  // demo_autoplay: 1 the next of the folder, 2 this one again, some seconds after the final score
             if (!demo->finished() || menu.open || console.open || timedemo) endedAt = -1;
             else if (endedAt < 0) endedAt = wall;
-            else if (const int then = cvarInt("demo_autoplay"); then && wall - endedAt > 5) {
+            else if (const int then = demo->live() ? 0 : cvarInt("demo_autoplay"); then && wall - endedAt > 5) {
                 endedAt = -1;
                 if (then == 2) openSource(std::string(demoFile));
                 else runCommand({"demo_next"});
                 continue;
             }
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
-            if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
-                const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
+            if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : demo->live() ? dt : dt * speed * demoSpeed)) {
+                const std::string why = (demo->live() ? "" : sourceLabel.substr(5) + ": ") + demo->error();  // the menu names the file (A7)
                 if (timedemo || (selftest > 0 && badCurrent.empty())) return fail(why);
                 closeSource(why);
             } else {
-                ready = true;
+                ready = !demo->live() || demo->serverdataCount() > 0;
                 if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall), runTriggers();
                 static uint64_t itemsSeen = 0;
                 const qw::ItemClock& items = demo->items();
@@ -3910,7 +3933,7 @@ int main(int argc, char** argv) {
             hs.map = assets ? assets->map() : "";
             hs.source = sourceLabel;
             if (demo) {
-                hs.state = demo->finished() ? "end" : demo->paused() ? "paused" : "playing";
+                hs.state = demo->live() && !ready ? "connecting" : demo->finished() ? "end" : demo->paused() ? "paused" : "playing";
                 hs.clock = clockText(demo->time());
             } else {
                 hs.state = ready ? "live" : "connecting";
@@ -4671,13 +4694,13 @@ int main(int argc, char** argv) {
             ws.hudOff = " " + cvar("viewer_hud_off").value_or("") + " ";
             if (watching() && parser()) {
                 const qw::SvcParser& ps = *parser();
-                ws.demo = demo != nullptr;
+                ws.demo = demo && !demo->live();
                 ws.live = !ws.demo;
                 ws.title = ws.demo ? sourceLabel : qw::qwReadable([&] { const auto it = ps.serverinfo.find("hostname"); return it == ps.serverinfo.end() ? std::string() : it->second; }());
                 ws.automatic = autoTrack && !autoViews;
                 ws.director = autoTrack && autoViews;
                 ws.free = flying;
-                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; ws.moments = seeker.of(demoFile); }
+                if (ws.demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; ws.moments = seeker.of(demoFile); }
                 ws.canSplit = ps.mvd;
                 ws.views = splitCount();
                 std::vector<std::pair<std::string, std::vector<std::pair<int, qw::WatchState::Player>>>> teams;

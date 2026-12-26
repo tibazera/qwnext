@@ -39,6 +39,7 @@ struct Card {
     bool live = false, sel = false, fav = false, busy = false;  // busy: somebody is playing
     std::string shot = {}, tint = {}, pingColor = {}, fill = {};  // picture of the map and what shows without one, colour of the ping, share of the slots taken
     bool watch = false;  // it takes one more spectator
+    std::string qtv = {};  // ServerInfo::qtv
     std::vector<Person> left = {}, right = {};  // who is playing, over the picture: the two teams, or two columns
     bool operator==(const Card&) const = default;
 };
@@ -224,6 +225,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
+        {"qtv_buffertime", "Watching over QTV: seconds kept in hand, so that a slow moment of the network does not stop the picture."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
@@ -615,6 +617,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("pcol", &Card::pingColor);
         c.RegisterMember("fill", &Card::fill);
         c.RegisterMember("watch", &Card::watch);
+        c.RegisterMember("qtv", &Card::qtv);
         c.RegisterMember("left", &Card::left);
         c.RegisterMember("right", &Card::right);
     }
@@ -1649,6 +1652,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
+            pick("interface", "QTV delay", "qtv_buffertime", var("qtv_buffertime"), {{"Half a second", "0.5"}, {"1 second", "1"}, {"3 seconds", "3"}, {"6 seconds", "6"}}),
             pick("interface", "When a demo ends", "demo_autoplay", var("demo_autoplay"), {{"Stay at the score", "0"}, {"Next in the folder", "1"}, {"Play it again", "2"}}),
             pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Kept if I save", "1"}, {"Always", "2"}}),
             toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
@@ -1964,6 +1968,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
             const auto seats = s->rules.find("maxspectators");
             c.watch = seats != s->rules.end() && w < std::atoi(seats->second.c_str());  // a server that takes none does not say it
+            c.qtv = s->qtv;
             c.pingColor = s->pingMs < 40 ? "#5fd38a" : s->pingMs < 80 ? "#bfd159" : s->pingMs < 140 ? "#f2a640" : "#ff6b5e";
             const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), shirtCss(p.top), shirtCss(p.bottom)}; };
             if (tiles || isSel) c.shot = m.shotOf(s->map);

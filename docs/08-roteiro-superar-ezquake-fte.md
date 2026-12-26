@@ -13,7 +13,7 @@ As seções 1 a 4 descrevem o ponto de partida, em 24/12. Desde então:
 | 1, jogar sério | J1 a J9 | Combinar o ruleset com as ligas (D2) |
 | 2, latência | L3 na AMD (Anti-Lag 2), gráfico da conexão | L2, L4 (medir do clique à tela), L5, Reflex numa placa NVIDIA |
 | 3, visual | V1, V2 (sem o formato HDR), V3, V4, V5, V7, V8 e MD3 | V6 (refração), IQM, V10 |
-| 4, interface e demos | H1, H2 (linha do tempo), H4 (várias câmeras), foto da tela, câmera automática, HUD de transmissão com mapa pequeno, mapa de calor, vídeo de demos (H3), demos do hub (H5) | Protocolo QTV ao vivo |
+| 4, interface e demos | H1, H2 (linha do tempo), H4 (várias câmeras), foto da tela, câmera automática, HUD de transmissão com mapa pequeno, mapa de calor, vídeo de demos (H3), demos do hub (H5), protocolo QTV ao vivo | |
 | 5, engenharia | E1, E2, E4, E5 (falta testar num Steam Deck) | E3 (dividir `main()`) |
 
 **A versão estável sai quando tudo isto valer:**
@@ -61,8 +61,8 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | Iluminação e texturas do mapa | **Atrás na luz, em dia nas texturas** | Texturas externas, luma, `.pk3`, MD3 e texturas animadas entraram em 24/12. Sem `.lit` e BSPX. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686` |
 | Nitidez da imagem | Empate | Filtro anisotrópico e MSAA desde 24/12/2026; sem FXAA |
 | Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
-| Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
-| Desempenho | **5% à frente do ezQuake num 4on4, atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Em 24/12, com `pub1b.qwd`: ezQuake 2324, QWNext clássico 2524, FTE 3528 (seção 6) |
+| Demos e transmissão | **Em dia; à frente na tela dividida e na linha do tempo** | QTV ao vivo desde 26/12/2026 (`demo.md`, "QTV ao vivo"), testado num duelo real. Tela dividida, câmera automática, foto e vídeo. Falta: QTV com senha |
+| Desempenho | **Empate com o ezQuake (1 demo na frente, 1 atrás), atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Com `pub1b.qwd`, no mesmo dia, mediana de três: FTE 4358, ezQuake 3504, QWNext competitivo 3413 (seção 6) |
 | Processo | **Parado** | A CI não passa desde 18/12. Hoje os jobs nem começam: o GitHub informa falha de pagamento ou limite de gastos |
 
 ## 4. Fases
@@ -178,6 +178,16 @@ Medição de 24/12/2026 na RX 6800 XT, `pub1b.qwd` (primeiros 200 s), 1920x1080,
 | FTE (04/06), config padrão, sem som | 15141 | 3297, 3563, 3528 | 3528 |
 | QWNext, predefinição `classico` | 30622 | 2505, 2524, 2543 | 2524 |
 | QWNext, predefinição `qwnext` | 30622 | 2323, 2577, 2552 | 2552 |
+
+Repetida em 26/12/2026, depois do desenho direto na janela (`render.md`), mesma demo e máquina:
+
+| Cliente | fps em cada rodada | Mediana |
+|---|---|---|
+| FTE (04/06), config padrão, sem som | 4199, 4447, 4358 | 4358 |
+| ezQuake 3.7.0-dev (23/12), config padrão | 3416, 3513, 3504 | 3504 |
+| QWNext, predefinição `competitivo` | 3678, 3414, 3388 | 3413 |
+
+O FTE e o ezQuake usam OpenGL. O nosso quadro tem uns 120 µs de placa e 50 de processador; o resto é espera dentro do driver Vulkan (`render.md`, "Onde vai o tempo").
 
 Limites: cada cliente usa o próprio visual padrão, então a cena não é idêntica; o FTE desenha metade dos quadros, porque junta mensagens; o ezQuake precisou de `sys_inactivesleep 0` para não dormir sem foco; com a configuração de um jogador, os números do ezQuake e do FTE mudam.
 

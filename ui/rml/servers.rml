@@ -36,7 +36,7 @@
             <side><who data-for="p : s.right"><shirt data-if="p.top != ''"><i data-style-background-color="p.top == '' ? 'transparent' : p.top"></i><i data-style-background-color="p.bottom == '' ? 'transparent' : p.bottom"></i></shirt><nick>{{ p.name }}</nick></who></side>
           </crew>
           <mapname>{{ s.map }}</mapname>
-          <go><button class="primary" data-event-click="action('cmd', 'join ' + s.addr)">Play</button><button data-if="s.watch" data-event-click="action('cmd', 'observe ' + s.addr)">Watch</button></go>
+          <go><button class="primary" data-event-click="action('cmd', 'join ' + s.addr)">Play</button><button data-if="s.watch" data-event-click="action('cmd', 'observe ' + s.addr)">Watch</button><button data-if="s.qtv != ''" data-event-click="action('cmd', 'qtvplay ' + s.qtv)">QTV</button></go>
         </shot>
         <host>{{ s.name }}</host>
         <facts><b>{{ s.players }}</b> <u>players</u> <u class="state" data-if="s.state != ''">{{ s.state }}</u></facts>
@@ -74,6 +74,7 @@
       <div class="sv-go">
         <button id="sv-play" class="primary" data-event-click="action('cmd', 'join ' + sel.addr)">Play</button>
         <button id="sv-watch" data-if="sel.watch" data-event-click="action('cmd', 'observe ' + sel.addr)">Watch</button>
+        <button id="sv-qtv" data-if="sel.qtv != ''" data-event-click="action('cmd', 'qtvplay ' + sel.qtv)">Watch over QTV</button>
         <button id="sv-fav" data-event-click="action('cmd', 'fav_server ' + sel.addr)"><span data-if="sel.fav">Remove favourite</span><span data-if="!sel.fav">Add favourite</span></button>
       </div>
       <div class="sv-none sv-full" data-if="!sel.watch">No room for spectators here.</div>
