@@ -1,6 +1,7 @@
 #include "net/qtv.h"
 
 #include "net/udp.h"
+#include "proto/checksum.h"
 
 #ifdef _WIN32
 #include <ws2tcpip.h>
@@ -15,6 +16,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <string_view>
 #include <thread>
@@ -40,6 +42,7 @@ void unblock(Fd s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK); }
 constexpr int kSendFlags = MSG_NOSIGNAL;
 #endif
 
+constexpr const char* kLocked = "this QTV asks for a password";
 constexpr size_t kMostHeader = 16 * 1024, kMostWaiting = 64 * 1024 * 1024;
 
 }  // namespace
@@ -74,16 +77,29 @@ std::optional<QtvAnswer> QtvAnswer::read(const std::vector<uint8_t>& got) {
         if (colon != std::string_view::npos)
             for (const char c : line.substr(colon + 1, 200))
                 if (c >= ' ' && c < 127 && (c != ' ' || !value.empty())) value += c;
+        if (key == "PERROR" && value.find("common auth method") != std::string::npos) return QtvAnswer{kLocked, 0};  // it has a password and we offered nothing
         if (key == "PERROR" || key == "TERROR") return QtvAnswer{"QTV: " + value, 0};
-        if (key == "AUTH" && value != "NONE") a.error = "this QTV asks for a password";
+        if (key == "AUTH" && value != "NONE") a.error = kLocked, a.auth = value;
+        if (key == "CHALLENGE") a.challenge = value;
         if (key == "BEGIN") { a.error.clear(); break; }
         i = nl + 1;
     }
     return a;
 }
 
-QtvStream::QtvStream(const QtvAddress& to, const std::string& name) {
-    std::thread([line = line_, to, name] { run(*line, to, name); }).detach();
+std::string QtvAnswer::reply(const std::string& password) const {
+    if (challenge.size() < 8) return "";  // too short to hide anything
+    const std::string both = challenge + password;
+    if (auth == "SHA3_512") return sha3Hex(both);
+    if (auth != "MD4") return "";
+    const auto s = md4(reinterpret_cast<const uint8_t*>(both.data()), both.size());
+    char hex[40];
+    std::snprintf(hex, sizeof hex, "%X%X%X%X", s[0], s[1], s[2], s[3]);  // no zeros in front, as the servers write it
+    return hex;
+}
+
+QtvStream::QtvStream(const QtvAddress& to, const std::string& name, const std::string& password) {
+    std::thread([line = line_, to, name, password] { run(*line, to, name, password); }).detach();
 }
 
 QtvStream::~QtvStream() { line_->stop = true; }
@@ -96,7 +112,7 @@ void QtvStream::take(std::vector<uint8_t>& into) {
 bool QtvStream::over() { const std::lock_guard lock(line_->mutex); return line_->over; }
 std::string QtvStream::error() { const std::lock_guard lock(line_->mutex); return line_->error; }
 
-void QtvStream::run(Line& line, const QtvAddress& to, std::string name) {
+void QtvStream::run(Line& line, const QtvAddress& to, std::string name, const std::string& password) {
     using Clock = std::chrono::steady_clock;
     Fd s = kNone;
     const auto end = [&](const std::string& why) {
@@ -118,9 +134,10 @@ void QtvStream::run(Line& line, const QtvAddress& to, std::string name) {
 
     std::erase_if(name, [](char c) { return c == '\\' || c == '"' || c == '\n' || c == '\r'; });
     // Without ezQuake's extension line the proxy sends the whole MVD at once, with no questions in between.
-    std::string ask = "QTV\nVERSION: 1\n" + (to.stream.empty() ? std::string() : "SOURCE: " + to.stream + "\n") + "USERINFO: \\name\\" + name + "\n\n";
+    const std::string hello = "QTV\nVERSION: 1\n" + (to.stream.empty() ? std::string() : "SOURCE: " + to.stream + "\n") + "USERINFO: \\name\\" + name + "\n";
+    std::string ask = hello + (password.empty() ? "\n" : "AUTH: SHA3_512\nAUTH: MD4\nAUTH: NONE\n\n");
     size_t sent = 0;
-    bool begun = false;
+    bool begun = false, proved = false;
     std::vector<uint8_t> head;
     uint8_t buf[16384];
     auto heard = Clock::now();
@@ -147,6 +164,15 @@ void QtvStream::run(Line& line, const QtvAddress& to, std::string name) {
             head.insert(head.end(), buf, buf + k);
             const auto answer = QtvAnswer::read(head);
             if (!answer) continue;
+            if (!answer->auth.empty() && !password.empty() && !proved) {
+                const std::string proof = answer->reply(password);
+                if (proof.empty()) return end("this QTV asks for the password in a way we do not speak");
+                ask = hello + "AUTH: " + answer->auth + "\nPASSWORD: \"" + proof + "\"\n\n";
+                sent = 0;
+                proved = true;
+                head.clear();
+                continue;
+            }
             if (!answer->error.empty()) return end(answer->error);
             begun = true;
             from = head.data() + answer->rest;

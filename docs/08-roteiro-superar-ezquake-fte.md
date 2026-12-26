@@ -63,7 +63,7 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | Iluminação e texturas do mapa | **Em dia** | Texturas externas, luma, `.pk3`, MD3, texturas animadas e luz colorida do mapa (`.lit`). Falta o formato HDR do BSPX |
 | Nitidez da imagem | **À frente do ezQuake oficial** | Filtro anisotrópico, MSAA, FXAA, FSR 1 e FSR 2. DLSS escrito, sem teste numa RTX |
 | Luz em tempo real, refração, decalques | **Atrás do FTE na luz em tempo real (V10)** | Refração, espuma e reflexo na água desde 26/12/2026; marcas nas paredes feitas (V5) |
-| Demos e transmissão | **Em dia; à frente na tela dividida e na linha do tempo** | QTV ao vivo desde 26/12/2026 (`demo.md`, "QTV ao vivo"), testado num duelo real. Tela dividida, câmera automática, foto e vídeo. Falta: QTV com senha |
+| Demos e transmissão | **Em dia; à frente na tela dividida e na linha do tempo** | QTV ao vivo desde 26/12/2026 (`demo.md`, "QTV ao vivo"), testado num duelo real. Tela dividida, câmera automática, foto e vídeo. |
 | Desempenho | **Empate com o ezQuake (1 demo na frente, 1 atrás), atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Com `pub1b.qwd`, no mesmo dia, mediana de três: FTE 4358, ezQuake 3504, QWNext competitivo 3413 (seção 6) |
 | Processo | **Em dia** | CI passando em cada envio: ASan e UBSan, fuzz, imagens de referência e pacote Linux |
 

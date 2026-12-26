@@ -448,6 +448,7 @@ int main(int argc, char** argv) {
         }
     } seeker;
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
+    std::map<std::string, std::string> qtvPasswords;  // by address, as typed in qtvplay
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
     static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
@@ -481,7 +482,7 @@ int main(int argc, char** argv) {
             const auto to = qw::QtvAddress::parse(what.substr(4));
             if (!to) { menu.status = "QTV: [STREAM@]HOST[:PORT]"; return false; }
             const auto kept = settings.vars.find("qtv_buffertime");
-            demo = std::make_unique<qw::DemoPlayer>(std::make_unique<qw::QtvStream>(*to, settings.sendName()), std::clamp(kept == settings.vars.end() ? 1.0 : std::atof(kept->second.c_str()), 0.5, 10.0));
+            demo = std::make_unique<qw::DemoPlayer>(std::make_unique<qw::QtvStream>(*to, settings.sendName(), qtvPasswords[what.substr(4)]), std::clamp(kept == settings.vars.end() ? 1.0 : std::atof(kept->second.c_str()), 0.5, 10.0));
             sourceLabel = "qtv " + what.substr(4);
             demoFile = what;
             demoSpeed = 1;
@@ -2101,7 +2102,8 @@ int main(int argc, char** argv) {
         }
         else if (c == "qtvplay" || c == "qtvreconnect") {  // ezQuake's: a game over QTV
             const std::string to = c == "qtvplay" ? (w.size() > 1 ? w[1] : "") : demoFile.rfind("qtv:", 0) == 0 ? demoFile.substr(4) : "";
-            if (!qw::QtvAddress::parse(to)) { console.print(c == "qtvplay" ? "usage: qtvplay [STREAM@]HOST[:PORT]" : "qtvreconnect: no QTV yet"); return; }
+            if (!qw::QtvAddress::parse(to)) { console.print(c == "qtvplay" ? "usage: qtvplay [STREAM@]HOST[:PORT] [PASSWORD]" : "qtvreconnect: no QTV yet"); return; }
+            if (c == "qtvplay" && w.size() > 2) qtvPasswords[to] = w[2];  // kept until the client closes, never in the cfg
             menu.input = "qtv:" + to;
             act(qw::Menu::Action::Open);
             menu.input.clear();
@@ -3610,8 +3612,14 @@ int main(int argc, char** argv) {
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
             if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : demo->live() ? dt : dt * speed * demoSpeed)) {
                 const std::string why = (demo->live() ? "" : sourceLabel.substr(5) + ": ") + demo->error();  // the menu names the file (A7)
-                if (timedemo || (selftest > 0 && badCurrent.empty())) return fail(why);
+                const std::string locked = demo->live() && (why.find("asks for a password") != std::string::npos || why.find("Bad password") != std::string::npos) ? demoFile.substr(4) : "";
+                if (timedemo || (selftest > 0 && locked.empty() && badCurrent.empty())) return fail(why);
                 closeSource(why);
+                if (!locked.empty()) {  // only the password is left to type
+                    qtvPasswords.erase(locked);
+                    runCommand({"edit", "qtvplay", locked, ""});
+                    console.print("type the password after the address");
+                }
             } else {
                 ready = !demo->live() || demo->serverdataCount() > 0;
                 if (const auto lines = demo->takePrints(); !timedemo) showPrints(lines, demo->parser(), wall), runTriggers();

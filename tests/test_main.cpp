@@ -2027,6 +2027,17 @@ static void testQtv() {
     assert(read("HTTP/1.1 400")->error == "this is not a QTV" && read("QTVSV 2.0\nBEGIN\n\n")->error.find("version") != std::string::npos);
     assert(read("QTVSV 1\nPERROR: Stream\x01 5 is gone\n\n")->error == "QTV: Stream 5 is gone");
     assert(read("QTVSV 1\nAUTH: SHA3_512\nCHALLENGE: x\n\n")->error.find("password") != std::string::npos);
+    assert(read("QTVSV 1\nPERROR: You need to provide a common auth method.\n\n")->error.find("password") != std::string::npos);
+    {
+        auto lock = *read("QTVSV 1\nAUTH: SHA3_512\nCHALLENGE: 0123456789abcdef\n\n");
+        assert(lock.auth == "SHA3_512" && lock.reply("secret") == qw::sha3Hex("0123456789abcdefsecret"));
+        lock.auth = "MD4";
+        assert(lock.reply("secret") == "C51DF1C82E0DFD7127367FBD76C82108");
+        lock.auth = "PLAIN";
+        assert(lock.reply("secret").empty());  // the password itself is never sent
+        assert(qw::sha3Hex("") == "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26");
+        assert(qw::sha3Hex(std::string(200, 'x')) == "46f6dc66b77e87bb1217778c3b1eebfb7e9223a23524395cb9b445649291de2bc2f8c01fc61385eb8703e11526b55ed918c2f6b2e43e7724d94070eaae3d2126" && qw::sha3Hex(std::string(71, 'x')) == "a7ddbe8f2b733937fab54ac03ebe7ecbe8459df3ed95c0e5a41d32b87d75b6b22d8b981d503b7e7d15dfe36eeab1236c53c1f009570ffd8b7c09b0a743e20402");
+    }
     assert(!read("QTVSV 1\nASOURCE: 1: a\n\n")->error.empty());
     assert(!read("QTVSV 1\n" + std::string(20000, 'x'))->error.empty());  // endless header
 }
