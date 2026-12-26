@@ -522,7 +522,18 @@ Com `gfx_preset competitivo` a 1280x720 o quadro já é só essa espera mais o t
 | paredes só do lado da frente | 138 µs, 3145 | 217 µs, 2706 |
 | e `wallPipeline_` | 127 µs, 3209 | 194 µs, 2873 |
 
-Ainda 5% atrás nessa cena. Um passe de profundidade das paredes antes da cena foi experimentado e não entrou: 3080 fps no competitivo e 2772 na outra, contra 3145 e 2706 sem ele. A imagem foi comparada em 60 vistas de 21 mapas: no máximo 3 pixels diferentes numa junção de paredes, fora uma vista de `race32c` com 1418 pixels nas bordas, sem diferença a olho nu.
+Isso ainda deixava 5% de diferença. O resto estava na cópia final, de `color_` para a imagem da janela: 22 µs por quadro, fora do tempo de placa que o cliente mostra. Medidas alternadas, na mesma hora, com o ezQuake em 3395 fps:
+
+| Caminho até a janela | `competitivo` | cfg de um jogador |
+|---|---|---|
+| com a cópia | 3215 e 3102 fps | 2857 fps |
+| direto (`direct_`) | 3515 e 3594 fps | 3071 fps |
+
+**Desenho direto na janela (`direct_`).** Sem V-sync, e quando a janela aceita RGBA8 como alvo de cor, `color_` é a própria imagem do swapchain durante o quadro (`Borrowed`). Como o quadro é gravado enquanto o anterior ainda está no `vkQueuePresentKHR`, a imagem é reservada um quadro antes (`reserveImage`), com um semáforo a mais que os quadros em voo. Com V-sync a reserva custaria um quadro de atraso, e com o módulo DLSS o swapchain passa por ele: os dois seguem com a cópia.
+
+**O que não rende nessa cena.** Sem desenhar parede nenhuma, com a cópia: 3209 e 3364 fps. A geometria do mapa custa uns 18 µs por quadro; cortar por PVS ou pelo campo de visão recupera só uma parte disso no dm3 (mapas maiores não foram medidos).
+
+Um passe de profundidade das paredes antes da cena foi experimentado e não entrou: 3080 fps no competitivo e 2772 na outra, contra 3145 e 2706 sem ele. A imagem das paredes foi comparada em 74 vistas de 14 mapas: no máximo 7 pixels diferentes, em junções, fora uma vista de `race32c` com 1418 pixels nas bordas, sem diferença a olho nu.
 
 ## Nitidez: `r_msaa` e `r_anisotropy`
 

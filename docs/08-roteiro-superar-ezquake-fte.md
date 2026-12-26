@@ -62,7 +62,7 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 | Nitidez da imagem | Empate | Filtro anisotrópico e MSAA desde 24/12/2026; sem FXAA |
 | Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
 | Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
-| Desempenho | **5% atrás do ezQuake num 4on4, atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080: ezQuake padrão 3370 fps, QWNext competitivo 3209 (`render.md`, "Contra o ezQuake"). Em 24/12, com `pub1b.qwd`: ezQuake 2324, QWNext clássico 2524, FTE 3528 (seção 6) |
+| Desempenho | **5% à frente do ezQuake num 4on4, atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Em 24/12, com `pub1b.qwd`: ezQuake 2324, QWNext clássico 2524, FTE 3528 (seção 6) |
 | Processo | **Parado** | A CI não passa desde 18/12. Hoje os jobs nem começam: o GitHub informa falha de pagamento ou limite de gastos |
 
 ## 4. Fases

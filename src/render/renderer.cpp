@@ -1056,6 +1056,20 @@ public:
             height = swapH_;
             ensureTarget(width, height);
             beginFrame();
+            uint32_t idx = 0;
+            if (direct_ && !reserved_) {  // the first frame of a swapchain
+                takePresent();
+                reserveImage();
+                if (!swapchain_ || !reserved_) { destroySwapchain(); return true; }
+            }
+            Borrowed onScreen(*this);  // color_ is the window's own image until the end of this frame
+            if (direct_) {
+                idx = reservedImage_;
+                acquired_ = reserveSems_[reserveAt_];
+                reserveAt_ = (reserveAt_ + 1) % reserveSems_.size();
+                reserved_ = false;
+                onScreen.lend(swapImages_[idx], swapViews_[idx]);
+            }
             VK(vkResetCommandBuffer(cmd_, 0));
             VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -1064,8 +1078,7 @@ public:
             recordScene(cam, entities, width, height, overlay);
             // The scene was recorded while the frame before was still being presented; from here on the swapchain is needed.
             takePresent();
-            uint32_t idx = 0;
-            const VkResult ar = swapchain_ ? hook_.acquire(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx) : VK_ERROR_OUT_OF_DATE_KHR;
+            const VkResult ar = !swapchain_ ? VK_ERROR_OUT_OF_DATE_KHR : direct_ ? VK_SUCCESS : hook_.acquire(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx);
             if (ar == VK_ERROR_OUT_OF_DATE_KHR) {  // this frame is dropped, and with it the lightmap rows it carried
                 lmFirst_ = 0;
                 lmLast_ = lmPixels_.empty() ? 0 : lightmap_.w;
@@ -1073,6 +1086,7 @@ public:
                 return true;
             }
             if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) check(ar, "vkAcquireNextImageKHR");
+            if (!direct_) {
             const VkImage sw = swapImages_[idx];
             imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -1083,10 +1097,11 @@ public:
                            VK_FILTER_NEAREST);
             imageBarrier(sw, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                          VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
+            }
             VK(vkEndCommandBuffer(cmd_));
             VkSemaphoreSubmitInfo waitInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
             waitInfo.semaphore = acquired_;
-            waitInfo.stageMask = VK_PIPELINE_STAGE_2_BLIT_BIT;
+            waitInfo.stageMask = direct_ ? VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT : VK_PIPELINE_STAGE_2_BLIT_BIT;
             VkSemaphoreSubmitInfo signalInfo{VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO};
             signalInfo.semaphore = rendered_[idx];
             signalInfo.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
@@ -1105,6 +1120,7 @@ public:
             endFrame();  // kFrames in flight: the next present waits only for the frame that used its slot
             antiLagStage(VK_ANTI_LAG_STAGE_PRESENT_AMD);
             presented_ = true;
+            if (direct_) reserveImage();  // now, while the swapchain is ours: the next frame is recorded during this present
             presentAside([this, idx, sem = rendered_[idx], chain = swapchain_] {
                 VkPresentInfoKHR pi{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
                 pi.waitSemaphoreCount = 1;
@@ -2186,7 +2202,7 @@ private:
             vkCmdWriteTimestamp2(cmd_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timePool_, 2 * frameIndex_);  // once the frame before is done
         }
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-                     VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_NONE,
+                     VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -2278,7 +2294,9 @@ private:
     }
     void finishScene() {
         jitter_[0] = jitter_[1] = 0;
-        imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+        if (lent_) imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
+                                VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
+        else imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
         if (timePool_) {
@@ -2440,6 +2458,7 @@ private:
     struct Retired {
         VkSwapchainKHR swapchain = VK_NULL_HANDLE;
         std::vector<VkSemaphore> semaphores;
+        std::vector<VkImageView> views;
         int framesLeft = kRetireFrames;
         bool replaced = false;  // already passed as oldSwapchain (a swapchain can be replaced once)
     };
@@ -2456,6 +2475,10 @@ private:
             if (f.acquired) r.semaphores.push_back(f.acquired);
             f.acquired = VK_NULL_HANDLE;
         }
+        for (VkSemaphore& one : reserveSems_) if (one) r.semaphores.push_back(std::exchange(one, VK_NULL_HANDLE));
+        r.views = std::move(swapViews_);
+        swapViews_.clear();
+        reserved_ = false;
         rendered_.clear();
         acquired_ = VK_NULL_HANDLE;
         swapchain_ = VK_NULL_HANDLE;
@@ -2467,10 +2490,32 @@ private:
         for (auto it = retired_.begin(); it != retired_.end();) {
             if (!all && it->framesLeft > 0) { ++it; continue; }
             for (VkSemaphore s : it->semaphores) vkDestroySemaphore(dev_, s, nullptr);
+            for (VkImageView v : it->views) vkDestroyImageView(dev_, v, nullptr);
             if (it->swapchain) hook_.destroy(dev_, it->swapchain, nullptr);
             it = retired_.erase(it);
         }
     }
+
+    // Takes the image of the next frame. No image (the window changed): reserved_ stays false and that frame starts over.
+    void reserveImage() {
+        if (!swapchain_) return;
+        const VkResult r = hook_.acquire(dev_, swapchain_, UINT64_MAX, reserveSems_[reserveAt_], VK_NULL_HANDLE, &reservedImage_);
+        reserved_ = r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
+        if (!reserved_ && r != VK_ERROR_OUT_OF_DATE_KHR) check(r, "vkAcquireNextImageKHR");
+    }
+    struct Borrowed {  // color_ stands for an image of the swapchain while this lives
+        explicit Borrowed(VkRenderer& r) : r_(r) {}
+        Borrowed(const Borrowed&) = delete;
+        ~Borrowed() { if (r_.lent_) r_.color_.img = img_, r_.color_.view = view_, r_.lent_ = false; }
+        void lend(VkImage img, VkImageView view) {
+            img_ = std::exchange(r_.color_.img, img);
+            view_ = std::exchange(r_.color_.view, view);
+            r_.lent_ = true;
+        }
+        VkRenderer& r_;
+        VkImage img_ = VK_NULL_HANDLE;
+        VkImageView view_ = VK_NULL_HANDLE;
+    };
 
     void recreateSwapchain(uint32_t w, uint32_t h) {
         destroySwapchain();
@@ -2490,6 +2535,12 @@ private:
         VkSurfaceFormatKHR fmt = fmts[0];
         for (const VkSurfaceFormatKHR& f : fmts)
             if ((f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) fmt = f;
+        // Drawn without a copy when the window takes the scene's own format. With V-sync an image reserved a frame ahead would be a frame
+        // of delay, and a module between us and the swapchain (DLSS) does its own bookkeeping: those keep the copy.
+        direct_ = false;
+        if (!vsync_ && hook_.create == vkCreateSwapchainKHR && (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT))
+            for (const VkSurfaceFormatKHR& f : fmts)
+                if (f.format == kLdr && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) fmt = f, direct_ = true;
         VkSwapchainCreateInfoKHR sci{VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR};
         sci.surface = surface_;
         sci.minImageCount = caps.maxImageCount ? std::min(caps.minImageCount + 2, caps.maxImageCount) : caps.minImageCount + 2;  // room for kFrames
@@ -2497,7 +2548,7 @@ private:
         sci.imageColorSpace = fmt.colorSpace;
         sci.imageExtent = ext;
         sci.imageArrayLayers = 1;
-        sci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        sci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | (direct_ ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0);
         sci.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
         sci.preTransform = caps.currentTransform;
         sci.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
@@ -2535,6 +2586,19 @@ private:
         VK(hook_.images(dev_, swapchain_, &n, swapImages_.data()));
         VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (Frame& f : frames_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &f.acquired));
+        if (direct_) {
+            for (VkSemaphore& one : reserveSems_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &one));
+            for (const VkImage img : swapImages_) {
+                VkImageViewCreateInfo vi{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+                vi.image = img;
+                vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+                vi.format = fmt.format;
+                vi.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+                VkImageView view = VK_NULL_HANDLE;
+                VK(vkCreateImageView(dev_, &vi, nullptr, &view));
+                swapViews_.push_back(view);
+            }
+        }
         rendered_.resize(n, VK_NULL_HANDLE);
         for (VkSemaphore& s : rendered_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &s));
         reqW_ = w;
@@ -3044,6 +3108,13 @@ private:
         VkDescriptorSet lightSet = VK_NULL_HANDLE;
     };
     Frame frames_[kFrames];
+    // direct_: the scene goes straight into the window's images, each reserved a frame ahead. One semaphore more than frames in
+    // flight: the one used again belonged to a frame whose fence has been waited for.
+    bool direct_ = false, reserved_ = false, lent_ = false;
+    uint32_t reservedImage_ = 0;
+    size_t reserveAt_ = 0;
+    std::array<VkSemaphore, kFrames + 1> reserveSems_{};
+    std::vector<VkImageView> swapViews_;
     uint64_t fxDrawn_[kFrames] = {UINT64_MAX, UINT64_MAX, UINT64_MAX};  // per slot: the oldest particle its frame reads, max = none
     uint32_t frameIndex_ = 0;
     VkQueryPool timePool_ = VK_NULL_HANDLE;  // two timestamps per frame slot, read when the slot comes round again
