@@ -19,7 +19,11 @@ static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 // Settings with the name and the values they have in ezQuake.
 static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
-                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch"};
+                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch", "cl_chasecam",
+                                    "cl_nopred_weapon", "cl_predict_weaponsound", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_buffer", "cl_predict_smoothview"};
+
+// ezQuake paints with these only where r_fastturb or r_fastsky is on: without it they are a file's untouched defaults.
+static const char* const kFlatColors[] = {"r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor"};
 
 CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known) {
     CfgImport r;
@@ -28,6 +32,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
     int own[2] = {-1, -1};  // topcolor, bottomcolor
     std::string startFov;   // default_fov: only where the file has no fov
     bool sawFov = false;
+    bool flatTurb = false, flatSky = false;
+    std::vector<std::string> flat;
     std::vector<std::string> aliases;
     for (size_t at = 0, e; at < text.size(); at = e + 1) {  // the names first: a bind may come before its alias
         e = std::min(text.find('\n', at), text.size());
@@ -53,6 +59,13 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             const std::string v = w.size() > 1 ? w[1] : std::string();
             const bool on = std::atof(v.c_str()) != 0;
+            if (key == "con_notifylines") key = "_con_notifylines";  // its name in newer ezQuakes
+            if (key == "r_fastturb") flatTurb = on;
+            if (key == "r_fastsky") flatSky = on;
+            if (int rgb = -1; w.size() == 2 && std::find(std::begin(kFlatColors), std::end(kFlatColors), key) != std::end(kFlatColors) && Settings::parseRgb(v, rgb) && rgb >= 0) {
+                flat.push_back(key + " " + v);
+                continue;
+            }
             if (key == "bind" && w.size() == 3) {
                 std::string k = w[1];
                 const bool ok = Settings::keyName(k) && w[2].find_first_of("\r\n") == std::string::npos;
@@ -140,6 +153,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
+    for (const std::string& f : flat)
+        if (f.rfind("r_skycolor", 0) == 0 ? flatSky : flatTurb) r.commands.push_back(f);
     if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 130)));
     if (own[0] >= 0 || own[1] >= 0) r.commands.push_back("color " + std::to_string(own[0] < 0 ? own[1] : own[0]) + " " + std::to_string(own[1] < 0 ? own[0] : own[1]));
     for (int k = 0; k < 2; ++k) {
