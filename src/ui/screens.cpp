@@ -190,6 +190,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_fx_fog", "Things far away fade into a color. It hides distant players: off for a match."},
         {"gl_miptexlevel", "Less detail on walls and floors makes players easier to see. Shows most with Quake's own textures."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
+        {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
@@ -414,6 +415,8 @@ struct Screens::Impl {
         bool operator==(const Mate&) const = default;
     };
     std::vector<Mate> team;
+    HudState::Cast cast;
+    std::string castGun;  // the weapon in hand
     std::string teamSide = "left";
     bool match = false, matchEnding = false;
     HudState::Frags sideA, sideB;
@@ -446,7 +449,7 @@ struct Screens::Impl {
     }
     std::string armorClass;  // green/yellow/red/""
     Display display;
-    std::string page = "home", session;  // menu page (set by the document itself) and the top-bar session line
+    std::string page = "home";  // menu page (set by the document itself)
     bool unsaved = false, canResume = false, fullscreen = false, showHud = true, vsync = true;
     int fov = 90, scale = 100;
     std::string teamColor = "off", enemyColor = "off";
@@ -528,7 +531,6 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("can_resume", &m.canResume);
     mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
-    mc.Bind("session", &m.session);
     mc.Bind("quit_text", &m.quitText);
     mc.Bind("browse", &m.browse);
     mc.Bind("name", &m.name);
@@ -701,7 +703,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuModel = mc.GetModelHandle();
 
     Rml::DataModelConstructor hc = ctx.CreateDataModel("hud");
-    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"source", &m.source}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}, {"rtc_place", &m.rtcPlace}, {"crosscolor", &m.crossColor}, {"crosssize", &m.crossSize}})
+    for (auto [name, ptr] : {std::pair{"state", &m.state}, {"map", &m.map}, {"clock", &m.clock}, {"player", &m.player}, {"fps", &m.fps}, {"cross", &m.cross}, {"rtc", &m.rtc}, {"rtc_place", &m.rtcPlace}, {"crosscolor", &m.crossColor}, {"crosssize", &m.crossSize}})
         hc.Bind(name, ptr);
     hc.Bind("bar", &m.bar);
     for (auto [name, ptr] : {std::pair{"health", &m.health}, {"armor", &m.armor}, {"ammo", &m.ammo}, {"items", &m.items}, {"active", &m.active},
@@ -820,6 +822,27 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     hc.RegisterArray<std::vector<Screens::Impl::Mate>>();
     hc.Bind("team", &m.team);
+    if (auto p = hc.RegisterStruct<HudState::Cast::Player>()) {
+        using P = HudState::Cast::Player;
+        for (const auto& [name, member] : {std::pair{"tag", &P::tag}, {"name", &P::name}, {"health", &P::health}, {"health_look", &P::healthLook}, {"armor", &P::armor}, {"armor_look", &P::armorLook}, {"guns", &P::guns}})
+            p.RegisterMember(name, member);
+        p.RegisterMember("me", &P::me);
+        p.RegisterMember("dead", &P::dead);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::Player>>();
+    if (auto t = hc.RegisterStruct<HudState::Cast::Team>()) {
+        t.RegisterMember("name", &HudState::Cast::Team::name);
+        t.RegisterMember("color", &HudState::Cast::Team::color);
+        t.RegisterMember("players", &HudState::Cast::Team::players);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::Team>>();
+    hc.Bind("bc_on", &m.cast.on);
+    hc.Bind("bc_ending", &m.cast.ending);
+    hc.Bind("bc_a", &m.cast.a);
+    hc.Bind("bc_b", &m.cast.b);
+    hc.Bind("bc_teams", &m.cast.teams);
+    hc.Bind("bc_powers", &m.cast.powers);
+    for (auto [name, ptr] : {std::pair{"bc_time", &m.cast.time}, {"bc_map", &m.cast.map}, {"bc_pov", &m.cast.pov}, {"bc_gun", &m.castGun}}) hc.Bind(name, ptr);
     hc.Bind("team_side", &m.teamSide);
     hc.Bind("match", &m.match);
     hc.Bind("match_ending", &m.matchEnding);
@@ -1281,6 +1304,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
+            pick("hud", "Broadcast HUD while watching", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"Live games", "1"}, {"Demos too", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
@@ -1890,8 +1914,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
     sync(m.menuModel, "unsaved", m.unsaved, menu.unsaved);
-    const std::string session = hud ? hud->source + (hud->map.empty() ? "" : "  ·  " + hud->map) : m.t("no source");
-    sync(m.menuModel, "session", m.session, session);
     sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
     if (hud) {
         std::string rtc;
@@ -1941,7 +1963,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "spectator_label", m.spectatorLabel, hud->spectatorLabel);
         sync(m.hudModel, "speed", m.speed, menu.open ? std::string() : hud->speed);
         sync(m.hudModel, "notify", m.notify, menu.open ? std::vector<std::vector<TextRun>>{} : runsOf(hud->notify, "#e8edf4"));
-        sync(m.hudModel, "source", m.source, hud->source);
         sync(m.hudModel, "map", m.map, hud->map);
         sync(m.hudModel, "clock", m.clock, hud->clock);
         sync(m.hudModel, "player", m.player, hud->player);
@@ -2048,8 +2069,24 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "match_note", m.matchNote, m.t(hud->matchNote.c_str()));
         sync(m.hudModel, "match_watching", m.matchWatching, hud->watching);
     }
-    sync(m.hudModel, "match", m.match, hud != nullptr && settings.showHud && hud->match);
-    sync(m.hudModel, "bar", m.bar, hud != nullptr && settings.showHud && settings.hudStyle != "ezquake");
+    const bool cast = hud && hud->cast.on && !menu.open;
+    sync(m.hudModel, "bc_on", m.cast.on, cast);
+    if (cast) {
+        const HudState::Cast& c = hud->cast;
+        sync(m.hudModel, "bc_ending", m.cast.ending, c.ending);
+        sync(m.hudModel, "bc_a", m.cast.a, c.a);
+        sync(m.hudModel, "bc_b", m.cast.b, c.b);
+        sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
+        sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
+        sync(m.hudModel, "bc_time", m.cast.time, c.time);
+        sync(m.hudModel, "bc_map", m.cast.map, c.map);
+        sync(m.hudModel, "bc_pov", m.cast.pov, c.pov);
+        std::string gun = "AXE";
+        for (const Weapon& w : m.weapons) if (w.active) gun = w.name;
+        sync(m.hudModel, "bc_gun", m.castGun, gun);
+    }
+    sync(m.hudModel, "match", m.match, hud != nullptr && !cast && settings.showHud && hud->match);
+    sync(m.hudModel, "bar", m.bar, hud != nullptr && !hud->cast.on && settings.showHud && settings.hudStyle != "ezquake");
     const bool hudOn = true;  // the FPS counter is always there; the bar follows "bar"
     if (hudOn && !m.hudDoc->IsVisible()) m.hudDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (!hudOn && m.hudDoc->IsVisible()) m.hudDoc->Hide();

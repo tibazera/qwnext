@@ -1,0 +1,101 @@
+<template name="bchud" content="bc-body">
+<head>
+<style>
+/* The HUD for viewers (hud_broadcast): the layout of the broadcast mode made for unezQuake, after QHLAN's (qw-webhud by Xerialen, MIT).
+   Sizes in vh, so that it fills any window: 1vh is 10.8 pixels of a 1920x1080 picture. */
+#bc { position: absolute; left: 0; top: 0; right: 0; bottom: 0; font-family: "Saira Condensed"; font-weight: bold; color: #e9efe2; }
+#bc .mid { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
+#bc .big { font-weight: 900; font-effect: shadow(0vh 0.185vh #000000c0); }
+#bc .glass { display: block; background-color: #0d130da8; border: 1dp #96be8233; border-radius: 1.296vh; }
+#bc-score { top: 3.519vh; }
+#bc-score .glass { display: flex; align-items: center; height: 5.926vh; padding: 0 1.667vh; }
+#bc-score sq { display: block; width: 1.667vh; height: 1.667vh; border-radius: 0.463vh; margin: 0 0.833vh 0 0; }
+#bc-score sq.r { margin: 0 0 0 0.833vh; }
+#bc-score .nm { text-transform: uppercase; font-size: 2.222vh; letter-spacing: 0.065vh; }
+#bc-score .fr { font-size: 4.63vh; line-height: 5.926vh; margin: 0 1.481vh; color: #e9efe2; }
+#bc-score .fr.up { color: #ffffff; }
+#bc-score .sep { font-size: 2.778vh; color: #a3b59a; }
+#bc-clock { top: 10.741vh; }
+#bc-clock .glass { padding: 0.185vh 1.852vh 0.556vh 1.852vh; text-align: center; }
+#bc-clock .t { display: block; font-size: 3.704vh; line-height: 3.889vh; letter-spacing: 0.074vh; }
+#bc-clock .t.end { color: #e0533a; }
+#bc-clock .k { display: block; font-size: 1.204vh; line-height: 1.481vh; letter-spacing: 0.157vh; color: #6f8265; }
+#bc-clock .k b { color: #6cc24a; }
+#bc-feed { position: absolute; top: 3.704vh; right: 3.704vh; display: flex; flex-direction: column; align-items: flex-end; }
+#bc-feed kl { display: flex; align-items: center; height: 2.87vh; padding: 0 1.019vh; margin-bottom: 0.463vh; font-weight: 900; font-size: 1.944vh; background-color: #0d130d7d; border: 1dp #96be8233; border-radius: 0.556vh; }
+#bc-feed img { height: 1.852vh; width: 4.074vh; margin: 0 0.833vh; }
+#bc-feed i { display: block; margin: 0 0.833vh; padding: 0 0.556vh; font-style: normal; font-weight: bold; font-size: 1.296vh; color: #a3b59a; background-color: #ffffff10; border-radius: 0.37vh; }
+#bc-teams { position: absolute; top: 27.778vh; right: 3.704vh; width: 32.407vh; }
+#bc-teams .glass { padding: 0.833vh 1.296vh 0.556vh 1.296vh; margin-bottom: 1.111vh; }
+#bc-teams .hd { text-transform: uppercase; display: block; font-size: 1.296vh; line-height: 1.852vh; letter-spacing: 0.148vh; color: #6f8265; }
+#bc-teams pl { display: flex; align-items: center; height: 3.611vh; border-top: 1dp #2a3826; }
+#bc-teams pl.dead { opacity: 0.42; }
+#bc-teams .n { width: 4.444vh; font-size: 1.296vh; color: #6cc24a; }
+#bc-teams .who { flex: 1; font-size: 1.852vh; overflow: hidden; white-space: nowrap; }
+#bc-teams pl.me .who { color: #6cc24a; }
+#bc-teams .v { width: 4.259vh; text-align: right; font-size: 2.037vh; }
+#bc-teams .g { width: 4.815vh; text-align: right; font-size: 1.574vh; color: #a3b59a; }
+#bc .hp { color: #e9efe2; } #bc .hp.mid2 { color: #e8c33a; } #bc .hp.low { color: #e0533a; }
+#bc .ar { color: #4c5a45; } #bc .ar.green { color: #6cc24a; } #bc .ar.yellow { color: #e8c33a; } #bc .ar.red { color: #e0533a; }
+#bc-power { top: 70vh; }
+#bc-power pw { display: flex; align-items: center; height: 3.704vh; padding: 0 1.481vh; margin: 0 0.463vh; border-radius: 1.944vh; border: 1dp #3fa0d6b0; background-color: #12283ad8; color: #3fa0d6; font-weight: 900; font-size: 1.852vh; letter-spacing: 0.148vh; }
+#bc-power pw.PENT { border-color: #e0533ab0; background-color: #3a1712d8; color: #e0533a; }
+#bc-power pw.RING, #bc-power pw.SUIT { border-color: #e8c33ab0; background-color: #352d10d8; color: #e8c33a; }
+#bc-power pw b { font-size: 2.593vh; color: #ffffff; margin-left: 1.019vh; letter-spacing: 0; }
+#bc-pov { top: 77.593vh; }
+#bc-pov .glass { display: flex; align-items: center; height: 4.074vh; padding: 0 1.574vh; }
+#bc-pov .dot { display: block; width: 1.111vh; height: 1.111vh; border-radius: 0.556vh; background-color: #6cc24a; margin-right: 1.019vh; }
+#bc-pov .big { text-transform: uppercase; font-size: 2.407vh; letter-spacing: 0.12vh; }
+#bc-pov .k { font-size: 1.204vh; letter-spacing: 0.185vh; color: #6f8265; margin-left: 1.019vh; padding-left: 1.019vh; border-left: 1dp #39492f; }
+#bc-stats { top: 82.593vh; }
+#bc-stats .glass { width: 19.074vh; height: 11.667vh; margin: 0 1.296vh; text-align: center; }
+#bc-stats .big { display: block; font-size: 8.148vh; line-height: 8.519vh; }
+#bc-stats .k { display: block; font-size: 1.389vh; line-height: 1.852vh; letter-spacing: 0.222vh; color: #6f8265; }
+#bc-stats .k b { color: #a3b59a; }
+#bc-guns { top: 95vh; }
+#bc-guns .glass, #bc-ammo { display: flex; padding: 0.556vh 0.463vh; }
+#bc-guns wp { display: block; min-width: 4.259vh; height: 3.333vh; line-height: 3.333vh; margin: 0 0.278vh; text-align: center; font-weight: 900; font-size: 2.13vh; border-radius: 0.556vh; border: 1dp #39492f70; color: #4c5a45; }
+#bc-guns wp.own { color: #e9efe2; border-color: #b4d2a029; background-color: #ffffff0d; }
+#bc-guns wp.act { color: #06210a; border-color: #8fe05f; background-color: #6cc24a; }
+#bc #bc-ammo { display: flex; position: absolute; right: 3.704vh; top: 95vh; }
+#bc-ammo pool { display: flex; align-items: center; height: 3.333vh; margin: 0 0.37vh; padding: 0 1.019vh 0 0.741vh; border-radius: 0.556vh; border: 1dp #00000000; background-color: #ffffff09; font-size: 2.5vh; font-weight: 900; }
+#bc-ammo pool.act { background-color: #ffffff20; border-color: #ffffff50; }
+#bc-ammo pip { display: block; width: 0.463vh; height: 2.222vh; border-radius: 0.185vh; margin-right: 0.741vh; }
+#bc-ammo i { display: block; font-style: normal; font-weight: bold; font-size: 1.019vh; margin-left: 0.741vh; color: #6f8265; }
+</style>
+</head>
+<body>
+<div id="bc" data-if="bc_on">
+  <div id="bc-score" class="mid" data-if="bc_b.frags != ''"><div class="glass">
+    <sq data-style-background-color="bc_a.top == '' ? 'transparent' : bc_a.top"></sq><span class="nm big" data-style-color="bc_a.top == '' ? '#e9efe2' : bc_a.top">{{ bc_a.name }}</span><span class="fr big">{{ bc_a.frags }}</span>
+    <span class="sep">:</span>
+    <span class="fr big">{{ bc_b.frags }}</span><span class="nm big" data-style-color="bc_b.top == '' ? '#e9efe2' : bc_b.top">{{ bc_b.name }}</span><sq class="r" data-style-background-color="bc_b.top == '' ? 'transparent' : bc_b.top"></sq>
+  </div></div>
+  <div id="bc-clock" class="mid"><div class="glass"><span class="t big" data-class-end="bc_ending">{{ bc_time }}</span><span class="k"><b>{{ bc_map }}</b></span></div></div>
+  <div id="bc-feed"><kl data-for="k : kills"><b data-if="k.killer != ''" data-style-color="k.left == '' ? '#e9efe2' : k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon"/><i data-if="k.how != ''">{{ k.how }}</i><b data-if="k.after != ''" data-style-color="k.left == '' ? '#e9efe2' : k.left">{{ k.after }}</b><b data-if="k.victim != ''" data-style-color="k.right == '' ? '#e9efe2' : k.right">{{ k.victim }}</b></kl></div>
+  <div id="bc-teams" data-if="!scores"><div class="glass" data-for="t : bc_teams">
+    <span class="hd" data-style-color="t.color == '' ? '#6f8265' : t.color">{{ t.name }}</span>
+    <pl data-for="p : t.players" data-class-dead="p.dead" data-class-me="p.me"><span class="n">{{ p.tag }}</span><span class="who">{{ p.name }}</span><span data-attr-class="'v big hp ' + p.health_look">{{ p.health }}</span><span data-attr-class="'v big ar ' + p.armor_look">{{ p.armor }}</span><span class="g big">{{ p.guns }}</span></pl>
+  </div></div>
+  <div data-if="bc_pov != ''">
+    <div id="bc-pov" class="mid"><div class="glass"><span class="dot"></span><span class="big">{{ bc_pov }}</span><span class="k">POV</span></div></div>
+    <div data-if="health > -1">
+      <div id="bc-power" class="mid"><pw data-for="p : bc_powers" data-attr-class="p.name"><span>{{ p.name }}</span><b data-if="p.frags != ''">{{ p.frags }}</b></pw></div>
+      <div id="bc-stats" class="mid">
+        <div class="glass"><span data-attr-class="'big ar ' + (armor > 0 ? armor_class : '')">{{ armor }}</span><span class="k">ARMOR</span></div>
+        <div class="glass"><span class="big hp" data-class-low="health &lt; 26" data-class-mid2="health > 25 &amp;&amp; health &lt; 51">{{ health }}</span><span class="k">HEALTH</span></div>
+        <div class="glass"><span class="big">{{ active == 4096 ? '-' : ammo }}</span><span class="k"><b>{{ bc_gun }}</b></span></div>
+      </div>
+      <div id="bc-guns" class="mid"><div class="glass"><wp data-for="w : weapons" data-if="w.name != 'AXE'" data-class-own="w.owned &amp;&amp; !w.active" data-class-act="w.active">{{ w.name }}</wp></div></div>
+      <div id="bc-ammo" class="glass">
+        <pool data-class-act="active == 1 || active == 2"><pip style="background-color: #e8c33a;"></pip><span style="color: #e8c33a;">{{ shells }}</span><i>SH</i></pool>
+        <pool data-class-act="active == 4 || active == 8"><pip style="background-color: #3fa0d6;"></pip><span style="color: #3fa0d6;">{{ nails }}</span><i>NA</i></pool>
+        <pool data-class-act="active == 16 || active == 32"><pip style="background-color: #ec7d24;"></pip><span style="color: #ec7d24;">{{ rockets }}</span><i>RO</i></pool>
+        <pool data-class-act="active == 64"><pip style="background-color: #a866ff;"></pip><span style="color: #a866ff;">{{ cells }}</span><i>CE</i></pool>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="bc-body"></div>
+</body>
+</template>

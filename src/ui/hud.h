@@ -49,6 +49,23 @@ struct HudState {
     };
     std::vector<Mate> team;
     bool teamRight = false;
+    struct Cast {  // hud_broadcast: the HUD for viewers
+        struct Player {
+            std::string tag, name, health, healthLook, armor, armorLook, guns;  // tag: the number viewer_cam takes, or the powerup held
+            bool me = false, dead = false;
+            bool operator==(const Player&) const = default;
+        };
+        struct Team {
+            std::string name, color;
+            std::vector<Player> players;
+            bool operator==(const Team&) const = default;
+        };
+        bool on = false, ending = false;
+        Frags a, b;               // the two sides; b.frags "" = no such thing here
+        std::string time, map, pov;
+        std::vector<Team> teams;
+        std::vector<Frags> powers;  // name, and the seconds left in FRAGS ("" = not known)
+    } cast;
     bool scores = false;  // Tab held: the scoreboard
     bool stats = false;   // with kills, deaths, teammates and suicides
     std::string scoreFill = "#0a0d13f0";

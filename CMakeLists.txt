@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(qwnext VERSION 0.1.0 LANGUAGES CXX)  # the version: tools/release.sh and the updater go by it
+project(qwnext VERSION 0.1.0 LANGUAGES C CXX)  # the version: tools/release.sh and the updater go by it
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,6 +49,31 @@ add_executable(qwnext-spectate src/app/spectate.cpp)
 target_link_libraries(qwnext-spectate PRIVATE qwcore)
 add_executable(qwnext-dlcheck tests/download_check.cpp)  # download containment, runs on Windows too
 target_link_libraries(qwnext-dlcheck PRIVATE qwcore)
+
+# The server behind `map NAME`, inside the program: MVDSV (GPLv2), pinned to one commit. Its own CMakeLists builds a program, so only its
+# sources are used. KTX, the game it runs, comes from tools/build-server.sh.
+FetchContent_Declare(mvdsv GIT_REPOSITORY https://github.com/QW-Group/mvdsv.git GIT_TAG 3333323a09080a1e181cdddd13fda863f0bf2e6c SOURCE_SUBDIR not-built)
+FetchContent_MakeAvailable(mvdsv)
+file(GLOB QW_SERVER CONFIGURE_DEPENDS ${mvdsv_SOURCE_DIR}/src/*.c)
+list(FILTER QW_SERVER EXCLUDE REGEX "/(central|vfs_zip|sv_windows|sv_sys_[a-z]+|sys_[a-z_]+)\\.c$")  # sv_sys_*: included by host.c
+if(WIN32)
+  list(APPEND QW_SERVER ${mvdsv_SOURCE_DIR}/src/sys_win_shared.c)
+else()
+  list(APPEND QW_SERVER ${mvdsv_SOURCE_DIR}/src/sys_posix.c)
+endif()
+add_library(qwserver STATIC src/server/host.c ${QW_SERVER} ${mvdsv_SOURCE_DIR}/src/pcre/get.c ${mvdsv_SOURCE_DIR}/src/pcre/pcre.c)
+target_include_directories(qwserver PRIVATE src ${mvdsv_SOURCE_DIR}/src ${mvdsv_SOURCE_DIR}/src/qwprot/src)
+target_compile_definitions(qwserver PRIVATE SERVERONLY USE_PR2 SV_HAS_CSQC WITH_VOICECHAT __LITTLE_ENDIAN__Q__ _CONSOLE)
+target_compile_options(qwserver PRIVATE -w)  # not our code
+if(QWNEXT_SANITIZE)
+  target_compile_options(qwserver PRIVATE -fno-sanitize=all)
+endif()
+target_link_libraries(qwserver PUBLIC Threads::Threads ${CMAKE_DL_LIBS})
+if(WIN32)
+  target_link_libraries(qwserver PUBLIC ws2_32 winmm)
+else()
+  target_link_libraries(qwserver PUBLIC m)
+endif()
 
 # M2 renderer: built only where Vulkan and glslangValidator are available.
 find_package(Vulkan COMPONENTS glslangValidator)
@@ -117,7 +142,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       set_target_properties(qwnext PROPERTIES WIN32_EXECUTABLE ON)  # no terminal behind the game; output still goes to a file or pipe
     endif()
     target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}")
-    target_link_libraries(qwnext PRIVATE qwrender SDL3::SDL3)
+    target_link_libraries(qwnext PRIVATE qwrender qwserver SDL3::SDL3)
     # The UI documents and the shipped font go next to the executable, where the client looks for ui/.
     add_custom_command(TARGET qwnext POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/ui $<TARGET_FILE_DIR:qwnext>/ui VERBATIM)

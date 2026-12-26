@@ -1,5 +1,5 @@
-// The server behind the console command `map NAME`: MVDSV and KTX (both GPLv2) as a hidden child process, on 127.0.0.1 only.
-// It comes in server/ next to the program (tools/build-server.sh).
+// The server behind the console command `map NAME`: MVDSV inside this program (src/server/host.c), on 127.0.0.1 only.
+// The game it runs, KTX, comes in server/ next to the program (tools/build-server.sh).
 #pragma once
 
 #include <SDL3/SDL.h>
@@ -11,6 +11,7 @@
 #include "demo/qwd.h"
 #include "fs/vfs.h"
 #include "net/udp.h"
+#include "server/host.h"
 
 namespace qw {
 
@@ -31,17 +32,14 @@ public:
     std::string start(const std::string& programDir, const std::string& basedir, const std::string& map, std::string& err) {
         namespace fs = std::filesystem;
         stop();
-#ifdef _WIN32
-        const std::string exe = programDir + "server/mvdsv.exe";
-#else
-        const std::string exe = programDir + "server/mvdsv";
-#endif
         std::error_code ec;
-        if (!fs::is_regular_file(utf8Path(exe), ec)) { err = "the local server is missing: " + exe; return {}; }
+        const std::string game = programDir + "server/" + kMod;
+        if (!fs::is_directory(utf8Path(game), ec)) { err = "the game of the local server is missing: " + game; return {}; }
         // MVDSV reads the mod from the Quake folder. Our copy has its own name, so a KTX the user already has stays as it is.
         const fs::path mod = utf8Path(basedir) / kMod;
-        fs::copy(utf8Path(programDir + "server/" + kMod), mod, fs::copy_options::recursive | fs::copy_options::update_existing, ec);
-        if (ec) { err = "cannot copy KTX to the Quake folder: " + ec.message(); return {}; }
+        fs::copy(utf8Path(game), mod, fs::copy_options::recursive | fs::copy_options::update_existing, ec);
+        // Once the server has run, its qwprogs is in use and cannot be written; the copy is already there.
+        if (ec && !port_) { err = "cannot copy KTX to the Quake folder: " + ec.message(); return {}; }
 
         // The server does not read qwnext/, so a map of that folder goes into the copy.
         if (const fs::path ours = utf8Path(basedir) / kOwnFolder / "maps" / utf8Path(map + ".bsp"); fs::is_regular_file(ours, ec)) {
@@ -49,13 +47,13 @@ public:
             fs::copy_file(ours, mod / "maps" / utf8Path(map + ".bsp"), fs::copy_options::update_existing, ec);
         }
 
-        const uint16_t port = freeUdpPort();
-        if (!port) { err = "no free port for the local server"; return {}; }
-        const std::string portText = std::to_string(port), address = "127.0.0.1:" + portText;
-        const std::vector<const char*> args = {exe.c_str(), "-basedir", basedir.c_str(), "-game", kMod, "-ip", "127.0.0.1", "-port", portText.c_str(),
-                                               "-minimize", "-noerrormsgbox", "+set", "k_defmap", map.c_str(), "+map", map.c_str(), nullptr};  // k_defmap: KTX goes there while the server is empty
-        process_ = SDL_CreateProcess(args.data(), false);
-        if (!process_) { err = std::string("the local server did not start: ") + SDL_GetError(); return {}; }
+        if (!port_) port_ = freeUdpPort();  // kept: the server starts once and then changes map
+        if (!port_) { err = "no free port for the local server"; return {}; }
+        const std::string portText = std::to_string(port_), address = "127.0.0.1:" + portText;
+        const std::vector<const char*> args = {"qwnext", "-basedir", basedir.c_str(), "-game", kMod, "-ip", "127.0.0.1", "-port", portText.c_str(),
+                                               "-nopriority", "-noconinput", "+set", "k_defmap", map.c_str(), "+map", map.c_str()};  // k_defmap: KTX goes there while the server is empty
+        if (!qwserver_start(static_cast<int>(args.size()), args.data(), map.c_str())) { err = "the local server ended with an error: open QWNext again to use it"; return {}; }
+        running_ = true;
 
         const auto to = Addr::resolve(address);
         UdpSocket probe;
@@ -63,10 +61,9 @@ public:
         Addr from;
         static const uint8_t ask[] = "\xff\xff\xff\xffstatus\n";
         for (const Uint64 end = SDL_GetTicks() + 5000; to && SDL_GetTicks() < end;) {
-            int code = 0;
-            if (SDL_WaitProcess(process_, false, &code)) { err = "the local server closed while opening " + map; stop(); return {}; }
+            if (qwserver_dead()) { err = "the local server closed while opening " + map; stop(); return {}; }
             probe.send(*to, ask, sizeof ask - 1);
-            if (probe.recv(reply, from, 50) && from == *to) return address_ = address;
+            if (probe.recv(reply, from, 50) && from == *to && std::string(reply.begin(), reply.end()).find("\\map\\" + map) != std::string::npos) return address_ = address;
             SDL_Delay(20);
         }
         err = "the local server did not answer";
@@ -76,19 +73,16 @@ public:
 
     const std::string& address() const { return address_; }  // "" when not running
 
-    // ponytail: if the client crashes the server stays (its tray icon closes it); a Windows job object would end it too.
     void stop() {
         address_.clear();
-        if (!process_) return;
-        SDL_KillProcess(process_, true);
-        SDL_WaitProcess(process_, true, nullptr);
-        SDL_DestroyProcess(process_);
-        process_ = nullptr;
+        if (running_) qwserver_stop();
+        running_ = false;
     }
 
 private:
     static constexpr const char* kMod = "qwnext-ktx";
-    SDL_Process* process_ = nullptr;
+    bool running_ = false;
+    uint16_t port_ = 0;
     std::string address_;
 };
 

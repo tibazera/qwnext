@@ -644,6 +644,16 @@ int main(int argc, char** argv) {
         return out;
     };
 
+    // hud_broadcast: the teams as viewers see them. Teams by name and players by slot, so that a number (viewer_cam) keeps its player.
+    auto castTeams = [&] {
+        const qw::SvcParser& ps = *parser();
+        std::map<std::string, std::vector<qw::Watched>> teams;
+        const auto tp = ps.serverinfo.find("teamplay");
+        const bool sides = tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0;
+        for (const qw::Watched& w : watchedNow()) teams[sides ? qw::infoStr(ps.players[static_cast<size_t>(w.slot)].userinfo, "team") : ""].push_back(w);
+        return teams;
+    };
+
     // A7 in one process: each bad source goes through the menu path, must leave a message and no source,
     // and the good source opened next must work in the same client.
     // A7 in one process: bad sources go through the frame loop like a user's, one after the other; each must end
@@ -823,6 +833,7 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
+    auto castWanted = [&] { return watching() && parser() && settings.showHud && cvarInt("hud_broadcast") >= (demo ? 2 : 1); };
     auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
     auto fullSkins = [&] {  // r_fullbrightSkins, up to what the server allows (fbskins; none in Team Fortress)
         float most = 1;
@@ -1858,6 +1869,19 @@ int main(int argc, char** argv) {
             if (menu.open) screens->setPage(page);
             return;
         }
+        if (c == "viewer_broadcast") {  // unezQuake's: the HUD for viewers, on and off
+            const bool on = w.size() > 1 ? w[1] != "0" : !castWanted();
+            runCommand({"set", "hud_broadcast", !on ? "0" : demo ? "2" : "1"});
+            return;
+        }
+        if (c == "viewer_cam") {  // unezQuake's: the player with that number in the broadcast HUD
+            int n = w.size() > 1 ? std::atoi(w[1].c_str()) : 0;
+            if (n < 1 || !watching() || !parser()) { console.print("viewer_cam N: the camera of player N of the broadcast HUD, while watching"); return; }
+            for (const auto& [name, players] : castTeams())
+                for (const qw::Watched& p : players)
+                    if (--n == 0) { runCommand({"track", std::to_string(parser()->players[static_cast<size_t>(p.slot)].userid)}); return; }
+            return;
+        }
         if (c == "togglemenu") { menu.open = !menu.open; return; }
         if (c == "serverinfo" || c == "users") {
             if (!session) console.print(c + ": no server");
@@ -2566,7 +2590,7 @@ int main(int argc, char** argv) {
         return m;
     };
     auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
-        if (settings.hudStyle != "ezquake" || !settings.showHud) { pickups = {}; return; }
+        if (settings.hudStyle != "ezquake" || !settings.showHud || hs.cast.on) { pickups = {}; return; }
         const std::string folder = cvar("hud_pictures").value_or("wad");
         if (hudStale) {
             ezHud.configure(cvar);
@@ -3802,7 +3826,78 @@ int main(int argc, char** argv) {
             hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
-            if (const int panel = cvarInt("hud_team"); ready && settings.showHud && (panel == 1 || panel == 2) && !parser()->intermission) {
+            hs.cast.on = ready && !parser()->intermission && castWanted();
+            if (hs.cast.on) {
+                const qw::SvcParser& ps = *parser();
+                qw::HudState::Cast& cast = hs.cast;
+                if (hs.kills.size() > 5) hs.kills.erase(hs.kills.begin(), hs.kills.end() - 5);  // the team list starts below
+                const int who = scene.tracked;
+                const auto shown = [&](const std::string& s) { return qw::qwReadable(s); };
+                const auto armorLook = [](int items) { return std::string(items & 32768 ? "red" : items & 16384 ? "yellow" : items & 8192 ? "green" : ""); };
+                // When each powerup was taken: seen from the change of the player's items, so it is not known of one already held.
+                static constexpr int kPower[] = {4194304, 1048576, 524288};
+                static constexpr const char* kPowerName[] = {"QUAD", "PENT", "RING"};
+                static std::array<std::array<double, 3>, qw::kMaxClients> since;
+                static std::array<int, qw::kMaxClients> held;
+                static double seenAt = -1;
+                const bool fresh = seenAt < 0 || ps.now < seenAt || ps.now - seenAt > 2;  // another game, or a jump in the demo
+                seenAt = ps.now;
+                int number = 0;
+                const auto teams = castTeams();
+                std::vector<qw::HudState::Frags> sides;
+                for (const auto& [name, players] : teams) {
+                    qw::HudState::Cast::Team t{shown(name), "", {}};
+                    int sum = 0;
+                    for (const qw::Watched& p : players) {
+                        const auto at = static_cast<size_t>(p.slot);
+                        const std::string& info = ps.players[at].userinfo;
+                        const std::string color = colorCss(qw::topOf(qw::playerColors(info)));
+                        if (t.color.empty()) t.color = color;
+                        sum += p.frags;
+                        const bool known = p.health > -1000;
+                        qw::HudState::Cast::Player row;
+                        row.tag = std::to_string(++number);
+                        for (size_t k = 0; k < 3; k++) {
+                            if (fresh) since[at][k] = -1;
+                            else if (known && p.items & ~held[at] & kPower[k]) since[at][k] = ps.now;
+                            if (known && p.items & kPower[k] && row.tag.size() < 3) row.tag = kPowerName[k];
+                        }
+                        held[at] = p.items;
+                        row.name = shown(qw::infoStr(info, "name"));
+                        row.me = p.slot == who;
+                        if (known) {
+                            row.dead = p.health <= 0;
+                            row.health = std::to_string(std::max(p.health, 0));
+                            row.healthLook = p.health <= 25 ? "low" : p.health <= 50 ? "mid2" : "";
+                            row.armor = std::to_string(p.armor);
+                            row.armorLook = p.armor > 0 ? armorLook(p.items) : "";
+                            if (!row.dead) row.guns = p.items & 32 ? p.items & 64 ? "RL LG" : "RL" : p.items & 64 ? "LG" : "";
+                        }
+                        if (teams.size() == 1 && players.size() == 2) sides.push_back({std::to_string(p.frags), color, "", row.name});  // a duel
+                        t.players.push_back(std::move(row));
+                    }
+                    if (teams.size() > 1) sides.push_back({std::to_string(sum), t.color, "", t.name});
+                    if (t.name.empty()) t.name = "PLAYERS", t.color.clear();
+                    if (number <= 16) cast.teams.push_back(std::move(t));  // more would run out of the screen
+                }
+                if (sides.size() == 2) cast.a = sides[0], cast.b = sides[1];
+                const MatchClock clock = matchClock(ps);
+                cast.time = clock.status == "standby" ? "WARMUP" : clock.status == "countdown" ? "GET READY" : qw::matchTime(clock.limit, clock.gone);
+                cast.ending = !clock.waiting() && clock.limit && clock.limit - clock.gone <= 60;
+                cast.map = std::filesystem::path(hs.map).stem().string();
+                for (char& ch : cast.map) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+                if (who >= 0 && !flying) {
+                    cast.pov = hs.player;
+                    const auto at = static_cast<size_t>(who);
+                    for (size_t k = 0; k < 3; k++)
+                        if (held[at] & kPower[k]) {
+                            const int left = since[at][k] < 0 ? 0 : static_cast<int>(std::ceil(30 - (ps.now - since[at][k])));
+                            cast.powers.push_back({left > 0 ? std::to_string(left) : "", "", "", kPowerName[k]});
+                        }
+                }
+                hs.player.clear();
+            }
+            if (const int panel = hs.cast.on ? 0 : cvarInt("hud_team"); ready && settings.showHud && (panel == 1 || panel == 2) && !parser()->intermission) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;
                 const auto tp = ps.serverinfo.find("teamplay");
@@ -3822,7 +3917,7 @@ int main(int argc, char** argv) {
                                            colorCss(qw::topOf(qw::playerColors(info))), w.health, w.armor, w.items, c == std::string::npos ? "" : "#" + painted.substr(c + 2, 3)});
                     }
             }
-            if (const int strip = cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
+            if (const int strip = hs.cast.on ? 0 : cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;
                 std::vector<std::pair<std::string, qw::MatchSide>> everyone;

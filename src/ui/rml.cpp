@@ -346,6 +346,10 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
     // Oxanium file, the main font is registered under that family name, so titles never render blank.
     if (fontsDir.empty() || !Rml::LoadFontFace(fontsDir + "/Oxanium.ttf", false))
         Rml::LoadFontFace(fontFile, "Oxanium", Rml::Style::FontStyle::Normal);
+    if (!fontsDir.empty()) {  // of the broadcast HUD
+        Rml::LoadFontFace(fontsDir + "/SairaCondensed-Bold.ttf", "Saira Condensed", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Bold);
+        Rml::LoadFontFace(fontsDir + "/SairaCondensed-Black.ttf", "Saira Condensed", Rml::Style::FontStyle::Normal, static_cast<Rml::Style::FontWeight>(900));
+    }
     if (!fontsDir.empty()) Rml::LoadFontFace(fontsDir + "/DroidSansFallbackFull.ttf", true);
     ui->impl_->context = Rml::CreateContext("main", {width, height});
     if (!ui->impl_->context) {

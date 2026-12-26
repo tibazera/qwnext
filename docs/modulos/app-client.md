@@ -158,15 +158,17 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 
 ## `map NOME`: partida neste computador
 
-`map dm3` no console (ou em `autoexec.cfg`) abre o mapa como no Quake. O cliente não tem servidor próprio: `src/app/local_server.h` abre o MVDSV com o KTX como processo filho escondido, espera ele responder a um `status` e conecta como jogador.
+`map dm3` no console (ou em `autoexec.cfg`) abre o mapa como no Quake. O servidor é **interno, como no ezQuake**: o código do MVDSV é compilado dentro do `qwnext.exe` (`qwserver` no `CMakeLists.txt`) e roda numa thread nossa (`src/server/host.c`). Não abre outro programa nem janela. `src/app/local_server.h` prepara a pasta, espera ele responder com o mapa pedido e conecta como jogador.
 
+- **Uma vez por execução:** o MVDSV guarda tudo em variáveis globais, então ele inicia no primeiro `map` e depois só troca de mapa. Sem ninguém jogando, tira todos e descansa.
+- **Erro no servidor:** a saída dele não fecha o cliente. A thread para, e o console pede para reabrir o QWNext. Uma falha de memória dentro dele, porém, derruba o cliente junto, como no ezQuake.
 - **Só neste computador:** o servidor escuta em `127.0.0.1`, numa porta livre escolhida na hora (`freeUdpPort`). Ninguém de fora entra, e ele não aparece nos masters.
-- **Arquivos:** ficam em `qwnext/server/` na pasta do Quake (pacote) ou em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versões e licenças vão junto, em `SOURCE.txt` e `LICENSE-*.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o servidor.
+- **Arquivos do jogo (KTX):** ficam em `qwnext/server/` na pasta do Quake (pacote) ou em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versão e licença vão junto, em `SOURCE.txt` e `LICENSE-ktx.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o jogo do servidor.
 - **Pasta do Quake:** o MVDSV só lê o mod de dentro dela, então o cliente copia o nosso para `qwnext-ktx/`. Um `ktx/` que o usuário já tenha não é tocado.
 - **Configuração:** `tools/server.cfg`, sobre a do KTX: modo ffa, 16 vagas, bots liberados (`addbot`). `k_defmap` recebe o mapa pedido; sem isso o KTX volta ao dm3 enquanto está vazio.
-- **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair fecha o servidor. Se o cliente travar, ele fica aberto na bandeja do Windows (`ponytail:` no código).
+- **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair põe o servidor para descansar.
 - **Validação:** o nome só aceita os caracteres usados em mapas, sem `..`, e o mapa precisa existir em `maps/`.
-- **Teste:** no WSL, com o cliente Linux e um basedir novo: `map dm3` entra e joga por 10 s, `map dm3; map dm6` termina no dm6, mapa inexistente e `../../etc/x` são recusados, 0 mensagens de validação e nenhum servidor sobra. No Windows foi testado só o lançamento, com um programa substituto que grava os argumentos (servidor de teste não roda no Windows).
+- **Teste:** no Windows, com um basedir novo e `--selftest-do`: museu; dm3, `disconnect`, dm6 e dm4 na mesma execução; mapa inexistente e `../../x` recusados; `quit` com o servidor aberto; nenhum `mvdsv.exe` na lista de processos.
 
 ## Teclas, soltura e teste
 
@@ -183,7 +185,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - As câmeras são o mesmo modelo nas duas (`watch.rml`): jogadores por time com frags, vida, armadura, RL/LG e poderes; clique segue; botões Automática, Livre, Anterior e Próxima. `Screens::setWatch` recebe o estado a cada quadro em que uma das páginas está aberta.
 - Comandos novos: `autotrack`, `pause` (na demo, ou pedida ao servidor), `track next`, `track prev`.
 - `DemoPlayer::length()` lê os registros do arquivo uma vez para saber a duração.
-- Falta, do PR 54 do unezQuake: lista de mortes, minimapa, mapa de calor, tela dividida e HUD de transmissão.
+- O HUD de transmissão do PR 54 do unezQuake está em `ui.md` (`hud_broadcast`). Falta, dele: lista de mortes navegável, minimapa, mapa de calor, tela dividida e ligar cada peça por comando (`viewer_hud`).
 
 ## Idioma
 

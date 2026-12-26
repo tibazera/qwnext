@@ -2,16 +2,16 @@
 <head>
 <title>hud</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
+<link type="text/template" href="broadcast.rml"/>
 <style>
-/* In-game HUD: status strip (source, state, clock), the player's status bar (health, armour, ammo, weapons,
+/* In-game HUD: top line (paused or connecting, the clock of a demo), the player's status bar (health, armour, ammo, weapons,
    powerups) when there is one, the scoreboard while Tab is held, and the frame counter. */
 #bar { position: absolute; left: 0; right: 0; top: 0; height: 30dp; padding: 0 12dp;
-       decorator: linear-gradient(to bottom, #05070be0, #05070b00); display: flex; align-items: center; font-size: 14dp; }
+       display: flex; align-items: center; font-size: 14dp; }
 #state { padding: 2dp 8dp; background-color: #ff8c1a; color: #140800; border-radius: 3dp; margin-right: 12dp; font-size: 13dp; }
-#source { flex: 1; color: #9aa3b1; }
+#bar gap { flex: 1; }
 #player { margin-right: 16dp; }
-#clock { margin-right: 16dp; font-family: Oxanium; }
-#map { margin-right: 120dp; color: #9aa3b1; }
+#clock { margin-right: 120dp; font-family: Oxanium; }
 #fps { position: absolute; top: 36dp; right: 10dp; padding: 2dp 8dp; background-color: #0a0e14b0; color: #7cf07c;
        border-radius: 4dp; font-size: 14dp; }
 
@@ -175,10 +175,11 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 </style>
 </head>
 <body data-model="hud">
-<div id="fps" data-if="fps != ''">{{ fps }}</div>
+<div id="fps" data-if="fps != '' &amp;&amp; !bc_on">{{ fps }}</div>
 <div id="rtc" data-if="rtc != ''" data-class-left="rtc_place == 'topleft' || rtc_place == 'bottomleft'" data-class-bottom="rtc_place == 'bottomleft' || rtc_place == 'bottomright'">{{ rtc }}</div>
 <div id="notify"><div class="nl" data-for="l : notify"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
-<div id="kills" data-attr-class="kills_side" data-style-font-size="kills_size"><kl data-for="k : kills" data-attr-class="k.look" data-style-margin-bottom="kills_gap"><b data-if="k.killer != ''" data-style-color="k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon" data-style-width="kills_iw" data-style-height="kills_ih"/><i data-if="k.how != ''">{{ k.how }}</i><b class="after" data-if="k.after != ''" data-style-color="k.left">{{ k.after }}</b><span data-style-color="k.right">{{ k.victim }}</span></kl></div>
+<template src="bchud"/>
+<div id="kills" data-if="!bc_on" data-attr-class="kills_side" data-style-font-size="kills_size"><kl data-for="k : kills" data-attr-class="k.look" data-style-margin-bottom="kills_gap"><b data-if="k.killer != ''" data-style-color="k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon" data-style-width="kills_iw" data-style-height="kills_ih"/><i data-if="k.how != ''">{{ k.how }}</i><b class="after" data-if="k.after != ''" data-style-color="k.left">{{ k.after }}</b><span data-style-color="k.right">{{ k.victim }}</span></kl></div>
 <div data-for="a : labels"><div class="aid" data-style-left="a.left == '' ? '0px' : a.left" data-style-top="a.top">{{ a.name }}</div></div>
 <div id="museum" data-if="museum_title != ''"><b>{{ museum_title }}</b><p><u data-for="o : museum" data-class-use="o.left == 'use' || o.left == 'both'" data-class-aim="o.left == 'aim' || o.left == 'both'">{{ o.name }}</u></p><i>{{ museum_hint }}</i></div>
 <div id="center"><div class="cl" data-for="l : center"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
@@ -202,11 +203,10 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <div class="wt" data-if="match_watching != ''"><span>Watching</span> <i>{{ match_watching }}</i></div>
 </div>
 <div id="bar" data-if="bar">
-  <span id="state">{{ state }}</span>
-  <span id="source">{{ source }}</span>
+  <span id="state" data-if="state != 'live' &amp;&amp; state != 'playing'">{{ state }}</span>
+  <gap></gap>
   <span id="player" data-if="player != ''">{{ player }}</span>
   <span id="clock" data-if="clock != ''">{{ clock }}</span>
-  <span id="map">{{ map }}</span>
 </div>
 <div data-if="bar &amp;&amp; art &amp;&amp; health > -1">
   <div id="ppoder"><pw data-for="p : powers"><img data-attr-src="p.icon"/><span>{{ p.name }}</span></pw></div>

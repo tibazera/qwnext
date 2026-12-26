@@ -281,6 +281,17 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 - **Tempo:** do `status` do KTX (`matchClock` em `client.cpp`, o mesmo do HUD de elementos). Fica vermelho no último minuto, vira "+0:12" na prorrogação e dá lugar a "Warmup" ou "Get ready" antes do início. Sem `timelimit`, conta para cima.
 - **Assistindo:** o nome de quem a câmera segue fica logo abaixo. A faixa some com o placar aberto e no intervalo.
 
+### HUD de transmissão (`hud_broadcast`)
+
+A tela para quem assiste, com o desenho do modo broadcast do unezQuake (PR 54, no estilo do QHLAN). Fica em `ui/rml/broadcast.rml`, com a fonte Saira Condensed (OFL), e toma o lugar do HUD do jogador.
+
+- **Quando aparece:** `hud_broadcast` 0 nunca, 1 (padrão) em partidas ao vivo assistidas, 2 também em demos. `viewer_broadcast [0|1]` liga e desliga na hora. Some no intervalo, com o menu aberto e com `hud 0`.
+- **Peças:** placar, relógio e mapa, as 5 últimas mortes, os times com vida, armadura e RL/LG, e, do jogador na câmera, nome, poderes, armadura, vida, munição, armas e reservas.
+- **Câmeras:** o número ao lado do nome vale em `viewer_cam N`. A ordem é por time e lugar no servidor, para o número não mudar de dono.
+- **Poderes:** o tempo conta de quando vimos o jogador pegar. Se ele já tinha o poder ao abrir ou após um salto na demo, aparece só o nome.
+- **Ao vivo sem MVD**, o servidor só informa vida e armadura de quem está na câmera e do que o KTX manda dos times; dos outros a coluna fica vazia.
+- **Tamanho:** tudo em `vh`, então ocupa a tela igual em qualquer resolução.
+
 ### Gráfico da conexão (`r_netgraph`)
 
 `src/client/nettrace.h` guarda as últimas 256 respostas do servidor e as resume; `src/ui/netgraph.cpp` desenha. Menu HUD, "Net graph". 0 desligado, 1 gráfico e uma linha, 2 com todos os números. `r_netgraph_corner` escolhe o canto (0 embaixo à direita, 1 embaixo à esquerda, 2 em cima à direita, 3 em cima à esquerda) e `r_netgraph_scale` o tamanho. Só aparece conectado; `toggle r_netgraph` numa tecla liga e desliga.

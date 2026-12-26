@@ -11,5 +11,6 @@ mv "$to/qwnext-new.exe" "$to/qwnext.exe"
 cp -r ui "$to/qwnext/"
 cp -r maps "$to/qwnext/"
 if [ -d build/win/server ]; then cp -r build/win/server "$to/qwnext/"; fi
+rm -f "$to/qwnext/server/mvdsv.exe" 2>/dev/null || true  # the server used to be a program of its own
 cp docs/LEIAME-pasta.txt "$to/qwnext/LEIAME.txt"
 echo "installed in $to"
