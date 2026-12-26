@@ -11,7 +11,7 @@
 namespace qw {
 namespace {
 
-enum Lump { Entities = 0, Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
+enum Lump { Entities = 0, Planes = 1, Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
 
 struct Reader {
     const std::vector<uint8_t>& d;
@@ -46,6 +46,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
     auto lv = lump(Vertexes), le = lump(Edges), lse = lump(Surfedges), lf = lump(Faces), lti = lump(Texinfo),
          lt = lump(Textures), ll = lump(Lighting), lm = lump(Models);
     if (!lv || !le || !lse || !lf || !lti || !lt || !ll || !lm) return std::nullopt;
+    const auto lp = lump(Planes);
 
     const size_t faceSize = wide ? 28 : 20, edgeSize = wide ? 8 : 4;
     const size_t nVerts = lv->len / 12, nEdges = le->len / edgeSize, nSurf = lse->len / 4,
@@ -161,6 +162,19 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
                 for (size_t i = base; i < w.vertices.size(); i++) w.vertices[i].lm[0] = w.vertices[i].lm[1] = 0.5f;
             }
 
+            // The plane says which side of the face shows, as in Quake; its corners go clockwise seen from there, here too in a map that has them the other way.
+            const int64_t plane = wide ? r.i32(f) : r.u16(f), back = wide ? r.i32(f + 4) : r.u16(f + 2);
+            if (lp && plane >= 0 && static_cast<size_t>(plane) < lp->len / 20) {
+                double area = 0;  // along the plane's normal: positive for corners that go counterclockwise
+                for (int32_t e = 0; e < numEdges; e++) {
+                    const float *a = w.vertices[base + e].pos, *b = w.vertices[base + (e + 1) % numEdges].pos;
+                    for (int k = 0; k < 3; k++) {
+                        const int i = (k + 1) % 3, j = (k + 2) % 3;
+                        area += static_cast<double>(r.f32(lp->ofs + static_cast<size_t>(plane) * 20 + k * 4)) * (static_cast<double>(a[i]) * b[j] - static_cast<double>(a[j]) * b[i]);
+                    }
+                }
+                if (back ? area < 0 : area > 0) std::reverse(w.vertices.begin() + static_cast<std::ptrdiff_t>(base), w.vertices.end());
+            }
             for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan
                 w.indices.push_back(static_cast<uint32_t>(base));
                 w.indices.push_back(static_cast<uint32_t>(base + k));

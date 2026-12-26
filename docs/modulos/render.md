@@ -27,7 +27,7 @@ Renderizador do M2 em Vulkan 1.3 direto (decisão M2-D1): dynamic rendering, syn
 Erros viram `VkError` dentro do módulo e saem como `false` e texto em `err`. Objetos parcialmente criados são destruídos: a pilha `cleanup_` e as funções `destroy` tratam o caso.
 
 Limites atuais (`ponytail:`):
-- sem backface culling;
+- paredes só do lado da frente (`texKinds_` 0) e com `wallPipeline_`, o mesmo shader compilado só para elas (`kPlain`), sem `discard`; líquidos, céu e texturas com furos aparecem dos dois lados. A frente é a que o plano da face diz (`loadBspWorld` acerta a ordem dos cantos; em 179 mapas reais, 0,16% das faces precisaram);
 - céu e água desenhados como textura plana, sem animação;
 - sem mipmaps.
 
@@ -513,6 +513,16 @@ O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CP
 Com 2, 4 ou 8 imagens e com `MAILBOX` também não houve ganho. Os 5% das duas filas juntas não pagam as imagens compartilhadas e a segunda fila. Menos trabalho da placa e do processador continua valendo: o quadro é a soma dessa espera com o maior dos dois.
 
 Com `gfx_preset competitivo` a 1280x720 o quadro já é só essa espera mais o tempo da placa (95 µs): cerca de 4000 fps neste PC, também com as duas filas (3838 contra 3991). No mesmo dia o trabalho do processador por quadro caiu de 238 para 120 µs, sem contar a gravação dos comandos: HUD repetido por 4 ms (`ui.md`), variáveis lidas de `known` em vez de um mapa de até 4096 nomes (`Vars::version` avisa a mudança) e a luz do chão guardada por entidade parada (`Assets::lit_`). Quem tem processador mais lento ganha mais.
+
+**Contra o ezQuake (26/12/2026):** 4on4 do dm3 em MVD (87 885 quadros), 1920x1080 em janela, mesma máquina. O ezQuake 3.7.0-dev, com a configuração padrão dele, deu 3370, 3384 e 3314 fps. Nós estávamos em 3018 e 3034 com `gfx_preset competitivo`. O que faltava era da placa:
+
+| Mudança | `competitivo`: placa, fps | cfg de um jogador: placa, fps |
+|---|---|---|
+| antes | 151 µs, 3034 | 245 µs, 2507 |
+| paredes só do lado da frente | 138 µs, 3145 | 217 µs, 2706 |
+| e `wallPipeline_` | 127 µs, 3209 | 194 µs, 2873 |
+
+Ainda 5% atrás nessa cena. Um passe de profundidade das paredes antes da cena foi experimentado e não entrou: 3080 fps no competitivo e 2772 na outra, contra 3145 e 2706 sem ele. A imagem foi comparada em 60 vistas de 21 mapas: no máximo 3 pixels diferentes numa junção de paredes, fora uma vista de `race32c` com 1418 pixels nas bordas, sem diferença a olho nu.
 
 ## Nitidez: `r_msaa` e `r_anisotropy`
 

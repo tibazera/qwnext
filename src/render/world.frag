@@ -1,5 +1,7 @@
 #version 450
 layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
+layout(constant_id = 0) const bool kPlain = false;  // a pipeline for kind 0 alone: short, and with no discard the depth test comes first
+#define KIND (kPlain ? 0.0 : pc.kind)
 layout(set = 0, binding = 0) uniform sampler2D tex;      // rgb = palette colour, a = 1 for fullbright indices
 layout(set = 1, binding = 0) uniform sampler2D lightmap; // rgb = Quake luxel / 255 (0.5 = normal light), the same three times in a map with grey light
 layout(set = 2, binding = 0) uniform Lights { vec4 count; vec4 look; vec4 fog; vec4 more; vec4 light[32]; vec4 lightColor[32]; vec4 shade[32]; } dl;  // count: x lights, y gamma, z extra light of fullbright texels (bloom on), w most a wall gets from dynamic lights (0 = Quake's limit alone); look: x contrast, y light of the map, z start of the fog or its density, w its end, or -1 (exponential), -2 (squared), 0 (none); fog: colour, a how much of it the sky takes; more: x shadows, y strength of the caustics; shade: xyz who casts it, w its radius; light: xyz origin, w radius (MAX_DLIGHTS)
@@ -24,25 +26,25 @@ float caustic(vec2 p) {
     return line.x + line.y * 0.6;
 }
 void paint() {
-    if (pc.kind > 8.5) {  // what a wall hides of a player (gl_spec_xray)
+    if (KIND > 8.5) {  // what a wall hides of a player (gl_spec_xray)
         color = vec4(pc.tint, 1.0) * 0.6;
         return;
     }
-    if (pc.kind > 7.5) {  // the lines of gl_outline
+    if (KIND > 7.5) {  // the lines of gl_outline
         color = vec4(pc.tint, 1.0);
         return;
     }
-    if (pc.kind > 3.5 && pc.kind < 4.5) {  // r_fastsky: the sky texture's average colour (its smallest mip), no layers
+    if (KIND > 3.5 && KIND < 4.5) {  // r_fastsky: the sky texture's average colour (its smallest mip), no layers
         color = vec4(pow(dye(textureLod(tex, vec2(0.75, 0.5), 16.0).rgb), vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
-    if (pc.kind > 2.5 && pc.kind < 3.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
+    if (KIND > 2.5 && KIND < 3.5) {  // sprite: index 255 (alpha 0) is see-through, the rest fullbright
         vec4 s = texture(tex, uv);
         if (s.a < 0.5) discard;
         color = vec4(pow(s.rgb, vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
-    if (pc.kind > 1.5 && pc.kind < 2.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, alpha 0 see-through
+    if (KIND > 1.5 && KIND < 2.5) {  // sky (GLQuake EmitSkyPolys): back layer scrolls at 8 units/s, front at 16, alpha 0 see-through
         vec3 dir = wpos - pc.eye;
         dir.z *= 3.0;
         dir *= 378.0 / length(dir);  // 6 * 63
@@ -54,7 +56,7 @@ void paint() {
         return;
     }
     vec2 tc = uv;
-    if (pc.kind > 6.5) {  // QWNext water: see-through, moving ripples, glints of the dynamic lights
+    if (KIND > 6.5) {  // QWNext water: see-through, moving ripples, glints of the dynamic lights
         vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
         vec3 view = pc.eye - wpos;
         float dist = length(view);
@@ -93,27 +95,27 @@ void paint() {
         color = vec4(pow(max(c, vec3(0.0)), vec3(dl.count.y)) * dl.look.x * a + glint, a);
         return;
     }
-    if (pc.kind > 5.5) {  // r_fastturb: liquids in one colour, fullbright
+    if (KIND > 5.5) {  // r_fastturb: liquids in one colour, fullbright
         color = vec4(pow(dye(textureLod(tex, vec2(0.5), 16.0).rgb), vec3(dl.count.y)) * dl.look.x, 1.0);
         return;
     }
-    if (pc.kind > 0.5 && pc.kind < 1.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
+    if (KIND > 0.5 && KIND < 1.5) {  // water, slime, lava (GLQuake EmitWaterPolys): 8-texel sine warp, fullbright
         vec2 st = uv * pc.texSize;
         tc = (st + 8.0 * sin(st.yx * 0.125 + pc.time)) / pc.texSize;
     }
     vec4 t = texture(tex, tc);
-    if (pc.kind > 0.2 && pc.kind < 0.3) {
+    if (KIND > 0.2 && KIND < 0.3) {
         if (t.a < 0.333) discard;  // ezQuake's limit
         t.a = 0.0;
     }
-    if (pc.kind > 4.5 && pc.kind < 5.5) {  // r_drawflat: tint.x is the colour of floors and ceilings, y that of walls (0xRRGGBB; -1 the texture's average, -2 textured)
+    if (KIND > 4.5 && KIND < 5.5) {  // r_drawflat: tint.x is the colour of floors and ceilings, y that of walls (0xRRGGBB; -1 the texture's average, -2 textured)
         vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
         float want = abs(n.z) > 0.5 ? pc.tint.x : pc.tint.y;
         if (want > -0.5) t = vec4(vec3(ivec3(int(want)) >> ivec3(16, 8, 0) & 255) / 255.0, 0.0);
         else if (want > -1.5) t = textureLod(tex, vec2(0.5), 16.0);
     }
-    if (pc.kind > 0.5 && pc.kind < 1.5) t.rgb = dye(t.rgb);
-    vec3 light = pc.ambient + (pc.kind > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
+    if (KIND > 0.5 && KIND < 1.5) t.rgb = dye(t.rgb);
+    vec3 light = pc.ambient + (KIND > 0.5 ? vec3(0.0) : pc.tint);  // tint: what coloured lights add to an alias model, per channel
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
         light = vec3(texture(lightmap, vec2(lmuv.x - (lmuv.x > 1.5 ? 2.0 : 0.0), lmuv.y)).rgb * 2.0 * dl.look.y);
         if (dl.more.y > 0.0 && lmuv.x > 1.5) {
@@ -140,13 +142,13 @@ void paint() {
         if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
-    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (pc.kind < 0.0 ? -pc.kind : 1.0);
+    color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (KIND < 0.0 ? -KIND : 1.0);
 }
 void main() {
     paint();
     if (dl.look.w == 0.0) return;
     float far = 1.0 / gl_FragCoord.w, clear;  // the depth, whatever the model's own space
-    if (pc.kind > 1.5 && pc.kind < 2.5 || pc.kind > 3.5 && pc.kind < 4.5) clear = 1.0 - dl.fog.a;
+    if (KIND > 1.5 && KIND < 2.5 || KIND > 3.5 && KIND < 4.5) clear = 1.0 - dl.fog.a;
     else if (dl.look.w > 0.0) clear = (dl.look.w - far) / max(dl.look.w - dl.look.z, 1.0);
     else clear = exp(-pow(far * dl.look.z, -dl.look.w));
     color.rgb = mix(dl.fog.rgb * color.a, color.rgb, clamp(clear, 0.0, 1.0));

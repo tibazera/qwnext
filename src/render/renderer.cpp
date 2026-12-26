@@ -1646,13 +1646,14 @@ private:
         for (int hdr = 0; hdr < 2; hdr++) {
             const VkFormat f = hdr ? kHdr : kLdr;
             waterPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Water, pipeLayout_, f);
+            wallPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::Wall, pipeLayout_, f);
             pipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), world_frag, sizeof(world_frag), Kind::World, pipeLayout_, f);
             skyPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), sky_frag, sizeof(sky_frag), Kind::Sky, pipeLayout_, f);
             boxPipeline_[hdr] = createPipeline(world_vert, sizeof(world_vert), skybox_frag, sizeof(skybox_frag), Kind::World, pipeLayout_, f);
         }
     }
     void destroyScenePipelines() {
-        for (auto* set : {waterPipeline_, pipeline_, skyPipeline_, boxPipeline_})
+        for (auto* set : {waterPipeline_, wallPipeline_, pipeline_, skyPipeline_, boxPipeline_})
             for (int hdr = 0; hdr < 2; hdr++) {
                 vkDestroyPipeline(dev_, set[hdr], nullptr);
                 set[hdr] = VK_NULL_HANDLE;
@@ -2058,10 +2059,10 @@ private:
     // World: WorldVertex input, depth test. Sky: the same, shaded once per 2x2 pixels where the device can. Water: World with premultiplied alpha without depth writes. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
     // instance, premultiplied alpha, depth test without writes. Post*: a full-screen triangle; PostAdd adds to the
     // target, PostDepth runs in a pass that has the depth buffer attached (the overlay follows in it).
-    enum class Kind { World, Sky, Water, Ui, Fx, Post, PostAdd, PostDepth, Motion };
+    enum class Kind { World, Wall, Sky, Water, Ui, Fx, Post, PostAdd, PostDepth, Motion };
     VkPipeline createPipeline(const uint32_t* vcode, size_t vbytes, const uint32_t* fcode, size_t fbytes, Kind kind, VkPipelineLayout layout,
                               VkFormat colorFormat) {
-        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || kind == Kind::Sky || water;
+        const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || kind == Kind::Wall || kind == Kind::Sky || water;
         const bool motion = kind == Kind::Motion, post = !ui && !fx && !world && !motion;
         VkPipeline result = VK_NULL_HANDLE;
         VkShaderModule vs = module(vcode, vbytes);
@@ -2075,6 +2076,10 @@ private:
             st[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             st[1].module = fs;
             st[1].pName = "main";
+            static const VkBool32 yes = VK_TRUE;
+            static const VkSpecializationMapEntry entry{0, 0, sizeof yes};
+            static const VkSpecializationInfo plain{1, &entry, sizeof yes, &yes};
+            if (kind == Kind::Wall) st[1].pSpecializationInfo = &plain;
             // World pipeline binding 1: the same vertices of the previous animation pose (alias models blend the two).
             VkVertexInputBindingDescription bind[2] = {
                 {0, static_cast<uint32_t>(ui ? sizeof(OverlayVertex) : sizeof(WorldVertex)), VK_VERTEX_INPUT_RATE_VERTEX},
@@ -2677,7 +2682,7 @@ private:
 
     void drawScene(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, bool hdr) {
         vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
-        vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);  // ponytail: world unculled; cull it too once its winding is checked
+        vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
         const VkBuffer worldBufs[2] = {vbuf_.buf, vbuf_.buf};
         const VkDeviceSize zeros[2] = {0, 0};
         vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
@@ -2720,6 +2725,7 @@ private:
         bool waterLeft = false, skyLeft = false;
         auto drawBatches = [&](uint32_t bspModel, const Mat4& mvp, bool pressed, bool waterPass = false) {
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+            bool culled = false, plain = false;
             for (uint32_t bi = modelBatches_[bspModel].first; bi < modelBatches_[bspModel].second; bi++) {
                 const Batch& b = batches_[bi];
                 const bool water = see(b);
@@ -2737,8 +2743,12 @@ private:
                         : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
                 if (pc.kind == 5.0f) pc.tint[0] = flat_[0], pc.tint[1] = flat_[1];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+                if (const bool wall = texKinds_[b.texture] == 0.0f; wall != culled) vkCmdSetCullMode(cmd_, (culled = wall) ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);  // a wall has one side; not every map holds both of its liquids
+                if (const bool wall = pc.kind == 0.0f; wall != plain) vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, (plain = wall) ? wallPipeline_[hdr] : pipeline_[hdr]);
                 vkCmdDrawIndexed(cmd_, b.indexCount, 1, b.firstIndex, 0, 0);
             }
+            if (culled) vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
+            if (plain) vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         };
         if (!modelBatches_.empty()) drawBatches(0, m, false);
         for (const DrawEntity& e : entities)
@@ -2968,6 +2978,7 @@ private:
     Buffer lightBuf_;  // std140 { vec4 count; vec4 light[32]; vec4 lightColor[32]; } (xyz origin, w radius), host coherent
     std::vector<DrawLight> lights_;
     VkPipelineLayout pipeLayout_ = VK_NULL_HANDLE;
+    VkPipeline wallPipeline_[2] = {};   // the world pipeline with kind 0 alone
     VkPipeline waterPipeline_[2] = {};  // the same shaders blended, no depth writes
     VkPipeline pipeline_[2] = {};  // the world, drawn to [0] 8-bit colour, [1] floating point (bloom)
     VkPipeline skyPipeline_[2] = {}, boxPipeline_[2] = {};

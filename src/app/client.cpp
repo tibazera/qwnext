@@ -3497,7 +3497,7 @@ int main(int argc, char** argv) {
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
             if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : dt * speed * demoSpeed)) {
                 const std::string why = sourceLabel.substr(5) + ": " + demo->error();  // the menu names the file (A7)
-                if (selftest > 0 && badCurrent.empty()) return fail(why);
+                if (timedemo || (selftest > 0 && badCurrent.empty())) return fail(why);
                 closeSource(why);
             } else {
                 ready = true;
