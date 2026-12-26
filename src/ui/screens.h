@@ -60,7 +60,7 @@ public:
     // Pushes the state into the documents and draws the visible ones into `out`.
     // servers/browsing: the Servidores page (cards sorted by players, then ping).
     void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
-               Overlay& out);
+               Overlay& out, bool everyFrame = false);  // else the HUD of a game with no menu or console over it is made anew 250 times a second
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);

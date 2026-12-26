@@ -26,6 +26,9 @@ public:
     void resize(int width, int height);
     // Lays out and draws the visible documents into `out` (appended), for this frame.
     void render(Overlay& out);
+    // The drawing of the last render() once more, for frames in which nothing here has to be newer than SECONDS.
+    // False when it is older, or when the window or a picture it shows changed since: render() then.
+    bool again(Overlay& out, double seconds);
     // Source text (Portuguese) -> shown text, applied by RmlUi to document text as it loads; empty = as written.
     // Documents loaded before a change keep their text: reload them.
     // Pictures named "game:PATH" in a document come from the game's files through this.

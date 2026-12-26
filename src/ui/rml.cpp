@@ -40,6 +40,7 @@ public:
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
     std::function<std::optional<Picture>(const std::string&, bool)> pictures;
     Overlay* out = nullptr;  // the overlay being filled this frame
+    bool stale = true;       // the last drawing may name a texture that is gone
     ~RenderBackend() override { stop_ = true; }
 
     void prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> list, int most) {
@@ -133,6 +134,7 @@ public:
     }
     void ReleaseTexture(Rml::TextureHandle t) override {
         if (t) r_.releaseOverlayTexture(static_cast<int>(t) - 1);
+        stale = true;
     }
     void EnableScissorRegion(bool enable) override { scissor_ = enable; }
     void SetScissorRegion(Rml::Rectanglei r) override {
@@ -229,6 +231,7 @@ public:
     void ReleaseShader(Rml::CompiledShaderHandle s) override {
         auto* sh = reinterpret_cast<Shader*>(s);
         r_.releaseOverlayTexture(sh->ramp);
+        stale = true;
         delete sh;
     }
 
@@ -319,6 +322,15 @@ struct RmlUi::Impl {
     std::unique_ptr<RenderBackend> render;
     SystemBackend system;
     Rml::Context* context = nullptr;
+    Overlay last;  // what render() drew, its indices from 0
+    std::chrono::steady_clock::time_point lastAt;
+    void append(Overlay& out) const {
+        const auto vertex = static_cast<uint32_t>(out.vertices.size()), index = static_cast<uint32_t>(out.indices.size());
+        out.vertices.insert(out.vertices.end(), last.vertices.begin(), last.vertices.end());
+        out.indices.reserve(out.indices.size() + last.indices.size());
+        for (const uint32_t i : last.indices) out.indices.push_back(vertex + i);
+        for (OverlayDraw d : last.draws) d.firstIndex += index, out.draws.push_back(d);
+    }
 };
 
 std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, int width, int height, std::string& err,
@@ -382,13 +394,24 @@ static float dpRatio(int width, int height) { return std::max(std::min(static_ca
 void RmlUi::resize(int width, int height) {
     impl_->context->SetDimensions({width, height});
     impl_->context->SetDensityIndependentPixelRatio(dpRatio(width, height));
+    impl_->render->stale = true;
 }
 
 void RmlUi::render(Overlay& out) {
     impl_->context->Update();
-    impl_->render->out = &out;
+    impl_->last.vertices.clear(), impl_->last.indices.clear(), impl_->last.draws.clear();
+    impl_->render->out = &impl_->last;
+    impl_->render->stale = false;
     impl_->context->Render();
     impl_->render->out = nullptr;
+    impl_->lastAt = std::chrono::steady_clock::now();
+    impl_->append(out);
+}
+
+bool RmlUi::again(Overlay& out, double seconds) {
+    if (impl_->render->stale || std::chrono::duration<double>(std::chrono::steady_clock::now() - impl_->lastAt).count() >= seconds) return false;
+    impl_->append(out);
+    return true;
 }
 
 }  // namespace qw

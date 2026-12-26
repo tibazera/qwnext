@@ -499,6 +499,19 @@ A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando
 
 O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CPU fica em cerca de 40 µs.
 
+**Onde vai o tempo (26/12/2026, RX 6800 XT, `--timedemo` de um 4on4 no dm3, Windows 11):** entre o fim de um quadro e o começo do seguinte a placa passa cerca de 160 µs sem trabalhar para nós, em qualquer resolução. O tempo está dentro de `vkQueuePresentKHR` (335 µs a 1920x1080, 155 µs a 640x360). O que foi experimentado, a 1920x1080, e não entrou:
+
+| Tentativa | fps |
+|---|---|
+| como está | 2515 |
+| tela cheia (sem borda) | 2510 |
+| `VK_EXT_full_screen_exclusive`, permitido e controlado pelo jogo | 2503, 2516 |
+| cena e cópia final em envios separados | 2425 |
+| apresentar pela fila de computação | 2502 |
+| as duas coisas juntas | 2622 |
+
+Com 2, 4 ou 8 imagens e com `MAILBOX` também não houve ganho. Os 5% das duas filas juntas não pagam as imagens compartilhadas e a segunda fila. Menos trabalho da placa e do processador continua valendo: o quadro é a soma dessa espera com o maior dos dois.
+
 ## Nitidez: `r_msaa` e `r_anisotropy`
 
 `Renderer::setSmoothing(msaa, anisotropia)` recebe os dois valores a cada quadro e só trabalha quando mudam. Os dois descem até o que a placa oferece.

@@ -464,6 +464,7 @@ struct Screens::Impl {
     std::string teamSide = "left";
     bool match = false, matchEnding = false;
     HudState::Frags sideA, sideB;
+    bool alone = false;  // no menu, no console in the last frame
     std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
@@ -1132,8 +1133,11 @@ void Screens::resize(int width, int height) {
 }
 
 void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
-                    Overlay& out) {
+                    Overlay& out, bool everyFrame) {
     Impl& m = *impl_;
+    // Filling the documents and walking them costs 80 us, more than any other part of a frame at 2500 fps.
+    const bool alone = !menu.open && !console.open;
+    if (std::exchange(m.alone, alone) && alone && !everyFrame && m.ui->again(out, 0.004)) return;
     if (settings.conSize != m.conSize || settings.conAlpha != m.conAlpha) {  // scr_consize / scr_conalpha
         if (Rml::Element* con = m.conDoc->GetElementById("con")) {
             con->SetProperty("height", std::to_string(settings.conSize) + "%");

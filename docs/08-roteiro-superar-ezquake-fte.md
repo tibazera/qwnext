@@ -88,7 +88,7 @@ Esforço: P pequeno, M médio, G grande. Cada item só termina quando o teste da
 | ID | Entrega | Esforço | Como provamos |
 |---|---|---|---|
 | L1 | Comparação automática dos três clientes (`tools/bench.sh`), usando `--timedemo` | P | Tabela com mediana, 99% e 99,9% na mesma demo, janela e máquina |
-| L2 | Tela cheia sem passar pelo compositor do Windows | M | Tempo de espera medido antes e depois. Hoje cerca de 120 µs dos 250 µs por quadro são espera |
+| L2 | Tela cheia sem passar pelo compositor do Windows | M | Medido em 26/12/2026 e descartado: a tela cheia exclusiva dá os mesmos fps, a espera é do driver (`render.md`, "Onde vai o tempo") |
 | L3 | Poucos quadros em fila, com `VK_KHR_present_wait` e `VK_AMD_anti_lag` ou `VK_NV_low_latency2` quando houver | M | Atraso do clique até a apresentação, em ms, com e sem |
 | L4 | Medidor na tela: tempo de CPU, de GPU e atraso de entrada | P | Bate com uma ferramenta externa |
 | L5 | Menos chamadas por quadro e corte do que está fora da vista | M | Ganho em placa integrada. Sem perda na RX 6800 XT |

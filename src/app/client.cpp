@@ -4750,7 +4750,7 @@ int main(int argc, char** argv) {
             if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
         }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
-                       overlay);
+                       overlay, film || !pageOut.empty());
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
             figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);
