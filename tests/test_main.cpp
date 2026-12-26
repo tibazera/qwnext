@@ -2903,6 +2903,11 @@ static void testNewArt() {
     assert(map[0].picture.w == 4 && map[0].picture.h == 2 && map[0].picture.rgba.size() == 32 && map[0].width == 16);
     assert(map[0].picture.rgba[0] == 100 && map[0].picture.rgba[1] == 150 && map[0].picture.rgba[2] == 40 && map[0].picture.rgba[3] == 255 * 140 / 290);
     assert(map[1].picture.rgba == (std::vector<uint8_t>{250, 0, 0, 0}) && map[2].picture.rgba.empty() && map[4].picture.rgba.empty());
+    {  // gl_playermip: averages, never larger than it was
+        const Picture four{4, 2, std::vector<uint8_t>{0, 0, 0, 0, 100, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8, 100, 0, 0, 0, 200, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8}};
+        const Picture two = shrink(four, 2);
+        assert(two.w == 2 && two.h == 1 && two.rgba == (std::vector<uint8_t>{100, 0, 0, 0, 8, 8, 8, 8}) && shrink(four, 9).w == 4 && shrink(four, 1).rgba.size() == 4);
+    }
     auto dull = t;  // gl_lumatextures 0: the picture alone
     assert(replaceTextures(v, "maps/dm9.bsp", dull, true, false, "", false) == 2 && dull[0].picture.rgba[0] == 100 && dull[0].picture.rgba[1] == 50 && dull[0].picture.rgba[3] == 0);
     {  // a texture without a name goes by its place in the BSP

@@ -263,6 +263,13 @@ std::vector<uint8_t> Assets::dressed(const MdlModel& md, const std::string& name
 
 int Assets::playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name) {
     if (slot < 0 || static_cast<size_t>(slot) >= slotSkins_.size()) return -1;
+    if (art.playerMip) {  // a picture of its own size, which the slots below cannot hold
+        const std::string key = "/small/" + name + "/" + std::to_string(colors) + "/" + std::to_string(model);
+        if (const auto it = pictureSkins_.find({key, false}); it != pictureSkins_.end() && it->second != kSkinComing) return it->second;
+        std::vector<uint8_t> plain;  // dressed() keeps a cache of its own: not for a thread
+        if (!pictureSkins_.contains({key, false})) plain = dressed(md, name);
+        return std::max(skinOf(key, false, [this, colors, plain = std::move(plain), w = md.skinWidth, h = md.skinHeight] { return std::optional(Picture{w, h, paletteToRgba(plain, playerPalette(palette_, colors))}); }), -1);
+    }
     auto& both = slotSkins_[static_cast<size_t>(slot)];
     SlotSkin& s = both[0].model == model || both[0].model < 0 ? both[0] : both[1];
     if (s.model == model && s.colors == colors && s.name == name) return s.ok ? s.skin : -1;  // done, or failed: no retry
@@ -288,7 +295,8 @@ int Assets::skinOf(const std::string& name, bool ownLayout, std::function<std::o
     const auto [it, fresh] = pictureSkins_.try_emplace(key, kSkinComing);
     if (fresh)
         coming_[key] = std::async(std::launch::async, [this, make = std::move(make)]() -> std::pair<bool, std::shared_ptr<Staged>> {
-            const std::optional<Picture> p = make();
+            std::optional<Picture> p = make();
+            if (p && art.playerMip) p = shrink(*p, std::max(296u >> art.playerMip, 1u));  // counted from the size of Quake's own skin
             return {p.has_value(), p ? r_.stagePicture(*p) : nullptr};
         });
     const auto c = coming_.find(key);

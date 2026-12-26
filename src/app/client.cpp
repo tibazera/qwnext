@@ -3640,6 +3640,7 @@ int main(int argc, char** argv) {
                                  qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory()), {}, settings.modelArt};
         art.colorLight = cvarInt("gl_loadlitfiles") != 0;
         art.lumas = cvarInt("gl_lumatextures") != 0;
+        art.playerMip = std::clamp(cvarInt("gl_playermip"), 0, 8);
         if (rules.ownPlayer) std::erase_if(art.models, [](const auto& m) { return qw::isBody("progs/" + m.first + ".mdl"); });
         if (rules.ownPack) art.models.erase("backpack");
         if (const std::string own = cvar("r_playermodel").value_or(""); !rules.ownPlayer && std::find(bodies.begin(), bodies.end(), own) != bodies.end()) art.body = own;
