@@ -32,6 +32,7 @@ public:
     size_t erase(const std::string& n) { change(); return map_.erase(n); }
     template <class Test> size_t eraseIf(Test test) { change(); return std::erase_if(map_, test); }
     operator const Map&() const { return map_; }
+    friend bool operator==(const Vars& a, const Map& b) { return a.map_ == b; }
     Map::const_iterator begin() const { return map_.begin(); }
     Map::const_iterator end() const { return map_.end(); }
     Map::const_iterator find(const std::string& n) const { return map_.find(n); }
