@@ -351,10 +351,17 @@ struct Screens::Impl {
     std::string me;                         // Início: the player's name and team
     bool demoHub = false;
     std::string demoQuery, demoSel;         // search text, path of the selected demo
-    std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
+    std::string& typed() { return page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
         optsFresh = 4;
-        for (const char* v : {"query", "cfg_query", "demo_query"}) menuModel.DirtyVariable(v);
+        if (!cfgNaming.empty()) {  // as cfg_save takes it
+            std::string ok;
+            for (const char c : cfgName)
+                if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') ok += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                else if (c == ' ') ok += '-';
+            cfgName = ok.substr(0, 32);
+        }
+        for (const char* v : {"query", "cfg_query", "demo_query", "cfg_name"}) menuModel.DirtyVariable(v);
         if (page == "demos") filterDemos();
     }
     void filterDemos() {
@@ -369,6 +376,22 @@ struct Screens::Impl {
     std::string browse;  // line above the cards: counting or empty
     std::string chosen, command, stab = "cfgs", capture;
     std::string cfgQuery;  // search text of the Ajustes page
+    std::string cfgNaming, cfgName;  // My configs: "+" while the name of a new one is typed, or the config being renamed
+    std::string cfgDoomed;           // the one whose Delete was pressed once
+    std::string nameLine() const {
+        if (cfgNaming.empty() || cfgName.empty()) return "";
+        return cfgNaming == "+" ? "cfg_new " + cfgName : cfgNaming == cfgName ? "" : "cfg_rename " + cfgNaming + " " + cfgName;
+    }
+    bool named(const std::vector<Screens::Config>& files) const {  // what was asked happened: the name is new in the list
+        const auto in = [&](const std::vector<Screens::Config>& l) { return std::any_of(l.begin(), l.end(), [&](const Screens::Config& c) { return c.name == cfgName; }); };
+        return in(files) && !in(configs);
+    }
+    void nameConfig(const std::string& what) {
+        cfgNaming = what;
+        cfgName = what == "+" ? "" : what;
+        cfgDoomed.clear();
+        for (const char* v : {"cfg_naming", "cfg_name"}) menuModel.DirtyVariable(v);
+    }
     std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
     bool scrollToOpt = false;
     std::vector<Opt> opts;
@@ -393,7 +416,8 @@ struct Screens::Impl {
     Rml::ElementDocument* menuDoc = nullptr;
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
-    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"}, configs;
+    std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::vector<Screens::Config> configs;
     std::string configLoaded;
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
@@ -663,6 +687,17 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
+    if (auto c = mc.RegisterStruct<Screens::Config>()) {
+        c.RegisterMember("name", &Screens::Config::name);
+        c.RegisterMember("when", &Screens::Config::when);
+        c.RegisterMember("on", &Screens::Config::on);
+        c.RegisterMember("asked", &Screens::Config::asked);
+    }
+    mc.RegisterArray<std::vector<Screens::Config>>();
+    mc.Bind("configs", &m.configs);
+    mc.Bind("cfg_now", &m.configLoaded);
+    mc.Bind("cfg_naming", &m.cfgNaming);
+    mc.Bind("cfg_name", &m.cfgName);
     mc.Bind("demo_query", &m.demoQuery);
     mc.Bind("demo_hub", &m.demoHub);
     if (auto w = mc.RegisterStruct<WatchView>()) {
@@ -741,7 +776,25 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             return;
         }
         ip->optsFresh = 4;
+        if (a == "configs") {  // from any page
+            ip->page = "settings";
+            ip->stab = "cfgs";
+            ip->cfgQuery.clear();
+            for (const char* v : {"page", "stab", "cfg_query"}) ip->menuModel.DirtyVariable(v);
+            return;
+        }
+        if (a == "cfg-name") { ip->nameConfig(args.size() > 1 ? args[1].Get<Rml::String>() : ""); return; }
+        if (a == "cfg-delete") {  // twice
+            const std::string n = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            if (ip->cfgDoomed == n) ip->command = "cfg_delete " + n;
+            ip->cfgDoomed = ip->cfgDoomed == n ? "" : n;
+            for (Screens::Config& c : ip->configs) c.asked = c.name == ip->cfgDoomed;
+            ip->menuModel.DirtyVariable("configs");
+            return;
+        }
+        if (a == "cfg-ok") { ip->command = ip->nameLine(); return; }
         if (a == "stab") {
+            ip->nameConfig("");
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
             ip->cfgQuery.clear();
             ip->optSel.clear();
@@ -1038,9 +1091,21 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
             }
     impl_->ui->prefetch(std::move(ahead), 256);
 }
-void Screens::setConfigs(std::vector<std::string> names, const std::string& loaded) {
-    impl_->configs = std::move(names);
-    impl_->configLoaded = loaded;
+void Screens::setConfigs(std::vector<Config> files, const std::string& loaded) {
+    Impl& m = *impl_;
+    for (Config& c : files) c.on = c.name == loaded, c.asked = c.name == m.cfgDoomed;
+    if (!m.cfgNaming.empty() && m.named(files)) m.nameConfig("");  // it is there: done
+    sync(m.menuModel, "configs", m.configs, files);
+    sync(m.menuModel, "cfg_now", m.configLoaded, loaded);
+}
+std::string Screens::nameLine() const { return impl_->nameLine(); }
+void Screens::showConfigs() {
+    Impl& m = *impl_;
+    m.cfgQuery.clear();
+    m.stab = "cfgs";
+    sync(m.menuModel, "page", m.page, std::string("settings"));
+    for (const char* v : {"stab", "cfg_query"}) m.menuModel.DirtyVariable(v);
+    m.optsFresh = 4;
 }
 
 void Screens::setHudPictures(std::vector<std::string> names) {
@@ -1629,14 +1694,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
-            words("cfgs", "Load a config", "cfg_load", [&] {
-                std::vector<Swatch> s;
-                for (const std::string& n : m.configs) s.push_back({"transparent", "cfg_load " + n, n == m.configLoaded, n});
-                if (s.empty()) s.push_back({"transparent", "edit cfg_save ", false, m.t("None saved yet")});
-                return s;
-            }()),
             step("cfgs", "Import from ezQuake or unezQuake", m.t("Choose the file"), "", "cfg_import"),
-            step("cfgs", "Save what I have now under a name", m.t("Type a name"), "", "edit cfg_save "),
             [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
             step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
@@ -2576,6 +2634,7 @@ void Screens::search(const std::string& typed) {
 }
 bool Screens::searchBack(bool all) {
     std::string& q = impl_->typed();
+    if (all && impl_->page == "settings" && !impl_->cfgNaming.empty()) { impl_->nameConfig(""); return true; }
     if (q.empty()) return false;
     if (all) q.clear();
     else popUtf8(q);

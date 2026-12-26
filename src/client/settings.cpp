@@ -446,6 +446,16 @@ std::string Settings::lines() const {
     }();
 }
 
+bool Settings::cfgName(const std::string& name) {
+    return !name.empty() && name.size() <= 64 && name != "qwnext" && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
+}
+
+bool Settings::isPart(const std::string& path) {
+    std::ifstream f(utf8Path(path), std::ios::binary);
+    std::string start(std::strlen(kPartMark), 0);
+    return f.read(start.data(), static_cast<std::streamsize>(start.size())) && start == kPartMark;
+}
+
 Settings Settings::load(const std::string& path, const Settings& under) {
     std::ifstream f(utf8Path(path), std::ios::binary);
     const std::string text{std::istreambuf_iterator<char>(f), {}};

@@ -129,6 +129,7 @@ O texto é escrito em inglês nos documentos e no código, e inglês é o padrã
 
 - Como o RmlUi aplica a tabela: `SystemInterface::TranslateString` (em `rml.cpp`) troca um nó de texto inteiro quando ele bate com uma chave. Por isso, texto traduzível fica num nó próprio (`<span>`), sem espaços ou outros textos grudados.
 - Como `screens.cpp` aplica a tabela: os rótulos que ele monta passam por `Impl::t()`, que usa a mesma tabela.
+- **Nome escolhido por alguém** (config, jogador) não pode ser traduzido: no `.rml`, um U+2060 (invisível) logo antes do `{{ valor }}` diz isso, e `TranslateString` o retira. Sem ele, uma config chamada `saved` aparecia como "salva".
 - `Screens::setLanguage(en|pt-BR)` carrega a tabela e recarrega os três documentos, porque o texto é traduzido quando o documento carrega. Configuração `language` (padrão `en`), comando de console `language` e linha "Language" na aba Interface.
 
 ### Trocar tecla pelo menu (aba Controles)

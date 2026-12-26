@@ -8,10 +8,13 @@ one() {
     grep -q 'SELFTEST: PASS' "$out/$1.log" || { echo "FAIL $1: $(grep -i fail "$out/$1.log" | tail -1)"; : >"$out/failed"; }
 }
 mkdir -p "$out"; rm -f "$out/failed"
-set -- jogador predicao time video mundo arsenal cores efeitos hud mira controles som letras interface
+set -- cfgs jogador predicao time video mundo arsenal cores efeitos hud mira controles som letras interface
 while [ $# -gt 0 ]; do
     for t in "$1" "$2" "$3"; do [ -n "$t" ] && one "$t" & done
     wait
     shift; [ $# -gt 0 ] && shift; [ $# -gt 0 ] && shift
 done
+cp "$cfg" "$out/clicks.cfg"  # the clicks: the HUD toggle, a key, and a config saved by name, put in use and deleted
+timeout 40 "$exe" --basedir "$base" --config "$out/clicks.cfg" --selftest-page settings "$out/clicks.ppm" --size 1280x720 </dev/null >"$out/clicks.log" 2>&1
+grep -q 'SELFTEST: PASS' "$out/clicks.log" || { echo "FAIL clicks: $(grep -i selftest-page "$out/clicks.log" | tail -1)"; : >"$out/failed"; }
 [ ! -e "$out/failed" ] && echo "menu tabs: OK"

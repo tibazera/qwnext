@@ -38,3 +38,4 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .hm-you:hover b { color: #ffb05a; }
 #hm-figure { flex: 0 0 400dp; height: 400dp; margin: 6dp 0 4dp; decorator: radial-gradient( ellipse farthest-side at 50% 60%, #ffffff26, #ffffff00 ); }
 @media (max-height: 800px) { #hm-figure { flex: 0 0 250dp; height: 250dp; } }
+.hm-swap { flex: 1; text-align: right; color: #ffffff; text-decoration: underline; }

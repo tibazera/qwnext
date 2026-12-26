@@ -170,6 +170,8 @@ struct Settings {
     static const std::vector<std::pair<std::string, std::string>>& cfgParts();
     static size_t cfgPart(const std::string& line);  // which one a line of the file belongs to
     std::string partOf(const std::string& word) const;  // one part as a file of its own ("" = no such part)
+    static bool cfgName(const std::string& name);    // can a config be saved under it: letters, digits, - and _, not the file in use
+    static bool isPart(const std::string& path);     // a file that cfg_save NAME PART wrote
     static constexpr const char* kPartMark = "// QWNext, one part: ";  // how such a file starts; cfg_load lays it over the rest
     std::string sendName() const;  // the name to send: "qwnext" when empty or blank
     static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max

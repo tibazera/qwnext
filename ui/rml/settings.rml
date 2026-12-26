@@ -30,6 +30,26 @@
       <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')"><icon class="i-gear"></icon><span>Interface</span></sec>
     </div>
     <div id="opts">
+      <div id="cfgs" data-if="cfg_query == '' &amp;&amp; stab == 'cfgs'">
+        <div class="cf-top">
+          <div class="cf-now"><span class="cf-in">In use now</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="cf-dirty" data-if="unsaved">changed, not saved</span></div>
+          <button class="cf-main" id="cf-save" data-if="cfg_now != '' &amp;&amp; unsaved" data-event-click="action('cmd', 'cfg_save')">Save</button>
+          <button id="cf-new" data-if="cfg_naming != '+'" data-event-click="action('cfg-name', '+')">Save as new</button>
+        </div>
+        <div class="cf-row cf-type" data-if="cfg_naming == '+'"><div class="cf-field">⁠{{ cfg_name }}<span class="accent">|</span><span class="cf-ghost" data-if="cfg_name == ''">type a name, for example: tournament</span></div>
+          <button class="cf-main" id="cf-ok" data-event-click="action('cfg-ok')">Save</button><button data-event-click="action('cfg-name', '')">Cancel</button></div>
+        <div class="cf-none" data-if="configs.size == 0">Nothing saved under a name yet. "Save as new" keeps all you have now: keys, mouse, HUD, graphics.</div>
+        <div data-for="c : configs" class="cf-row" data-class-on="c.on">
+          <div class="cf-name" data-if="cfg_naming != c.name" data-event-click="action('cmd', 'cfg_load ' + c.name)"><b>⁠{{ c.name }}</b><span>{{ c.when }}</span></div>
+          <div class="cf-field" data-if="cfg_naming == c.name">⁠{{ cfg_name }}<span class="accent">|</span></div>
+          <span class="cf-used" data-if="c.on &amp;&amp; cfg_naming != c.name">in use</span>
+          <button class="cf-main cf-load" data-if="!c.on &amp;&amp; cfg_naming != c.name" data-event-click="action('cmd', 'cfg_load ' + c.name)">Use</button>
+          <button data-if="cfg_naming != c.name" data-event-click="action('cfg-name', c.name)">Rename</button>
+          <button class="cf-del" data-class-asked="c.asked" data-if="cfg_naming != c.name" data-event-click="action('cfg-delete', c.name)"><span data-if="!c.asked">Delete</span><span data-if="c.asked">Sure?</span></button>
+          <button class="cf-main" data-if="cfg_naming == c.name" data-event-click="action('cfg-ok')">Save</button>
+          <button data-if="cfg_naming == c.name" data-event-click="action('cfg-name', '')">Cancel</button>
+        </div>
+      </div>
       <div class="sv-none" data-if="no_opts">No setting matches these words. The console takes any command (key ').</div>
       <div id="cfg-rows"></div>
     </div>

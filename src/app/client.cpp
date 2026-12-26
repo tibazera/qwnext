@@ -268,11 +268,14 @@ int main(int argc, char** argv) {
     if (!SDL_Vulkan_CreateSurface(win, static_cast<VkInstance>(r->vkInstance()), nullptr, &surface))
         return fail(std::string("SDL_Vulkan_CreateSurface: ") + SDL_GetError());
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
-    r->setVsync(settings.vsync);
-    r->setLowLatency(settings.lowLatency && !timedemo);
-    r->setRenderScale(settings.renderScale);
-    r->setFsr(settings.fsr);
-    r->setGamma(settings.gamma);
+    const auto drawAsSet = [&] {  // at the start and whenever a whole config comes in: the same, so nothing of the last one stays
+        r->setVsync(settings.vsync);
+        r->setLowLatency(settings.lowLatency && !timedemo);
+        r->setRenderScale(settings.renderScale);
+        r->setFsr(settings.fsr);
+        r->setGamma(settings.gamma);
+    };
+    drawAsSet();
     // Menu and HUD as RmlUi documents (D3). The folder comes from --ui, else ui/ next to the working dir or the exe, else qwnext/ui by the exe or in the Quake folder.
     if (uiDir.empty())
         for (std::string c : {std::string("ui"), std::string("../ui"), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + "ui", std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "") + qw::kOwnFolder + "/ui", basedir + "/" + qw::kOwnFolder + "/ui"})
@@ -447,7 +450,6 @@ int main(int argc, char** argv) {
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
-    std::string cfgLoaded;        // the last name cfg_load opened
     static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
     bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
@@ -621,14 +623,29 @@ int main(int argc, char** argv) {
     // stands is no change of theirs, so it does not count as one.
     const auto asText = [&] {
         qw::Settings s = settings;
-        for (const char* k : {"vid_xpos", "vid_ypos", "vid_win_width", "vid_win_height"}) s.vars.erase(k);
+        for (const char* k : {"vid_xpos", "vid_ypos", "vid_win_width", "vid_win_height", "cfg_current"}) s.vars.erase(k);
         return s.serialize();
     };
     std::string savedText = asText();
-    auto writeSettings = [&] {
+    // The named config in use ("" = none): kept in qwnext.cfg, which is what the next start reads. Saving writes both.
+    const auto cfgNow = [&] { const auto it = settings.vars.find("cfg_current"); return it == settings.vars.end() || it->second == "." ? std::string() : it->second; };  // ".": its file was deleted
+    const auto cfgFile = [&](const std::string& name) { return utf8(qw::utf8Path(settingsPath).parent_path() / qw::utf8Path(name + ".cfg")); };
+    const auto useCfg = [&](const std::string& name) { if (name.empty()) settings.vars.erase("cfg_current"); else settings.vars["cfg_current"] = name; };
+    auto writeSettings = [&](bool named = true) {
+        if (named && settings.vars.contains("cfg_current") && cfgNow().empty()) settings.vars.erase("cfg_current");
+        const std::string now = cfgNow();
+        if (named && qw::Settings::cfgName(now) && !settings.save(cfgFile(now))) { menu.status = "could not save " + cfgFile(now); return false; }
         if (settings.save(settingsPath)) { savedText = asText(); return true; }
         menu.status = "could not save " + settingsPath;
         return false;
+    };
+    const auto cfgNames = [&] {
+        std::vector<std::string> names;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(qw::utf8Path(settingsPath).parent_path(), ec), end; !ec && it != end; it.increment(ec))
+            if (const std::string n = utf8(it->path().stem()); it->path().extension() == ".cfg" && n != "autoexec" && n != "hud-mine" && qw::Settings::cfgName(n)) names.push_back(n);
+        std::sort(names.begin(), names.end());
+        return names;
     };
     auto saveSettings = [&] {
         const auto own = settings.vars.find("cfg_autosave");
@@ -708,7 +725,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "cfg_discard", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -2233,7 +2250,7 @@ int main(int argc, char** argv) {
             const auto folder = qw::utf8Path(settingsPath).parent_path();
             std::error_code ec;
             if (w.size() == 1) {
-                if (c == "cfg_save" && writeSettings()) console.print("settings saved in " + settingsPath);
+                if (c == "cfg_save" && writeSettings()) console.print("settings saved in " + (cfgNow().empty() ? settingsPath : cfgFile(cfgNow())));
                 std::string names;
                 for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
                     if (it->path().extension() == ".cfg" && it->path().filename() != "qwnext.cfg") names += (names.empty() ? "" : " ") + utf8(it->path().stem());
@@ -2241,7 +2258,7 @@ int main(int argc, char** argv) {
                 std::string parts;
                 for (const auto& [word, title] : qw::Settings::cfgParts()) parts += " " + word;
                 if (c == "cfg_save") console.print("parts:" + parts);
-            } else if (c != "cfg_save" || w.size() > 3 || w[1].find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos || qw::lowerName(w[1]) == "qwnext")
+            } else if (c != "cfg_save" || w.size() > 3 || !qw::Settings::cfgName(qw::lowerName(w[1])))
                 console.print("cfg_save: letters, digits, - and _ in the name, and not qwnext, which is the file in use");
             else if (w.size() == 3) {
                 const std::string text = settings.partOf(qw::lowerName(w[2]));
@@ -2252,9 +2269,43 @@ int main(int argc, char** argv) {
             }
             else {
                 std::filesystem::create_directories(folder, ec);
-                const std::string path = utf8(folder / qw::utf8Path(qw::lowerName(w[1]) + ".cfg"));
-                console.print(settings.save(path) ? "settings saved as " + qw::lowerName(w[1]) : "cfg_save: could not write " + path);
+                const std::string before = cfgNow(), name = qw::lowerName(w[1]);
+                useCfg(name);
+                if (writeSettings()) console.print("settings saved as " + name + ", the config in use now");
+                else useCfg(before), console.print("cfg_save: could not write " + cfgFile(name));
             }
+        } else if (c == "cfg_new" || c == "cfg_rename" || c == "cfg_delete") {  // what the menu's buttons run
+            const std::string name = w.size() > 1 ? qw::lowerName(w[1]) : "", to = w.size() > 2 ? qw::lowerName(w[2]) : name;
+            const auto say = [&](const std::string& text) { console.print(c + ": " + text); if (menu.open) menu.status = screens->translated(text); };
+            std::error_code ec;
+            if (w.size() != (c == "cfg_rename" ? 3u : 2u)) console.print(c == "cfg_rename" ? "usage: cfg_rename NAME NEWNAME" : "usage: " + c + " NAME");
+            else if (!qw::Settings::cfgName(name) || !qw::Settings::cfgName(to)) say("This name is taken by QWNext. Choose another");
+            else if (c != "cfg_new" && !std::filesystem::exists(qw::utf8Path(cfgFile(name)), ec)) say("There is no config with this name");
+            else if (c != "cfg_delete" && std::filesystem::exists(qw::utf8Path(cfgFile(to)), ec)) say("There is already a config with this name");
+            else if (c == "cfg_new") menu.status.clear(), runCommand({"cfg_save", name});
+            else {
+                const std::string moved = c == "cfg_rename" ? cfgFile(to) : cfgFile(name) + ".deleted";  // nothing is lost: the file is only out of the list
+                if (c == "cfg_delete") std::filesystem::remove(qw::utf8Path(moved), ec);
+                std::filesystem::rename(qw::utf8Path(cfgFile(name)), qw::utf8Path(moved), ec);
+                if (ec) { say("Could not change the file"); return; }
+                menu.status.clear();
+                console.print(c == "cfg_rename" ? name + " is " + to + " now" : name + " deleted; its file stays as " + name + ".cfg.deleted");
+                if (cfgNow() == name) {  // qwnext.cfg must say so too, and only that
+                    qw::Settings kept = qw::Settings::load(settingsPath);
+                    if (c == "cfg_rename") kept.vars["cfg_current"] = to; else kept.vars["cfg_current"] = ".";
+                    kept.save(settingsPath);
+                    useCfg(c == "cfg_rename" ? to : ".");
+                }
+            }
+        } else if (c == "cfg_next") {  // for a key: the next of the list
+            const std::vector<std::string> all = cfgNames();
+            if (all.empty()) { console.print("cfg_next: no config saved under a name yet"); return; }
+            const auto at = std::upper_bound(all.begin(), all.end(), cfgNow());
+            runCommand({"cfg_load", at == all.end() ? all.front() : *at});
+        } else if (c == "cfg_menu") {
+            menu.open = true;
+            console.open = false;
+            screens->showConfigs();
         } else if (c == "cfg_import") {  // the system's window to choose a file; the answer comes later, from any thread
             static const SDL_DialogFileFilter kCfg[] = {{"Quake config", "cfg"}};
             SDL_ShowOpenFileDialog([](void* to, const char* const* files, int) {
@@ -2275,18 +2326,28 @@ int main(int argc, char** argv) {
             qw::Settings fresh;
             fresh.name = settings.name;
             fresh.fullscreen = settings.fullscreen;
+            const std::string wanted = named.empty() ? "" : qw::lowerName(w[1]);
+            const bool whole = !named.empty() && wanted != "unsaved" && !qw::Settings::isPart(named);  // a part, or what was not saved, goes over the config in use
+            bool stashed = false;
             if (!named.empty()) {
+                if (wanted != "unsaved" && asText() != savedText) stashed = settings.save(cfgFile("unsaved"));
+                if (whole && !settings.vars.contains("cfg_current") && std::filesystem::exists(qw::utf8Path(settingsPath), ec)) {  // qwnext.cfg is about to change and is under no name yet
+                    std::string first = "mine";
+                    for (int k = 2; std::filesystem::exists(qw::utf8Path(cfgFile(first)), ec); k++) first = "mine" + std::to_string(k);
+                    if (!qw::Settings::load(settingsPath).save(cfgFile(first))) { console.print("cfg_load: could not keep your config, nothing changed"); return; }
+                    console.print("what you had is saved as " + first);
+                }
                 fresh = qw::Settings::load(named, settings), fresh.fullscreen = settings.fullscreen;
                 if (!settings.save(kept)) { console.print("cfg_load: could not keep a copy of your settings, nothing changed"); return; }
             } else if (c == "cfg_discard") fresh = qw::Settings::load(settingsPath), fresh.fullscreen = settings.fullscreen;
             else if (undo) fresh = qw::Settings::load(kept), fresh.fullscreen = settings.fullscreen;
             else if (settings.serialize() == fresh.serialize()) { console.print("cfg_reset: already at the defaults"); return; }  // and the kept file stays good
             else if (!settings.save(kept)) { console.print("cfg_reset: could not keep a copy of your settings, nothing changed"); return; }
+            const std::string before = cfgNow();
             settings = fresh;
-            r->setVsync(settings.vsync);
-            r->setLowLatency(settings.lowLatency && !timedemo);
-            r->setFsr(settings.fsr);
-            r->setGamma(settings.gamma);
+            if (!named.empty()) useCfg(whole ? wanted : before);
+            else if (c == "cfg_reset" && !undo) useCfg("");  // the defaults must not go into the config that was in use
+            drawAsSet();
             mixer.setVolume(settings.volume);
             screens->setLanguage(settings.language);
             screens->setFont(settings.uiFont);
@@ -2294,9 +2355,11 @@ int main(int argc, char** argv) {
             useCharset();
             hudPainter.reload();
             hudStale = true;
-            saveSettings();
-            cfgLoaded = named.empty() ? "" : qw::lowerName(w[1]);
-            if (menu.open) menu.status = !named.empty() ? cfgLoaded + ": " + screens->translated("this config is in use now") : "";
+            if (whole) writeSettings(false);  // the next start opens with it
+            else saveSettings();
+            const std::string told = named.empty() ? "" : wanted + ": " + screens->translated("this config is in use now") + (stashed ? ". " + screens->translated("Changes you had not saved are kept in \"unsaved\"") : "");
+            if (menu.open) menu.status = told;
+            else if (!told.empty()) notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, told});
             console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : c == "cfg_discard" ? "back to what your cfg says" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
             if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
@@ -2947,6 +3010,7 @@ int main(int argc, char** argv) {
     const bool settingsLook = pageName == "settings" && !pageQuery.empty();  // only a capture: of a search, or of the section "tab-NAME"
     int settled = 0;  // frames since the search or the section was asked for
     bool settingsTabbed = false, settingsRebind = false;  // page selftest steps
+    int configStep = 0;  // page selftest: how far the check of My configs is
     int settingsRebindWait = 0;  // page selftest: the Vídeo tab was clicked
 
     // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
@@ -3222,6 +3286,8 @@ int main(int argc, char** argv) {
                     if (ev.key.key == SDLK_F5 && !browser.busy()) act(qw::Menu::Action::Refresh);
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && !screens->selectedServer().empty())
                         runBind(((ev.key.mod & SDL_KMOD_SHIFT) ? "observe " : "join ") + screens->selectedServer(), true);
+                } else if (options && (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !screens->nameLine().empty()) {
+                    if (!ev.key.repeat) runBind(screens->nameLine(), true);
                 } else if (options) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveOption(ev.key.key == SDLK_DOWN ? 1 : -1);
@@ -4757,16 +4823,20 @@ int main(int argc, char** argv) {
             screens->setWatch(ws);
         }
         screens->showViewer(viewerShown);
-        if (static double listedAt = -1; menu.open && screens->page() == "settings" && (wall - listedAt > 1 || wall < listedAt)) {  // the files cfg_load can open
+        if (static double listedAt = -10; menu.open && (screens->page() == "settings" || screens->page() == "home") && (wall - listedAt > (screens->page() == "home" ? 2 : 0.25) || wall < listedAt)) {  // the files cfg_load can open
             listedAt = wall;
-            std::vector<std::string> names;
-            std::error_code ec;
-            for (std::filesystem::directory_iterator it(qw::utf8Path(settingsPath).parent_path(), ec), end; !ec && it != end; it.increment(ec)) {
-                const std::string n = utf8(it->path().stem());
-                if (it->path().extension() == ".cfg" && n != "qwnext" && n != "autoexec" && n != "hud-mine" && qw::Settings::scriptName(n)) names.push_back(n);
+            std::vector<qw::Screens::Config> files;
+            for (const std::string& n : cfgNames()) {
+                std::error_code ec;
+                const auto written = std::filesystem::last_write_time(qw::utf8Path(cfgFile(n)), ec);
+                char day[32] = "";
+                if (!ec) {
+                    const std::time_t t = std::time(nullptr) - static_cast<std::time_t>(std::chrono::duration_cast<std::chrono::seconds>(std::filesystem::file_time_type::clock::now() - written).count());
+                    if (const std::tm* at = std::localtime(&t)) std::strftime(day, sizeof day, "%Y-%m-%d  %H:%M", at);
+                }
+                files.push_back({n, day});
             }
-            std::sort(names.begin(), names.end());
-            screens->setConfigs(std::move(names), cfgLoaded);
+            screens->setConfigs(std::move(files), cfgNow());
         }
         {
             std::string from;
@@ -5089,6 +5159,7 @@ int main(int argc, char** argv) {
             if (firstWanted) captureFirst = "captured";
         }
         if (pageDone) {
+            if (!configStep) {  // the picture is taken; what follows only clicks
             std::vector<uint8_t> rgba;
             if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
             FILE* f = std::fopen(pageOut.c_str(), "wb");
@@ -5096,9 +5167,10 @@ int main(int argc, char** argv) {
             std::fprintf(f, "P6\n%d %d\n255\n", pw, ph);
             for (size_t i = 0; i < static_cast<size_t>(pw) * ph; i++) std::fwrite(&rgba[i * 4], 1, 3, f);
             if (std::fclose(f) != 0) return fail("cannot write " + pageOut);
+            }
             size_t up = 0;
             for (const qw::ServerInfo& si : browser.servers()) up += si.pingMs >= 0;
-            std::printf("qwnext: page %s captured %dx%d to %s (%zu of %zu servers answered)\n", pageName.c_str(), pw, ph, pageOut.c_str(), up,
+            if (!configStep) std::printf("qwnext: page %s captured %dx%d to %s (%zu of %zu servers answered)\n", pageName.c_str(), pw, ph, pageOut.c_str(), up,
                         browser.servers().size());
             if (pageName == "servers" && !up) return fail("selftest-page: no server answered");
             float cx, cy;  // the first entry, clicked like a user would: it must open that source
@@ -5115,11 +5187,35 @@ int main(int argc, char** argv) {
                 pageChecked = true;
                 quit = true;
             } else if (pageName == "settings" && settingsRebind) {
-                if (settings.binds.count("j")) runCommand({"cfg_save"});
-                if (settings.binds.count("j") && settings.binds["j"] == "+jump" && captureCmd.empty() && qw::Settings::load(settingsPath).binds.count("j")) {
-                    std::printf("qwnext: page settings rebind: j -> +jump saved\n");
-                    pageChecked = true;
-                    quit = true;
+                int& step = configStep;
+                if (!step && settings.binds.count("j")) runCommand({"cfg_save"});
+                if (step || (settings.binds.count("j") && settings.binds["j"] == "+jump" && captureCmd.empty() && qw::Settings::load(settingsPath).binds.count("j"))) {
+                    // My configs, as a player does it: a new one typed by name, another put in use, the first deleted.
+                    static int waited = 0;
+                    const auto press = [&](const char* what) {
+                        if (!screens->firstCentre(what, cx, cy)) return false;
+                        act(screens->click(cx, cy));
+                        if (std::string line = screens->takeCommand(); !line.empty()) runBind(line, true);
+                        return true;
+                    };
+                    const auto there = [&](const char* name) { std::error_code none; return std::filesystem::exists(qw::utf8Path(cfgFile(name)), none); };
+                    static double steppedAt = 0;
+                    if (step && wall - steppedAt < 0.4) continue;  // the list of files is read again four times a second
+                    steppedAt = wall;
+                    if (step == 0) std::printf("qwnext: page settings rebind: j -> +jump saved\n"), step = 1;
+                    else if (step == 1 && press("#tab-cfgs")) step = 2;
+                    else if (step == 2 && press("#cf-new")) step = 3;
+                    else if (step == 3) screens->search("Camp"), screens->search(" 1!"), step = 4;
+                    else if (step == 4 && press("#cf-ok")) step = 5;
+                    else if (step == 5 && there("camp-1") && cfgNow() == "camp-1" && press(".cf-load")) step = 6;  // "saved", the only one not in use
+                    else if (step == 6 && cfgNow() == "saved" && press(".cf-del")) step = 7;
+                    else if (step == 7 && there("camp-1") && press(".cf-del.asked")) step = 8;
+                    else if (step == 8 && !there("camp-1") && there("saved")) {
+                        std::printf("qwnext: page settings configs: saved, used and deleted\n");
+                        pageChecked = true;
+                        quit = true;
+                    }
+                    if (++waited > 25) return fail("selftest-page: My configs stopped at step " + std::to_string(step));
                 } else if (++settingsRebindWait > 30) return fail("selftest-page: the Controles capture did not bind j to +jump");
             } else if (settingsLook) {
                 if (!screens->optionsShown()) return fail("selftest-page: a settings row does not show its own value");

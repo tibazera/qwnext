@@ -301,6 +301,10 @@ public:
         else SystemInterface::JoinPath(out, document, path);
     }
     int TranslateString(Rml::String& out, const Rml::String& in) override {
+        if (in.starts_with("\xE2\x81\xA0")) {  // U+2060 before it in the .rml: a name somebody chose, never a word of ours
+            out = in.find("{{") == std::string::npos ? in.substr(3) : in;  // the document as it loads: the mark stays for when the value is in
+            return 0;
+        }
         const auto it = translations.find(in);
         if (it == translations.end()) {
             out = in;
