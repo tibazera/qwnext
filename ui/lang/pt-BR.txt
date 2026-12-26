@@ -150,6 +150,7 @@ Reset everything = Resetar tudo
 Undo the reset = Desfazer o reset
 Minimal (max fps) = Mínimo (máximo fps)
 Low latency (Anti-Lag 2) = Baixa latência (Anti-Lag 2)
+FSR and DLSS = FSR e DLSS
 FSR 1 (lightest) = FSR 1 (mais leve)
 FSR 2 (smoothest) = FSR 2 (mais suave)
 Maximum (best looking) = Máximo (mais bonito)

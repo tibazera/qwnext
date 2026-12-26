@@ -227,7 +227,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
-        else if (key == "r_fsr" && (value == "0" || value == "1" || value == "2")) s.fsr = value[0] - '0';
+        else if (key == "r_fsr" && (value == "0" || value == "1" || value == "2" || value == "3")) s.fsr = value[0] - '0';
         else if (key == "r_msaa") parsePower(value, 8, s.msaa);
         else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
         else if (key == "r_wateralpha") sawWater = parseWaterAlpha(value, s.waterAlpha) || sawWater;

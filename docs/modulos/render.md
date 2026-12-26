@@ -191,6 +191,18 @@ Conferido na RX 6800 XT, na dm3. Contra a imagem nativa, a 50%, o erro médio fo
 
 Numa placa forte o FSR 2 custa mais do que economiza: escolha pela imagem, não pelo fps. Só rende onde a cena sozinha leva mais tempo do que ele. Por isso o padrão continua FSR 1.
 
+### DLSS (`r_fsr 3`, só na compilação opcional)
+
+**Nunca rodou numa placa RTX:** o que segue foi escrito pela documentação e pelo código do Streamline e conferido só até onde uma placa AMD deixa.
+
+`cmake -DQWNEXT_STREAMLINE=<pasta do SDK Streamline 2.14>` compila `dlss.cpp` (só Windows); sem isso o programa não tem nada da NVIDIA. As bibliotecas fechadas (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`) ficam fora do repositório e são procuradas na pasta `dlss`, ao lado do programa. **Não distribuir esse programa** antes de resolver a licença (T5 do roteiro).
+
+`dlss.cpp` implementa a mesma interface `Temporal` do FSR 2, então deslocamento, vetores de movimento, recomeço e realce são os mesmos. `load` vem antes da instância; `supports` diz as extensões e recursos que o dispositivo precisa ter; `attach` entrega o dispositivo e troca as seis funções da swapchain (`hook_`) pelas do Streamline, como o guia de integração manual manda. O modo (DLAA a 100%, Quality, Balanced, Performance, Ultra Performance) é o de tamanho mais próximo entre os que aceitam a escala pedida. O download automático de versões do Streamline fica desligado.
+
+Sem a pasta, sem placa RTX ou se algo falhar, `r_fsr 3` age como FSR 2, e o menu só oferece DLSS quando ele existe. Conferido na RX 6800 XT: a biblioteca carrega, recusa a placa e sai em 86 ms; o jogo segue com imagem idêntica à do FSR 2 e sem mensagens de validação.
+
+**Para testar numa RTX:** compilar com a opção, copiar as quatro bibliotecas para `dlss`, abrir com `r_fsr 3` a 50, 67 e 100%, parado e girando, trocar de modo e de tamanho de janela no meio e ler o que sai com `dlss:` no stderr.
+
 ### FXAA (`vid_framebuffer_fxaa`, padrão 0)
 
 Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sobre a ideia do FXAA de Timothy Lottes). A cena vai para `scene_` e `drawSmooth` a passa para `color_`, já na escala final. Com FSR 1 ativo, roda antes dele: o resultado vai para `smooth_`, que troca de lugar com `scene_`. Qualquer valor diferente de 0 liga; os números de 1 a 17 do ezQuake não mudam a qualidade. Na RX 6800 XT, 1920x1080, dm2: 24 µs de GPU por quadro, contra 45 µs do MSAA 4x (uma execução de cada).

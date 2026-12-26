@@ -156,6 +156,7 @@ public:
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
     virtual std::string gpuName() const = 0;
     virtual bool lowLatencyAvailable() const = 0;
+    virtual bool dlssAvailable() const = 0;  // setFsr(3)
     virtual void setLowLatency(bool on) = 0;
     virtual void inputPoint() = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.

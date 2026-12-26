@@ -1400,7 +1400,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            pick("video", "FSR", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}}),
+            m.display.dlss ? pick("video", "FSR and DLSS", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}, {"DLSS", "3"}})
+                           : pick("video", "FSR", "r_fsr", std::to_string(std::min(settings.fsr, 2)), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}}),
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),

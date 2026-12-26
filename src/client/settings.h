@@ -95,7 +95,7 @@ struct Settings {
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     std::vector<std::string> favourites;  // fav_server lines: addresses the server list keeps on top
     static bool address(const std::string& s);  // looks like host:port (letters, digits, . - :)
-    int fsr = 1;                           // r_fsr: 1 = AMD FSR 1 when renderscale is below 100, 2 = FSR 2, at 100 too
+    int fsr = 1;                           // r_fsr: 1 = AMD FSR 1 when renderscale is below 100, 2 = FSR 2, at 100 too, 3 = DLSS (FSR 2 where there is none)
     int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
     int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16
     static bool parsePower(const std::string& text, int most, int& out);  // 0 or 1 (none), 2, 4 ... most

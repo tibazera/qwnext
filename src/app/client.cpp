@@ -863,6 +863,7 @@ int main(int argc, char** argv) {
             SDL_free(list);
         }
         d.tearFree = r->tearFreeAvailable();
+        d.dlss = r->dlssAvailable();
         return d;
     };
     auto outlines = [&] { return playing() && qw::rulesetOf(settings.ruleset).noOutline ? 0 : cvarInt("gl_outline"); };
@@ -2519,12 +2520,12 @@ int main(int argc, char** argv) {
             console.print(b);
         } else if (c == "r_fsr") {
             const std::string v = rest();
-            if (v == "0" || v == "1" || v == "2") {
+            if (v == "0" || v == "1" || v == "2" || v == "3") {
                 settings.fsr = v[0] - '0';
                 r->setFsr(settings.fsr);
                 saveSettings();
-            } else if (!blank(v)) console.print("r_fsr: 0 = off, 1 = FSR 1, 2 = FSR 2");
-            console.print("r_fsr " + std::to_string(settings.fsr) + (settings.renderScale < 100 || settings.fsr != 1 ? "" : " (only acts with renderscale below 100)"));
+            } else if (!blank(v)) console.print("r_fsr: 0 = off, 1 = FSR 1, 2 = FSR 2, 3 = DLSS");
+            console.print("r_fsr " + std::to_string(settings.fsr) + (settings.renderScale < 100 || settings.fsr != 1 ? "" : " (only acts with renderscale below 100)") + (settings.fsr == 3 && !r->dlssAvailable() ? ": this card or this build has no DLSS, FSR 2 takes its place" : ""));
         } else if (c == "r_lowlatency") {
             if (toggleWanted(settings.lowLatency)) {
                 settings.lowLatency = !settings.lowLatency;

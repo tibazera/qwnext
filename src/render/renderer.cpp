@@ -28,6 +28,9 @@
 
 #include "render/sky.h"
 #include "render/temporal.h"
+#ifdef QWNEXT_DLSS
+#include "render/dlss.h"
+#endif
 #include "world.frag.h"
 #include "sky.frag.h"
 #include "skybox.frag.h"
@@ -226,11 +229,17 @@ public:
             ici.ppEnabledLayerNames = &layer;
             extList.insert(extList.end(), std::begin(exts), std::end(exts));
         }
+#ifdef QWNEXT_DLSS
+        dlss_ = dlss::load(extList);
+#endif
         ici.enabledExtensionCount = static_cast<uint32_t>(extList.size());
         ici.ppEnabledExtensionNames = extList.data();
         wantSwapchain_ = !opt.instanceExtensions.empty();
         VK(vkCreateInstance(&ici, nullptr, &instance_));
         cleanup_.push_back([this] { vkDestroyInstance(instance_, nullptr); });
+#ifdef QWNEXT_DLSS
+        cleanup_.push_back([] { dlss::unload(); });
+#endif
         if (opt.validation) {
             auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance_, "vkCreateDebugUtilsMessengerEXT"));
             auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(vkGetInstanceProcAddr(instance_, "vkDestroyDebugUtilsMessengerEXT"));
@@ -268,6 +277,16 @@ public:
         vkGetPhysicalDeviceFeatures2(pd_, &f2);
         if (!f13.dynamicRendering || !f13.synchronization2) throw VkError("dynamic rendering or synchronization2 missing");
         VkPhysicalDeviceVulkan13Features want{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+#ifdef QWNEXT_DLSS
+        dlss::Needs needs{};
+        if (dlss_) {
+            uint32_t qn = qfi_ + 1;
+            std::vector<VkQueueFamilyProperties> qf(qn);
+            vkGetPhysicalDeviceQueueFamilyProperties(pd_, &qn, qf.data());
+            if (!dlss::supports(pd_, needs) || needs.queues >= qf[qfi_].queueCount) dlss_ = 0;
+            else want = needs.f13, want.pNext = &needs.f12;
+        }
+#endif
         want.dynamicRendering = VK_TRUE;
         want.synchronization2 = VK_TRUE;
         VkPhysicalDeviceFeatures base{};
@@ -279,6 +298,10 @@ public:
         qci.queueFamilyIndex = qfi_;
         qci.queueCount = 1;
         qci.pQueuePriorities = &prio;
+#ifdef QWNEXT_DLSS
+        std::vector<float> prios(1 + needs.queues, 1.0f);
+        if (dlss_) qci.queueCount = 1 + needs.queues, qci.pQueuePriorities = prios.data();
+#endif
         VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
         std::vector<const char*> devExts;
         if (wantSwapchain_) devExts.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
@@ -296,6 +319,7 @@ public:
                 devExts.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
                 rate = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
                 rate.pipelineFragmentShadingRate = VK_TRUE;
+                rate.pNext = want.pNext;
                 want.pNext = &rate;
             }
         }
@@ -311,6 +335,11 @@ public:
                 want.pNext = &lag;
             }
         }
+#ifdef QWNEXT_DLSS
+        if (dlss_)
+            for (const char* e : needs.extensions)
+                if (std::none_of(devExts.begin(), devExts.end(), [&](const char* h) { return !std::strcmp(h, e); })) devExts.push_back(e);
+#endif
         dci.enabledExtensionCount = static_cast<uint32_t>(devExts.size());
         dci.ppEnabledExtensionNames = devExts.data();
         dci.pNext = &want;
@@ -320,6 +349,21 @@ public:
         VK(vkCreateDevice(pd_, &dci, nullptr, &dev_));
         cleanup_.push_back([this] { vkDestroyDevice(dev_, nullptr); });
         vkGetDeviceQueue(dev_, qfi_, 0, &queue_);
+#ifdef QWNEXT_DLSS
+        if (dlss_) {
+            cleanup_.push_back([] { dlss::unload(); });  // before the device
+            if (dlss::attach(instance_, pd_, dev_, qfi_)) {
+                const auto take = [&](auto& f, const char* name) { if (const auto p = dlss::hooked(dev_, name)) f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(p); };
+                take(hook_.create, "vkCreateSwapchainKHR");
+                take(hook_.destroy, "vkDestroySwapchainKHR");
+                take(hook_.images, "vkGetSwapchainImagesKHR");
+                take(hook_.acquire, "vkAcquireNextImageKHR");
+                take(hook_.present, "vkQueuePresentKHR");
+                take(hook_.idle, "vkDeviceWaitIdle");
+            } else
+                dlss_ = 0;
+        }
+#endif
         if (antiLag) antiLag_ = reinterpret_cast<PFN_vkAntiLagUpdateAMD>(vkGetDeviceProcAddr(dev_, "vkAntiLagUpdateAMD"));
         VkPhysicalDeviceProperties props;
         vkGetPhysicalDeviceProperties(pd_, &props);
@@ -1021,7 +1065,7 @@ public:
             // The scene was recorded while the frame before was still being presented; from here on the swapchain is needed.
             takePresent();
             uint32_t idx = 0;
-            const VkResult ar = swapchain_ ? vkAcquireNextImageKHR(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx) : VK_ERROR_OUT_OF_DATE_KHR;
+            const VkResult ar = swapchain_ ? hook_.acquire(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx) : VK_ERROR_OUT_OF_DATE_KHR;
             if (ar == VK_ERROR_OUT_OF_DATE_KHR) {  // this frame is dropped, and with it the lightmap rows it carried
                 lmFirst_ = 0;
                 lmLast_ = lmPixels_.empty() ? 0 : lightmap_.w;
@@ -1068,7 +1112,7 @@ public:
                 pi.swapchainCount = 1;
                 pi.pSwapchains = &chain;
                 pi.pImageIndices = &idx;
-                presentResult_ = vkQueuePresentKHR(queue_, &pi);
+                presentResult_ = hook_.present(queue_, &pi);
             });
             return true;
         } catch (const std::exception& e) {
@@ -1114,7 +1158,8 @@ public:
         antiLag_(dev_, &data);
     }
     void setFsr(int mode) override {
-        fsr_ = std::clamp(mode, 0, 2);
+        if (temporal_ && mode != fsr_) temporal_->w = 0;  // between FSR 2 and DLSS: made again in the next frame
+        fsr_ = std::clamp(mode, 0, 3);
         smoothen();
     }
     void setFxaa(bool on) override { fxaa_ = on; }
@@ -1122,7 +1167,8 @@ public:
         scale_ = std::clamp(percent, 25, 200);
         smoothen();
     }
-    bool temporal() const { return fsr_ == 2 && canTemporal_ && scale_ <= 100; }
+    bool dlssAvailable() const override { return dlss_ != 0; }
+    bool temporal() const { return fsr_ >= 2 && (canTemporal_ || dlss_) && scale_ <= 100; }
     void setSmoothing(int msaa, int anisotropy, bool pixels, int skip) override {
         askedMsaa_ = msaa;
         askedAniso_ = anisotropy;
@@ -1462,7 +1508,7 @@ private:
         finishPresent();
         if (idleFailed_) return false;
         if (settled_) return true;
-        if (vkDeviceWaitIdle(dev_) != VK_SUCCESS) idleFailed_ = true;
+        if (hook_.idle(dev_) != VK_SUCCESS) idleFailed_ = true;
         else settled_ = true;
         return !idleFailed_;
     }
@@ -1701,7 +1747,10 @@ private:
         idleOrThrow();
         destroyTemporal();
         std::string err;
-        if (!(temporal_ = Temporal::create(pd_, dev_, w, h, outW, outH, err))) {
+#ifdef QWNEXT_DLSS
+        if (fsr_ == 3 && dlss_ && !(temporal_ = dlss::create(w, h, outW, outH, err))) std::fprintf(stderr, "vulkan: %s: FSR 2 takes its place\n", err.c_str());
+#endif
+        if (!temporal_ && !(temporal_ = Temporal::create(pd_, dev_, w, h, outW, outH, err))) {
             std::fprintf(stderr, "vulkan: %s\n", err.c_str());
             failedTemporal_ = true;
             return false;
@@ -1877,7 +1926,8 @@ private:
         f.fovY = 2 * std::atan(std::tan(cam.fovX * 3.14159265358979f / 360) * float(sh) / float(sw));
         f.reset = fresh;
         const bool done = temporal_->record(cmd_, f);
-        if (!done) std::fprintf(stderr, "vulkan: FSR 2 failed, FSR 1 takes its place\n"), failedTemporal_ = true;
+        if (!done && fsr_ == 3 && dlss_) std::fprintf(stderr, "vulkan: DLSS failed, FSR 2 takes its place\n"), dlss_ = 0, temporal_->w = 0;
+        else if (!done) std::fprintf(stderr, "vulkan: FSR 2 failed, FSR 1 takes its place\n"), failedTemporal_ = true;
         seen_ = done;
         seenCam_ = cam;
         seenEntities_ = entities;
@@ -2412,7 +2462,7 @@ private:
         for (auto it = retired_.begin(); it != retired_.end();) {
             if (!all && it->framesLeft > 0) { ++it; continue; }
             for (VkSemaphore s : it->semaphores) vkDestroySemaphore(dev_, s, nullptr);
-            if (it->swapchain) vkDestroySwapchainKHR(dev_, it->swapchain, nullptr);
+            if (it->swapchain) hook_.destroy(dev_, it->swapchain, nullptr);
             it = retired_.erase(it);
         }
     }
@@ -2474,10 +2524,10 @@ private:
                 it->replaced = true;
                 break;
             }
-        VK(vkCreateSwapchainKHR(dev_, &sci, nullptr, &swapchain_));
-        VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, nullptr));
+        VK(hook_.create(dev_, &sci, nullptr, &swapchain_));
+        VK(hook_.images(dev_, swapchain_, &n, nullptr));
         swapImages_.resize(n);
-        VK(vkGetSwapchainImagesKHR(dev_, swapchain_, &n, swapImages_.data()));
+        VK(hook_.images(dev_, swapchain_, &n, swapImages_.data()));
         VkSemaphoreCreateInfo sem{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
         for (Frame& f : frames_) VK(vkCreateSemaphore(dev_, &sem, nullptr, &f.acquired));
         rendered_.resize(n, VK_NULL_HANDLE);
@@ -2934,6 +2984,15 @@ private:
     int fsr_ = 0;
     bool fxaa_ = false;
     // FSR 2 (render/temporal.h): what it adds up, and the last frame it saw.
+    int dlss_ = 0;  // 1: this card has it, and this build too
+    struct {        // of the swapchain: DLSS puts its own in their place
+        PFN_vkCreateSwapchainKHR create = vkCreateSwapchainKHR;
+        PFN_vkDestroySwapchainKHR destroy = vkDestroySwapchainKHR;
+        PFN_vkGetSwapchainImagesKHR images = vkGetSwapchainImagesKHR;
+        PFN_vkAcquireNextImageKHR acquire = vkAcquireNextImageKHR;
+        PFN_vkQueuePresentKHR present = vkQueuePresentKHR;
+        PFN_vkDeviceWaitIdle idle = vkDeviceWaitIdle;
+    } hook_;
     bool canTemporal_ = false, failedTemporal_ = false, seen_ = false;
     std::unique_ptr<Temporal> temporal_;
     Image motion_, opaque_, reactive_, large_;

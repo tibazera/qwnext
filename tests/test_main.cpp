@@ -1135,7 +1135,7 @@ static void testEffects() {
         const auto fav = qw::Settings::parse(qw::Settings::parse("fav_server 1.2.3.4:27500\nfav_server a.b:1\nfav_server a.b:1\nfav_server x;quit\n").serialize()).favourites;
         assert(fav.size() == 2 && fav[1] == "a.b:1");
         assert(m.fsr == 1 && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
-        assert(qw::Settings::parse(qw::Settings::parse("r_fsr 2\n").serialize()).fsr == 2 && qw::Settings::parse("r_fsr 3\n").fsr == 1);
+        assert(qw::Settings::parse(qw::Settings::parse("r_fsr 2\n").serialize()).fsr == 2 && qw::Settings::parse("r_fsr 4\n").fsr == 1);
         qw::Camera eye;  // there and back: fromPicture undoes viewProjection
         eye.angles[0] = 20, eye.angles[1] = 130, eye.angles[2] = 5;
         const float at[3] = {-300, 250, -90}, aspect = 16.0f / 9;
