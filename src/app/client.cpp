@@ -57,6 +57,7 @@
 #include "client/effects.h"
 #include "client/director.h"
 #include "client/gallery.h"
+#include "client/race.h"
 #include "client/figure.h"
 #include "client/viewkick.h"
 #include "client/fchecks.h"
@@ -327,6 +328,8 @@ int main(int argc, char** argv) {
     std::vector<std::string> bodies;  // r_playermodel: progs/players/*.mdl
     std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
+    qw::RaceRecorder racing;  // the speed jump run going on
+    struct { std::string map; int route = 1, now = 0, tries = 0; double next = 0; } jumpTo;  // speedjump MAP [N]: until we stand in the line-up; now: the route the server has, -1 not in race mode, 0 not known
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     double ptrackedAt = 0;                 // when
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
@@ -737,7 +740,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -951,6 +954,47 @@ int main(int argc, char** argv) {
         std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(qw::kPlayerColors[std::clamp(c, 0, qw::kLastColor)].rgb));
         return c >= 0 && c < 14 ? std::string(kColor[c]) : std::string(css);
     };
+    // Speed jump. Each run that got to the end is a file: qwnext/races/MAP/DATE.run
+    const auto raceFolder = [&](const std::string& map) { return qw::utf8Path(basedir + "/" + qw::kOwnFolder + "/races") / qw::utf8Path(map); };
+    const auto racesOf = [&](const std::string& map) {  // the best time first
+        std::vector<qw::RaceRun> runs;
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(raceFolder(map), ec), end; !ec && it != end; it.increment(ec)) {
+            if (it->path().extension() != ".run") continue;
+            std::ifstream in(it->path(), std::ios::binary);
+            if (auto run = qw::RaceRun::parse({std::istreambuf_iterator<char>(in), {}})) runs.push_back(std::move(*run));
+        }
+        std::stable_sort(runs.begin(), runs.end(), [](const qw::RaceRun& a, const qw::RaceRun& b) { return a.time < b.time; });
+        return runs;
+    };
+    const auto routesOf = [&](const std::string& map) {
+        for (const std::string& dir : {basedir + "/qwnext-ktx", basedir + "/" + qw::kOwnFolder + "/server/qwnext-ktx"})
+            if (std::ifstream in(qw::utf8Path(dir + "/race/routes/" + map + ".route"), std::ios::binary); in) return qw::raceRoutes({std::istreambuf_iterator<char>(in), {}});
+        return std::vector<qw::RaceRoute>();
+    };
+    const auto raceDone = [&](qw::RaceRun run) {
+        if (!assets || run.steps.size() < 2 || !cvarInt("race_save")) return;
+        run.map = utf8(qw::utf8Path(assets->map()).stem());
+        run.player = settings.name;
+        const auto routes = routesOf(run.map);
+        const qw::RaceRoute* route = qw::raceRouteOf(routes, run);
+        run.route = route ? route->name : run.map;
+        if (run.date.size() != 14 || run.date.find_first_not_of("0123456789") != std::string::npos) run.date = std::to_string(SDL_GetTicksNS());
+        float best = 0;
+        for (const qw::RaceRun& r : racesOf(run.map)) if (r.route == run.route && (!best || r.time < best)) best = r.time;
+        char text[160];
+        if (!best) std::snprintf(text, sizeof text, "%.3f, the first time here", static_cast<double>(run.time));
+        else std::snprintf(text, sizeof text, "%.3f, %s by %.3f", static_cast<double>(run.time), run.time < best ? "your new record" : "behind your record", static_cast<double>(std::fabs(run.time - best)));
+        console.print(run.route + ": " + text);
+        std::string speeds;
+        for (const qw::RaceJump& j : run.jumps()) speeds += (speeds.empty() ? "" : " ") + std::to_string(static_cast<int>(j.speed + 0.5f));
+        if (!speeds.empty()) console.print("speed at each jump: " + speeds);
+        std::error_code ec;
+        const auto dir = raceFolder(run.map);
+        std::filesystem::create_directories(dir, ec);
+        std::ofstream out(dir / qw::utf8Path(run.date + ".run"), std::ios::binary);
+        if (!(out << run.text())) console.print("the run could not be saved in " + utf8(dir));
+    };
     auto showPrints = [&](const std::vector<qw::ServerPrint>& lines, const qw::SvcParser& ps, double wall) {
         if (lines.empty()) return;
         std::vector<std::string> names, teams;
@@ -979,6 +1023,8 @@ int main(int argc, char** argv) {
         for (qw::ServerPrint print : lines) {
             if (print.level == 3) print.text = qw::qtvChat(print.text);
             const std::string plain = qw::plainText(print.text);
+            if (int course = 0; std::sscanf(plain.c_str(), "route %d [tl:", &course) == 1) jumpTo.now = course;
+            else if (plain.rfind("Command only available in race mode", 0) == 0) jumpTo.now = -1;
             std::string line = cvarInt("scr_coloredtext") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
             if (print.level == 3) {
@@ -2111,6 +2157,32 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "help") console.print("commands: map NAME, connect HOST:PORT, playdemo FILE.qwd/.mvd, disconnect, name NAME, fullscreen/hud/vsync [0|1], fov [60-140], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NAME], noskins [0|1], importcfg FILE [apply], bind KEY [COMMAND], unbind KEY, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], observe HOST:PORT, track NAME, autotrack, pause, servers, clear, quit");
+        else if (c == "speedjump") {  // a course on this computer, timed: speedjump MAP [NUMBER OF THE COURSE]
+            const int route = w.size() > 2 ? std::atoi(w[2].c_str()) : 1;
+            const std::string map = w.size() > 1 ? w[1] : "";
+            const auto routes = qw::LocalServer::safeMap(map) ? routesOf(map) : std::vector<qw::RaceRoute>();
+            if (routes.empty() || route < 1 || route > static_cast<int>(routes.size())) {
+                console.print(routes.empty() ? "usage: speedjump MAP [COURSE]" : map + " has these courses:");
+                for (size_t i = 0; i < routes.size(); ++i) console.print("  " + std::to_string(i + 1) + "  " + routes[i].name);
+                return;
+            }
+            const bool here = playing() && assets && assets->map() == "maps/" + map + ".bsp" && !localServer.address().empty();
+            if (!here) runCommand({"map", map});
+            else if (jumpTo.now != route) runText("race_break");  // the course only changes with nobody in the line-up
+            jumpTo.map = map, jumpTo.route = route, jumpTo.tries = 0, jumpTo.next = 0;
+            if (!here) jumpTo.now = 0;
+        }
+        else if (c == "races") {  // the times of a map: races [MAP]
+            const std::string map = w.size() > 1 ? w[1] : assets ? utf8(qw::utf8Path(assets->map()).stem()) : "";
+            if (!qw::LocalServer::safeMap(map)) { console.print("usage: races MAP"); return; }
+            const auto runs = racesOf(map);
+            for (const qw::RaceRun& r : runs) {
+                char line[96];
+                std::snprintf(line, sizeof line, "%9.3f  top speed %4.0f  %zu jumps  ", static_cast<double>(r.time), static_cast<double>(r.topSpeed()), r.jumps().size());
+                console.print(line + r.route);
+            }
+            if (runs.empty()) console.print("no times on " + map + " yet");
+        }
         else if (c == "map") {  // as in Quake: a game on this computer
             const std::string map = w.size() >= 2 ? w[1] : std::string();
             if (!qw::LocalServer::safeMap(map)) { console.print("map NAME: opens the map on this computer (e.g. map dm3)"); return; }
@@ -2214,7 +2286,9 @@ int main(int argc, char** argv) {
         } else if (temporary.contains(c)) {
             queueText(qw::aliasArguments(temporary.at(c), w), true);
         } else if (const auto mine = settings.aliases.find(c), theirs = aliases.find(c); mine != settings.aliases.end() || theirs != aliases.end()) {
-            queueText(qw::aliasArguments(mine != settings.aliases.end() ? mine->second : theirs->second, w), true);
+            // KTX writes "cmd 317 %0" only for ezQuake, and "cmd 317" for everyone else: what was typed after the name goes along.
+            const bool bare = mine == settings.aliases.end() && w.size() > 1 && theirs->second.rfind("cmd ", 0) == 0 && theirs->second.find('%') == std::string::npos;
+            queueText(qw::aliasArguments(mine != settings.aliases.end() ? mine->second : bare ? theirs->second + " %0" : theirs->second, w), true);
         } else if ((c[0] == '+' || c[0] == '-') && c.size() > 1) {  // a "+" alias without its "-", or the reverse: nothing to release
         } else if (const auto var = cvar(c)) {
             if (w.size() > 1) setVar(c, rest());
@@ -3636,6 +3710,20 @@ int main(int argc, char** argv) {
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
                 for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
+                for (const std::string& line : session->takeRaceLines()) racing.line(line, wall);
+                if (!jumpTo.map.empty() && playing() && assets && assets->map() == "maps/" + jumpTo.map + ".bsp" && wall > jumpTo.next && aliases.contains("race_ready")) {
+                    // One step at a time, each after the answer to the last: race mode, the course, the line-up.
+                    jumpTo.next = wall + 0.4;
+                    if (++jumpTo.tries > 40) { console.print("speedjump: the server does not start the course"); jumpTo.map.clear(); }
+                    else if (jumpTo.now < 0) {
+                        jumpTo.next = wall + 1.5;  // it loads the map again
+                        jumpTo.now = 0;
+                        runText("botcmd disable; race");
+                    } else if (!jumpTo.now) runText("race_show_route");
+                    else if (jumpTo.now != jumpTo.route) runText("race_route_switch");
+                    else runText("race_ready"), jumpTo.map.clear();
+                }
+                if (auto run = racing.take()) raceDone(std::move(*run));
                 for (const std::string& name : session->takeEvents()) if (settings.aliases.contains(name)) firedTriggers.push_back(name);
                 showPrints(session->takePrints(), session->parser(), wall);
                 runTriggers();
@@ -3822,6 +3910,9 @@ int main(int argc, char** argv) {
                     own.predict = number("cl_nopred") == 0;
                     own.frame(ps, *collision, session->pending(), motion);
                     for (int k = 0; k < 3; k++) me.origin[k] = own.origin[k];
+                    racing.frame(wall, own.origin, own.velocity, play.angles[1], play.angles[0],
+                                 static_cast<uint8_t>((play.forward ? qw::kRaceForward : 0) | (play.back ? qw::kRaceBack : 0) | (play.moveleft ? qw::kRaceLeft : 0) |
+                                                      (play.moveright ? qw::kRaceRight : 0) | (play.jump ? qw::kRaceJump : 0)));
                 } else own.reset();
                 for (int k = 0; k < 3; k++) me.angles[k] = play.angles[k];
                 motion.place(ps.playernum, me);

@@ -1,0 +1,173 @@
+#include "client/race.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <sstream>
+
+namespace qw {
+
+namespace {
+// The words of a line; "between quotes" is one, and // or # ends the line.
+std::vector<std::string> words(const std::string& line) {
+    std::vector<std::string> out;
+    for (size_t i = 0; i < line.size();) {
+        if (std::isspace(static_cast<unsigned char>(line[i]))) { ++i; continue; }
+        if (line[i] == '#' || line.compare(i, 2, "//") == 0) break;
+        const bool quoted = line[i] == '"';
+        const size_t from = i + quoted;
+        size_t e = from;
+        while (e < line.size() && (quoted ? line[e] != '"' : !std::isspace(static_cast<unsigned char>(line[e])))) ++e;
+        out.push_back(line.substr(from, e - from));
+        i = e + quoted;
+    }
+    return out;
+}
+float distance(const float* a, const std::array<float, 3>& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+std::string clean(std::string s) {  // one line of a file
+    std::erase_if(s, [](char c) { return static_cast<unsigned char>(c) < 32; });
+    return s;
+}
+}  // namespace
+
+std::vector<RaceRoute> raceRoutes(const std::string& text) {
+    std::vector<RaceRoute> out;
+    bool open = false;
+    std::istringstream in(text);
+    for (std::string line; std::getline(in, line);) {
+        const auto w = words(line);
+        if (w.empty()) continue;
+        if (w[0] == "race_route_add_start") out.emplace_back(), open = true;
+        else if (w[0] == "race_route_add_end") open = false;
+        else if (!open) continue;
+        else if (w[0] == "race_add_route_node" && w.size() >= 4) out.back().nodes.push_back({std::strtof(w[1].c_str(), nullptr), std::strtof(w[2].c_str(), nullptr), std::strtof(w[3].c_str(), nullptr)});
+        else if (w[0] == "race_set_route_name" && w.size() >= 2) out.back().name = w[1];
+        else if (w[0] == "race_set_route_timeout" && w.size() >= 2) out.back().timeout = std::atoi(w[1].c_str());
+    }
+    std::erase_if(out, [](const RaceRoute& r) { return r.nodes.size() < 2; });
+    return out;
+}
+
+float RaceStep::speed() const { return std::hypot(velocity[0], velocity[1]); }
+
+std::vector<RaceJump> RaceRun::jumps() const {
+    // Holding the key, the player leaves the floor in the very move that lands, so "on the floor" is never seen. A jump is
+    // what makes the vertical speed leap: 270 at once, which neither gravity nor a ramp does.
+    std::vector<RaceJump> out;
+    for (size_t i = 1; i < steps.size(); ++i) {
+        const RaceStep &a = steps[i - 1], &b = steps[i];
+        if (b.velocity[2] - a.velocity[2] < 150 || b.velocity[2] < 100 || !((a.keys | b.keys) & kRaceJump)) continue;
+        if (!out.empty() && b.t - out.back().t < 0.1f) continue;
+        out.push_back({b.t, b.speed(), {b.at[0], b.at[1], b.at[2]}});
+    }
+    return out;
+}
+
+size_t RaceRun::stepAt(float t) const {
+    const auto it = std::upper_bound(steps.begin(), steps.end(), t, [](float v, const RaceStep& s) { return v < s.t; });
+    return it == steps.begin() ? 0 : static_cast<size_t>(it - steps.begin()) - 1;
+}
+
+float RaceRun::topSpeed() const {
+    float top = 0;
+    for (const RaceStep& s : steps) top = std::max(top, s.speed());
+    return top;
+}
+
+std::string RaceRun::text() const {
+    char row[200];
+    std::snprintf(row, sizeof row, "time %.3f\n", static_cast<double>(time));
+    std::string out = "qwnext run 1\nmap " + clean(map) + "\nroute " + clean(route) + "\nplayer " + clean(player) + "\ndate " + clean(date) + "\n" + row + "steps\n";
+    for (const RaceStep& s : steps) {
+        std::snprintf(row, sizeof row, "%.3f %.1f %.1f %.1f %.0f %.0f %.0f %.2f %.2f %d\n", static_cast<double>(s.t), static_cast<double>(s.at[0]), static_cast<double>(s.at[1]),
+                      static_cast<double>(s.at[2]), static_cast<double>(s.velocity[0]), static_cast<double>(s.velocity[1]), static_cast<double>(s.velocity[2]),
+                      static_cast<double>(s.yaw), static_cast<double>(s.pitch), s.keys);
+        out += row;
+    }
+    return out;
+}
+
+std::optional<RaceRun> RaceRun::parse(const std::string& text) {
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line) || line.rfind("qwnext run 1", 0) != 0) return std::nullopt;
+    RaceRun r;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const size_t sp = line.find(' ');
+        const std::string key = line.substr(0, sp), value = sp == std::string::npos ? "" : line.substr(sp + 1);
+        if (key == "map") r.map = value;
+        else if (key == "route") r.route = value;
+        else if (key == "player") r.player = value;
+        else if (key == "date") r.date = value;
+        else if (key == "time") r.time = std::strtof(value.c_str(), nullptr);
+        else if (key == "steps") break;
+    }
+    while (std::getline(in, line)) {
+        RaceStep s;
+        int keys = 0;
+        if (std::sscanf(line.c_str(), "%f %f %f %f %f %f %f %f %f %d", &s.t, &s.at[0], &s.at[1], &s.at[2], &s.velocity[0], &s.velocity[1], &s.velocity[2], &s.yaw, &s.pitch, &keys) != 10) break;
+        const float all = s.t + s.at[0] + s.at[1] + s.at[2] + s.velocity[0] + s.velocity[1] + s.velocity[2] + s.yaw + s.pitch;
+        if (!std::isfinite(all) || (!r.steps.empty() && s.t < r.steps.back().t) || r.steps.size() > 200000) break;  // a file somebody else wrote
+        s.keys = static_cast<uint8_t>(keys & 31);
+        r.steps.push_back(s);
+    }
+    if (!std::isfinite(r.time) || r.time < 0 || r.map.empty()) return std::nullopt;
+    return r;
+}
+
+const RaceRoute* raceRouteOf(const std::vector<RaceRoute>& routes, const RaceRun& run) {
+    if (run.steps.empty()) return nullptr;
+    const RaceRoute* best = nullptr;
+    float least = 0;
+    for (const RaceRoute& r : routes) {
+        const float begin = distance(run.steps.front().at, r.nodes.front());
+        if (begin > 160) continue;  // the start is a place to stand on: the ping moves it a little
+        const float all = begin + (run.time > 0 ? distance(run.steps.back().at, r.nodes.back()) : 0);
+        if (!best || all < least) best = &r, least = all;
+    }
+    return best;
+}
+
+bool RaceRecorder::line(const std::string& text, double now) {
+    if (text.rfind("//ktx race ", 0) != 0) return false;
+    const std::string what = text.substr(11);
+    if (what.rfind("start", 0) == 0) {
+        run_ = {};
+        ended_ = false;
+        on_ = true;
+        began_ = now;
+        int weapon = 0, early = 0;
+        char date[32] = "";
+        if (std::sscanf(what.c_str(), "start %d %d %31s", &weapon, &early, date) == 3) run_.date = date;
+    } else if (what.rfind("end", 0) == 0 && on_) {
+        float time = 0;
+        on_ = false;
+        ended_ = std::sscanf(what.c_str(), "end %f", &time) == 1 && std::isfinite(time) && time > 0;
+        run_.time = ended_ ? time : 0;
+    }
+    return true;
+}
+
+void RaceRecorder::frame(double now, const float* at, const float* velocity, float yaw, float pitch, uint8_t keys) {
+    if (!on_) return;
+    const float t = static_cast<float>(now - began_);
+    if (t > kLongest) return drop();
+    if (!run_.steps.empty() && keys == run_.steps.back().keys && t - run_.steps.back().t < kEvery) return;
+    RaceStep s;
+    s.t = std::max(t, 0.0f);
+    std::copy(at, at + 3, s.at);
+    std::copy(velocity, velocity + 3, s.velocity);
+    s.yaw = yaw;
+    s.pitch = pitch;
+    s.keys = keys;
+    run_.steps.push_back(s);
+}
+
+std::optional<RaceRun> RaceRecorder::take() {
+    if (!ended_) return std::nullopt;
+    ended_ = false;
+    return std::move(run_);
+}
+
+}  // namespace qw

@@ -110,6 +110,7 @@ public:
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
+    std::vector<std::string> takeRaceLines();  // "//ktx race ..." since the last call
     std::vector<std::string> takeEvents();  // names of serverEvent the server called since the last call
     std::vector<ServerPrint> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 

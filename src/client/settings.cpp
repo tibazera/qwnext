@@ -366,7 +366,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"effects", {"fx_*", "gl_weather_rain", "gl_coronas", "gl_caustics", "gl_powerupshells", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash*", "cl_bonusflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "demo_autoplay", "qtv_buffertime", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "demo_capture_*", "demo_getmaps", "mvd_*", "scr_autotrack*"}},
-        {"interface", {"cl_update", "cl_savehistory", "sys_disable_alt_enter", "cl_window_caption", "cfg_autosave", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
+        {"interface", {"cl_update", "cl_savehistory", "race_save", "sys_disable_alt_enter", "cl_window_caption", "cfg_autosave", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
         {"chat", {"cl_chatstatus", "tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
     };
     static const std::map<std::string, size_t> kIndex = [] {

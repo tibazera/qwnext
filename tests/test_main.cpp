@@ -10,6 +10,7 @@
 #include "client/fchecks.h"
 #include "client/viewkick.h"
 #include "client/gallery.h"
+#include "client/race.h"
 #include "client/director.h"
 #include "client/mouse.h"
 #include "client/match.h"
@@ -1508,6 +1509,31 @@ static void testHudPresets() {
         }
     }
     assert(qw::hudPreset("nope").empty() && !qw::hudElementKey("hud_pictures") && !qw::hudElementKey("hud_team"));
+}
+
+static void testRace() {
+    const auto routes = qw::raceRoutes("race_route_add_start\n race_add_route_node -45 685 -743 0 -45\n race_add_route_node 16 -736 -1024 0 0 // end\n race_set_route_name \"Ztricks: 1st room\" \"1st\"\n"
+                                       " race_set_route_timeout 10\nrace_route_add_end\nrace_route_add_start\n race_add_route_node 3200 2900 -1000 0 90\nrace_route_add_end\n");
+    assert(routes.size() == 1 && routes[0].name == "Ztricks: 1st room" && routes[0].nodes.size() == 2 && routes[0].timeout == 10);  // one place is no route
+    qw::RaceRecorder rec;
+    assert(!rec.line("//ktx di 1", 0) && rec.line("//ktx race start 0 0 20261226200159", 100) && rec.running());
+    float at[3] = {-40, 680, -743}, v[3] = {300, 0, 0};
+    for (int i = 0; i <= 200; i++) {  // 100 frames a second; two jumps, at 0.5 and 1.2 s
+        v[2] = i == 50 || i == 120 ? 262 : v[2] - 8;
+        v[0] = 300.0f + static_cast<float>(i);
+        at[0] += v[0] / 100;
+        rec.frame(100 + i * 0.01, at, v, static_cast<float>(i), 0, static_cast<uint8_t>(i > 45 ? qw::kRaceJump | qw::kRaceLeft : qw::kRaceForward));
+    }
+    assert(!rec.take() && rec.line("//ktx race end 1.987 900.0 500.0 400.0 1", 102) && !rec.running());
+    auto run = rec.take();
+    assert(run && !rec.take() && run->date == "20261226200159" && run->time > 1.98f && run->time < 1.99f);
+    run->map = "ztricks"; run->player = "a\nb";
+    const auto jumps = run->jumps();
+    assert(jumps.size() == 2 && jumps[0].speed == 350 && jumps[1].speed == 420 && run->topSpeed() == 500);
+    assert(qw::raceRouteOf(routes, *run) == &routes[0]);
+    const auto back = qw::RaceRun::parse(run->text());
+    assert(back && back->steps.size() == run->steps.size() && back->player == "ab" && back->jumps().size() == 2 && back->steps[back->stepAt(0.505f)].t < 0.505f);
+    assert(!qw::RaceRun::parse("x") && !qw::RaceRun::parse("qwnext run 1\ntime nan\nmap a\nsteps\n"));
 }
 
 static void testGallery() {
@@ -3624,6 +3650,7 @@ int main() {
     testVisualCvars();
     testHudPresets();
     testGallery();
+    testRace();
     testDirector();
     testPickViews();
     testDirectorViews();
