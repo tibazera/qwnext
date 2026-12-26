@@ -43,6 +43,11 @@ mkdir -p corpus
 ### Partida inteira sob ASan e UBSan
 Cinco clientes ao mesmo tempo, em `xvfb-run`, cada um a partir de um ponto da mesma demo (`--selftest 80 --selftest-do "5:demo_jump SEGUNDOS"`, a cada 240 s), com `--validation`. Cobre 20 minutos de jogo em dois. Marque o `demo_jump` antes de um quarto do tempo do `--selftest`: durante a pausa ele é acusado como relógio andando. Inclua sempre um pulo para 0, que esvazia o estado do servidor.
 
+Em 26/12/2026 (QTV ao vivo e água com refração): a demo 4on4 da dm3 inteira, com `r_refraction 2`, bloom, MSAA e tela dividida, e uma sexta cópia num QTV local com 4 s de travada: nenhum erro, vazamento ou aviso do Vulkan. No mesmo dia, 216 mil arquivos estragados sem queda; as demos `.mvd` passam também pelo caminho do QTV. **Use sementes pequenas:** cortar as demos em pedaços de 20 a 200 KB rende 20 vezes mais arquivos por minuto.
+
+### Thread do QTV sob ThreadSanitizer (`tests/live/qtv_thread.cpp`)
+Compile `qwcore` com `-DCMAKE_CXX_FLAGS=-fsanitize=thread` e ligue este arquivo a ela. Com `fake_qtv.py` servindo na porta dada, ele abre e larga seis transmissões, uma delas num endereço que não existe. Sem avisos em 26/12/2026.
+
 ## 3. Testes ao vivo (`tests/live/`, sempre em Linux/WSL)
 Ambiente em `~/qwnext-srv`:
 - ezquakesv (branch `csqc`, `EZQUAKE_SERVER_ONLY`) e MVDSV;

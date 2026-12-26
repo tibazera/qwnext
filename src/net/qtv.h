@@ -28,6 +28,7 @@ struct QtvAnswer {
 class QtvStream {
 public:
     QtvStream(const QtvAddress& to, const std::string& name);
+    explicit QtvStream(std::vector<uint8_t> all) { line_->got = std::move(all); line_->over = true; }  // no network: these bytes and no more (tests)
     ~QtvStream();
     QtvStream(const QtvStream&) = delete;
     QtvStream& operator=(const QtvStream&) = delete;

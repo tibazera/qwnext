@@ -21,6 +21,7 @@
 #include "client/teamplay.h"
 #include "demo/player.h"
 #include "fs/vfs.h"
+#include "net/qtv.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
 #include "world/mdl.h"
@@ -73,6 +74,10 @@ void useDemo(const std::vector<uint8_t>& f, const char* ext) {
     }
     std::error_code ec;
     std::filesystem::remove(path, ec);
+    if (ext[1] != 'm') return;
+    (void)qw::QtvAnswer::read(f);
+    qw::DemoPlayer live(std::make_unique<qw::QtvStream>(f), 1);  // the same bytes as a QTV would send them
+    for (int i = 0; i < 40 && !live.finished(); i++) live.advance(i < 20 ? 0.1 : 5);
 }
 }  // namespace
 

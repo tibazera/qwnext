@@ -28,6 +28,8 @@ Os itens abertos da tabela são melhorias e não seguram a versão estável.
 
 ## 1. Conclusão
 
+*Escrita em 23/12/2026, antes das fases abaixo; o estado de hoje está na seção 3.*
+
 O QWNext já desenha bem, mas ainda não é um cliente para jogar uma partida séria. O maior ganho agora não é um efeito novo: é **movimento contínuo**. A câmera do jogador e os adversários só mudam de posição quando sai um comando ou chega um pacote, cerca de 77 vezes por segundo, mesmo com 2700 quadros por segundo. Enquanto isso não mudar, nenhum gráfico vai parecer melhor que o do ezQuake em movimento.
 
 Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com a medição automática valendo desde já.
@@ -53,17 +55,17 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 
 | Área | Situação | Prova |
 |---|---|---|
-| Sensação de jogo | **Movimento contínuo feito; falta medir ao vivo** (o resto da linha descreve o estado anterior) | Predição só com comandos já enviados (`src/client/live.cpp`, `unacknowledged` e `predictOwn`); nenhuma interpolação de posição em `src/client/scene.cpp`. O ezQuake tem `cl_nolerp`, `cl_predict_lerp` (`cl_ents.c:504`) e `cl_predict_smoothview` (`cl_pred.c:32`); o FTE tem `cl_lerp_players` (`cl_ents.c:31`) |
-| Retorno de dano | **Atrás** | `svc_damage` é lido e descartado (`src/proto/svc.cpp:108`). ezQuake: `V_ParseDamage` (`cl_view.c:267`) |
-| Migração da config | **Atrás** | Das 526 variáveis de cliente alteradas nas 49 configs desta máquina (sem HUD nem servidor), o `importcfg` aproveita 12. Outras 26 já existem no QWNext e são ignoradas, entre elas `sensitivity`, `crosshair`, `m_yaw` e `cl_maxfps` |
-| Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |
+| Sensação de jogo | **Feito; falta o julgamento em partidas reais** | A própria câmera, os outros jogadores e os projéteis andam a cada quadro (`client.md`, "Movimento" e "Predição") |
+| Retorno de dano | **Em dia** | Clarão de dano, itens e powerups, com força ajustável (`client.md`, "Dano, itens e powerups na tela") |
+| Migração da config | **Em dia no que mais se usa** | `importcfg` com relatório, scripts, `weapon`, aliases gráficos e página no menu (`client.md`). Falta: contar de novo quantas variáveis das 49 configs desta máquina são aproveitadas; a primeira contagem, antes disso tudo, deu 12 de 526 |
+| Jogo em time e liga | **Em dia no código; as ligas ainda não nos conhecem** | `.loc`, mensagens de time, quadro do time, rulesets e respostas `f_*` (`client.md`). Falta combinar com as ligas (D2) |
 | Partículas, bloom e água | **Diferencial nosso**, falta comparar lado a lado | Partículas calculadas na GPU (`src/render/fx.vert`). As do ezQuake (`r_particles_qmb.c`) e do FTE (`p_script.c`) são calculadas na CPU |
-| Iluminação e texturas do mapa | **Atrás na luz, em dia nas texturas** | Texturas externas, luma, `.pk3`, MD3 e texturas animadas entraram em 24/12. Sem `.lit` e BSPX. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686` |
-| Nitidez da imagem | Empate | Filtro anisotrópico e MSAA desde 24/12/2026; sem FXAA |
-| Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
+| Iluminação e texturas do mapa | **Em dia** | Texturas externas, luma, `.pk3`, MD3, texturas animadas e luz colorida do mapa (`.lit`). Falta o formato HDR do BSPX |
+| Nitidez da imagem | **À frente do ezQuake oficial** | Filtro anisotrópico, MSAA, FXAA, FSR 1 e FSR 2. DLSS escrito, sem teste numa RTX |
+| Luz em tempo real, refração, decalques | **Atrás do FTE na luz em tempo real (V10)** | Refração, espuma e reflexo na água desde 26/12/2026; marcas nas paredes feitas (V5) |
 | Demos e transmissão | **Em dia; à frente na tela dividida e na linha do tempo** | QTV ao vivo desde 26/12/2026 (`demo.md`, "QTV ao vivo"), testado num duelo real. Tela dividida, câmera automática, foto e vídeo. Falta: QTV com senha |
 | Desempenho | **Empate com o ezQuake (1 demo na frente, 1 atrás), atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Com `pub1b.qwd`, no mesmo dia, mediana de três: FTE 4358, ezQuake 3504, QWNext competitivo 3413 (seção 6) |
-| Processo | **Parado** | A CI não passa desde 18/12. Hoje os jobs nem começam: o GitHub informa falha de pagamento ou limite de gastos |
+| Processo | **Em dia** | CI passando em cada envio: ASan e UBSan, fuzz, imagens de referência e pacote Linux |
 
 ## 4. Fases
 
