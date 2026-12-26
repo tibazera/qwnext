@@ -376,6 +376,8 @@ Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o 
 - **`cl_weaponhide`** (2 = só em deathmatch 1): ao soltar o tiro, volta à espingarda, ou ao machado com `cl_weaponhide_axe`. **`cl_weaponforgetorder`** esquece a lista depois de escolher.
 - Um clique mais curto que um pacote atira com a arma certa e só depois a guarda: `LiveSession` segura até dois impulses.
 - **`cl_socd`** (ou `cl_idrive`, o nome antigo; menu Controls, "Left and right held together"): com as duas teclas de lado apertadas, `0` (padrão) para, `1` vale a última, `2` a esquerda, `3` a direita. Como no ezQuake, mudar isso durante a partida é recusado, e fora dela o chat avisa os outros.
+- **`cl_safestrafe N`** (menu Controls, "Pause between strafes"; 0 desliga): ao trocar de lado, N comandos saem sem movimento lateral. O servidor pode exigir com `sv_safestrafe` (no serverinfo; no KTX, comando `safestrafe`) e então vale o maior dos dois. O MVDSV corta esses comandos de qualquer modo: `SafeStrafe` (`client/mouse.h`) corta os mesmos antes de enviar, e a predição segue igual à dele. O teste compara as duas contagens em sequências aleatórias. Num MVDSV com `sv_safestrafe 40` e 80 ms de atraso, 88% das respostas batiam com a predição antes, 100% depois.
+- **O que o servidor manda no serverinfo:** `minpitch` e `maxpitch` dizem até onde se olha para cima e para baixo (70 e 80 graus sem eles), `truelightning` é o nome antigo de `fakeshaft`, e com `ktxmode` `race` os outros corredores ficam transparentes perto da câmera e somem a menos de 24 unidades, com as distâncias do ezQuake.
 - **`cl_smartjump`** (ligado): o pulo sobe quando o jogador nada.
 
 ### Mensagens de time (`teamplay.{h,cpp}`)

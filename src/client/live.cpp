@@ -22,6 +22,7 @@
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
 #include "client/live.h"
+#include "client/mouse.h"
 #include "client/script.h"
 #include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
@@ -137,6 +138,7 @@ public:
     PendingMoves pending() const {
         PendingMoves m;
         m.held = cmd_;
+        m.held.side = static_cast<int16_t>(SafeStrafe(strafe_).next(cmd_.side, strafeRest()));
         m.msec = opt_.msec;
         if (!chan_) return m;
         m.sequence = chan_->outgoingSequence() - 1;
@@ -178,7 +180,13 @@ public:
         cmd_.buttons |= tapped_;
     }
     uint8_t nextImpulse_ = 0;
-    int copies_ = 0;
+    int copies_ = 0, safeStrafe_ = 0;
+    SafeStrafe strafe_;
+    int strafeRest() const {
+        if (!parser_ || parser_->spectator) return 0;
+        const auto at = parser_->serverinfo.find("sv_safestrafe");
+        return std::max(safeStrafe_, at == parser_->serverinfo.end() ? 0 : std::atoi(at->second.c_str()));
+    }
     std::vector<ServerPrint> prints_;
     std::vector<std::string> events_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
@@ -729,6 +737,8 @@ void Session::sendMove() {
     w.u8(static_cast<uint8_t>(std::clamp(net().loss, 0, 100)));  // the server shows it to everyone, on the scoreboard
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    if (active_) sent_[seq & kUpdateMask].side = static_cast<int16_t>(strafe_.next(cmd_.side, strafeRest()));
+    else strafe_ = {};
     sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
     if (active_ && csqc_ && csqc_->ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
@@ -1130,6 +1140,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::setSafeStrafe(int least) { s_->safeStrafe_ = std::clamp(least, 0, 100); }
 void LiveSession::setCopies(int more) { s_->copies_ = std::clamp(more, 0, 3); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }

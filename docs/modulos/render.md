@@ -471,6 +471,8 @@ Seis imagens no lugar das nuvens, com os nomes do ezQuake: `env/` ou `gfx/env/`,
 
 Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap e pelas luzes dinâmicas. Os valores são os do ezQuake: 1 tudo, 2 só pisos e tetos (normal com |z| > 0,5), 3 só paredes. `r_floorcolor` e `r_wallcolor` dão a cor ("R G B"); vazias, o padrão, cada superfície fica com a cor média da textura (menor mip). `setDrawFlat` leva as duas ao `world.frag` em `pc.tint` (x piso, y parede, em 0xRRGGBB; -1 cor média, -2 com textura). Água e céu continuam como antes. O `r_drawflat_mode` do ezQuake não existe. O ruleset `mtfl` desliga tudo para quem joga.
 
+`r_drawflat_mode` escolhe como: 0 uma cor (padrão), 1 a textura multiplicada pela cor, 2 a cor com só o brilho da textura (pesos do ezQuake). Em 1 e 2 a textura continua lida, e sem cor escolhida vale branco.
+
 ### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
 
 - **`r_fastturb`:** água, lava e slime (kind 1) viram kind 6, sem a ondulação, numa cor só e sem luz, como já eram antes.

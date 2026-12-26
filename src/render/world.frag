@@ -155,10 +155,13 @@ void paint() {
         if (t.a < 0.333) discard;  // ezQuake's limit
         t.a = 0.0;
     }
-    if (KIND > 4.5 && KIND < 5.5) {  // r_drawflat: tint.x is the colour of floors and ceilings, y that of walls (0xRRGGBB; -1 the texture's average, -2 textured)
+    if (KIND > 4.5 && KIND < 5.5) {  // r_drawflat: tint.x is the colour of floors and ceilings, y that of walls (0xRRGGBB; -1 the texture's average, -2 textured), z r_drawflat_mode
         vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));
         float want = abs(n.z) > 0.5 ? pc.tint.x : pc.tint.y;
-        if (want > -0.5) t = vec4(vec3(ivec3(int(want)) >> ivec3(16, 8, 0) & 255) / 255.0, 0.0);
+        if (pc.tint.z > 0.5) {  // the texture stays: 1 in this colour, 2 only how bright it is (ezQuake's weights); no colour is white
+            vec3 c = want > -0.5 ? vec3(ivec3(int(want)) >> ivec3(16, 8, 0) & 255) / 255.0 : vec3(1.0);
+            if (want > -1.5) t.rgb = pc.tint.z < 1.5 ? t.rgb * c : c * sqrt(dot(t.rgb * t.rgb, vec3(0.241, 0.691, 0.068)));
+        } else if (want > -0.5) t = vec4(vec3(ivec3(int(want)) >> ivec3(16, 8, 0) & 255) / 255.0, 0.0);
         else if (want > -1.5) t = textureLod(tex, vec2(0.5), 16.0);
     }
     if (KIND > 0.5 && KIND < 1.5) t.rgb = dye(t.rgb);

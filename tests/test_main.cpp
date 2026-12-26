@@ -60,6 +60,7 @@
 #include "client/effects.h"
 #include "render/sky.h"
 #include <cmath>
+#include <random>
 #include "csqc/module.h"
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
@@ -1466,6 +1467,14 @@ static void testVwep() {
     auto names = [&] { std::string s; for (const auto& e : sc.entities) s += e.model + " "; return s; };
     buildScene(p, 0, sc, o);
     assert(names() == "progs/w_axe.mdl progs/vwplayer.mdl " && sc.entities[0].holder == 1 && sc.entities[1].slot == 1);
+    p.serverinfo["ktxmode"] = "race";  // on top of us: gone; near: faint; far: half there
+    buildScene(p, 0, sc, o);
+    assert(names().empty());
+    p.playerStates[1].origin[0] = 128;
+    buildScene(p, 0, sc, o);
+    assert(sc.entities.size() == 2 && sc.entities[0].alpha == 0.25f && sc.entities[1].alpha == 0.25f);
+    p.playerStates[1].origin[0] = 0;
+    p.serverinfo.clear();
     std::vector<std::string> some = p.vwep;
     some[1].clear();  // no file: the usual body
     o.vwep = &some;
@@ -1943,6 +1952,27 @@ static void testProxyRoute() {
 
 static void testNetTrace() {
     assert(sideOf(true, false, true, 0) == -1 && sideOf(true, true, true, 0) == 0 && sideOf(true, true, true, 1) == 1 && sideOf(true, true, false, 1) == -1 && sideOf(true, true, true, 2) == -1 && sideOf(true, true, false, 3) == 1);
+    {
+        std::mt19937 dice(7);
+        for (int least = 0; least < 5; least++) {  // against the server's own count (MVDSV, SV_ApplySafestrafe)
+            qw::SafeStrafe ours;
+            int pending = 0, stops = 0, last = 0, moved = 0;
+            for (int i = 0, key = 0; i < 4000; i++) {
+                if (dice() % 3 == 0) key = static_cast<int>(dice() % 3) - 1;
+                int v = key;
+                if (least) {
+                    if (pending) { v = 0; pending--; stops++; }
+                    else if (v && last && v != last) { v = 0; pending = least - 1; stops = 1; }
+                    else if (v && !last) { if (stops < least) { v = 0; stops++; pending = least - stops; } else stops = 0; }
+                    else if (!v) stops++;
+                    last = v;
+                }
+                assert(ours.next(key * 400, least) == v * 400);
+                moved += v != 0;
+            }
+            assert(moved > 100);
+        }
+    }
     NetTrace t;
     double now = 1;
     for (int k = 0; k < 300; k++, now += 0.013) t.sent(50, now), t.came(20.0f + static_cast<float>(k % 2), 100, 0, 0, now);

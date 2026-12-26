@@ -365,6 +365,14 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         }
         if (!se.model.empty()) out.entities.push_back(se);
     }
+    // KTX's race: everyone runs the same way at once, so the others fade as they come near and go when on top of us.
+    if (const auto mode = p.serverinfo.find("ktxmode"); track >= 0 && mode != p.serverinfo.end() && mode->second == "race")
+        std::erase_if(out.entities, [&](SceneEntity& e) {
+            if ((e.slot < 0 && e.holder < 0) || e.slot == track || e.holder == track) return false;
+            const float away = std::hypot(e.origin[0] - out.eye[0], e.origin[1] - out.eye[1], e.origin[2] + 22 - out.eye[2]);
+            e.alpha = std::min(away, 256.0f) / 512;
+            return away < 24;
+        });
 }
 
 static bool isNail(const std::string& model) { return model == "progs/spike.mdl" || model == "progs/s_spike.mdl"; }

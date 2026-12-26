@@ -93,6 +93,7 @@ public:
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
     void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
+    void setSafeStrafe(int least);  // cl_safestrafe: commands without a strafe between two of them; the server may ask for more
     void setCopies(int more);  // cl_c2sdupe: each move goes out again this many times (0 to 3), against loss
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);

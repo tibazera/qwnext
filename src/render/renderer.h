@@ -188,7 +188,7 @@ public:
     virtual void setSkybox(const uint8_t* faces, uint32_t size) = 0;
     virtual void setSky3d(bool on) = 0;  // r_sky3d: clouds with volume (render/sky.h) in place of Quake's two moving layers
     // Floors and ceilings, walls: without texture. A colour is 0xRRGGBB, -1 the average of each texture.
-    virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) = 0;
+    virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor, int mode = 0) = 0;  // mode 0 plain, 1 the texture in that colour, 2 only how bright it is
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
     virtual void setRefraction(int mode) = 0;  // see-through water: 0 a plain sheet, 1 bends what is behind it and foams at its edge, 2 also mirrors the scene
     virtual void setWater(float alpha) = 0;

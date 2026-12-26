@@ -1301,12 +1301,13 @@ public:
             std::fprintf(stderr, "vulkan: no sky noise: %s\n", e.what());
         }
     }
-    void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) override {
+    void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor, int mode) override {
         drawFlat_ = floors || walls;
         flat_[0] = floors ? static_cast<float>(floorColor) : -2.0f;  // as the shader wants it: -1 the texture's average, -2 textured
         flat_[1] = walls ? static_cast<float>(wallColor) : -2.0f;
+        flat_[2] = static_cast<float>(mode);
     }
-    float flat_[2] = {-2, -2};
+    float flat_[3] = {-2, -2, 0};
     void setWater(float alpha) override { water_ = alpha; }
     void setRefraction(int mode) override { refraction_ = std::clamp(mode, 0, 2); }
     void setOutline(float models, float world, int worldColor) override { outlineModels_ = models; outlineWorld_ = world; outlineColor_ = worldColor; }
@@ -2867,7 +2868,7 @@ private:
                 for (int k = 0; k < 3; k++) pc.tint[k] = own >= 0 ? mapColors_[own][k] : 0.0f;
                 pc.kind = water ? 7.0f : fastSky_ && texKinds_[b.texture] == 2.0f ? 4.0f : drawFlat_ && texKinds_[b.texture] == 0.0f ? 5.0f
                         : fastTurb_ && texKinds_[b.texture] == 1.0f ? 6.0f : texKinds_[b.texture];
-                if (pc.kind == 5.0f) pc.tint[0] = flat_[0], pc.tint[1] = flat_[1];
+                if (pc.kind == 5.0f) pc.tint[0] = flat_[0], pc.tint[1] = flat_[1], pc.tint[2] = flat_[2];
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 if (const bool wall = texKinds_[b.texture] == 0.0f; wall != culled) vkCmdSetCullMode(cmd_, (culled = wall) ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE);  // a wall has one side; not every map holds both of its liquids
                 if (const bool wall = pc.kind == 0.0f; wall != plain) vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, (plain = wall) ? wallPipeline_[hdr] : pipeline_[hdr]);

@@ -836,6 +836,14 @@ int main(int argc, char** argv) {
         return std::clamp(std::strtof(cvar("r_fullbrightskins").value_or("1").c_str(), nullptr), 0.0f, most);
     };
     // The server's fpd: what it asks clients not to do. ezQuake's cap on turning by keys and scripts.
+    // How far up and down one can look: 70 and 80 degrees, or what the server says (sv_minpitch, sv_maxpitch).
+    auto pitchLimit = [&](const char* key, float usual) {
+        if (!playing()) return usual;
+        const auto at = session->parser().serverinfo.find(key);
+        if (at == session->parser().serverinfo.end() || at->second.empty()) return usual;
+        const float v = std::strtof(at->second.c_str(), nullptr);
+        return usual < 0 ? std::clamp(std::isfinite(v) ? v : usual, -90.0f, 0.0f) : std::clamp(std::isfinite(v) ? v : usual, 0.0f, 90.0f);
+    };
     auto fpd = [&] {
         if (!session) return 0;
         const auto& info = session->parser().serverinfo;
@@ -3359,7 +3367,7 @@ int main(int argc, char** argv) {
         {  // every frame, still or not: m_filter and the acceleration count the time between two movements
             const qw::Mouse::Move d = mouse.step(movedX, movedY, dt, settings.sensitivity, [&](const char* n) { return cvar(n).value_or("0"); });
             if (d.x != 0) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
-            if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), -70.0f, 80.0f);  // cl_minpitch / cl_maxpitch
+            if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));  // cl_minpitch / cl_maxpitch
         }
 
         if (selftest > 0 && badQueue.empty() && badCurrent.empty() && !goodPending) {  // scripted checks (good source)
@@ -3511,6 +3519,7 @@ int main(int argc, char** argv) {
             play.tapped = 0;
             c.impulse = std::exchange(play.impulse, std::exchange(play.after, uint8_t{0}));
             session->setCopies(cvarInt("cl_c2sdupe"));
+            session->setSafeStrafe(cvarInt("cl_safestrafe"));
             session->setCmd(c);
         };
         if ((playing() || flying) && !menu.open && !console.open && !hudEditing) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
@@ -3518,7 +3527,7 @@ int main(int argc, char** argv) {
             const int tilt = cvarInt("allow_scripts") == 0 || fpd() & 1 << 14 ? std::clamp(cvarInt("cl_pitchspeed"), -700, 700) : cvarInt("cl_pitchspeed");
             play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * turn) * (play.left - play.right), 360.0f);
             if (play.lookup != play.lookdown)
-                play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * tilt) * (play.lookdown - play.lookup), -70.0f, 80.0f);
+                play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * tilt) * (play.lookdown - play.lookup), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));
         }
         static bool watched = false;  // a spectator starts behind a player, so that there is a HUD; with viewer_follow 0 the camera is free, as in ezQuake
         if (const bool live = session && watching(); live != watched) {
@@ -3789,8 +3798,8 @@ int main(int argc, char** argv) {
             if (selftest > 0 && playing() && collision && ps.stats[0] > 0)
                 smoothEye.step(0, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, own.velocity, motion.now());
             float shaft = settings.fakeShaft;
-            if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
-                shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
+            for (const char* key : {"truelightning", "fakeshaft"})  // the server may limit it
+                if (const auto it = ps.serverinfo.find(key); it != ps.serverinfo.end() && !it->second.empty()) shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {(settings.chaseCam && !playing()) || splitCount() > 1, &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
                                                                               cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
@@ -5093,7 +5102,7 @@ int main(int argc, char** argv) {
                 if (!qw::Settings::parseRgb(cvar("r_floorcolor").value_or(""), floors)) floors = -1;
                 if (!qw::Settings::parseRgb(cvar("r_wallcolor").value_or(""), walls)) walls = -1;
                 const int flat = playing() && qw::rulesetOf(settings.ruleset).noDrawFlat ? 0 : cvarInt("r_drawflat");
-                r->setDrawFlat(flat == 1 || flat == 2, flat == 1 || flat == 3, floors, walls);
+                r->setDrawFlat(flat == 1 || flat == 2, flat == 1 || flat == 3, floors, walls, std::clamp(cvarInt("r_drawflat_mode"), 0, 2));
             }
             r->setFastTurb(settings.fastTurb);
             r->setShadows(hasSource() ? qw::shadowsOf(scene, cvarInt("r_shadows"), cam.origin) : std::vector<std::array<float, 4>>{});
