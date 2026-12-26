@@ -92,7 +92,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
     }
     if (stop_) return p;
-    if (art.world || art.items || !art.texturePack.empty()) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack);
+    if (art.world || art.items || !art.texturePack.empty()) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack, art.lumas);
     if (stop_) return p;
     p.lamps = lamps(*p.world, palette_.data());
     std::array<float, 64> normal;
@@ -461,6 +461,21 @@ static MdlModel ownBolt() {
 }
 
 Assets::Loaded Assets::readModel(const std::string& key) const {
+    Loaded l = readArt(key);
+    if (art.lumas || !l.mdl || isBody(key.substr(0, key.find('|')))) return l;  // the bodies have their own way to be painted, and nothing that shines
+    const size_t all = l.mdl->moreSkins.size() + 1;
+    for (size_t k = 0; k < all; k++) {
+        const std::vector<uint8_t>& own = k ? l.mdl->moreSkins[k - 1] : l.mdl->skin;
+        if ((k < l.skins.size() && l.skins[k]) || own.size() != size_t{l.mdl->skinWidth} * l.mdl->skinHeight || std::none_of(own.begin(), own.end(), [](uint8_t c) { return c >= 224 && c != 255; })) continue;
+        l.skins.resize(std::max(l.skins.size(), k + 1));
+        Picture p{l.mdl->skinWidth, l.mdl->skinHeight, paletteToRgba(own, palette_)};
+        for (size_t i = 3; i < p.rgba.size(); i += 4) p.rgba[i] = 0;  // the share that shines
+        l.skins[k] = std::move(p);
+    }
+    return l;
+}
+
+Assets::Loaded Assets::readArt(const std::string& key) const {
     if (key.rfind(kOwnBolt, 0) == 0) return {ownBolt(), {Picture{2, 1, {226, 244, 255, 255, 88, 168, 255, 255}}}};
     const size_t bar = key.find('|');
     const std::string name = key.substr(0, bar);
@@ -482,7 +497,7 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
         std::optional<MdlModel> m;
         if (const auto b = vfs_.read(own + ".md3")) m = loadMd3(*b, file);
         else if (const auto d = vfs_.read(own + ".mdl")) m = loadMdl(*d);
-        auto picture = loadPicture(vfs_, {own + "_0"});
+        auto picture = loadPicture(vfs_, {own + "_0"}, art.lumas);
         if (m && l.mdl && !fitModel(*l.mdl, *m)) {
             std::fprintf(stderr, "assets: %s has %zu frames and the game's has %zu: not used\n", own.c_str(), m->frameNumPoses.size(), l.mdl->frameNumPoses.size());
             m.reset();
@@ -514,7 +529,7 @@ Assets::Loaded Assets::readModel(const std::string& key) const {
         if (!l.skins[0]) l = {loadMdl(*vfs_.read(name, true)), {}};
         return l;
     }
-    const bool glow = name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
+    const bool glow = art.lumas && name != "progs/backpack.mdl";  // a pack that shines in the dark would be a cheat (as in ezQuake)
     for (int i = 0; i <= static_cast<int>(l.mdl->moreSkins.size()); i++) {
         std::vector<std::string> own = skinNames(name, i), names;
         if (i == 0 && !file.empty()) {  // the picture it asks for may be another model's, kept with the others

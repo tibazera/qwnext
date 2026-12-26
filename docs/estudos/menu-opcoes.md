@@ -80,7 +80,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 
 **Textures**
 
-- [ ] Luma (`gl_lumatextures`)
+- [x] Luma (`gl_lumatextures`)
 - [ ] Detail (`gl_max_size`)
 - [ ] Miptex (`gl_miptex`)
 - [ ] No Textures (`gl_textureless`)

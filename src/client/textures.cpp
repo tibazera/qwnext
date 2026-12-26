@@ -249,7 +249,7 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
     return n;
 }
 
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack) {
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack, bool glow) {
     const size_t slash = map.find_last_of('/') + 1, dot = map.find_last_of('.');
     const std::string mapName = map.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
     std::atomic<size_t> found{0};
@@ -264,7 +264,7 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
             names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
             names.push_back(folder + "textures/" + name);
         }
-        if (auto p = loadPicture(vfs, names)) {
+        if (auto p = loadPicture(vfs, names, glow)) {
             t.picture = std::move(*p);
             found++;
         }

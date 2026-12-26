@@ -57,8 +57,9 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; std::map<std::string, int> models = {}; std::string body = {}; bool colorLight = true; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; std::map<std::string, int> models = {}; std::string body = {}; bool colorLight = true, lumas = true; bool operator==(const NewArt&) const = default; } art;
     // colorLight: gl_loadlitfiles, the colours of the map's light, from MAP.lit or the map itself.
+    // lumas: gl_lumatextures, the parts of pictures and models that shine in the dark.
     // body: r_playermodel, progs/players/NAME.mdl for every player ("" = none); it carries its own weapon.
     // models: Settings::modelArt, stems with a look of their own.
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
@@ -152,6 +153,7 @@ public:
         std::vector<std::shared_ptr<Staged>> ready;  // the model with skin 0, then the others: what the renderer prepared
     };
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery
+    Loaded readArt(const std::string& key) const;  // the same, always with what glows
 private:
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed

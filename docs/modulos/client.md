@@ -48,6 +48,7 @@ Cada nome vale como `.tga`, `.png` ou `.jpg`, com `NOME_luma` para o que brilha 
 - **Céu:** fica o do mapa, que o `r_sky3d` usa para tirar as cores das nuvens.
 - **Jogo limpo**, como no ezQuake: os olhos do jogador invisível (`progs/eyes.mdl`) nunca trocam, e a mochila (`progs/backpack.mdl`) não aceita luma.
 - **Jogador:** `progs/player.md3` vale se tiver os mesmos quadros do `.mdl` e a imagem `textures/models/player_0`. `player_0_shirt` e `player_0_pants` são cinzas e recebem as cores do time, no tom da linha da paleta (`Assets::bodySkin`, uma skin por par de cores). Com ele os `skins/*.pcx` não aparecem, porque dependem do desenho do modelo original; `r_newart_players 0` os traz de volta.
+- **Partes que brilham:** `gl_lumatextures 0` tira os `_luma` das imagens e o brilho próprio dos modelos do Quake (cores 224 a 254), como no ezQuake: tudo fica com a luz do lugar. As cores que brilham nas paredes originais do mapa continuam. Vale na hora (o mapa é lido de novo) e fica em Mundo, "Glowing parts".
 - **Skin de cada jogador:** `slotSkins_` guarda duas por jogador, uma para `player.mdl` (cadáver) e uma para `vwplayer.mdl` (quem segura a arma), porque os dois corpos aparecem no mesmo quadro. Com uma vaga só, as duas eram refeitas a cada quadro (68 fps em vez de 4000 com `r_newart_players 0`).
 - **Armadura:** um modelo só; as três cores são `armor_0`, `armor_1` e `armor_2`.
 - **Trocar no meio do jogo** recarrega o mapa atual com os outros arquivos.
