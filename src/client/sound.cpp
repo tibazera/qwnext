@@ -114,8 +114,16 @@ void Mixer::setStatics(std::vector<Static> statics) {
     }
 }
 
+void Mixer::setAmbient(size_t which, const Wav* wav, float volume, float step) {
+    std::lock_guard<std::mutex> l(m_);
+    Voice& v = ambients_[which];
+    if (!wav || wav->samples.empty()) { v = {}; return; }
+    if (v.wav != wav) v = {}, v.wav = wav, v.volume = 0, v.attenuation = 0, v.loop = true;
+    v.volume += std::clamp(volume - v.volume, -step, step);
+}
 void Mixer::clear() {
     std::lock_guard<std::mutex> l(m_);
+    for (Voice& v : ambients_) v = {};
     voices_.clear();
     statics_.clear();
 }
@@ -169,6 +177,8 @@ void Mixer::mix(float* out, int frames, int rate) {
     };
     voices_.erase(std::remove_if(voices_.begin(), voices_.end(), [&](Voice& v) { return !play(v); }), voices_.end());
     for (Voice& v : statics_) play(v);
+    for (Voice& v : ambients_)
+        if (v.wav && v.volume > 0) play(v);
     for (int i = 0; i < 2 * frames; i++) out[i] = std::clamp(out[i], -1.0f, 1.0f);
 }
 

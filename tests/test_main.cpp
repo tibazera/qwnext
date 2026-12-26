@@ -2288,6 +2288,16 @@ static void testSound() {
     float rest[400] = {};
     m.mix(rest, 200, 44100);  // past the 100 samples: one-shot voices end
     assert(m.voices() == 0);
+    float wind[2] = {}, none[2] = {};
+    m.setAmbient(1, &tone, 0.5f, 0.25f);  // half way there, then there and no further, then gone
+    m.mix(wind, 1, 44100);
+    assert(wind[0] == 0.125f && wind[1] == 0.125f);
+    m.setAmbient(1, &tone, 0.5f, 5), wind[0] = 0;
+    m.mix(wind, 1, 44100);
+    assert(wind[0] == 0.25f);
+    m.setAmbient(1, nullptr, 0, 0);
+    m.mix(none, 1, 44100);
+    assert(none[0] == 0);
 
     // The client's own sounds for temp entities: 4 nails in 5 clink, the others ricochet with ezQuake's odds (1, 1, 2 of 4).
     int tink = 0, ric[4] = {};
@@ -2316,6 +2326,10 @@ static void testBinds() {
 }
 
 static void testCfgImport() {
+    using Lines = std::vector<std::string>;
+    assert((qw::importEzCfg("bottomcolor \"4\"\ntopcolor \"13\"\ndefault_fov \"114\"\nshow_fps \"1\"\ncl_fakeshaft \"2\"\ngl_contrast \"1.2\"\nscr_teaminfo \"0\"\nruleset \"qcon\"\ns_ambientlevel \"0\"\n").commands ==
+            Lines{"show_fps 1", "cl_fakeshaft 1", "set v_contrast \"1.2\"", "set hud_team \"0\"", "ruleset qcon", "set s_ambientlevel \"0\"", "fov 114", "color 13 4"}));
+    assert((qw::importEzCfg("fov 100\ndefault_fov 90\nruleset nosuch\nmtu \"\"\ngender m\nviewsize 110").commands == Lines{"fov 100", "setinfo gender \"m\"", "set scr_viewsize \"110\""}));
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
@@ -2343,7 +2357,8 @@ static std::vector<uint8_t> boxMap(const char* format = "\x1d\0\0") {  // or BSP
     auto node = [&](int axis, float d, int front, int back) { nodes.s32(plane(axis, d)); children(nodes, front, back); nodes.raw(zero, bsp2 ? 32 : wide ? 20 : 16); };
     auto clip = [&](int axis, float d, int front, int back) { clips.s32(plane(axis, d)); children(clips, front, back); };
     leaves.s32(-2); leaves.raw(zero, leaf);  // leaf 0 (child -1) solid, leaf 1 (child -2) empty
-    leaves.s32(-1); leaves.raw(zero, leaf);
+    const uint8_t loud[4] = {10, 20, 30, 40};
+    leaves.s32(-1); leaves.raw(zero, leaf - 4); leaves.raw(loud, 4);
     node(0, 512, -1, 1); node(0, 128, 2, 3); node(2, 16, -2, -1); node(2, 0, -2, -1);
     clip(0, 496, -2, 1); clip(0, 112, 2, 3); clip(2, 40, -1, -2); clip(2, 24, -1, -2);  // the player's box is 16 wide each way, 24 down, 32 up
     const float lo[3] = {-80, -80, -8}, hi[3] = {80, 80, 0}, down[3] = {16, 16, 32}, grow[3] = {16, 16, 24};
@@ -2367,6 +2382,7 @@ static void testBoxCollision(const char* format) {
     assert(c && c->models() == 2);
     const std::vector<Collision::Physent> world(1), lift = {{}, {1, {0, 0, 64}}}, player = {{}, {Collision::kPlayerBox, {100, 0, 24.5f}}};
     const float top[3] = {0, 0, 200}, bottom[3] = {0, 0, -200}, left[3] = {0, 0, 24.5f}, right[3] = {105, 0, 24.5f};
+    assert((c->ambient(top) == std::array<uint8_t, 4>{10, 20, 30, 40}) && (c->ambient(bottom) == std::array<uint8_t, 4>{}));
     assert(std::fabs(c->traceLine(world, top, bottom).endpos[2]) < 0.1f && std::fabs(c->trace(world, top, bottom).endpos[2] - 24) < 0.1f);
     assert(std::fabs(c->traceLine(lift, top, bottom).endpos[2] - 64) < 0.1f && c->traceLine(lift, top, bottom).ent == 1);
     assert(std::fabs(c->trace(lift, top, bottom).endpos[2] - 88) < 0.1f);

@@ -4965,6 +4965,15 @@ int main(int argc, char** argv) {
                 const float want = muted || (!film && !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;
                 if (want != applied) { mixer.setVolume(want); applied = want; }
             }
+            {  // S_UpdateAmbientSounds
+                static double before = wall;
+                const float level = hasSource() && collision ? std::clamp(cvarFloat("s_ambientlevel"), 0.0f, 1.0f) : 0.0f;
+                const std::array<uint8_t, 4> here = level > 0 ? collision->ambient(cam.origin) : std::array<uint8_t, 4>{};
+                static const char* const kNames[qw::Mixer::kAmbients] = {"ambience/water1.wav", "ambience/wind2.wav"};
+                for (size_t k = 0; k < qw::Mixer::kAmbients; k++)
+                    mixer.setAmbient(k, level > 0 ? wav(kNames[k]) : nullptr, here[k] * level < 8 ? 0.0f : here[k] * level / 255, std::max(0.0f, cvarFloat("s_ambientfade")) / 255 * static_cast<float>(std::max(0.0, wall - before)));
+                before = wall;
+            }
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
         }
         const auto f2 = Clock::now();

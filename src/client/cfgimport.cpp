@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "client/arsenal.h"  // rulesetNames
 #include "client/console.h"
 #include "client/settings.h"
 #include "client/scene.h"  // safeSkinName
@@ -18,12 +19,15 @@ static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 // Settings with the name and the values they have in ezQuake.
 static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
-                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend"};
+                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch"};
 
 CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known) {
     CfgImport r;
     int colors[4] = {-1, -1, -1, -1};  // teamtop, teambottom, enemytop, enemybottom
     bool sawColors[2] = {false, false};
+    int own[2] = {-1, -1};  // topcolor, bottomcolor
+    std::string startFov;   // default_fov: only where the file has no fov
+    bool sawFov = false;
     std::vector<std::string> aliases;
     for (size_t at = 0, e; at < text.size(); at = e + 1) {  // the names first: a bind may come before its alias
         e = std::min(text.find('\n', at), text.size());
@@ -78,13 +82,23 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "scr_newhud" && w.size() == 2) { if (on) r.commands.push_back("hud_style ezquake"); }
             else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
             else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own
+            else if ((key == "topcolor" || key == "bottomcolor") && w.size() == 2) own[key[0] == 'b'] = std::clamp(std::atoi(v.c_str()), 0, kLastColor);
+            else if ((key == "mtu" || key == "gender") && w.size() == 2 && !v.empty()) r.commands.push_back("setinfo " + key + " " + quote(v));
+            else if (key == "viewsize" && w.size() == 2) r.commands.push_back("set scr_viewsize " + quote(v));
+            else if (key == "gl_contrast" && w.size() == 2) r.commands.push_back("set v_contrast " + quote(v));
+            else if (key == "gl_colorlights" && w.size() == 2) r.commands.push_back(std::string("r_colorlights ") + (on ? "1" : "0"));
+            else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (std::atof(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
+            else if (key == "scr_teaminfo" && w.size() == 2) r.commands.push_back(std::string("set hud_team ") + (on ? "\"3\"" : "\"0\""));
+            else if (key == "ruleset" && w.size() == 2 && std::count(rulesetNames().begin(), rulesetNames().end(), lowerName(v))) r.commands.push_back("ruleset " + lowerName(v));
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + v);
             else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
             else if (key == "msg_trigger" && (w.size() == 3 || w.size() == 5)) r.commands.push_back("msg_trigger " + w[1] + " " + quote(w[2]) + (w.size() == 5 ? " " + w[3] + " " + w[4] : ""));
             else if (key == "alias") {}
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));
+            else if (key == "default_fov" && w.size() > 1) startFov = v;
             else if (key == "fov" && w.size() > 1) {
+                sawFov = true;
                 const int f = static_cast<int>(std::atof(v.c_str()) + 0.5), c = std::clamp(f, 60, 130);
                 if (c != f) r.notes.push_back("fov " + v + " -> " + std::to_string(c));
                 r.commands.push_back("fov " + std::to_string(c));
@@ -126,6 +140,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
+    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 130)));
+    if (own[0] >= 0 || own[1] >= 0) r.commands.push_back("color " + std::to_string(own[0] < 0 ? own[1] : own[0]) + " " + std::to_string(own[1] < 0 ? own[0] : own[1]));
     for (int k = 0; k < 2; ++k) {
         if (!sawColors[k]) continue;
         const std::string cmd = k ? "enemycolor" : "teamcolor";
