@@ -745,7 +745,7 @@ class Group:
             name, o = m if isinstance(m, tuple) else (m, {})
             lines.append(s.face(f, name, o, nv, pts, shared(nv, (p0, p1, p2))))
         s.brushes.append('{\n' + '\n'.join(lines) + '\n}')
-        if mat not in ('*museum', 'clip'): SOLIDS.append(planes)
+        if mat not in ('*museum', 'clip', 'skip'): SOLIDS.append(planes)
 
     def face(s, f, name, o, nv, pts, three):
         texels = TEX[name][2] if name in TEX else 64
@@ -815,6 +815,7 @@ SMOOTH = Group(classname='func_group', _phong=1, _phong_angle=50)               
 DETAIL = Group(classname='func_detail')
 ROUND = Group(classname='func_detail', _phong=1, _phong_angle=50)
 CLIP = Group()
+PILLARS = Group(classname='func_wall')  # unseen cores of columns and trees: clip stops only players, these stop rockets too
 ENTS, ZONES = [], []
 TRIM = BODY = None  # ornament of the place that is being built: entities of their own, so that they do not cut up the walls
 
@@ -913,7 +914,7 @@ def tree(f, look, high=150):
     for r in (30, 23, 16):
         TRIM.turned(f, [(r * .6, z), (r, z + r * .65), (r * .9, z + r * 1.3), (r * .4, z + r * 1.8)], 'gr_hedge', 8)
         z += r * 1.8
-    CLIP.disc(f, 24, 0, 200, 'clip', 8)
+    PILLARS.disc(f, 24, 0, 200, 'skip', 8)
 
 
 def column(f, look, top, r=20):
@@ -923,7 +924,7 @@ def column(f, look, top, r=20):
     TRIM.turned(f, [(r, 27), (r - 2, top - 40)], (look['shaft'], dict(w=2 * math.pi * r)), 12)
     TRIM.turned(f, [(r + 2, top - 40), (r - 1, top - 30), (r + 9, top - 10)], m, 12)
     TRIM.disc(f, r + 11, top - 10, top, b, 8)
-    CLIP.disc(f, r + 2, 0, top, 'clip', 8)
+    PILLARS.disc(f, r + 2, 0, top, 'skip', 8)
 
 
 def dome(c, n, look, r0, z0, high, eye, rings=4, turn=0.5, ribs=True, lantern=48, sky=True):
@@ -1234,7 +1235,7 @@ def build():
                  _sunlight=260, _sun_mangle='180 -15 0', _sunlight_color='255 176 110', _sunlight_penumbra=3, _sunlight2=70, _sunlight2_color='150 150 220',
                  _bounce=1, _bouncescale=1.1, _bouncecolorscale=0.5, _dirt=1, _dirtdepth=72, _dirtscale=0.8, _minlight=14, _minlight_color='200 200 255', _anglescale=0.6)
     out = []
-    for keys, brushes in [(world, WORLD.brushes + CLIP.brushes)] + [(g.keys, g.brushes) for g in [SMOOTH, DETAIL, ROUND] + [z for z in ZONES if z.brushes]] + [(e, []) for e in ENTS]:
+    for keys, brushes in [(world, WORLD.brushes + CLIP.brushes)] + [(g.keys, g.brushes) for g in [SMOOTH, DETAIL, ROUND, PILLARS] + [z for z in ZONES if z.brushes]] + [(e, []) for e in ENTS]:
         out.append('{\n' + ''.join('"%s" "%s"\n' % (k, v) for k, v in keys.items()) + ''.join(b + '\n' for b in brushes) + '}\n')
     return ''.join(out)
 
