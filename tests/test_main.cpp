@@ -1501,31 +1501,53 @@ static void testHudPresets() {
 }
 
 static void testGallery() {
-    const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, {"progs/armor.mdl", "progs/quaddama.mdl"}, true};
-    const auto all = qw::galleryEntities(0, skins);
-    std::set<int> numbers;
-    int quake = 0, ours = 0, third = 0, held = 0;
-    for (const auto& e : all) {
-        numbers.insert(e.number);
-        held += e.holder >= 0;
-        if (e.holder >= 0) continue;
-        (e.art == qw::kArtQuake ? quake : e.art == qw::kArtNew ? ours : third)++;
-        assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
+    {  // a gun of four triangles and the flash beside it, that jumps ahead
+        qw::MdlModel m;
+        m.vertsPerPose = 15;
+        for (const float ahead : {-50.0f, 9.0f}) {
+            for (int i = 0; i < 4; i++)
+                for (int k = 0; k < 3; k++) m.poses.push_back({{static_cast<float>(i + (k == 1)), k == 2 ? 1.0f : 0.0f, 0}, {0, 0}});
+            for (int k = 0; k < 3; k++) m.poses.push_back({{ahead + (k == 1), k == 2 ? 1.0f : 0.0f, 5}, {0, 0}});
+        }
+        qw::dropFlash(m);
+        assert(m.vertsPerPose == 12 && m.poses.size() == 24 && m.poses[12].pos[0] == 0 && std::none_of(m.poses.begin(), m.poses.end(), [](const auto& v) { return v.pos[2] == 5; }));
+        qw::dropFlash(m);
+        assert(m.vertsPerPose == 12);
     }
-    assert(numbers.size() == all.size() && ours == 5 && held == 1 && third == 3 + 4);  // ours: the lightning too; rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
-    assert(qw::galleryLabels(skins, false).size() == static_cast<size_t>(4 * quake + 3));
-    const auto pieces = qw::galleryPieces(skins);
-    const auto line = [&](const std::string& model, int art) {
-        for (const auto& p : pieces)
-            if (p.model == model && p.art == art) return qw::galleryCommand(p, skins);
-        return std::string("none");
+    qw::Gallery g;
+    g.skins["rl"] = {{"rl", "moderno", "Modern", "", 0}, {"rl", "moderno-ouro", "Modern Gold", "", 100}};
+    g.skins["player"] = {{"player", "ranger", "Ranger", ""}};
+    g.have = {"progs/v_rock2.mdl|4", "progs/v_rock2.mdl|5", "progs/g_rock2.mdl|2", "progs/player.mdl|4"};
+    qw::galleryPlaces("{\n\"classname\" \"worldspawn\"\n}\n{\"classname\" \"info_null\" \"rack\" \"rl\" \"origin\" \"100 0 8\" \"angle\" \"180\"}\n"
+                      "{\"rack\" \"player\" \"origin\" \"0 500 0\" \"angle\" \"270\"}{\"rack\" \"nothing\" \"origin\" \"0 0 0\"}{\"area\" \"weapons\" \"origin\" \"1 2 3\"}{\"rack\" \"rl\" \"origin\" \"x\"}{\"rack", g);
+    assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180 && qw::gallerySigns(g, true).size() == 3);
+    const auto all = qw::galleryPieces(g);
+    assert(all.size() == 2 + 3 + 2);  // on the floor: Quake's and the remastered; in hand: Quake's and two skins; the player: Quake's and Ranger
+    const auto find = [&](const std::string& model, int art) {
+        for (size_t i = 0; i < all.size(); i++) if (all[i].model == model && all[i].art == art) return static_cast<int>(i);
+        return -1;
     };
-    assert(line("progs/s_spike.mdl", qw::kArtQuake) == "model_art s_spike quake" && line("progs/s_spike.mdl", qw::kArtNew) == "none");
-    assert(line("progs/v_rock2.mdl", qw::kArtSkin) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno");
-    assert(line("progs/bolt2.mdl", qw::kArtNew) == "r_shaftlook 1");
-    const auto& one = pieces[7];
-    const float eye[3] = {one.at[0], one.at[1] + 100, one.at[2]}, ahead[3] = {0, -1, 0}, back[3] = {0, 1, 0};
-    assert(qw::galleryLook(pieces, eye, ahead) == 7 && qw::galleryLook(pieces, eye, back) != 7);
+    const int gold = find("progs/v_rock2.mdl", 5);
+    assert(gold >= 0 && std::abs(all[gold].at[0] - 84) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", 4)].at[1] && all[gold].at[2] == 8 + 168);  // who looks east sees Quake's on the left, to the north
+    for (size_t i = 0; i < all.size(); i++) {  // each is hit from the front, from near and far, and not from behind
+        const auto& p = all[i];
+        const float yaw = p.yaw * 3.14159265f / 180;
+        for (const float far : {60.0f, 900.0f}) {
+            const float eye[3] = {p.at[0] + far * std::cos(yaw), p.at[1] + far * std::sin(yaw), p.at[2]}, dir[3] = {-std::cos(yaw), -std::sin(yaw), 0}, back[3] = {std::cos(yaw), std::sin(yaw), 0};
+            assert(qw::galleryAim(all, eye, dir) == static_cast<int>(i) && qw::galleryAim(all, eye, back) == -1);
+        }
+    }
+    const auto shown = qw::galleryEntities(30, g, gold);
+    assert(shown.size() == all.size() && shown[static_cast<size_t>(gold)].shell == 0xffffff && shown[0].shell == -1 && shown[0].sideways);
+    std::set<int> numbers;
+    for (const auto& e : shown) numbers.insert(e.number);
+    assert(numbers.size() == shown.size());
+    assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
+    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", 4)], g) == "r_playermodel ranger");
+    assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
+    // no rack holds more than it has room for
+    for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
+    for (const auto& p : qw::galleryPieces(g)) assert(std::hypot(p.at[0] - (p.yaw == 180 ? 100 : 0), p.at[1] - (p.yaw == 180 ? 0 : 500)) + p.wide / 2 < 208);
     qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
     assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);
 }

@@ -448,8 +448,7 @@ struct Screens::Impl {
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
     std::vector<std::vector<TextRun>> conLines, notify, center;  // lines of coloured pieces
-    std::vector<HudState::Label> labels, museum;
-    std::string museumTitle, museumHint;
+    std::vector<HudState::Label> labels;
     bool stats = false;
     std::string scoreFill = "#0a0d13f0";
     std::string scoreTitle, scoreInfo, scoreMove = "none", scoreLeft, scoreMargin, scoreFade;
@@ -861,12 +860,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         l.RegisterMember("name", &HudState::Label::name);
         l.RegisterMember("left", &HudState::Label::left);
         l.RegisterMember("top", &HudState::Label::top);
+        l.RegisterMember("look", &HudState::Label::look);
     }
     hc.RegisterArray<std::vector<HudState::Label>>();
     hc.Bind("labels", &m.labels);
-    hc.Bind("museum", &m.museum);
-    hc.Bind("museum_title", &m.museumTitle);
-    hc.Bind("museum_hint", &m.museumHint);
     hc.Bind("score_title", &m.scoreTitle);
     hc.Bind("score_info", &m.scoreInfo);
     hc.Bind("score_move", &m.scoreMove);
@@ -2154,9 +2151,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             sync(m.hudModel, "center", m.center, lines);
         }
         sync(m.hudModel, "labels", m.labels, hud->labels);
-        sync(m.hudModel, "museum", m.museum, hud->museum);
-        sync(m.hudModel, "museum_title", m.museumTitle, hud->museumTitle);
-        sync(m.hudModel, "museum_hint", m.museumHint, hud->museumHint);
         sync(m.hudModel, "score_title", m.scoreTitle, hud->scoreTitle);
         sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
         sync(m.hudModel, "score_move", m.scoreMove, hud->scoreMove);

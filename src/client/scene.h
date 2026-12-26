@@ -13,7 +13,7 @@ class Motion;
 class Collision;
 
 inline constexpr const char* kOwnBolt = "progs/bolt of ours.mdl";  // no file: lightning made here (r_shaftlook 1)
-enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
+enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery); kArtSkin + n: the n-th skin of the weapon
 
 struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
@@ -36,6 +36,8 @@ struct SceneEntity {
     int shell = -1;  // gl_powerupshells
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
     int xray = -1;        // gl_spec_xray: 0xRRGGBB of what a wall hides of it, -1 = nothing
+    float hang[2] = {0, 0};  // on a rack of the museum: still, its middle at the origin, as large as fits in this width and height
+    bool sideways = false;   // and with its longer side to the front
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.

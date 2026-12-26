@@ -92,11 +92,10 @@ struct HudState {
     std::string spectatorLabel;  // what stands before them, "" for our own word
     struct Label {  // scr_autoid: a player's name over their head, in window pixels
         std::string name, left, top;  // left/top as "123px"
+        std::string look = {};        // of the museum: "area", "rack", "aim", "use"
         bool operator==(const Label&) const = default;
     };
     std::vector<Label> labels;
-    std::string museumTitle, museumHint;  // map museum: what the player looks at, and what to press; "" = not there
-    std::vector<Label> museum;             // its looks: name, and in LEFT "aim", "use" or both
     struct Row {
         std::string name, team, frags, ping, pl, minutes, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
         bool me = false;                                  // the tracked or own player

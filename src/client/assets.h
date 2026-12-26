@@ -116,7 +116,7 @@ public:
             if (colored) std::copy(l.color, l.color + 3, out.back().color);
         }
         for (const SceneEntity& se : scene.entities)
-            if (rocket > 0 && modelFlags(se.model) & 1) {
+            if (rocket > 0 && !se.art && modelFlags(se.model) & 1) {
                 out.push_back({{se.origin[0], se.origin[1], se.origin[2]}, 200 * rocket});
                 if (colored && (trail == 8 || trail == 10)) out.back().color[0] = 0.45f, out.back().color[1] = trail == 8 ? 0.85f : 1.35f, out.back().color[2] = trail == 8 ? 1.35f : 0.45f;
                 else if (colored) out.back().color[0] = 1.35f, out.back().color[1] = 0.85f, out.back().color[2] = 0.45f;
@@ -141,6 +141,9 @@ private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
 public:
+    // The models alone wear something else (weapon_skin, model_art, r_playermodel): done at once, on the same map. False = it takes a new load.
+    bool wear(const NewArt& next);
+    int lookOf(const std::string& model, bool shown = true) const;  // the kArt of what the settings give it; SHOWN: of those the museum has
     static int newArt(const std::string& model, const NewArt& a);
     static std::vector<std::string> ownBodies(const Vfs& vfs);  // names for NewArt::body
 private:

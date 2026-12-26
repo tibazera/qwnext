@@ -82,7 +82,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     fillBlankTextures(vfs_, map, p.world->textures);
     const bool gallery = map == kGalleryMap;
     std::vector<std::string> boxes = precache;
-    if (gallery) for (const SceneEntity& e : galleryEntities(0, {})) if (e.art == kArtQuake) boxes.push_back(e.model);
+    if (gallery) for (const auto& [model, look] : galleryWanted({})) if (look == kArtQuake) boxes.push_back(model);
     for (const std::string& name : boxes) {  // pickup BSPs (ammo, health boxes); a bad one is skipped like a bad MDL
         if (!gallery && hasNewBox(name)) continue;  // a pack's model stands in for it
         if (name == map || name.size() < 5 || name.compare(name.size() - 4, 4, ".bsp") != 0 || p.itemBrushes.count(name)) continue;
@@ -135,13 +135,25 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
         if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".mdl") == 0 || hasNewBox(n)) && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
     if (map == kGalleryMap) {
         gallery.vwep = vfs_.read(kEmptyHands).has_value();
-        gallery.remastered.clear();
-        gallery.fresh.clear();
-        for (const SceneEntity& e : galleryEntities(26, gallery)) {
-            const std::string stem = e.model.substr(0, e.model.size() - 4);
+        gallery.have.clear();
+        if (const auto b = vfs_.read(map); b && b->size() >= 12) {
+            uint32_t at = 0, size = 0;
+            std::memcpy(&at, &(*b)[4], 4), std::memcpy(&size, &(*b)[8], 4);
+            if (at <= b->size() && size <= b->size() - at) galleryPlaces(std::string(b->begin() + at, b->begin() + at + size), gallery);
+        }
+        for (const auto& [model, look] : galleryWanted(gallery)) {
+            const std::string stem = model.substr(0, model.size() - 4), name = stem.substr(stem.find_last_of('/') + 1);
             std::string folder;
-            if (vfs_.read(artFolders(1)[0] + stem + ".md3", true)) gallery.remastered.insert(e.model);
-            if (findMd3(stem, 2, &folder) && folder != artFolders(1)[0]) gallery.fresh.insert(e.model);
+            bool have = look == kArtQuake;
+            if (look == kArtRemaster) have = vfs_.read(artFolders(1)[0] + stem + ".md3", true).has_value();
+            else if (look == kArtNew) have = findMd3(stem, 2, &folder) && folder != artFolders(1)[0];
+            else if (look >= kArtSkin && isBody(model)) have = true;
+            else if (look >= kArtSkin) {
+                const WeaponSkin& s = gallery.skins.at(weaponOf(model)).at(static_cast<size_t>(look - kArtSkin));
+                const std::string own = "arsenal/" + s.weapon + "/" + s.id + "/" + name;
+                for (const char* end : {".md3", ".mdl", "_0.png", "_0.tga", "_0.jpg"}) have = have || vfs_.read(own + end);
+            }
+            if (have) gallery.have.insert(model + "|" + std::to_string(look));
         }
         for (int second = 0; second <= 24; second += 3)  // every weapon that the player there shows
             for (const SceneEntity& e : galleryEntities(second, gallery))
@@ -439,7 +451,50 @@ bool Assets::hasNewBox(const std::string& name) const {
 Assets::NewArt Assets::artOf(int which) const {
     if (which == kArtDefault) return art;
     const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : 2;
-    return {n, n, n, n, true, which == kArtSkin ? gallery.skins : std::map<std::string, std::string>{}};
+    NewArt a{n, n, n, n, true};
+    for (const auto& [weapon, all] : gallery.skins)
+        if (const size_t i = static_cast<size_t>(which - kArtSkin); which >= kArtSkin && i < all.size()) (weapon == "player" ? a.body : a.skins[weapon]) = all[i].id;
+    return a;
+}
+
+int Assets::lookOf(const std::string& model, bool shown) const {
+    const std::string stem = std::filesystem::path(model).stem().string(), weapon = isBody(model) ? "player" : weaponOf(model);
+    const auto have = [&](int look) { return !shown || look == kArtQuake || gallery.have.contains(model + "|" + std::to_string(look)); };
+    std::string id;
+    if (isBody(model)) id = art.body;
+    else if (const auto s = art.skins.find(weapon); s != art.skins.end() && !art.models.contains(stem) && s->second != "quake") id = s->second;
+    if (const auto s = gallery.skins.find(weapon); !id.empty() && s != gallery.skins.end())
+        for (size_t i = 0; i < s->second.size(); i++)
+            if (const int look = kArtSkin + static_cast<int>(i); s->second[i].id == id && have(look)) return look;
+    const int look = kArtQuake + newArt(model, art), other = look == kArtNew ? kArtRemaster : kArtNew;
+    return have(look) ? look : have(other) ? other : kArtQuake;  // as findMd3: one of ours stands in for the other
+}
+
+bool Assets::wear(const NewArt& next) {
+    if (loading() || map_.empty()) return false;  // its threads read art
+    NewArt same = next;
+    same.models = art.models, same.skins = art.skins, same.body = art.body;
+    if (!(same == art)) return false;
+    const NewArt was = art;
+    const auto changed = [&](const std::string& model) {
+        const std::string stem = std::filesystem::path(model).stem().string(), weapon = weaponOf(model);
+        const auto skin = [&](const NewArt& a) { const auto s = a.skins.find(weapon); return s == a.skins.end() || a.models.contains(stem) ? std::string() : s->second; };
+        return newArt(model, was) != newArt(model, next) || skin(was) != skin(next) || (isBody(model) && was.body != next.body);
+    };
+    if (map_ != kGalleryMap)
+        for (const auto& [name, brush] : itemBrushes_) if (changed(name)) return false;  // these are part of the world
+    if (map_ != kGalleryMap)
+        for (const std::string& name : names_) if (name.rfind("maps/", 0) == 0 && changed(name)) return false;
+    art = next;
+    simple_.clear();
+    std::vector<std::string> gone;
+    for (const auto& [key, model] : models_) if (key.find('|') == std::string::npos && changed(key)) gone.push_back(key);
+    for (const std::string& key : gone) {  // ponytail: the renderer keeps the old one until the next map
+        models_.erase(key);
+        if (key.find("/v_") != std::string::npos) continue;  // that one has no flash
+        if (const auto up = models_.find(key + "|" + std::to_string(lookOf(key, false))); up != models_.end()) models_[key] = std::pair(up->second);  // the museum shows it already
+    }
+    return true;
 }
 
 // 30 units of lightning along x: a thin core that starts and ends on the axis, so any turn of the next piece joins it, and
@@ -470,6 +525,7 @@ static MdlModel ownBolt() {
 
 Assets::Loaded Assets::readModel(const std::string& key) const {
     Loaded l = readArt(key);
+    if (l.mdl && key.find("/v_") != std::string::npos && key.find('|') != std::string::npos) dropFlash(*l.mdl);  // on a rack nothing shoots
     if (art.lumas || !l.mdl || isBody(key.substr(0, key.find('|')))) return l;  // the bodies have their own way to be painted, and nothing that shines
     const size_t all = l.mdl->moreSkins.size() + 1;
     for (size_t k = 0; k < all; k++) {
@@ -609,6 +665,19 @@ const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& mo
     return it->second;
 }
 
+// SceneEntity::hang. BOX: mins and maxs of the model.
+static void hangOn(const SceneEntity& se, const float box[6], DrawEntity& de) {
+    const float x = box[3] - box[0], y = box[4] - box[1], z = box[5] - box[2];
+    const float yaw = se.angles[1] + (se.sideways ? y > x ? 180.0f : -90.0f : 0.0f);
+    const float wide = se.sideways ? std::max(x, y) : y, deep = se.sideways ? std::min(x, y) : x;
+    de.length = std::min({se.hang[0] / std::max(wide, 1.0f), se.hang[1] / std::max(z, 1.0f), 36 / std::max(deep, 1.0f), 4.0f});
+    de.angles[0] = de.angles[2] = 0, de.angles[1] = yaw;
+    const float a = yaw * 3.14159265f / 180, mid[3] = {(box[0] + box[3]) / 2 * de.length, (box[1] + box[4]) / 2 * de.length, (box[2] + box[5]) / 2 * de.length};
+    de.origin[0] -= mid[0] * std::cos(a) - mid[1] * std::sin(a);
+    de.origin[1] -= mid[0] * std::sin(a) + mid[1] * std::cos(a);
+    de.origin[2] -= mid[2];
+}
+
 std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
     std::vector<DrawEntity> draw;
     const double turn = std::fmod(t * 100, 360);
@@ -642,6 +711,8 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end() && se.art <= kArtQuake) {  // pickup BSP joined to the world
             de.brush = ib->second;
             de.pose = static_cast<uint32_t>(se.frame);
+            static constexpr float kBox[6] = {0, 0, 0, 32, 32, 32};
+            if (se.hang[0] > 0) hangOn(se, kBox, de);
             draw.push_back(de);
             continue;
         }
@@ -694,7 +765,13 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             de.lerp = static_cast<float>(std::min(1.0, (t - l.since) / 0.1));
             lasting = &l;
         }
-        if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(turn), de.origin[2] += lift;  // EF_ROTATE: pickups spin
+        if (se.hang[0] > 0) {
+            const MdlModel& m = *it->second.second;
+            float box[6] = {1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f};
+            for (size_t i = 0; i < std::min<size_t>(m.vertsPerPose, m.poses.size()); i++)  // ponytail: every frame, for the few of the museum
+                for (int k = 0; k < 3; k++) box[k] = std::min(box[k], m.poses[i].pos[k]), box[k + 3] = std::max(box[k + 3], m.poses[i].pos[k]);
+            hangOn(se, box, de);
+        } else if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(turn), de.origin[2] += lift;  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
             if (const auto sk = moreSkins_.find({de.model, se.skinnum}); sk != moreSkins_.end()) de.skin = sk->second;  // past the last: the first, as in QW
         const bool remade = body_.models.contains(de.model);
@@ -708,7 +785,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (se.shines) de.fullLight = true;
         else if (!shines && !fullbright_) {  // most of what a map shows stands still: looked up once
             if (!lasting->lit) lasting->light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f), lasting->lit = lit_, std::copy_n(se.origin, 3, lasting->at);
-            de.light = lasting->light;
+            de.light = se.hang[0] > 0 ? 1.0f : lasting->light;
             de.shaded = true;
         }
         if (isBody(se.model) && se.colors >= 0) {  // r_fullbrightSkins

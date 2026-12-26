@@ -1,5 +1,6 @@
-// The model gallery (map museum, made by tools/gallery_map.py): every model we have remade, in a hall one can walk in,
-// with Quake's, the remastered, the new one and an arsenal skin side by side. The server knows nothing of them: the client adds them to the scene.
+// The museum (map museum, made by tools/museum_map.py): every model we have remade hangs on racks, an area for each kind
+// of thing, with all its looks side by side: Quake's, the remastered, the new one and the arsenal's skins. Shooting a
+// piece puts it in the game. The server knows nothing of them: the map says where the racks are, the client fills them.
 #pragma once
 #include <functional>
 #include <map>
@@ -7,36 +8,47 @@
 #include <string>
 #include <vector>
 
+#include "client/arsenal.h"
 #include "client/scene.h"
 
 namespace qw {
 
 inline constexpr const char* kGalleryMap = "maps/museum.bsp";
+inline constexpr size_t kGallerySkins = 3;  // of a weapon; with the three of ours a rack is full
+
+// info_null with "rack" (the middle of its foot, facing yaw) or "area" (where its sign floats) in the map.
+struct GalleryRack { std::string id; float at[3] = {0, 0, 0}; float yaw = 0; };
+struct Gallery {
+    std::vector<GalleryRack> racks = {}, areas = {};
+    std::map<std::string, std::vector<WeaponSkin>> skins = {};  // of the arsenal, by weapon; "player": the bodies of r_playermodel
+    std::set<std::string> have = {};  // "model|art" of the looks there are; Quake's own is always there
+    bool vwep = false;                // the player shows the weapons in his hands too, one after the other
+};
+void galleryPlaces(const std::string& entities, Gallery& g);  // racks and areas from the entities of the map
+std::vector<std::pair<std::string, int>> galleryWanted(const Gallery& g);  // every model and look that would have a place
+
+struct GalleryPiece {
+    std::string model;  // progs/s_spike.mdl
+    int art = kArtQuake;
+    float at[3] = {0, 0, 0};  // its middle
+    float yaw = 0;            // of the rack
+    int skin = 0;
+    float wide = 64;          // its place on the rack
+    const char *name = "", *english = "";  // of the thing itself, the same for all its looks
+};
+std::vector<GalleryPiece> galleryPieces(const Gallery& g);
+std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed = -1, const std::function<bool(const GalleryPiece&)>& inUse = {});
+int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]);  // which one a shot would hit, walls apart; -1 = none
+std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Quake", "Remastered", "New" or the name of the skin
+std::string galleryCommand(const GalleryPiece& p, const Gallery& g);  // what puts it in the game
 
 struct GalleryLabel {
     std::string text;
     float at[3];
+    float reach;       // shown up to here
+    const char* look;  // "area", "rack" or ""
+    float yaw = 0;     // seen only from its front, if not an area
 };
-// What there is to show beside Quake's own and the new ones.
-struct Gallery {
-    std::map<std::string, std::string> skins = {};  // weapon -> the arsenal skin of the last column
-    std::set<std::string> remastered = {};          // models with a remastered version; the others leave that place empty, and say so
-    std::set<std::string> fresh = {};               // models with a new version, likewise
-    bool vwep = false;                              // the player shows the weapons in his hands too, one after the other
-};
-std::vector<SceneEntity> galleryEntities(double t, const Gallery& g);
-// The museum is where one chooses: the piece the player looks at from near, and the line that puts it in the game.
-struct GalleryPiece {
-    std::string model;  // progs/s_spike.mdl
-    int art = kArtQuake;
-    float at[3];        // its middle
-    const char *name = "", *english = "";  // of the thing itself, the same for all its looks
-};
-std::vector<GalleryPiece> galleryPieces(const Gallery& g);
-int galleryLook(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]);  // which of them, -1 = none
-std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Quake", "Remastered", "New" or the arsenal skin
-std::string galleryCommand(const GalleryPiece& p, const Gallery& g);
-// inUse: whether that column of that model is what the game shows now.
-std::vector<GalleryLabel> galleryLabels(const Gallery& g, bool english, const std::function<bool(const GalleryPiece&)>& inUse = {});
+std::vector<GalleryLabel> gallerySigns(const Gallery& g, bool english);  // of the areas and the racks
 
 }  // namespace qw

@@ -418,7 +418,8 @@ int main(int argc, char** argv) {
         return told;
     };
     bool menuSeen = false, menuDrawn = false;
-    int galleryAt = -1;  // the piece of the museum in the crosshair
+    int galleryAt = -1;  // the piece of the museum in the crosshair, no wall between
+    std::vector<qw::GalleryPiece> galleryAll;  // built once for each map
     bool galleryTake = false, galleryHeld = false;
     qw::Figure figure;  // the player on the Home page
     unsigned sourceFrames = 0;
@@ -806,6 +807,9 @@ int main(int argc, char** argv) {
     };
     auto cvar = [&](std::string_view n) { return read(n).text; };
     auto cvarInt = [&](std::string_view n) { return read(n).whole; };
+    const auto galleryUsed = [&](const qw::GalleryPiece& p) {  // what the game shows now
+        return p.art == (p.model.rfind("progs/bolt", 0) == 0 ? (cvarInt("r_shaftlook") ? qw::kArtNew : qw::kArtQuake) : assets->lookOf(p.model));
+    };
     auto cvarFloat = [&](std::string_view n) { return read(n).real; };
     // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.
     auto splitCount = [&] {
@@ -3506,11 +3510,8 @@ int main(int argc, char** argv) {
             if (!menu.open && !console.open && !hudEditing) {
                 keys(c);
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
-                if (assets && assets->map() == qw::kGalleryMap && galleryAt >= 0) {  // in front of a piece the attack key takes it instead of shooting
-                    galleryTake |= c.buttons & 1 && !galleryHeld;
-                    galleryHeld = c.buttons & 1;
-                    c.buttons &= static_cast<uint8_t>(~1);
-                } else galleryHeld = c.buttons & 1;
+                galleryTake |= c.buttons & 1 && !galleryHeld && stats()[0] > 0;  // the museum: what the shot meets is chosen
+                galleryHeld = c.buttons & 1;
                 if (c.buttons & 1 && stats()[0] <= 0 && cvarInt("cl_smartspawn")) {  // dead: the attack key brings back without shooting
                     c.buttons = 2;
                     play.attack = false;  // still held on arrival: press again to shoot
@@ -3670,7 +3671,7 @@ int main(int argc, char** argv) {
             const qw::WeaponSkin* s = skinOf(worn.first, worn.second);
             return worn.second != "quake" && (!s || (counted.contains(worn.first) ? counted.at(worn.first) : 0) < s->frags);
         });
-        const bool artChanged = assets && !(assets->art == art);  // switched while playing: the same map again, from the other files
+        const bool artChanged = assets && !(assets->art == art) && !assets->wear(art);  // switched while playing: the same map again, from the other files
         if (assets && !mapKey.empty() && (artChanged || !hasSource() || !ready || parser()->models.size() < 2)) {
             r->unloadWorld();
             assets = std::make_unique<qw::Assets>(*vfs, *r);
@@ -3715,7 +3716,9 @@ int main(int argc, char** argv) {
                     const auto locs = vfs->read("locs/" + std::filesystem::path(ps.models[1]).stem().string() + ".loc");
                     team.locs = locs ? qw::readLocs(std::string(locs->begin(), locs->end())) : std::vector<qw::LocPoint>();
                     assets->gallery = {};
-                    for (const qw::WeaponSkin& s : skins) assets->gallery.skins.try_emplace(s.weapon, s.id);
+                    galleryAll.clear();
+                    for (const qw::WeaponSkin& s : skins) assets->gallery.skins[s.weapon].push_back(s);
+                    for (const std::string& b : bodies) assets->gallery.skins["player"].push_back({"player", b, static_cast<char>(std::toupper(static_cast<unsigned char>(b[0]))) + b.substr(1), ""});
                     vwep = assets->vwepFiles(ps.vwep);
                     std::vector<std::string> names = ps.models;
                     names.insert(names.end(), vwep.begin(), vwep.end());
@@ -3849,7 +3852,7 @@ int main(int argc, char** argv) {
                 for (qw::SceneEntity& e : scene.entities) if (qw::isBody(e.model)) e.skin.clear();
             if (assets && assets->map() == qw::kGalleryMap) {
                 std::erase_if(scene.entities, [](const qw::SceneEntity& e) { return e.model.ends_with("_key.mdl"); });  // KTX marks the spawn points with keys
-                std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery);
+                std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery, galleryAt, galleryUsed);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
             }
             const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
@@ -4674,42 +4677,49 @@ int main(int argc, char** argv) {
         if ((settings.autoId || gallery) && split.empty() && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             float sx = 0, sy = 0;
             if (gallery) {
-                const auto inUse = [&](const qw::GalleryPiece& p) {
-                    if (p.model.rfind("progs/bolt", 0) == 0) return p.art == (cvarInt("r_shaftlook") ? qw::kArtNew : qw::kArtQuake);
-                    const std::string stem = std::filesystem::path(p.model).stem().string(), weapon = qw::weaponOf(p.model);
-                    const auto& a = assets->art;
-                    const bool worn = !a.models.contains(stem) && a.skins.contains(weapon) && a.skins.at(weapon) != "quake";
-                    if (p.art == qw::kArtSkin) return worn && a.skins.at(weapon) == assets->gallery.skins.at(weapon);
-                    return !worn && p.art == qw::kArtQuake + qw::Assets::newArt(p.model, a);
+                if (galleryAll.empty()) galleryAll = qw::galleryPieces(assets->gallery);
+                const bool english = settings.language == "en";
+                const auto clear = [&](const float at[3]) { return !collision || collision->traceLine({qw::Collision::Physent{}}, cam.origin, at).fraction == 1; };
+                const auto away = [&](float yaw, const float at[3]) { return (cam.origin[0] - at[0]) * std::cos(yaw * 3.14159265f / 180) + (cam.origin[1] - at[1]) * std::sin(yaw * 3.14159265f / 180) <= 0; };
+                const auto put = [&](const float at[3], const std::string& text, float reach, const char* look) {
+                    if (const float z = project(at, sx, sy); z >= 16 && z <= reach && std::abs(sx - pw / 2.f) < pw * 0.6f && clear(at))
+                        hs.labels.push_back({text, std::to_string(int(sx) - 200) + "px", std::to_string(int(sy)) + "px", z > 700 && look == std::string_view("area") ? "far" : look});
                 };
-                const auto pieces = qw::galleryPieces(assets->gallery);
                 float fw[3], rt[3], up[3];
                 qw::angleVectors(cam.angles, fw, rt, up);
-                galleryAt = qw::galleryLook(pieces, cam.origin, fw);
-                const bool english = settings.language == "en";
-                static double takenAt = -9;  // the choice is confirmed for a moment
-                if (galleryAt >= 0) {
-                    const qw::GalleryPiece& p = pieces[static_cast<size_t>(galleryAt)];
-                    if (std::exchange(galleryTake, false) && !inUse(p)) {
+                galleryAt = qw::galleryAim(galleryAll, cam.origin, fw);
+                if (galleryAt >= 0 && !clear(galleryAll[static_cast<size_t>(galleryAt)].at)) galleryAt = -1;
+                const auto locked = [&](const qw::GalleryPiece& p) {  // frags still missing
+                    if (p.art < qw::kArtSkin || qw::isBody(p.model)) return 0;
+                    const qw::WeaponSkin& s = assets->gallery.skins.at(qw::weaponOf(p.model)).at(static_cast<size_t>(p.art - qw::kArtSkin));
+                    return std::max(0, s.frags - (frags.contains(s.weapon) ? frags.at(s.weapon) : 0));
+                };
+                if (std::exchange(galleryTake, false) && galleryAt >= 0) {
+                    const qw::GalleryPiece& p = galleryAll[static_cast<size_t>(galleryAt)];
+                    const bool closed = locked(p) > 0;
+                    if (!closed && !galleryUsed(p)) {
                         for (const std::string& line : qw::Console::statements(qw::galleryCommand(p, assets->gallery))) runCommand(qw::Console::split(line));
-                        takenAt = wall;
-                        static const float here[3] = {0, 0, 0};
-                        if (const qw::Wav* w = wav("misc/menu2.wav")) mixer.start(-1, 0, w, 1, 0, here);
+                        static bool told = false;
+                        if (!std::exchange(told, true)) notifyLines.push_back({wall, screens->translated("To keep it: Esc, Settings, Save")});
                     }
-                    hs.museumTitle = english ? p.english : p.name;
-                    for (const qw::GalleryPiece& o : pieces)
-                        if (std::string_view(o.name) == p.name)
-                            hs.museum.push_back({qw::galleryArt(o, assets->gallery, english), inUse(o) ? (o.art == p.art ? "both" : "use") : o.art == p.art ? "aim" : "", ""});
-                    hs.museumHint = screens->translated(!inUse(p) ? "Press attack to use this one" : wall - takenAt < 3 ? "Done! To keep it: Esc, Settings, Save" : "You are using this one");
-                } else {
-                    hs.museumTitle = screens->translated("Choose what the game looks like");
-                    hs.museumHint = screens->translated("Walk up to a piece, aim at it and press attack");
+                    static const float here[3] = {0, 0, 0};
+                    if (const qw::Wav* w = wav(closed ? "misc/talk.wav" : "misc/menu2.wav")) mixer.start(-1, 0, w, 1, 0, here);
                 }
-                galleryTake = false;
-                for (const qw::GalleryLabel& l : qw::galleryLabels(assets->gallery, settings.language == "en", inUse)) {
-                    if (const float z = project(l.at, sx, sy); z < 16 || z > 260) continue;  // those of the next row would lie over these
-                    hs.labels.push_back({l.text, std::to_string(int(sx) - 200) + "px", std::to_string(int(sy) - 22 * std::max(ph, 810) / 1080) + "px"});
+                for (size_t i = 0; i < galleryAll.size(); i++) {
+                    const qw::GalleryPiece& p = galleryAll[i];
+                    const bool aimed = static_cast<int>(i) == galleryAt, used = galleryUsed(p);
+                    const float at[3] = {p.at[0], p.at[1], p.at[2] - (qw::isBody(p.model) ? 30 : 20)};
+                    if (!aimed && away(p.yaw, at)) continue;
+                    if (!aimed && galleryAt >= 0)  // the long name of the one aimed at covers its neighbours
+                        if (const float* o = galleryAll[static_cast<size_t>(galleryAt)].at; o[2] == p.at[2] && std::hypot(o[0] - p.at[0], o[1] - p.at[1]) < 200) continue;
+                    std::string text = qw::galleryArt(p, assets->gallery, english);
+                    if (aimed) text = std::string(english ? p.english : p.name) + ": " + text;
+                    if (const int more = locked(p)) text += " (" + screens->translated("Locked") + ", " + std::to_string(more) + " frags)";
+                    else if (used && aimed) text += " (" + screens->translated("in use") + ")";
+                    put(at, text, aimed ? 4000.0f : 330.0f, aimed ? "aim" : used ? "use" : "plain");
                 }
+                for (const qw::GalleryLabel& l : qw::gallerySigns(assets->gallery, english))
+                    if (l.look == std::string_view("area") ? std::hypot(l.at[0] - cam.origin[0], l.at[1] - cam.origin[1]) > 200 : !away(l.yaw, l.at)) put(l.at, l.text, l.reach, l.look);
             }
             const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
             const std::string mine = mates ? qw::infoStr(parser()->players[static_cast<size_t>(parser()->playernum)].userinfo, "team") : std::string();
@@ -5050,12 +5060,12 @@ int main(int argc, char** argv) {
                 int color = 0;
                 if (!qw::Settings::parseRgb(cvar("gl_outline_color_world").value_or(""), color) || color < 0) color = 0;
                 r->setOutline(outlines() & 1 ? wide * std::clamp(cvarFloat("gl_outline_scale_model"), 0.0f, 1.0f) : 0,
-                              outlines() & 2 ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
+                              outlines() & 2 && !gallery ? wide * std::clamp(cvarFloat("gl_outline_scale_world"), 0.0f, 3.0f) : 0, color);
             }
             if (menu.quitAsked && (!menu.open || SDL_GetTicks() - quitAskedAt > 4000)) menu.quitAsked = false;
             r->setContrast(cvarFloat("v_contrast"));
             r->setFxaa(cvarInt("vid_framebuffer_fxaa") != 0);
-            r->setMapLight(cvarFloat("gl_modulate"));
+            r->setMapLight(gallery ? 1 : cvarFloat("gl_modulate"));  // the museum is lit to be seen as it is
             {  // r_fx_fog: 1 always, 2 only with the eyes under water, slime or lava, which have colours of their own
                 qw::Renderer::Fog fog;
                 const int on = cvarInt("r_fx_fog");
