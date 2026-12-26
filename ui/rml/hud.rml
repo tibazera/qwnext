@@ -174,7 +174,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
          font-size: 22dp; color: #ffffffd0; font-effect: outline(1dp #000000c0); }
 </style>
 </head>
-<body data-model="hud">
+<body data-model="hud" style="pointer-events: none;">
 <div id="fps" data-if="fps != '' &amp;&amp; !bc_on">{{ fps }}</div>
 <div id="rtc" data-if="rtc != ''" data-class-left="rtc_place == 'topleft' || rtc_place == 'bottomleft'" data-class-bottom="rtc_place == 'bottomleft' || rtc_place == 'bottomright'">{{ rtc }}</div>
 <div id="notify"><div class="nl" data-for="l : notify"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>

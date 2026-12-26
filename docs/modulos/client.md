@@ -488,6 +488,10 @@ O **Museum** (primeiro cartão da Home, `map museum`, ou Settings > Map and mode
 - As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
 - Para incluir um item novo, basta uma linha em `rows()`. `testGallery` confere que tudo cabe no salão e que as colunas batem.
 
+## Quem aparece na tela dividida (`pickViews` em `director.cpp`)
+
+Recebe quem é seguido e quantas vistas há ao lado. Quem já tem vista fica com ela; seguir alguém que já aparece troca os dois de lugar; uma vista livre vai para o time menos mostrado e, nele, para quem tem mais frags. Coberto por `testPickViews`.
+
 ## Câmera automática (`director.h`, `director.cpp`)
 
 `autotrack [0|1]` deixa o cliente escolher quem seguir, em demos e ao vivo. `Director::pick` dá uma nota a cada jogador quatro vezes por segundo: vida mais armadura, RL ou LG, Quad e Pentagrama, dano sofrido nos últimos 2 s e frags nos últimos 5 s. Um corte dura pelo menos 4 s e precisa de vantagem clara; quando o seguido morre, a troca espera 1,5 s para mostrar a morte. Escolher alguém (`track`, clique na página) desliga o automático. Ao vivo os dados vêm do `//tinfo` do KTX; sem ele, só os frags contam. `testDirector` confere as regras.

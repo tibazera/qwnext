@@ -193,3 +193,7 @@ Inglês é o idioma do código, do console e dos documentos RML (`language en`, 
 
 ## Instalar numa pasta do Quake
 `sh tools/install-win.sh /c/qwnext` põe o programa, o menu e o servidor local numa pasta que já tenha `id1`, e serve também para atualizar. Não mexe em ajustes, arte, mapas nem demos. Um cliente aberto não atrapalha: o programa antigo vira `qwnext-old.exe`.
+
+## O que vem antes da janela (`src/app/startup.*`)
+
+`Options` guarda as opções da linha de comando, e `Options::parse` as lê e recusa o que não entende ou o que se contradiz. No mesmo arquivo ficam a busca da pasta do Quake (`findBasedir`), o arquivo de configurações (`settingsFile`) e a lista de demos (`listDemos`, `demoBeside`). `main()` só recebe o resultado.

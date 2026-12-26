@@ -39,6 +39,10 @@ struct WatchState {
     double time = 0, length = 0, speed = 1;  // of a demo
     bool canSplit = false;  // cl_multiview works here
     int views = 1;
+    bool director = false;   // viewer_auto: whom to follow and how many views
+    std::string split;       // viewer_split
+    bool hud = false;        // the screen for viewers is on
+    std::string hudOff;      // its hidden pieces, each between spaces
     std::vector<Player> players;
     const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
 };
@@ -57,6 +61,8 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    void showViewer(bool on);           // the buttons over the game while watching (rml/viewer.rml)
+    bool overViewer(float x, float y);  // moves the pointer there; true: on those buttons
     std::string hint(const std::string& command) const;  // the menu's one line about it, empty = none
     std::string translated(const std::string& english) const;
     void setDisplay(Display d);  // for the rows of resolution, refresh rate and FPS

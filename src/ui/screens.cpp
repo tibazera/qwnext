@@ -197,6 +197,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
         {"viewer_map", "The map in the corner of the broadcast HUD: who is where, where they look, and which items are up."},
         {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. For games opened on the Broadcast page; Watch in Servers keeps your own HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
@@ -273,16 +274,26 @@ struct Moment {  // of a demo, below its timeline
     bool past = false;
     bool operator==(const Moment&) const = default;
 };
+struct Piece2 {  // of the screen for viewers: a button that turns it on and off
+    std::string name, cmd;
+    bool on = false;
+    bool operator==(const Piece2&) const = default;
+};
 struct WatchView {
     bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title, time, length, speed;
     bool canSplit = false;
     int views = 1;
+    bool director = false;
+    std::string split;
+    bool hud = false;
     bool operator==(const WatchView&) const = default;
 };
 
 struct Screens::Impl {
     WatchView watch;
+    std::vector<Piece2> hudPieces;
+    Rml::ElementDocument* viewerDoc = nullptr;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
     std::vector<Moment> moments, events;  // the ticks; the list below them
@@ -376,8 +387,8 @@ struct Screens::Impl {
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
-        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
-            if (d) d->SetClass("charset", d != menuDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
+            if (d) d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -646,6 +657,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         w.RegisterMember("speed", &WatchView::speed);
         w.RegisterMember("can_split", &WatchView::canSplit);
         w.RegisterMember("views", &WatchView::views);
+        w.RegisterMember("director", &WatchView::director);
+        w.RegisterMember("split", &WatchView::split);
+        w.RegisterMember("hud", &WatchView::hud);
     }
     if (auto p = mc.RegisterStruct<WatchState::Player>()) {
         p.RegisterMember("name", &WatchState::Player::name);
@@ -678,6 +692,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("moments", &m.moments);
     mc.Bind("events", &m.events);
     mc.Bind("event_kind", &m.eventKind);
+    if (auto h = mc.RegisterStruct<Piece2>()) {
+        h.RegisterMember("name", &Piece2::name);
+        h.RegisterMember("cmd", &Piece2::cmd);
+        h.RegisterMember("on", &Piece2::on);
+    }
+    mc.RegisterArray<std::vector<Piece2>>();
+    mc.Bind("hud_pieces", &m.hudPieces);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -892,6 +913,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("bc_marks", &m.cast.marks);
     hc.Bind("bc_mapimage", &m.cast.mapImage);
     hc.Bind("bc_on", &m.cast.on);
+    hc.Bind("bc_off", &m.cast.off);
     hc.Bind("bc_ending", &m.cast.ending);
     hc.Bind("bc_a", &m.cast.a);
     hc.Bind("bc_b", &m.cast.b);
@@ -938,7 +960,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
-    if (!m.menuDoc || !m.hudDoc || !m.conDoc) {
+    m.viewerDoc = ctx.LoadDocument(uiDir + "/rml/viewer.rml");
+    if (!m.viewerDoc || !m.menuDoc || !m.hudDoc || !m.conDoc) {
         err = "cannot load the UI documents from " + uiDir + "/rml";
         return nullptr;
     }
@@ -1053,6 +1076,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     m.conSize = -1;
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    reload(m.viewerDoc, m.uiDir + "/rml/viewer.rml");
     m.settle();
     m.applyFont();
     return true;
@@ -1366,6 +1390,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
             pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            pick("hud", "Buttons over a demo or a broadcast", "viewer_panel", var("viewer_panel"), {{"Never", "0"}, {"While the mouse moves", "1"}, {"Always", "2"}}),
             pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
@@ -2147,6 +2172,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     if (cast) {
         const HudState::Cast& c = hud->cast;
         sync(m.hudModel, "bc_ending", m.cast.ending, c.ending);
+        sync(m.hudModel, "bc_off", m.cast.off, c.off);
         sync(m.hudModel, "bc_a", m.cast.a, c.a);
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
@@ -2414,7 +2440,11 @@ void Screens::setWatch(const WatchState& w) {
     };
     char speed[24];
     std::snprintf(speed, sizeof speed, "%gx", w.speed);
-    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed, w.canSplit, w.views};
+    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed, w.canSplit, w.views, w.director, w.views > 1 ? w.split : "", w.hud};
+    std::vector<Piece2> pieces;
+    for (const auto& [id, name] : {std::pair{"score", "Score"}, {"clock", "Clock"}, {"feed", "Kills"}, {"team", "Teams"}, {"stats", "Health"}, {"weapons", "Weapons"}, {"ammo", "Ammo"}, {"powerup", "Powerups"}, {"pov", "Name"}, {"map", "Map"}})
+        pieces.push_back({m.t(name), std::string("viewer_hud ") + id, w.hudOff.find(std::string(" ") + id + " ") == std::string::npos});
+    sync(m.menuModel, "hud_pieces", m.hudPieces, pieces);
     std::vector<Segment> line;
     for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
     sync(m.menuModel, "watch", m.watch, v);
@@ -2538,6 +2568,19 @@ std::string Screens::hint(const std::string& command) const { const char* h = op
 std::string Screens::translated(const std::string& english) const { return impl_->t(english); }
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
+
+void Screens::showViewer(bool on) {
+    Rml::ElementDocument* d = impl_->viewerDoc;
+    if (on && !d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (!on && d->IsVisible()) d->Hide();
+}
+
+bool Screens::overViewer(float x, float y) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    const Rml::Element* e = ctx.GetHoverElement();
+    return impl_->viewerDoc->IsVisible() && e && e != impl_->viewerDoc && e->GetOwnerDocument() == impl_->viewerDoc;
+}
 
 void Screens::hover(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();

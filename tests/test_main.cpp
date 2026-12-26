@@ -1236,6 +1236,52 @@ static void testLights() {
     assert(sc.lights.empty() && sc.entities.size() == 1);
 }
 
+static void testPickViews() {
+    const auto p = std::make_unique<qw::SvcParser>(qw::SvcEvents{});
+    const char* teams[] = {"red", "red", "blue", "blue"};
+    for (size_t i = 0; i < 4; i++) {
+        p->players[i].userinfo = std::string("\\name\\p\\team\\") + teams[i];
+        p->players[i].frags = static_cast<int>(i);
+        p->playerStates[i].sequence = 5;
+    }
+    using V = std::vector<int>;
+    V v;
+    int before = -1;
+    qw::pickViews(*p, 0, 1, v, before);
+    assert(v == V{3});  // the other team, most frags
+    qw::pickViews(*p, 3, 1, v, before);
+    assert(v == V{0});  // they change places
+    qw::pickViews(*p, 3, 3, v, before);
+    assert((v == V{0, 2, 1}));  // who has a view keeps it; then the team seen least, on a tie the most frags
+    p->playerStates[0].sequence = 4;  // left
+    qw::pickViews(*p, 3, 3, v, before);
+    assert((v == V{2, 1}));
+    qw::pickViews(*p, 3, 1, v, before);
+    assert(v == V{2});
+    qw::pickViews(*p, 3, 0, v, before);
+    assert(v.empty());
+}
+
+static void testDirectorViews() {
+    qw::Director d;
+    std::vector<qw::Watched> p;
+    for (int k = 0; k < 8; k++) p.push_back({k, 100, 0, 0, 0, k < 4 ? "a" : "b"});
+    assert(d.layout(0, p) == 1);  // nothing goes on
+    for (auto& w : p) w.health = 60;
+    assert(d.layout(1, p) == 4);  // everyone is hurt
+    assert(d.layout(5, p) == 4);  // it holds
+    assert(d.layout(20, p) == 1);
+    std::vector<int> v{0, 4};
+    p[2].armor = 200;  // the best of his team, and 5 and 0 are as they were
+    d.spread(21, v, p);
+    assert((v == std::vector<int>{2, 4}));
+    p[3].armor = 200, p[3].items = 4194304;
+    d.spread(22, v, p);
+    assert(v[0] == 2);  // a cut holds for 4 s
+    d.spread(26, v, p);
+    assert((v == std::vector<int>{3, 4}));
+}
+
 static void testDirector() {
     qw::Director d;
     std::vector<qw::Watched> two{{3, 100, 0, 1, 0}, {7, 100, 200, 32, 0}};
@@ -3266,6 +3312,8 @@ int main() {
     testHudPresets();
     testGallery();
     testDirector();
+    testPickViews();
+    testDirectorViews();
     testMouse();
     testChatFilter();
     testVwep();

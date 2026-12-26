@@ -20,6 +20,7 @@
 #include <cmath>
 #include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <utility>
 #include <cstdio>
@@ -74,6 +75,7 @@
 #include "client/match.h"
 #include "world/pmove.h"
 #include "proto/qwchar.h"
+#include "app/startup.h"
 #include "demo/moments.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
@@ -87,20 +89,6 @@
 namespace {
 
 // The Demos page: *.qwd and *.mvd in basedir/<game>/ and basedir/<game>/demos/, newest first.
-// Scanned each time the page opens and with F5.
-bool parseIntIn(const std::string& t, int lo, int hi, int& out) {  // the whole text an integer in lo..hi
-    char* end = nullptr;
-    const long v = std::strtol(t.c_str(), &end, 10);
-    if (t.empty() || *end || v < lo || v > hi) return false;
-    out = static_cast<int>(v);
-    return true;
-}
-
-bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A0)
-    for (size_t p; (p = s.find("\xc2\xa0")) != std::string::npos;) s.erase(p, 2);
-    return s.find_first_not_of(" \t\r\n\v\f") == std::string::npos;
-}
-
 // A test drives the window with events of its own; the keys and the mouse of whoever is at the PC are not for it.
 thread_local bool pushing = false;
 bool pushOwn(SDL_Event& e) {
@@ -111,70 +99,7 @@ bool pushOwn(SDL_Event& e) {
 }
 bool SDLCALL onlyOwn(void*, SDL_Event* e) { return pushing || e->type < SDL_EVENT_KEY_DOWN || e->type >= SDL_EVENT_JOYSTICK_AXIS_MOTION; }
 
-bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos list and openSource
-    if (path.size() <= 4) return false;
-    std::string ext = path.substr(path.size() - 4);
-    for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".qwd" || ext == ".mvd";
-}
-
-std::string utf8(const std::filesystem::path& p) {
-    const std::u8string s = p.generic_u8string();
-    return {s.begin(), s.end()};
-}
-
-// The demo after (or before) this one in its folder, by name; past the last, the first again.
-std::string demoBeside(const std::string& path, int by) {
-    std::vector<std::string> all;
-    std::error_code ec;
-    for (std::filesystem::directory_iterator it(qw::utf8Path(path).parent_path(), ec), end; !ec && it != end; it.increment(ec))
-        if (const std::string p = utf8(it->path()); isQwd(p)) all.push_back(p);
-    std::sort(all.begin(), all.end());
-    const auto at = std::find(all.begin(), all.end(), utf8(qw::utf8Path(path)));
-    if (at == all.end()) return {};
-    const long n = static_cast<long>(all.size());
-    return all[static_cast<size_t>(((at - all.begin() + by) % n + n) % n)];
-}
-
-std::vector<qw::DemoFile> listDemos(const std::string& basedir, const std::string& demoDir) {
-    namespace fs = std::filesystem;
-    const fs::path base = qw::utf8Path(basedir);
-    std::vector<std::pair<fs::file_time_type, qw::DemoFile>> found;
-    std::set<std::string> seen;
-    // increment(ec), never operator++: a read error mid-scan must not throw out of the frame loop
-    const auto add = [&](auto it) {
-        std::error_code ec;
-        for (const decltype(it) end; it != end; it.increment(ec)) {
-            if (ec) return;
-            const fs::directory_entry& f = *it;
-            std::error_code fec;
-            if (!isQwd(utf8(f.path())) || !f.is_regular_file(fec) || !seen.insert(utf8(f.path())).second) continue;
-            const auto bytes = f.file_size(fec);
-            if (fec) continue;
-            const auto when = f.last_write_time(fec);
-            if (fec) continue;
-            char size[32], date[32] = "";
-            std::snprintf(size, sizeof size, "%.1f MB", bytes / 1048576.0);
-            const std::string rel = utf8(fs::relative(f.path().parent_path(), base, fec));
-            const std::time_t secs = std::chrono::system_clock::to_time_t(std::chrono::time_point_cast<std::chrono::system_clock::duration>(std::chrono::file_clock::to_sys(when)));
-            if (const std::tm* lt = std::localtime(&secs)) std::strftime(date, sizeof date, "%Y-%m-%d %H:%M", lt);
-            found.push_back({when, {utf8(f.path()), utf8(f.path().filename()), rel, date, size}});
-        }
-    };
-    std::error_code ec;
-    for (fs::directory_iterator gi(base, ec), end; !ec && gi != end; gi.increment(ec)) {
-        std::error_code gec;
-        if (!gi->is_directory(gec)) continue;
-        add(fs::directory_iterator(gi->path(), gec));
-        add(fs::recursive_directory_iterator(gi->path() / "demos", gec));
-    }
-    if (demoDir.find('/') != std::string::npos) add(fs::recursive_directory_iterator(base / qw::utf8Path(demoDir), ec));  // the matches' folders are inside
-    std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-    std::vector<qw::DemoFile> out;
-    for (auto& [t, d] : found)
-        if (out.size() < 300) out.push_back(std::move(d));
-    return out;
-}
+bool gMessageBox = false;  // a person started us (no selftest): errors also go to a dialog, stderr may be invisible
 
 int usage() {
     std::fprintf(stderr, "usage: qwnext [--basedir DIR] [--game qw] [--demo FILE.qwd | --connect HOST:PORT] [--track SLOT] [--size WxH]\n"
@@ -182,31 +107,10 @@ int usage() {
     return 2;
 }
 
-bool gMessageBox = false;  // a person started us (no selftest): errors also go to a dialog, stderr may be invisible
-
 int fail(const std::string& what) {
     std::fprintf(stderr, "qwnext: %s\n", what.c_str());
     if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", what.c_str(), nullptr);
     return 1;
-}
-
-// Where the settings are: qwnext/configs/ in the Quake folder. The files of before, loose in the Quake folder, are copied there once and stay.
-std::string settingsFile(const std::string& basedir) {
-    namespace fs = std::filesystem;
-    const fs::path base = qw::utf8Path(basedir), dir = base / qw::kOwnFolder / "configs";
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    if (!fs::exists(dir / "qwnext.cfg", ec))
-        for (const char* f : {"arsenal.txt", "qwnext.cfg"}) fs::copy_file(base / f, dir / f, fs::copy_options::skip_existing, ec);
-    return utf8(dir / "qwnext.cfg");
-}
-
-// Without --basedir: the folder that has id1/pak0.pak, the working directory first, then the executable's folder.
-std::string findBasedir() {
-    std::error_code ec;
-    for (std::string c : {std::string("."), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "")})
-        if (!c.empty() && std::filesystem::is_regular_file(qw::anyCase(qw::anyCase(qw::utf8Path(c), "id1"), "pak0.pak"), ec)) return c;
-    return {};
 }
 
 std::string clockText(double t) {
@@ -273,62 +177,14 @@ int main(int argc, char** argv) {
             else std::fprintf(stderr, "qwnext: updated, but could not start again: %s\n", SDL_GetError());
         }
     } relaunch;
-    std::string updateUrl, updatedTo;  // --update-from URL: another place for the releases (tests); --updated VERSION: started by the updater
-    std::string basedir, game = "qw", demoPath, server;
-    int track = -1, w = 1280, h = 720;
-    bool sized = false;  // --size given
-    double selftest = 0;
-    bool timedemo = false, capped = false;
+    Options options;
+    if (!options.parse(argc, argv)) return usage();
+    auto& [updateUrl, updatedTo, basedir, game, demoPath, server, track, w, h, sized, selftest, timedemo, capped, selftestEof, selftestScores, selftestDo, uiDir, uiFont, configPath, captureOut, captureFirst, pageName, pageOut, pageQuery, uiSource, selftestBad, validation] = options;
+    qw::RendererOptions opt;
+    opt.validation = validation;
     std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
     qw::Smooth smoothEye, smoothPlayers, smoothEntities;  // --selftest, playing
-    bool selftestEof = false;
-    bool selftestScores = false;  // --selftest-scores: scoreboard held from the start (capture it)
-    std::deque<std::pair<double, std::string>> selftestDo;  // --selftest-do SECONDS:LINE (repeatable, in order): console lines typed then
-    std::string uiDir;  // --ui DIR: folder with rml/ and rcss/
-    std::string uiFont;  // --font also sets the UI font; otherwise the UI folder's own DejaVu, then the system font
-    std::string configPath;  // --config FILE: settings file (default <basedir>/qwnext/configs/qwnext.cfg; the selftest uses its own)
-    std::string captureOut, captureFirst, pageName, pageOut, pageQuery;  // --selftest-page servers[:SEARCH]|settings[:SEARCH]|demos[:SEARCH]|home FILE.ppm  // captureFirst: --selftest-capture-first MAP
     bool firstFrameOfMap = false;
-    std::string uiSource;  // --selftest-ui SOURCE: drive the menu with synthetic input events (A5)  // --selftest-capture FILE.ppm: last source frame with HUD, same draw path (A1, D6)
-    std::vector<std::string> selftestBad;  // --selftest-bad SOURCE (repeatable): must fail in the menu, process lives on
-    qw::RendererOptions opt;
-    for (int i = 1; i < argc; i++) {
-        auto need = [&](int n) { return i + n < argc; };
-        if (!std::strcmp(argv[i], "--basedir") && need(1)) basedir = argv[++i];
-        else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
-        else if (!std::strcmp(argv[i], "--demo") && need(1)) demoPath = argv[++i];
-        else if (!std::strcmp(argv[i], "--connect") && need(1)) server = argv[++i];
-        else if (!std::strcmp(argv[i], "--font") && need(1)) uiFont = argv[++i];
-        else if (!std::strcmp(argv[i], "--ui") && need(1)) uiDir = argv[++i];
-        else if (!std::strcmp(argv[i], "--update-from") && need(1)) updateUrl = argv[++i];
-        else if (!std::strcmp(argv[i], "--updated") && need(1)) updatedTo = argv[++i];
-        else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
-        else if (!std::strcmp(argv[i], "--size") && need(1)) { sized = true; if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return usage(); }
-        else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
-        else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
-        else if (!std::strcmp(argv[i], "--timedemo")) timedemo = true;
-        else if (!std::strcmp(argv[i], "--capped")) capped = true;  // the selftest obeys cl_maxfps
-        else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
-        else if (!std::strcmp(argv[i], "--selftest-capture") && need(1)) captureOut = argv[++i];
-        else if (!std::strcmp(argv[i], "--config") && need(1)) configPath = argv[++i];
-        else if (!std::strcmp(argv[i], "--selftest-page") && need(2)) {
-            pageName = argv[++i];
-            if (const size_t c = pageName.find(':'); c != std::string::npos) { pageQuery = pageName.substr(c + 1); pageName.resize(c); }
-            pageOut = argv[++i];
-            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "cast" && pageName != "settings" && pageName != "console") || pageOut.empty()) return usage();
-        }
-        else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
-        else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];
-        else if (!std::strcmp(argv[i], "--selftest-scores")) selftestScores = true;
-        else if (!std::strcmp(argv[i], "--selftest-bad") && need(1)) selftestBad.push_back(argv[++i]);
-        else if (!std::strcmp(argv[i], "--selftest-do") && need(1)) {
-            const char* line = std::strchr(argv[++i], ':');
-            if (!line) return usage();
-            selftestDo.push_back({std::atof(argv[i]), line + 1});
-        }
-        else return usage();
-    }
-    if ((!demoPath.empty() && !server.empty()) || w <= 0 || h <= 0 || (timedemo && (demoPath.empty() || selftest > 0))) return usage();
     gMessageBox = selftest <= 0 && !timedemo && pageName.empty() && uiSource.empty();
     if (basedir.empty()) basedir = findBasedir();
     if (basedir.empty())
@@ -461,6 +317,10 @@ int main(int argc, char** argv) {
     qw::OwnView own;    // our own player, predicted
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
+    int autoViews = 0;         // viewer_auto: with autoTrack, how many views the director wants; 0 = that is up to cl_multiview
+    std::string splitKind;     // viewer_split: a, b, mix or 2; for the buttons
+    double viewerAt = -1e9;    // when the mouse last moved over the game: the buttons of the viewer show for a while
+    bool viewerShown = false;
     qw::Director director;
     struct { std::string name; bool follow = false, asked = false; std::string follower; } sought;  // find, find_and_follow
     bool flying = false;       // watching with the camera free, following nobody
@@ -645,7 +505,7 @@ int main(int argc, char** argv) {
 
     // A demo or a server where we do not play. Attack frees the camera and takes it back; jump goes to the next player.
     auto watching = [&] { return (demo || (session && session->active())) && !playing(); };
-    auto steering = [&] { return playing() || (watching() && (flying || session)); };  // the mouse is the view, not a pointer
+    auto steering = [&] { return playing() || (watching() && (flying || (session && !casting))); };  // the mouse is the view, not a pointer
     auto followNext = [&](int step) {
         const int from = track >= 0 ? track : scene.tracked;
         for (int k = 1; k <= qw::kMaxClients; k++) {
@@ -669,10 +529,13 @@ int main(int argc, char** argv) {
     auto watchedNow = [&] {
         std::vector<qw::Watched> out;
         const qw::SvcParser& ps = *parser();
+        const auto tp = ps.serverinfo.find("teamplay");
+        const bool sides = tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0;
         for (int k = 0; k < qw::kMaxClients; k++) {
             const auto at = static_cast<size_t>(k);
             if (!qw::playerPresent(ps, k)) continue;
             qw::Watched p{k, -1000, 0, 0, ps.players[at].frags};
+            if (sides) p.team = qw::infoStr(ps.players[at].userinfo, "team");
             if (ps.mvd) { const auto& x = ps.playerStats[at]; p.health = x[0]; p.armor = x[4]; p.items = x[15]; }
             else if (const auto& i = ps.teamInfo[at]; ps.now - i.when < 5) { p.health = i.health; p.armor = i.armor; p.items = i.items; }
             else if (k == (demo ? ps.playernum : track)) { p.health = ps.stats[0]; p.armor = ps.stats[4]; p.items = ps.stats[15]; }
@@ -683,11 +546,8 @@ int main(int argc, char** argv) {
 
     // hud_broadcast: the teams as viewers see them. Teams by name and players by slot, so that a number (viewer_cam) keeps its player.
     auto castTeams = [&] {
-        const qw::SvcParser& ps = *parser();
         std::map<std::string, std::vector<qw::Watched>> teams;
-        const auto tp = ps.serverinfo.find("teamplay");
-        const bool sides = tp != ps.serverinfo.end() && std::atoi(tp->second.c_str()) > 0;
-        for (const qw::Watched& w : watchedNow()) teams[sides ? qw::infoStr(ps.players[static_cast<size_t>(w.slot)].userinfo, "team") : ""].push_back(w);
+        for (const qw::Watched& w : watchedNow()) teams[w.team].push_back(w);
         return teams;
     };
 
@@ -797,7 +657,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -873,7 +733,7 @@ int main(int argc, char** argv) {
     auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.
     auto splitCount = [&] {
-        const int n = cvarInt("cl_multiview");
+        const int n = autoTrack && autoViews ? autoViews : cvarInt("cl_multiview");
         return n > 1 && watching() && !flying && parser() && parser()->mvd && !parser()->intermission ? n > 2 ? 4 : 2 : 1;
     };
     // r_viewmodelsize, r_viewmodeloffset and r_drawviewmodel, for a weapon already at the eye.
@@ -1392,10 +1252,64 @@ int main(int argc, char** argv) {
         if (c == "menu_quit") { runCommand({"quit"}); return; }
         if (c == "autotrack") {
             autoTrack = w.size() > 1 ? w[1] != "0" : !autoTrack;
+            autoViews = 0;
             if (autoTrack) director.reset(), flying = false;
             console.print(autoTrack ? "automatic camera on" : "automatic camera off");
             return;
         }
+        if (c == "viewer_auto") {  // unezQuake's: autotrack, which also chooses how many views there are
+            const bool on = w.size() > 1 ? w[1] != "0" : !(autoTrack && autoViews);
+            runCommand({"autotrack", on ? "1" : "0"});
+            autoViews = on;
+            return;
+        }
+        if (c == "viewer_split") {  // unezQuake's: four of a team, two of each, or one view; 2: the best of each side
+            const std::string how = w.size() > 1 ? w[1] : "";
+            if (how != "a" && how != "b" && how != "mix" && how != "2" && how != "off") { console.print("viewer_split a, b, mix, 2 or off: whose views share the screen (demos .mvd and QTV)"); return; }
+            if (how != "off" && !(watching() && parser() && parser()->mvd)) { console.print("viewer_split: only in .mvd demos and QTV, where everyone is known"); return; }
+            autoTrack = false;
+            autoViews = 0;
+            splitKind = how;
+            if (how == "off") { runCommand({"set", "cl_multiview", "0"}); return; }
+            flying = false;
+            std::vector<std::vector<qw::Watched>> sides;
+            for (const auto& [name, players] : castTeams()) sides.push_back(players);
+            std::vector<int> slots;
+            const size_t most = how == "2" ? 2 : 4;
+            if (sides.size() < 2) {  // no teams: the most frags
+                if (sides.empty()) return;
+                std::stable_sort(sides[0].begin(), sides[0].end(), [](const auto& x, const auto& y) { return x.frags > y.frags; });
+                for (const qw::Watched& p : sides[0]) slots.push_back(p.slot);
+            } else if (how == "a" || how == "b") for (const qw::Watched& p : sides[how == "b"]) slots.push_back(p.slot);
+            else for (size_t k = 0; k < std::max(sides[0].size(), sides[1].size()); k++)
+                for (size_t side = 0; side < 2; side++)
+                    if (k < sides[side].size()) slots.push_back(sides[side][k].slot);
+            if (slots.size() > most) slots.resize(most);
+            if (slots.empty()) return;
+            track = slots[0];
+            split.assign(slots.begin() + 1, slots.end());
+            runCommand({"set", "cl_multiview", slots.size() > 2 ? "4" : slots.size() == 2 ? "2" : "0"});
+            return;
+        }
+        if (c == "viewer_hud") {  // unezQuake's: one piece of the screen for viewers, on or off
+            static const std::vector<std::string> kPieces = {"score", "clock", "feed", "team", "stats", "weapons", "ammo", "powerup", "pov", "map"};
+            const std::string piece = w.size() > 1 ? w[1] : "";
+            std::set<std::string> off;
+            for (auto [in, one] = std::pair{std::istringstream(cvar("viewer_hud_off").value_or("")), std::string()}; in >> one;) off.insert(one);
+            if (piece == "all") off.clear();
+            else if (piece == "none") off.insert(kPieces.begin(), kPieces.end());
+            else if (std::find(kPieces.begin(), kPieces.end(), piece) == kPieces.end()) {
+                console.print("viewer_hud PIECE [0|1]: score clock feed team stats weapons ammo powerup pov map, all or none");
+                return;
+            } else if (w.size() > 2 ? w[2] != "0" : off.contains(piece)) off.erase(piece);
+            else off.insert(piece);
+            std::string list;
+            for (const std::string& p : off) list += (list.empty() ? "" : " ") + p;
+            runCommand({"set", "viewer_hud_off", list});
+            return;
+        }
+        if (c == "viewer_pause") { if (demo) runCommand({"pause"}); return; }
+        if (c == "demo_viewer_next" || c == "demo_viewer_prev") { runCommand({c == "demo_viewer_next" ? "demo_next" : "demo_prev"}); return; }
         if (c == "pause") {
             if (demo) demo->setPaused(!demo->paused());
             else if (session) session->forward("pause");
@@ -1883,7 +1797,13 @@ int main(int argc, char** argv) {
         }
         if (c == "reconnect") {
             if (liveServer.empty()) console.print("reconnect: no server yet");
-            else castNext = casting, runCommand({"connect", liveServer}), castNext = false;
+            else {  // as we were: a broadcast, a spectator or a player
+                castNext = casting;
+                if (session && session->active()) joinAsSpectator = session->parser().spectator;
+                runCommand({"connect", liveServer});
+                castNext = false;
+                joinAsSpectator.reset();
+            }
             return;
         }
         if (c == "tp_point" || c == "tp_took" || c == "tp_pickup") {  // which things count
@@ -1959,7 +1879,7 @@ int main(int argc, char** argv) {
             if (n < 1 || !watching() || !parser()) { console.print("viewer_cam N: the camera of player N of the broadcast HUD, while watching"); return; }
             for (const auto& [name, players] : castTeams())
                 for (const qw::Watched& p : players)
-                    if (--n == 0) { runCommand({"track", std::to_string(parser()->players[static_cast<size_t>(p.slot)].userid)}); return; }
+                    if (--n == 0) { if (splitCount() > 1) runCommand({"viewer_split", "off"}); runCommand({"track", std::to_string(parser()->players[static_cast<size_t>(p.slot)].userid)}); return; }
             return;
         }
         if (c == "togglemenu") { menu.open = !menu.open; return; }
@@ -3037,6 +2957,17 @@ int main(int argc, char** argv) {
                 if (const std::string* l = bindFor(quakeKeyName(ev.key.key), true)) runBind(*l, false);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
                 if (const std::string* l = bindFor(quakeMouseName(ev.button.button), true)) runBind(*l, false);
+            if (const bool over = watching() && !flying && !menu.open && !console.open && !hudEditing && !grabbed; over && ev.type >= SDL_EVENT_MOUSE_MOTION && ev.type <= SDL_EVENT_MOUSE_WHEEL) {
+                // the buttons of the viewer, over the game: what is on them does not reach the binds
+                const bool wheel = ev.type == SDL_EVENT_MOUSE_WHEEL, move = ev.type == SDL_EVENT_MOUSE_MOTION;
+                const float x = (wheel ? ev.wheel.mouse_x : move ? ev.motion.x : ev.button.x) * mouseScale, y = (wheel ? ev.wheel.mouse_y : move ? ev.motion.y : ev.button.y) * mouseScale;
+                viewerAt = static_cast<double>(SDL_GetTicksNS() - started) / 1e9;
+                if (viewerShown && screens->overViewer(x, y)) {
+                    if (wheel) screens->wheel(ev.wheel.y);
+                    if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) screens->click(x, y);
+                    continue;
+                }
+            }
             if (!menu.open && !console.open && !hudEditing && (playing() || watching())) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
                     if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, true);
@@ -3397,7 +3328,17 @@ int main(int argc, char** argv) {
         }
         if (autoTrack && watching() && parser() && wall - directedAt >= 0.25) {
             directedAt = wall;
-            if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, watchedNow()); to >= 0) track = to;
+            if (const double at = demo ? demo->time() : wall; autoViews && parser()->mvd) {
+                const auto players = watchedNow();
+                autoViews = director.layout(at, players);
+                if (autoViews > 1 && scene.tracked >= 0 && !split.empty()) {
+                    std::vector<int> all = split;
+                    all.insert(all.begin(), track >= 0 ? track : scene.tracked);
+                    director.spread(at, all, players);
+                    track = all[0];
+                    split.assign(all.begin() + 1, all.end());
+                } else if (const int to = director.pick(at, track >= 0 ? track : scene.tracked, players); to >= 0) track = to;
+            } else if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, watchedNow()); to >= 0) track = to;
         }
         if (session) {
             drive();
@@ -3627,28 +3568,8 @@ int main(int argc, char** argv) {
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
                                                                               cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
             if (demo) demo->watch(scene.tracked);
-            if (const auto others = static_cast<size_t>(splitCount() - 1); !others || scene.tracked < 0) split.clear();
-            else {  // who has a view keeps it; a free one goes to the team seen least, best player first
-                static int first = -1;
-                if (const auto at = std::find(split.begin(), split.end(), scene.tracked); at != split.end()) {
-                    if (first >= 0 && std::find(split.begin(), split.end(), first) == split.end()) *at = first;  // the two change places
-                    else split.erase(at);
-                }
-                first = scene.tracked;
-                std::erase_if(split, [&](int k) { return !qw::playerCurrent(ps, k); });
-                if (split.size() > others) split.resize(others);
-                const auto teamOf = [&](int k) { return qw::infoStr(ps.players[static_cast<size_t>(k)].userinfo, "team"); };
-                while (split.size() < others) {
-                    int best = -1, bestSeen = 0;
-                    for (int k = 0; k < qw::kMaxClients; k++) {
-                        if (k == first || !qw::playerCurrent(ps, k) || std::find(split.begin(), split.end(), k) != split.end()) continue;
-                        const int seen = (teamOf(k) == teamOf(first)) + static_cast<int>(std::count_if(split.begin(), split.end(), [&](int o) { return teamOf(o) == teamOf(k); }));
-                        if (best < 0 || seen < bestSeen || (seen == bestSeen && ps.players[static_cast<size_t>(k)].frags > ps.players[static_cast<size_t>(best)].frags)) best = k, bestSeen = seen;
-                    }
-                    if (best < 0) break;
-                    split.push_back(best);
-                }
-            }
+            static int followed = -1;
+            qw::pickViews(ps, scene.tracked, static_cast<size_t>(splitCount() - 1), split, followed);
             const bool newPacket = playing() && ps.lastSequence != teamSequence;
             if (newPacket) {
                 teamSequence = ps.lastSequence;
@@ -3937,6 +3858,8 @@ int main(int argc, char** argv) {
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
             hs.cast.on = ready && !parser()->intermission && castWanted();
+            hs.cast.off.clear();
+            for (auto [in, piece] = std::pair{std::istringstream(cvar("viewer_hud_off").value_or("")), std::string()}; in >> piece;) hs.cast.off += "no-" + piece + " ";
             if (hs.cast.on) {
                 const qw::SvcParser& ps = *parser();
                 qw::HudState::Cast& cast = hs.cast;
@@ -4566,14 +4489,31 @@ int main(int argc, char** argv) {
             }
         }
         if (hudEditing) hs.notify.clear(), hs.center.clear(), hs.kills.clear();
-        if (menu.open && (screens->page() == "demos" || screens->page() == "cast")) {
+        {  // the buttons over the game: always, while the mouse moves, or never (viewer_panel)
+            const bool here = watching() && parser() && !flying && !menu.open && !console.open && !hudEditing && (demo || castHud()), awake = wall - viewerAt < 3;
+            const int when = cvarInt("viewer_panel");
+            viewerShown = here && (when == 2 || (when == 1 && awake));
+            static bool arrow = true;
+            if (const bool want = !here || awake || when == 2; want != arrow) {
+                if (want) SDL_ShowCursor();
+                else SDL_HideCursor();
+                arrow = want;
+            }
+        }
+        static double watchSet = -1;
+        if ((menu.open && (screens->page() == "demos" || screens->page() == "cast")) || (viewerShown && (wall < watchSet || wall - watchSet > 0.1))) {
+            watchSet = wall;
             qw::WatchState ws;
+            ws.split = splitKind;
+            ws.hud = castHud();
+            ws.hudOff = " " + cvar("viewer_hud_off").value_or("") + " ";
             if (watching() && parser()) {
                 const qw::SvcParser& ps = *parser();
                 ws.demo = demo != nullptr;
                 ws.live = !ws.demo;
                 ws.title = ws.demo ? sourceLabel : qw::qwReadable([&] { const auto it = ps.serverinfo.find("hostname"); return it == ps.serverinfo.end() ? std::string() : it->second; }());
-                ws.automatic = autoTrack;
+                ws.automatic = autoTrack && !autoViews;
+                ws.director = autoTrack && autoViews;
                 ws.free = flying;
                 if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; ws.moments = seeker.of(demoFile); }
                 ws.canSplit = ps.mvd;
@@ -4611,6 +4551,7 @@ int main(int argc, char** argv) {
             }
             screens->setWatch(ws);
         }
+        screens->showViewer(viewerShown);
         if (static double listedAt = -1; menu.open && screens->page() == "settings" && (wall - listedAt > 1 || wall < listedAt)) {  // the files cfg_load can open
             listedAt = wall;
             std::vector<std::string> names;

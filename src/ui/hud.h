@@ -73,6 +73,7 @@ struct HudState {
         std::string mapImage;  // "" = no small map
         std::vector<Mark> marks;
         bool on = false, ending = false;
+        std::string off;  // viewer_hud: "no-PIECE " for each piece that is hidden
         Frags a, b;               // the two sides; b.frags "" = no such thing here
         std::string time, map, pov;
         std::vector<Team> teams;

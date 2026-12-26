@@ -296,6 +296,17 @@ A tela para quem assiste, com o desenho do modo broadcast do unezQuake (PR 54, n
 - **Ao vivo sem MVD**, o servidor só informa vida e armadura de quem está na câmera e do que o KTX manda dos times; dos outros a coluna fica vazia.
 - **Tamanho:** tudo em `vh`, então ocupa a tela igual em qualquer resolução.
 
+### Botões sobre o jogo (`ui/rml/viewer.rml`, `viewer_panel`)
+
+Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, mexer o mouse mostra o painel por 3 s; `viewer_panel` 0 nunca, 1 (padrão) ao mexer, 2 sempre. A seta do mouse some junto. Ele usa o modelo de dados do menu (`setWatch`), dez vezes por segundo e só quando aparece. Clique e roda em cima dele não chegam aos binds; o teclado sempre vai para o jogo.
+
+- **Demo:** linha do tempo, morte anterior e próxima, pausa, saltos de 10 s e velocidade.
+- **Divisão (demos `.mvd` e QTV):** `viewer_split off`, `2` (um de cada time), `mix` (dois de cada), `a` ou `b` (os quatro de um time). Sem times, entram os de mais frags. Com menos de quatro no time, sobra lugar para alguém do outro.
+- **Câmeras:** cada jogador, livre, `autotrack` e `viewer_auto [0|1]`. Esse também escolhe quantas vistas há (`Director::layout`): uma com alguém muito à frente ou pouca ação, duas com dois ou três em ação, quatro numa briga grande. Vale por 8 s. Cada vista fica no seu time (`Director::spread`). Não muda o ajuste `cl_multiview`.
+- **Peças:** `viewer_hud PEÇA [0|1]`, com `score clock feed team stats weapons ammo powerup pov map`, `all` ou `none`. As escondidas ficam em `viewer_hud_off`.
+- **Outros comandos:** `viewer_pause`, `demo_viewer_next`, `demo_viewer_prev`; `viewer_cam N` volta para uma vista só.
+- **Falta do unezQuake:** mapa de calor, itens pegos na linha do tempo, contorno dos jogadores através das paredes e girar a maquete (`viewer_map left`).
+
 ### Tela dividida (`cl_multiview`)
 
 `cl_multiview` 2 mostra dois jogadores lado a lado; 3 ou 4, quatro quartos; 0 (padrão), um só. Fica em Ajustes, em HUD, e nos botões **Uma visão**, **Duas visões** e **Quatro visões** das câmeras da página Demos.
