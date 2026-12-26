@@ -40,7 +40,7 @@ out="$work/pack/qwnext-linux64"
 rm -rf "$work/pack"
 mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/qwnext/demos" "$out/qwnext/screenshots" dist
 strip -o "$out/qwnext.x86_64" "$work/b_qwnext/qwnext"
-cp -r ui maps "$out/qwnext/"
+cp -r ui "$out/qwnext/"
 cp -r "$work/b_qwnext/server" "$out/qwnext/server"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
 cp docs/README-linux.txt "$out/README.txt"

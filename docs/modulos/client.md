@@ -500,7 +500,7 @@ O **Museum** (primeiro cartão da Home, `map museum`, ou Settings > Map and mode
 - `SceneEntity::hang` pendura: parado, com o meio do modelo no lugar e do tamanho que cabe; as armas ficam de lado (`sideways`). Nas armas de mão do Quake, `dropFlash` tira o clarão do tiro, que fica escondido atrás da arma.
 - `SceneEntity::art` diz qual versão desenhar, sem depender dos ajustes: `kArtQuake`, `kArtRemaster`, `kArtNew` e `kArtSkin + n`; `kArtDefault` segue os ajustes. Em `Assets` cada versão tem a própria chave (`modelo|versão`) e é lida pelas mesmas threads do mapa.
 - O jogador do museu mostra cada uma das oito armas nas mãos por 3 s, fica parado 6 s e depois passa por todos os 143 quadros.
-- O mapa é nosso, gerado por `python tools/museum_map.py PASTA`, e vai no pacote em `qwnext/maps`, com as texturas em `qwnext/textures/museum` e o céu em `qwnext/env`. O servidor local usa o mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena. As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
+- O mapa é nosso, gerado por `python tools/museum_map.py PASTA`, e vai no pacote completo (é grande demais para o repositório) em `qwnext/maps`, com as texturas em `qwnext/textures/museum` e o céu em `qwnext/env`. O servidor local usa o mesmo arquivo; ele não conhece os modelos, que o cliente acrescenta à cena. As chaves com que o KTX marca os pontos de nascimento não são desenhadas ali.
 - No museu `gl_modulate` e o contorno do mundo (`gl_outline 2`) não valem: a luz do mapa é feita para mostrar as peças. O resto da imagem segue a cfg.
 - Para incluir um item novo, basta uma linha em `racks()` e o painel no mapa. `testGallery` cobre a leitura do mapa, os lugares, a mira e os comandos.
 
