@@ -227,6 +227,8 @@ Alguns sons o servidor **não manda**: no QuakeWorld é o cliente que toca o imp
 
 No cliente, o dispositivo é um `SDL_AudioStream` de 44,1 kHz em float estéreo, e o callback chama `Mixer::mix` na thread de áudio (o mixer tem um mutex). A cada quadro o cliente passa os eventos novos e põe o ouvinte na câmera. Os WAV ficam em cache por mapa: a fonte fechada ou a troca de gamedir limpam o mixer antes do cache. Sem dispositivo de áudio o cliente segue mudo e avisa no log. `volume [0-1]` (ou `s_volume`) no console fica salvo nas configurações, e o `importcfg` traz o `volume` do ezQuake. Ao sair, o log diz quantos sons tocaram, quantos deles eram de impacto e quantos faltaram. ponytail: reamostragem sem interpolação, sem som de ambiente das folhas BSP (vento, água), sem música de CD e sem som posicional seguindo entidades que se movem.
 
+**Corrida** (`ktxmode` `race`): com `s_silent_racing 1` só se ouve quem se joga ou acompanha; em voo livre, nenhum corredor (`otherRacer`). Os sons do mapa continuam. Padrão 0, como no ezQuake; fica no menu Som.
+
 **Mensagens** tocam um som, como no ezQuake (`CL_ParsePrint`). `s_chat_custom`: 0 nunca, 1 sempre (padrão), 2 só as do time. O arquivo e o volume vêm de `s_mm1_*` (para todos), `s_mm2_*` (time), `s_spec_*` (espectador) e `s_otherchat_*` (o resto), cada um com `_file` e `_volume`; `chatSound` escolhe qual. Quem está jogando ouve sempre o `misc/talk.wav` do Quake, só o volume muda; assistindo ou numa demo vale o arquivo escolhido. Mensagem escondida pelos filtros não toca. `con_timestamps` põe a hora antes da mensagem: 1 `12:30`, 2 também os segundos, menos durante a partida de quem joga. Os dois estão no menu: "Sound of messages" (Sound) e "Time beside messages" (Interface).
 
 ## Jogar

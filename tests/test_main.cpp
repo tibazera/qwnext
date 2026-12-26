@@ -1470,6 +1470,7 @@ static void testVwep() {
     p.serverinfo["ktxmode"] = "race";  // on top of us: gone; near: faint; far: half there
     buildScene(p, 0, sc, o);
     assert(names().empty());
+    assert(!otherRacer(p, 0, 1) && otherRacer(p, 0, 2) && otherRacer(p, -1, 1) && !otherRacer(p, 0, 0) && !otherRacer(p, 0, 33));
     p.playerStates[1].origin[0] = 128;
     buildScene(p, 0, sc, o);
     assert(sc.entities.size() == 2 && sc.entities[0].alpha == 0.25f && sc.entities[1].alpha == 0.25f);

@@ -3878,10 +3878,12 @@ int main(int argc, char** argv) {
                     mixer.setStatics(std::move(st));
                 }
                 if (ps.soundEventCount < soundSeen) soundSeen = 0;
+                const bool quietRace = cvarInt("s_silent_racing") != 0;
                 const size_t fresh = static_cast<size_t>(std::min<uint64_t>(ps.soundEventCount - soundSeen, ps.soundEvents.size()));
                 for (size_t i = ps.soundEvents.size() - fresh; i < ps.soundEvents.size(); ++i) {
                     const auto& e = ps.soundEvents[i];
                     if (e.sound < 0) mixer.stop(e.entity, e.channel);
+                    else if (quietRace && qw::otherRacer(ps, flying ? qw::kNobody : track, e.entity)) continue;
                     else if (module && module->heard(e.entity, e.channel, name(e.sound), e.volume, e.attenuation, e.pos)) continue;  // it played already
                     else if (const qw::Wav* w = wav(name(e.sound))) { mixer.start(e.entity, e.channel, w, e.volume, e.attenuation, e.pos); ++soundsStarted; }
                     else ++soundsMissing;

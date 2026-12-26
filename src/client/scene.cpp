@@ -222,6 +222,13 @@ void aimBolt(const Collision& world, const Solids& solids, const float org[3], c
 }
 }  // namespace
 
+bool racing(const SvcParser& p) {
+    const auto mode = p.serverinfo.find("ktxmode");
+    return mode != p.serverinfo.end() && mode->second == "race";
+}
+
+bool otherRacer(const SvcParser& p, int track, int entity) { return entity > 0 && entity <= 32 && entity - 1 != track && racing(p); }
+
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& opt) {
     out = Scene{};
     const Motion* m = opt.motion;
@@ -366,7 +373,7 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         if (!se.model.empty()) out.entities.push_back(se);
     }
     // KTX's race: everyone runs the same way at once, so the others fade as they come near and go when on top of us.
-    if (const auto mode = p.serverinfo.find("ktxmode"); track >= 0 && mode != p.serverinfo.end() && mode->second == "race")
+    if (track >= 0 && racing(p))
         std::erase_if(out.entities, [&](SceneEntity& e) {
             if ((e.slot < 0 && e.holder < 0) || e.slot == track || e.holder == track) return false;
             const float away = std::hypot(e.origin[0] - out.eye[0], e.origin[1] - out.eye[1], e.origin[2] + 22 - out.eye[2]);
