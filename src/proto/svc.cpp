@@ -426,6 +426,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     stats = {};
     playerStats = {};
     teamInfo = {};
+    weaponStats = {};
     following.fill(-1);
     lightstyles = {};  // CL_ClearState: the new map sends its own
     paused = intermission = false;
@@ -1024,6 +1025,17 @@ bool SvcParser::readTeamInfo(const std::string& line) {
     t.when = now;
     teamInfo[static_cast<size_t>(slot)] = std::move(t);
     return true;
+}
+
+bool SvcParser::readWeaponStats(const std::string& line) {
+    static const char* const kNames[] = {"axe", "sg", "ssg", "ng", "sng", "gl", "rl", "lg"};
+    int slot = -1;
+    char weapon[8] = "";
+    WeaponStat w;
+    if (std::sscanf(line.c_str(), "//wps %d %7s %d %d", &slot, weapon, &w.attacks, &w.hits) != 4 || slot < 0 || slot >= kMaxClients) return false;
+    for (size_t k = 0; k < std::size(kNames); k++)
+        if (std::string(weapon) == kNames[k]) return weaponStats[static_cast<size_t>(slot)][k] = w, true;
+    return false;
 }
 
 bool SvcParser::readQtvUser(const std::string& line) {

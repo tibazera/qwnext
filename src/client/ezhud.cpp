@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <string_view>
 
@@ -79,12 +80,43 @@ static const char* const kElements[] = {
     "ownfrags|show=1|place=screen|align_x=center|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=0 0 100|order=1|timeout=3|scale=1.5",
     "tracker|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=48|frame=0|frame_color=0 0 0|order=0|scale=1|align_right=0",
     "notify|show=0|place=top|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=8|rows=4|cols=30|scale=1|time=4",
+    "frametime|show=0|place=fps|align_x=center|align_y=after|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=9|show_max=1|style=0|title=1|scale=1|spike=10",
+    "scoreclock|show=1|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=-10|frame=0|frame_color=0 0 0|order=8|scale=1|format=%d-%m-%Y %H:%M:%S",
+    "centerprint|show=0|place=screen|align_x=center|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1",
+    "weaponstats|show=0|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1|textalign=center|format=&c990sg&r:%2 &c099ssg&r:%3 &c900rl&r:#7 &c009lg&r:%8",
+    "mapvote|show=1|place=screen|align_x=right|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=10 10 10 160|order=0|scale=1",
     "radar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|width=30%|height=25%|opacity=0.5",
 };
 
 static const std::map<std::string, std::string> kWhole = {
     {"hud_digits_trim", "1"}, {"hud_tp_need", "0"}, {"hud_sortrules_includeself", "1"}, {"scr_teaminfo_mega_color", "9cf"}, {"scr_viewsize", "100"}, {"tp_name_rlg", "{&cf0frl&r}{&c0fflg&r}"},
     {"tp_need_health", "50"}, {"tp_need_ra", "120"}, {"tp_need_ya", "80"}, {"tp_need_ga", "60"}, {"tp_need_shells", "0"}, {"tp_need_nails", "0"}, {"tp_need_rockets", "5"}, {"tp_need_cells", "13"}};
+
+std::string weaponStatsText(const std::string& format, const std::array<std::array<int, 2>, 8>& weapons) {
+    std::string out;
+    for (size_t i = 0; i < format.size(); i++) {
+        const char c = format[i];
+        if ((c != '%' && c != '#') || i + 1 == format.size()) { out += c; continue; }
+        const char d = format[++i];
+        if (d == c) { out += c; continue; }
+        if (d < '1' || d > '8') continue;
+        const auto& [attacks, hits] = weapons[static_cast<size_t>(d - '1')];
+        char b[24];
+        if (c == '#') std::snprintf(b, sizeof b, "%d", hits);
+        else std::snprintf(b, sizeof b, "%.1f", attacks > 0 ? 100.0 * hits / attacks : 0.0);
+        out += b;
+    }
+    return out;
+}
+
+std::string votedMap(const std::string& print) {
+    for (const std::string what : {" suggests map ", " would rather play on "})
+        if (const size_t at = print.find(what); at != std::string::npos) {
+            const std::string map = print.substr(at + what.size(), 64);
+            return map.substr(0, map.find_first_of(" \r\n"));
+        }
+    return "";
+}
 
 const std::map<std::string, std::string>& hudDefaults() {
     static const std::map<std::string, std::string> all = [] {
@@ -876,6 +908,60 @@ struct EzHud::Painter {
                 if (s.elapsed[i] >= 0) rows.push_back(names[i] + std::string(" +") + minutes(s.elapsed[i]));
             return lines(e, rows);
         }
+        if (n == "frametime") {
+            char b[48];
+            if (whole(e, "show_max")) std::snprintf(b, sizeof b, "%3.1f\x0f%3.1f", s.slowestFrame, s.frameTime);
+            else std::snprintf(b, sizeof b, "%3.1f", s.frameTime);
+            const int style = whole(e, "style");
+            if (style >= 2 && s.slowestFrame < num(e, "spike") && !editing) return;
+            return line(e, std::string(b) + (whole(e, "title") ? " ms" : ""), style == 1 || style == 3);
+        }
+        if (n == "scoreclock") {  // only over the scoreboard and at the end
+            if (!s.hidden && !editing) return;
+            const std::time_t t = static_cast<std::time_t>(s.clock);
+            const std::string& f = str(e, "format");
+            char b[128] = "";
+            // strftime may do anything with a letter it does not know, and this text comes from a file
+            for (size_t i = f.find('%'); i != std::string::npos; i = f.find('%', i + 2))
+                if (i + 1 >= f.size() || !std::strchr("aAbBcdHIjmMpSUwWxXyYZ%", f[i + 1])) return;
+            if (const std::tm* now = std::localtime(&t)) std::strftime(b, sizeof b, f.c_str(), now);
+            if (*b) line(e, b);
+            return;
+        }
+        if (n == "centerprint") {  // 40 letters by 12 lines, as ezQuake keeps for it
+            if (s.center.empty()) return;
+            const float cell = 8 * scale(e);
+            if (!put(e, static_cast<int>(std::ceil(40 * cell)), static_cast<int>(std::ceil(12 * cell)), x, y)) return;
+            float up = static_cast<float>(y);
+            for (size_t a = 0, z; a <= s.center.size(); a = z + 1, up += cell) {
+                z = std::min(s.center.find('\n', a), s.center.size());
+                const std::string t = s.center.substr(a, z - a);
+                text(t, x + (40 - std::min(letters(t), 40)) * cell * .5f, up, scale(e), false, {255, 255, 255, 255}, 40);
+            }
+            return;
+        }
+        if (n == "weaponstats") {
+            if (!s.player && !editing) return;
+            const std::string& side = str(e, "textalign");
+            std::vector<std::string> rows{""};
+            const std::string t = weaponStatsText(funChars(str(e, "format"), false), s.weapons);
+            for (const char c : t) if (c == '\n') rows.emplace_back(); else rows.back() += c;
+            int cols = 0;
+            for (const auto& r : rows) cols = std::max(cols, letters(r));
+            const float cell = 8 * scale(e);
+            if (!put(e, static_cast<int>(static_cast<float>(cols) * cell), static_cast<int>(static_cast<float>(rows.size()) * cell), x, y)) return;
+            float up = static_cast<float>(y);
+            for (const auto& r : rows) {
+                const float room = static_cast<float>(cols - letters(r)) * cell;
+                text(r, static_cast<float>(x) + (side == "right" ? room : side == "center" ? room * .5f : 0), up, scale(e));
+                up += cell;
+            }
+            return;
+        }
+        if (n == "mapvote") {
+            if (s.mapVote.empty()) return;
+            return lines(e, {"map vote for " + s.mapVote, "use /agree to vote"});
+        }
         if (n == "ownfrags") { if (!s.ownFrag.empty()) line(e, s.ownFrag); return; }
         if (n == "tracker") return lines(e, s.tracker);
         if (n == "notify") {
@@ -1001,13 +1087,14 @@ struct EzHud::Painter {
 void EzHud::build(const EzHudState& state, bool editing) {
     quads.clear();
     boxes.clear();
-    if (state.hidden && !editing) return;
     EzHudState sample = state;
     if (editing) {  // something in every element
         sample.spectator = true;
         if (sample.elapsed[0] < 0) sample.elapsed[0] = 8;
         if (sample.due.empty()) sample.dueKnown = false;
         if (sample.ownFrag.empty()) sample.ownFrag = "player > other";
+        if (sample.center.empty()) sample.center = "Center message";
+        if (sample.mapVote.empty()) sample.mapVote = "dm3";
         if (sample.tracker.empty()) sample.tracker = {"player [rl] other"};
         if (sample.notify.empty()) sample.notify = {"Message"};
         if (sample.radar.empty()) sample.radar = {{-1, 1, 0xd33f3f, true}, {1, -1, 0x3f5fd3, false}};
@@ -1023,7 +1110,8 @@ void EzHud::build(const EzHudState& state, bool editing) {
     }
     for (Element& e : elements_) e.tried = e.drawn = e.hideFrame = false;
     Painter p{*this, sample, editing};
-    for (Element& e : elements_) p.object(e);
+    for (Element& e : elements_)
+        if (!state.hidden || editing || e.name == "scoreclock") p.object(e);  // the scoreboard is up: only its clock
 }
 
 // The editor

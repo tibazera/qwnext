@@ -537,6 +537,8 @@ void Session::onStufftext(const std::string& text) {
             log("stuff", line);
         } else if (c == "//tinfo") {
             parser_->readTeamInfo(line);
+        } else if (c == "//wps") {
+            parser_->readWeaponStats(line);
         } else if (c == "//qul") {
             parser_->readQtvUser(line);
         } else if (c == "//spi") {

@@ -36,6 +36,7 @@ void DemoPlayer::listen() {
         if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
         else if (s.rfind("//demomark", 0) == 0) marks_++;
         else if (s.rfind("//qul ", 0) == 0) parser_->readQtvUser(s);
+        else if (s.rfind("//wps ", 0) == 0) parser_->readWeaponStats(s);
         else if (s.rfind("//ktx ", 0) == 0) items_.read(s, *parser_, parser_->now);
     };
     ev.disconnect = [this](const std::string&) { finished_ = true; };

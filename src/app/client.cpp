@@ -451,6 +451,7 @@ int main(int argc, char** argv) {
     static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
     bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
+    bool weaponStatsAsked = false;  // hud_weaponstats: this server was told to send //wps
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
     bool castNext = false, casting = false;  // the next source, and this one: opened as a broadcast (the page of that name), not just watched
     std::optional<bool> castAsked;           // viewer_broadcast: on or off for this source only
@@ -503,6 +504,7 @@ int main(int argc, char** argv) {
         lo.skin = settings.skin;
         if (!joinPassword.empty()) lo.info += "\\password\\" + joinPassword;
         if (!settings.info.contains("qul")) lo.info += "\\qul\\1";  // MVDSV tells who watches over QTV
+        weaponStatsAsked = false;
         if (!settings.info.contains("ti")) lo.info += "\\ti\\1";  // KTX sends //tinfo to clients that ask for it
         for (const auto& [k, v] : settings.info) lo.info += "\\" + k + "\\" + v;
         lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
@@ -725,6 +727,8 @@ int main(int argc, char** argv) {
     std::deque<std::pair<double, std::string>> notifyLines;
     uint64_t centerSeen = 0;
     std::string centerText;
+    std::string votedMap;           // hud_mapvote: the map somebody asks for, for 10 s
+    double votedUntil = 0;
     double centerUntil = 0;  // con_notifytime: server prints shown 4 s, at most 4
     bool zoomed = false;
     std::map<std::string, std::string> temporary;
@@ -764,7 +768,7 @@ int main(int argc, char** argv) {
     int hudFontSize = 0;
     std::vector<std::vector<qw::HudEdit::Change>> hudUndo;  // what each step replaced
     float mouseX = 0, mouseY = 0, hudScale = 1;             // the pointer in pixels; pixels of a 2D unit
-    struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
+    struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1, frameTime = 0, slowest = 0; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
     qw::WeaponOrder weaponOrder{2, 1};  // the last `weapon` list
     auto stats = [&]() -> const std::array<int, 32>& { static const std::array<int, 32> none{}; return session ? session->parser().stats : none; };
     // A frame reads some 200 of them and a cfg with a HUD has 2000: what was read once is kept, as text and as a number, until one changes.
@@ -972,6 +976,8 @@ int main(int argc, char** argv) {
                     if (settings.aliases.contains(qw::lowerName(a))) firedTriggers.push_back(a);
                     else console.print("trigger \"" + a + "\" has no matching alias");
                 }
+            if (print.level != 3)
+                if (const std::string m = qw::votedMap(plain); !m.empty()) votedMap = m, votedUntil = wall + 10;
             const auto o = qw::readObituary(plain, names);
             if (!o && ((plain.starts_with("no weapon") && cvarInt("ignore_no_weapon")) || (plain.starts_with("not enough ammo") && cvarInt("ignore_not_enough_ammo")))) continue;
             if (const int how = cvarInt("scr_coloredfrags"); o && how) {  // 1: the shirt of each; 2: our side and the other
@@ -2723,6 +2729,10 @@ int main(int argc, char** argv) {
         hudScale = static_cast<float>(wantedScale(ph));
         const qw::SvcParser& ps = *parser();
         const int who = playing() ? ps.playernum : scene.tracked;
+        if (const bool ask = ezHud.shown("weaponstats"); session && session->active() && ask != weaponStatsAsked && !settings.info.contains("wpsx")) {
+            weaponStatsAsked = ask;
+            session->forward(std::string("setinfo \"wpsx\" \"") + (ask ? "1\"" : "\""));
+        }
         const int conLine = console.open ? static_cast<int>(static_cast<float>(ph) * static_cast<float>(settings.conSize) / 100 / hudScale) : 0;
         const bool late = wall - ezSeen.at > 0.02 || wall < ezSeen.at;
         if (hudStale || hudEditing != hudWasEditing || late || who != ezSeen.slot || ps.spectator != ezState.spectator || (demo != nullptr) != ezState.demo ||
@@ -2771,6 +2781,14 @@ int main(int argc, char** argv) {
             s.clock = static_cast<long long>(std::time(nullptr));
             s.blink = std::fmod(wall, 1.0) >= 0.5;
             s.fps = ezSeen.fps; s.minFps = ezSeen.minFps;
+            if (ezHud.shown("frametime")) s.frameTime = ezSeen.frameTime, s.slowestFrame = ezSeen.slowest;
+            if (wall < centerUntil && ezHud.shown("centerprint")) s.center = ps.centerprint;
+            if (s.standby && wall < votedUntil && (ps.models.size() < 2 || ps.models[1] != "maps/" + votedMap + ".bsp")) s.mapVote = votedMap;  // not once we are there
+            if (who >= 0 && ezHud.shown("weaponstats"))
+                for (size_t k = 0; k < s.weapons.size(); k++) {
+                    const auto& x = ps.weaponStats[static_cast<size_t>(who)][k];
+                    s.weapons[k] = {x.attacks, x.hits};
+                }
             s.demo = demo != nullptr;
             s.spectator = ps.spectator;
             s.network = session && session->active();
@@ -2866,6 +2884,7 @@ int main(int argc, char** argv) {
             hudWasEditing = hudEditing;
         }
         if (ezHud.box("speed")) hs.speed.clear();
+        if (ezHud.box("centerprint") && hs.center == centerText) hs.center.clear();
         if (ezHud.box("tracker")) hs.kills.clear();
         if (ezHud.shown("notify")) hs.notify.clear();
         hudPainter.draw(overlay, ezHud.quads, hudScale);
@@ -4495,6 +4514,7 @@ int main(int argc, char** argv) {
                 }
                 ezSeen.fps = static_cast<int>(fpsFrames / secs + 0.5);
                 ezSeen.minFps = slowest > 0 ? static_cast<int>(1 / slowest) : 0;
+                ezSeen.frameTime = secs * 1000 / fpsFrames, ezSeen.slowest = slowest * 1000;
                 netExtra.fps = static_cast<float>(fpsFrames / secs), netExtra.worstFrame = static_cast<float>(slowest * 1000);
                 slowest = 0;
                 screens->setFps(settings.hudStyle == "ezquake" && settings.showHud && ezHud.box("fps") ? "" : line);

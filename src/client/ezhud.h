@@ -65,6 +65,10 @@ struct EzHudState {
     std::vector<Due> due;
     bool dueKnown = false;
     std::string ownFrag;
+    double frameTime = 0, slowestFrame = 0;             // ms
+    std::string center;                                 // the server's message in the middle, while it lasts
+    std::string mapVote;                                // the map somebody asks for
+    std::array<std::array<int, 2>, 8> weapons{};        // attacks and hits: axe sg ssg ng sng gl rl lg
     std::vector<std::string> tracker, notify;
     struct Dot {
         float x, y;
@@ -109,6 +113,11 @@ std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const
 float damageLeap(float age, uint64_t k, float nearness, float at[2]);
 struct DamageTag { float x = 0, y = 0; std::string text; float alpha = 1; };
 std::vector<HudQuad> damageTags(const std::vector<DamageTag>& tags, float scale);
+
+// hud_weaponstats_format: %N the accuracy and #N the hits with weapon N, 1 (axe) to 8 (lg).
+std::string weaponStatsText(const std::string& format, const std::array<std::array<int, 2>, 8>& weapons);
+// "NAME suggests map dm3", "NAME would rather play on dm3" (KTX, readable text): dm3, or "".
+std::string votedMap(const std::string& print);
 
 // Every cvar of the elements that exist here, with ezQuake's defaults (part of scriptDefaults).
 const std::map<std::string, std::string>& hudDefaults();

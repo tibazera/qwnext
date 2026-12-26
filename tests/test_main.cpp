@@ -3150,7 +3150,34 @@ static void testEzHud() {
     hud.build(s);
     assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));
 
+    {   // the elements that appear only at their moment
+        std::map<std::string, std::string> was = v;
+        for (const char* e : {"frametime", "centerprint", "weaponstats", "mapvote", "scoreclock"}) v[std::string("hud_") + e + "_show"] = "1";
+        v["hud_frametime_place"] = "screen";
+        hud.configure(cvar);
+        EzHudState m = s;
+        m.hidden = false; m.center.clear(); m.mapVote.clear();
+        m.frameTime = 2.5; m.slowestFrame = 12;
+        hud.build(m);
+        assert(!hud.box("centerprint") && !hud.box("mapvote") && !hud.box("scoreclock") && hud.box("frametime") && hud.box("frametime")->w == 11 * 8);  // "12.0/2.5 ms"
+        m.center = "one\ntwo"; m.mapVote = "dm3"; m.weapons[7] = {200, 90};
+        hud.build(m);
+        assert(hud.box("centerprint") && hud.box("mapvote") && hud.box("weaponstats"));
+        m.hidden = true;
+        hud.build(m);
+        assert(hud.boxes.size() == 1 && hud.box("scoreclock"));
+        v["hud_scoreclock_format"] = "%Q %";  // not a letter strftime knows
+        hud.configure(cvar);
+        hud.build(m);
+        assert(hud.boxes.empty());
+        v = was;
+        hud.configure(cvar);
+        assert(weaponStatsText("rl:#7 lg:%8 %% #9%", m.weapons) == "rl:0 lg:45.0 % %" && weaponStatsText("%8", {}) == "0.0");
+        assert(votedMap("tiba suggests map dm6\n") == "dm6" && votedMap("x would rather play on e1m2") == "e1m2" && votedMap("x likes dm6").empty());
+    }
+
     SvcParser p{SvcEvents{}};
+    assert(p.readWeaponStats("//wps 3 lg 200 90\n") && p.weaponStats[3][7].hits == 90 && !p.readWeaponStats("//wps 32 lg 1 1") && !p.readWeaponStats("//wps 3 xx 1 1") && !p.readWeaponStats("//wps 3 lg 1"));
     assert(p.readQtvUser("//qul 4 7 \"ann b\"\n") && p.readQtvUser("//qul 1 9 \"bob\"") && p.readQtvUser("//qul 2 9 \"rob\"") && p.qtvUsers.size() == 2 && p.qtvUsers[7] == "ann b" && p.qtvUsers[9] == "rob");
     assert(p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 1 5") && !p.readQtvUser("//qul 9 5 \"x\"") && p.qtvUsers.size() == 1);
     assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);
