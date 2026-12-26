@@ -285,7 +285,8 @@ struct Screens::Impl {
     WatchView watch;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
-    std::vector<Moment> moments;
+    std::vector<Moment> moments, events;  // the ticks; the list below them
+    std::string eventKind;                // of the list: "" the moments, "mine" the deaths with the player on camera, "all" every death
     std::vector<Card> cards, tiles, crowd;  // Servidores, as a list and as pictures; Início
     Card quick;                             // the closest server with people and a place left
     std::string view;                       // menu_serverview: cards or list
@@ -675,6 +676,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<Moment>>();
     mc.Bind("moments", &m.moments);
+    mc.Bind("events", &m.events);
+    mc.Bind("event_kind", &m.eventKind);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -684,6 +687,11 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         if (a == "cmd") {  // an Ajustes row: the client runs the line like a console command
             if (ev.GetType() == "dblclick" && ev.GetTargetElement() && ev.GetTargetElement()->GetTagName() == "button") return;  // Watch in a picture whose double click plays
             ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            return;
+        }
+        if (a == "events") {
+            ip->eventKind = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            ip->menuModel.DirtyVariable("event_kind");
             return;
         }
         ip->optsFresh = 4;
@@ -2414,7 +2422,7 @@ void Screens::setWatch(const WatchState& w) {
     std::vector<Moment> moments;
     if (w.moments && !line.empty()) {
         std::vector<int> count(line.size());
-        for (const float t : w.moments->frags) count[std::min(static_cast<size_t>(std::max(t, 0.0f) / w.length * static_cast<double>(line.size())), line.size() - 1)]++;
+        for (const DemoDeath& d : w.moments->deaths) count[std::min(static_cast<size_t>(std::max(d.time, 0.0) / w.length * static_cast<double>(line.size())), line.size() - 1)]++;
         const int most = std::max(1, *std::max_element(count.begin(), count.end()));
         for (size_t k = 0; k < line.size(); k++) line[k].high = std::to_string(4 + 34 * count[k] / most) + "dp";
         for (const DemoMoment& e : w.moments->moments) {
@@ -2427,7 +2435,23 @@ void Screens::setWatch(const WatchState& w) {
         }
     }
     sync(m.menuModel, "segments", m.segments, line);
+    std::vector<Moment> events;
+    if (m.eventKind.empty()) events = moments;
+    else if (w.moments && !line.empty()) {
+        std::string me;
+        for (const WatchState::Player& p : w.players) if (p.on) me = p.name;
+        for (size_t k = 0; k < w.moments->deaths.size(); k++) {
+            const auto& [time, how] = w.moments->deaths[k];
+            if (m.eventKind == "mine" && (me.empty() || (how.killer != me && how.victim != me))) continue;
+            std::string gun = how.weapon;
+            if (gun.size() < 4 && gun != "axe") for (char& ch : gun) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+            const std::string whom = how.killer.empty() || how.suicide ? "" : how.victim.empty() ? m.t("teammate") : how.victim;
+            events.push_back({"demo_jump_kill " + std::to_string(k), clock(time), m.eventKind == "mine" && how.killer != me ? "p" : "k",
+                              how.killer.empty() ? how.victim : how.killer, gun + (gun.empty() || whom.empty() ? "" : "  ") + whom, "", w.time >= time});
+        }
+    }
     sync(m.menuModel, "moments", m.moments, moments);
+    sync(m.menuModel, "events", m.events, events);
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;

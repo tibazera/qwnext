@@ -11,7 +11,7 @@
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">type part of the name, folder or date</span></div>
     <button data-if="demo_query != ''" data-event-click="action('clear-search')">Clear</button>
   </div>
-  <div class="sv-main dm-main">
+  <div class="sv-main dm-main" data-class-sided="watch.demo">
     <div class="sv-list">
       <div class="sv-head">
         <span class="c-name">Demo</span>
@@ -30,7 +30,7 @@
         </card>
       </div>
     </div>
-    <div class="sv-side" data-if="watch.demo">
+    <div class="sv-side" data-if="watch.demo"><div class="wt-scroll">
       <div class="wt-now">{{ watch.title }}</div>
       <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"><i data-style-height="s.high"></i></wtseg></div>
       <div class="wt-ticks"><wtick data-for="e : moments" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
@@ -45,8 +45,13 @@
         <wtbtn data-event-click="action('cmd', 'cl_demospeed 4')">4x</wtbtn>
         <wtbtn data-event-click="action('resume')">Watch the demo</wtbtn>
       </div>
-      <div class="wt-moments" data-if="moments.size > 0"><wtm data-for="e : moments" data-class-past="e.past" data-event-click="action('cmd', e.cmd)"><span class="t">{{ e.time }}</span><b data-attr-class="e.kind"></b><span class="n">{{ e.who }}</span><span>{{ e.what }}</span></wtm></div>
-      <div class="wt"><template src="watch"/></div>
+      <div class="wt-cams" data-if="moments.size > 0">
+        <wtbtn data-class-on="event_kind == ''" data-event-click="action('events', '')">Highlights</wtbtn>
+        <wtbtn data-class-on="event_kind == 'mine'" data-event-click="action('events', 'mine')">On camera</wtbtn>
+        <wtbtn data-class-on="event_kind == 'all'" data-event-click="action('events', 'all')">Every kill</wtbtn>
+      </div>
+      <div class="wt-moments" data-if="moments.size > 0"><wtm data-for="e : events" data-class-past="e.past" data-event-click="action('cmd', e.cmd)"><span class="t">{{ e.time }}</span><b data-attr-class="e.kind"></b><span class="n">{{ e.who }}</span><span>{{ e.what }}</span></wtm></div>
+      <div class="wt"><template src="watch"/></div></div>
     </div>
   </div>
   <span id="status">{{ status }}</span>

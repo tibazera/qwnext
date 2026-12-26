@@ -87,4 +87,6 @@ Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do
 
 `demoMoments(arquivo, stop)` toca a demo inteira num segundo `DemoPlayer`, em outra thread, e devolve o tempo de cada frag e os **momentos**: quad, pentagrama e anel (com os frags feitos enquanto duraram), sequências de três frags ou mais com até 5 s entre um e outro, e as marcas da gravação. Uma sequência feita com um poder conta só no poder. Mortes saem do texto do servidor (`readObituary`); poderes, das estatísticas de cada jogador, que só o MVD tem. Numa demo de jogador (`.qwd`) aparecem os poderes dele e os frags de todos.
 
+A lista mostra os lances, as mortes com o jogador na câmera (cinza quando matou, vermelho quando morreu) ou todas. **`demo_jump_kill`** vai para 3 s antes da próxima morte feita por quem está na câmera, `back` volta e um número escolhe da lista.
+
 A busca começa quando a página Demos abre com uma demo tocando, ou no primeiro `demo_jump_moment`. Trocar de demo ou fechar o cliente a interrompe. Na página, a altura de cada barra é a quantidade de frags naquele trecho, os traços coloridos são os momentos e a lista leva a cada um. `MomentFinder` é a regra separada do arquivo, coberta por `testMoments`.

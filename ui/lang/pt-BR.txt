@@ -1021,3 +1021,6 @@ Watch two or four players at once. Works where the server recorded everyone: .mv
 One view = Uma visão
 Two views = Duas visões
 Four views = Quatro visões
+Highlights = Lances
+On camera = Na câmera
+Every kill = Todas as mortes

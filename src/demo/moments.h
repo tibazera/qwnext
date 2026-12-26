@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "client/obituary.h"
+
 namespace qw {
 
 struct DemoMoment {
@@ -14,15 +16,20 @@ struct DemoMoment {
     bool operator==(const DemoMoment&) const = default;
 };
 
+struct DemoDeath {
+    double time = 0;
+    Obituary how;
+};
+
 struct DemoMoments {
-    std::vector<float> frags;          // the time of each one
+    std::vector<DemoDeath> deaths;     // all of them, by time
     std::vector<DemoMoment> moments;   // by time
 };
 
 // Puts frags and powerups together; apart from the demo, so that a test can feed it.
 class MomentFinder {
 public:
-    void frag(double t, const std::string& killer);
+    void death(double t, const Obituary& how);
     void powerups(double t, const std::string& who, int items);  // STAT_ITEMS of a player, 0 when dead
     void mark(double t) { found_.moments.push_back({t, 'm', "", 0}); }
     DemoMoments finish();

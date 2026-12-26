@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "client/obituary.h"
 #include "client/scene.h"
 #include "client/script.h"
 #include "demo/player.h"
@@ -19,9 +18,10 @@ void MomentFinder::close(const Run& r) {
     if (r.frags >= kRun) found_.moments.push_back({r.from, 's', r.who, r.frags});
 }
 
-void MomentFinder::frag(double t, const std::string& killer) {
-    found_.frags.push_back(static_cast<float>(t));
-    if (killer.empty()) return;
+void MomentFinder::death(double t, const Obituary& how) {
+    found_.deaths.push_back({t, how});
+    const std::string& killer = how.killer;
+    if (killer.empty() || how.suicide || how.teamkill) return;
     for (const Held& h : held_) if (h.who == killer) found_.moments[h.at].frags++;
     if (std::any_of(held_.begin(), held_.end(), [&](const Held& h) { return h.who == killer; })) return;  // told by the powerup
     auto r = std::find_if(runs_.begin(), runs_.end(), [&](const Run& x) { return x.who == killer; });
@@ -59,7 +59,7 @@ DemoMoments demoMoments(const std::string& path, const std::atomic<bool>& stop) 
         for (const PlayerInfo& p : ps.players) names.push_back(p.userinfo.empty() ? "" : qwReadable(infoStr(p.userinfo, "name")));
         for (const ServerPrint& line : d.takePrints())
             if (line.level != 3)
-                if (const auto o = readObituary(plainText(line.text), names)) find.frag(d.time(), o->suicide || o->teamkill ? "" : o->killer);
+                if (const auto o = readObituary(plainText(line.text), names)) find.death(d.time(), *o);
         for (size_t i = 0; i < names.size(); i++) {
             if (names[i].empty() || (!ps.mvd && (ps.spectator || i != static_cast<size_t>(ps.playernum)))) continue;  // a player's own recording tells only of that one
             const auto& stats = ps.mvd ? ps.playerStats[i] : ps.stats;

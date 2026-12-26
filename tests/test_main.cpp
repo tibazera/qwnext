@@ -873,18 +873,20 @@ static void testSpawn() {
 static void testMoments() {
     qw::MomentFinder f;
     f.powerups(10, "ana", 4194304);  // quad, two frags in it and one after
-    f.frag(12, "ana");
-    f.frag(13, "ana");
+    const auto frag = [&](double t, const char* who) { f.death(t, {who, "caio", "rl"}); };
+    frag(12, "ana");
+    frag(13, "ana");
     f.powerups(40, "ana", 0);
-    f.frag(41, "ana");
-    for (const double t : {50, 54, 58}) f.frag(t, "bia");  // a run
-    f.frag(70, "bia");                                     // too late for it, and too few
-    f.frag(71, "");                                        // a fall
+    frag(41, "ana");
+    for (const double t : {50, 54, 58}) frag(t, "bia");  // a run
+    frag(70, "bia");                                     // too late for it, and too few
+    f.death(71, {"ana", "", "rl", false, true});           // of their own team: no frag
+    frag(72, "");                                        // a fall
     f.mark(60);
     f.powerups(80, "bia", 4194304 | 1048576);
     const auto r = f.finish();
     const std::vector<qw::DemoMoment> want = {{10, 'q', "ana", 2}, {50, 's', "bia", 3}, {60, 'm', "", 0}, {80, 'q', "bia", 0}, {80, 'p', "bia", 0}};
-    assert(r.moments == want && r.frags.size() == 8);
+    assert(r.moments == want && r.deaths.size() == 9);
     std::atomic<bool> stop{false};
     assert(qw::demoMoments("no such file.mvd", stop).moments.empty());
 }

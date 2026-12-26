@@ -795,7 +795,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
-        "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment",
+        "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
@@ -1819,22 +1819,30 @@ int main(int argc, char** argv) {
             console.print(at < 0 ? back ? "demo_jump_mark: no mark before this" : "demo_jump_mark: no more marks" : "Mark at " + qw::numberText(std::round(at * 10) / 10) + " s");
             return;
         }
-        if (c == "demo_jump_moment") {  // demo_jump_moment [back|NUMBER]: 3 s before the next powerup, run of frags or mark, and to who did it
-            if (!demo) { console.print("demo_jump_moment: during a demo"); return; }
+        if (c == "demo_jump_moment" || c == "demo_jump_kill") {  // [back|NUMBER]: 3 s before the next powerup, run of frags or mark, and to who did it; or kill of the player on camera
+            if (!demo) { console.print(c + ": during a demo"); return; }
             const qw::DemoMoments* all = seeker.of(demoFile);
-            if (!all) { console.print("demo_jump_moment: still reading the demo, try again"); return; }
+            if (!all) { console.print(c + ": still reading the demo, try again"); return; }
             const bool back = w.size() > 1 && qw::lowerName(w[1]) == "back";
-            const qw::DemoMoment* to = nullptr;
+            struct Stop { double time; std::string who; };
+            std::vector<Stop> stops;
             const bool counted = w.size() > 1 && !back;  // from the list of the Demos page
-            if (const size_t n = counted ? std::strtoul(w[1].c_str(), nullptr, 10) : 0; counted && n < all->moments.size()) to = &all->moments[n];
-            for (const qw::DemoMoment& e : all->moments) {
+            if (c == "demo_jump_moment") for (const qw::DemoMoment& e : all->moments) stops.push_back({e.time, e.who});
+            else {
+                const std::string me = scene.tracked < 0 ? "" : qw::qwReadable(qw::infoStr(demo->parser().players[static_cast<size_t>(scene.tracked)].userinfo, "name"));
+                for (const qw::DemoDeath& e : all->deaths)
+                    if (counted || (e.how.killer == me && !e.how.suicide && !e.how.teamkill)) stops.push_back({e.time, e.how.killer.empty() ? e.how.victim : e.how.killer});
+            }
+            const Stop* to = nullptr;
+            if (const size_t n = counted ? std::strtoul(w[1].c_str(), nullptr, 10) : 0; counted && n < stops.size()) to = &stops[n];
+            for (const Stop& e : stops) {
                 if (counted) break;
                 const double at = std::max(e.time - 3, 0.0);
                 if (back ? at < demo->time() - 2 : at > demo->time() + 0.5) { to = &e; if (!back) break; }
             }
-            if (!to) { console.print(back ? "demo_jump_moment: nothing before this" : "demo_jump_moment: nothing more"); return; }
+            if (!to) { console.print(c + (back ? ": nothing before this" : ": nothing more")); return; }
             runCommand({"demo_jump", qw::numberText(std::max(to->time - 3, 0.0))});
-            if (to->kind != 'm') runCommand({"track", to->who});
+            if (!to->who.empty()) runCommand({"track", to->who});
             return;
         }
         if (c == "demo_jump_end") {

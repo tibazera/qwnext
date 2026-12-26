@@ -26,7 +26,7 @@ wtseg { display: block; position: relative; flex: 1; height: 40dp; border-right:
 wtseg i { display: block; position: absolute; left: 0; right: 0; bottom: 0; background-color: #ffffff50; }
 wtseg.past i { background-color: #ff8c1a; }
 wtseg:hover { background-color: #ffffff50; }
-.wt-ticks { flex: 0 0 12dp; height: 12dp; position: relative; margin-top: 2dp; }
+.wt-ticks { display: block; flex: 0 0 12dp; height: 12dp; position: relative; margin-top: 2dp; }
 wtick { display: block; position: absolute; top: 0; width: 5dp; height: 12dp; margin-left: -2dp; cursor: pointer; background-color: #ffffffa0; }
 wtick:hover { background-color: #ffffff; }
 .wt-moments { flex: 0 1 190dp; min-height: 56dp; overflow-y: auto; margin-bottom: 10dp; }
@@ -41,3 +41,9 @@ wtick.q, wtm b.q { background-color: #4a8cff; }
 wtick.p, wtm b.p { background-color: #ff4a3c; }
 wtick.r, wtm b.r { background-color: #ffd34a; }
 wtick.m, wtm b.m { background-color: #5ae08c; }
+/* The Demos page has more above the cameras than a small window holds: the side scrolls as one. */
+.wt-scroll { display: block; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.wt-scroll .wt-moments { display: block; height: 190dp; }
+.wt-scroll .wt { display: block; }
+.wt-scroll .wt-list { overflow-y: visible; }
+@media (max-width: 1500dp) { #sv .sided .sv-list .c-state { display: none; } }
