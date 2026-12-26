@@ -701,6 +701,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         else if (!shines && !fullbright_) {  // most of what a map shows stands still: looked up once
             if (!lasting->lit) lasting->light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f), lasting->lit = lit_, std::copy_n(se.origin, 3, lasting->at);
             de.light = lasting->light;
+            de.shaded = true;
         }
         if (isBody(se.model) && se.colors >= 0) {  // r_fullbrightSkins
             de.light = std::max(de.light, (8 + 120 * skinLight) / 128);

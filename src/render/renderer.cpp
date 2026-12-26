@@ -123,7 +123,7 @@ struct PushConstants {
     float time;     // seconds (water warp, sky scroll)
     float kind;     // 0 = plain, 1 = turbulent water/slime/lava ("*" textures), 2 = sky ("sky*"), 0.25 = holes ("{" textures)
     float lerp;     // alias models: 0 = previous pose (binding 1), 1 = current pose
-    float pad[2];
+    float shade[2];  // alias models: see world.vert
     float tint[3];  // coloured lights on alias models: added to ambient per channel
     float pad2;
 };
@@ -1254,6 +1254,7 @@ public:
     void setGamma(float g) override { gamma_ = g; }
     void setFog(const Fog& f) override { fog_ = f; }
     void setShadows(const std::vector<std::array<float, 4>>& s) override { shadows_ = s; }
+    void setModelShade(int mode) override { modelShade_ = mode; }
     void setCaustics(float s) override { caustics_ = std::clamp(s, 0.0f, 2.0f); }
     void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.5f, 3.0f); }
     void setContrast(float c) override { contrast_ = std::clamp(c, 1.0f, 3.0f); }
@@ -1313,6 +1314,7 @@ public:
     void setFastTurb(bool on) override { fastTurb_ = on; }
     Fog fog_;
     float mapLight_ = 1, caustics_ = 0;
+    int modelShade_ = 0;
     std::vector<std::array<float, 4>> shadows_;
     float gamma_ = 1, contrast_ = 1, water_ = 0;
     int refraction_ = 0;
@@ -2958,6 +2960,11 @@ private:
             for (float& l : level) l = std::min(l, 1.5f);  // GLQuake caps shadelight at 192
             pc.ambient = level[0];
             for (int k = 0; k < 3; k++) pc.tint[k] = level[k] - level[0];
+            pc.shade[0] = pc.shade[1] = 0;
+            if (modelShade_ && e.shaded && !e.fullLight && !md.sprite) {  // from (1, 0, 1) in the world, as in ezQuake
+                const float yaw = e.angles[1] * 3.14159265f / 180, reach = modelShade_ > 1 ? 1.41421356f : 0.70710678f;
+                pc.shade[0] = std::cos(yaw) * reach, pc.shade[1] = -std::sin(yaw) * reach;
+            }
             const VkBuffer bufs[2] = {md.vbuf.buf, md.vbuf.buf};
             const uint32_t prev = e.pose2 < md.poses ? e.pose2 : e.pose;
             const VkDeviceSize offs[2] = {VkDeviceSize(e.pose) * md.vertsPerPose * sizeof(WorldVertex),
@@ -2972,6 +2979,7 @@ private:
             if ((e.shell >= 0 || (e.outline >= 0 && outlineModels_ > 0)) && !seeThrough && !md.sprite && !e.inHand) {  // its far side, a little larger, in one colour
                 const float light = pc.ambient;
                 pc.kind = 8;
+                pc.shade[0] = pc.shade[1] = 0;
                 pc.ambient = (e.shell >= 0 ? float(h) / 540 : outlineModels_) * pixel;  // a shell: 2 pixels at 1080 lines
                 paint(e.shell >= 0 ? e.shell : e.outline);
                 vkCmdSetCullMode(cmd_, VK_CULL_MODE_FRONT_BIT);
@@ -2983,6 +2991,7 @@ private:
           }
         };
         drawModels(false);
+        pc.shade[0] = pc.shade[1] = 0;
         vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);  // the sky and the water: models leave their own there
         if (skyLeft) {  // after all that is solid, so no hidden pixel of it is worked out
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, (boxed ? boxPipeline_ : skyPipeline_)[hdr]);

@@ -5089,6 +5089,7 @@ int main(int argc, char** argv) {
             r->setFastTurb(settings.fastTurb);
             r->setShadows(hasSource() ? qw::shadowsOf(scene, cvarInt("r_shadows"), cam.origin) : std::vector<std::array<float, 4>>{});
             r->setRefraction(static_cast<int>(cvarFloat("r_refraction")));
+            r->setModelShade(cvarInt("gl_smoothmodels") == 1 ? 1 : cvarInt("gl_smoothmodels") == 0 ? 2 : 0);
             r->setCaustics(settings.fastTurb ? 0.0f : cvarFloat("gl_caustics"));
             r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail")) : std::vector<qw::DrawLight>{});
         }

@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec2 shade; vec3 tint; } pc;  // shade: where the light of an alias model comes from, seen from the model (the height is 0.7), zero = from everywhere, twice as long = in facets
 layout(location = 0) in vec3 pos;
 layout(location = 1) in vec2 st;
 layout(location = 2) in vec2 lm;
@@ -38,6 +38,6 @@ void main() {
     if (pc.kind > 7.5) p += unpack(lm) * pc.ambient * max((pc.mvp * vec4(p, 1.0)).w, 0.0);  // the hull of an outline
     gl_Position = pc.mvp * vec4(p, 1.0);
     uv = st / pc.texSize;
-    lmuv = lm;
+    lmuv = pc.shade == vec2(0.0) ? lm : vec2(1.0 + 0.4 * dot(unpack(lm), vec3(pc.shade, 0.7071)), 0.0);
     wpos = p;
 }

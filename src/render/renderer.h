@@ -31,6 +31,7 @@ struct DrawEntity {
     int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
     int xray = -1;        // 0xRRGGBB, blended over the world where the world hides it, -1 = none
     int shell = -1;       // 0xRRGGBB of a wide bright line around it, wins over outline (gl_powerupshells), -1 = none
+    bool shaded = false;  // its light comes from a side (setModelShade)
     float glow = 1;       // below 1 less of the extra light that fullbright texels have with bloom (0 = none)
     float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
@@ -179,6 +180,7 @@ public:
     virtual void setFog(const Fog& f) = 0;
     virtual void setShadows(const std::vector<std::array<float, 4>>& s) = 0;  // round ones on the floor under these points, at most 32: x y z radius
     virtual void setCaustics(float strength) = 0;  // moving light on walls and floors under water, 0 = none
+    virtual void setModelShade(int mode) = 0;  // DrawEntity::shaded: 0 the same light on every side, 1 smooth, 2 in facets
     virtual void setMapLight(float times) = 0;  // gl_modulate: what the light baked in the map is multiplied by
     virtual void setContrast(float c) = 0;  // v_contrast: what the scene is multiplied by, 1 = as it is
     virtual void setFastSky(bool on) = 0;

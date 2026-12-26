@@ -1,5 +1,5 @@
 #version 450
-layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
+layout(push_constant) uniform PC { mat4 mvp; vec2 texSize; float lit; float ambient; vec3 eye; float time; float kind; float lerp; vec2 shade; vec3 tint; } pc;  // kind: 0 plain, 0.25 plain with holes (a = 0), 1 water, 2 sky, 3 sprite, 4 flat sky, 5 flat wall, 6 flat liquid, 7 QWNext water (ambient = opacity), 8 and 9 outlines (tint = colour), -1..0 plain, see-through: minus its opacity
 layout(constant_id = 0) const bool kPlain = false;  // a pipeline for kind 0 alone: short, and with no discard the depth test comes first
 #ifdef REFRACT  // kind 7 alone, r_refraction: set 1 holds the picture without the water, set 3 its depth
 #define KIND 7.0
@@ -189,6 +189,8 @@ void paint() {
         if (dl.count.w > 0.0 && most > 0.0) dyn *= dl.count.w * (1.0 - exp(-most / dl.count.w)) / most;  // a flash beside a wall keeps its colour
         light = min(light + dyn, 2.0);  // R_BuildLightMap stops at twice the texture
     }
+    else if (pc.shade != vec2(0.0))  // an alias model, lit from above and one side
+        light *= dot(pc.shade, pc.shade) < 1.0 ? lmuv.x : 1.0 - 0.4 * dot(normalize(cross(dFdx(wpos), dFdy(wpos))), vec3(pc.shade * 0.5, 0.7071));
     color = vec4(pow(t.rgb * mix(light, vec3(1.0), t.a), vec3(dl.count.y)) * dl.look.x * (1.0 + t.a * dl.count.z * (1.0 + min(pc.lit, 0.0))), 1.0) * (KIND < 0.0 ? -KIND : 1.0);
 }
 void fogged() {
