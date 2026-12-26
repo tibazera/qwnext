@@ -384,7 +384,7 @@ def coffer(n, field, rim, stars, seed):  # a panel of a dome: night, with a gilt
     return c * relief(h)[..., None] * (0.72 + 0.28 * smooth(0.11, 0.26, e) + 0.28 * (e < 0.11))[..., None]
 
 
-tex('cf_hub', 1024, 256)(lambda n: coffer(n, (30, 62, 104), (222, 208, 184), True, 120))
+tex('cf_hub', 1024, 256)(lambda n: coffer(n, (30, 62, 104), (24, 48, 82), True, 120))
 tex('cf_weapons', 1024, 256)(lambda n: coffer(n, (216, 204, 184), (132, 80, 46), False, 121))
 tex('cf_armour', 1024, 256)(lambda n: coffer(n, (118, 28, 28), (214, 164, 86), True, 122))
 tex('cf_supplies', 1024, 256)(lambda n: coffer(n, (222, 226, 214), (196, 152, 98), False, 123))
