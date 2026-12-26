@@ -12,6 +12,11 @@
     <wtbtn data-event-click="action('cmd', 'track prev')">Previous</wtbtn>
     <wtbtn data-event-click="action('cmd', 'track next')">Next</wtbtn>
   </div>
+  <div class="wt-cams" data-if="watch.can_split">
+    <wtbtn data-class-on="watch.views == 1" data-event-click="action('cmd', 'set cl_multiview 0')">One view</wtbtn>
+    <wtbtn data-class-on="watch.views == 2" data-event-click="action('cmd', 'set cl_multiview 2')">Two views</wtbtn>
+    <wtbtn data-class-on="watch.views == 4" data-event-click="action('cmd', 'set cl_multiview 4')">Four views</wtbtn>
+  </div>
   <div class="wt-head"><span class="w-name">Player</span><span class="w-num">Frags</span><span class="w-num">Health</span><span class="w-num">Armour</span><span class="w-arm">Weapons</span></div>
   <div class="wt-list">
     <wtrow data-for="p : watch_players" data-class-on="p.on" data-class-head="p.head" data-class-dead="p.dead" data-event-click="action('cmd', p.cmd)">

@@ -121,6 +121,13 @@ public:
     // the renderer owns it from then on. present() draws exactly like renderOffscreen, then blits the image to the
     // swapchain (so captures and the window share one draw path). Width/height are the drawable size in pixels;
     // 0 (minimised) skips the frame.
+    // Split screen: the picture is cut into 1 + others.size() parts (viewPart) and the camera of the frame gets the first.
+    // Lights, particles and effects are the same in all. Stays until changed; at most 3.
+    struct View {
+        Camera cam;
+        std::vector<DrawEntity> entities;
+    };
+    virtual void setViews(std::vector<View> others) = 0;
     virtual void* vkInstance() const = 0;  // VkInstance
     virtual bool attachSurface(uint64_t surface, std::string& err) = 0;  // VkSurfaceKHR
     virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,

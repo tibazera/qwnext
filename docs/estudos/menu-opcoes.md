@@ -207,7 +207,7 @@ Levantamento feito para o menu do QWNext cobrir tudo o que os outros clientes of
 
 **Demo Playback**
 
-- [ ] Multiview (`cl_multiview`)
+- [x] Multiview (`cl_multiview`)
 - [ ] Display HUD (`cl_mvdisplayhud`)
 - [ ] HUD Flip (`cl_mvhudflip`)
 - [ ] HUD Vertical (`cl_mvhudvertical`)

@@ -973,6 +973,7 @@ public:
         uiTextures_[handle] = UiTexture{};
     }
 
+    void setViews(std::vector<View> others) override { views_ = std::move(others); if (views_.size() > 3) views_.resize(3); }
     void* vkInstance() const override { return instance_; }
 
     bool attachSurface(uint64_t surface, std::string& err) override {
@@ -2019,7 +2020,19 @@ private:
         ri.pColorAttachments = &ca;
         ri.pDepthAttachment = &da;
         vkCmdBeginRendering(cmd_, &ri);
-        setView(w, h);
+        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxPipeline_[hdr]);
+        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxLayout_, 0, 1, &depthSet_, 0, nullptr);
+        const VkDeviceSize zero = 0;
+        vkCmdBindVertexBuffers(cmd_, 0, 1, &fxBuf_.buf, &zero);
+        eachView(cam, {}, w, h, [&](const Camera& c, const auto&, uint32_t vw, uint32_t vh) { drawFxOf(c, vw, vh, hdr); });
+        if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
+        vkCmdEndRendering(cmd_);
+        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                     depthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, depthStages,
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    }
+
+    void drawFxOf(const Camera& cam, uint32_t w, uint32_t h, bool hdr) {
         FxPush pc{};
         const Mat4 m = viewProjection(cam, float(w) / float(h));
         std::memcpy(pc.mvp, m.data(), sizeof pc.mvp);
@@ -2033,25 +2046,32 @@ private:
         pc.depthB = -zn * zf / (zf - zn);
         pc.boost = hdr ? 1.7f : 1.0f;
         pc.pixel = std::tan(cam.fovX * 3.14159265f / 360) / float(w);
-        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxPipeline_[hdr]);
-        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxLayout_, 0, 1, &depthSet_, 0, nullptr);
         vkCmdPushConstants(cmd_, fxLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-        const VkDeviceSize zero = 0;
-        vkCmdBindVertexBuffers(cmd_, 0, 1, &fxBuf_.buf, &zero);
         const uint32_t first = static_cast<uint32_t>(fxTail_ % kMaxFx), n = static_cast<uint32_t>(fxHead_ - fxTail_);
         const uint32_t part = std::min<uint32_t>(n, static_cast<uint32_t>(kMaxFx) - first);  // the ring may wrap
         vkCmdDraw(cmd_, 6, part, 0, first);
         if (n > part) vkCmdDraw(cmd_, 6, n - part, 0, 0);
-        if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
-        vkCmdEndRendering(cmd_);
-        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
-                     depthStages | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, depthStages,
-                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    }
+
+    // Runs draw(camera, entities, width, height) for each view, with setView moved to its part of the picture.
+    template <class F>
+    void eachView(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, const F& draw) {
+        for (viewAt_ = 0; viewAt_ <= views_.size(); viewAt_++) {
+            const auto [x, y, pw, ph] = viewPart(viewAt_, views_.size() + 1, w, h);
+            Camera c = viewAt_ ? views_[viewAt_ - 1].cam : cam;
+            if (!views_.empty()) c.fovX = partFov(c.fovX, float(w) / float(h), float(pw) / float(ph));
+            partX_ = x, partY_ = y;
+            setView(pw, ph);
+            draw(c, viewAt_ ? views_[viewAt_ - 1].entities : entities, pw, ph);
+        }
+        viewAt_ = 0;
+        partX_ = partY_ = 0;
+        setView(w, h);
     }
 
     void setView(uint32_t w, uint32_t h, float maxDepth = 1) {
-        const VkViewport vp{0, 0, float(w), float(h), 0, maxDepth};
-        const VkRect2D sc{{0, 0}, {w, h}};
+        const VkViewport vp{float(partX_), float(partY_), float(w), float(h), 0, maxDepth};
+        const VkRect2D sc{{int32_t(partX_), int32_t(partY_)}, {w, h}};
         vkCmdSetViewport(cmd_, 0, 1, &vp);
         vkCmdSetScissor(cmd_, 0, 1, &sc);
     }
@@ -2340,7 +2360,7 @@ private:
         if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_ * 1.14f);  // the weight of the level that is not there
         else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, easu_, 1, 0.2f);  // AMD's own default
         else if (pass == Pass::Smooth) drawPost(fxaaPipeline_[1], sceneSet_, scene_, 0, kSmoothSpots);
-        else if (vbuf_.buf && pass == Pass::Scene) drawScene(cam, entities, w, h, hdr);  // no world yet (menu before any map): overlay only
+        else if (vbuf_.buf && pass == Pass::Scene) eachView(cam, entities, w, h, [&](const Camera& c, const std::vector<DrawEntity>& e, uint32_t vw, uint32_t vh) { drawScene(c, e, vw, vh, hdr); });  // no world yet (menu before any map): overlay only
         if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
         vkCmdEndRendering(cmd_);
     }
@@ -2541,7 +2561,7 @@ private:
     void drawParticles(const Camera& cam, const Mat4& m) {
         if (particles_.empty() || paletteTex_ < 0) return;
         const size_t n = std::min<size_t>(particles_.size(), 65536);
-        const VkDeviceSize bytes = n * 6 * sizeof(WorldVertex);
+        const VkDeviceSize bytes = n * 6 * sizeof(WorldVertex) * (1 + views_.size());  // each view turns them to its own camera
         if (!partVerts_.buf || partVerts_.size < bytes) {
             idleOrThrow();
             destroy(partVerts_);
@@ -2549,7 +2569,8 @@ private:
         }
         float f[3], r[3], u[3];
         angleVectors(cam.angles, f, r, u);
-        auto* v = static_cast<WorldVertex*>(partVerts_.map);
+        const size_t first = viewAt_ * n * 6;
+        auto* v = static_cast<WorldVertex*>(partVerts_.map) + first;
         for (size_t i = 0; i < n; i++) {
             const DrawParticle& p = particles_[i];
             float d = 0;
@@ -2574,9 +2595,12 @@ private:
         pc.texSize[1] = 1;
         pc.ambient = 1;
         vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
-        vkCmdDraw(cmd_, static_cast<uint32_t>(n * 6), 1, 0, 0);
+        vkCmdDraw(cmd_, static_cast<uint32_t>(n * 6), 1, static_cast<uint32_t>(first), 0);
     }
 
+    std::vector<View> views_;                  // setViews
+    size_t viewAt_ = 0;                        // the one being drawn, 0 = the camera of the frame
+    uint32_t partX_ = 0, partY_ = 0;           // where its part of the picture begins
     std::vector<std::function<void()>> cleanup_;  // device-lifetime objects, destroyed in reverse order
     std::atomic<unsigned> messages_{0};
     VkInstance instance_ = VK_NULL_HANDLE;

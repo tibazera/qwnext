@@ -64,6 +64,12 @@ struct HudState {
             std::string kind, text, left, top, color, turn;  // kind: its classes in broadcast.rml; turn: where a player looks, as a transform
             bool operator==(const Mark&) const = default;
         };
+        struct View {  // cl_multiview: the caption of one view
+            Player player;
+            std::string gun, color, left, top, width, height;  // its part of the screen, in percent
+            bool operator==(const View&) const = default;
+        };
+        std::vector<View> views;
         std::string mapImage;  // "" = no small map
         std::vector<Mark> marks;
         bool on = false, ending = false;

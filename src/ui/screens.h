@@ -37,6 +37,8 @@ struct WatchState {
     bool live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title;
     double time = 0, length = 0, speed = 1;  // of a demo
+    bool canSplit = false;  // cl_multiview works here
+    int views = 1;
     std::vector<Player> players;
     const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
 };

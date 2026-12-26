@@ -22,6 +22,7 @@
 #include "client/nettrace.h"
 #include "net/route.h"
 #include "client/pacing.h"
+#include "render/camera.h"
 #include "demo/moments.h"
 #include "demo/qwd.h"
 #include "client/console.h"
@@ -886,6 +887,15 @@ static void testMoments() {
     assert(r.moments == want && r.frags.size() == 8);
     std::atomic<bool> stop{false};
     assert(qw::demoMoments("no such file.mvd", stop).moments.empty());
+}
+
+static void testViewParts() {
+    using P = std::array<uint32_t, 4>;
+    assert((qw::viewPart(0, 1, 1920, 1080) == P{0, 0, 1920, 1080}));
+    assert((qw::viewPart(0, 2, 1920, 1080) == P{0, 0, 959, 1080}) && (qw::viewPart(1, 2, 1920, 1080) == P{961, 0, 959, 1080}));
+    assert((qw::viewPart(3, 4, 1920, 1080) == P{961, 541, 959, 539}) && (qw::viewPart(2, 3, 1920, 1080) == P{0, 541, 959, 539}));
+    for (size_t k = 0; k < 4; k++) { const P p = qw::viewPart(k, 4, 641, 361); assert(p[0] + p[2] <= 641 && p[1] + p[3] <= 361); }
+    assert(std::fabs(qw::partFov(90, 2, 2) - 90) < 0.01f && std::fabs(qw::partFov(90, 2, 1) - 53.13f) < 0.01f);
 }
 
 static void testLightstyle() {
@@ -3246,6 +3256,7 @@ int main() {
     testSpawn();
     testLightstyle();
     testMoments();
+    testViewParts();
     testDemoPlayer();
     testMapChecksums();
     testMdl();

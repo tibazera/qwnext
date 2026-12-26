@@ -196,6 +196,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_save", "Type a name after cfg_save and press Enter. It shows in the list above."},
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
+        {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
         {"viewer_map", "The map in the corner of the broadcast HUD: who is where, where they look, and which items are up."},
         {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
@@ -275,6 +276,8 @@ struct Moment {  // of a demo, below its timeline
 struct WatchView {
     bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title, time, length, speed;
+    bool canSplit = false;
+    int views = 1;
     bool operator==(const WatchView&) const = default;
 };
 
@@ -640,6 +643,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         w.RegisterMember("time", &WatchView::time);
         w.RegisterMember("length", &WatchView::length);
         w.RegisterMember("speed", &WatchView::speed);
+        w.RegisterMember("can_split", &WatchView::canSplit);
+        w.RegisterMember("views", &WatchView::views);
     }
     if (auto p = mc.RegisterStruct<WatchState::Player>()) {
         p.RegisterMember("name", &WatchState::Player::name);
@@ -868,6 +873,14 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         for (const auto& [name, member] : {std::pair{"kind", &K::kind}, {"text", &K::text}, {"left", &K::left}, {"top", &K::top}, {"color", &K::color}, {"turn", &K::turn}}) k.RegisterMember(name, member);
     }
     hc.RegisterArray<std::vector<HudState::Cast::Mark>>();
+    if (auto v = hc.RegisterStruct<HudState::Cast::View>()) {
+        using V = HudState::Cast::View;
+        v.RegisterMember("p", &V::player);
+        for (const auto& [name, member] : {std::pair{"gun", &V::gun}, {"color", &V::color}, {"left", &V::left}, {"top", &V::top}, {"width", &V::width}, {"height", &V::height}})
+            v.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::View>>();
+    hc.Bind("bc_views", &m.cast.views);
     hc.Bind("bc_marks", &m.cast.marks);
     hc.Bind("bc_mapimage", &m.cast.mapImage);
     hc.Bind("bc_on", &m.cast.on);
@@ -1344,6 +1357,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD while watching", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"Live games", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
             pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
@@ -2128,6 +2142,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "bc_a", m.cast.a, c.a);
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
+        sync(m.hudModel, "bc_views", m.cast.views, c.views);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
         std::vector<HudState::Cast::Mark> marks = c.marks;  // the list only grows, with hidden ones at the end: RmlUi complains of each row of a shorter one
         if (marks.size() < m.cast.marks.size()) marks.resize(m.cast.marks.size(), {"off", "", "0", "0", "#ffffff", "none"});
@@ -2391,7 +2406,7 @@ void Screens::setWatch(const WatchState& w) {
     };
     char speed[24];
     std::snprintf(speed, sizeof speed, "%gx", w.speed);
-    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed};
+    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed, w.canSplit, w.views};
     std::vector<Segment> line;
     for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
     sync(m.menuModel, "watch", m.watch, v);

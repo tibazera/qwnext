@@ -62,6 +62,15 @@
 #bc-ammo pool.act { background-color: #ffffff20; border-color: #ffffff50; }
 #bc-ammo pip { display: block; width: 0.463vh; height: 2.222vh; border-radius: 0.185vh; margin-right: 0.741vh; }
 #bc-ammo i { display: block; font-style: normal; font-weight: bold; font-size: 1.019vh; margin-left: 0.741vh; color: #6f8265; }
+/* Split screen (cl_multiview): a caption at the foot of each view. */
+#bc bv { display: block; position: absolute; }
+#bc bv .glass { position: absolute; left: 50%; bottom: 1.6vh; width: 44vh; height: 4.4vh; margin-left: -22vh; display: flex; align-items: center; border-radius: 0.8vh; }
+#bc bv tc { display: block; width: 0.6vh; height: 2.8vh; margin: 0 1.2vh; border-radius: 0.3vh; }
+#bc bv .who { flex: 1; min-width: 0; font-size: 2.2vh; line-height: 4.4vh; overflow: hidden; white-space: nowrap; }
+#bc bv .me .who { color: #6cc24a; }
+#bc bv .v { width: 6vh; text-align: right; font-size: 2.8vh; line-height: 4.4vh; }
+#bc bv .g { width: 6.6vh; padding-right: 1.4vh; text-align: right; font-size: 2vh; line-height: 4.4vh; color: #a3b59a; }
+#bc bv .dead { opacity: 0.5; }
 /* The small map (viewer_map): a picture of the map with everything that matters on it. */
 #bc-map { position: absolute; left: 2vh; bottom: 2vh; width: 43vh; height: 43vh; }
 #bc-map .plan { display: block; width: 43vh; height: 43vh; opacity: 0.94; }
@@ -88,6 +97,7 @@
 </head>
 <body>
 <div id="bc" data-if="bc_on">
+  <bv data-for="v : bc_views" data-style-left="v.left == '' ? '0' : v.left" data-style-top="v.top == '' ? '0' : v.top" data-style-width="v.width == '' ? '0' : v.width" data-style-height="v.height == '' ? '0' : v.height"><div class="glass" data-class-me="v.p.me" data-class-dead="v.p.dead"><tc data-style-background-color="v.color == '' ? '#6f8265' : v.color"></tc><span class="who">{{ v.p.name }}</span><span data-attr-class="'v big hp ' + v.p.health_look">{{ v.p.health }}</span><span data-attr-class="'v big ar ' + v.p.armor_look">{{ v.p.armor }}</span><span class="g">{{ v.gun }}</span></div></bv>
   <div id="bc-score" class="mid" data-if="bc_b.frags != ''"><div class="glass">
     <sq data-style-background-color="bc_a.top == '' ? 'transparent' : bc_a.top"></sq><span class="nm big" data-style-color="bc_a.top == '' ? '#e9efe2' : bc_a.top">{{ bc_a.name }}</span><span class="fr big">{{ bc_a.frags }}</span>
     <span class="sep">:</span>

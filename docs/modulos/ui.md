@@ -296,6 +296,16 @@ A tela para quem assiste, com o desenho do modo broadcast do unezQuake (PR 54, n
 - **Ao vivo sem MVD**, o servidor só informa vida e armadura de quem está na câmera e do que o KTX manda dos times; dos outros a coluna fica vazia.
 - **Tamanho:** tudo em `vh`, então ocupa a tela igual em qualquer resolução.
 
+### Tela dividida (`cl_multiview`)
+
+`cl_multiview` 2 mostra dois jogadores lado a lado; 3 ou 4, quatro quartos; 0 (padrão), um só. Fica em Ajustes, em HUD, e nos botões **Uma visão**, **Duas visões** e **Quatro visões** das câmeras da página Demos.
+
+- **Onde vale:** demos `.mvd` e QTV, em que o servidor conta de todos. Numa demo de jogador, ao vivo por conexão direta, com a câmera livre e no intervalo, a tela fica inteira.
+- **Quem aparece:** a primeira visão é a de sempre (`track`, câmera automática). Quem já tem uma visão fica nela; seguir alguém que está em outra troca as duas de lugar. Uma visão vaga vai para o time menos visto e, nele, para quem tem mais frags.
+- **Na tela:** placar, relógio, mortes e uma legenda por visão, com nome, vida, armadura e arma, mesmo com `hud_broadcast 0`. Times, mapa pequeno, mira, nomes sobre os jogadores e as cores de dano e de líquido saem, porque são de um jogador só.
+- **Som, balanço do corpo e `cl_chasecam`:** só da primeira visão.
+- **Desenho:** `Renderer::setViews`, uma passada com um recorte por visão (`viewPart`), então brilho, FXAA e FSR rodam uma vez. O ângulo vertical é o mesmo da tela inteira (`partFov`). As sombras redondas são as 32 mais próximas da primeira visão. Cada visão a mais desenha o mapa de novo.
+
 ### Gráfico da conexão (`r_netgraph`)
 
 `src/client/nettrace.h` guarda as últimas 256 respostas do servidor e as resume; `src/ui/netgraph.cpp` desenha. Menu HUD, "Net graph". 0 desligado, 1 gráfico e uma linha, 2 com todos os números. `r_netgraph_corner` escolhe o canto (0 embaixo à direita, 1 embaixo à esquerda, 2 em cima à direita, 3 em cima à esquerda) e `r_netgraph_scale` o tamanho. Só aparece conectado; `toggle r_netgraph` numa tecla liga e desliga.

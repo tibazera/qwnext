@@ -3,6 +3,8 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 
 namespace qw {
 
@@ -14,6 +16,17 @@ struct Camera {
     float fovX = 90;              // horizontal field of view, degrees
     float time = 0;               // seconds, animates water and sky
 };
+
+// Where view k of n goes in a picture of w x h, as x y width height: the whole, two halves side by side, or four quarters.
+inline std::array<uint32_t, 4> viewPart(size_t k, size_t n, uint32_t w, uint32_t h) {
+    if (n < 2 || w < 8 || h < 8) return {0, 0, w, h};
+    const uint32_t gap = 1 + h / 720, cw = (w - gap) / 2, ch = n > 2 ? (h - gap) / 2 : h;
+    return {k % 2 ? w - cw : 0, k / 2 ? h - ch : 0, cw, ch};
+}
+// The same angle up and down in a part of another shape.
+inline float partFov(float fovX, float whole, float part) {
+    return std::atan(std::tan(fovX * 3.14159265358979f / 360) * part / whole) * 360 / 3.14159265358979f;
+}
 
 inline Mat4 mul(const Mat4& a, const Mat4& b) {
     Mat4 r{};

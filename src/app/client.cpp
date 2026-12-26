@@ -866,7 +866,24 @@ int main(int argc, char** argv) {
         return std::nullopt;
     };
     auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
-    auto castWanted = [&] { return watching() && parser() && settings.showHud && cvarInt("hud_broadcast") >= (demo ? 2 : 1); };
+    auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
+    // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.
+    auto splitCount = [&] {
+        const int n = cvarInt("cl_multiview");
+        return n > 1 && watching() && !flying && parser() && parser()->mvd && !parser()->intermission ? n > 2 ? 4 : 2 : 1;
+    };
+    // r_viewmodelsize, r_viewmodeloffset and r_drawviewmodel, for a weapon already at the eye.
+    auto holdGun = [&](qw::SceneEntity& gun, const qw::Camera& from) {
+        float off[3] = {0, 0, 0}, fw[3], rt[3], up[3];
+        std::sscanf(cvar("r_viewmodeloffset").value_or("").c_str(), "%f %f %f", &off[0], &off[1], &off[2]);
+        for (float& v : off) v = v > -50 && v < 50 ? v : 0;
+        qw::angleVectors(from.angles, fw, rt, up);
+        gun.alpha = std::min(gun.alpha, settings.drawViewModel);
+        gun.length = 0.5f + std::clamp(cvarFloat("r_viewmodelsize"), 0.0f, 1.0f) / 2;
+        for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
+    };
+    std::vector<int> split;  // the slots of the other views, with cl_multiview
+    auto castWanted = [&] { return watching() && parser() && settings.showHud && (cvarInt("hud_broadcast") >= (demo ? 2 : 1) || splitCount() > 1); };
     auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
     auto fullSkins = [&] {  // r_fullbrightSkins, up to what the server allows (fbskins; none in Team Fortress)
         float most = 1;
@@ -885,7 +902,6 @@ int main(int argc, char** argv) {
         return it == info.end() ? 0 : std::atoi(it->second.c_str());
     };
     auto yawLimited = [&] { return cvarInt("allow_scripts") < 2 || (fpd() & 1 << 15); };
-    auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
     // vid_usedesktopres 0: vid_width x vid_height at vid_displayfrequency in fullscreen, or the nearest the screen can do.
     int viewIn = 0;  // what the eyes are in
     std::string screenAsked = "1";
@@ -1921,7 +1937,7 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "viewer_broadcast") {  // unezQuake's: the HUD for viewers, on and off
-            const bool on = w.size() > 1 ? w[1] != "0" : !castWanted();
+            const bool on = w.size() > 1 ? w[1] != "0" : cvarInt("hud_broadcast") < (demo ? 2 : 1);
             runCommand({"set", "hud_broadcast", !on ? "0" : demo ? "2" : "1"});
             return;
         }
@@ -3588,10 +3604,32 @@ int main(int argc, char** argv) {
             float shaft = settings.fakeShaft;
             if (const auto it = ps.serverinfo.find("fakeshaft"); it != ps.serverinfo.end() && !it->second.empty())  // the server may limit it
                 shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
-            qw::buildScene(ps, flying ? qw::kNobody : track, scene, {settings.chaseCam && !playing(), &motion, collision ? &*collision : nullptr, shaft,
+            qw::buildScene(ps, flying ? qw::kNobody : track, scene, {(settings.chaseCam && !playing()) || splitCount() > 1, &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
                                                                               cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8});
             if (demo) demo->watch(scene.tracked);
+            if (const auto others = static_cast<size_t>(splitCount() - 1); !others || scene.tracked < 0) split.clear();
+            else {  // who has a view keeps it; a free one goes to the team seen least, best player first
+                static int first = -1;
+                if (const auto at = std::find(split.begin(), split.end(), scene.tracked); at != split.end()) {
+                    if (first >= 0 && std::find(split.begin(), split.end(), first) == split.end()) *at = first;  // the two change places
+                    else split.erase(at);
+                }
+                first = scene.tracked;
+                std::erase_if(split, [&](int k) { return !qw::playerCurrent(ps, k); });
+                if (split.size() > others) split.resize(others);
+                const auto teamOf = [&](int k) { return qw::infoStr(ps.players[static_cast<size_t>(k)].userinfo, "team"); };
+                while (split.size() < others) {
+                    int best = -1, bestSeen = 0;
+                    for (int k = 0; k < qw::kMaxClients; k++) {
+                        if (k == first || !qw::playerCurrent(ps, k) || std::find(split.begin(), split.end(), k) != split.end()) continue;
+                        const int seen = (teamOf(k) == teamOf(first)) + static_cast<int>(std::count_if(split.begin(), split.end(), [&](int o) { return teamOf(o) == teamOf(k); }));
+                        if (best < 0 || seen < bestSeen || (seen == bestSeen && ps.players[static_cast<size_t>(k)].frags > ps.players[static_cast<size_t>(best)].frags)) best = k, bestSeen = seen;
+                    }
+                    if (best < 0) break;
+                    split.push_back(best);
+                }
+            }
             const bool newPacket = playing() && ps.lastSequence != teamSequence;
             if (newPacket) {
                 teamSequence = ps.lastSequence;
@@ -3790,16 +3828,7 @@ int main(int argc, char** argv) {
                 if (const float shaft = std::clamp(cvarFloat("r_shaftalpha"), 0.0f, 1.0f); shaft < 1)
                     for (qw::SceneEntity& e : scene.entities) if (e.model.rfind("progs/bolt", 0) == 0) e.alpha = shaft;
                 {  // ezQuake's r_viewmodelsize (0 to 1: half to all of its length) and r_viewmodeloffset (right, down, forward)
-                    float off[3] = {0, 0, 0}, fw[3], rt[3], up[3];
-                    std::sscanf(cvar("r_viewmodeloffset").value_or("").c_str(), "%f %f %f", &off[0], &off[1], &off[2]);
-                    for (float& v : off) v = v > -50 && v < 50 ? v : 0;
-                    qw::angleVectors(cam.angles, fw, rt, up);
-                    for (qw::SceneEntity& gun : scene.entities) {
-                        if (!gun.inHand) continue;
-                        gun.alpha = std::min(gun.alpha, settings.drawViewModel);
-                        gun.length = 0.5f + std::clamp(cvarFloat("r_viewmodelsize"), 0.0f, 1.0f) / 2;
-                        for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
-                    }
+                    for (qw::SceneEntity& gun : scene.entities) if (gun.inHand) holdGun(gun, cam);
                 }
             } else if (camMap != mapKey && !assets->map().empty() && mapKey.rfind(assets->map() + "#", 0) == 0) {  // nobody to follow on a new map: its spawn point (M2-D4), else keep the camera. Its models may still be coming
                 if (const auto& sp = assets->spawn()) {
@@ -3944,6 +3973,7 @@ int main(int argc, char** argv) {
                     return qw::HudState::Cast::Mark{std::move(kind), std::move(text), l, t, color, "none"};
                 };
                 std::vector<qw::HudState::Frags> sides;
+                std::array<qw::HudState::Cast::Player, qw::kMaxClients> rows;
                 for (const auto& [name, players] : teams) {
                     qw::HudState::Cast::Team t{shown(name), "", {}};
                     int sum = 0;
@@ -3990,6 +4020,7 @@ int main(int argc, char** argv) {
                             if (!row.dead) row.guns = p.items & 32 ? p.items & 64 ? "RL LG" : "RL" : p.items & 64 ? "LG" : "";
                         }
                         if (teams.size() == 1 && players.size() == 2) sides.push_back({std::to_string(p.frags), color, "", row.name});  // a duel
+                        rows[at] = row;
                         t.players.push_back(std::move(row));
                     }
                     if (teams.size() > 1) sides.push_back({std::to_string(sum), t.color, "", t.name});
@@ -4031,12 +4062,27 @@ int main(int argc, char** argv) {
                     marksAt = wall;
                 }
                 if (mapped) cast.mapImage = "wad:" + mapDrawn, cast.marks = marks;
+                if (!split.empty() && who >= 0) {  // a caption for each view; what tells of one player gives way
+                    std::vector<int> seen = split;
+                    seen.insert(seen.begin(), who);
+                    for (size_t k = 0; k < seen.size(); k++) {
+                        const auto at = static_cast<size_t>(seen[k]);
+                        const auto part = qw::viewPart(k, split.size() + 1, 1000, 1000);
+                        const auto share = [](uint32_t v) { return std::to_string(v / 10) + "." + std::to_string(v % 10) + "%"; };
+                        static constexpr std::pair<int, const char*> kGuns[] = {{4096, "AXE"}, {1, "SG"}, {2, "SSG"}, {4, "NG"}, {8, "SNG"}, {16, "GL"}, {32, "RL"}, {64, "LG"}};
+                        std::string gun;
+                        for (const auto& [bit, name] : kGuns) if (ps.playerStats[at][10] == bit) gun = name;  // STAT_ACTIVEWEAPON
+                        cast.views.push_back({rows[at], gun, colorCss(qw::topOf(qw::playerColors(ps.players[at].userinfo))), share(part[0]), share(part[1]), share(part[2]), share(part[3])});
+                    }
+                    cast.teams.clear();
+                    cast.mapImage.clear();
+                }
                 const MatchClock clock = matchClock(ps);
                 cast.time = clock.status == "standby" ? "WARMUP" : clock.status == "countdown" ? "GET READY" : qw::matchTime(clock.limit, clock.gone);
                 cast.ending = !clock.waiting() && clock.limit && clock.limit - clock.gone <= 60;
                 cast.map = std::filesystem::path(hs.map).stem().string();
                 for (char& ch : cast.map) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
-                if (who >= 0 && !flying) {
+                if (who >= 0 && !flying && split.empty()) {
                     cast.pov = hs.player;
                     const auto at = static_cast<size_t>(who);
                     for (size_t k = 0; k < 3; k++)
@@ -4391,7 +4437,7 @@ int main(int argc, char** argv) {
             }
         }
         std::vector<qw::NameTag> tags;
-        if ((settings.autoId || gallery) && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
+        if ((settings.autoId || gallery) && split.empty() && hasSource() && parser() && !menu.open) {  // scr_autoid: names over the visible players
             float sx = 0, sy = 0;
             if (gallery) {
                 const auto inUse = [&](const qw::GalleryPiece& p) {
@@ -4461,8 +4507,9 @@ int main(int argc, char** argv) {
         }
         if (!tags.empty()) hudPainter.draw(overlay, qw::nameTags(tags, settings.autoId, cvar), static_cast<float>(wantedScale(ph)));
         if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
+        if (!split.empty()) hs.crossDrawn = true;  // it would stand between the views
         const std::string image = cvar("crosshairimage").value_or("");
-        if (const bool drawn = cvarInt("crosshairvec") != 0; hasSource() && ready && !menu.open && (drawn || (settings.crosshair && !image.empty()))) {
+        if (const bool drawn = cvarInt("crosshairvec") != 0; hasSource() && ready && !menu.open && split.empty() && (drawn || (settings.crosshair && !image.empty()))) {
             std::string pic = "crosshairs/" + image, rim;
             if (drawn) {  // as many pixels as it takes on screen, so its edges stay sharp
                 const float wide = static_cast<float>(8 << std::clamp(cvarInt("crosshairscale"), 0, 5)) * (cvarInt("crosshairscalemethod") ? 1 : static_cast<float>(pw) / 320) * settings.crossSize;
@@ -4510,6 +4557,8 @@ int main(int argc, char** argv) {
                 ws.automatic = autoTrack;
                 ws.free = flying;
                 if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; ws.moments = seeker.of(demoFile); }
+                ws.canSplit = ps.mvd;
+                ws.views = splitCount();
                 std::vector<std::pair<std::string, std::vector<std::pair<int, qw::WatchState::Player>>>> teams;
                 for (const qw::Watched& p : watchedNow()) {
                     const std::string& ui = ps.players[static_cast<size_t>(p.slot)].userinfo;
@@ -4627,7 +4676,8 @@ int main(int argc, char** argv) {
             if (netFont->ok()) qw::drawNetGraph(overlay, *netFont, session->trace(), read, netExtra, mode, std::clamp(cvarInt("r_netgraph_corner"), 0, 3), scale, pw, ph,
                                                 [&](const std::string& s) { return screens->translated(s); });
         }
-        const float tints = cvarInt("gl_polyblend") ? std::clamp(cvarFloat("gl_cshiftpercent"), 0.0f, 100.0f) / 100 : 0;
+        const float tints = cvarInt("gl_polyblend") && split.empty() ?  // they would colour every view
+                            std::clamp(cvarFloat("gl_cshiftpercent"), 0.0f, 100.0f) / 100 : 0;
         if (const qw::SvcParser* ps = hasSource() ? parser() : nullptr; ps && !ps->mvd) {  // V_ParseDamage, V_BonusFlash_f, V_CalcPowerupCshift
             const auto strength = [&](const char* n) { return std::atof(cvar(n).value_or("0").c_str()); };
             const double past = std::max(0.0, wall - hurtAt);
@@ -4653,7 +4703,6 @@ int main(int argc, char** argv) {
         if (menu.open && menuSeen) menuDrawn = true;
         const int simpleOurs = cvarInt("gl_simpleitems_ours");
         if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
-        qw::leaveOutAround(cam.origin, scene);
         {  // every bolt, the ones a server's module draws too
             const float shine = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
             const bool ours = cvarInt("r_shaftlook") != 0;
@@ -4665,6 +4714,36 @@ int main(int argc, char** argv) {
                     if (ours) e.model = qw::kOwnBolt, e.angles[2] = static_cast<float>((turn + 137 * n++) % 360);
                 }
         }
+        cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
+        cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
+        std::vector<qw::Renderer::View> others;
+        if (!split.empty() && assets && hasSource() && !assets->map().empty()) {
+            const qw::SvcParser& ps = *parser();
+            const auto without = [](qw::Scene& s, int slot) { std::erase_if(s.entities, [&](const qw::SceneEntity& e) { return !e.number && (e.slot == slot || e.holder == slot); }); };
+            qw::Scene all = scene;
+            std::erase_if(all.entities, [](const qw::SceneEntity& e) { return e.inHand; });
+            for (const int slot : split) {
+                qw::Scene eye, seen = all;
+                qw::buildScene(ps, slot, eye, {false, &motion});  // only for where they look from
+                qw::Camera from = cam;
+                for (int k = 0; k < 3; k++) from.origin[k] = eye.eye[k], from.angles[k] = eye.angles[k];
+                without(seen, slot);
+                qw::leaveOutAround(from.origin, seen);
+                const auto& has = ps.playerStats[static_cast<size_t>(slot)];
+                if (const int wm = has[2]; has[0] > 0 && settings.drawViewModel > 0 && wm > 0 && static_cast<size_t>(wm) < ps.models.size()) {
+                    qw::SceneEntity gun{ps.models[static_cast<size_t>(wm)], ps.playerStates[static_cast<size_t>(slot)].weaponframe,
+                                        {from.origin[0], from.origin[1], from.origin[2]}, {-from.angles[0], from.angles[1], from.angles[2]}};
+                    gun.inHand = true;
+                    gun.holder = qw::kMaxClients + slot;  // two views with the same weapon move each on its own
+                    holdGun(gun, from);
+                    seen.entities.push_back(std::move(gun));
+                }
+                others.push_back({from, assets->resolve(seen, demo ? demo->time() : wall)});
+            }
+            if (!settings.chaseCam) without(scene, scene.tracked);
+        }
+        r->setViews(std::move(others));
+        qw::leaveOutAround(cam.origin, scene);
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
@@ -4673,8 +4752,6 @@ int main(int argc, char** argv) {
                         if (fxMode() == 2) effects.trail(se.number, f, se.origin, scene.now);
                         else particles.trail(se.number, f, se.origin, scene.now);
                     }
-        cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
-        cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         {
             std::vector<qw::DrawParticle> dp;
             if (hasSource() && fxMode() == 1)
