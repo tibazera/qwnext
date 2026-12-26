@@ -23,6 +23,9 @@ endif()
 
 # stb_image (public domain, header only): PNG, JPG and TGA pictures, and the inflate that .pk3 archives need. Pinned to one commit.
 include(FetchContent)
+if(NOT CMAKE_VERSION VERSION_LESS 3.24)  # older ones always do so and do not know the word
+  set(QW_STAMPS DOWNLOAD_EXTRACT_TIMESTAMP ON)
+endif()
 FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 FetchContent_MakeAvailable(stb)
 find_package(Threads REQUIRED)
@@ -111,7 +114,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   FetchContent_Declare(rmlui
     URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
-    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+    ${QW_STAMPS})
   FetchContent_MakeAvailable(rmlui)
   target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
@@ -129,7 +132,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     FetchContent_Declare(sdl3
       URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz
       URL_HASH SHA256=e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba
-      DOWNLOAD_EXTRACT_TIMESTAMP ON)
+      ${QW_STAMPS})
     FetchContent_MakeAvailable(sdl3)
   else()
     find_package(SDL3 CONFIG QUIET)

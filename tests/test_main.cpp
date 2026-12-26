@@ -551,6 +551,37 @@ static void testDownload() {
 }
 
 
+// id1 linked from another place and in upper case; the folder that a server names may not lead out.
+static void testLinkedFolders() {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "qwnext-links", out = fs::temp_directory_path() / "qwnext-links-out";
+    fs::remove_all(base);
+    fs::remove_all(out);
+    fs::create_directories(base);
+    fs::create_directories(out / "maps");
+    const auto put = [](const fs::path& p, const std::string& s) { std::ofstream(p, std::ios::binary) << s; };
+    std::string pak = "PACK";
+    const auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; i++) pak += static_cast<char>(v >> (8 * i)); };
+    put32(14), put32(64);
+    pak += "hi";
+    pak += "a.txt" + std::string(51, '\0');
+    put32(12), put32(2);
+    put(out / "PAK0.PAK", pak);
+    put(out / "maps/b.txt", "loose");
+    put(base / "secret.txt", "no");
+    fs::create_directory_symlink(out, base / "Id1");
+    fs::create_directory_symlink(out, base / "evil");
+    fs::create_symlink("/etc/passwd", out / "maps/c.txt");
+    const auto text = [](const qw::Vfs& v, const char* n) { const auto b = v.read(n); return b ? std::string(b->begin(), b->end()) : "-"; };
+    const qw::Vfs v(base.string(), "");
+    assert(text(v, "a.txt") == "hi" && text(v, "maps/b.txt") == "loose" && text(v, "maps/c.txt") == "-" && text(v, "../secret.txt") == "-");
+    assert(v.folders("maps", true) == (std::vector<std::string>{"b.txt", "c.txt"}));
+    fs::remove(base / "Id1");
+    assert(text(qw::Vfs(base.string(), "evil"), "a.txt") == "-" && text(qw::Vfs(base.string(), "evil"), "maps/b.txt") == "-");
+    fs::remove_all(base);
+    fs::remove_all(out);
+}
+
 // A one-face BSP29: a 64x32 quad on z=0, a 16x16 texture, 5x3 luxels of light with one style.
 static std::vector<uint8_t> tinyBsp() {
     std::vector<uint8_t> b(4 + 15 * 8, 0);
@@ -3258,6 +3289,7 @@ int main() {
     testSpawn();
     testLightstyle();
     testMoments();
+    testLinkedFolders();
     testViewParts();
     testDemoPlayer();
     testMapChecksums();

@@ -101,6 +101,22 @@ jobs:
             ${{ runner.temp }}/qwnext-golden-d5.*/*.ppm
             ${{ runner.temp }}/qwnext-golden-d5.*/*.log
 
+  linux-package:  # it must build on the oldest system served, and need nothing but glibc and Vulkan
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: Install tools and the headers SDL builds with
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl git cmake ninja-build gcc-12 g++-12 gcc g++ make \
+            pkg-config python3 glslang-tools libvulkan-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev \
+            libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev \
+            libpipewire-0.3-dev libdbus-1-dev libudev-dev
+      - uses: actions/checkout@v4
+      - name: Package
+        run: CC=gcc-12 CXX=g++-12 sh tools/package-linux.sh /tmp/work
+
   fuzz:
     runs-on: ubuntu-24.04
     timeout-minutes: 75

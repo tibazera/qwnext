@@ -205,7 +205,7 @@ std::string settingsFile(const std::string& basedir) {
 std::string findBasedir() {
     std::error_code ec;
     for (std::string c : {std::string("."), std::string(SDL_GetBasePath() ? SDL_GetBasePath() : "")})
-        if (!c.empty() && std::filesystem::is_regular_file(qw::utf8Path(c) / "id1" / "pak0.pak", ec)) return c;
+        if (!c.empty() && std::filesystem::is_regular_file(qw::anyCase(qw::anyCase(qw::utf8Path(c), "id1"), "pak0.pak"), ec)) return c;
     return {};
 }
 

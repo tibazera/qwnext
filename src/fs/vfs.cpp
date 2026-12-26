@@ -58,6 +58,17 @@ bool insideRoot(const fs::path& root, const fs::path& p) {
     auto rel = c.lexically_relative(r);
     return !rel.empty() && *rel.begin() != "..";
 }
+fs::path anyCase(const fs::path& dir, const std::string& name) {
+    const fs::path exact = dir / utf8Path(name);
+    std::error_code ec;
+    if (fs::exists(exact, ec)) return exact;
+    const std::string want = lower(name);
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto n = it->path().filename().u8string();
+        if (lower(std::string(n.begin(), n.end())) == want) return it->path();
+    }
+    return exact;
+}
 namespace {
 bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p); }
 }  // namespace
@@ -72,19 +83,22 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     games.push_back("qw");
     games.push_back("id1");
     for (auto& g : games) {
-        fs::path d = base_ / g;
-        if (!inside(base_, d)) continue;
+        // The server names the mod's folder; id1, qw and ours are the player's, who may have linked them or their packs from
+        // elsewhere (id1 of Steam). Nothing that a server sends can make a link.
+        const bool own = g == "id1" || g == "qw" || g == kOwnFolder;
+        const fs::path d = own ? anyCase(base_, g) : base_ / g;
+        if (!own && !inside(base_, d)) continue;
         if (!fs::is_directory(d)) {  // may appear later (a map download creates it): loose files only
             sources_.push_back({d, {}, {}});
             continue;
         }
         std::vector<Source> paks;
         for (int i = 0; i < 100; ++i) {
-            fs::path pak = d / ("pak" + std::to_string(i) + ".pak");
+            const fs::path pak = anyCase(d, "pak" + std::to_string(i) + ".pak");
             std::error_code ec;
             auto fileSize = fs::file_size(pak, ec);
             if (ec) break;
-            if (!inside(base_, pak)) continue;
+            if (!own && !inside(base_, pak)) continue;
             auto hdr = slurp(pak, 0, 12);
             if (!hdr || std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
             uint32_t dirofs = le32(hdr->data() + 4), dirlen = le32(hdr->data() + 8);
@@ -105,7 +119,7 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
         std::vector<fs::path> zips;
         std::error_code ec;
         for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec))
-            if (lower(it->path().extension().string()) == ".pk3" && inside(base_, it->path())) zips.push_back(it->path());
+            if (lower(it->path().extension().string()) == ".pk3" && (own || inside(base_, it->path()))) zips.push_back(it->path());
         std::sort(zips.rbegin(), zips.rend());  // the last name wins, as in Quake 3 and ezQuake
         for (const fs::path& z : zips) addZip(z);
     }
@@ -166,7 +180,7 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool pack
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
-            if (fs::is_regular_file(f) && inside(base_, f) && copy-- <= 0) return slurp(f);
+            if (fs::is_regular_file(f) && (inside(base_, f) || inside(src.dir, f)) && copy-- <= 0) return slurp(f);
             continue;
         }
         for (auto& e : src.entries)
@@ -182,7 +196,7 @@ std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const 
         if (!src.pakFile.empty()) continue;
         const fs::path root = src.dir / utf8Path(dir);
         std::error_code ec;
-        if (!inside(base_, root)) continue;
+        if (!inside(base_, root) && !inside(src.dir, root)) continue;
         for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code bad;
             const auto name = it->path().filename().u8string();
