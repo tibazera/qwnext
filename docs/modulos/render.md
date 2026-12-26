@@ -27,7 +27,7 @@ Renderizador do M2 em Vulkan 1.3 direto (decisão M2-D1): dynamic rendering, syn
 Erros viram `VkError` dentro do módulo e saem como `false` e texto em `err`. Objetos parcialmente criados são destruídos: a pilha `cleanup_` e as funções `destroy` tratam o caso.
 
 Limites atuais (`ponytail:`):
-- sem backface culling;
+- paredes só do lado da frente (`texKinds_` 0) e com `wallPipeline_`, o mesmo shader compilado só para elas (`kPlain`), sem `discard`; líquidos, céu e texturas com furos aparecem dos dois lados. A frente é a que o plano da face diz (`loadBspWorld` acerta a ordem dos cantos; em 179 mapas reais, 0,16% das faces precisaram);
 - céu e água desenhados como textura plana, sem animação;
 - sem mipmaps.
 
@@ -163,13 +163,57 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 
 Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho está na tabela seguinte.
 
+### FSR 2 (`r_fsr 2`)
+
+Soma vários quadros, cada um desenhado uma fração de pixel ao lado do outro. O código é o oficial da AMD (2.2.1, MIT), em `src/render/fsr2/`; o `README.md` de lá lista o pouco que mudou. `temporal.cpp` é a ponte: entrega os shaders, compilados pelo nosso CMake numa só variante, e lê no SPIR-V o que cada um usa. O resto é do renderizador:
+
+- **Deslocamento:** `clipOf` soma `jitter_` à projeção do mundo, dos modelos e dos efeitos. A sequência vem da AMD (`nextJitter`).
+- **Movimento** (`drawMotion`, imagem `motion_`): uma passada de tela cheia calcula, pela profundidade, quanto a câmera moveu cada ponto. Depois o que se mexeu (jogadores, itens girando, portas, a arma) é redesenhado por cima com a posição do quadro anterior. `before` acha a mesma entidade no quadro anterior: mesmo modelo, a mais próxima. A conta parte do olho atual, para não perder precisão longe do centro do mapa.
+- **Efeitos:** partículas não têm profundidade. A imagem de antes delas (`keepOpaque`) é comparada com a de depois pela própria AMD, e nesses pontos o passado pesa menos.
+- **Recomeço:** mapa novo, salto da câmera de mais de 100 unidades (teleporte, corte, troca de jogador), tamanho novo ou volta de outro modo.
+- **Fim:** a imagem vai para `large_` e passa pelo RCAS com 0,4 stop.
+
+Vale a 100% também, como suavização: enquanto está ligado, MSAA e FXAA ficam de fora e as texturas ganham nitidez (`mipLodBias`, regra da AMD). Com a tela dividida, acima de 100% ou numa placa sem os recursos, vale o FSR 1.
+
+Limites: contornos, sprites e coisas transparentes usam o movimento do que está atrás; a animação só conta entre as mesmas duas poses.
+
+Conferido na RX 6800 XT, na dm3. Contra a imagem nativa, a 50%, o erro médio foi 2,5 (FSR 1: 3,4) parado, e 2,8 a 3,8 girando; com o vetor invertido, zerado ou dobrado sobe para 6 a 12. Sem mensagens de validação na placa e no lavapipe, com ASan, trocando de modo, escala e divisão de tela no meio da demo. `qwnext-view` aceita `--fsr N`, `--frames N` e `--pan GRAUS`.
+
+**Custo, no jogo** (demo de 4on4 na dm3, cfg do usuário, 26/12/2026, duas execuções de 7 s, diferença de até 3%):
+
+| Ajuste | 1920x1080: GPU, fps | 2560x1440: GPU, fps |
+|---|---|---|
+| nativo | 207 µs, 2060 | 268 µs, 1860 |
+| FSR 1, 67% | 236 µs, 2040 | 311 µs, 1750 |
+| FSR 2, 67% | 508 µs, 1240 | 828 µs, 780 |
+| FSR 2, 100% | 657 µs, 955 | 1033 µs, 595 |
+| MSAA 4x | 281 µs, 1870 | 434 µs, 1345 |
+
+Numa placa forte o FSR 2 custa mais do que economiza: escolha pela imagem, não pelo fps. Só rende onde a cena sozinha leva mais tempo do que ele. Por isso o padrão continua FSR 1.
+
+### DLSS (`r_fsr 3`, só na compilação opcional)
+
+**Nunca rodou numa placa RTX:** o que segue foi escrito pela documentação e pelo código do Streamline e conferido só até onde uma placa AMD deixa.
+
+`cmake -DQWNEXT_STREAMLINE=<pasta do SDK Streamline 2.14>` compila `dlss.cpp` (só Windows); sem isso o programa não tem nada da NVIDIA. As bibliotecas fechadas (`sl.interposer.dll`, `sl.common.dll`, `sl.dlss.dll`, `nvngx_dlss.dll`) ficam fora do repositório e são procuradas na pasta `dlss`, ao lado do programa. **Não distribuir esse programa** antes de resolver a licença (T5 do roteiro).
+
+`dlss.cpp` implementa a mesma interface `Temporal` do FSR 2, então deslocamento, vetores de movimento, recomeço e realce são os mesmos. `load` vem antes da instância; `supports` diz as extensões e recursos que o dispositivo precisa ter; `attach` entrega o dispositivo e troca as seis funções da swapchain (`hook_`) pelas do Streamline, como o guia de integração manual manda. O modo (DLAA a 100%, Quality, Balanced, Performance, Ultra Performance) é o de tamanho mais próximo entre os que aceitam a escala pedida. O download automático de versões do Streamline fica desligado.
+
+Sem a pasta, sem placa RTX ou se algo falhar, `r_fsr 3` age como FSR 2, e o menu só oferece DLSS quando ele existe. Conferido na RX 6800 XT: a biblioteca carrega, recusa a placa e sai em 86 ms; o jogo segue com imagem idêntica à do FSR 2 e sem mensagens de validação.
+
+**Para testar numa RTX:** compilar com a opção, copiar as quatro bibliotecas para `dlss`, abrir com `r_fsr 3` a 50, 67 e 100%, parado e girando, trocar de modo e de tamanho de janela no meio e ler o que sai com `dlss:` no stderr.
+
 ### FXAA (`vid_framebuffer_fxaa`, padrão 0)
 
 Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sobre a ideia do FXAA de Timothy Lottes). A cena vai para `scene_` e `drawSmooth` a passa para `color_`, já na escala final. Com FSR 1 ativo, roda antes dele: o resultado vai para `smooth_`, que troca de lugar com `scene_`. Qualquer valor diferente de 0 liga; os números de 1 a 17 do ezQuake não mudam a qualidade. Na RX 6800 XT, 1920x1080, dm2: 24 µs de GPU por quadro, contra 45 µs do MSAA 4x (uma execução de cada).
 
 ### Contorno de quad e pentagrama (`gl_powerupshells`, padrão 0)
 
-`powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 4 pixels em 1080 linhas, e com bloom a cor passa de 1 e brilha. Respeita a profundidade: não aparece através de parede.
+`powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 2 pixels em 1080 linhas, e a cor não passa de 1, para o bloom não a espalhar: com 4 pixels e brilho, um jogador distante virava um borrão (25/12/2026). Respeita a profundidade: não aparece através de parede.
+
+### Jogadores através das paredes (`gl_spec_xray`, padrão 0)
+
+`xrayPlayers` (scene.cpp) marca os vivos na cor da camisa. O renderizador os pinta com a mistura da água e a profundidade invertida (`GREATER`), logo depois do mundo e antes de todos os modelos: só a parede os esconde, e o próprio braço não mancha o corpo. A parte à vista continua normal.
 
 ### Sombras no chão (`r_shadows`, padrão 0; 1 nos ajustes prontos High e Maximum)
 
@@ -177,7 +221,7 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 ### Luz ondulando na água (`gl_caustics`, padrão 0; 1 em High e Maximum)
 
-`markWet` (assets.cpp) marca, ao carregar o mapa, as faces cujo lado aberto está em água ou slime. A marca viaja na coordenada do lightmap (x + 2), porque o vértice não tem campo livre. `caustic` em `world.frag` desenha a rede de luz e multiplica a luz do mapa; o valor da variável é a força. Com `r_fastturb 1` fica desligada.
+`markWet` (assets.cpp) marca, ao carregar o mapa, as faces cujo lado aberto está em água ou slime. Testa quatro pontos de cada triângulo e ignora os que caem dentro de sólido (parte da face pode estar enterrada em outro bloco; com um ponto só, paredes inteiras da dm3 ficavam sem o efeito). Portas e plataformas contam na posição inicial. Parede que cruza a superfície segue a parte maior. A marca viaja na coordenada do lightmap (x + 2), porque o vértice não tem campo livre. `caustic` em `world.frag` desenha a rede de luz e multiplica a luz do mapa, mais uma parte pequena somada, para aparecer também onde o mapa é escuro; o valor da variável é a força. Com `r_fastturb 1` fica desligada.
 
 ### Custo na GPU e placas modestas
 
@@ -196,7 +240,7 @@ RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por qu
 | predefinição Medium | 164 |
 | predefinição Competitive / Minimum | 116 / 121 |
 
-- **FSR quase não rende nesta placa a 1080p:** a cena é tão leve que o próprio FSR gasta o que a escala economiza. Pode compensar em 1440p e 4K ou com MSAA; não foi medido.
+- **FSR quase não rende nesta placa a 1080p:** a cena é tão leve que o próprio FSR gasta o que a escala economiza. A 1440p, com a cfg do usuário, também não (tabela do FSR 2). Fora da janela, a 4K (`qwnext-view --bench`, dm3), a cena simples caiu de 1071 para 715 µs a 67% e 515 µs a 50%; com MSAA 4x, brilho, sombras e cáusticas, de 2780 para 1619 e 1054 µs.
 - **Nenhuma placa GTX ou RX antiga foi testada.** Quem tem uma deve começar por Medium ou Competitive e só depois baixar a escala.
 - **Memória é o limite mais provável:** na mesma cena, 2081 MB de vídeo com `gl_max_size 2048`, 876 com 1024, 551 com 512 e 249 com a arte original. `textureLimit` já impõe 512 a placas com menos de 3 GB e 1024 abaixo de 5,5 GB.
 - **É preciso Vulkan 1.3.** Sem ele o cliente mostra o nome da placa, a versão que ela oferece e pede para atualizar o driver.
@@ -306,7 +350,24 @@ Captura: `qwnext-view ... --fx --bloom`; `--te TIPO IDADE` mostra um temp entity
 
 O desenho não usa PVS, então o fundo aparece em qualquer mapa, mesmo sem `vis` para água. O servidor, porém, pode não enviar entidades submersas. Quem joga só vê através da água até onde o `watervis` do serverinfo permite (`1 - watervis` é a opacidade mínima, regra do ezQuake); demos e espectadores não têm limite. Com opacidade 1 (o que sobra para quem joga sem `watervis`), a água volta ao passe opaco e grava profundidade: nada submerso aparece por cima dela. Um `watervis` inválido ou negativo conta como 0.
 
-ponytail: sem refração nem reflexo da cena; com opacidade parcial, os efeitos submersos são desenhados depois da água, com força total (o ezQuake usa a mesma ordem); superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
+**Efeitos submersos:** são desenhados depois da água, então `Effects::take` marca as partículas que nascem dentro dela (`seed` negativo) e `fx.vert` as enfraquece pela opacidade quando o olho está do outro lado (`Camera::wet`). Vale nos dois sentidos e com qualquer `r_refraction`. As partículas clássicas (`r_particles 1`) seguem com força total, como no ezQuake.
+
+ponytail: a marca é a de onde a partícula nasceu, e não muda se ela atravessa a superfície; superfícies de água sobrepostas seguem a ordem das texturas, não a distância; em submodelos que se movem, o brilho usa a posição original.
+
+### Refração, espuma e reflexo (`r_refraction`, padrão 0)
+
+Menu: Mundo, "Water surface". 1 distorce o que está embaixo e faz espuma onde a água é rasa (paredes, quem está dentro); 2 também reflete a sala. Os ajustes High e Eyecandy usam 1; High eyecandy e Maximum, 2; os outros, 0. Só vale com `r_wateralpha` abaixo de 1 e sem `r_fastturb`.
+
+- **Como:** antes da água, `beforeWater_` fecha o passe, copia a cor (`keepOpaque`) e deixa a profundidade só para leitura; o passe reabre e a água sai por `refractPipeline_`, que é `world.frag` compilado com `REFRACT` (kind 7 apenas; o set 1 vira a cópia e o set 3, a profundidade).
+- **Refração:** o ponto atrás da água é deslocado pela inclinação da onda, mais quanto mais fundo, e projetado de novo. Se cair em algo na frente da água, usa o pixel sem desvio: a arma não vaza para dentro dela.
+- **Reflexo:** 24 passos pelo que está na tela. O que está fora dela não reflete, e some aos poucos perto da borda.
+- **Jogo justo:** a opacidade nunca fica abaixo da pedida, então nada aparece além do que `watervis` permite.
+- **Janela:** com refração, as imagens da janela também servem de origem de cópia; ligar ou desligar recria o swapchain.
+- **HUD com modelos 3D:** grava profundidade, então ganha um passe próprio depois da água ou dos efeitos (`overlayAlone`).
+- **Custo** (RX 6800 XT, 1920x1080, 26/12/2026): demo 4on4 da dm3, média de duas execuções, 3089 fps sem, 2867 com 1, 2829 com 2. Com a água enchendo boa parte da tela, a GPU vai de 62 para 97 e 139 µs por quadro. O passe extra é pago em todo mapa com água, mesmo com ela fora da tela.
+- **Limite:** com a tela dividida a água volta a ser simples.
+
+`qwnext-view` aceita `--refraction N` junto de `--water ALFA`.
 
 ### Cores do mapa (`r_watercolor` e outras)
 
@@ -410,6 +471,8 @@ Seis imagens no lugar das nuvens, com os nomes do ezQuake: `env/` ou `gfx/env/`,
 
 Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap e pelas luzes dinâmicas. Os valores são os do ezQuake: 1 tudo, 2 só pisos e tetos (normal com |z| > 0,5), 3 só paredes. `r_floorcolor` e `r_wallcolor` dão a cor ("R G B"); vazias, o padrão, cada superfície fica com a cor média da textura (menor mip). `setDrawFlat` leva as duas ao `world.frag` em `pc.tint` (x piso, y parede, em 0xRRGGBB; -1 cor média, -2 com textura). Água e céu continuam como antes. O `r_drawflat_mode` do ezQuake não existe. O ruleset `mtfl` desliga tudo para quem joga.
 
+`r_drawflat_mode` escolhe como: 0 uma cor (padrão), 1 a textura multiplicada pela cor, 2 a cor com só o brilho da textura (pesos do ezQuake). Em 1 e 2 a textura continua lida, e sem cor escolhida vale branco.
+
 ### Líquidos simples (`r_fastturb`) e predefinições visuais (`gfx_preset`)
 
 - **`r_fastturb`:** água, lava e slime (kind 1) viram kind 6, sem a ondulação, numa cor só e sem luz, como já eram antes.
@@ -454,6 +517,42 @@ A medição oficial usa Full HD ou mais, em monitor de alta frequência. Comando
 | 2560x1440 | 2860 fps | 3530 fps |
 
 O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CPU fica em cerca de 40 µs.
+
+**Onde vai o tempo (26/12/2026, RX 6800 XT, `--timedemo` de um 4on4 no dm3, Windows 11):** entre o fim de um quadro e o começo do seguinte a placa passa cerca de 160 µs sem trabalhar para nós, em qualquer resolução. O tempo está dentro de `vkQueuePresentKHR` (335 µs a 1920x1080, 155 µs a 640x360). O que foi experimentado, a 1920x1080, e não entrou:
+
+| Tentativa | fps |
+|---|---|
+| como está | 2515 |
+| tela cheia (sem borda) | 2510 |
+| `VK_EXT_full_screen_exclusive`, permitido e controlado pelo jogo | 2503, 2516 |
+| cena e cópia final em envios separados | 2425 |
+| apresentar pela fila de computação | 2502 |
+| as duas coisas juntas | 2622 |
+
+Com 2, 4 ou 8 imagens e com `MAILBOX` também não houve ganho. Os 5% das duas filas juntas não pagam as imagens compartilhadas e a segunda fila. Menos trabalho da placa e do processador continua valendo: o quadro é a soma dessa espera com o maior dos dois.
+
+Com `gfx_preset competitivo` a 1280x720 o quadro já é só essa espera mais o tempo da placa (95 µs): cerca de 4000 fps neste PC, também com as duas filas (3838 contra 3991). No mesmo dia o trabalho do processador por quadro caiu de 238 para 120 µs, sem contar a gravação dos comandos: HUD repetido por 4 ms (`ui.md`), variáveis lidas de `known` em vez de um mapa de até 4096 nomes (`Vars::version` avisa a mudança) e a luz do chão guardada por entidade parada (`Assets::lit_`). Quem tem processador mais lento ganha mais.
+
+**Contra o ezQuake (26/12/2026):** 4on4 do dm3 em MVD (87 885 quadros), 1920x1080 em janela, mesma máquina. O ezQuake 3.7.0-dev, com a configuração padrão dele, deu 3370, 3384 e 3314 fps. Nós estávamos em 3018 e 3034 com `gfx_preset competitivo`. O que faltava era da placa:
+
+| Mudança | `competitivo`: placa, fps | cfg de um jogador: placa, fps |
+|---|---|---|
+| antes | 151 µs, 3034 | 245 µs, 2507 |
+| paredes só do lado da frente | 138 µs, 3145 | 217 µs, 2706 |
+| e `wallPipeline_` | 127 µs, 3209 | 194 µs, 2873 |
+
+Isso ainda deixava 5% de diferença. O resto estava na cópia final, de `color_` para a imagem da janela: 22 µs por quadro, fora do tempo de placa que o cliente mostra. Medidas alternadas, na mesma hora, com o ezQuake em 3395 fps:
+
+| Caminho até a janela | `competitivo` | cfg de um jogador |
+|---|---|---|
+| com a cópia | 3215 e 3102 fps | 2857 fps |
+| direto (`direct_`) | 3515 e 3594 fps | 3071 fps |
+
+**Desenho direto na janela (`direct_`).** Sem V-sync, e quando a janela aceita RGBA8 como alvo de cor, `color_` é a própria imagem do swapchain durante o quadro (`Borrowed`). Como o quadro é gravado enquanto o anterior ainda está no `vkQueuePresentKHR`, a imagem é reservada um quadro antes (`reserveImage`), com um semáforo a mais que os quadros em voo. Com V-sync a reserva custaria um quadro de atraso, e com o módulo DLSS o swapchain passa por ele: os dois seguem com a cópia.
+
+**O que não rende nessa cena.** Sem desenhar parede nenhuma, com a cópia: 3209 e 3364 fps. A geometria do mapa custa uns 18 µs por quadro; cortar por PVS ou pelo campo de visão recupera só uma parte disso no dm3 (mapas maiores não foram medidos).
+
+Um passe de profundidade das paredes antes da cena foi experimentado e não entrou: 3080 fps no competitivo e 2772 na outra, contra 3145 e 2706 sem ele. A imagem das paredes foi comparada em 74 vistas de 14 mapas: no máximo 7 pixels diferentes, em junções, fora uma vista de `race32c` com 1418 pixels nas bordas, sem diferença a olho nu.
 
 ## Nitidez: `r_msaa` e `r_anisotropy`
 

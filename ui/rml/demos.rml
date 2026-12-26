@@ -9,18 +9,21 @@
 <div id="sv">
   <div class="sv-tools">
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">type part of the name, folder or date</span></div>
+    <button data-class-on="!demo_hub" data-event-click="action('cmd', 'demo_hub off')">My demos</button>
+    <button data-class-on="demo_hub" data-event-click="action('cmd', 'demo_hub on')">From the hub</button>
     <button data-if="demo_query != ''" data-event-click="action('clear-search')">Clear</button>
   </div>
-  <div class="sv-main dm-main">
+  <div class="sv-main dm-main" data-class-sided="watch.demo">
     <div class="sv-list">
       <div class="sv-head">
         <span class="c-name">Demo</span>
-        <span class="c-state">Folder</span>
+        <span class="c-state" data-if="!demo_hub">Folder</span><span class="c-state" data-if="demo_hub">Match</span>
         <span class="c-state">Recorded</span>
         <span class="c-num">Size</span>
       </div>
       <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query != ''">No demo matches these words.</div>
-      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == ''"><p>No demos yet. Put .qwd or .mvd files in the game's qwnext/demos folder and press F5.</p><p>To record your own: record NAME in the console, before joining a server.</p></div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == '' &amp;&amp; demo_hub">The latest matches of hub.quakeworld.nu show here. A click downloads one and plays it.</div>
+      <div class="sv-none" data-if="demos.size == 0 &amp;&amp; demo_query == '' &amp;&amp; !demo_hub"><p>No demos yet. Put .qwd or .mvd files in the game's qwnext/demos folder and press F5.</p><p>To record your own: record NAME in the console, before joining a server.</p></div>
       <div id="cards" class="dm-list">
         <card data-for="d : demos" data-class-sel="d.sel" data-event-click="action('pick', d.path)">
           <span class="c-name">{{ d.name }}</span>
@@ -30,9 +33,11 @@
         </card>
       </div>
     </div>
-    <div class="sv-side" data-if="watch.demo">
+    <div class="sv-side" data-if="watch.demo"><div class="wt-scroll">
       <div class="wt-now">{{ watch.title }}</div>
-      <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"></wtseg></div>
+      <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"><i data-style-height="s.high"></i></wtseg></div>
+      <div class="wt-ticks"><wtick data-for="e : moments" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
+      <div class="wt-ticks"><wtick data-for="e : item_ticks" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
       <div class="wt-time"><span>{{ watch.time }}</span><span>{{ watch.length }}</span></div>
       <div class="wt-cams">
         <wtbtn data-event-click="action('cmd', 'demo_jump -10')">-10 s</wtbtn>
@@ -44,7 +49,14 @@
         <wtbtn data-event-click="action('cmd', 'cl_demospeed 4')">4x</wtbtn>
         <wtbtn data-event-click="action('resume')">Watch the demo</wtbtn>
       </div>
-      <div class="wt"><template src="watch"/></div>
+      <div class="wt-cams" data-if="moments.size > 0">
+        <wtbtn data-class-on="event_kind == ''" data-event-click="action('events', '')">Highlights</wtbtn>
+        <wtbtn data-class-on="event_kind == 'mine'" data-event-click="action('events', 'mine')">On camera</wtbtn>
+        <wtbtn data-class-on="event_kind == 'all'" data-event-click="action('events', 'all')">Every kill</wtbtn>
+        <wtbtn data-class-on="event_kind == 'items'" data-event-click="action('events', 'items')">Items</wtbtn>
+      </div>
+      <div class="wt-moments" data-if="moments.size > 0"><wtm data-for="e : events" data-class-past="e.past" data-event-click="action('cmd', e.cmd)"><span class="t">{{ e.time }}</span><b data-attr-class="e.kind"></b><span class="n">{{ e.who }}</span><span>{{ e.what }}</span></wtm></div>
+      <div class="wt"><template src="watch"/></div></div>
     </div>
   </div>
   <span id="status">{{ status }}</span>

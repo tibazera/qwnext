@@ -227,7 +227,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
-        else if (key == "r_fsr" && (value == "0" || value == "1")) s.fsr = value == "1";
+        else if (key == "r_fsr" && (value == "0" || value == "1" || value == "2" || value == "3")) s.fsr = value[0] - '0';
         else if (key == "r_msaa") parsePower(value, 8, s.msaa);
         else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
         else if (key == "r_wateralpha") sawWater = parseWaterAlpha(value, s.waterAlpha) || sawWater;
@@ -293,8 +293,9 @@ Settings Settings::parse(const std::string& text) {
             const std::string n = value.substr(0, ns);
             std::string t = ns == std::string::npos ? "" : value.substr(ns + 1);
             if (t.size() >= 2 && t.front() == '"' && t.back() == '"') t = t.substr(1, t.size() - 2);
-            auto& to = key == "set" ? s.vars : key == "alias" ? s.aliases : s.info;
-            if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t;
+            const auto put = [&](auto& to) { if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t; };
+            if (key == "set") put(s.vars);
+            else put(key == "alias" ? s.aliases : s.info);
         }
         else if (key == "msg_trigger") s.setTrigger(Console::split("msg_trigger " + value));
         else if (key == "bind") {  // "bind KEY LINE"
@@ -356,15 +357,15 @@ size_t Settings::cfgPart(const std::string& line) {
         {"prediction", {"cl_predict_*", "_cl_predict_*", "cl_nopred*", "cl_csqc", "cl_pext_*"}},
         {"team", {"team", "teamcolor", "enemycolor", "teamskin", "enemyskin", "teamquadskin", "teampentskin", "teambothskin", "enemyquadskin", "enemypentskin", "enemybothskin", "teamforceskins", "enemyforceskins", "noskins", "r_skincolormode*", "r_teamskincolor", "r_enemyskincolor", "r_fullbrightskins"}},
         {"player", {"name", "skin", "color", "setinfo", "spectator", "ruleset", "rate", "cl_bestroute", "cl_portpingprobe*", "cl_proxyaddr", "cl_steadysend", "cl_chasecam", "cl_track_killer", "cl_fakename*", "allow_*", "cl_restrictions", "cl_timeout", "cl_c2s*"}},
-        {"mouse", {"sensitivity", "invertmouse", "m_*", "cl_run", "cl_forwardspeed", "cl_backspeed", "cl_sidespeed", "cl_upspeed", "cl_pitchspeed", "cl_yawspeed", "cl_anglespeedkey", "cl_smartjump", "cl_socd", "cl_weapon*", "cl_safestrafe", "cl_iDrive"}},
-        {"video", {"fov", "default_fov", "fullscreen", "vsync", "renderscale", "gamma", "gfx_preset", "cl_maxfps*", "fps_*", "vid_*", "r_fsr", "r_msaa", "r_anisotropy", "r_lowlatency", "gl_max_size", "gl_texturemode", "gl_miptexlevel", "gl_modulate", "v_contrast", "sys_inactivesleep", "sys_highpriority"}},
+        {"mouse", {"sensitivity", "invertmouse", "m_*", "cl_run", "cl_forwardspeed", "cl_backspeed", "cl_sidespeed", "cl_upspeed", "cl_pitchspeed", "cl_yawspeed", "cl_anglespeedkey", "cl_smartjump", "cl_socd", "cl_safestrafe", "cl_weapon*", "cl_safestrafe", "cl_iDrive"}},
+        {"video", {"fov", "default_fov", "fullscreen", "vsync", "renderscale", "gamma", "gfx_preset", "cl_maxfps*", "fps_*", "vid_*", "r_fsr", "r_msaa", "r_anisotropy", "r_lowlatency", "gl_max_size", "gl_texturemode", "gl_loadlitfiles", "gl_lumatextures", "gl_smoothmodels", "gl_playermip", "gl_miptexlevel", "gl_modulate", "v_contrast", "sys_inactivesleep", "sys_highpriority"}},
         {"crosshair", {"crosshair*"}},
         {"hud", {"hud*", "r_netgraph*", "r_tracker*", "scr_scoreboard*", "scr_autoid*", "scr_teaminfo*", "scr_damage*", "scr_clock*", "scr_gameclock*", "scr_viewsize", "scr_coloredfrags*", "scr_centertime", "show_*", "sb_*", "con_fragmessages", "cl_sbar"}},
         {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_skyname", "r_fx_fog*", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
         {"world", {"weapon_skin", "model_art", "r_newart*", "r_texturepack*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
         {"effects", {"fx_*", "gl_weather_rain", "gl_coronas", "gl_caustics", "gl_powerupshells", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
-        {"match", {"demo_dir", "demo_autoplay", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "mvd_*", "scr_autotrack*"}},
+        {"match", {"demo_dir", "demo_autoplay", "qtv_buffertime", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "demo_capture_*", "demo_getmaps", "mvd_*", "scr_autotrack*"}},
         {"interface", {"cl_update", "cl_window_caption", "cfg_autosave", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
         {"chat", {"cl_chatstatus", "tp_*", "loc_name_*", "ignore_*", "cl_say*", "cl_floodprot*", "cl_fp_*", "k_*"}},
     };
@@ -415,7 +416,7 @@ std::string Settings::lines() const {
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + bobText(viewBob) + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + std::to_string(autoId) + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\nm_pitch " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mPitch); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
-           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
+           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + std::to_string(fsr) + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
         std::string t;
         for (size_t i = 0; i < mapColors.size(); i++) t += std::string("\n") + kColorKeys[i] + " " + rgbText(mapColors[i]);
         return t;
@@ -443,6 +444,16 @@ std::string Settings::lines() const {
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;
     }();
+}
+
+bool Settings::cfgName(const std::string& name) {
+    return !name.empty() && name.size() <= 64 && name != "qwnext" && name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
+}
+
+bool Settings::isPart(const std::string& path) {
+    std::ifstream f(utf8Path(path), std::ios::binary);
+    std::string start(std::strlen(kPartMark), 0);
+    return f.read(start.data(), static_cast<std::streamsize>(start.size())) && start == kPartMark;
 }
 
 Settings Settings::load(const std::string& path, const Settings& under) {

@@ -12,6 +12,20 @@ inline int sideOf(bool left, bool right, bool rightLast, int socd) {
     return (socd == 1 ? rightLast : socd == 3) ? 1 : -1;
 }
 
+// sv_safestrafe / cl_safestrafe: a strafe starts only after `least` commands without one, as MVDSV counts them
+// (SV_ApplySafestrafe). The server cuts the others; cutting them here too keeps the prediction right.
+struct SafeStrafe {
+    int still = 0, dir = 0;  // commands without a strafe since the last one; the side it went to, 0 once stopped
+    int next(int side, int least) {
+        const int to = (side > 0) - (side < 0);
+        if (to && (least <= 0 || to == dir || (!dir && still >= least))) { dir = to; return side; }
+        if (dir) still = 0;
+        dir = 0;
+        still++;
+        return 0;
+    }
+};
+
 using MouseVar = std::function<std::string(const char*)>;
 
 class Mouse {

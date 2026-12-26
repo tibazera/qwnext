@@ -6,6 +6,7 @@
 #include "client/sbar.h"
 #include "client/ezhud.h"
 #include "client/crosshair.h"
+#include "client/minimap.h"
 #include "client/fchecks.h"
 #include "client/viewkick.h"
 #include "client/gallery.h"
@@ -21,6 +22,11 @@
 #include "client/nettrace.h"
 #include "net/route.h"
 #include "client/pacing.h"
+#include "render/camera.h"
+#include "client/hub.h"
+#include "client/video.h"
+#include "demo/item_clock.h"
+#include "demo/moments.h"
 #include "demo/qwd.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
@@ -54,9 +60,11 @@
 #include "client/effects.h"
 #include "render/sky.h"
 #include <cmath>
+#include <random>
 #include "csqc/module.h"
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
+#include "demo/moments.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -272,6 +280,7 @@ static void testSafePath() {
 }
 
 static void testStuffFilter() {
+    assert(qw::serverEvent("on_spec_enter_ffa") && !qw::serverEvent("on_spec_enter_x") && !qw::serverEvent("quit"));
     StuffFilter f;
     assert(f.feed("skins\n") == "skins\n");
     assert(f.feed("echo a;packet 1.2.3.4:5 \"ip 1 2\";echo b\n") == "echo a;echo b\n");
@@ -547,6 +556,37 @@ static void testDownload() {
 }
 
 
+// id1 linked from another place and in upper case; the folder that a server names may not lead out.
+static void testLinkedFolders() {
+    namespace fs = std::filesystem;
+    const fs::path base = fs::temp_directory_path() / "qwnext-links", out = fs::temp_directory_path() / "qwnext-links-out";
+    fs::remove_all(base);
+    fs::remove_all(out);
+    fs::create_directories(base);
+    fs::create_directories(out / "maps");
+    const auto put = [](const fs::path& p, const std::string& s) { std::ofstream(p, std::ios::binary) << s; };
+    std::string pak = "PACK";
+    const auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; i++) pak += static_cast<char>(v >> (8 * i)); };
+    put32(14), put32(64);
+    pak += "hi";
+    pak += "a.txt" + std::string(51, '\0');
+    put32(12), put32(2);
+    put(out / "PAK0.PAK", pak);
+    put(out / "maps/b.txt", "loose");
+    put(base / "secret.txt", "no");
+    fs::create_directory_symlink(out, base / "Id1");
+    fs::create_directory_symlink(out, base / "evil");
+    fs::create_symlink("/etc/passwd", out / "maps/c.txt");
+    const auto text = [](const qw::Vfs& v, const char* n) { const auto b = v.read(n); return b ? std::string(b->begin(), b->end()) : "-"; };
+    const qw::Vfs v(base.string(), "");
+    assert(text(v, "a.txt") == "hi" && text(v, "maps/b.txt") == "loose" && text(v, "maps/c.txt") == "-" && text(v, "../secret.txt") == "-");
+    assert(v.folders("maps", true) == (std::vector<std::string>{"b.txt", "c.txt"}));
+    fs::remove(base / "Id1");
+    assert(text(qw::Vfs(base.string(), "evil"), "a.txt") == "-" && text(qw::Vfs(base.string(), "evil"), "maps/b.txt") == "-");
+    fs::remove_all(base);
+    fs::remove_all(out);
+}
+
 // A one-face BSP29: a 64x32 quad on z=0, a 16x16 texture, 5x3 luxels of light with one style.
 static std::vector<uint8_t> tinyBsp() {
     std::vector<uint8_t> b(4 + 15 * 8, 0);
@@ -598,6 +638,27 @@ static void testBspWorld() {
     assert(w && w->faces.size() == 1 && w->vertices.size() == 4 && w->indices.size() == 6);
     const auto& f = w->faces[0];
     assert(f.lmW == 5 && f.lmH == 3 && f.lightofs == 0 && f.styles[0] == 0 && f.texture == 0);
+    {  // the small map: what is on the map falls on its picture, and a floor is painted
+        const auto shape = qw::miniMapShape(*w);
+        for (const bool tilted : {false, true}) {
+            const auto v = qw::miniMapView(shape, tilted);
+            for (const auto& t : shape.tris) for (const auto& p : t.p) { const auto xy = v.at(p.data()); assert(xy[0] > 0 && xy[0] < 1 && xy[1] > 0 && xy[1] < 1); }
+            assert(std::fabs(v.turn(90 - v.yaw * 57.29578f)) < 0.01f);  // looking away from the viewer is up
+        }
+        qw::MiniMapShape floor;
+        floor.tris.push_back({{{0, 0, 0}, {64, 0, 0}, {0, 64, 0}}, {0, 0, 1}, 0});
+        {  // heat: none where nobody was, most where they were most
+            const auto v = qw::miniMapView(floor, false);
+            std::vector<std::array<float, 3>> at(50, floor.tris[0].p[0]);
+            const auto heat = qw::heatMap(v, at, 96);
+            const auto xy = v.at(at[0].data());
+            const size_t k = (static_cast<size_t>(xy[1] * 96) * 96 + static_cast<size_t>(xy[0] * 96)) * 4;
+            assert(heat.rgba[k] > 200 && heat.rgba[k + 3] > 150 && heat.rgba[(95 - static_cast<size_t>(xy[1] * 96)) * 96 * 4 + (95 - static_cast<size_t>(xy[0] * 96)) * 4 + 3] == 0);
+            assert(qw::heatMap(v, {}, 8).rgba == std::vector<uint8_t>(256, 0));
+        }
+        const auto pic = qw::drawMiniMap(floor, qw::miniMapView(floor, false), 32);
+        assert(pic.rgba[(24 * 32 + 8) * 4 + 3] > 150 && pic.rgba[(4 * 32 + 28) * 4 + 3] == 0);  // north is up
+    }
     assert(w->textures[0].name == "wall" && w->textures[0].pixels.size() == 256 && w->textures[0].pixels[255] == 255);
     assert(w->vertices[2].st[0] == 64 && w->vertices[2].st[1] == 32);
     assert(w->vertices[2].lm[0] == 4.5f && w->vertices[2].lm[1] == 2.5f && w->vertices[0].lm[0] == 0.5f);
@@ -618,6 +679,37 @@ static void testBspWorld() {
         const auto none = qw::updateLightmapAtlas(atlas, wa, dim, &dim);
         assert(none.first >= none.second);
         assert(qw::lightstyleScale("m", 0) == 1.0f && qw::lightstyleScale("az", 0.1) == 25 * 22 / 264.0f);
+    }
+    {  // coloured light: a .lit file beside the map or RGBLIGHTING inside it, and the same light in grey for the rest
+        auto wa = *w;
+        std::vector<uint8_t> lit = {'Q', 'L', 'I', 'T', 1, 0, 0, 0};
+        for (const uint8_t l : wa.lighting) lit.insert(lit.end(), {l, uint8_t(l / 2), 0});
+        auto other = lit;
+        other.pop_back();
+        assert(!qw::readLit(wa, other) && wa.colors.empty() && qw::readLit(wa, lit) && wa.colors.size() == wa.lighting.size() * 3);
+        const std::vector<uint8_t> rgb = wa.colors;
+        std::array<float, 64> one; one.fill(1.0f);
+        const auto atlas = qw::buildLightmapAtlas(wa, one);
+        const uint8_t* last = &atlas.pixels[(2 * 256 + 4) * 4];
+        assert(atlas.channels == 4 && atlas.pixels.size() == 256 * 256 * 4 && last[0] == 140 && last[1] == 70 && last[2] == 0 && last[3] == 140);
+        qw::appendBspModel(wa, *w);  // an item box, grey
+        assert(wa.colors.size() == wa.lighting.size() * 3);
+        auto more = bsp;
+        while (more.size() & 3) more.push_back(0);
+        auto put = [&](size_t v) { for (int i = 0; i < 4; i++) more.push_back(uint8_t(v >> 8 * i)); };
+        more.insert(more.end(), {'B', 'S', 'P', 'X'});
+        put(1);
+        const std::string name = "RGBLIGHTING";
+        more.insert(more.end(), name.begin(), name.end());
+        more.resize(more.size() + 24 - name.size());
+        put(more.size() + 8);
+        put(rgb.size());
+        more.insert(more.end(), rgb.begin(), rgb.end());
+        const auto x = qw::loadBspWorld(more);
+        assert(x && x->colors == rgb);
+        more.pop_back();
+        const auto cut = qw::loadBspWorld(more);
+        assert(cut && cut->colors.empty());
     }
     {  // a face without light in a lit map is black, and dynamic lights still reach it
         auto wa = *w;
@@ -823,6 +915,79 @@ static void testSpawn() {
     assert(!findSpawn("{ \"classname\" \"info_player_start\" }") && !findSpawn("{ \"origin\" ") && !findSpawn(""));
 }
 
+static void testVideo() {
+    const std::string path = (std::filesystem::temp_directory_path() / "qwnext-test-video.avi").string();
+    {
+        qw::VideoFile v(path, 16, 8, 30, 44100, 90);
+        for (int n = 0; n < 20; n++) assert(v.add(std::vector<uint8_t>(16 * 8 * 4, static_cast<uint8_t>(n * 10)), std::vector<int16_t>(1470 * 2, 100)));
+        assert(v.finish() && v.frames() == 20 && v.files() == 1);
+    }
+    std::ifstream f(path, std::ios::binary);
+    const std::string all((std::istreambuf_iterator<char>(f)), {});
+    const auto u32 = [&](size_t at) { uint32_t n; std::memcpy(&n, &all[at], 4); return n; };
+    assert(all.substr(0, 4) == "RIFF" && u32(4) == all.size() - 8 && u32(48) == 20);
+    const size_t movi = all.find("movi"), index = movi - 4 + u32(movi - 4) + 4;
+    assert(all.substr(index, 4) == "idx1" && u32(index + 4) == 40 * 16 && index + 8 + 40 * 16 == all.size());
+    for (size_t k = 0; k < 40; k++) assert(all.substr(movi + u32(index + 16 + k * 16), 4) == (k % 2 ? "01wb" : "00dc"));
+    f.close();
+    std::filesystem::remove(path);
+}
+
+static void testHub() {
+    const auto row = [](const std::string& file, const std::string& url) { return "{\"qtv_address\":\"x:1\",\"time\":\"2026-12-24T01:11:00Z\",\"filename\":\"" + file + "\",\"n\": 3,\"download_url\":\"" + url + "\"}"; };
+    const std::string good = "duel_a_vs_b[dm6]2026.mvd", at = "http://x.pl:28000/dl/";
+    const auto d = qw::parseHubDemos("[" + row(good, at + good) + "," + row("ffa.mvd", "https://x.pl/ffa.mvd") + "]");
+    assert(d.size() == 2 && d[0].file == good && d[0].url == at + "duel_a_vs_b%5Bdm6%5D2026.mvd" && d[0].players == "a vs b" && d[0].match == "duel, dm6" && d[0].date.size() == 16);
+    assert(d[1].players == "ffa.mvd");
+    assert(qw::plainMapName("maps/dm6.bsp") && qw::plainMapName("maps/a-b_2.1.bsp"));
+    for (const char* bad : {"dm6.bsp", "maps/../a.bsp", "maps/a/b.bsp", "maps/a b.bsp", "maps/-o.bsp", "maps/a.exe", "maps/a?.bsp"}) assert(!qw::plainMapName(bad));
+    for (const std::string& bad : {row("../a.mvd", at + "../a.mvd"), row("a.exe", at + "a.exe"), row("a\\\\b.mvd", at + "a\\\\b.mvd"), row("C:a.mvd", at + "C:a.mvd"), row("a.mvd", "file:///a.mvd"), row("a.mvd", at + "b.mvd"), row("-o.mvd", at + "-o.mvd")})
+        assert(qw::parseHubDemos("[" + bad + "]").empty());
+    const std::string all = "[" + row(good, at + good) + "]";
+    for (size_t n = 0; n < all.size() - 1; n++) assert(qw::parseHubDemos(all.substr(0, n)).empty());
+}
+
+static void testMoments() {
+    qw::MomentFinder f;
+    f.powerups(10, "ana", 4194304);  // quad, two frags in it and one after
+    const auto frag = [&](double t, const char* who) { f.death(t, {who, "caio", "rl"}); };
+    frag(12, "ana");
+    frag(13, "ana");
+    f.powerups(40, "ana", 0);
+    frag(41, "ana");
+    for (const double t : {50, 54, 58}) frag(t, "bia");  // a run
+    frag(70, "bia");                                     // too late for it, and too few
+    f.death(71, {"ana", "", "rl", false, true});           // of their own team: no frag
+    frag(72, "");                                        // a fall
+    f.mark(60);
+    f.powerups(80, "bia", 4194304 | 1048576);
+    f.items(1, "ana", 100, 0, 1);                        // born: nothing taken
+    f.items(2, "ana", 100, 200, 1 | 32768 | 32);           // red armor and rocket launcher
+    f.items(3, "ana", 100, 150, 1 | 32768 | 32);           // hit
+    f.items(4, "ana", 200, 200, 1 | 32768 | 32 | 65536);   // red again, and mega
+    f.items(5, "ana", 0, 0, 0);
+    f.items(6, "ana", 100, 100, 1 | 8192);                 // born with an armor
+    const float here[3] = {1, 2, 3};
+    f.place("ana", here), f.place("bia", here), f.place("ana", here);
+    const auto r = f.finish();
+    std::string taken;
+    for (const auto& t : r.taken) taken += std::to_string(static_cast<int>(t.time)) + qw::kItemKinds[t.item].key + " ";
+    assert(taken == "2rl 2ra 4ra 4mh " && r.names.size() == 2 && r.places.size() == 3 && r.places[2].first == 0);
+    const std::vector<qw::DemoMoment> want = {{10, 'q', "ana", 2}, {50, 's', "bia", 3}, {60, 'm', "", 0}, {80, 'q', "bia", 0}, {80, 'p', "bia", 0}};
+    assert(r.moments == want && r.deaths.size() == 9);
+    std::atomic<bool> stop{false};
+    assert(qw::demoMoments("no such file.mvd", stop).moments.empty());
+}
+
+static void testViewParts() {
+    using P = std::array<uint32_t, 4>;
+    assert((qw::viewPart(0, 1, 1920, 1080) == P{0, 0, 1920, 1080}));
+    assert((qw::viewPart(0, 2, 1920, 1080) == P{0, 0, 959, 1080}) && (qw::viewPart(1, 2, 1920, 1080) == P{961, 0, 959, 1080}));
+    assert((qw::viewPart(3, 4, 1920, 1080) == P{961, 541, 959, 539}) && (qw::viewPart(2, 3, 1920, 1080) == P{0, 541, 959, 539}));
+    for (size_t k = 0; k < 4; k++) { const P p = qw::viewPart(k, 4, 641, 361); assert(p[0] + p[2] <= 641 && p[1] + p[3] <= 361); }
+    assert(std::fabs(qw::partFov(90, 2, 2) - 90) < 0.01f && std::fabs(qw::partFov(90, 2, 1) - 53.13f) < 0.01f);
+}
+
 static void testLightstyle() {
     SvcParser p{SvcEvents{}};
     MsgWriter w;
@@ -970,7 +1135,16 @@ static void testEffects() {
         const qw::Settings m = qw::Settings::parse("gfx_preset maximo\n");
         const auto fav = qw::Settings::parse(qw::Settings::parse("fav_server 1.2.3.4:27500\nfav_server a.b:1\nfav_server a.b:1\nfav_server x;quit\n").serialize()).favourites;
         assert(fav.size() == 2 && fav[1] == "a.b:1");
-        assert(m.fsr && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
+        assert(m.fsr == 1 && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
+        assert(qw::Settings::parse(qw::Settings::parse("r_fsr 2\n").serialize()).fsr == 2 && qw::Settings::parse("r_fsr 4\n").fsr == 1);
+        qw::Camera eye;  // there and back: fromPicture undoes viewProjection
+        eye.angles[0] = 20, eye.angles[1] = 130, eye.angles[2] = 5;
+        const float at[3] = {-300, 250, -90}, aspect = 16.0f / 9;
+        const qw::Mat4 there = qw::viewProjection(eye, aspect), back = qw::fromPicture(eye, aspect);
+        float c[4], w[4];
+        for (int i = 0; i < 4; i++) c[i] = there[i] * at[0] + there[4 + i] * at[1] + there[8 + i] * at[2] + there[12 + i];
+        for (int i = 0; i < 4; i++) w[i] = back[i] * c[0] / c[3] + back[4 + i] * c[1] / c[3] + back[8 + i] * c[2] / c[3] + back[12 + i];
+        for (int i = 0; i < 3; i++) assert(std::fabs(w[i] / w[3] - at[i]) < 0.5f);
         assert(m.lowLatency && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
         assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
     }
@@ -1128,6 +1302,52 @@ static void testLights() {
     assert(sc.lights.empty() && sc.entities.size() == 1);
 }
 
+static void testPickViews() {
+    const auto p = std::make_unique<qw::SvcParser>(qw::SvcEvents{});
+    const char* teams[] = {"red", "red", "blue", "blue"};
+    for (size_t i = 0; i < 4; i++) {
+        p->players[i].userinfo = std::string("\\name\\p\\team\\") + teams[i];
+        p->players[i].frags = static_cast<int>(i);
+        p->playerStates[i].sequence = 5;
+    }
+    using V = std::vector<int>;
+    V v;
+    int before = -1;
+    qw::pickViews(*p, 0, 1, v, before);
+    assert(v == V{3});  // the other team, most frags
+    qw::pickViews(*p, 3, 1, v, before);
+    assert(v == V{0});  // they change places
+    qw::pickViews(*p, 3, 3, v, before);
+    assert((v == V{0, 2, 1}));  // who has a view keeps it; then the team seen least, on a tie the most frags
+    p->playerStates[0].sequence = 4;  // left
+    qw::pickViews(*p, 3, 3, v, before);
+    assert((v == V{2, 1}));
+    qw::pickViews(*p, 3, 1, v, before);
+    assert(v == V{2});
+    qw::pickViews(*p, 3, 0, v, before);
+    assert(v.empty());
+}
+
+static void testDirectorViews() {
+    qw::Director d;
+    std::vector<qw::Watched> p;
+    for (int k = 0; k < 8; k++) p.push_back({k, 100, 0, 0, 0, k < 4 ? "a" : "b"});
+    assert(d.layout(0, p) == 1);  // nothing goes on
+    for (auto& w : p) w.health = 60;
+    assert(d.layout(1, p) == 4);  // everyone is hurt
+    assert(d.layout(5, p) == 4);  // it holds
+    assert(d.layout(20, p) == 1);
+    std::vector<int> v{0, 4};
+    p[2].armor = 200;  // the best of his team, and 5 and 0 are as they were
+    d.spread(21, v, p);
+    assert((v == std::vector<int>{2, 4}));
+    p[3].armor = 200, p[3].items = 4194304;
+    d.spread(22, v, p);
+    assert(v[0] == 2);  // a cut holds for 4 s
+    d.spread(26, v, p);
+    assert((v == std::vector<int>{3, 4}));
+}
+
 static void testDirector() {
     qw::Director d;
     std::vector<qw::Watched> two{{3, 100, 0, 1, 0}, {7, 100, 200, 32, 0}};
@@ -1247,6 +1467,15 @@ static void testVwep() {
     auto names = [&] { std::string s; for (const auto& e : sc.entities) s += e.model + " "; return s; };
     buildScene(p, 0, sc, o);
     assert(names() == "progs/w_axe.mdl progs/vwplayer.mdl " && sc.entities[0].holder == 1 && sc.entities[1].slot == 1);
+    p.serverinfo["ktxmode"] = "race";  // on top of us: gone; near: faint; far: half there
+    buildScene(p, 0, sc, o);
+    assert(names().empty());
+    assert(!otherRacer(p, 0, 1) && otherRacer(p, 0, 2) && otherRacer(p, -1, 1) && !otherRacer(p, 0, 0) && !otherRacer(p, 0, 33));
+    p.playerStates[1].origin[0] = 128;
+    buildScene(p, 0, sc, o);
+    assert(sc.entities.size() == 2 && sc.entities[0].alpha == 0.25f && sc.entities[1].alpha == 0.25f);
+    p.playerStates[1].origin[0] = 0;
+    p.serverinfo.clear();
     std::vector<std::string> some = p.vwep;
     some[1].clear();  // no file: the usual body
     o.vwep = &some;
@@ -1273,31 +1502,53 @@ static void testHudPresets() {
 }
 
 static void testGallery() {
-    const qw::Gallery skins{{{"rl", "moderno"}}, {"progs/armor.mdl", "progs/g_rock2.mdl"}, {"progs/armor.mdl", "progs/quaddama.mdl"}, true};
-    const auto all = qw::galleryEntities(0, skins);
-    std::set<int> numbers;
-    int quake = 0, ours = 0, third = 0, held = 0;
-    for (const auto& e : all) {
-        numbers.insert(e.number);
-        held += e.holder >= 0;
-        if (e.holder >= 0) continue;
-        (e.art == qw::kArtQuake ? quake : e.art == qw::kArtNew ? ours : third)++;
-        assert(std::abs(e.origin[0]) < 1040 && std::abs(e.origin[1]) < 656);  // inside the hall
+    {  // a gun of four triangles and the flash beside it, that jumps ahead
+        qw::MdlModel m;
+        m.vertsPerPose = 15;
+        for (const float ahead : {-50.0f, 9.0f}) {
+            for (int i = 0; i < 4; i++)
+                for (int k = 0; k < 3; k++) m.poses.push_back({{static_cast<float>(i + (k == 1)), k == 2 ? 1.0f : 0.0f, 0}, {0, 0}});
+            for (int k = 0; k < 3; k++) m.poses.push_back({{ahead + (k == 1), k == 2 ? 1.0f : 0.0f, 5}, {0, 0}});
+        }
+        qw::dropFlash(m);
+        assert(m.vertsPerPose == 12 && m.poses.size() == 24 && m.poses[12].pos[0] == 0 && std::none_of(m.poses.begin(), m.poses.end(), [](const auto& v) { return v.pos[2] == 5; }));
+        qw::dropFlash(m);
+        assert(m.vertsPerPose == 12);
     }
-    assert(numbers.size() == all.size() && ours == 5 && held == 1 && third == 3 + 4);  // ours: the lightning too; rocket, launcher on the floor and in hand; remastered: three colours of the armour and the launcher
-    assert(qw::galleryLabels(skins, false).size() == static_cast<size_t>(4 * quake + 3));
-    const auto pieces = qw::galleryPieces(skins);
-    const auto line = [&](const std::string& model, int art) {
-        for (const auto& p : pieces)
-            if (p.model == model && p.art == art) return qw::galleryCommand(p, skins);
-        return std::string("none");
+    qw::Gallery g;
+    g.skins["rl"] = {{"rl", "moderno", "Modern", "", 0}, {"rl", "moderno-ouro", "Modern Gold", "", 100}};
+    g.skins["player"] = {{"player", "ranger", "Ranger", ""}};
+    g.have = {"progs/v_rock2.mdl|4", "progs/v_rock2.mdl|5", "progs/g_rock2.mdl|2", "progs/player.mdl|4"};
+    qw::galleryPlaces("{\n\"classname\" \"worldspawn\"\n}\n{\"classname\" \"info_null\" \"rack\" \"rl\" \"origin\" \"100 0 8\" \"angle\" \"180\"}\n"
+                      "{\"rack\" \"player\" \"origin\" \"0 500 0\" \"angle\" \"270\"}{\"rack\" \"nothing\" \"origin\" \"0 0 0\"}{\"area\" \"weapons\" \"origin\" \"1 2 3\"}{\"rack\" \"rl\" \"origin\" \"x\"}{\"rack", g);
+    assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180 && qw::gallerySigns(g, true).size() == 3);
+    const auto all = qw::galleryPieces(g);
+    assert(all.size() == 2 + 3 + 2);  // on the floor: Quake's and the remastered; in hand: Quake's and two skins; the player: Quake's and Ranger
+    const auto find = [&](const std::string& model, int art) {
+        for (size_t i = 0; i < all.size(); i++) if (all[i].model == model && all[i].art == art) return static_cast<int>(i);
+        return -1;
     };
-    assert(line("progs/s_spike.mdl", qw::kArtQuake) == "model_art s_spike quake" && line("progs/s_spike.mdl", qw::kArtNew) == "none");
-    assert(line("progs/v_rock2.mdl", qw::kArtSkin) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno");
-    assert(line("progs/bolt2.mdl", qw::kArtNew) == "r_shaftlook 1");
-    const auto& one = pieces[7];
-    const float eye[3] = {one.at[0], one.at[1] + 100, one.at[2]}, ahead[3] = {0, -1, 0}, back[3] = {0, 1, 0};
-    assert(qw::galleryLook(pieces, eye, ahead) == 7 && qw::galleryLook(pieces, eye, back) != 7);
+    const int gold = find("progs/v_rock2.mdl", 5);
+    assert(gold >= 0 && std::abs(all[gold].at[0] - 84) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", 4)].at[1] && all[gold].at[2] == 8 + 168);  // who looks east sees Quake's on the left, to the north
+    for (size_t i = 0; i < all.size(); i++) {  // each is hit from the front, from near and far, and not from behind
+        const auto& p = all[i];
+        const float yaw = p.yaw * 3.14159265f / 180;
+        for (const float far : {60.0f, 900.0f}) {
+            const float eye[3] = {p.at[0] + far * std::cos(yaw), p.at[1] + far * std::sin(yaw), p.at[2]}, dir[3] = {-std::cos(yaw), -std::sin(yaw), 0}, back[3] = {std::cos(yaw), std::sin(yaw), 0};
+            assert(qw::galleryAim(all, eye, dir) == static_cast<int>(i) && qw::galleryAim(all, eye, back) == -1);
+        }
+    }
+    const auto shown = qw::galleryEntities(30, g, gold);
+    assert(shown.size() == all.size() && shown[static_cast<size_t>(gold)].shell == 0xffffff && shown[0].shell == -1 && shown[0].sideways);
+    std::set<int> numbers;
+    for (const auto& e : shown) numbers.insert(e.number);
+    assert(numbers.size() == shown.size());
+    assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
+    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", 4)], g) == "r_playermodel ranger");
+    assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
+    // no rack holds more than it has room for
+    for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
+    for (const auto& p : qw::galleryPieces(g)) assert(std::hypot(p.at[0] - (p.yaw == 180 ? 100 : 0), p.at[1] - (p.yaw == 180 ? 0 : 500)) + p.wide / 2 < 208);
     qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
     assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);
 }
@@ -1353,6 +1604,13 @@ static void testVisualCvars() {
         assert(at(qw::vectorCross(name(false)), 32, 20) == 0 && !qw::vectorCross("crosshairs/7") && !qw::vectorCross("crossvec/64/x"));
     }
     assert(Settings::parse(Settings::parse("crosshaircolor 255 20 20\n").serialize()).crossColor == (Settings::kOwnColor | 0xff1414));
+    {   // the colours of flat liquids and sky, only where the file has them flat; and names that changed
+        const std::string colors = "r_watercolor \"20 50 120\"\nr_lavacolor \"80 0 0\"\nr_skycolor \"0 0 0\"\nr_telecolor junk\n";
+        assert(importEzCfg(colors).commands.empty());
+        assert(importEzCfg(colors + "r_fastturb 1\n").commands == (std::vector<std::string>{"r_fastturb 1", "r_watercolor 20 50 120", "r_lavacolor 80 0 0"}));
+        assert(importEzCfg("r_fastsky 1\n" + colors).commands == (std::vector<std::string>{"r_fastsky 1", "r_skycolor 0 0 0"}));
+        assert(importEzCfg("con_notifylines 5\ncl_predict_buffer 0\ncl_chasecam 1\n").commands == (std::vector<std::string>{"_con_notifylines 5", "cl_predict_buffer 0", "cl_chasecam 1"}));
+    }
     assert(importEzCfg("gl_gamma \"0.5\"\ncl_model_bobbing 0\n", {}).commands == (std::vector<std::string>{"gamma 0.50", "set cl_model_bobbing \"0\""}));
     const auto im = importEzCfg("crosshairsize 1\ncrosshair 4\ncrosshaircolor \"255 20 20\"\ncrosshairimage 7\ncl_gibfilter 1\n", {}).commands;
     assert((im == std::vector<std::string>{"crosshairsize 1", "crosshair 1", "crosshaircolor 255 20 20", "set crosshairimage \"7\"", "set cl_gibfilter \"1\""}));
@@ -1717,6 +1975,27 @@ static void testProxyRoute() {
 
 static void testNetTrace() {
     assert(sideOf(true, false, true, 0) == -1 && sideOf(true, true, true, 0) == 0 && sideOf(true, true, true, 1) == 1 && sideOf(true, true, false, 1) == -1 && sideOf(true, true, true, 2) == -1 && sideOf(true, true, false, 3) == 1);
+    {
+        std::mt19937 dice(7);
+        for (int least = 0; least < 5; least++) {  // against the server's own count (MVDSV, SV_ApplySafestrafe)
+            qw::SafeStrafe ours;
+            int pending = 0, stops = 0, last = 0, moved = 0;
+            for (int i = 0, key = 0; i < 4000; i++) {
+                if (dice() % 3 == 0) key = static_cast<int>(dice() % 3) - 1;
+                int v = key;
+                if (least) {
+                    if (pending) { v = 0; pending--; stops++; }
+                    else if (v && last && v != last) { v = 0; pending = least - 1; stops = 1; }
+                    else if (v && !last) { if (stops < least) { v = 0; stops++; pending = least - stops; } else stops = 0; }
+                    else if (!v) stops++;
+                    last = v;
+                }
+                assert(ours.next(key * 400, least) == v * 400);
+                moved += v != 0;
+            }
+            assert(moved > 100);
+        }
+    }
     NetTrace t;
     double now = 1;
     for (int k = 0; k < 300; k++, now += 0.013) t.sent(50, now), t.came(20.0f + static_cast<float>(k % 2), 100, 0, 0, now);
@@ -1781,6 +2060,39 @@ static void testBrowserParse() {
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st23.data()), st23.size(), s23));
     assert(s23.mode == "race" && s23.players == 1 && s23.people.size() == 2 && s23.people[0].team == "red" && s23.people[1].spectator);
     assert(!qw::parseStatusReply(m, sizeof m, si));
+    const std::string st55 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\map\\x\n") + "qtv 1 \"some QTV (4)\" \"4@qtv.example.net:28000\" 3\n1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n";
+    qw::ServerInfo s55;
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st55.data()), st55.size(), s55));
+    assert(s55.qtv == "4@qtv.example.net:28000" && s55.players == 1 && s55.people.size() == 1);  // the QTV is no player
+    const std::string odd = std::string("\xff\xff\xff\xffn\\maxclients\\4\\map\\x\n") + "qtv 1 \"a\" \"4@host;quit\" 3\nqtv 1\nqtv \"\n";
+    assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(odd.data()), odd.size(), s55) && s55.qtv.empty());
+}
+
+static void testQtv() {
+    const auto a = qw::QtvAddress::parse("2@inner:1@host.net");
+    assert(a && a->stream == "2@inner:1" && a->host == "host.net:28000");  // chained proxies; the usual port
+    assert(qw::QtvAddress::parse("host:1")->stream.empty());
+    for (const char* bad : {"", "@host", "4@", "4@ho st", "4\n@host", "4@host;quit", "4\"@host"}) assert(!qw::QtvAddress::parse(bad));
+    const auto read = [](const std::string& s) { return qw::QtvAnswer::read(std::vector<uint8_t>(s.begin(), s.end())); };
+    assert(!read("QTV") && !read("QTVSV 1\nBEGIN: x\n"));  // not all of it yet
+    const auto ok = read("QTVSV 1\nBEGIN: dm3\n\n\x05\x06");
+    assert(ok && ok->error.empty() && ok->rest == 20);
+    assert(read("HTTP/1.1 400")->error == "this is not a QTV" && read("QTVSV 2.0\nBEGIN\n\n")->error.find("version") != std::string::npos);
+    assert(read("QTVSV 1\nPERROR: Stream\x01 5 is gone\n\n")->error == "QTV: Stream 5 is gone");
+    assert(read("QTVSV 1\nAUTH: SHA3_512\nCHALLENGE: x\n\n")->error.find("password") != std::string::npos);
+    assert(read("QTVSV 1\nPERROR: You need to provide a common auth method.\n\n")->error.find("password") != std::string::npos);
+    {
+        auto lock = *read("QTVSV 1\nAUTH: SHA3_512\nCHALLENGE: 0123456789abcdef\n\n");
+        assert(lock.auth == "SHA3_512" && lock.reply("secret") == qw::sha3Hex("0123456789abcdefsecret"));
+        lock.auth = "MD4";
+        assert(lock.reply("secret") == "C51DF1C82E0DFD7127367FBD76C82108");
+        lock.auth = "PLAIN";
+        assert(lock.reply("secret").empty());  // the password itself is never sent
+        assert(qw::sha3Hex("") == "a69f73cca23a9ac5c8b567dc185a756e97c982164fe25859e0d1dcc1475c80a615b2123af1f5f94c11e3e9402c3ac558f500199d95b6d3e301758586281dcd26");
+        assert(qw::sha3Hex(std::string(200, 'x')) == "46f6dc66b77e87bb1217778c3b1eebfb7e9223a23524395cb9b445649291de2bc2f8c01fc61385eb8703e11526b55ed918c2f6b2e43e7724d94070eaae3d2126" && qw::sha3Hex(std::string(71, 'x')) == "a7ddbe8f2b733937fab54ac03ebe7ecbe8459df3ed95c0e5a41d32b87d75b6b22d8b981d503b7e7d15dfe36eeab1236c53c1f009570ffd8b7c09b0a743e20402");
+    }
+    assert(!read("QTVSV 1\nASOURCE: 1: a\n\n")->error.empty());
+    assert(!read("QTVSV 1\n" + std::string(20000, 'x'))->error.empty());  // endless header
 }
 
 static void testPlayerColors() {
@@ -2069,6 +2381,16 @@ static void testSound() {
     float rest[400] = {};
     m.mix(rest, 200, 44100);  // past the 100 samples: one-shot voices end
     assert(m.voices() == 0);
+    float wind[2] = {}, none[2] = {};
+    m.setAmbient(1, &tone, 0.5f, 0.25f);  // half way there, then there and no further, then gone
+    m.mix(wind, 1, 44100);
+    assert(wind[0] == 0.125f && wind[1] == 0.125f);
+    m.setAmbient(1, &tone, 0.5f, 5), wind[0] = 0;
+    m.mix(wind, 1, 44100);
+    assert(wind[0] == 0.25f);
+    m.setAmbient(1, nullptr, 0, 0);
+    m.mix(none, 1, 44100);
+    assert(none[0] == 0);
 
     // The client's own sounds for temp entities: 4 nails in 5 clink, the others ricochet with ezQuake's odds (1, 1, 2 of 4).
     int tink = 0, ric[4] = {};
@@ -2096,7 +2418,36 @@ static void testBinds() {
     assert((qw::Console::statements("hud; say \"a;b\" // x") == std::vector<std::string>{"hud", " say \"a;b\" "}));
 }
 
+static void testVars() {  // the client keeps what it read until the version changes
+    qw::Vars a, b;
+    assert(a.version() == b.version());
+    a["x"] = "1";
+    const uint64_t one = a.version();
+    b["x"] = "2";
+    assert(one != 0 && one != b.version());
+    const qw::Vars copy = a;
+    assert(copy.version() == one && copy.at("x") == "1");
+    a.erase("x");
+    assert(a.version() != one && a.empty() && !a.contains("x"));
+    b.eraseIf([](const auto& kv) { return kv.second == "2"; });
+    assert(b.empty() && b.version() != a.version());
+}
 static void testCfgImport() {
+    testVars();
+    using Lines = std::vector<std::string>;
+    assert((qw::importEzCfg("bottomcolor \"4\"\ntopcolor \"13\"\ndefault_fov \"114\"\nshow_fps \"1\"\ncl_fakeshaft \"2\"\ngl_contrast \"1.2\"\nscr_teaminfo \"0\"\nruleset \"qcon\"\ns_ambientlevel \"0\"\n").commands ==
+            Lines{"show_fps 1", "cl_fakeshaft 1", "set v_contrast \"1.2\"", "ruleset qcon", "set s_ambientlevel \"0\"", "set hud_team \"0\"", "fov 114", "color 13 4"}));
+    assert((qw::importEzCfg("fov 100\ndefault_fov 90\nruleset nosuch\nmtu \"\"\ngender m\nviewsize 110").commands == Lines{"fov 100", "setinfo gender \"m\"", "set scr_viewsize \"110\""}));
+    {   // the list of teammates: ezQuake has one of its own and one that is an element
+        const auto of = [](const char* text) { return qw::importEzCfg(text).commands; };
+        const auto has = [](const Lines& l, const char* c) { return std::find(l.begin(), l.end(), c) != l.end(); };
+        assert((of("scr_newhud 1\nscr_teaminfo 0\nhud_teaminfo_show 1\n") == Lines{"hud_style ezquake", "set hud_teaminfo_show \"1\"", "set hud_team \"3\""}));
+        assert((of("scr_teaminfo 1\nscr_teaminfo_scale 2\n") == Lines{"set hud_team \"2\""}) && (of("scr_teaminfo 1\nscr_teaminfo_align_right 0\n") == Lines{"set hud_team \"1\""}));
+        const Lines l = of("scr_newhud 1\nhud_teaminfo_show 0\nscr_teaminfo 1\nscr_teaminfo_scale 0.9\nscr_teaminfo_order \"%n %w\"\nscr_teaminfo_y 10\n");
+        assert(has(l, "set hud_team \"3\"") && has(l, "set hud_teaminfo_scale \"0.9\"") && has(l, "set hud_teaminfo_layout \"%n %w\"") && has(l, "set hud_teaminfo_pos_y \"65\""));
+        assert(std::find(l.begin(), l.end(), "set hud_teaminfo_show \"1\"") > std::find(l.begin(), l.end(), "set hud_teaminfo_show \"0\"") && l.back() != "set hud_teaminfo_show \"0\"");
+        assert(has(of("gl_textureless 1\nr_drawflat 0\n"), "set r_drawflat \"1\"") && of("gl_textureless 1\nr_drawflat 2\n").size() == 1 && of("gl_textureless 0\n").empty());
+    }
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
@@ -2124,7 +2475,8 @@ static std::vector<uint8_t> boxMap(const char* format = "\x1d\0\0") {  // or BSP
     auto node = [&](int axis, float d, int front, int back) { nodes.s32(plane(axis, d)); children(nodes, front, back); nodes.raw(zero, bsp2 ? 32 : wide ? 20 : 16); };
     auto clip = [&](int axis, float d, int front, int back) { clips.s32(plane(axis, d)); children(clips, front, back); };
     leaves.s32(-2); leaves.raw(zero, leaf);  // leaf 0 (child -1) solid, leaf 1 (child -2) empty
-    leaves.s32(-1); leaves.raw(zero, leaf);
+    const uint8_t loud[4] = {10, 20, 30, 40};
+    leaves.s32(-1); leaves.raw(zero, leaf - 4); leaves.raw(loud, 4);
     node(0, 512, -1, 1); node(0, 128, 2, 3); node(2, 16, -2, -1); node(2, 0, -2, -1);
     clip(0, 496, -2, 1); clip(0, 112, 2, 3); clip(2, 40, -1, -2); clip(2, 24, -1, -2);  // the player's box is 16 wide each way, 24 down, 32 up
     const float lo[3] = {-80, -80, -8}, hi[3] = {80, 80, 0}, down[3] = {16, 16, 32}, grow[3] = {16, 16, 24};
@@ -2148,6 +2500,7 @@ static void testBoxCollision(const char* format) {
     assert(c && c->models() == 2);
     const std::vector<Collision::Physent> world(1), lift = {{}, {1, {0, 0, 64}}}, player = {{}, {Collision::kPlayerBox, {100, 0, 24.5f}}};
     const float top[3] = {0, 0, 200}, bottom[3] = {0, 0, -200}, left[3] = {0, 0, 24.5f}, right[3] = {105, 0, 24.5f};
+    assert((c->ambient(top) == std::array<uint8_t, 4>{10, 20, 30, 40}) && (c->ambient(bottom) == std::array<uint8_t, 4>{}));
     assert(std::fabs(c->traceLine(world, top, bottom).endpos[2]) < 0.1f && std::fabs(c->trace(world, top, bottom).endpos[2] - 24) < 0.1f);
     assert(std::fabs(c->traceLine(lift, top, bottom).endpos[2] - 64) < 0.1f && c->traceLine(lift, top, bottom).ent == 1);
     assert(std::fabs(c->trace(lift, top, bottom).endpos[2] - 88) < 0.1f);
@@ -2226,6 +2579,15 @@ static void testPlayerMove() {
     std::memcpy(&clips, loop.data() + 4 + 9 * 8, 4);
     loop[static_cast<size_t>(clips) + 4] = loop[static_cast<size_t>(clips) + 5] = 0;
     assert(!Collision::load(loop));
+
+    std::vector<uint8_t> odd = boxMap();  // a plane whose axis is no axis: not used as an index
+    int32_t planes;
+    std::memcpy(&planes, odd.data() + 4 + 1 * 8, 4);
+    const int32_t wrong = -100000000;
+    for (size_t i = 0; i < 4; i++) std::memcpy(&odd[static_cast<size_t>(planes) + i * 20 + 16], &wrong, 4);
+    const float above[3] = {0, 0, 200}, below[3] = {0, 0, -200};
+    const auto same = Collision::load(odd);
+    assert(same && std::fabs(same->traceLine({{0, {0, 0, 0}}}, above, below).endpos[2]) < 0.1f);
 }
 
 // Another player and a rocket seen while we play: 1000 frames a second out of 77 packets a second whose arrival jitters.
@@ -2370,6 +2732,24 @@ static void testMotion() {
             assert(std::fabs(angleDiff(at.angles[1], static_cast<float>(170 + 90 * (t - 0.035)))) < 1.5f);
         }
         lastX = at.origin[0];
+    }
+}
+
+// Effects that begin under water carry a mark, for the shader to dim them seen from above.
+static void testWetEffects() {
+    std::vector<uint8_t> f = boxMap();
+    int32_t leaves = 0;
+    std::memcpy(&leaves, &f[4 + 8 * 10], 4);
+    const int32_t water = kContentsWater;
+    for (const bool wet : {false, true}) {
+        if (wet) std::memcpy(&f[static_cast<size_t>(leaves) + 28], &water, 4);  // leaf 1, all that is open
+        const auto c = Collision::load(f);
+        assert(c);
+        qw::Effects fx;
+        bool cleared = false;
+        fx.effect({3, 1, {0, 0, 200}, 5}, nullptr);
+        const auto all = fx.take(cleared, &*c);
+        assert(!all.empty() && std::all_of(all.begin(), all.end(), [&](const qw::FxParticle& p) { return (p.seed < 0) == wet && p.seed >= -2 && p.seed <= 1; }));
     }
 }
 
@@ -2587,6 +2967,13 @@ static void testNewArt() {
     assert(map[0].picture.w == 4 && map[0].picture.h == 2 && map[0].picture.rgba.size() == 32 && map[0].width == 16);
     assert(map[0].picture.rgba[0] == 100 && map[0].picture.rgba[1] == 150 && map[0].picture.rgba[2] == 40 && map[0].picture.rgba[3] == 255 * 140 / 290);
     assert(map[1].picture.rgba == (std::vector<uint8_t>{250, 0, 0, 0}) && map[2].picture.rgba.empty() && map[4].picture.rgba.empty());
+    {  // gl_playermip: averages, never larger than it was
+        const Picture four{4, 2, std::vector<uint8_t>{0, 0, 0, 0, 100, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8, 100, 0, 0, 0, 200, 0, 0, 0, 8, 8, 8, 8, 8, 8, 8, 8}};
+        const Picture two = shrink(four, 2);
+        assert(two.w == 2 && two.h == 1 && two.rgba == (std::vector<uint8_t>{100, 0, 0, 0, 8, 8, 8, 8}) && shrink(four, 9).w == 4 && shrink(four, 1).rgba.size() == 4);
+    }
+    auto dull = t;  // gl_lumatextures 0: the picture alone
+    assert(replaceTextures(v, "maps/dm9.bsp", dull, true, false, "", false) == 2 && dull[0].picture.rgba[0] == 100 && dull[0].picture.rgba[1] == 50 && dull[0].picture.rgba[3] == 0);
     {  // a texture without a name goes by its place in the BSP
         fs::copy_file(base / "qw/textures/dm9/wall.tga", base / "qw/textures/dm9/unnamed_1.tga");
         std::vector<WorldTexture> n = {named("none"), named("")};
@@ -2767,6 +3154,29 @@ static void testEzHud() {
     assert(pic("num_1") != hud.quads.end() && pic("num_1")->x == 252 && pic("num_0")->x == 300 && pic("anum_1") == hud.quads.end());
     assert(std::any_of(hud.quads.begin(), hud.quads.end(), [](const HudQuad& q) { return q.pic.empty() && q.x == 252 && q.w == 72 && q.rgba[3] == 128; }));  // 150 of 200, from the right
     assert(is("score_bar", 768 - 4 * 8, 0, 32, 8));  // [-5]
+    {  // frags and teamfrags: down instead of across, the name before the number, a big number, what a player holds
+        auto was = v;
+        EzHudState t = s;
+        t.teamplay = t.watching = true;
+        t.players = {{"ana", 12, false, 0, 0, "red", 32, 100, 0}, {"bob", 9, false, 0, 0, "blue", 0, 50, 0}, {"me", 3, true, 0, 0, "red", 0, 100, 0}};
+        t.teams = {{"red", 15, true, 0, 0, "red", 0, 0, 0, 1}, {"blue", 9, false}};
+        v["hud_frags_show"] = "1"; v["hud_frags_place"] = "screen"; v["hud_frags_align_x"] = "left"; v["hud_frags_align_y"] = "top"; v["hud_frags_extra_spec_info"] = "0";
+        hud.configure(cvar); hud.build(t);
+        assert(is("frags", 0, 0, 3 * 33 + 1, 10));
+        v["hud_frags_vertical"] = "1"; v["hud_frags_rows"] = "2"; v["hud_frags_cols"] = "1"; v["hud_frags_shownames"] = "1"; v["hud_frags_fliptext"] = "1"; v["hud_frags_bignum"] = "0.5";
+        hud.configure(cvar); hud.build(t);
+        assert(is("frags", 0, 0, 5 * 8 + 1 + 32 + 1 + 1 + 1, 2 * 9 + 1));
+        const auto seen = [&](const char* n, float x, float y) { return std::any_of(hud.quads.begin(), hud.quads.end(), [&](const HudQuad& q) { return q.pic == n && q.x == x && q.y == y; }); };
+        assert(seen("num_1", 46, 1) && seen("num_3", 52, 10) && !seen("num_9", 52, 10));  // the second place goes to us, who are third
+        v["hud_frags_extra_spec_info"] = "RL";
+        hud.configure(cvar); hud.build(t);
+        assert(seen("inv_rlaunch", 75, -3));
+        t.watching = false;
+        hud.build(t);
+        assert(!seen("inv_rlaunch", 75, -3));  // never while playing
+        v = was;
+        hud.configure(cvar); hud.build(s);
+    }
     HudEdit edit;
     for (const auto& [n, x] : edit.press(hud, 260, 410)) v[n] = x;
     assert(edit.selected == "armor");
@@ -2844,7 +3254,34 @@ static void testEzHud() {
     hud.build(s);
     assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));
 
+    {   // the elements that appear only at their moment
+        std::map<std::string, std::string> was = v;
+        for (const char* e : {"frametime", "centerprint", "weaponstats", "mapvote", "scoreclock"}) v[std::string("hud_") + e + "_show"] = "1";
+        v["hud_frametime_place"] = "screen";
+        hud.configure(cvar);
+        EzHudState m = s;
+        m.hidden = false; m.center.clear(); m.mapVote.clear();
+        m.frameTime = 2.5; m.slowestFrame = 12;
+        hud.build(m);
+        assert(!hud.box("centerprint") && !hud.box("mapvote") && !hud.box("scoreclock") && hud.box("frametime") && hud.box("frametime")->w == 11 * 8);  // "12.0/2.5 ms"
+        m.center = "one\ntwo"; m.mapVote = "dm3"; m.weapons[7] = {200, 90};
+        hud.build(m);
+        assert(hud.box("centerprint") && hud.box("mapvote") && hud.box("weaponstats"));
+        m.hidden = true;
+        hud.build(m);
+        assert(hud.boxes.size() == 1 && hud.box("scoreclock"));
+        v["hud_scoreclock_format"] = "%Q %";  // not a letter strftime knows
+        hud.configure(cvar);
+        hud.build(m);
+        assert(hud.boxes.empty());
+        v = was;
+        hud.configure(cvar);
+        assert(weaponStatsText("rl:#7 lg:%8 %% #9%", m.weapons) == "rl:0 lg:45.0 % %" && weaponStatsText("%8", {}) == "0.0");
+        assert(votedMap("tiba suggests map dm6\n") == "dm6" && votedMap("x would rather play on e1m2") == "e1m2" && votedMap("x likes dm6").empty());
+    }
+
     SvcParser p{SvcEvents{}};
+    assert(p.readWeaponStats("//wps 3 lg 200 90\n") && p.weaponStats[3][7].hits == 90 && !p.readWeaponStats("//wps 32 lg 1 1") && !p.readWeaponStats("//wps 3 xx 1 1") && !p.readWeaponStats("//wps 3 lg 1"));
     assert(p.readQtvUser("//qul 4 7 \"ann b\"\n") && p.readQtvUser("//qul 1 9 \"bob\"") && p.readQtvUser("//qul 2 9 \"rob\"") && p.qtvUsers.size() == 2 && p.qtvUsers[7] == "ann b" && p.qtvUsers[9] == "rob");
     assert(p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 3 7") && !p.readQtvUser("//qul 1 5") && !p.readQtvUser("//qul 9 5 \"x\"") && p.qtvUsers.size() == 1);
     assert(p.readTeamInfo("//tinfo 3 10 -20 30 95 120 32 \"ti b\" 1 2 3 4") && p.teamInfo[3].at[1] == -20 && p.teamInfo[3].nick == "ti b" && p.teamInfo[3].counts[3] == 4);
@@ -3112,6 +3549,15 @@ int main() {
         qw::powerupShells(sc);
         assert(sc.entities[0].shell == 0x3070ff && sc.entities[1].shell == 0x3070ff);
         assert(sc.entities[2].shell == -1 && sc.entities[3].shell == 0xd040ff);
+        qw::Scene hid;  // through walls: the living, near enough
+        for (const auto& [frame, x] : {std::pair{0, 100.0f}, {50, 100.0f}, {0, 2000.0f}}) {
+            qw::SceneEntity p;
+            p.model = "progs/player.mdl", p.frame = frame, p.slot = 1, p.origin[0] = x;
+            hid.entities.push_back(p);
+        }
+        const float eyeAt[3] = {0, 0, 0};
+        qw::xrayPlayers(hid, eyeAt, 1500);
+        assert(hid.entities[0].xray == 0xffffff && hid.entities[1].xray == -1 && hid.entities[2].xray == -1);
     }
     testFChecks();
     testViewKick();
@@ -3127,6 +3573,7 @@ int main() {
     testPlayerMove();
     testMotion();
     testOwnView();
+    testWetEffects();
     testRecordedAngles();
     testMatchName();
     testSprite();
@@ -3149,6 +3596,8 @@ int main() {
     testHudPresets();
     testGallery();
     testDirector();
+    testPickViews();
+    testDirectorViews();
     testMouse();
     testChatFilter();
     testVwep();
@@ -3171,7 +3620,13 @@ int main() {
     testConsole();
     testSpawn();
     testLightstyle();
+    testVideo();
+    testHub();
+    testMoments();
+    testLinkedFolders();
+    testViewParts();
     testDemoPlayer();
+    testQtv();
     testMapChecksums();
     testMdl();
     testBspWorld();

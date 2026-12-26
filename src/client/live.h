@@ -63,6 +63,9 @@ struct LiveOptions {
     int msec = 13;  // ~77 packets per second
 };
 
+// The names by which a server may call an alias of the player (ezQuake's cl_remote_capabilities): on_enter, on_spec_enter_ffa...
+bool serverEvent(const std::string& name);
+
 class Session;
 class GameSide;
 struct NetTimes {  // of the last second or so, in ms
@@ -90,6 +93,7 @@ public:
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
     void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
+    void setSafeStrafe(int least);  // cl_safestrafe: commands without a strafe between two of them; the server may ask for more
     void setCopies(int more);  // cl_c2sdupe: each move goes out again this many times (0 to 3), against loss
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
@@ -105,6 +109,7 @@ public:
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
+    std::vector<std::string> takeEvents();  // names of serverEvent the server called since the last call
     std::vector<ServerPrint> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:

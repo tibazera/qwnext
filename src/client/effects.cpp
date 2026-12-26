@@ -63,13 +63,16 @@ void Effects::reset() {
     seen_ = 0;
 }
 
-std::vector<FxParticle> Effects::take(bool& cleared) {
+std::vector<FxParticle> Effects::take(bool& cleared, const Collision* solid) {
     cleared = cleared_;
     cleared_ = false;
     std::vector<FxParticle> all = std::exchange(out_, {});
     const auto wet = [&](std::vector<FxParticle> v) {
         v.insert(v.end(), rain_.begin(), rain_.end());
         rain_.clear();
+        if (solid)
+            for (FxParticle& p : v)
+                if (p.seed >= 0 && solid->pointContents(p.org) == kContentsWater) p.seed = -1 - p.seed;
         return v;
     };
     if (amount == 1 && size == 1 && time == 1) return wet(std::move(all));

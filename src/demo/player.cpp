@@ -29,13 +29,14 @@ std::vector<uint8_t> gunzip(std::vector<uint8_t> f) {
     return n == static_cast<int>(size) ? out : f;
 }
 
-DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
+void DemoPlayer::listen() {
     SvcEvents ev;
     ev.serverdata = [this] { ++serverdatas_; items_.clear(); };
     ev.stufftext = [this](const std::string& s) {  // the commands of a recording that say something about the match
         if (s.rfind("fullserverinfo ", 0) == 0) parser_->setServerinfo(s.substr(15, s.find_last_not_of("\r\n") - 14));
         else if (s.rfind("//demomark", 0) == 0) marks_++;
         else if (s.rfind("//qul ", 0) == 0) parser_->readQtvUser(s);
+        else if (s.rfind("//wps ", 0) == 0) parser_->readWeaponStats(s);
         else if (s.rfind("//ktx ", 0) == 0) items_.read(s, *parser_, parser_->now);
     };
     ev.disconnect = [this](const std::string&) { finished_ = true; };
@@ -48,6 +49,60 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
         prints_.push_back({level, t});
     };
     parser_ = std::make_unique<SvcParser>(ev);
+}
+
+// Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),
+// MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody: SvcParser::readHidden).
+static void asMvd(SvcParser& p) {
+    p.mvd = true;
+    p.announced.fte2 |= 0x1 | 0x2;
+    p.announced.mvd1 |= 0x2 | 0x20;
+}
+
+DemoPlayer::DemoPlayer(std::unique_ptr<QtvStream> stream, double buffer) : stream_(std::move(stream)), buffer_(buffer), reader_("") {
+    listen();
+    mvd_ = true;
+    asMvd(*parser_);
+}
+
+bool DemoPlayer::hear(double dt) {
+    if (mvdPos_ > 1024 * 1024) {  // what has been played
+        mvdData_.erase(mvdData_.begin(), mvdData_.begin() + static_cast<std::ptrdiff_t>(mvdPos_));
+        tail_ -= mvdPos_;
+        mvdPos_ = 0;
+    }
+    const bool over = over_ = stream_->over();  // before take(): nothing can arrive after it
+    stream_->take(mvdData_);
+    for (;;) {  // whole records only: advanceMvd takes a piece of one for the end of a file
+        if (tail_ + 2 > mvdData_.size()) break;
+        const int type = mvdData_[tail_ + 1] & 7;
+        size_t at = tail_ + 2;
+        if (type == 2) at += 8;
+        else {
+            if (type == 3) at += 4;
+            if (at + 4 > mvdData_.size()) break;
+            uint32_t len;
+            std::memcpy(&len, mvdData_.data() + at, 4);
+            if (type < 1 || type > 6 || len > 65536) { error_ = "the QTV sent something that is not a game"; return false; }
+            at += 4 + len;
+        }
+        if (at > mvdData_.size()) break;
+        tailTime_ += mvdData_[tail_] * 0.001;
+        tail_ = at;
+    }
+    if (over && !stream_->error().empty() && mvdPos_ >= tail_) { error_ = stream_->error(); return false; }
+    if (paused_) return true;
+    if (filling_ && ahead() < buffer_ && !over) return true;
+    filling_ = false;
+    // The two clocks drift apart, and a pause leaves a pile: a little faster or slower keeps the distance, and nobody notices 5%.
+    const double off = ahead() - buffer_;
+    clock_ += dt * (over ? 1 : off > 5 ? 4 : 1 + std::clamp(off * 0.1, -0.05, 0.05));
+    if (clock_ >= tailTime_) clock_ = tailTime_, filling_ = !over;  // ran dry
+    return true;
+}
+
+DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
+    listen();
     if (!reader_.ok()) { error_ = "cannot open " + path; return; }
     std::string ext = path.size() >= 4 ? path.substr(path.size() - 4) : "";
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -58,15 +113,13 @@ DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
             f.seekg(0).read(reinterpret_cast<char*>(all.data()), static_cast<std::streamsize>(all.size()));
             return gunzip(std::move(all));
         });
-        mvd_ = parser_->mvd = true;
-        // Extensions MVDSV enables in demos that change nothing we decode: PEXT2_PRYDONCURSOR (client move only), VOICECHAT (skipped),
-        // MVD_PEXT1_HIGHLAGTELEPORT (client movement) and MVD_PEXT1_HIDDEN_MESSAGES (dem_multiple to nobody: SvcParser::readHidden).
-        parser_->announced.fte2 |= 0x1 | 0x2;
-        parser_->announced.mvd1 |= 0x2 | 0x20;
+        mvd_ = true;
+        asMvd(*parser_);
     }
 }
 
 double DemoPlayer::length() {
+    if (stream_) return tailTime_;
     if (length_ >= 0) return length_;
     length_ = 0;
     land();
@@ -107,6 +160,7 @@ bool DemoPlayer::advanceMvd() {
         return v;
     };
     for (;;) {
+        if (stream_ && mvdPos_ >= tail_) { finished_ = over_; return true; }
         if (mvdPos_ >= mvdData_.size()) { finished_ = true; return true; }
         const double t = mvdTime_ + mvdData_[mvdPos_] * 0.001;
         if (t > clock_) return true;
@@ -196,6 +250,7 @@ bool DemoPlayer::advance(double dt) {
     if (!ok()) return false;
     if (finished_) return true;
     land();
+    if (stream_) return hear(dt) && advanceMvd();
     if (!paused_) clock_ += dt;
     if (mvd_) return advanceMvd();
     for (;;) {

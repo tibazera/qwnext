@@ -21,6 +21,9 @@ std::string sha256(const std::vector<uint8_t>& bytes);               // lower-ca
 bool installFiles(const std::filesystem::path& from, const std::filesystem::path& to, std::string& err);
 void removeOld(const std::filesystem::path& program);  // the .old files of the last update
 
+// The command line that fetches url into a file: curl of the system, given up after `seconds` or past `most` bytes.
+std::vector<std::string> downloadArgs(const std::string& url, const std::filesystem::path& to, const char* seconds, uintmax_t most);
+
 class Updater {
 public:
     using Run = std::function<bool(const std::vector<std::string>&)>;  // a program with its arguments; true when it ended well

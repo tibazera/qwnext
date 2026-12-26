@@ -35,6 +35,9 @@ public:
     // The map's looping sounds (svc_spawnstaticsound); replaces the previous set.
     struct Static { const Wav* wav; float volume, attenuation, pos[3]; };
     void setStatics(std::vector<Static> statics);
+    // Wind and water of the place the listener is in, the same in both ears; it gets there little by little (setAmbient on every frame).
+    static constexpr size_t kAmbients = 2;
+    void setAmbient(size_t which, const Wav* wav, float volume, float step);
     void clear();  // every voice and static sound (map change, source closed)
     void setVolume(float v);  // master, 0..1
 
@@ -53,6 +56,7 @@ private:
     void gains(const Voice& v, float& left, float& right) const;  // SND_Spatialize
     mutable std::mutex m_;
     std::vector<Voice> voices_, statics_;
+    Voice ambients_[kAmbients];
     float origin_[3] = {0, 0, 0}, right_[3] = {0, 1, 0};
     int self_ = -1;
     float volume_ = 0.7f;

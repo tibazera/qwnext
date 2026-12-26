@@ -82,3 +82,23 @@ Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do
 - A leitura e o inflate do `.mvd` correm em outra thread (`loading_`); `arriving()` diz se ainda falta. O cliente só chama `advance` depois; quem chamar antes (`qwnext-view`, testes) espera. No quadro em que a demo abre, 81 ms caíram para 9.
 - `fullserverinfo` é o único comando de texto da gravação que o player aplica: é dele que o placar tira nome do servidor, modo e `teamplay`.
 - MVDs com o bit de chat de voz (`VOICECHAT`) são aceitos; a mensagem de voz é pulada.
+
+## Linha do tempo (`moments.{h,cpp}`)
+
+`demoMoments(arquivo, stop)` toca a demo inteira num segundo `DemoPlayer`, em outra thread, e devolve o tempo de cada frag e os **momentos**: quad, pentagrama e anel (com os frags feitos enquanto duraram), sequências de três frags ou mais com até 5 s entre um e outro, e as marcas da gravação. Uma sequência feita com um poder conta só no poder. Mortes saem do texto do servidor (`readObituary`); poderes, das estatísticas de cada jogador, que só o MVD tem. Numa demo de jogador (`.qwd`) aparecem os poderes dele e os frags de todos.
+
+A lista mostra os lances, as mortes com o jogador na câmera (cinza quando matou, vermelho quando morreu) ou todas. **`demo_jump_kill`** vai para 3 s antes da próxima morte feita por quem está na câmera, `back` volta e um número escolhe da lista.
+
+A busca começa quando a página Demos abre com uma demo tocando, ou no primeiro `demo_jump_moment`. Trocar de demo ou fechar o cliente a interrompe. Na página, a altura de cada barra é a quantidade de frags naquele trecho, os traços coloridos são os momentos e a lista leva a cada um. `MomentFinder` é a regra separada do arquivo, coberta por `testMoments`.
+
+## QTV ao vivo (`net/qtv.{h,cpp}`)
+
+Um proxy QTV manda por TCP o MVD que o servidor está gravando. `QtvStream` conecta numa thread própria, pede o jogo e entrega os bytes; o `DemoPlayer` criado com ele toca como toca um `.mvd`, e por isso tela dividida, vida de todos, câmera automática e HUD de transmissão funcionam.
+
+- **Pedido:** `QTV`, `VERSION: 1`, `SOURCE: N`, `USERINFO: \name\...` e uma linha vazia. Sem a linha `QTV_EZQUAKE_EXT` do ezQuake o proxy manda tudo de uma vez, sem perguntas no meio. Resposta: `QTVSV 1`, `BEGIN` e linha vazia, ou `PERROR`, `TERROR`, `AUTH` (`QtvAnswer::read`).
+- **Senha:** `qtvplay N@HOST:PORTA SENHA`. A senha nunca é enviada: o proxy manda um texto aleatório e recebe o SHA3-512 dele junto com a senha (ou o MD4, num proxy antigo). Um proxy que só aceite a senha aberta (`PLAIN`) é recusado, e nisso somos mais rígidos que o ezQuake. Sem senha, ou com a errada, o console abre com o comando e o endereço já escritos. Ela fica na memória, por endereço, até fechar o cliente, e não vai para a cfg. `sha3Hex` e `md4` estão em `proto/checksum`. Conferido em 26/12/2026 num MVDSV com `qtv_password`: sem senha, errada e certa (SHA3-512); o MD4 só tem teste unitário.
+- **Endereço:** `[N@]HOST[:PORTA]`, porta 28000 se faltar. O servidor diz o dele na resposta ao `status 55` (o 32 pede a linha `qtv`), então a lista não depende de site nenhum.
+- **Comandos:** `qtvplay`, `qtvreconnect` (nomes do ezQuake) e `broadcast N@HOST:PORTA`, com a tela de quem assiste.
+- **Reserva:** `qtv_buffertime` (1 s, de 0.5 a 10; Interface, "QTV delay"). O relógio anda até 5% mais rápido ou devagar para manter essa distância, e a 4x quando passa de 5 s dela, como depois de uma pausa. Se a reserva acaba, a imagem espera ela encher de novo.
+- **Limites:** só registros inteiros vão ao player; tipo ou tamanho inválido encerra com mensagem; 8 s sem resposta ou 30 s sem dados também. Saltos, velocidade e vídeo da demo não valem ao vivo.
+- **Teste local:** `python tests/live/fake_qtv.py DEMO.mvd PORTA [drop=S] [stall=EM:SEGUNDOS]` e `qwnext --demo qtv:1@127.0.0.1:PORTA --selftest 12`. Conferido em 26/12/2026 com queda, travada de 3 s, porta fechada e nome inexistente, e num duelo real em `1@copenhagen.qwsv.net:28000`.

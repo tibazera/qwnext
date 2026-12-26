@@ -20,7 +20,35 @@ wtrow span, .wt-head span { display: block; white-space: nowrap; overflow: hidde
 .wt-time { flex: 0 0 auto; display: flex; font-size: 14dp; color: #ffffffc0; margin: 4dp 0 10dp; }
 .wt-time span { display: block; flex: 1; }
 .wt-time span:last-child { text-align: right; }
-.wt-line { flex: 0 0 22dp; height: 22dp; display: flex; }
-wtseg { display: block; flex: 1; height: 22dp; border-right: 1dp #00000080; background-color: #ffffff28; cursor: pointer; }
-wtseg.past { background-color: #ffffffb0; }
-wtseg:hover { background-color: #ffffff; }
+/* The timeline: a bar for each piece of the demo, as high as its frags; under it a tick for each moment, and their list. */
+.wt-line { flex: 0 0 40dp; height: 40dp; display: flex; }
+wtseg { display: block; position: relative; flex: 1; height: 40dp; border-right: 1dp #00000080; background-color: #ffffff14; cursor: pointer; }
+wtseg i { display: block; position: absolute; left: 0; right: 0; bottom: 0; background-color: #ffffff50; }
+wtseg.past i { background-color: #ff8c1a; }
+wtseg:hover { background-color: #ffffff50; }
+.wt-ticks { display: block; flex: 0 0 12dp; height: 12dp; position: relative; margin-top: 2dp; }
+wtick { display: block; position: absolute; top: 0; width: 5dp; height: 12dp; margin-left: -2dp; cursor: pointer; background-color: #ffffffa0; }
+wtick:hover { background-color: #ffffff; }
+.wt-moments { flex: 0 1 190dp; min-height: 56dp; overflow-y: auto; margin-bottom: 10dp; }
+wtm { display: flex; height: 26dp; line-height: 26dp; padding: 0 8dp; font-size: 15dp; color: #ffffffe0; cursor: pointer; }
+wtm:hover { background-color: #ffffff18; }
+wtm.past { color: #ffffff80; }
+wtm span, wtm b { display: block; white-space: nowrap; overflow: hidden; }
+wtm .t { flex: 0 0 52dp; color: #ffffffa0; }
+wtm .n { flex: 1; min-width: 0; }
+wtm b { flex: 0 0 8dp; height: 14dp; margin: 6dp 10dp 0 0; background-color: #ffffffa0; }
+wtick.q, wtm b.q { background-color: #4a8cff; }
+wtick.p, wtm b.p { background-color: #ff4a3c; }
+wtick.r, wtm b.r { background-color: #ffd34a; }
+wtick.m, wtm b.m { background-color: #5ae08c; }
+wtick.i-ra, wtm b.i-ra { background-color: #ff6a5c; }
+wtick.i-mh, wtm b.i-mh { background-color: #6cf0ff; }
+wtm b.i-ya { background-color: #ffee44; }
+wtm b.i-ga { background-color: #6cf07c; }
+wtm b.i-rl, wtm b.i-lg { background-color: #ff8cff; }
+/* The Demos page has more above the cameras than a small window holds: the side scrolls as one. */
+.wt-scroll { display: block; flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.wt-scroll .wt-moments { display: block; height: 190dp; }
+.wt-scroll .wt { display: block; }
+.wt-scroll .wt-list { overflow-y: visible; }
+@media (max-width: 1500dp) { #sv .sided .sv-list .c-state { display: none; } }

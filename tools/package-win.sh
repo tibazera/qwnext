@@ -1,7 +1,7 @@
 #!/bin/sh
 # Windows package: qwnext.exe (stripped), the qwnext/ folder (ui, server, configs) and the README in dist/qwnext-win64.zip.
 # Run from the repo root in MSYS2/Git Bash after building build/win (vulkan-1.dll comes with the GPU driver).
-# Usage: tools/package-win.sh [ART [ranger]]   ART: a qwnext/ folder with our art (textures, progs, maps, arsenal). With it the package is
+# Usage: tools/package-win.sh [ART [ranger]]   ART: a qwnext/ folder with our art (textures, progs, maps, env, arsenal). With it the package is
 # dist/qwnext-full.zip and brings the clean settings of tools/clean.cfg: everything new, at the maximum.
 # "ranger" adds the player body made from Chereptor's model (docs/CREDITS-ranger.txt); without it Quake's own body is used.
 set -e
@@ -12,13 +12,12 @@ rm -rf "$out" "$out.zip"
 mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/qwnext/demos" "$out/qwnext/screenshots"
 strip -o "$out/qwnext.exe" build/win/qwnext.exe
 cp -r ui "$out/qwnext/ui"
-cp -r maps "$out/qwnext/maps"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
 if [ -d build/win/server ]; then cp -r build/win/server "$out/qwnext/server"; fi  # tools/build-server.sh build/win
 cp docs/LEIAME-piloto.txt "$out/LEIAME.txt"
 cp docs/README-pilot.txt "$out/README.txt"
 if [ -n "$art" ]; then
-  for d in textures progs maps arsenal; do mkdir -p "$out/qwnext/$d"; cp -r "$art/$d/." "$out/qwnext/$d/"; done
+  for d in textures progs maps env arsenal; do mkdir -p "$out/qwnext/$d"; cp -r "$art/$d/." "$out/qwnext/$d/"; done
   if [ "$2" = ranger ]; then
     mkdir -p "$out/qwnext/new"; cp -r "$art/new/." "$out/qwnext/new/"
   else

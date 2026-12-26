@@ -22,6 +22,7 @@
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
 #include "client/live.h"
+#include "client/mouse.h"
 #include "client/script.h"
 #include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
@@ -132,10 +133,12 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<std::string> takeEvents() { return std::exchange(events_, {}); }
     std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
     PendingMoves pending() const {
         PendingMoves m;
         m.held = cmd_;
+        m.held.side = static_cast<int16_t>(SafeStrafe(strafe_).next(cmd_.side, strafeRest()));
         m.msec = opt_.msec;
         if (!chan_) return m;
         m.sequence = chan_->outgoingSequence() - 1;
@@ -177,8 +180,15 @@ public:
         cmd_.buttons |= tapped_;
     }
     uint8_t nextImpulse_ = 0;
-    int copies_ = 0;
+    int copies_ = 0, safeStrafe_ = 0;
+    SafeStrafe strafe_;
+    int strafeRest() const {
+        if (!parser_ || parser_->spectator) return 0;
+        const auto at = parser_->serverinfo.find("sv_safestrafe");
+        return std::max(safeStrafe_, at == parser_->serverinfo.end() ? 0 : std::atoi(at->second.c_str()));
+    }
     std::vector<ServerPrint> prints_;
+    std::vector<std::string> events_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
@@ -442,6 +452,12 @@ bool Session::handshake() {
     return false;
 }
 
+bool serverEvent(const std::string& name) {
+    static constexpr const char* kNames[] = {"on_admin", "on_unadmin", "on_connect", "on_connect_ctf", "on_connect_ffa", "on_enter", "on_enter_ctf", "on_enter_ffa",
+        "on_matchstart", "on_matchend", "on_observe", "on_observe_ctf", "on_observe_ffa", "on_spec_enter", "on_spec_enter_ctf", "on_spec_enter_ffa", "on_spec_matchstart", "on_spec_matchend"};
+    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
+}
+
 void Session::onStufftext(const std::string& text) {
     for (auto& line : splitCommands(text)) {
         std::string rest;
@@ -529,6 +545,8 @@ void Session::onStufftext(const std::string& text) {
             log("stuff", line);
         } else if (c == "//tinfo") {
             parser_->readTeamInfo(line);
+        } else if (c == "//wps") {
+            parser_->readWeaponStats(line);
         } else if (c == "//qul") {
             parser_->readQtvUser(line);
         } else if (c == "//spi") {
@@ -540,6 +558,9 @@ void Session::onStufftext(const std::string& text) {
             std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
             if (body.size() >= 2 && body.front() == '"' && body.back() == '"') body = body.substr(1, body.size() - 2);
             aliases_.push_back({rest.substr(0, sp), body});
+        } else if (serverEvent(c)) {
+            if (events_.size() < 32) events_.push_back(c);
+            log("stuff", line);
         } else if (!c.empty()) {
             log("stuff", "(ignored) " + line);
         }
@@ -716,6 +737,8 @@ void Session::sendMove() {
     w.u8(static_cast<uint8_t>(std::clamp(net().loss, 0, 100)));  // the server shows it to everyone, on the scoreboard
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    if (active_) sent_[seq & kUpdateMask].side = static_cast<int16_t>(strafe_.next(cmd_.side, strafeRest()));
+    else strafe_ = {};
     sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
     if (active_ && csqc_ && csqc_->ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
@@ -1117,6 +1140,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::setSafeStrafe(int least) { s_->safeStrafe_ = std::clamp(least, 0, 100); }
 void LiveSession::setCopies(int more) { s_->copies_ = std::clamp(more, 0, 3); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }
@@ -1202,6 +1226,7 @@ const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
 std::vector<ServerPrint> LiveSession::takePrints() { return s_->takePrints(); }
+std::vector<std::string> LiveSession::takeEvents() { return s_->takeEvents(); }
 std::vector<std::pair<std::string, std::string>> LiveSession::takeAliases() { return s_->takeAliases(); }
 
 }  // namespace qw

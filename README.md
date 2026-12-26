@@ -2,7 +2,7 @@
 
 Cliente QuakeWorld moderno, independente e escrito do zero, focado em **compatibilidade**, **desempenho competitivo** e **baixa latência**.
 
-> **Status: cliente gráfico em desenvolvimento.** Já toca demos QWD e MVD, assiste e joga em servidores QuakeWorld, com renderizador Vulkan 1.3, som, menu e HUD próprios. Ainda não substitui o ezQuake numa partida séria: o que falta e a ordem estão no [roteiro](docs/08-roteiro-superar-ezquake-fte.md).
+> **Status: cliente gráfico em desenvolvimento.** Já toca demos QWD e MVD, assiste e joga em servidores QuakeWorld, com renderizador Vulkan 1.3, som, menu e HUD próprios. Está em testes para a primeira versão estável: o que falta está no [roteiro](docs/08-roteiro-superar-ezquake-fte.md).
 
 ## Filosofia
 

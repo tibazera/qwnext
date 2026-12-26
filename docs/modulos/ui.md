@@ -120,6 +120,7 @@ Uma página só para os quatro temas: `ui/rml/settings.rml` (template `settings`
 - Cada controle chama `action('cmd', linha)`; o cliente pega a linha com `Screens::takeCommand()` e a executa como um bind (`runBind`). Opção nova é uma linha na tabela e, se precisar, uma em `optionHint` e no `ui/lang/en.txt`. A chave de tradução não pode conter " = ".
 - O que falta em relação a ezQuake, unezQuake e FTE está em `docs/estudos/menu-opcoes.md`.
 - **Testes:** `--selftest-page settings FILE.ppm` clica em `#tab-hud` e no toggle `#hud`. `settings:tab-NOME` ou `settings:BUSCA` só captura, mas exige que cada linha mostre o próprio valor e que a seta escolha uma linha. Com `--config`, usa uma cópia do arquivo.
+- **HUD até 250 vezes por segundo:** preencher os documentos e percorrê-los custa 80 µs, a parte mais cara de um quadro a 2500 fps. Sem menu nem console aberto, `RmlUi::again` repete o último desenho enquanto ele tiver menos de 4 ms. `Screens::due` decide isso uma vez, no começo do quadro, e o cliente deixa de montar o que só os documentos mostram (time e placar da partida). Uma textura solta, a janela com outro tamanho, um vídeo sendo gravado (`everyFrame`), o menu ou o console obrigam um desenho novo. Mira, nomes e o HUD do ezQuake são desenhados por fora e continuam em todo quadro. No 4on4 do dm3, com `gfx_preset competitivo`: 2612 → 3081 fps a 1920x1080 e 2783 → 3700 a 1280x720.
 - **Troca de documento:** o RmlUi 6.3 ainda roda uma vez as data views de um documento fechado se uma variável mudar antes do próximo `Update()`; os aliases que sobram fazem linhas novas mostrarem o valor de outras. Por isso `setTheme` e `setLanguage` chamam `settle()` antes e depois de fechar.
 
 ### Idioma (EN / PT-BR)
@@ -128,6 +129,7 @@ O texto é escrito em inglês nos documentos e no código, e inglês é o padrã
 
 - Como o RmlUi aplica a tabela: `SystemInterface::TranslateString` (em `rml.cpp`) troca um nó de texto inteiro quando ele bate com uma chave. Por isso, texto traduzível fica num nó próprio (`<span>`), sem espaços ou outros textos grudados.
 - Como `screens.cpp` aplica a tabela: os rótulos que ele monta passam por `Impl::t()`, que usa a mesma tabela.
+- **Nome escolhido por alguém** (config, jogador) não pode ser traduzido: no `.rml`, um U+2060 (invisível) logo antes do `{{ valor }}` diz isso, e `TranslateString` o retira. Sem ele, uma config chamada `saved` aparecia como "salva".
 - `Screens::setLanguage(en|pt-BR)` carrega a tabela e recarrega os três documentos, porque o texto é traduzido quando o documento carrega. Configuração `language` (padrão `en`), comando de console `language` e linha "Language" na aba Interface.
 
 ### Trocar tecla pelo menu (aba Controles)
@@ -139,6 +141,9 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
   - A próxima tecla, botão do mouse ou roda é ligada ao comando, e os outros binds do mesmo comando são removidos (uma tecla por ação, como no menu do ezQuake). Esc cancela.
 - **Padrões:** um padrão deixa de valer quando o comando dele já está ligado a outra tecla. Essa regra é a mesma no `bindFor` do cliente e na lista do menu.
 - **Selftest de Ajustes:** depois do toggle do HUD, roda `capture +jump`, injeta a tecla J e confere que `j -> +jump` foi salvo.
+
+### Tamanho na tela
+`RmlUi::resize` ajusta quanto vale um `dp`: 1 pixel em 1920x1080, 2 em 4K. Em telas altas e estreitas conta a largura, e o mínimo é 0,75, para o texto continuar legível. Assim HUD, menu, placar e console ocupam a mesma parte da tela em qualquer resolução. Meça sempre em `dp`, nunca em `px`.
 
 ### HUD do jogo e placar (`ui/rml/hud.rml`)
 
@@ -174,10 +179,12 @@ O HUD do jogador é guardado em `hud-mine.cfg`, ao lado da cfg, antes da primeir
 
 É o HUD do ezQuake (`scr_newhud 1`): cada elemento tem as suas cvars `hud_NOME_show`, `_place`, `_align_x`, `_align_y`, `_pos_x`, `_pos_y`, `_order`, `_frame`, `_scale`, `_style` e as próprias dele, com os mesmos nomes e padrões. `importcfg` traz o HUD de uma cfg do ezQuake e já liga este estilo.
 
-- **Elementos:** `group1` a `group9`, vida, armadura, barras, rosto, munições, armas, chaves, poderes, runas, dano sofrido, relógios, fps, ping, rede, jogador acompanhado, placares, `frags`, `teamfrags`, `teaminfo` e os elementos abaixo. Ainda faltam `mapvote` e os estilos 5 a 8 das armas (saem como 1 e 3).
+- **Elementos:** `group1` a `group9`, vida, armadura, barras, rosto, munições, armas, chaves, poderes, runas, dano sofrido, relógios, fps, ping, rede, jogador acompanhado, placares, `frags`, `teamfrags`, `teaminfo` e os elementos abaixo. Ainda faltam os estilos 5 a 8 das armas (saem como 1 e 3).
+- **`frags` e `teamfrags`:** aceitam as opções do ezQuake: `strip`, `vertical` (2 = uma coluna por time), `shownames`, `showteams`, `padtext`, `fliptext` (nome antes do número; 2 e 3 alternam por coluna), `style` (0 colchetes, 1 seta, 2 contorno, 3 nada, 4 a 8 fundo), `bignum`, `teamsort`, `showself_always`, `notintp`, `hidefrags`, `fixedwidth` e `extra_spec_info` (RL, LG, armadura, vida e poderes de cada um; nos times, quantos têm RL). O `extra_spec_info` só aparece em demo MVD ou QTV, nunca jogando. Não há `proportional`, os contadores do modo wipeout nem os medidores horizontais (`HMETER`, `PMETER`).
 - **`net` e `speed`** — `hud_net_show 1` mostra ping mínimo, médio e máximo, desvio padrão em milissegundos e perda de pacotes na conexão ao vivo. `hud_speed_show 1` mostra a velocidade horizontal em unidades por segundo. `hud_speed_xyz 1` inclui o movimento vertical. Em MVD, a velocidade vem da variação da posição entre pacotes.
 - **`itemsclock`** — só em demos e como espectador. Numa demo do KTX, `hud_itemsclock_show 1` lista o que volta nos próximos `hud_itemsclock_timelimit` segundos (padrão 5), o mais próximo primeiro; "spawn" fica um segundo depois de o item voltar. Os tempos vêm das marcas `//ktx took`, `timer`, `drop`, `bp` e `expire`, lidas por `ItemClock` (`demo/item_clock.{h,cpp}`). `hud_itemsclock_filter` tira itens da lista (`gl suit ga`), `hud_itemsclock_backpacks 1` inclui mochilas com RL ou LG, com o lugar e quem largou. `hud_itemsclock_style`: 0 nome colorido, 1 nome do `tp_name_*`, 4 com o lugar depois, 5 com o lugar no lugar do nome; 3 (figuras), 6 e 7 (barras) ainda saem como 0. RL e LG do mapa só contam em deathmatch 1; o mega conta depois que o efeito acaba. Sem as marcas (ao vivo ou demo antiga), mostra o tempo desde que Quad, Pent ou Ring apareceram no inventário acompanhado.
 - **`ownfrags`, `tracker` e `notify`** — `ownfrags` destaca por padrão a última eliminação do jogador acompanhado por três segundos (`hud_ownfrags_timeout`). `hud_tracker_show 1` posiciona a lista de eliminações filtrada por `r_tracker`. `hud_notify_show 1` posiciona as mensagens do console, com `hud_notify_rows` linhas, `hud_notify_cols` colunas e duração de `hud_notify_time` segundos.
+- **`frametime`, `centerprint`, `scoreclock`, `mapvote` e `weaponstats`** — `frametime` mostra o quadro mais lento e o médio do último meio segundo, em ms (`_spike` com `_style` 2 ou 3: só quando o mais lento passa disso). `centerprint` põe a mensagem central do servidor no lugar escolhido, em até 40 letras por 12 linhas. `scoreclock` só aparece com o placar aberto ou no fim da partida; `_format` segue o `strftime`, e um formato com letra desconhecida não desenha nada. `mapvote`, só fora de partida, mostra por 10 s o mapa que alguém pediu no KTX ("suggests map", "would rather play on"); ponytail: sem a figura do mapa que o unezQuake desenha. `weaponstats` mostra a precisão (`%N`) e os acertos (`#N`) de cada arma, de 1 (axe) a 8 (lg), com o `//wps` do KTX, que o cliente pede com `wpsx 1` no userinfo quando o elemento está ligado. O KTX também grava essas linhas nos MVD; no aquecimento, no nosso teste, não chegou nenhuma.
 - **`radar`** — `hud_radar_show 1` mostra apenas em demos e como espectador as posições atuais recebidas no plano horizontal. O contorno branco identifica o jogador acompanhado. A escala se ajusta ao grupo, sem planta do mapa. Largura e altura aceitam unidades do HUD ou porcentagens da tela.
 - **Medidas:** em unidades da tela 2D, que é a janela dividida por `vid_conscale` (0, o padrão, dá sempre 432 linhas). `_place` é uma área (`screen`, `top`, `sbar`, `ibar`, `hbar`...) ou outro elemento; `@NOME` conta também a moldura dele. Quem está preso num elemento escondido some junto; `_draw 0` esconde só o próprio.
 - **`EzHud`:** `configure` lê as cvars (só quando alguma muda) e `build` transforma um `EzHudState` em retângulos (`HudQuad`) e caixas (`HudBox`), sem tocar em arquivo nem em GPU. O cliente refaz o estado a cada pacote, ou 50 vezes por segundo, e só monta de novo se algo mudou.
@@ -285,12 +292,46 @@ No topo, ao centro: os dois lados, os frags de cada um e o tempo que falta. Subs
 
 A tela para quem assiste, com o desenho do modo broadcast do unezQuake (PR 54, no estilo do QHLAN). Fica em `ui/rml/broadcast.rml`, com a fonte Saira Condensed (OFL), e toma o lugar do HUD do jogador.
 
-- **Quando aparece:** `hud_broadcast` 0 nunca, 1 (padrão) em partidas ao vivo assistidas, 2 também em demos. `viewer_broadcast [0|1]` liga e desliga na hora. Some no intervalo, com o menu aberto e com `hud 0`.
+- **Quando aparece:** `hud_broadcast` 0 nunca, 1 (padrão) nas partidas abertas pela página Broadcast ou por `broadcast HOST:PORTA`, 2 também em demos. Assistir pela página Servers ou por `observe` mantém o HUD do jogador, sem minimapa. `viewer_broadcast [0|1]` liga e desliga na hora, só para o que está aberto, sem mudar o ajuste. Some no intervalo, com o menu aberto e com `hud 0`.
+- **Minimapa (`viewer_map`: 0 não, 1 visto de cima, 2 maquete 3D, padrão):** `src/client/minimap.*` desenha o próprio mapa numa imagem de 768x768, em outra thread, uma vez por mapa e vista: paredes de costas somem, a altura dá o tom e `worldCreases` dá as linhas. O cliente marca, 60 vezes por segundo, os jogadores (número do `viewer_cam`, cor do time, direção do olhar, auréola de quad, pent e ring), as mortes dos últimos 4 s e armaduras, mega, RL, LG e poderes. O tempo de volta só aparece em demos de KTX (`ItemClock`). Assistindo ao vivo por conexão direta, o servidor não conta o que está fora de vista: ali os jogadores somem do mapa e os itens ficam sempre acesos. O ângulo da maquete é fixo.
 - **Peças:** placar, relógio e mapa, as 5 últimas mortes, os times com vida, armadura e RL/LG, e, do jogador na câmera, nome, poderes, armadura, vida, munição, armas e reservas.
 - **Câmeras:** o número ao lado do nome vale em `viewer_cam N`. A ordem é por time e lugar no servidor, para o número não mudar de dono.
 - **Poderes:** o tempo conta de quando vimos o jogador pegar. Se ele já tinha o poder ao abrir ou após um salto na demo, aparece só o nome.
 - **Ao vivo sem MVD**, o servidor só informa vida e armadura de quem está na câmera e do que o KTX manda dos times; dos outros a coluna fica vazia.
 - **Tamanho:** tudo em `vh`, então ocupa a tela igual em qualquer resolução.
+
+### Botões sobre o jogo (`ui/rml/viewer.rml`, `viewer_panel`)
+
+Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, mexer o mouse mostra o painel por 3 s; `viewer_panel` 0 nunca, 1 (padrão) ao mexer, 2 sempre. A seta do mouse some junto. Ele usa o modelo de dados do menu (`setWatch`), dez vezes por segundo e só quando aparece. Clique e roda em cima dele não chegam aos binds; o teclado sempre vai para o jogo.
+
+- **Demo:** linha do tempo, morte anterior e próxima, pausa, saltos de 10 s e velocidade.
+- **Divisão (demos `.mvd` e QTV):** `viewer_split off`, `2` (um de cada time), `mix` (dois de cada), `a` ou `b` (os quatro de um time). Sem times, entram os de mais frags. Com menos de quatro no time, sobra lugar para alguém do outro.
+- **Câmeras:** cada jogador, livre, `autotrack` e `viewer_auto [0|1]`. Esse também escolhe quantas vistas há (`Director::layout`): uma com alguém muito à frente ou pouca ação, duas com dois ou três em ação, quatro numa briga grande. Vale por 8 s. Cada vista fica no seu time (`Director::spread`). Não muda o ajuste `cl_multiview`.
+- **Peças:** `viewer_hud PEÇA [0|1]`, com `score clock feed team stats weapons ammo powerup pov map`, `all` ou `none`. As escondidas ficam em `viewer_hud_off`.
+- **Outros comandos:** `viewer_pause`, `demo_viewer_next`, `demo_viewer_prev`; `viewer_cam N` volta para uma vista só.
+- **Mapa de calor (`viewer_heat`, só em demos):** 0 desligado, 1 quem está na câmera, 2 o time, 3 todos. Usa a partida inteira: a leitura da linha do tempo (`demoMoments`) guarda onde cada um estava, vivo, a cada 0,25 s, e `heatMap` desenha por cima do mapa pequeno. `viewer_hud heat` liga e desliga. Não aparece com a tela dividida.
+- **Itens pegos:** armaduras e mega health, e RL e LG de quem não tinha. Vêm das estatísticas dos jogadores, então servem também para demos sem KTX. Vermelha e mega viram marcas sob a linha do tempo; a lista inteira está em **Items**, na página Demos. Clicar volta para 3 s antes.
+- **Girar a maquete:** `viewer_map left|right|up|down|reset` (com `viewer_map 2`). O ângulo não vai para a cfg. Cada desenho tem nome próprio, e o anterior é solto com `Screens::dropPicture`.
+- **Através das paredes (`gl_spec_xray`, padrão 0):** só em demo e QTV, nunca para quem joga nem num servidor ao vivo. `gl_spec_xray_distance` (1500; 0 sem limite). O desenho está em `render.md`.
+
+### Vídeo de uma demo (`demo_capture`)
+
+`demo_capture start [SEGUNDOS] [NOME]` e `stop`, como no ezQuake, ou "Record video" no painel. Sem os segundos, vai até o fim da demo ou até o Esc. Grava em `demo_capture_dir` (`qwnext/capture`), sem escrever por cima de outro arquivo.
+
+- **Relógio:** durante a gravação cada volta do laço vale um quadro do vídeo (`demo_capture_fps`, 60), demore o que demorar. Nenhum quadro se perde, nem em 4K. Com menu ou console aberto, ou o mapa carregando, a demo espera e nada é gravado. `clockAhead` guarda a diferença para o relógio real, para o tempo do jogo nunca voltar.
+- **Som:** o alto-falante para, e o misturador é chamado pelo laço com as amostras exatas de cada quadro.
+- **Arquivo (`src/client/video.*`):** AVI com um JPEG por quadro (`demo_capture_quality`, 90) e som PCM, sem biblioteca nova. O JPEG sai de várias threads e entra na ordem. Acima de 1,9 GB continua em `NOME_2.avi`.
+- **Imagem:** o que está na janela, no tamanho dela, sem o painel de botões. Mudar o tamanho encerra a gravação.
+
+### Tela dividida (`cl_multiview`)
+
+`cl_multiview` 2 mostra dois jogadores lado a lado; 3 ou 4, quatro quartos; 0 (padrão), um só. Fica em Ajustes, em HUD, e nos botões **Uma visão**, **Duas visões** e **Quatro visões** das câmeras da página Demos.
+
+- **Onde vale:** demos `.mvd` e QTV, em que o servidor conta de todos. Numa demo de jogador, ao vivo por conexão direta, com a câmera livre e no intervalo, a tela fica inteira.
+- **Quem aparece:** a primeira visão é a de sempre (`track`, câmera automática). Quem já tem uma visão fica nela; seguir alguém que está em outra troca as duas de lugar. Uma visão vaga vai para o time menos visto e, nele, para quem tem mais frags.
+- **Na tela:** placar, relógio, mortes e uma legenda por visão, com nome, vida, armadura e arma, mesmo com `hud_broadcast 0`. Times, mapa pequeno, mira, nomes sobre os jogadores e as cores de dano e de líquido saem, porque são de um jogador só.
+- **Som, balanço do corpo e `cl_chasecam`:** só da primeira visão.
+- **Desenho:** `Renderer::setViews`, uma passada com um recorte por visão (`viewPart`), então brilho, FXAA e FSR rodam uma vez. O ângulo vertical é o mesmo da tela inteira (`partFov`). As sombras redondas são as 32 mais próximas da primeira visão. Cada visão a mais desenha o mapa de novo.
 
 ### Gráfico da conexão (`r_netgraph`)
 
@@ -358,7 +399,12 @@ Quando você está jogando, o ping aparece ao lado do contador de fps, na mesma 
 
 ### Partidas do hub
 
-A página de partidas do hub.quakeworld.nu ainda não existe: a API do hub é só HTTPS, e o cliente ainda não tem um cliente HTTP.
+A página Demos tem dois botões: "My demos" e "From the hub" (comando `demo_hub on|off`). O segundo mostra as últimas demos de `https://hubapi.quakeworld.nu/v2/demos`; um clique baixa a demo para `demo_dir/hub` e já toca. Se você entrou numa partida enquanto baixava, ela só fica salva.
+
+- **Rede:** nada é pedido antes de abrir a lista, e a lista no máximo uma vez por minuto. Quem baixa é o `curl` do sistema, o mesmo caminho do atualizador (`downloadArgs`), fora do laço do jogo.
+- **Segurança (`src/client/hub.*`):** o nome do arquivo só vale se for simples, em ASCII, terminado em `.mvd` ou `.qwd`; o endereço, só http ou https e terminado no mesmo nome. A lista tem limite de 4 MB e a demo, de 256 MB. O arquivo só ganha o nome final depois de completo.
+- **Mapa que falta (`demo_getmaps`, padrão 1):** ao abrir uma demo de um mapa que não está na pasta, `fetchMap` o busca em `https://maps.quakeworld.nu/all/`, confere se é mesmo um BSP, grava em `qw/maps` e abre a demo de novo. Cada mapa é pedido uma vez.
+- **Jogos ao vivo:** ficam na página Transmissão, que pergunta direto aos servidores. A linha com "QTV" abre a partida pelo QTV do servidor (`demo.md`, "QTV ao vivo"); sem ele, entra como espectador. Em Servidores, o botão "Watch over QTV" faz o mesmo e mantém o HUD do jogador.
 
 ## Escolhas à vista em Ajustes
 

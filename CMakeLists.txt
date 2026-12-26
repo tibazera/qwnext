@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(QWNEXT_SANITIZE "Build with ASan and UBSan" OFF)
+set(QWNEXT_STREAMLINE "" CACHE PATH "Folder of NVIDIA's Streamline SDK, for r_fsr 3 (DLSS); Windows only. Its libraries are closed: see docs/modulos/render.md before giving the program to anyone")
 option(QWNEXT_FUZZ "Build the libFuzzer target (needs clang)" OFF)
 
 if(MSVC)
@@ -23,6 +24,9 @@ endif()
 
 # stb_image (public domain, header only): PNG, JPG and TGA pictures, and the inflate that .pk3 archives need. Pinned to one commit.
 include(FetchContent)
+if(NOT CMAKE_VERSION VERSION_LESS 3.24)  # older ones always do so and do not know the word
+  set(QW_STAMPS DOWNLOAD_EXTRACT_TIMESTAMP ON)
+endif()
 FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 FetchContent_MakeAvailable(stb)
 find_package(Threads REQUIRED)
@@ -31,9 +35,9 @@ add_library(qwcore STATIC
   src/proto/checksum.cpp
   src/proto/svc.cpp
   src/net/netchan.cpp
-  src/net/udp.cpp src/net/browser.cpp src/net/route.cpp
+  src/net/udp.cpp src/net/qtv.cpp src/net/browser.cpp src/net/route.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/hub.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
@@ -79,7 +83,7 @@ endif()
 find_package(Vulkan COMPONENTS glslangValidator)
 if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   set(QW_SHADERS)
-  foreach(shader world.vert world.frag sky.frag skybox.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fsr.frag fxaa.frag)
+  foreach(shader world.vert world.frag sky.frag skybox.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fsr.frag fxaa.frag motion.vert motion.frag motion_camera.frag)
     string(REPLACE "." "_" var ${shader})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.h)
     add_custom_command(OUTPUT ${out}
@@ -88,9 +92,46 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
-  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/client/figure.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/netgraph.cpp src/ui/menu.cpp ${QW_SHADERS})
+  # world.frag once more, for water that bends what is behind it (r_refraction)
+  set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/refract.frag.h)
+  add_custom_command(OUTPUT ${out}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
+    COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V -DREFRACT --vn refract_frag -o ${out} ${CMAKE_CURRENT_SOURCE_DIR}/src/render/world.frag
+    DEPENDS src/render/world.frag VERBATIM)
+  list(APPEND QW_SHADERS ${out})
+  # AMD FSR 2.2.1 (src/render/fsr2, see README.md there): its shaders in the one variant temporal.cpp asks for, and its C++ with the
+  # warnings off. port.h gives GCC what the files expect of Microsoft's compiler.
+  set(QW_FSR2 ${CMAKE_CURRENT_SOURCE_DIR}/src/render/fsr2)
+  file(GLOB QW_FSR2_PARTS CONFIGURE_DEPENDS ${QW_FSR2}/shaders/*)
+  foreach(pass tcr_autogen autogen_reactive accumulate compute_luminance_pyramid depth_clip lock reconstruct_previous_depth rcas)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/fsr2_${pass}.h)
+    add_custom_command(OUTPUT ${out}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
+      COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.1 -S comp --vn fsr2_${pass} -DFFX_GPU=1 -DFFX_GLSL=1 -DFFX_HALF=0
+              -DFFX_FSR2_OPTION_REPROJECT_USE_LANCZOS_TYPE=1 -DFFX_FSR2_OPTION_HDR_COLOR_INPUT=0 -DFFX_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS=1
+              -DFFX_FSR2_OPTION_JITTERED_MOTION_VECTORS=0 -DFFX_FSR2_OPTION_INVERTED_DEPTH=0 -DFFX_FSR2_OPTION_APPLY_SHARPENING=0
+              -o ${out} ${QW_FSR2}/shaders/ffx_fsr2_${pass}_pass.glsl
+      DEPENDS ${QW_FSR2_PARTS} VERBATIM)
+    list(APPEND QW_SHADERS ${out})
+  endforeach()
+  add_library(qwfsr2 STATIC ${QW_FSR2}/ffx_fsr2.cpp ${QW_FSR2}/ffx_assert.cpp ${QW_FSR2}/vk/ffx_fsr2_vk.cpp)
+  target_include_directories(qwfsr2 PRIVATE ${QW_FSR2})
+  target_link_libraries(qwfsr2 PUBLIC Vulkan::Vulkan)
+  set_target_properties(qwfsr2 PROPERTIES CXX_STANDARD 17)
+  if(NOT MSVC)
+    target_compile_options(qwfsr2 PRIVATE -w -include ${QW_FSR2}/port.h)
+  endif()
+  add_library(qwrender STATIC src/render/renderer.cpp src/render/temporal.cpp src/client/assets.cpp src/client/figure.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/netgraph.cpp src/ui/menu.cpp ${QW_SHADERS})
   target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-  target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
+  target_link_libraries(qwrender PUBLIC qwcore qwfsr2 Vulkan::Vulkan)
+  if(QWNEXT_STREAMLINE)
+    if(NOT WIN32)
+      message(FATAL_ERROR "QWNEXT_STREAMLINE: Streamline exists only for Windows")
+    endif()
+    target_sources(qwrender PRIVATE src/render/dlss.cpp)
+    set_source_files_properties(src/render/dlss.cpp PROPERTIES INCLUDE_DIRECTORIES "${QWNEXT_STREAMLINE}/include" COMPILE_OPTIONS "-w")
+    target_compile_definitions(qwrender PRIVATE QWNEXT_DLSS)
+  endif()
   if(MINGW)  # static FreeType from MSYS2 (plain names + -static pick the .a), with the codecs it pulls in
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(FT REQUIRED freetype2)
@@ -111,7 +152,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   FetchContent_Declare(rmlui
     URL https://github.com/mikke89/RmlUi/archive/refs/tags/6.3.tar.gz
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
-    DOWNLOAD_EXTRACT_TIMESTAMP ON)
+    ${QW_STAMPS})
   FetchContent_MakeAvailable(rmlui)
   target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
@@ -129,13 +170,13 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     FetchContent_Declare(sdl3
       URL https://github.com/libsdl-org/SDL/releases/download/release-3.4.8/SDL3-3.4.8.tar.gz
       URL_HASH SHA256=e9fff7467fb60f037e6708da18b25560649e4c63edc2a69bb871b960d9cbfbba
-      DOWNLOAD_EXTRACT_TIMESTAMP ON)
+      ${QW_STAMPS})
     FetchContent_MakeAvailable(sdl3)
   else()
     find_package(SDL3 CONFIG QUIET)
   endif()
   if(TARGET SDL3::SDL3)
-    add_executable(qwnext src/app/client.cpp src/app/win_keys.cpp)
+    add_executable(qwnext src/app/client.cpp src/app/startup.cpp src/app/win_keys.cpp)
     if(WIN32)  # the icon of the program and of its window
       enable_language(RC)
       target_sources(qwnext PRIVATE src/app/qwnext.rc)
@@ -162,6 +203,12 @@ if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_test(NAME unit COMMAND qwnext-tests)
 endif()
 
+if(QWNEXT_SANITIZE)
+  add_executable(fuzz-files tests/fuzz_files.cpp)  # damages real files by itself; no clang needed
+  target_compile_definitions(fuzz-files PRIVATE FUZZ_MAIN)
+  target_link_libraries(fuzz-files PRIVATE qwcore)
+endif()
+
 if(QWNEXT_FUZZ)
   # Instrument the code under test too, or libFuzzer gets no coverage from the parser.
   target_compile_options(qwcore PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=all)
@@ -170,4 +217,8 @@ if(QWNEXT_FUZZ)
   target_compile_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
   target_link_options(fuzz-svc PRIVATE -fsanitize=fuzzer,address,undefined)
   target_link_libraries(fuzz-svc PRIVATE qwcore)
+  add_executable(fuzz-files tests/fuzz_files.cpp)
+  target_compile_options(fuzz-files PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all)
+  target_link_options(fuzz-files PRIVATE -fsanitize=fuzzer,address,undefined)
+  target_link_libraries(fuzz-files PRIVATE qwcore)
 endif()

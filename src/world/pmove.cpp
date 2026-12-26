@@ -66,7 +66,8 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
     Collision c;
     for (size_t i = 0; i < lp->n; i++) {
         const size_t o = lp->ofs + i * 20;
-        c.planes_.push_back({{f32(b, o), f32(b, o + 4), f32(b, o + 8)}, f32(b, o + 12), s32(b, o + 16)});
+        const int type = s32(b, o + 16);  // 0 to 2 are an axis, and used as an index
+        c.planes_.push_back({{f32(b, o), f32(b, o + 4), f32(b, o + 8)}, f32(b, o + 12), type >= 0 && type < 3 ? type : 3});
     }
     auto planeOk = [&](int p) { return p >= 0 && static_cast<size_t>(p) < c.planes_.size(); };
     auto node = [&](size_t o, size_t count) {
@@ -81,10 +82,12 @@ std::optional<Collision> Collision::load(const std::vector<uint8_t>& b) {
     for (size_t i = 0; i < ln->n; i++) {
         Node nd = node(ln->ofs + i * nodeSize, ln->n);
         if (!planeOk(nd.plane)) return std::nullopt;
+        auto& loud = c.ambient_.emplace_back();
         for (int& ch : nd.child) {
             if (ch >= 0) { if (static_cast<size_t>(ch) >= ln->n) return std::nullopt; continue; }
             const size_t leaf = static_cast<size_t>(-1 - ch);
             if (leaf >= ll->n) return std::nullopt;
+            std::memcpy(loud[static_cast<size_t>(&ch - nd.child)].data(), b.data() + ll->ofs + (leaf + 1) * leafSize - 4, 4);  // the last field
             ch = s32(b, ll->ofs + leaf * leafSize);
             if (ch >= 0 || ch < -14) return std::nullopt;
         }
@@ -141,6 +144,15 @@ bool Collision::bounds(int model, float mins[3], float maxs[3]) const {
     return true;
 }
 
+std::array<uint8_t, 4> Collision::ambient(const float p[3]) const {
+    for (int num = heads0_[0];;) {
+        const Node& nd = hull0_[static_cast<size_t>(num)];
+        const Plane& pl = planes_[static_cast<size_t>(nd.plane)];
+        const size_t side = p[0] * pl.n[0] + p[1] * pl.n[1] + p[2] * pl.n[2] < pl.d;
+        if (nd.child[side] < 0) return ambient_[static_cast<size_t>(num)][side];
+        num = nd.child[side];
+    }
+}
 int Collision::pointContents(const float p[3]) const { return contents(hull0_, heads0_[0], p); }
 
 int Collision::pointContents(const std::vector<Physent>& ents, const float p[3]) const {

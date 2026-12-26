@@ -29,7 +29,9 @@ struct DrawEntity {
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
     float length = 1;     // stretches the model along its own x
     int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
+    int xray = -1;        // 0xRRGGBB, blended over the world where the world hides it, -1 = none
     int shell = -1;       // 0xRRGGBB of a wide bright line around it, wins over outline (gl_powerupshells), -1 = none
+    bool shaded = false;  // its light comes from a side (setModelShade)
     float glow = 1;       // below 1 less of the extra light that fullbright texels have with bloom (0 = none)
     float alpha = 1;      // below 1 an alias model is see-through, drawn after all that is solid
 };
@@ -121,6 +123,13 @@ public:
     // the renderer owns it from then on. present() draws exactly like renderOffscreen, then blits the image to the
     // swapchain (so captures and the window share one draw path). Width/height are the drawable size in pixels;
     // 0 (minimised) skips the frame.
+    // Split screen: the picture is cut into 1 + others.size() parts (viewPart) and the camera of the frame gets the first.
+    // Lights, particles and effects are the same in all. Stays until changed; at most 3.
+    struct View {
+        Camera cam;
+        std::vector<DrawEntity> entities;
+    };
+    virtual void setViews(std::vector<View> others) = 0;
     virtual void* vkInstance() const = 0;  // VkInstance
     virtual bool attachSurface(uint64_t surface, std::string& err) = 0;  // VkSurfaceKHR
     virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,
@@ -141,11 +150,14 @@ public:
     virtual void setTearFree(bool on) = 0;
     virtual bool tearFreeAvailable() const = 0;
     virtual void setFxaa(bool on) = 0;  // vid_framebuffer_fxaa: jagged edges smoothed in the finished 3D picture, below the HUD
-    virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent
+    // r_fsr. 1: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent. 2: AMD FSR 2 builds it from several frames, and
+    // smooths the edges at 100 percent too, in place of MSAA and FXAA; with several views, or on a card that cannot, it is 1.
+    virtual void setFsr(int mode) = 0;
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
     virtual std::string gpuName() const = 0;
     virtual bool lowLatencyAvailable() const = 0;
+    virtual bool dlssAvailable() const = 0;  // setFsr(3)
     virtual void setLowLatency(bool on) = 0;
     virtual void inputPoint() = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
@@ -168,6 +180,7 @@ public:
     virtual void setFog(const Fog& f) = 0;
     virtual void setShadows(const std::vector<std::array<float, 4>>& s) = 0;  // round ones on the floor under these points, at most 32: x y z radius
     virtual void setCaustics(float strength) = 0;  // moving light on walls and floors under water, 0 = none
+    virtual void setModelShade(int mode) = 0;  // DrawEntity::shaded: 0 the same light on every side, 1 smooth, 2 in facets
     virtual void setMapLight(float times) = 0;  // gl_modulate: what the light baked in the map is multiplied by
     virtual void setContrast(float c) = 0;  // v_contrast: what the scene is multiplied by, 1 = as it is
     virtual void setFastSky(bool on) = 0;
@@ -175,8 +188,9 @@ public:
     virtual void setSkybox(const uint8_t* faces, uint32_t size) = 0;
     virtual void setSky3d(bool on) = 0;  // r_sky3d: clouds with volume (render/sky.h) in place of Quake's two moving layers
     // Floors and ceilings, walls: without texture. A colour is 0xRRGGBB, -1 the average of each texture.
-    virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor) = 0;
+    virtual void setDrawFlat(bool floors, bool walls, int floorColor, int wallColor, int mode = 0) = 0;  // mode 0 plain, 1 the texture in that colour, 2 only how bright it is
     // QWNext water ("*" textures but lava, slime and teleporters) at this opacity; 0 = Quake's own opaque liquid.
+    virtual void setRefraction(int mode) = 0;  // see-through water: 0 a plain sheet, 1 bends what is behind it and foams at its edge, 2 also mirrors the scene
     virtual void setWater(float alpha) = 0;
     // Own colours, linear 0..1 RGB, for water, slime, lava, teleporters and sky; all zero = as the map has them.
     // gl_outline: how wide the lines are, in pixels, around the models that ask for one and along the map's edges (0 = none).

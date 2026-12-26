@@ -34,11 +34,27 @@ mkdir -p corpus
 ./build-fuzz/fuzz-svc corpus tests/fuzz-seeds -max_total_time=3600 -max_len=65536
 ```
 
+### Arquivos danificados (`tests/fuzz_files.cpp`, alvo `fuzz-files`)
+- Cobre quem lê arquivos vindos de fora: `.bsp`, `.mdl`, `.spr`, `.md3`, `.pcx`, `.wav`, `.loc`, `.cfg`, `.gz`, `.mvd` e `.qwd`. O arquivo ruim precisa ser recusado; queda, estouro ou comportamento indefinido é defeito.
+- Com `-DQWNEXT_SANITIZE=ON` o programa estraga arquivos reais sozinho, sem precisar do clang: `./fuzz-files SEGUNDOS SEMENTE ARQUIVO...`. Antes de cada leitura, o arquivo estragado fica em disco, para repetir uma queda. Com `-DQWNEXT_FUZZ=ON` o mesmo código é um alvo do libFuzzer.
+- Os arquivos do Quake não entram no repositório: use os do seu jogo. Na CI as sementes são as sintéticas de `tests/render/make_basedir.py`.
+- Em 2026-12-26 foram 412 mil arquivos sem queda, depois de corrigir quatro defeitos: tipo de plano usado como índice na colisão, extensão de face e vértice fora do que cabe num inteiro, cantos de sprite e coordenada de skin.
+
+### Partida inteira sob ASan e UBSan
+Cinco clientes ao mesmo tempo, em `xvfb-run`, cada um a partir de um ponto da mesma demo (`--selftest 80 --selftest-do "5:demo_jump SEGUNDOS"`, a cada 240 s), com `--validation`. Cobre 20 minutos de jogo em dois. Marque o `demo_jump` antes de um quarto do tempo do `--selftest`: durante a pausa ele é acusado como relógio andando. Inclua sempre um pulo para 0, que esvazia o estado do servidor.
+
+Em 26/12/2026 (QTV ao vivo e água com refração): a demo 4on4 da dm3 inteira, com `r_refraction 2`, bloom, MSAA e tela dividida, e uma sexta cópia num QTV local com 4 s de travada: nenhum erro, vazamento ou aviso do Vulkan. No mesmo dia, 216 mil arquivos estragados sem queda; as demos `.mvd` passam também pelo caminho do QTV. **Use sementes pequenas:** cortar as demos em pedaços de 20 a 200 KB rende 20 vezes mais arquivos por minuto.
+
+### Thread do QTV sob ThreadSanitizer (`tests/live/qtv_thread.cpp`)
+Compile `qwcore` com `-DCMAKE_CXX_FLAGS=-fsanitize=thread` e ligue este arquivo a ela. Com `fake_qtv.py` servindo na porta dada, ele abre e larga seis transmissões, uma delas num endereço que não existe. Sem avisos em 26/12/2026.
+
 ## 3. Testes ao vivo (`tests/live/`, sempre em Linux/WSL)
 Ambiente em `~/qwnext-srv`:
 - ezquakesv (branch `csqc`, `EZQUAKE_SERVER_ONLY`) e MVDSV;
 - KTX (`ktx/qwprogs.so`, `-progtype 1 -game ktx`);
 - mapas GPL dm1–dm6.
+
+O `csprogs.dat` e o `qwprogs.so` de `ktx/` precisam sair da **mesma compilação** do KTX. Um par misturado desalinha a leitura das entidades do CSQC, e o cliente cai com `unknown server message` sem ter culpa.
 
 | Script | Critério | O que faz |
 |---|---|---|
@@ -81,3 +97,7 @@ Jogando, o `--selftest` imprime três linhas `smooth` (nossa visão, outros joga
 
 ## 5. Estado dos critérios do M1
 Ver `docs/06-relatorio-piloto-m1.md`.
+
+## Pacote para Linux (`tools/package-linux.sh`)
+
+Gera `dist/qwnext-linux64.tar.gz` com o programa, os menus, os mapas e o KTX do servidor local. SDL3, FreeType e a biblioteca do C++ vão dentro do programa; do sistema ele só pede glibc e o carregador do Vulkan, e o SDL procura som e janela ao abrir. O script falha se aparecer outra dependência. A glibc só é compatível para a frente, então ele deve rodar no sistema mais antigo que se quer atender: Ubuntu 22.04 (glibc 2.35), que cobre o Steam Deck e as distribuições desde 2022. O CI faz isso a cada envio, no trabalho `linux-package`, sem guardar o arquivo. Ainda sem teste num Steam Deck de verdade. O cliente não se atualiza sozinho no Linux.

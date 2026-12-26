@@ -3,6 +3,8 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 
 namespace qw {
 
@@ -13,7 +15,19 @@ struct Camera {
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll
     float fovX = 90;              // horizontal field of view, degrees
     float time = 0;               // seconds, animates water and sky
+    bool wet = false;             // under water: effects outside it are the ones dimmed by its surface
 };
+
+// Where view k of n goes in a picture of w x h, as x y width height: the whole, two halves side by side, or four quarters.
+inline std::array<uint32_t, 4> viewPart(size_t k, size_t n, uint32_t w, uint32_t h) {
+    if (n < 2 || w < 8 || h < 8) return {0, 0, w, h};
+    const uint32_t gap = 1 + h / 720, cw = (w - gap) / 2, ch = n > 2 ? (h - gap) / 2 : h;
+    return {k % 2 ? w - cw : 0, k / 2 ? h - ch : 0, cw, ch};
+}
+// The same angle up and down in a part of another shape.
+inline float partFov(float fovX, float whole, float part) {
+    return std::atan(std::tan(fovX * 3.14159265358979f / 360) * part / whole) * 360 / 3.14159265358979f;
+}
 
 inline Mat4 mul(const Mat4& a, const Mat4& b) {
     Mat4 r{};
@@ -44,6 +58,16 @@ inline Mat4 viewProjection(const Camera& c, float aspect, float zNear = 4, float
     // Reversed-free standard depth: z_ndc = far*(z-near)/((far-near)*z).
     Mat4 proj = {1 / tx, 0, 0, 0, 0, 1 / ty, 0, 0, 0, 0, zFar / (zFar - zNear), 1, 0, 0, -zNear * zFar / (zFar - zNear), 0};
     return mul(proj, view);
+}
+
+// The way back, for an eye at the middle of the world: a point of the picture (-1 to 1) and its depth, to a point of the world
+// (to be divided by its last number).
+inline Mat4 fromPicture(const Camera& c, float aspect, float zNear = 4, float zFar = 16384) {
+    float f[3], r[3], u[3];
+    angleVectors(c.angles, f, r, u);
+    const float tx = std::tan(c.fovX * 3.14159265358979f / 360), ty = tx / aspect;
+    const float a = zFar / (zFar - zNear), b = -zNear * zFar / (zFar - zNear);  // depth = a + b / distance
+    return {r[0] * tx, r[1] * tx, r[2] * tx, 0, -u[0] * ty, -u[1] * ty, -u[2] * ty, 0, 0, 0, 0, 1 / b, f[0], f[1], f[2], -a / b};
 }
 
 }  // namespace qw

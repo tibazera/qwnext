@@ -4,7 +4,31 @@ Data: 2026-12-24. Base: código do QWNext, ezQuake/unezQuake de 23/12/2026 (`ups
 
 **Estado da revisão cruzada:** a análise do Claude está completa. A do Codex (`gpt-6.3-astra`) foi interrompida pelo limite de uso da conta antes de escrever a resposta. Dela só entraram três achados, todos conferidos no código: a espera de 8 ms ao vivo, a cobertura do importador e o `--selftest` que redimensiona a janela. **O cruzamento completo ainda falta**, e a ordem abaixo pode mudar com ele.
 
+## Estado em 26/12/2026 e o que falta para a versão estável
+
+As seções 1 a 4 descrevem o ponto de partida, em 24/12. Desde então:
+
+| Fase | Feito | Aberto |
+|---|---|---|
+| 1, jogar sério | J1 a J9 | Combinar o ruleset com as ligas (D2) |
+| 2, latência | L3 na AMD (Anti-Lag 2), gráfico da conexão | L2, L4 (medir do clique à tela), L5, Reflex numa placa NVIDIA |
+| 3, visual | V1, V2 (sem o formato HDR), V3, V4, V5, V6, V7, V8 e MD3 | IQM, V10 |
+| 4, interface e demos | H1, H2 (linha do tempo), H4 (várias câmeras), foto da tela, câmera automática, HUD de transmissão com mapa pequeno, mapa de calor, vídeo de demos (H3), demos do hub (H5), protocolo QTV ao vivo | |
+| 5, engenharia | E1, E2, E4, E5 (falta testar num Steam Deck) | E3 (dividir `main()`) |
+
+**A versão estável sai quando tudo isto valer:**
+
+1. As verificações da seção 6 passam na mesma versão, com `fuzz-files` sem queda.
+2. Uma demo inteira toca com ASan e UBSan sem erro nem vazamento.
+3. O `--timedemo` no Windows fica no limite da seção 6 contra a última versão aceita.
+4. Partidas reais, de quem testa o pacote completo, sem queda do programa e sem defeito que atrapalhe o jogo.
+5. O usuário aprova a publicação.
+
+Os itens abertos da tabela são melhorias e não seguram a versão estável.
+
 ## 1. Conclusão
+
+*Escrita em 23/12/2026, antes das fases abaixo; o estado de hoje está na seção 3.*
 
 O QWNext já desenha bem, mas ainda não é um cliente para jogar uma partida séria. O maior ganho agora não é um efeito novo: é **movimento contínuo**. A câmera do jogador e os adversários só mudam de posição quando sai um comando ou chega um pacote, cerca de 77 vezes por segundo, mesmo com 2700 quadros por segundo. Enquanto isso não mudar, nenhum gráfico vai parecer melhor que o do ezQuake em movimento.
 
@@ -31,17 +55,17 @@ Ordem recomendada: **suavidade, migração da config, visual, HUD e demos**, com
 
 | Área | Situação | Prova |
 |---|---|---|
-| Sensação de jogo | **Movimento contínuo feito; falta medir ao vivo** (o resto da linha descreve o estado anterior) | Predição só com comandos já enviados (`src/client/live.cpp`, `unacknowledged` e `predictOwn`); nenhuma interpolação de posição em `src/client/scene.cpp`. O ezQuake tem `cl_nolerp`, `cl_predict_lerp` (`cl_ents.c:504`) e `cl_predict_smoothview` (`cl_pred.c:32`); o FTE tem `cl_lerp_players` (`cl_ents.c:31`) |
-| Retorno de dano | **Atrás** | `svc_damage` é lido e descartado (`src/proto/svc.cpp:108`). ezQuake: `V_ParseDamage` (`cl_view.c:267`) |
-| Migração da config | **Atrás** | Das 526 variáveis de cliente alteradas nas 49 configs desta máquina (sem HUD nem servidor), o `importcfg` aproveita 12. Outras 26 já existem no QWNext e são ignoradas, entre elas `sensitivity`, `crosshair`, `m_yaw` e `cl_maxfps` |
-| Jogo em time e liga | **Atrás** | Sem `.loc`, `tp_msg*`, quadro do time, ruleset e respostas `f_*`. ezQuake: `teamplay.c`, `hud_teaminfo.c`, `rulesets.c`, `fchecks.c` |
+| Sensação de jogo | **Feito; falta o julgamento em partidas reais** | A própria câmera, os outros jogadores e os projéteis andam a cada quadro (`client.md`, "Movimento" e "Predição") |
+| Retorno de dano | **Em dia** | Clarão de dano, itens e powerups, com força ajustável (`client.md`, "Dano, itens e powerups na tela") |
+| Migração da config | **Em dia no que mais se usa** | `importcfg` com relatório, scripts, `weapon`, aliases gráficos e página no menu (`client.md`). Em 26/12/2026, das 587 variáveis que mudam de uma config para outra nesta máquina (76 arquivos, sem `hud_*` nem `sv_*`), 281 são aproveitadas; das `hud_*` que mudam, 706 de 915. A primeira contagem, 12 de 526, foi feita de outro modo e não se compara com esta. O resto é sobretudo de outros menus, joystick, voz, partículas do ezQuake e servidor |
+| Jogo em time e liga | **Em dia no código; as ligas ainda não nos conhecem** | `.loc`, mensagens de time, quadro do time, rulesets e respostas `f_*` (`client.md`). Falta combinar com as ligas (D2) |
 | Partículas, bloom e água | **Diferencial nosso**, falta comparar lado a lado | Partículas calculadas na GPU (`src/render/fx.vert`). As do ezQuake (`r_particles_qmb.c`) e do FTE (`p_script.c`) são calculadas na CPU |
-| Iluminação e texturas do mapa | **Atrás na luz, em dia nas texturas** | Texturas externas, luma, `.pk3`, MD3 e texturas animadas entraram em 24/12. Sem `.lit` e BSPX. ezQuake: `r_brushmodel_load.c:94`; FTE: `gl_model.c:1686` |
-| Nitidez da imagem | Empate | Filtro anisotrópico e MSAA desde 24/12/2026; sem FXAA |
-| Luz em tempo real, refração, decalques | **Atrás do FTE** | `gl_shadow.c:57`, `renderer.c:151`, `p_script.c:124` |
-| Demos e transmissão | **Atrás** | Sem QTV, múltiplas câmeras, câmera automática, captura de tela e de vídeo |
-| Desempenho | **Empate com o ezQuake, atrás do FTE** | Mesma demo, 1920x1080, três rodadas, mediana: ezQuake 2324 fps, QWNext clássico 2524, QWNext com todos os efeitos 2552, FTE 3528 (seção 6) |
-| Processo | **Parado** | A CI não passa desde 18/12. Hoje os jobs nem começam: o GitHub informa falha de pagamento ou limite de gastos |
+| Iluminação e texturas do mapa | **Em dia** | Texturas externas, luma, `.pk3`, MD3, texturas animadas e luz colorida do mapa (`.lit`). Falta o formato HDR do BSPX |
+| Nitidez da imagem | **À frente do ezQuake oficial** | Filtro anisotrópico, MSAA, FXAA, FSR 1 e FSR 2. DLSS escrito, sem teste numa RTX |
+| Luz em tempo real, refração, decalques | **Atrás do FTE na luz em tempo real (V10)** | Refração, espuma e reflexo na água desde 26/12/2026; marcas nas paredes feitas (V5) |
+| Demos e transmissão | **Em dia; à frente na tela dividida e na linha do tempo** | QTV ao vivo desde 26/12/2026 (`demo.md`, "QTV ao vivo"), testado num duelo real. Tela dividida, câmera automática, foto e vídeo. |
+| Desempenho | **Empate com o ezQuake (1 demo na frente, 1 atrás), atrás do FTE** | 26/12/2026, 4on4 do dm3 a 1920x1080 numa RX 6800 XT: ezQuake padrão 3395 fps, QWNext competitivo 3515 e 3594 (`render.md`, "Contra o ezQuake"). Com `pub1b.qwd`, no mesmo dia, mediana de três: FTE 4358, ezQuake 3504, QWNext competitivo 3413 (seção 6) |
+| Processo | **Em dia** | CI passando em cada envio: ASan e UBSan, fuzz, imagens de referência e pacote Linux |
 
 ## 4. Fases
 
@@ -66,7 +90,7 @@ Esforço: P pequeno, M médio, G grande. Cada item só termina quando o teste da
 | ID | Entrega | Esforço | Como provamos |
 |---|---|---|---|
 | L1 | Comparação automática dos três clientes (`tools/bench.sh`), usando `--timedemo` | P | Tabela com mediana, 99% e 99,9% na mesma demo, janela e máquina |
-| L2 | Tela cheia sem passar pelo compositor do Windows | M | Tempo de espera medido antes e depois. Hoje cerca de 120 µs dos 250 µs por quadro são espera |
+| L2 | Tela cheia sem passar pelo compositor do Windows | M | Medido em 26/12/2026 e descartado: a tela cheia exclusiva dá os mesmos fps, a espera é do driver (`render.md`, "Onde vai o tempo") |
 | L3 | Poucos quadros em fila, com `VK_KHR_present_wait` e `VK_AMD_anti_lag` ou `VK_NV_low_latency2` quando houver | M | Atraso do clique até a apresentação, em ms, com e sem |
 | L4 | Medidor na tela: tempo de CPU, de GPU e atraso de entrada | P | Bate com uma ferramenta externa |
 | L5 | Menos chamadas por quadro e corte do que está fora da vista | M | Ganho em placa integrada. Sem perda na RX 6800 XT |
@@ -157,6 +181,16 @@ Medição de 24/12/2026 na RX 6800 XT, `pub1b.qwd` (primeiros 200 s), 1920x1080,
 | QWNext, predefinição `classico` | 30622 | 2505, 2524, 2543 | 2524 |
 | QWNext, predefinição `qwnext` | 30622 | 2323, 2577, 2552 | 2552 |
 
+Repetida em 26/12/2026, depois do desenho direto na janela (`render.md`), mesma demo e máquina:
+
+| Cliente | fps em cada rodada | Mediana |
+|---|---|---|
+| FTE (04/06), config padrão, sem som | 4199, 4447, 4358 | 4358 |
+| ezQuake 3.7.0-dev (23/12), config padrão | 3416, 3513, 3504 | 3504 |
+| QWNext, predefinição `competitivo` | 3678, 3414, 3388 | 3413 |
+
+O FTE e o ezQuake usam OpenGL. O nosso quadro tem uns 120 µs de placa e 50 de processador; o resto é espera dentro do driver Vulkan (`render.md`, "Onde vai o tempo").
+
 Limites: cada cliente usa o próprio visual padrão, então a cena não é idêntica; o FTE desenha metade dos quadros, porque junta mensagens; o ezQuake precisou de `sys_inactivesleep 0` para não dormir sem foco; com a configuração de um jogador, os números do ezQuake e do FTE mudam.
 
 **Toda semana:** listar os commits novos do ezQuake e do FTE e marcar cada um como adotar, fazer melhor ou ignorar, com o motivo.
@@ -183,8 +217,8 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 |---|---|---|
 | T1 | AMD Anti-Lag 2 | **Feito** (`r_lowlatency`, `render.md`). Falta medir do clique até a tela |
 | T2 | NVIDIA Reflex | Pela extensão `VK_NV_low_latency2`, sem SDK, na mesma chave `r_lowlatency`. Precisa de teste numa placa NVIDIA |
-| T3 | FSR 1 | **Feito** (`r_fsr`, `render.md`). Falta medir o ganho de fps |
-| T4 | FSR 2 ou posterior, com suavização na resolução nativa | Precisa de vetores de movimento do mundo, das entidades e da arma, e de deslocamento da câmera por quadro. Partir do trabalho no fork do ezQuake |
-| T5 | DLSS | **Entra, por decisão do usuário (24/12/2026):** desenvolver como módulo opcional, desligado na compilação padrão, com a biblioteca da NVIDIA fora do repositório. **Antes de distribuir um programa com ele:** a biblioteca é fechada e o QWNext tem código GPLv2+ de terceiros (`pmove`, `chktbl.h`, partículas); mudar a nossa licença não basta, é preciso reescrever essas partes ou ter autorização dos autores. Precisa de uma placa RTX para testar |
+| T3 | FSR 1 | **Feito** (`r_fsr`, `render.md`). Medido: rende a 4K; a 1080p e 1440p, numa placa forte, não |
+| T4 | FSR 2 ou posterior, com suavização na resolução nativa | **Feito** (`r_fsr 2`, `render.md`), com o código oficial do FSR 2.2.1. É opção de imagem: custa mais do que economiza numa placa forte. Falta testar em placa integrada e no Steam Deck |
+| T5 | DLSS | **Escrito, sem teste numa RTX** (`r_fsr 3`, `render.md`). Entra, por decisão do usuário (24/12/2026): desenvolver como módulo opcional, desligado na compilação padrão, com a biblioteca da NVIDIA fora do repositório. **Antes de distribuir um programa com ele:** a biblioteca é fechada e o QWNext tem código GPLv2+ de terceiros (`pmove`, `chktbl.h`, partículas); mudar a nossa licença não basta, é preciso reescrever essas partes ou ter autorização dos autores. Precisa de uma placa RTX para testar |
 
 Geração de quadros (FSR 3, DLSS 3) fica de fora: aumenta o atraso entre o clique e a tela, o contrário do que este cliente busca.

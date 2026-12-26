@@ -4,7 +4,9 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 
+#include "client/arsenal.h"  // rulesetNames
 #include "client/console.h"
 #include "client/settings.h"
 #include "client/scene.h"  // safeSkinName
@@ -18,12 +20,22 @@ static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 // Settings with the name and the values they have in ezQuake.
 static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
-                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend"};
+                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch", "cl_chasecam",
+                                    "cl_nopred_weapon", "cl_predict_weaponsound", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_buffer", "cl_predict_smoothview"};
+
+// ezQuake paints with these only where r_fastturb or r_fastsky is on: without it they are a file's untouched defaults.
+static const char* const kFlatColors[] = {"r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor"};
 
 CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& known) {
     CfgImport r;
     int colors[4] = {-1, -1, -1, -1};  // teamtop, teambottom, enemytop, enemybottom
     bool sawColors[2] = {false, false};
+    int own[2] = {-1, -1};  // topcolor, bottomcolor
+    std::string startFov;   // default_fov: only where the file has no fov
+    bool sawFov = false;
+    bool flatTurb = false, flatSky = false;
+    std::vector<std::string> flat;
+    std::map<std::string, std::string> team;  // scr_teaminfo*, hud_teaminfo_show, scr_newhud, gl_textureless, r_drawflat: read together at the end
     std::vector<std::string> aliases;
     for (size_t at = 0, e; at < text.size(); at = e + 1) {  // the names first: a bind may come before its alias
         e = std::min(text.find('\n', at), text.size());
@@ -49,6 +61,15 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             const std::string v = w.size() > 1 ? w[1] : std::string();
             const bool on = std::atof(v.c_str()) != 0;
+            if (key == "con_notifylines") key = "_con_notifylines";  // its name in newer ezQuakes
+            if (key == "r_fastturb") flatTurb = on;
+            if (w.size() == 2 && (key.rfind("scr_teaminfo", 0) == 0 || key == "hud_teaminfo_show" || key == "scr_newhud" || key == "gl_textureless" || key == "r_drawflat")) team[key] = v;
+            if (w.size() == 2 && (key.rfind("scr_teaminfo", 0) == 0 || key == "gl_textureless") && !scriptDefaults().contains(key)) continue;
+            if (key == "r_fastsky") flatSky = on;
+            if (int rgb = -1; w.size() == 2 && std::find(std::begin(kFlatColors), std::end(kFlatColors), key) != std::end(kFlatColors) && Settings::parseRgb(v, rgb) && rgb >= 0) {
+                flat.push_back(key + " " + v);
+                continue;
+            }
             if (key == "bind" && w.size() == 3) {
                 std::string k = w[1];
                 const bool ok = Settings::keyName(k) && w[2].find_first_of("\r\n") == std::string::npos;
@@ -78,13 +99,22 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "scr_newhud" && w.size() == 2) { if (on) r.commands.push_back("hud_style ezquake"); }
             else if ((key == "w_switch" || key == "b_switch") && w.size() == 2) r.commands.push_back("setinfo " + key + " " + quote(v));
             else if (key == "crosshair" && w.size() == 2) r.commands.push_back("crosshair " + std::to_string(std::clamp(std::atoi(v.c_str()), 0, 1)));  // the others are drawings of ezQuake's own
+            else if ((key == "topcolor" || key == "bottomcolor") && w.size() == 2) own[key[0] == 'b'] = std::clamp(std::atoi(v.c_str()), 0, kLastColor);
+            else if ((key == "mtu" || key == "gender") && w.size() == 2 && !v.empty()) r.commands.push_back("setinfo " + key + " " + quote(v));
+            else if (key == "viewsize" && w.size() == 2) r.commands.push_back("set scr_viewsize " + quote(v));
+            else if (key == "gl_contrast" && w.size() == 2) r.commands.push_back("set v_contrast " + quote(v));
+            else if (key == "gl_colorlights" && w.size() == 2) r.commands.push_back(std::string("r_colorlights ") + (on ? "1" : "0"));
+            else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (std::atof(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
+            else if (key == "ruleset" && w.size() == 2 && std::count(rulesetNames().begin(), rulesetNames().end(), lowerName(v))) r.commands.push_back("ruleset " + lowerName(v));
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + v);
             else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
             else if (key == "msg_trigger" && (w.size() == 3 || w.size() == 5)) r.commands.push_back("msg_trigger " + w[1] + " " + quote(w[2]) + (w.size() == 5 ? " " + w[3] + " " + w[4] : ""));
             else if (key == "alias") {}
             else if (key == "exec") ++r.execs;
             else if (key == "name" && w.size() > 1) r.commands.push_back("name " + quote(v));
+            else if (key == "default_fov" && w.size() > 1) startFov = v;
             else if (key == "fov" && w.size() > 1) {
+                sawFov = true;
                 const int f = static_cast<int>(std::atof(v.c_str()) + 0.5), c = std::clamp(f, 60, 130);
                 if (c != f) r.notes.push_back("fov " + v + " -> " + std::to_string(c));
                 r.commands.push_back("fov " + std::to_string(c));
@@ -126,6 +156,26 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
+    const auto is = [&](const char* k) { const auto it = team.find(k); return it != team.end() && std::atof(it->second.c_str()) != 0; };
+    if (is("scr_newhud") && is("hud_teaminfo_show")) r.commands.push_back("set hud_team \"3\"");
+    else if (is("scr_teaminfo") && is("scr_newhud")) {  // the list that is not an element: the element in its place
+        r.commands.push_back("set hud_team \"3\"");
+        const auto put = [&](const std::string& k, const std::string& v) { r.commands.push_back("set hud_teaminfo_" + k + " " + quote(v)); };
+        const auto had = [&](const char* k) { const auto it = team.find(k); return it == team.end() ? 0 : std::atoi(it->second.c_str()); };
+        const bool right = !team.contains("scr_teaminfo_align_right") || is("scr_teaminfo_align_right");
+        put("show", "1"); put("place", "screen"); put("align_x", right ? "right" : "left"); put("align_y", "center");
+        put("pos_x", std::to_string(had("scr_teaminfo_x") + (right ? -8 : 8)));
+        put("pos_y", std::to_string(had("scr_teaminfo_y") + 55));  // ponytail: its top at 60% of a screen 432 high, with three in the list
+        for (const char* k : {"scale", "loc_width", "name_width", "low_health", "armor_style", "powerup_style", "flag_style", "weapon_style", "show_ammo", "show_countdown", "show_enemies", "show_self", "order"})
+            if (const auto it = team.find(std::string("scr_teaminfo_") + k); it != team.end()) put(std::string(k) == "order" ? "layout" : k, it->second);
+    } else if (is("scr_teaminfo")) r.commands.push_back(std::string("set hud_team ") + (!team.contains("scr_teaminfo_align_right") || is("scr_teaminfo_align_right") ? "\"2\"" : "\"1\""));  // our own list, on that side
+    else if (team.contains("scr_teaminfo")) r.commands.push_back("set hud_team \"0\"");
+    if (is("gl_textureless") && !is("r_drawflat"))  // one colour of each texture, without the tints of r_drawflat
+        for (const char* c : {"set r_drawflat \"1\"", "set r_floorcolor \"\"", "set r_wallcolor \"\""}) r.commands.push_back(c);
+    for (const std::string& f : flat)
+        if (f.rfind("r_skycolor", 0) == 0 ? flatSky : flatTurb) r.commands.push_back(f);
+    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 130)));
+    if (own[0] >= 0 || own[1] >= 0) r.commands.push_back("color " + std::to_string(own[0] < 0 ? own[1] : own[0]) + " " + std::to_string(own[1] < 0 ? own[0] : own[1]));
     for (int k = 0; k < 2; ++k) {
         if (!sawColors[k]) continue;
         const std::string cmd = k ? "enemycolor" : "teamcolor";

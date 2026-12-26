@@ -16,6 +16,9 @@ namespace qw {
 // Runs work(0) .. work(n - 1) on several threads and waits for all. An exception leaves that one undone.
 void parallel(size_t n, const std::function<void(size_t)>& work);
 
+// The same picture no wider than this, each pixel the average of those it stands for.
+Picture shrink(const Picture& p, uint32_t width);
+
 // The first of `names` (no extension) that exists and decodes, with its luma worked in (glow). Nothing if there is none.
 // Where a kind of art is kept, the preferred folder first: 1 remastered ("remaster/"), 2 new ("new/"). What lies outside
 // both folders is anybody's and stands between them, so a set that is not complete is filled up from the other.
@@ -39,7 +42,7 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 // pack: a folder of packFolder, looked at before the rest, whatever world says.
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack = "");
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack = "", bool glow = true);
 
 // The player's own sets of map textures, side by side: textures/packs/MAP/NAME/ or, for any map, textures/packs/all/NAME/.
 struct TexturePack { std::string map, name; std::vector<std::string> pictures; };  // pictures: up to two files to show it by

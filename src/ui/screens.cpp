@@ -1,6 +1,8 @@
 #include "client/colors.h"
 #include "ui/screens.h"
 
+#include "demo/item_clock.h"
+
 #include <RmlUi/Core.h>
 
 #include <algorithm>
@@ -37,6 +39,7 @@ struct Card {
     bool live = false, sel = false, fav = false, busy = false;  // busy: somebody is playing
     std::string shot = {}, tint = {}, pingColor = {}, fill = {};  // picture of the map and what shows without one, colour of the ping, share of the slots taken
     bool watch = false;  // it takes one more spectator
+    std::string qtv = {};  // ServerInfo::qtv
     std::vector<Person> left = {}, right = {};  // who is playing, over the picture: the two teams, or two columns
     bool operator==(const Card&) const = default;
 };
@@ -134,6 +137,7 @@ const char* optionHint(const std::string& cmd) {
         {"m_accel", "Off: the same hand movement always turns the same."},
         {"cl_weaponhide_axe", "What you hold after firing: whoever kills you gets less in your pack."},
         {"r_viewpreselgun", "The weapon in hand changes when you choose it, not when you fire."},
+        {"s_ambientlevel", "The wind under the open sky and the water near a pool, as loud as the map says for the place you are in."},
         {"cl_staticsounds", "The hum of the map: torches, water, machines."},
         {"cl_confirmquit", "Asks before it closes the game."},
         {"con_timestamps", "The time of day before each message."},
@@ -178,19 +182,37 @@ const char* optionHint(const std::string& cmd) {
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
-        {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
+        {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},
         {"r_shadows", "Soft and round, they show how high somebody is jumping."},
         {"gl_coronas", "A halo in front of the lamps in the walls and ceilings of the map."},
+        {"r_refraction", "See-through water bends what lies under it, foams along the walls, and mirrors the room. Needs a water opacity below 100%."},
         {"gl_caustics", "The net of light that waves draw on walls and floors under water and slime."},
         {"gl_powerupshells", "A bright line around whoever carries them: blue, red, or purple for both."},
         {"r_msaa", "Smooths edges. High values cost fps."},
         {"gl_texturemode", "Smooth blends the dots of a texture up close; square shows each one."},
         {"gl_modulate", "Only walls and floors, lamps included. Gamma and contrast change everything."},
         {"r_fx_fog", "Things far away fade into a color. It hides distant players: off for a match."},
+        {"gl_loadlitfiles", "Lamps, lava and slime light the walls in their own colors, in maps that come with them or have a .lit file beside."},
+        {"gl_lumatextures", "Lamps, screens and gun lights keep their own light in the dark. Off, they are lit like the rest."},
+        {"gl_smoothmodels", "The light on weapons, items and players comes from above and one side, so their shape shows. Even: every side the same."},
+        {"gl_playermip", "Players in plainer colors stand out more. At the last step each one is almost a single color per part of the body."},
         {"gl_miptexlevel", "Less detail on walls and floors makes players easier to see. Shows most with Quake's own textures."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
-        {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
+        {"cfg_load", "One click puts all of it in use: keys, mouse, HUD, graphics. The files are in the folder qwnext/configs."},
+        {"cfg_import", "Pick your config.cfg. What QWNext knows is brought over; the file itself is not touched."},
+        {"cfg_save", "Type a name after cfg_save and press Enter. It shows in the list above."},
+        {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
+        {"cfg_reset", "Everything as QWNext comes, but your name."},
+        {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
+        {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
+        {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
+        {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
+        {"gl_spec_xray", "Watching a demo or QTV: players behind walls show in the color of their shirt."},
+        {"viewer_heat", "Over the small map of a demo: where the player on camera, their team or everyone was during the whole match."},
+        {"viewer_map", "The map in the corner of the broadcast HUD: who is where, where they look, and which items are up."},
+        {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. For games opened on the Broadcast page; Watch in Servers keeps your own HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
@@ -207,6 +229,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
+        {"qtv_buffertime", "Watching over QTV: seconds kept in hand, so that a slow moment of the network does not stop the picture."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
@@ -224,6 +247,8 @@ const char* optionHint(const std::string& cmd) {
         {"gl_outline", "Dark lines around players and items, and along the edges of the map."},
         {"r_drawflat", "The map in flat colors: everything, only floors and ceilings, or only walls."},
         {"r_floorcolor", "With \"Without textures\". The first one keeps the average color of each texture."},
+        {"r_drawflat_mode", "With \"Without textures\": one color, the texture dyed in it, or the color with only the light and dark of the texture."},
+        {"cl_safestrafe", "Stops for this many commands before strafing to the other side. Servers with safestrafe ask for it by themselves."},
         {"r_wallcolor", "With \"Without textures\". The first one keeps the average color of each texture."},
         {"r_fullbright", "Removes the shadows of the map."},
         {"r_wateralpha", "In a match, only as far as the server allows (watervis)."},
@@ -257,18 +282,43 @@ struct Weapon {
 struct Segment {  // a piece of a demo's length on the Demos page
     std::string cmd;
     bool past = false;
+    std::string high = "4dp";  // how many frags fell in it
     bool operator==(const Segment&) const = default;
+};
+struct Moment {  // of a demo, below its timeline
+    std::string cmd, time, kind, who, what, left;  // left: its place on the line
+    bool past = false;
+    bool operator==(const Moment&) const = default;
+};
+struct Piece2 {  // of the screen for viewers: a button that turns it on and off
+    std::string name, cmd;
+    bool on = false;
+    bool operator==(const Piece2&) const = default;
 };
 struct WatchView {
     bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title, time, length, speed;
+    bool canSplit = false;
+    int views = 1;
+    bool director = false;
+    std::string split;
+    bool hud = false;
+    int heat = -1, xray = -1;
+    bool map3d = false;
     bool operator==(const WatchView&) const = default;
 };
 
 struct Screens::Impl {
     WatchView watch;
+    std::vector<Piece2> hudPieces;
+    bool freeCamera = false;
+    std::vector<std::string> dropped;  // pictures to let go of once nothing shows them
+    std::vector<Moment> itemTicks;     // red armors and mega healths, below the time line
+    Rml::ElementDocument* viewerDoc = nullptr;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
+    std::vector<Moment> moments, events;  // the ticks; the list below them
+    std::string eventKind;                // of the list: "" the moments, "mine" the deaths with the player on camera, "all" every death
     std::vector<Card> cards, tiles, crowd;  // Servidores, as a list and as pictures; Início
     Card quick;                             // the closest server with people and a place left
     std::string view;                       // menu_serverview: cards or list
@@ -304,11 +354,19 @@ struct Screens::Impl {
     std::vector<WeaponSkin> skins;
     std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
+    bool demoHub = false;
     std::string demoQuery, demoSel;         // search text, path of the selected demo
-    std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
+    std::string& typed() { return page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
         optsFresh = 4;
-        for (const char* v : {"query", "cfg_query", "demo_query"}) menuModel.DirtyVariable(v);
+        if (!cfgNaming.empty()) {  // as cfg_save takes it
+            std::string ok;
+            for (const char c : cfgName)
+                if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') ok += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                else if (c == ' ') ok += '-';
+            cfgName = ok.substr(0, 32);
+        }
+        for (const char* v : {"query", "cfg_query", "demo_query", "cfg_name"}) menuModel.DirtyVariable(v);
         if (page == "demos") filterDemos();
     }
     void filterDemos() {
@@ -321,8 +379,24 @@ struct Screens::Impl {
         menuModel.DirtyVariable("demos");
     }
     std::string browse;  // line above the cards: counting or empty
-    std::string chosen, command, stab = "jogador", capture;
+    std::string chosen, command, stab = "cfgs", capture;
     std::string cfgQuery;  // search text of the Ajustes page
+    std::string cfgNaming, cfgName;  // My configs: "+" while the name of a new one is typed, or the config being renamed
+    std::string cfgDoomed;           // the one whose Delete was pressed once
+    std::string nameLine() const {
+        if (cfgNaming.empty() || cfgName.empty()) return "";
+        return cfgNaming == "+" ? "cfg_new " + cfgName : cfgNaming == cfgName ? "" : "cfg_rename " + cfgNaming + " " + cfgName;
+    }
+    bool named(const std::vector<Screens::Config>& files) const {  // what was asked happened: the name is new in the list
+        const auto in = [&](const std::vector<Screens::Config>& l) { return std::any_of(l.begin(), l.end(), [&](const Screens::Config& c) { return c.name == cfgName; }); };
+        return in(files) && !in(configs);
+    }
+    void nameConfig(const std::string& what) {
+        cfgNaming = what;
+        cfgName = what == "+" ? "" : what;
+        cfgDoomed.clear();
+        for (const char* v : {"cfg_naming", "cfg_name"}) menuModel.DirtyVariable(v);
+    }
     std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
     bool scrollToOpt = false;
     std::vector<Opt> opts;
@@ -348,8 +422,11 @@ struct Screens::Impl {
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::vector<Screens::Config> configs;
+    std::string configLoaded;
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
+    bool museum = false;  // its map is here
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -357,8 +434,8 @@ struct Screens::Impl {
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
-        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
-            if (d) d->SetClass("charset", d != menuDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
+            if (d) d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -372,8 +449,7 @@ struct Screens::Impl {
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
     std::vector<std::vector<TextRun>> conLines, notify, center;  // lines of coloured pieces
-    std::vector<HudState::Label> labels, museum;
-    std::string museumTitle, museumHint;
+    std::vector<HudState::Label> labels;
     bool stats = false;
     std::string scoreFill = "#0a0d13f0";
     std::string scoreTitle, scoreInfo, scoreMove = "none", scoreLeft, scoreMargin, scoreFade;
@@ -420,6 +496,8 @@ struct Screens::Impl {
     std::string teamSide = "left";
     bool match = false, matchEnding = false;
     HudState::Frags sideA, sideB;
+    bool alone = false;  // no menu, no console in the last frame
+    bool rests = false;  // due() said no
     std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
@@ -569,6 +647,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("pcol", &Card::pingColor);
         c.RegisterMember("fill", &Card::fill);
         c.RegisterMember("watch", &Card::watch);
+        c.RegisterMember("qtv", &Card::qtv);
         c.RegisterMember("left", &Card::left);
         c.RegisterMember("right", &Card::right);
     }
@@ -613,7 +692,19 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
+    if (auto c = mc.RegisterStruct<Screens::Config>()) {
+        c.RegisterMember("name", &Screens::Config::name);
+        c.RegisterMember("when", &Screens::Config::when);
+        c.RegisterMember("on", &Screens::Config::on);
+        c.RegisterMember("asked", &Screens::Config::asked);
+    }
+    mc.RegisterArray<std::vector<Screens::Config>>();
+    mc.Bind("configs", &m.configs);
+    mc.Bind("cfg_now", &m.configLoaded);
+    mc.Bind("cfg_naming", &m.cfgNaming);
+    mc.Bind("cfg_name", &m.cfgName);
     mc.Bind("demo_query", &m.demoQuery);
+    mc.Bind("demo_hub", &m.demoHub);
     if (auto w = mc.RegisterStruct<WatchView>()) {
         w.RegisterMember("on", &WatchView::on);
         w.RegisterMember("live", &WatchView::live);
@@ -625,6 +716,14 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         w.RegisterMember("time", &WatchView::time);
         w.RegisterMember("length", &WatchView::length);
         w.RegisterMember("speed", &WatchView::speed);
+        w.RegisterMember("can_split", &WatchView::canSplit);
+        w.RegisterMember("views", &WatchView::views);
+        w.RegisterMember("director", &WatchView::director);
+        w.RegisterMember("split", &WatchView::split);
+        w.RegisterMember("hud", &WatchView::hud);
+        w.RegisterMember("heat", &WatchView::heat);
+        w.RegisterMember("xray", &WatchView::xray);
+        w.RegisterMember("map3d", &WatchView::map3d);
     }
     if (auto p = mc.RegisterStruct<WatchState::Player>()) {
         p.RegisterMember("name", &WatchState::Player::name);
@@ -641,8 +740,30 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     if (auto s = mc.RegisterStruct<Segment>()) {
         s.RegisterMember("cmd", &Segment::cmd);
         s.RegisterMember("past", &Segment::past);
+        s.RegisterMember("high", &Segment::high);
     }
     mc.RegisterArray<std::vector<Segment>>();
+    if (auto s = mc.RegisterStruct<Moment>()) {
+        s.RegisterMember("cmd", &Moment::cmd);
+        s.RegisterMember("time", &Moment::time);
+        s.RegisterMember("kind", &Moment::kind);
+        s.RegisterMember("who", &Moment::who);
+        s.RegisterMember("what", &Moment::what);
+        s.RegisterMember("left", &Moment::left);
+        s.RegisterMember("past", &Moment::past);
+    }
+    mc.RegisterArray<std::vector<Moment>>();
+    mc.Bind("moments", &m.moments);
+    mc.Bind("events", &m.events);
+    mc.Bind("item_ticks", &m.itemTicks);
+    mc.Bind("event_kind", &m.eventKind);
+    if (auto h = mc.RegisterStruct<Piece2>()) {
+        h.RegisterMember("name", &Piece2::name);
+        h.RegisterMember("cmd", &Piece2::cmd);
+        h.RegisterMember("on", &Piece2::on);
+    }
+    mc.RegisterArray<std::vector<Piece2>>();
+    mc.Bind("hud_pieces", &m.hudPieces);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -654,8 +775,31 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
             return;
         }
+        if (a == "events") {
+            ip->eventKind = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            ip->menuModel.DirtyVariable("event_kind");
+            return;
+        }
         ip->optsFresh = 4;
+        if (a == "configs") {  // from any page
+            ip->page = "settings";
+            ip->stab = "cfgs";
+            ip->cfgQuery.clear();
+            for (const char* v : {"page", "stab", "cfg_query"}) ip->menuModel.DirtyVariable(v);
+            return;
+        }
+        if (a == "cfg-name") { ip->nameConfig(args.size() > 1 ? args[1].Get<Rml::String>() : ""); return; }
+        if (a == "cfg-delete") {  // twice
+            const std::string n = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            if (ip->cfgDoomed == n) ip->command = "cfg_delete " + n;
+            ip->cfgDoomed = ip->cfgDoomed == n ? "" : n;
+            for (Screens::Config& c : ip->configs) c.asked = c.name == ip->cfgDoomed;
+            ip->menuModel.DirtyVariable("configs");
+            return;
+        }
+        if (a == "cfg-ok") { ip->command = ip->nameLine(); return; }
         if (a == "stab") {
+            ip->nameConfig("");
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
             ip->cfgQuery.clear();
             ip->optSel.clear();
@@ -717,12 +861,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         l.RegisterMember("name", &HudState::Label::name);
         l.RegisterMember("left", &HudState::Label::left);
         l.RegisterMember("top", &HudState::Label::top);
+        l.RegisterMember("look", &HudState::Label::look);
     }
     hc.RegisterArray<std::vector<HudState::Label>>();
     hc.Bind("labels", &m.labels);
-    hc.Bind("museum", &m.museum);
-    hc.Bind("museum_title", &m.museumTitle);
-    hc.Bind("museum_hint", &m.museumHint);
     hc.Bind("score_title", &m.scoreTitle);
     hc.Bind("score_info", &m.scoreInfo);
     hc.Bind("score_move", &m.scoreMove);
@@ -836,7 +978,24 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         t.RegisterMember("players", &HudState::Cast::Team::players);
     }
     hc.RegisterArray<std::vector<HudState::Cast::Team>>();
+    if (auto k = hc.RegisterStruct<HudState::Cast::Mark>()) {
+        using K = HudState::Cast::Mark;
+        for (const auto& [name, member] : {std::pair{"kind", &K::kind}, {"text", &K::text}, {"left", &K::left}, {"top", &K::top}, {"color", &K::color}, {"turn", &K::turn}}) k.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::Mark>>();
+    if (auto v = hc.RegisterStruct<HudState::Cast::View>()) {
+        using V = HudState::Cast::View;
+        v.RegisterMember("p", &V::player);
+        for (const auto& [name, member] : {std::pair{"gun", &V::gun}, {"color", &V::color}, {"left", &V::left}, {"top", &V::top}, {"width", &V::width}, {"height", &V::height}})
+            v.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::View>>();
+    hc.Bind("bc_views", &m.cast.views);
+    hc.Bind("bc_marks", &m.cast.marks);
+    hc.Bind("bc_mapimage", &m.cast.mapImage);
+    hc.Bind("bc_heat", &m.cast.heatImage);
     hc.Bind("bc_on", &m.cast.on);
+    hc.Bind("bc_off", &m.cast.off);
     hc.Bind("bc_ending", &m.cast.ending);
     hc.Bind("bc_a", &m.cast.a);
     hc.Bind("bc_b", &m.cast.b);
@@ -851,6 +1010,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("match_time", &m.matchTime);
     hc.Bind("match_note", &m.matchNote);
     hc.Bind("match_watching", &m.matchWatching);
+    hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
@@ -883,7 +1043,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
-    if (!m.menuDoc || !m.hudDoc || !m.conDoc) {
+    m.viewerDoc = ctx.LoadDocument(uiDir + "/rml/viewer.rml");
+    if (!m.viewerDoc || !m.menuDoc || !m.hudDoc || !m.conDoc) {
         err = "cannot load the UI documents from " + uiDir + "/rml";
         return nullptr;
     }
@@ -906,6 +1067,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
@@ -933,6 +1095,23 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
             }
     impl_->ui->prefetch(std::move(ahead), 256);
 }
+void Screens::setConfigs(std::vector<Config> files, const std::string& loaded) {
+    Impl& m = *impl_;
+    for (Config& c : files) c.on = c.name == loaded, c.asked = c.name == m.cfgDoomed;
+    if (!m.cfgNaming.empty() && m.named(files)) m.nameConfig("");  // it is there: done
+    sync(m.menuModel, "configs", m.configs, files);
+    sync(m.menuModel, "cfg_now", m.configLoaded, loaded);
+}
+std::string Screens::nameLine() const { return impl_->nameLine(); }
+void Screens::showConfigs() {
+    Impl& m = *impl_;
+    m.cfgQuery.clear();
+    m.stab = "cfgs";
+    sync(m.menuModel, "page", m.page, std::string("settings"));
+    for (const char* v : {"stab", "cfg_query"}) m.menuModel.DirtyVariable(v);
+    m.optsFresh = 4;
+}
+
 void Screens::setHudPictures(std::vector<std::string> names) {
     Impl& m = *impl_;
     m.hudPictures = std::move(names);
@@ -993,6 +1172,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     m.conSize = -1;
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    reload(m.viewerDoc, m.uiDir + "/rml/viewer.rml");
     m.settle();
     m.applyFont();
     return true;
@@ -1026,9 +1206,16 @@ void Screens::resize(int width, int height) {
     }
 }
 
+// Filling the documents and walking them costs 80 us, more than any other part of a frame at 2500 fps.
+bool Screens::due(const Menu& menu, const Console& console, bool everyFrame) {
+    const bool alone = !menu.open && !console.open;
+    return !(impl_->rests = std::exchange(impl_->alone, alone) && alone && !everyFrame && impl_->ui->fresh(0.004));
+}
+
 void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                     Overlay& out) {
     Impl& m = *impl_;
+    if (std::exchange(m.rests, false) && !menu.open && !console.open && m.ui->again(out)) return;
     if (settings.conSize != m.conSize || settings.conAlpha != m.conAlpha) {  // scr_consize / scr_conalpha
         if (Rml::Element* con = m.conDoc->GetElementById("con")) {
             con->SetProperty("height", std::to_string(settings.conSize) + "%");
@@ -1291,12 +1478,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("video", "Upscaling and sharpness", "renderscale", [&] {
                 std::vector<Swatch> s;
                 for (const auto& [name, v] : {std::pair{"Performance", 50}, std::pair{"Balanced", 59}, std::pair{"Quality", 67}, std::pair{"Ultra quality", 77}, std::pair{"Native", 100}, std::pair{"Sharper", 150}, std::pair{"Sharpest", 200}})
-                    s.push_back({"transparent", std::string(v < 100 ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
+                    s.push_back({"transparent", std::string(v < 100 && !settings.fsr ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
                 return s;
             }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            toggle("video", "FSR 1 upscaling (below 100%)", "r_fsr", settings.fsr, "On", "Off"),
+            m.display.dlss ? pick("video", "FSR and DLSS", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}, {"DLSS", "3"}})
+                           : pick("video", "FSR", "r_fsr", std::to_string(std::min(settings.fsr, 2)), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}}),
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
@@ -1304,7 +1492,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
-            pick("hud", "Broadcast HUD while watching", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"Live games", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            pick("hud", "Watching a server starts", "viewer_follow", var("viewer_follow"), {{"Behind a player", "1"}, {"Free camera", "0"}}),
+            pick("hud", "Buttons over a demo or a broadcast", "viewer_panel", var("viewer_panel"), {{"Never", "0"}, {"On mouse move", "1"}, {"Always", "2"}}),
+            pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
+            toggle("hud", "Players through walls, in demos and QTV", "gl_spec_xray", var("gl_spec_xray") != "0", "On", "Off"),
+            pick("hud", "Heat map over it, in demos", "viewer_heat", var("viewer_heat"), {{"Off", "0"}, {"Player on camera", "1"}, {"Their team", "2"}, {"Everyone", "3"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
@@ -1383,6 +1577,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("efeitos", "Rain under the open sky", "gl_weather_rain", var("gl_weather_rain"), {{"Off", "0"}, {"Light", "0.4"}, {"Steady", "1"}, {"Heavy", "2.5"}}),
             pick("efeitos", "Shadows on the floor", "r_shadows", var("r_shadows"), {{"Off", "0"}, {"Players", "1"}, {"Players and items", "2"}}),
             pick("efeitos", "Glow around lamps", "gl_coronas", var("gl_coronas"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.8"}}),
+            pick("mundo", "Water surface", "r_refraction", var("r_refraction"), {{"Simple", "0"}, {"Refraction", "1"}, {"Refraction and reflections", "2"}}),
             pick("efeitos", "Light moving under water", "gl_caustics", var("gl_caustics"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.6"}}),
             toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
             art("Map textures", "r_newart_world", settings.newWorld),
@@ -1393,6 +1588,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             pick("video", "Texture size", "gl_max_size", var("gl_max_size"), {{"256", "256"}, {"512", "512"}, {"1024", "1024"}, {"Full", "2048"}}),
             pick("video", "Texture pixels", "gl_texturemode", var("gl_texturemode").rfind("gl_nearest", 0) == 0 ? "gl_nearest_mipmap_linear" : "gl_linear_mipmap_linear", {{"Smooth", "gl_linear_mipmap_linear"}, {"Square", "gl_nearest_mipmap_linear"}}),
+            toggle("mundo", "Colored light of the map", "gl_loadlitfiles", var("gl_loadlitfiles") != "0", "On", "Off"),
+            toggle("mundo", "Glowing parts", "gl_lumatextures", var("gl_lumatextures") != "0", "On", "Off"),
+            pick("mundo", "Light on models", "gl_smoothmodels", var("gl_smoothmodels"), {{"Soft", "1"}, {"Facets", "0"}, {"Even", "2"}}),
+            pick("mundo", "Skin detail", "gl_playermip", var("gl_playermip"), {{"Full", "0"}, {"Less", "2"}, {"Little", "3"}, {"Plain blocks", "5"}}),
             pick("mundo", "Texture detail", "gl_miptexlevel", var("gl_miptexlevel"), {{"Full", "0"}, {"Less", "1"}, {"Little", "2"}, {"Plain blocks", "3"}}),
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
@@ -1401,6 +1600,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             toggle("mundo", "Outline of players in their shirt color", "gl_outline_use_player_color", var("gl_outline_use_player_color") != "0", "On", "Off"),
             pick("mundo", "Without textures", "r_drawflat", var("r_drawflat"), {{"Off", "0"}, {"All", "1"}, {"Floors", "2"}, {"Walls", "3"}}),
+            pick("mundo", "Without textures: how", "r_drawflat_mode", var("r_drawflat_mode"), {{"One color", "0"}, {"Tinted texture", "1"}, {"Color and light", "2"}}),
             tints("cores", "Color of the floors", "r_floorcolor"),
             tints("cores", "Color of the walls", "r_wallcolor"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
@@ -1470,6 +1670,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("controles", "Attack when dead", "cl_smartspawn", var("cl_smartspawn") != "0", "Only respawns", "As in Quake"),
             toggle("controles", "Jump swims up in water", "cl_smartjump", var("cl_smartjump") != "0", "On", "Off"),
             pick("controles", "Left and right held together", "cl_socd", var("cl_socd"), {{"Stop", "0"}, {"Last one wins", "1"}, {"Left wins", "2"}, {"Right wins", "3"}}),
+            pick("controles", "Pause between strafes", "cl_safestrafe", var("cl_safestrafe"), {{"Off", "0"}, {"1 command", "1"}, {"2 commands", "2"}, {"3 commands", "3"}}),
             step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(sens + 0.5f, "%.1f")),
             [&] {  // against m_yaw, which each player sets; an inverted mouse stays inverted
@@ -1484,6 +1685,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("som", "Volume of spectators' messages", "s_spec_volume", var("s_spec_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
             pick("som", "Volume of other messages", "s_otherchat_volume", var("s_otherchat_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
+            pick("som", "Wind and water around you", "s_ambientlevel", var("s_ambientlevel"), {{"Off", "0"}, {"Soft", "0.15"}, {"As in Quake", "0.3"}, {"Loud", "0.6"}}),
+            toggle("som", "Other runners in a race", "s_silent_racing", var("s_silent_racing") == "0", "Heard", "Silent"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
@@ -1501,6 +1704,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
+            step("cfgs", "Import from ezQuake or unezQuake", m.t("Choose the file"), "", "cfg_import"),
+            [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
+            step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             pick("video", "Light of the map", "gl_modulate", var("gl_modulate"), {{"Darker", "0.7"}, {"As the map is", "1"}, {"Brighter", "1.5"}, {"Much brighter", "2"}, {"Brightest", "3"}}),
@@ -1509,11 +1715,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("mundo", "Fog: color in the air", "r_fx_fog_color_air", "\"" + var("r_fx_fog_color_air") + "\"", {{"Dust", "\"153 128 103\""}, {"Mist", "\"150 160 170\""}, {"Night", "\"20 24 40\""}, {"Swamp", "\"70 90 50\""}, {"Hell", "\"110 30 10\""}}),
             toggle("video", "Map in screenshot names", "sshot_autoname", var("sshot_autoname") != "0", "On", "Off"),
             pick("video", "When you switch window", "vid_minimize_on_focus_loss", var("vid_minimize_on_focus_loss"), {{"Automatic", ""}, {"Minimize", "1"}, {"Stay open", "0"}}),
+            toggle("video", "Download the map a demo needs", "demo_getmaps", var("demo_getmaps") != "0", "On", "Off"),
+            pick("video", "Frames per second of a demo's video", "demo_capture_fps", var("demo_capture_fps"), {{"30", "30"}, {"60", "60"}, {"120", "120"}}),
             pick("video", "Screenshots saved as", "sshot_format", var("sshot_format"), {{"PNG", "png"}, {"JPG", "jpg"}, {"TGA", "tga"}}),
             pick("video", "Contrast", "v_contrast", var("v_contrast"), {{"Normal", "1"}, {"A little", "1.2"}, {"More", "1.5"}, {"Strong", "2"}}),
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
+            pick("interface", "QTV delay", "qtv_buffertime", var("qtv_buffertime"), {{"Half a second", "0.5"}, {"1 second", "1"}, {"3 seconds", "3"}, {"6 seconds", "6"}}),
             pick("interface", "When a demo ends", "demo_autoplay", var("demo_autoplay"), {{"Stay at the score", "0"}, {"Next in the folder", "1"}, {"Play it again", "2"}}),
             pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Kept if I save", "1"}, {"Always", "2"}}),
             toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
@@ -1598,6 +1807,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
         };
+        if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
         {   // the player's sets of map textures, a row for each map that has any, under the art of the map
             std::vector<Opt> rows;
             std::vector<std::string> maps;
@@ -1653,8 +1863,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
-        o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
-        o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        if (m.museum) {
+            o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
+            o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        }
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Quake's own"), "", 0}};
             for (const WeaponSkin& s : m.skins)
@@ -1727,7 +1939,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
+        static const std::pair<const char*, const char*> kSections[] = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
             {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"mira", "Crosshair"}, {"controles", "Controls"}, {"som", "Sound"}, {"letras", "Fonts and charset"}, {"interface", "Interface"}};
         std::vector<Opt> shown;
         for (const auto& [tab, title] : kSections) {
@@ -1829,6 +2041,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
             const auto seats = s->rules.find("maxspectators");
             c.watch = seats != s->rules.end() && w < std::atoi(seats->second.c_str());  // a server that takes none does not say it
+            c.qtv = s->qtv;
             c.pingColor = s->pingMs < 40 ? "#5fd38a" : s->pingMs < 80 ? "#bfd159" : s->pingMs < 140 ? "#f2a640" : "#ff6b5e";
             const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), shirtCss(p.top), shirtCss(p.bottom)}; };
             if (tiles || isSel) c.shot = m.shotOf(s->map);
@@ -1944,9 +2157,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             sync(m.hudModel, "center", m.center, lines);
         }
         sync(m.hudModel, "labels", m.labels, hud->labels);
-        sync(m.hudModel, "museum", m.museum, hud->museum);
-        sync(m.hudModel, "museum_title", m.museumTitle, hud->museumTitle);
-        sync(m.hudModel, "museum_hint", m.museumHint, hud->museumHint);
         sync(m.hudModel, "score_title", m.scoreTitle, hud->scoreTitle);
         sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
         sync(m.hudModel, "score_move", m.scoreMove, hud->scoreMove);
@@ -2068,16 +2278,24 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "match_ending", m.matchEnding, hud->matchEnding);
         sync(m.hudModel, "match_note", m.matchNote, m.t(hud->matchNote.c_str()));
         sync(m.hudModel, "match_watching", m.matchWatching, hud->watching);
+        sync(m.hudModel, "free_camera", m.freeCamera, hud->freeCamera);
     }
     const bool cast = hud && hud->cast.on && !menu.open;
     sync(m.hudModel, "bc_on", m.cast.on, cast);
     if (cast) {
         const HudState::Cast& c = hud->cast;
         sync(m.hudModel, "bc_ending", m.cast.ending, c.ending);
+        sync(m.hudModel, "bc_off", m.cast.off, c.off);
         sync(m.hudModel, "bc_a", m.cast.a, c.a);
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
+        sync(m.hudModel, "bc_views", m.cast.views, c.views);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
+        std::vector<HudState::Cast::Mark> marks = c.marks;  // the list only grows, with hidden ones at the end: RmlUi complains of each row of a shorter one
+        if (marks.size() < m.cast.marks.size()) marks.resize(m.cast.marks.size(), {"off", "", "0", "0", "#ffffff", "none"});
+        sync(m.hudModel, "bc_marks", m.cast.marks, marks);
+        sync(m.hudModel, "bc_mapimage", m.cast.mapImage, c.mapImage);
+        sync(m.hudModel, "bc_heat", m.cast.heatImage, c.heatImage);
         sync(m.hudModel, "bc_time", m.cast.time, c.time);
         sync(m.hudModel, "bc_map", m.cast.map, c.map);
         sync(m.hudModel, "bc_pov", m.cast.pov, c.pov);
@@ -2114,6 +2332,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     }
     if (!console.open && m.conDoc->IsVisible()) m.conDoc->Hide();
     m.ui->render(out);
+    for (const std::string& name : m.dropped) Rml::ReleaseTexture(name);
+    m.dropped.clear();
 }
 
 void Screens::showConsole(const Console& console) {
@@ -2312,9 +2532,12 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
 
 void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
 
-void Screens::setDemos(std::vector<DemoFile> demos) {
+void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {
     impl_->allDemos = std::move(demos);
     impl_->filterDemos();
+    impl_->demoHub = hub;
+    impl_->menuModel.DirtyVariable("demo_hub");
+    if (hub) return;
     const auto& all = impl_->allDemos;
     impl_->recent.assign(all.begin(), all.begin() + static_cast<long>(std::min<size_t>(all.size(), 4)));
     impl_->menuModel.DirtyVariable("recent");
@@ -2336,12 +2559,62 @@ void Screens::setWatch(const WatchState& w) {
     };
     char speed[24];
     std::snprintf(speed, sizeof speed, "%gx", w.speed);
-    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed};
+    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed, w.canSplit, w.views, w.director, w.views > 1 ? w.split : "", w.hud, w.heat, w.xray, w.map3d};
+    std::vector<Piece2> pieces;
+    for (const auto& [id, name] : {std::pair{"score", "Score"}, {"clock", "Clock"}, {"feed", "Kills"}, {"team", "Teams"}, {"stats", "Health"}, {"weapons", "Weapons"}, {"ammo", "Ammo"}, {"powerup", "Powerups"}, {"pov", "Name"}, {"map", "Map"}})
+        pieces.push_back({m.t(name), std::string("viewer_hud ") + id, w.hudOff.find(std::string(" ") + id + " ") == std::string::npos});
+    sync(m.menuModel, "hud_pieces", m.hudPieces, pieces);
     std::vector<Segment> line;
     for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
     sync(m.menuModel, "watch", m.watch, v);
     sync(m.menuModel, "watch_players", m.watchPlayers, w.players);
+    std::vector<Moment> moments;
+    if (w.moments && !line.empty()) {
+        std::vector<int> count(line.size());
+        for (const DemoDeath& d : w.moments->deaths) count[std::min(static_cast<size_t>(std::max(d.time, 0.0) / w.length * static_cast<double>(line.size())), line.size() - 1)]++;
+        const int most = std::max(1, *std::max_element(count.begin(), count.end()));
+        for (size_t k = 0; k < line.size(); k++) line[k].high = std::to_string(4 + 34 * count[k] / most) + "dp";
+        for (const DemoMoment& e : w.moments->moments) {
+            char left[24];
+            std::snprintf(left, sizeof left, "%.2f%%", std::clamp(e.time / w.length, 0.0, 1.0) * 100);
+            const char* name = e.kind == 'q' ? "Quad" : e.kind == 'p' ? "Pentagram" : e.kind == 'r' ? "Ring" : e.kind == 'm' ? "Mark" : "";
+            std::string what = m.t(name);
+            if (e.frags) what += (what.empty() ? "" : ", ") + std::to_string(e.frags) + " " + m.t(e.frags == 1 ? "frag" : "frags");
+            moments.push_back({"demo_jump_moment " + std::to_string(moments.size()), clock(e.time), std::string(1, e.kind), e.who, what, left, w.time >= e.time});
+        }
+    }
     sync(m.menuModel, "segments", m.segments, line);
+    std::vector<Moment> events;
+    std::vector<Moment> ticks;
+    if (w.moments && !line.empty())
+        for (const DemoTaken& t : w.moments->taken) {
+            const ItemKind& item = kItemKinds[t.item];
+            const std::string key = item.key;
+            char left[24];
+            std::snprintf(left, sizeof left, "%.2f%%", std::clamp(t.time / w.length, 0.0, 1.0) * 100);
+            const char* name = key == "ra" ? "Red armour" : key == "ya" ? "Yellow armour" : key == "ga" ? "Green armour" : key == "mh" ? "Mega health" : key == "rl" ? "Rocket launcher" : "Lightning gun";
+            Moment e{"demo_jump " + std::to_string(std::max(0, static_cast<int>(t.time) - 3)), clock(t.time), "i-" + key, t.who, m.t(name), left, w.time >= t.time};
+            if (key == "ra" || key == "mh") ticks.push_back(e);
+            if (m.eventKind == "items") events.push_back(std::move(e));
+        }
+    sync(m.menuModel, "item_ticks", m.itemTicks, ticks);
+    if (m.eventKind == "items") {}
+    else if (m.eventKind.empty()) events = moments;
+    else if (w.moments && !line.empty()) {
+        std::string me;
+        for (const WatchState::Player& p : w.players) if (p.on) me = p.name;
+        for (size_t k = 0; k < w.moments->deaths.size(); k++) {
+            const auto& [time, how] = w.moments->deaths[k];
+            if (m.eventKind == "mine" && (me.empty() || (how.killer != me && how.victim != me))) continue;
+            std::string gun = how.weapon;
+            if (gun.size() < 4 && gun != "axe") for (char& ch : gun) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+            const std::string whom = how.killer.empty() || how.suicide ? "" : how.victim.empty() ? m.t("teammate") : how.victim;
+            events.push_back({"demo_jump_kill " + std::to_string(k), clock(time), m.eventKind == "mine" && how.killer != me ? "p" : "k",
+                              how.killer.empty() ? how.victim : how.killer, gun + (gun.empty() || whom.empty() ? "" : "  ") + whom, "", w.time >= time});
+        }
+    }
+    sync(m.menuModel, "moments", m.moments, moments);
+    sync(m.menuModel, "events", m.events, events);
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;
@@ -2371,6 +2644,7 @@ void Screens::search(const std::string& typed) {
 }
 bool Screens::searchBack(bool all) {
     std::string& q = impl_->typed();
+    if (all && impl_->page == "settings" && !impl_->cfgNaming.empty()) { impl_->nameConfig(""); return true; }
     if (q.empty()) return false;
     if (all) q.clear();
     else popUtf8(q);
@@ -2428,6 +2702,21 @@ std::string Screens::hint(const std::string& command) const { const char* h = op
 std::string Screens::translated(const std::string& english) const { return impl_->t(english); }
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
+
+void Screens::dropPicture(const std::string& name) { impl_->dropped.push_back("wad:" + name); }
+
+void Screens::showViewer(bool on) {
+    Rml::ElementDocument* d = impl_->viewerDoc;
+    if (on && !d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (!on && d->IsVisible()) d->Hide();
+}
+
+bool Screens::overViewer(float x, float y) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    const Rml::Element* e = ctx.GetHoverElement();
+    return impl_->viewerDoc->IsVisible() && e && e != impl_->viewerDoc && e->GetOwnerDocument() == impl_->viewerDoc;
+}
 
 void Screens::hover(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();

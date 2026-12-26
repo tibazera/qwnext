@@ -1,5 +1,7 @@
 #include "net/browser.h"
 
+#include "net/qtv.h"
+
 #include "proto/qwchar.h"
 
 #include <algorithm>
@@ -99,6 +101,7 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     out.rules = pairs(info);
     if (const auto it = out.rules.find("mode"); it != out.rules.end() && !it->second.empty() && it->second.size() <= 12) out.mode = it->second;  // KTX says it
     out.people.clear();
+    out.qtv.clear();
     out.players = 0;
     out.roster.clear();
     if (nl == std::string_view::npos) return true;
@@ -108,9 +111,16 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         size_t e = s.find('\n', i);
         if (e == std::string_view::npos) e = s.size();
         const std::string_view line = s.substr(i, e - i);
+        if (line.rfind("qtv ", 0) == 0) {  // qtv NUMBER "NAME" "STREAM@HOST:PORT" WATCHERS, asked for with the 32
+            const size_t b = line.rfind('"'), a = b == std::string_view::npos || !b ? b : line.rfind('"', b - 1);
+            if (a != std::string_view::npos && a < b)
+                if (const auto to = QtvAddress::parse(std::string(line.substr(a + 1, b - a - 1))); to && !to->stream.empty()) out.qtv = to->stream + "@" + to->host;
+            i = e + 1;
+            continue;
+        }
         const size_t q = line.find('"');
         std::string colors;
-        std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 23") team
+        std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 55") team
         for (size_t a = q; a != std::string_view::npos && quoted.size() < 3;) {
             const size_t b = line.find('"', a + 1);
             if (b == std::string_view::npos) break;
@@ -237,7 +247,7 @@ void ServerBrowser::poll(double nowMs) {
             if (size_t i = it->second; sentAt_[i] > 0 && servers_[i].pingMs < 0 && parseStatusReply(buf.data(), buf.size(), servers_[i]))
                 servers_[i].pingMs = std::max(1, static_cast<int>(nowMs - sentAt_[i]));
     }
-    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', ' ', '2', '3', '\n'};  // info, players, spectators, teams
+    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', ' ', '5', '5', '\n'};  // info, players, spectators, teams, QTV
     int sent = 0;
     double last = startedAt_;
     for (size_t i = 0; i < servers_.size(); ++i) {

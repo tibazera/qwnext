@@ -3,6 +3,8 @@
 #pragma once
 #include "client/chatfilter.h"
 
+#include <atomic>
+#include <cstdint>
 #include <map>
 #include <array>
 #include <string>
@@ -20,6 +22,31 @@ inline std::string bobText(float f) {
     std::snprintf(b, sizeof b, "%g", static_cast<double>(f));
     return b;
 }
+
+// The variables that are not a field of Settings, by name. version is another number after every change, and never the number
+// of other contents: who keeps something made from them compares it.
+class Vars {
+public:
+    using Map = std::map<std::string, std::string>;
+    std::string& operator[](const std::string& n) { change(); return map_[n]; }
+    size_t erase(const std::string& n) { change(); return map_.erase(n); }
+    template <class Test> size_t eraseIf(Test test) { change(); return std::erase_if(map_, test); }
+    operator const Map&() const { return map_; }
+    friend bool operator==(const Vars& a, const Map& b) { return a.map_ == b; }
+    Map::const_iterator begin() const { return map_.begin(); }
+    Map::const_iterator end() const { return map_.end(); }
+    Map::const_iterator find(const std::string& n) const { return map_.find(n); }
+    const std::string& at(const std::string& n) const { return map_.at(n); }
+    bool contains(const std::string& n) const { return map_.contains(n); }
+    size_t size() const { return map_.size(); }
+    bool empty() const { return map_.empty(); }
+    uint64_t version() const { return version_; }
+
+private:
+    void change() { static std::atomic<uint64_t> last{0}; version_ = ++last; }
+    Map map_;
+    uint64_t version_ = 0;
+};
 
 struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
@@ -95,7 +122,7 @@ struct Settings {
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     std::vector<std::string> favourites;  // fav_server lines: addresses the server list keeps on top
     static bool address(const std::string& s);  // looks like host:port (letters, digits, . - :)
-    bool fsr = true;                       // r_fsr: AMD FSR 1 when renderscale is below 100
+    int fsr = 1;                           // r_fsr: 1 = AMD FSR 1 when renderscale is below 100, 2 = FSR 2, at 100 too, 3 = DLSS (FSR 2 where there is none)
     int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
     int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16
     static bool parsePower(const std::string& text, int most, int& out);  // 0 or 1 (none), 2, 4 ... most
@@ -121,7 +148,8 @@ struct Settings {
     std::vector<MsgTrigger> triggers;  // msg_trigger
     // From the words of the command, "msg_trigger ALIAS TEXT [-l LEVEL]": made, or changed if the alias has one. False: not valid.
     bool setTrigger(const std::vector<std::string>& words);
-    std::map<std::string, std::string> vars, aliases, info;
+    std::map<std::string, std::string> aliases, info;
+    Vars vars;
     static bool scriptName(const std::string& s);   // no spaces, quotes, ';' or control characters, 1..63
     static bool infoText(const std::string& s);     // fit for the userinfo: no backslash, quote or line break, up to 63
     std::map<std::string, std::string> cvars() const;  // every setting as it is saved, by name
@@ -142,6 +170,8 @@ struct Settings {
     static const std::vector<std::pair<std::string, std::string>>& cfgParts();
     static size_t cfgPart(const std::string& line);  // which one a line of the file belongs to
     std::string partOf(const std::string& word) const;  // one part as a file of its own ("" = no such part)
+    static bool cfgName(const std::string& name);    // can a config be saved under it: letters, digits, - and _, not the file in use
+    static bool isPart(const std::string& path);     // a file that cfg_save NAME PART wrote
     static constexpr const char* kPartMark = "// QWNext, one part: ";  // how such a file starts; cfg_load lays it over the rest
     std::string sendName() const;  // the name to send: "qwnext" when empty or blank
     static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max

@@ -65,6 +65,22 @@ std::vector<std::string> artFolders(int art) {
     return {"remaster/", "", "new/"};
 }
 
+Picture shrink(const Picture& p, uint32_t width) {
+    if (!p.w || !p.h || p.w <= width) return p;
+    Picture out{std::max(width, 1u), std::max(static_cast<uint32_t>(uint64_t{p.h} * width / p.w), 1u), {}};
+    out.rgba.reserve(size_t{out.w} * out.h * 4);
+    for (uint32_t y = 0; y < out.h; y++)
+        for (uint32_t x = 0; x < out.w; x++) {
+            const uint32_t x0 = x * p.w / out.w, x1 = (x + 1) * p.w / out.w, y0 = y * p.h / out.h, y1 = (y + 1) * p.h / out.h;
+            uint64_t sum[4] = {};
+            for (uint32_t v = y0; v < y1; v++)
+                for (uint32_t u = x0; u < x1; u++)
+                    for (size_t k = 0; k < 4; k++) sum[k] += p.rgba[(size_t{v} * p.w + u) * 4 + k];
+            for (const uint64_t s : sum) out.rgba.push_back(static_cast<uint8_t>(s / (uint64_t{x1 - x0} * (y1 - y0))));
+        }
+    return out;
+}
+
 std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow) {
     for (const std::string& name : names) {
         auto p = decode(vfs, name);
@@ -249,7 +265,7 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
     return n;
 }
 
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack) {
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack, bool glow) {
     const size_t slash = map.find_last_of('/') + 1, dot = map.find_last_of('.');
     const std::string mapName = map.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
     std::atomic<size_t> found{0};
@@ -264,7 +280,7 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
             names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
             names.push_back(folder + "textures/" + name);
         }
-        if (auto p = loadPicture(vfs, names)) {
+        if (auto p = loadPicture(vfs, names, glow)) {
             t.picture = std::move(*p);
             found++;
         }

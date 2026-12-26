@@ -15,6 +15,9 @@ bool safeRelativePath(const std::string& p);
 // True if the real (symlink-resolved) path of p stays inside root.
 bool insideRoot(const std::filesystem::path& root, const std::filesystem::path& p);
 
+// dir/name, or the entry of dir that differs from it only in upper and lower case (Steam and the CD have Id1/PAK0.PAK).
+std::filesystem::path anyCase(const std::filesystem::path& dir, const std::string& name);
+
 // What is ours in the Quake folder: textures, models, configs. Searched after the mod of the server and before qw.
 inline constexpr const char* kOwnFolder = "qwnext";
 
@@ -37,7 +40,7 @@ private:
     std::unordered_map<std::string, ZipEntry> zipEntries_;  // lower-case path; the first archive in search order keeps a name
     void addZip(const std::filesystem::path& file);
     std::optional<std::vector<uint8_t>> readZip(const std::string& lowerPath) const;
-    std::filesystem::path base_;  // every file opened must resolve inside it (no symlink escapes); from UTF-8
+    std::filesystem::path base_;  // from UTF-8. Every file opened must resolve inside it, or inside id1, qw or qwnext wherever the player linked those
 };
 
 struct MapChecksums { uint32_t checksum = 0, checksum2 = 0; };

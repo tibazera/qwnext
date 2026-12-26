@@ -1,4 +1,4 @@
-// Packs every face's lightmap into one greyscale atlas and rewrites the vertex lightmap coords to atlas UVs.
+// Packs every face's lightmap into one atlas, grey or in colour, and rewrites the vertex lightmap coords to atlas UVs.
 #pragma once
 #include <array>
 #include <cstdint>
@@ -10,7 +10,8 @@ namespace qw {
 
 struct LightmapAtlas {
     uint32_t size = 0;            // square, power of two
-    std::vector<uint8_t> pixels;  // size*size luxels as in Quake: 128 = normal light, 255 = twice (shader: texel * lm * 2)
+    uint32_t channels = 1;        // 1: grey; 4: the light of the map has colours, RGB and then the grey
+    std::vector<uint8_t> pixels;  // size*size*channels, luxels as in Quake: 128 = normal light, 255 = twice (shader: texel * lm * 2)
     std::vector<std::array<uint16_t, 2>> facePos;  // atlas origin per face (lmW == 0: unused)
 };
 

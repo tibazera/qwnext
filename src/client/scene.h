@@ -13,7 +13,7 @@ class Motion;
 class Collision;
 
 inline constexpr const char* kOwnBolt = "progs/bolt of ours.mdl";  // no file: lightning made here (r_shaftlook 1)
-enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery)
+enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery); kArtSkin + n: the n-th skin of the weapon
 
 struct SceneEntity {
     std::string model;  // precache name: "progs/x.mdl" or "*N" for a BSP submodel
@@ -35,6 +35,9 @@ struct SceneEntity {
     bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)
     int shell = -1;  // gl_powerupshells
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
+    int xray = -1;        // gl_spec_xray: 0xRRGGBB of what a wall hides of it, -1 = nothing
+    float hang[2] = {0, 0};  // on a rack of the museum: still, its middle at the origin, as large as fits in this width and height
+    bool sideways = false;   // and with its longer side to the front
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.
@@ -91,6 +94,8 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
 std::vector<std::array<float, 4>> shadowsOf(const Scene& s, int which, const float eye[3]);
 // gl_powerupshells: a bright line around players with quad (blue), pentagram (red) or both, and around the weapon they hold.
 void powerupShells(Scene& s);
+// gl_spec_xray, for viewers only: the living players within reach of eye (0 = all) show through walls, in the color of their shirt.
+void xrayPlayers(Scene& s, const float eye[3], float reach);
 void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, bool shirts, Scene& s);  // shirts: players in the color of theirs
 
 // Players in the newest playerinfo batch, minus spectators.
@@ -139,6 +144,8 @@ void colorProjectiles(const ProjectileColors& c, Scene& s);
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.
 constexpr int kNobody = -2;  // as the track: follow nobody (a free camera); -1 is whoever is in sight
+bool racing(const SvcParser& p);  // KTX's race: everyone on the same way at once
+bool otherRacer(const SvcParser& p, int track, int entity);  // a sound of a runner who is not the one we play or watch
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o = {});
 
 }  // namespace qw

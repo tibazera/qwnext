@@ -36,8 +36,8 @@ col1:hover { color: #ffffff; }
 .sv-map { font-family: Oxanium; font-weight: bold; font-size: 28dp; margin-right: 14dp; white-space: nowrap; }
 .sv-mode { margin-right: 14dp; color: #ffffff; }
 .sv-state { flex: 1; text-align: right; color: #ffffffc0; white-space: nowrap; overflow: hidden; }
-.sv-go { flex: 0 0 44dp; display: flex; height: 44dp; }
-.sv-go button { flex: 1; height: 24dp; line-height: 24dp; padding: 9dp 0; margin: 0 8dp 0 0; font-size: 15dp; letter-spacing: 0; white-space: nowrap; border-width: 1dp; }
+.sv-go { flex: 0 0 auto; display: flex; flex-wrap: wrap; }
+.sv-go button { flex: 1 0 40%; height: 24dp; line-height: 24dp; padding: 9dp 0; margin: 0 8dp 6dp 0; font-size: 15dp; letter-spacing: 0; white-space: nowrap; border-width: 1dp; }
 .sv-go button:last-child { margin-right: 0; }
 #sv .sv-alert { display: block; flex: 0 0 34dp; height: 34dp; line-height: 34dp; margin: 10dp 0 0; padding: 0 14dp; font-size: 16dp; white-space: nowrap; overflow: hidden; background-color: #a02818d8; color: #ffffff; }
 .sv-full { margin-top: 8dp; }
@@ -54,6 +54,7 @@ col1:hover { color: #ffffff; }
 .sv-keys { flex: 0 0 24dp; height: 24dp; margin-top: 10dp; line-height: 24dp; font-size: 13dp; color: #ffffff98; }
 .sv-keys b { color: #ffffff; font-weight: normal; margin: 0 4dp 0 14dp; }
 /* Cards view: a picture of the map with who is on it. */
+.sv-tools button.on { background-color: #ffffffe0; color: #101010; }
 .sv-tools button#sv-quick { flex: 0 0 auto; width: auto; padding: 10dp 18dp; white-space: nowrap; }
 #sv-quick b { font-weight: bold; margin: 0 6dp; }
 .sv-count { margin-right: 14dp; }
@@ -88,6 +89,7 @@ full { display: block; height: 4dp; border-radius: 2dp; }
 .sv-shot { display: block; flex: 0 0 202dp; width: 360dp; height: 202dp; margin-bottom: 12dp; border-radius: 6dp; }
 .sv-person shirt { margin-top: 5dp; }
 #sv card .c-ping { font-weight: bold; }
+#sv card .qtv { margin-right: 8dp; font-size: 12dp; font-weight: bold; color: #5fd38a; }
 @media (max-width: 1500dp) {
   .sv-shot { width: 290dp; height: 163dp; flex: 0 0 163dp; }
   .c-watch { display: none; }
@@ -101,3 +103,8 @@ full { display: block; height: 4dp; border-radius: 2dp; }
 .sv-head span.c-num { margin-right: 0; }
 #sv .dm-list card { color: #ffffffd8; }
 #sv .sv-none p { display: block; margin: 0 0 8dp; }
+
+/* The title of the Broadcast page */
+.hm-title { display: flex; align-items: center; height: 34dp; padding: 0 12dp; font-weight: bold; }
+.hm-title icon { flex: 0 0 auto; margin-right: 8dp; }
+.hm-title .hm-count { margin-left: 14dp; font-weight: normal; color: #ffffff90; }

@@ -9,6 +9,7 @@
 #include <atomic>
 #include <future>
 #include <map>
+#include <unordered_map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -46,6 +47,7 @@ public:
     std::vector<std::string> vwepFiles(std::vector<std::string> names) const;
     bool loading() const { return prepared_.valid() || arrived_ || reading_.valid(); }
     const std::string& map() const { return map_; }
+    const BspWorld* world() const { return world_ ? &*world_ : nullptr; }
     // Spawn point of the loaded map, if it has one (free camera when nobody plays, M2-D4).
     std::string sky() const { return world_ ? world_->sky : ""; }
     const std::optional<BspWorld::Spawn>& spawn() const { static const std::optional<BspWorld::Spawn> none; return world_ ? world_->spawn : none; }
@@ -55,7 +57,10 @@ public:
     // fails is reported once on stderr and then skipped). t is the time for group-frame animation.
     std::vector<DrawEntity> resolve(const Scene& scene, double t);
     // What takes the packs' textures and models (.pk3, textures/) in place of the originals; loadMap reads it.
-    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; std::map<std::string, int> models = {}; std::string body = {}; bool operator==(const NewArt&) const = default; } art;
+    struct NewArt { int world = 0, weapons = 0, items = 0, players = 0; bool pack = true; std::map<std::string, std::string> skins = {}; uint32_t maxSize = 8192; std::string texturePack = {}; std::map<std::string, int> models = {}; std::string body = {}; bool colorLight = true, lumas = true; int playerMip = 0; bool operator==(const NewArt&) const = default; } art;
+    // colorLight: gl_loadlitfiles, the colours of the map's light, from MAP.lit or the map itself.
+    // lumas: gl_lumatextures, the parts of pictures and models that shine in the dark.
+    // playerMip: gl_playermip, how many times the skins of the players are halved.
     // body: r_playermodel, progs/players/NAME.mdl for every player ("" = none); it carries its own weapon.
     // models: Settings::modelArt, stems with a look of their own.
     // pack: the backpack may change too (rulesets). skins: Settings::weaponSkins, those that are open to this player.
@@ -89,7 +94,7 @@ private:
         std::string name;                        // skins/NAME.pcx shown, empty = the model's skin
         bool ok = false;                         // the skin shows these colours
     };
-    std::array<SlotSkin, 32> slotSkins_{};
+    std::array<std::array<SlotSkin, 2>, 32> slotSkins_{};  // one for each body: a corpse (player.mdl) and who holds a gun (vwplayer.mdl) show at once
 public:
     // Flags of an alias model already loaded by resolve (MdlModel::flags), 0 otherwise.
     uint32_t modelFlags(const std::string& model) const {
@@ -100,7 +105,7 @@ public:
     // A skin downloaded mid-map: drop the "missing" verdict so the players wearing it are rebuilt.
     void skinArrived(const std::string& name) {
         pcxSkins_.erase(name);
-        for (SlotSkin& s : slotSkins_)
+        for (auto& both : slotSkins_) for (SlotSkin& s : both)
             if (s.name == name) s.colors = -2;  // no player has these colours: the next resolve rebuilds the slot
     }
     std::vector<DrawLight> lights(const Scene& scene, bool colored, float rocket = 1, int trail = 1) const {  // colored: r_colorlights; rocket: r_rocketlight, 0 to 1; trail: r_rockettrail, 8 is blue and 10 green
@@ -111,7 +116,7 @@ public:
             if (colored) std::copy(l.color, l.color + 3, out.back().color);
         }
         for (const SceneEntity& se : scene.entities)
-            if (rocket > 0 && modelFlags(se.model) & 1) {
+            if (rocket > 0 && !se.art && modelFlags(se.model) & 1) {
                 out.push_back({{se.origin[0], se.origin[1], se.origin[2]}, 200 * rocket});
                 if (colored && (trail == 8 || trail == 10)) out.back().color[0] = 0.45f, out.back().color[1] = trail == 8 ? 0.85f : 1.35f, out.back().color[2] = trail == 8 ? 1.35f : 0.45f;
                 else if (colored) out.back().color[0] = 1.35f, out.back().color[1] = 0.85f, out.back().color[2] = 0.45f;
@@ -136,6 +141,9 @@ private:
     int playerSkin(int slot, int model, const MdlModel& md, int colors, const std::string& name);
     int newArt(const std::string& model) const { return newArt(model, art); }
 public:
+    // The models alone wear something else (weapon_skin, model_art, r_playermodel): done at once, on the same map. False = it takes a new load.
+    bool wear(const NewArt& next);
+    int lookOf(const std::string& model, bool shown = true) const;  // the kArt of what the settings give it; SHOWN: of those the museum has
     static int newArt(const std::string& model, const NewArt& a);
     static std::vector<std::string> ownBodies(const Vfs& vfs);  // names for NewArt::body
 private:
@@ -149,12 +157,14 @@ public:
         std::vector<std::shared_ptr<Staged>> ready;  // the model with skin 0, then the others: what the renderer prepared
     };
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery
+    Loaded readArt(const std::string& key) const;  // the same, always with what glows
 private:
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
-    struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; };
-    std::map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
+    struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; float at[3] = {0, 0, 0}, light = 1; unsigned lit = 0; };  // light: of the floor at that place, when lit_ was lit
+    unsigned lit_ = 1;  // another number whenever the map's light changes
+    std::unordered_map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     bool fullbright_ = false;

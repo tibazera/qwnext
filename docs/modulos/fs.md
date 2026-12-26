@@ -160,3 +160,7 @@ O `qwnext-dlcheck` reproduz o ataque nessa janela: abre o destino vazio, transfo
 ## Caminhos UTF-8
 
 O basedir chega como texto UTF-8 e vira `std::filesystem::path` por `utf8Path` (`demo/qwd.h`); fontes, pastas de jogo e paks ficam como `path`, sem passar por `string()` (que no Windows converteria para a página de código ANSI e perderia acentos). O download abre o basedir pelo mesmo caminho largo.
+
+## Atalhos e maiúsculas
+
+`id1`, `qw` e `qwnext` são do jogador: podem ser atalhos (links simbólicos) para outro lugar, e os `.pak` e `.pk3` dentro deles também. A pasta que o servidor escolhe continua presa ao basedir, e um arquivo solto nunca pode levar para fora da pasta de onde é lido. Um download não consegue criar atalho. `anyCase` acha `Id1/PAK0.PAK`, como vem na Steam e no CD, em sistemas que diferenciam maiúsculas. Isso vale para essas três pastas e para os `pakN.pak`; arquivos soltos precisam do nome exato. Coberto por `testLinkedFolders`.

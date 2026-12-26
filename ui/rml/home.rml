@@ -34,12 +34,13 @@
     </div>
     <div class="sv-side hm-side">
       <button id="resume" class="primary" data-if="can_resume" data-event-click="action('resume')">Back to the game</button>
-      <div class="hm-you" data-if="my_player" data-event-click="page = 'settings'"><b>{{ name }}</b><span data-if="my_team != ''">{{ my_team }}</span></div>
+      <div class="hm-you" data-if="my_player" data-event-click="page = 'settings'"><b>⁠{{ name }}</b><span data-if="my_team != ''">{{ my_team }}</span></div>
       <div id="hm-figure" data-if="my_player"></div>
       <div class="hm-sec"><icon class="i-film"></icon><span>Latest demos</span></div>
       <div class="sv-none" data-if="recent.size == 0">No demos in the qwnext/demos folder.</div>
       <div class="hm-demos"><demo data-for="d : recent" data-event-click="action('pick', d.path)"><span class="d-name">{{ d.name }}</span><span class="d-date">{{ d.date }}</span></demo></div>
-      <div class="hm-me" data-if="!my_player" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>You play as</span><b>{{ me }}</b></div>
+      <div class="hm-me" data-if="!my_player" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>You play as</span><b>⁠{{ me }}</b></div>
+      <div class="hm-me" id="hm-config" data-event-click="action('configs')"><icon class="i-gear"></icon><span>Config</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="hm-swap">Switch</span></div>
     </div>
   </div>
 </div>

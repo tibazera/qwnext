@@ -12,6 +12,14 @@
     <wtbtn data-event-click="action('cmd', 'track prev')">Previous</wtbtn>
     <wtbtn data-event-click="action('cmd', 'track next')">Next</wtbtn>
   </div>
+  <div class="wt-cams" data-if="watch.can_split">
+    <wtbtn data-class-on="watch.views == 1" data-event-click="action('cmd', 'viewer_split off')">One view</wtbtn>
+    <wtbtn data-class-on="watch.split == '2'" data-event-click="action('cmd', 'viewer_split 2')">Two views</wtbtn>
+    <wtbtn data-class-on="watch.split == 'mix'" data-event-click="action('cmd', 'viewer_split mix')">Four, both teams</wtbtn>
+    <wtbtn data-class-on="watch.split == 'a'" data-event-click="action('cmd', 'viewer_split a')">Team 1</wtbtn>
+    <wtbtn data-class-on="watch.split == 'b'" data-event-click="action('cmd', 'viewer_split b')">Team 2</wtbtn>
+    <wtbtn data-class-on="watch.director" data-event-click="action('cmd', 'viewer_auto')">Automatic, with split</wtbtn>
+  </div>
   <div class="wt-head"><span class="w-name">Player</span><span class="w-num">Frags</span><span class="w-num">Health</span><span class="w-num">Armour</span><span class="w-arm">Weapons</span></div>
   <div class="wt-list">
     <wtrow data-for="p : watch_players" data-class-on="p.on" data-class-head="p.head" data-class-dead="p.dead" data-event-click="action('cmd', p.cmd)">

@@ -31,6 +31,7 @@ struct ServerInfo {
     std::map<std::string, std::string> rules;  // the whole serverinfo, readable
     std::string roster;  // players by frags, "name 12 · other 7" (status reply rows, spectators left out)  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
     int players = 0, maxPlayers = 0;
+    std::string qtv;  // where its game is shown over QTV, "4@host:28000"; empty = nowhere
     int pingMs = -1;  // -1 until the status reply arrives
 };
 

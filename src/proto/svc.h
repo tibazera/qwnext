@@ -186,6 +186,10 @@ public:
         std::string nick;             // "" = the player's name
     };
     std::array<TeamInfo, kMaxClients> teamInfo{};
+    // KTX's "//wps CLIENT WEAPON ATTACKS HITS", for who has "wpsx" in the userinfo: axe sg ssg ng sng gl rl lg.
+    struct WeaponStat { int attacks = 0, hits = 0; bool operator==(const WeaponStat&) const = default; };
+    std::array<std::array<WeaponStat, 8>, kMaxClients> weaponStats{};
+    bool readWeaponStats(const std::string& line);
     bool readQtvUser(const std::string& line);  // "//qul ACTION ID "NAME"": who watches this game over QTV
     std::map<int, std::string> qtvUsers;
     bool readTeamInfo(const std::string& line);  // "//tinfo CLIENT X Y Z HEALTH ARMOR ITEMS "NICK" SHELLS NAILS ROCKETS CELLS"

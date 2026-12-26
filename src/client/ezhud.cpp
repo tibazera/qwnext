@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <string_view>
 
@@ -70,8 +71,8 @@ static const char* const kElements[] = {
     "score_difference|show=0|place=score_enemy|align_x=after|align_y=bottom|pos_x=0|pos_y=0|frame=0.5|frame_color=0 0 0|order=0|style=0|scale=1|align=right|digits=0|colorize=1",
     "score_position|show=0|place=score_difference|align_x=after|align_y=bottom|pos_x=0|pos_y=0|frame=0.5|frame_color=0 0 0|order=0|style=0|scale=1|align=right|digits=0|colorize=1",
     "score_bar|show=0|place=screen|align_x=center|align_y=console|pos_x=0|pos_y=0|frame=0.5|frame_color=0 0 0|order=0|style=0|scale=1|format_small=&c69f%T&r:%t &cf10%E&r:%e $[%D$]|format_big=%t:%e:%Z|format_reversed_big=|format_reversed_small=|frag_length=0",
-    "frags|show=0|place=top|align_x=right|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=4|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1",
-    "teamfrags|show=1|place=ibar|align_x=center|align_y=before|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=2|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1",
+    "frags|show=0|place=top|align_x=right|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=4|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1|strip=1|vertical=0|showteams=0|padtext=1|fliptext=0|style=0|bignum=0|extra_spec_info=ALL|notintp=0|fixedwidth=0|showself_always=1|teamsort=0|hidefrags=0",
+    "teamfrags|show=1|place=ibar|align_x=center|align_y=before|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|cell_width=32|cell_height=8|rows=1|cols=2|space_x=1|space_y=1|shownames=0|colors_alpha=1.0|maxname=16|scale=1|strip=1|vertical=0|padtext=1|fliptext=1|style=0|bignum=0|extra_spec_info=1",
     "teaminfo|show=0|place=|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=20 20 20|order=0|layout=%p%n $x10%l$x11 %a/%H %w|align_right=0|loc_width=5|name_width=6|low_health=25|armor_style=3|weapon_style=0|show_ammo=0|show_countdown=1|show_enemies=0|show_self=1|show_headers=1|scale=1|powerup_style=1|flag_style=1|header_spacing=1",
     "net|show=0|place=top|align_x=left|align_y=center|pos_x=0|pos_y=0|frame=0.2|frame_color=0 0 0|order=7|scale=1",
     "speed|show=0|place=top|align_x=center|align_y=bottom|pos_x=0|pos_y=-5|frame=0|frame_color=0 0 0|order=7|xyz=0|width=160|height=15|opacity=1",
@@ -79,12 +80,43 @@ static const char* const kElements[] = {
     "ownfrags|show=1|place=screen|align_x=center|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=0 0 100|order=1|timeout=3|scale=1.5",
     "tracker|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=48|frame=0|frame_color=0 0 0|order=0|scale=1|align_right=0",
     "notify|show=0|place=top|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=8|rows=4|cols=30|scale=1|time=4",
+    "frametime|show=0|place=fps|align_x=center|align_y=after|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=9|show_max=1|style=0|title=1|scale=1|spike=10",
+    "scoreclock|show=1|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=-10|frame=0|frame_color=0 0 0|order=8|scale=1|format=%d-%m-%Y %H:%M:%S",
+    "centerprint|show=0|place=screen|align_x=center|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1",
+    "weaponstats|show=0|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1|textalign=center|format=&c990sg&r:%2 &c099ssg&r:%3 &c900rl&r:#7 &c009lg&r:%8",
+    "mapvote|show=1|place=screen|align_x=right|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=10 10 10 160|order=0|scale=1",
     "radar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|width=30%|height=25%|opacity=0.5",
 };
 
 static const std::map<std::string, std::string> kWhole = {
     {"hud_digits_trim", "1"}, {"hud_tp_need", "0"}, {"hud_sortrules_includeself", "1"}, {"scr_teaminfo_mega_color", "9cf"}, {"scr_viewsize", "100"}, {"tp_name_rlg", "{&cf0frl&r}{&c0fflg&r}"},
     {"tp_need_health", "50"}, {"tp_need_ra", "120"}, {"tp_need_ya", "80"}, {"tp_need_ga", "60"}, {"tp_need_shells", "0"}, {"tp_need_nails", "0"}, {"tp_need_rockets", "5"}, {"tp_need_cells", "13"}};
+
+std::string weaponStatsText(const std::string& format, const std::array<std::array<int, 2>, 8>& weapons) {
+    std::string out;
+    for (size_t i = 0; i < format.size(); i++) {
+        const char c = format[i];
+        if ((c != '%' && c != '#') || i + 1 == format.size()) { out += c; continue; }
+        const char d = format[++i];
+        if (d == c) { out += c; continue; }
+        if (d < '1' || d > '8') continue;
+        const auto& [attacks, hits] = weapons[static_cast<size_t>(d - '1')];
+        char b[24];
+        if (c == '#') std::snprintf(b, sizeof b, "%d", hits);
+        else std::snprintf(b, sizeof b, "%.1f", attacks > 0 ? 100.0 * hits / attacks : 0.0);
+        out += b;
+    }
+    return out;
+}
+
+std::string votedMap(const std::string& print) {
+    for (const std::string what : {" suggests map ", " would rather play on "})
+        if (const size_t at = print.find(what); at != std::string::npos) {
+            const std::string map = print.substr(at + what.size(), 64);
+            return map.substr(0, map.find_first_of(" \r\n"));
+        }
+    return "";
+}
 
 const std::map<std::string, std::string>& hudDefaults() {
     static const std::map<std::string, std::string> all = [] {
@@ -650,30 +682,139 @@ struct EzHud::Painter {
             at += d.w * k;
         }
     }
-    void fragList(Element& e, const std::vector<EzHudState::Score>& list) {
-        const float k = scale(e);
-        const int cw = static_cast<int>(static_cast<float>(std::clamp(whole(e, "cell_width"), 28, 128)) * k), ch = static_cast<int>(static_cast<float>(std::clamp(whole(e, "cell_height"), 7, 32)) * k);
-        const int sx = std::clamp(whole(e, "space_x"), 0, 128), sy = std::clamp(whole(e, "space_y"), 0, 128);
-        const int count = static_cast<int>(std::min<size_t>(list.size(), 32)), cols = std::clamp(whole(e, "cols"), 1, 32), rows = std::clamp(whole(e, "rows"), 1, 32);
-        const bool names = whole(e, "shownames");
-        size_t longest = 0;
-        for (const auto& p : list) longest = std::max(longest, p.name.size());
-        const int nameCells = names ? static_cast<int>(std::min<size_t>(longest, static_cast<size_t>(std::clamp(whole(e, "maxname"), 0, 32)))) : 0;
-        const int step = cw + sx + static_cast<int>(static_cast<float>(nameCells * 8) * k);
-        const int seen = std::min(std::max(count, editing ? 1 : 0), cols * rows), across = std::min(cols, std::max(seen, 1)), down = (seen + cols - 1) / cols;
-        int x = 0, y = 0;
-        if (!put(e, across * step - sx, std::max(down * (ch + sy) - sy, 0), x, y)) return;
-        for (int i = 0; i < std::min(seen, count); i++) {
-            const auto& p = list[static_cast<size_t>(i)];
-            const float left = static_cast<float>(x + i % cols * step), up = static_cast<float>(y + i / cols * (ch + sy)), w = static_cast<float>(cw), h = static_cast<float>(ch);
-            const auto c = [&](uint32_t rgb) { return Rgba{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb), static_cast<uint8_t>(std::clamp(num(e, "colors_alpha"), 0.0, 1.0) * 255)}; };
-            fill(left, up, w, h / 2, c(p.top));
-            fill(left, up + h / 2, w, h / 2, c(p.bottom));
+    // frags and teamfrags: one cell for each, with names, and with what they hold while a game is watched.
+    void fragList(Element& e, std::vector<EzHudState::Score> list, bool teams) {
+        const float k = scale(e), cellScale = teams ? 1 : k, unit = 8 * k;  // ezQuake: the scale of teamfrags is of its letters only
+        const auto sized = [&](const char* key, int least, int most) { return std::clamp(static_cast<int>(num(e, key) * cellScale), least, most); };
+        const int cw = sized("cell_width", teams ? 28 : 0, 128), ch = sized("cell_height", 7, 32), sx = sized("space_x", 0, 128), sy = sized("space_y", 0, 128);
+        const int rows = std::clamp(whole(e, "rows"), 1, 32), cols = std::clamp(whole(e, "cols"), 1, 32), vertical = whole(e, "vertical"), style = whole(e, "style"), flips = whole(e, "fliptext");
+        if (!teams && s.teamplay && whole(e, "teamsort")) {
+            const auto place = [&](const EzHudState::Score& p) { return std::find_if(s.teams.begin(), s.teams.end(), [&](const auto& t) { return t.name == p.team; }) - s.teams.begin(); };
+            std::stable_sort(list.begin(), list.end(), [&](const auto& a, const auto& b) { return place(a) < place(b); });
+        }
+        const int count = static_cast<int>(std::min<size_t>(list.size(), 32)), n = std::max(count, editing ? 1 : 0);
+        int across = cols, down = rows;
+        if (whole(e, "strip")) {
+            if (vertical == 2 && !teams) across = std::clamp(static_cast<int>(s.teams.size()), 1, cols), down = std::min(rows, (n + across - 1) / across);
+            else if (vertical) across = std::min((n + rows - 1) / rows, cols), down = std::min(rows, n);
+            else down = std::min((n + cols - 1) / cols, rows), across = std::min(cols, n);
+        }
+        // how many letters the names take
+        const bool names = whole(e, "shownames") && !teams, sides = teams ? whole(e, "shownames") : whole(e, "showteams") && s.teamplay, pad = whole(e, "padtext");
+        const int most = std::clamp(whole(e, "maxname"), 0, 32);
+        const auto cells = [&](bool wanted, auto&& of) {
+            int longest = 0;
+            for (const auto& p : list) longest = std::max(longest, static_cast<int>(of(p).size()));
+            return !wanted ? 0 : teams ? longest + 1 : whole(e, "fixedwidth") ? most + 1 : std::min(most, longest + 1) + 1;
+        };
+        const int nameCells = cells(names, [](const auto& p) -> const std::string& { return p.name; }), teamCells = cells(sides, [&](const auto& p) -> const std::string& { return teams ? p.name : p.team; });
+        const int nameWide = static_cast<int>(static_cast<float>(nameCells) * unit), teamWide = static_cast<int>(static_cast<float>(teamCells) * unit);
+        // what they hold
+        std::string extra = str(e, "extra_spec_info");
+        std::transform(extra.begin(), extra.end(), extra.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+        const auto asks = [&](const char* what) { return !teams && s.watching && (extra.find(what) != std::string::npos || extra.find("ALL") != std::string::npos); };
+        const bool rl = asks("RL"), lg = asks("LG"), armor = asks("ARMOR"), health = asks("HEALTH"), powers = asks("POWERUP"), words = extra.find("TEXT") != std::string::npos;
+        const int launchers = teams && s.watching ? std::clamp(std::atoi(extra.c_str()), 0, 4) : 0;
+        const int guns = !(rl || lg || armor || powers) ? 0 : rl && lg ? (words ? 48 : 72) : rl || words ? 24 : 48;
+        const int held = teams ? std::array{0, 34, 25, 9, 25}[static_cast<size_t>(launchers)] : (rl || lg || armor || powers || health ? guns + 2 : 0) + (health ? 5 : 0);
+        const int step = cw + sx + (names ? nameWide + sx : 0) + (sides ? teamWide + sx : 0) + held + sx;
+        const bool plain = !names && !sides && !held;
+        const int gap = plain ? cw + sx : step;
+        int x0 = 0, y0 = 0;
+        if (n < 1 || (!teams && s.teamplay && whole(e, "notintp"))) { put(e, 0, 0, x0, y0); return; }
+        if (!put(e, across * gap + sx, down * (ch + sy) + sy, x0, y0)) return;
+        const auto shade = [](uint32_t rgb, double a) { return Rgba{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb), static_cast<uint8_t>(std::clamp(a, 0.0, 1.0) * 255)}; };
+        const Rgba red{127, 0, 0, 255};
+        const auto outline = [&](float x, float y, float w, float h) { fill(x, y, w, 1, red); fill(x, y + h - 1, w, 1, red); fill(x, y + 1, 1, h - 2, red); fill(x + w - 1, y + 1, 1, h - 2, red); };
+        const float w = static_cast<float>(cw), h = static_cast<float>(ch);
+        const int seen = std::min(count, across * down);
+        float x = 0, y = 0;
+        for (int i = 0; i < seen; i++) {
+            size_t who = static_cast<size_t>(i);
+            if (!teams && i == seen - 1 && whole(e, "showself_always"))  // the last place is ours if we would be left out
+                for (size_t m = who; m < list.size(); m++) if (list[m].mine) who = m;
+            const auto& p = list[who];
+            const int column = vertical ? i / down : i % across, row = vertical ? i % down : i / across;
+            if (vertical || !column) x = static_cast<float>(x0 + sx + column * gap);
+            y = static_cast<float>(y0 + sy + row * (ch + sy));
+            const float left = x, middle = y + (h - unit) / 2;
+            const bool first = flips == 1 || (flips == 2 && column % 2 == 0) || (flips == 3 && column % 2 == 1);  // the name before the number
+            if (!plain && style >= 4 && style <= 8) {
+                const float bw = w + static_cast<float>(sx + (names ? nameWide + sx : 0) + (sides ? teamWide + sx : 0) + held), by = y - static_cast<float>(sy / 2), bh = h + static_cast<float>(sy);
+                fill(left - 1, by, bw, bh, shade(style >= 7 ? 0x7f0000 : p.bottom, p.mine ? 0.7 : style % 2 ? 0.3 : 0));
+                if (p.mine && style <= 6) outline(left - 1, by - 1, bw + 1, bh + 2);
+            }
+            const auto write = [&](const std::string& t, int room, int wide) {
+                const int shown = std::min(letters(t), std::max(room - 1, 0));
+                text(t, x + (pad && first ? static_cast<float>(wide) - static_cast<float>(shown) * unit : 0), middle, k, false, {255, 255, 255, 255}, std::max(shown, 1));
+                x += (pad ? static_cast<float>(wide) : static_cast<float>(shown) * unit) + static_cast<float>(sx);
+            };
+            const auto called = [&] {
+                const std::string& side = teams ? p.name : p.team;
+                if (first && names) write(p.name, nameCells, nameWide);
+                if (sides) write(side, teamCells, teamWide);
+                if (!first && names) write(p.name, nameCells, nameWide);
+            };
+            const auto holds = [&] {
+                if (!held) return;
+                if (teams) {
+                    const std::string many = std::to_string(p.launchers);
+                    const float up = y + h / 2 - 4;
+                    if (p.launchers && launchers == 4) text("&ce00RL&cfff" + many, x, up, 1);
+                    else if (p.launchers) {
+                        if (launchers != 3) picture("inv_rlaunch", x + (launchers == 1 ? 9.f : 0.f), y + h / 2 - 8, 24, 16);
+                        text(many, x + (launchers == 2 ? 11.f : 0.f), up, 1);
+                    }
+                    x += static_cast<float>(held);
+                    return;
+                }
+                const auto life = [&] {
+                    if (!health) return;
+                    const float hp = static_cast<float>(std::clamp(p.health, 0, 250));
+                    const auto bar = [&](float part, Rgba c) { const float tall = std::min(std::ceil(h * part), h); if (part > 0) fill(x, y + h - tall, 3, tall, c); };
+                    bar(std::min(hp, 100.f) / 100, {190, 40, 30, 255});
+                    bar((hp - 100) / 100, {255, 140, 40, 255});
+                    bar((hp - 200) / 100, {255, 230, 90, 255});
+                    x += 5;
+                };
+                if (first) life();
+                const float up = y + h / 2;
+                if (armor && p.items & (8192 | 16384 | 32768)) {
+                    const int kind = p.items & 32768 ? 2 : p.items & 16384 ? 1 : 0;
+                    const float tall = std::round(h * std::clamp(static_cast<float>(p.armor) / std::array{100.f, 150.f, 200.f}[static_cast<size_t>(kind)], 0.f, 1.f));
+                    fill(x, y + h - tall, static_cast<float>(guns), tall, shade(std::array{0x30c030u, 0xf0d020u, 0xe03020u}[static_cast<size_t>(kind)], 0.3));
+                }
+                if (p.health > 0 && rl && p.items & 32) { if (words) text("RL", x + 4, up - 4, 1); else picture("inv_rlaunch", x, up - 8, 24, 16); }
+                if (p.health > 0 && lg && p.items & 64) {
+                    const float at = x + (words ? (rl ? 28.f : 4.f) : rl ? 48.f : 0.f);
+                    if (words) text("LG", at, up - 4, 1);
+                    else hud.quads.push_back({"inv_lightng", at, up - 8, 24, 16, {0, 0, 0.5f, 1}, faded({255, 255, 255, 255}), {}});  // its picture is twice as wide
+                }
+                if (powers) {
+                    const std::string t = std::string(p.items & 4194304 ? "&c0ffQ" : "") + (p.items & 1048576 ? "&cf00P" : "") + (p.items & 524288 ? "&cff0R" : "");
+                    text(t, x + static_cast<float>(guns) / 2 - static_cast<float>(letters(t)) * 4, y, 1);
+                }
+                x += static_cast<float>(guns + 2);
+                if (!first) life();
+            };
+            if (first) called(); else holds();
+            const double alphaOf = num(e, "colors_alpha");
+            fill(x, y, w, std::floor(h / 2), shade(p.top, alphaOf));
+            fill(x, y + std::floor(h / 2), w, h - std::floor(h / 2), shade(p.bottom, alphaOf));
             const std::string t = std::to_string(p.frags);
-            const float at = left + (w - static_cast<float>(t.size()) * 8 * k) / 2, mid = up + (h - 8 * k) / 2;
-            if (p.mine) { letter(16, left, mid, 8 * k); letter(17, left + w - 8 * k, mid, 8 * k); }
-            text(t, at, mid, k);
-            if (nameCells) text(p.name, left + w, mid, k, false, {255, 255, 255, 255}, nameCells);
+            const float big = static_cast<float>(std::clamp(num(e, "bignum"), 0.0, 10.0)), digit = big > 0 ? std::round(24 * big) : unit;
+            const float at = x + std::max((w - static_cast<float>(t.size()) * digit) / 2, big > 0 ? 0.f : -1e4f), mid = y + (h - digit) / 2;
+            if (!teams && whole(e, "hidefrags")) {}
+            else if (big > 0) for (size_t c = 0; c < t.size(); c++) picture(std::string("num_") + (t[c] == '-' ? "minus" : std::string(1, t[c])), at + static_cast<float>(c) * digit, std::max(mid, y), digit, digit);
+            else text(t, at, mid, k);
+            if (p.mine && cw) {
+                if (style == 1) letter(13, x - unit / 2, middle, unit);
+                else if (style == 2) outline(x, y - 1, w, h + 2);
+                else if (style != 3) { const float in = cw >= 32 ? 0.f : 1.f; letter(16, x - 2 - 2 * in, middle, unit); letter(17, x + w - unit + 1 + in, middle, unit); }
+            }
+            x += static_cast<float>(cw + sx);
+            if (first) holds(); else called();
+            if (!vertical && !plain) x += static_cast<float>(sx);
         }
     }
 
@@ -876,6 +1017,60 @@ struct EzHud::Painter {
                 if (s.elapsed[i] >= 0) rows.push_back(names[i] + std::string(" +") + minutes(s.elapsed[i]));
             return lines(e, rows);
         }
+        if (n == "frametime") {
+            char b[48];
+            if (whole(e, "show_max")) std::snprintf(b, sizeof b, "%3.1f\x0f%3.1f", s.slowestFrame, s.frameTime);
+            else std::snprintf(b, sizeof b, "%3.1f", s.frameTime);
+            const int style = whole(e, "style");
+            if (style >= 2 && s.slowestFrame < num(e, "spike") && !editing) return;
+            return line(e, std::string(b) + (whole(e, "title") ? " ms" : ""), style == 1 || style == 3);
+        }
+        if (n == "scoreclock") {  // only over the scoreboard and at the end
+            if (!s.hidden && !editing) return;
+            const std::time_t t = static_cast<std::time_t>(s.clock);
+            const std::string& f = str(e, "format");
+            char b[128] = "";
+            // strftime may do anything with a letter it does not know, and this text comes from a file
+            for (size_t i = f.find('%'); i != std::string::npos; i = f.find('%', i + 2))
+                if (i + 1 >= f.size() || !std::strchr("aAbBcdHIjmMpSUwWxXyYZ%", f[i + 1])) return;
+            if (const std::tm* now = std::localtime(&t)) std::strftime(b, sizeof b, f.c_str(), now);
+            if (*b) line(e, b);
+            return;
+        }
+        if (n == "centerprint") {  // 40 letters by 12 lines, as ezQuake keeps for it
+            if (s.center.empty()) return;
+            const float cell = 8 * scale(e);
+            if (!put(e, static_cast<int>(std::ceil(40 * cell)), static_cast<int>(std::ceil(12 * cell)), x, y)) return;
+            float up = static_cast<float>(y);
+            for (size_t a = 0, z; a <= s.center.size(); a = z + 1, up += cell) {
+                z = std::min(s.center.find('\n', a), s.center.size());
+                const std::string t = s.center.substr(a, z - a);
+                text(t, x + (40 - std::min(letters(t), 40)) * cell * .5f, up, scale(e), false, {255, 255, 255, 255}, 40);
+            }
+            return;
+        }
+        if (n == "weaponstats") {
+            if (!s.player && !editing) return;
+            const std::string& side = str(e, "textalign");
+            std::vector<std::string> rows{""};
+            const std::string t = weaponStatsText(funChars(str(e, "format"), false), s.weapons);
+            for (const char c : t) if (c == '\n') rows.emplace_back(); else rows.back() += c;
+            int cols = 0;
+            for (const auto& r : rows) cols = std::max(cols, letters(r));
+            const float cell = 8 * scale(e);
+            if (!put(e, static_cast<int>(static_cast<float>(cols) * cell), static_cast<int>(static_cast<float>(rows.size()) * cell), x, y)) return;
+            float up = static_cast<float>(y);
+            for (const auto& r : rows) {
+                const float room = static_cast<float>(cols - letters(r)) * cell;
+                text(r, static_cast<float>(x) + (side == "right" ? room : side == "center" ? room * .5f : 0), up, scale(e));
+                up += cell;
+            }
+            return;
+        }
+        if (n == "mapvote") {
+            if (s.mapVote.empty()) return;
+            return lines(e, {"map vote for " + s.mapVote, "use /agree to vote"});
+        }
         if (n == "ownfrags") { if (!s.ownFrag.empty()) line(e, s.ownFrag); return; }
         if (n == "tracker") return lines(e, s.tracker);
         if (n == "notify") {
@@ -915,8 +1110,8 @@ struct EzHud::Painter {
             const int v = n == "score_team" ? t.a.frags : n == "score_enemy" ? t.b.frags : n == "score_difference" ? t.a.frags - t.b.frags : t.position, c = whole(e, "colorize");
             return number(e, v, c && (c > 1 || (n == "score_position" ? v != 1 : v < 0)));
         }
-        if (n == "frags") return fragList(e, s.players);
-        if (n == "teamfrags") { if (s.teamplay || editing) fragList(e, s.teams); else put(e, 0, 0, x, y); return; }
+        if (n == "frags") return fragList(e, s.players, false);
+        if (n == "teamfrags") { if (s.teamplay || editing) fragList(e, s.teams, true); else put(e, 0, 0, x, y); return; }
         if (n == "teaminfo") { if (s.ourTeam && !editing) put(e, 0, 0, x, y); else teamInfo(e); return; }
         if (!s.player) return;  // the rest is the inventory of somebody
         if (n == "health") return number(e, std::max(s.health, 0), s.health <= (wide("hud_tp_need") != 0 ? wide("tp_need_health") : 25));
@@ -1001,13 +1196,14 @@ struct EzHud::Painter {
 void EzHud::build(const EzHudState& state, bool editing) {
     quads.clear();
     boxes.clear();
-    if (state.hidden && !editing) return;
     EzHudState sample = state;
     if (editing) {  // something in every element
         sample.spectator = true;
         if (sample.elapsed[0] < 0) sample.elapsed[0] = 8;
         if (sample.due.empty()) sample.dueKnown = false;
         if (sample.ownFrag.empty()) sample.ownFrag = "player > other";
+        if (sample.center.empty()) sample.center = "Center message";
+        if (sample.mapVote.empty()) sample.mapVote = "dm3";
         if (sample.tracker.empty()) sample.tracker = {"player [rl] other"};
         if (sample.notify.empty()) sample.notify = {"Message"};
         if (sample.radar.empty()) sample.radar = {{-1, 1, 0xd33f3f, true}, {1, -1, 0x3f5fd3, false}};
@@ -1023,7 +1219,8 @@ void EzHud::build(const EzHudState& state, bool editing) {
     }
     for (Element& e : elements_) e.tried = e.drawn = e.hideFrame = false;
     Painter p{*this, sample, editing};
-    for (Element& e : elements_) p.object(e);
+    for (Element& e : elements_)
+        if (!state.hidden || editing || e.name == "scoreclock") p.object(e);  // the scoreboard is up: only its clock
 }
 
 // The editor

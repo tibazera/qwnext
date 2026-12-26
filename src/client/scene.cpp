@@ -158,6 +158,15 @@ void powerupShells(Scene& s) {
     }
 }
 
+void xrayPlayers(Scene& s, const float eye[3], float reach) {
+    for (SceneEntity& e : s.entities) {
+        if (e.slot < 0 || !isBody(e.model) || (e.frame >= 41 && e.frame <= 102)) continue;  // the deaths
+        const float d[3] = {e.origin[0] - eye[0], e.origin[1] - eye[1], e.origin[2] - eye[2]};
+        if (reach > 0 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > reach * reach) continue;
+        e.xray = e.colors >= 0 ? static_cast<int>(kPlayerColors[std::min(topOf(e.colors), kLastColor)].rgb) : 0xffffff;
+    }
+}
+
 int flameKind(const SceneEntity& e) {
     if (e.number < kRdMaxEdicts) return 0;
     return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;
@@ -212,6 +221,13 @@ void aimBolt(const Collision& world, const Solids& solids, const float org[3], c
     for (int k = 0; k < 3; k++) end[k] = t.endpos[k];
 }
 }  // namespace
+
+bool racing(const SvcParser& p) {
+    const auto mode = p.serverinfo.find("ktxmode");
+    return mode != p.serverinfo.end() && mode->second == "race";
+}
+
+bool otherRacer(const SvcParser& p, int track, int entity) { return entity > 0 && entity <= 32 && entity - 1 != track && racing(p); }
 
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& opt) {
     out = Scene{};
@@ -356,6 +372,14 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         }
         if (!se.model.empty()) out.entities.push_back(se);
     }
+    // KTX's race: everyone runs the same way at once, so the others fade as they come near and go when on top of us.
+    if (track >= 0 && racing(p))
+        std::erase_if(out.entities, [&](SceneEntity& e) {
+            if ((e.slot < 0 && e.holder < 0) || e.slot == track || e.holder == track) return false;
+            const float away = std::hypot(e.origin[0] - out.eye[0], e.origin[1] - out.eye[1], e.origin[2] + 22 - out.eye[2]);
+            e.alpha = std::min(away, 256.0f) / 512;
+            return away < 24;
+        });
 }
 
 static bool isNail(const std::string& model) { return model == "progs/spike.mdl" || model == "progs/s_spike.mdl"; }

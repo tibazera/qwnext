@@ -1,7 +1,7 @@
 // qwnext-view: renders a map from a camera position offscreen and writes a PPM (M2 capture tool).
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
-// --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --sky NAME: r_skyname; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
+// --fsr N: r_fsr; --frames N: how many are drawn before the one kept (FSR 2 adds them up), --pan DEG: turning this much between them; --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --sky NAME: r_skyname; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
 // --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail, 102 for lightning) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
@@ -89,7 +89,8 @@ int main(int argc, char** argv) {
     qw::Camera cam;
     uint32_t w = 640, h = 480;
     bool havePos = false;
-    int scale = 100;
+    int scale = 100, fsr = 0, frames = 1;
+    float pan = 0;
     int playerColor = -1;
     bool nova = false;
     float itemHeight = 0;
@@ -105,6 +106,7 @@ int main(int argc, char** argv) {
     std::vector<qw::DrawParticle> particles;
     qw::RendererOptions opt;
     float caustics = 0;
+    int refraction = 0;
     int shadows = 0;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
@@ -112,6 +114,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--game") && need(1)) game = argv[++i];
         else if (!std::strcmp(argv[i], "--map") && need(1)) map = argv[++i];
         else if (!std::strcmp(argv[i], "--out") && need(1)) out = argv[++i];
+        else if (!std::strcmp(argv[i], "--refraction") && need(1)) refraction = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--caustics") && need(1)) caustics = std::strtof(argv[++i], nullptr);
         else if (!std::strcmp(argv[i], "--shadows") && need(1)) shadows = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--pos") && need(3)) { for (float& v : cam.origin) v = std::strtof(argv[++i], nullptr); havePos = true; }
@@ -128,6 +131,9 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = std::strtof(argv[++i], nullptr); }
         else if (!std::strcmp(argv[i], "--trail") && need(1)) trail = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--explosion") && need(1)) explosion = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--fsr") && need(1)) fsr = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--frames") && need(1)) frames = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--pan") && need(1)) pan = static_cast<float>(std::atof(argv[++i]));
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
@@ -253,12 +259,13 @@ int main(int argc, char** argv) {
         std::printf("view: rml %s, %zu draws\n", rmlDoc.c_str(), overlay.draws.size());
     }
     r->setRenderScale(scale);
+    r->setFsr(fsr);
+    std::optional<qw::Collision> hulls;
+    if (auto bytes = vfs.read(map)) hulls = qw::Collision::load(*bytes);
     if (te >= 0) {
         float f[3], right[3], up[3];
         qw::angleVectors(cam.angles, f, right, up);
         qw::TempEvent e{te, 4, {cam.origin[0] + f[0] * 160, cam.origin[1] + f[1] * 160, cam.origin[2] + f[2] * 160}, demoTime - teAge};
-        std::optional<qw::Collision> hulls;
-        if (auto bytes = vfs.read(map)) hulls = qw::Collision::load(*bytes);
         if (hulls) {  // on the wall, if there is one before that
             const auto t = hulls->traceLine({{}}, cam.origin, e.pos);
             for (int k = 0; k < 3; k++) e.pos[k] = t.endpos[k] - (t.fraction < 1 ? f[k] * (te == 3 ? 8 : 1) : 0);
@@ -285,11 +292,13 @@ int main(int argc, char** argv) {
     if (fx) {
         bool clear = false;
         effects.flames(scene, cam.origin, demoTime);
-        const std::vector<qw::FxParticle> fresh = effects.take(clear);
+        const std::vector<qw::FxParticle> fresh = effects.take(clear, hulls ? &*hulls : nullptr);
         r->addFx(fresh, effects.clock(demoTime), clear);
         std::printf("view: %zu effect particles emitted\n", fresh.size());
     }
+    cam.wet = hulls && hulls->pointContents(cam.origin) == qw::kContentsWater;
     r->setWater(water);
+    r->setRefraction(refraction);
     r->setMapColors(dyes);
     r->setSky3d(sky3d);
     if (!sky.empty()) {
@@ -303,6 +312,9 @@ int main(int argc, char** argv) {
     r->setShadows(qw::shadowsOf(scene, shadows, cam.origin));
     r->setLights(assets.lights(scene, colored));
     cam.time = demoTime;
+    cam.angles[1] -= pan * static_cast<float>(frames - 1);  // the last frame looks where it was asked to
+    for (; frames > 1; frames--, cam.angles[1] += pan)
+        if (!r->renderOffscreen(cam, draw, w, h, rgba, err, nullptr)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     if (!r->renderOffscreen(cam, draw, w, h, rgba, err, hud || rml ? &overlay : nullptr)) {
         std::fprintf(stderr, "view: %s\n", err.c_str());
         return 1;

@@ -46,6 +46,8 @@ Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5
 
 Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a maior parte das de dm2, dm4, dm6, ztndm3, phantombase e schloss, e as oito armas (`v_axe`, `v_shot`, `v_shot2`, `v_nail`, `v_nail2`, `v_rock`, `v_rock2`, `v_light`). Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório. O estilo fiel foi aprovado; a arte não é coberta pela licença do código.
 
+**Jogador (Ranger), 26/12/2026:** corpo novo, esculpido por código como campo de distância (`modelos/ranger3.py`) e fiel à pele original: capacete em caixa com respiros e fendas vermelhas, rosto à mostra, fechos no peito, protetores ranhurados nas coxas. `modelos/ranger3.sh 2048` refaz tudo: malha fina, malha de jogo (15.934 triângulos com lança-foguetes e machado), pele de 2048 pintada direto da escultura, camadas `_shirt` e `_pants` e os 143 quadros. O corpo é simétrico: só metade é modelada. Esqueleto e animação são os do modelo de Chereptor (`docs/CREDITS-ranger.txt`), por isso ele segue fora do repositório e de versões públicas até haver permissão escrita. Custo medido numa demo 4on4 em 1920x1080: 3037 fps, contra 3096 do corpo anterior.
+
 ## Resolução
 
 - **Tamanho:** o gerador entrega 1254x1254. O `finish.py` grava em 2048 (lado maior), devolve a nitidez que a ampliação tira e soma um grão fino que se repete junto com a textura. O detalhe extra de perto é esse grão, não desenho novo.
