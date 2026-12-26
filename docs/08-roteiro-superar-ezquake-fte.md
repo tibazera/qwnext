@@ -4,6 +4,28 @@ Data: 2026-12-24. Base: código do QWNext, ezQuake/unezQuake de 23/12/2026 (`ups
 
 **Estado da revisão cruzada:** a análise do Claude está completa. A do Codex (`gpt-6.3-astra`) foi interrompida pelo limite de uso da conta antes de escrever a resposta. Dela só entraram três achados, todos conferidos no código: a espera de 8 ms ao vivo, a cobertura do importador e o `--selftest` que redimensiona a janela. **O cruzamento completo ainda falta**, e a ordem abaixo pode mudar com ele.
 
+## Estado em 26/12/2026 e o que falta para a versão estável
+
+As seções 1 a 4 descrevem o ponto de partida, em 24/12. Desde então:
+
+| Fase | Feito | Aberto |
+|---|---|---|
+| 1, jogar sério | J1 a J9 | Combinar o ruleset com as ligas (D2) |
+| 2, latência | L3 na AMD (Anti-Lag 2), gráfico da conexão | L2, L4 (medir do clique à tela), L5, Reflex numa placa NVIDIA |
+| 3, visual | V1, V3, V4, V5, V7, V8 e MD3 | V2 (luz colorida do mapa), V6 (refração), IQM, V10 |
+| 4, interface e demos | H1, foto da tela, câmera automática, HUD de transmissão com mapa pequeno | H2 (linha do tempo), vídeo, H4 (várias câmeras), H5 |
+| 5, engenharia | E1, E2, E4 | E3 (dividir `main()`), E5 (pacote Linux) |
+
+**A versão estável sai quando tudo isto valer:**
+
+1. As verificações da seção 6 passam na mesma versão, com `fuzz-files` sem queda.
+2. Uma demo inteira toca com ASan e UBSan sem erro nem vazamento.
+3. O `--timedemo` no Windows fica no limite da seção 6 contra a última versão aceita.
+4. Partidas reais, de quem testa o pacote completo, sem queda do programa e sem defeito que atrapalhe o jogo.
+5. O usuário aprova a publicação.
+
+Os itens abertos da tabela são melhorias e não seguram a versão estável.
+
 ## 1. Conclusão
 
 O QWNext já desenha bem, mas ainda não é um cliente para jogar uma partida séria. O maior ganho agora não é um efeito novo: é **movimento contínuo**. A câmera do jogador e os adversários só mudam de posição quando sai um comando ou chega um pacote, cerca de 77 vezes por segundo, mesmo com 2700 quadros por segundo. Enquanto isso não mudar, nenhum gráfico vai parecer melhor que o do ezQuake em movimento.
