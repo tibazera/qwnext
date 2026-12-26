@@ -426,6 +426,7 @@ struct Screens::Impl {
     std::string configLoaded;
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
+    bool museum = false;  // its map is here
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -1066,6 +1067,7 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
@@ -1805,6 +1807,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
         };
+        if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
         {   // the player's sets of map textures, a row for each map that has any, under the art of the map
             std::vector<Opt> rows;
             std::vector<std::string> maps;
@@ -1860,8 +1863,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
-        o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
-        o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        if (m.museum) {
+            o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
+            o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        }
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Quake's own"), "", 0}};
             for (const WeaponSkin& s : m.skins)

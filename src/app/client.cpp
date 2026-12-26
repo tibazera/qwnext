@@ -358,6 +358,8 @@ int main(int argc, char** argv) {
         std::vector<std::string> cross = qw::pictureNames(*vfs, "crosshairs");
         cross.insert(cross.begin(), "");
         screens->setCrosshairs(std::move(cross));
+        const std::vector<std::string> maps = vfs->folders("maps", true);
+        screens->setMuseum(std::find(maps.begin(), maps.end(), "museum.bsp") != maps.end());
         screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));

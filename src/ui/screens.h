@@ -87,6 +87,7 @@ public:
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
+    void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it
     void setBodies(std::vector<std::string> names);       // progs/players, for r_playermodel
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin
     void setTexturePacks(std::vector<TexturePack> packs);  // the player's sets of map textures
