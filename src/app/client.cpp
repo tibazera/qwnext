@@ -573,7 +573,11 @@ int main(int argc, char** argv) {
     bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
     // Replaces the current source with a demo path or a server address. Errors go to the menu, not exit.
+    bool castNext = false, casting = false;  // the next source, and this one: opened as a broadcast (the page of that name), not just watched
+    std::optional<bool> castAsked;           // viewer_broadcast: on or off for this source only
     auto openSource = [&](const std::string& what) -> bool {
+        casting = std::exchange(castNext, false);
+        castAsked.reset();
         particles.reset();
         effects.reset();
         resetSound();
@@ -793,7 +797,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -883,7 +887,8 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
     };
     std::vector<int> split;  // the slots of the other views, with cl_multiview
-    auto castWanted = [&] { return watching() && parser() && settings.showHud && (cvarInt("hud_broadcast") >= (demo ? 2 : 1) || splitCount() > 1); };
+    auto castHud = [&] { return castAsked.value_or(demo ? cvarInt("hud_broadcast") >= 2 : casting && cvarInt("hud_broadcast") >= 1); };
+    auto castWanted = [&] { return watching() && parser() && settings.showHud && (castHud() || splitCount() > 1); };
     auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
     auto fullSkins = [&] {  // r_fullbrightSkins, up to what the server allows (fbskins; none in Team Fortress)
         float most = 1;
@@ -1878,7 +1883,7 @@ int main(int argc, char** argv) {
         }
         if (c == "reconnect") {
             if (liveServer.empty()) console.print("reconnect: no server yet");
-            else runCommand({"connect", liveServer});
+            else castNext = casting, runCommand({"connect", liveServer}), castNext = false;
             return;
         }
         if (c == "tp_point" || c == "tp_took" || c == "tp_pickup") {  // which things count
@@ -1945,8 +1950,8 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "viewer_broadcast") {  // unezQuake's: the HUD for viewers, on and off
-            const bool on = w.size() > 1 ? w[1] != "0" : cvarInt("hud_broadcast") < (demo ? 2 : 1);
-            runCommand({"set", "hud_broadcast", !on ? "0" : demo ? "2" : "1"});
+            if (!watching()) console.print("viewer_broadcast: only while watching");
+            else castAsked = w.size() > 1 ? w[1] != "0" : !castHud();
             return;
         }
         if (c == "viewer_cam") {  // unezQuake's: the player with that number in the broadcast HUD
@@ -2053,6 +2058,12 @@ int main(int argc, char** argv) {
             joinBestRoute = true;
             runCommand({c == "connectbr" ? "connect" : "observe", w[1]});
             joinBestRoute = false;
+        }
+        else if (c == "broadcast") {  // observe, with the screen made for viewers
+            if (w.size() != 2 || !qw::Settings::address(w[1])) { console.print("usage: broadcast HOST:PORT"); return; }
+            castNext = true;
+            runCommand({"observe", w[1]});
+            castNext = false;
         }
         else if ((c == "join" || c == "observe") && w.size() == 2 && qw::Settings::address(w[1])) {  // ezQuake's join / observe ADDRESS
             joinAsSpectator = c == "observe";
@@ -4988,7 +4999,7 @@ int main(int argc, char** argv) {
             } else {
                 const qw::Menu::Action clicked = screens->click(cx, cy);
                 if (pageName == "cast") {
-                    if (screens->takeCommand().rfind("observe ", 0) != 0) return fail("selftest-page: the live game did not answer the click");
+                    if (screens->takeCommand().rfind("broadcast ", 0) != 0) return fail("selftest-page: the live game did not answer the click");
                     pageChecked = quit = true;  // not joined: it is somebody's game
                     continue;
                 }
