@@ -2910,14 +2910,18 @@ int main(int argc, char** argv) {
                 const int c = qw::playerColors(pi.userinfo);
                 const auto rgb = [&](int n) { return static_cast<uint32_t>(std::strtoul(colorCss(n).c_str() + 1, nullptr, 16)); };
                 const std::string on = qw::infoStr(pi.userinfo, "team");
-                s.players.push_back({name, pi.frags, k == who, rgb(qw::topOf(c)), rgb(qw::bottomOf(c))});
+                s.players.push_back({name, pi.frags, k == who, rgb(qw::topOf(c)), rgb(qw::bottomOf(c)), on});
+                const bool told = ps.mvd && !playing();
+                const auto& own = ps.playerStats[static_cast<size_t>(k)];
+                if (told) s.players.back().items = own[15], s.players.back().health = own[0], s.players.back().armor = own[4];
+                const int launcher = told && own[0] > 0 && own[15] & 32;
                 if (radar && qw::playerCurrent(ps, k)) {
                     const auto& p = ps.playerStates[static_cast<size_t>(k)];
                     s.radar.push_back({p.origin[0], p.origin[1], rgb(qw::bottomOf(c)), k == who});
                 }
                 auto t = std::find_if(s.teams.begin(), s.teams.end(), [&](const auto& x) { return x.name == on; });
-                if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(qw::topOf(c)), rgb(qw::bottomOf(c))});
-                else t->frags += pi.frags;
+                if (t == s.teams.end()) s.teams.push_back({on, pi.frags, on == mine && who >= 0, rgb(qw::topOf(c)), rgb(qw::bottomOf(c)), on, 0, 0, 0, launcher});
+                else t->frags += pi.frags, t->launchers += launcher;
                 const qw::SvcParser::TeamInfo& live = ps.teamInfo[static_cast<size_t>(k)];
                 qw::EzHudState::Mate m{name, on};
                 m.enemy = on != mine;
@@ -2939,6 +2943,7 @@ int main(int argc, char** argv) {
             const auto best = [](const auto& a, const auto& b) { return a.frags > b.frags; };
             std::stable_sort(s.players.begin(), s.players.end(), best);
             std::stable_sort(s.teams.begin(), s.teams.end(), best);
+            s.watching = ps.mvd && !playing();
             if (hudStale || hudEditing != hudWasEditing || !(s == ezState)) ezHud.build(s, hudEditing);
             ezState = std::move(s);
             ezSeen.sequence = ps.lastSequence;

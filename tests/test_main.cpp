@@ -3083,6 +3083,29 @@ static void testEzHud() {
     assert(pic("num_1") != hud.quads.end() && pic("num_1")->x == 252 && pic("num_0")->x == 300 && pic("anum_1") == hud.quads.end());
     assert(std::any_of(hud.quads.begin(), hud.quads.end(), [](const HudQuad& q) { return q.pic.empty() && q.x == 252 && q.w == 72 && q.rgba[3] == 128; }));  // 150 of 200, from the right
     assert(is("score_bar", 768 - 4 * 8, 0, 32, 8));  // [-5]
+    {  // frags and teamfrags: down instead of across, the name before the number, a big number, what a player holds
+        auto was = v;
+        EzHudState t = s;
+        t.teamplay = t.watching = true;
+        t.players = {{"ana", 12, false, 0, 0, "red", 32, 100, 0}, {"bob", 9, false, 0, 0, "blue", 0, 50, 0}, {"me", 3, true, 0, 0, "red", 0, 100, 0}};
+        t.teams = {{"red", 15, true, 0, 0, "red", 0, 0, 0, 1}, {"blue", 9, false}};
+        v["hud_frags_show"] = "1"; v["hud_frags_place"] = "screen"; v["hud_frags_align_x"] = "left"; v["hud_frags_align_y"] = "top"; v["hud_frags_extra_spec_info"] = "0";
+        hud.configure(cvar); hud.build(t);
+        assert(is("frags", 0, 0, 3 * 33 + 1, 10));
+        v["hud_frags_vertical"] = "1"; v["hud_frags_rows"] = "2"; v["hud_frags_cols"] = "1"; v["hud_frags_shownames"] = "1"; v["hud_frags_fliptext"] = "1"; v["hud_frags_bignum"] = "0.5";
+        hud.configure(cvar); hud.build(t);
+        assert(is("frags", 0, 0, 5 * 8 + 1 + 32 + 1 + 1 + 1, 2 * 9 + 1));
+        const auto seen = [&](const char* n, float x, float y) { return std::any_of(hud.quads.begin(), hud.quads.end(), [&](const HudQuad& q) { return q.pic == n && q.x == x && q.y == y; }); };
+        assert(seen("num_1", 46, 1) && seen("num_3", 52, 10) && !seen("num_9", 52, 10));  // the second place goes to us, who are third
+        v["hud_frags_extra_spec_info"] = "RL";
+        hud.configure(cvar); hud.build(t);
+        assert(seen("inv_rlaunch", 75, -3));
+        t.watching = false;
+        hud.build(t);
+        assert(!seen("inv_rlaunch", 75, -3));  // never while playing
+        v = was;
+        hud.configure(cvar); hud.build(s);
+    }
     HudEdit edit;
     for (const auto& [n, x] : edit.press(hud, 260, 410)) v[n] = x;
     assert(edit.selected == "armor");

@@ -84,9 +84,13 @@ struct EzHudState {
         int frags = 0;
         bool mine = false;
         uint32_t top = 0, bottom = 0;       // 0xrrggbb
+        std::string team;
+        int items = 0, health = 0, armor = 0;  // of a player, while watching a game that tells everybody's
+        int launchers = 0;                  // of a team: how many hold a rocket launcher
         bool operator==(const Score&) const = default;
     };
     std::vector<Score> players, teams;      // best first
+    bool watching = false;                  // what everybody has is known
     struct Mate {
         std::string name, team, place;
         int items = 0, health = 0, armor = 0;
