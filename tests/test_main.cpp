@@ -2372,8 +2372,18 @@ static void testCfgImport() {
     testVars();
     using Lines = std::vector<std::string>;
     assert((qw::importEzCfg("bottomcolor \"4\"\ntopcolor \"13\"\ndefault_fov \"114\"\nshow_fps \"1\"\ncl_fakeshaft \"2\"\ngl_contrast \"1.2\"\nscr_teaminfo \"0\"\nruleset \"qcon\"\ns_ambientlevel \"0\"\n").commands ==
-            Lines{"show_fps 1", "cl_fakeshaft 1", "set v_contrast \"1.2\"", "set hud_team \"0\"", "ruleset qcon", "set s_ambientlevel \"0\"", "fov 114", "color 13 4"}));
+            Lines{"show_fps 1", "cl_fakeshaft 1", "set v_contrast \"1.2\"", "ruleset qcon", "set s_ambientlevel \"0\"", "set hud_team \"0\"", "fov 114", "color 13 4"}));
     assert((qw::importEzCfg("fov 100\ndefault_fov 90\nruleset nosuch\nmtu \"\"\ngender m\nviewsize 110").commands == Lines{"fov 100", "setinfo gender \"m\"", "set scr_viewsize \"110\""}));
+    {   // the list of teammates: ezQuake has one of its own and one that is an element
+        const auto of = [](const char* text) { return qw::importEzCfg(text).commands; };
+        const auto has = [](const Lines& l, const char* c) { return std::find(l.begin(), l.end(), c) != l.end(); };
+        assert((of("scr_newhud 1\nscr_teaminfo 0\nhud_teaminfo_show 1\n") == Lines{"hud_style ezquake", "set hud_teaminfo_show \"1\"", "set hud_team \"3\""}));
+        assert((of("scr_teaminfo 1\nscr_teaminfo_scale 2\n") == Lines{"set hud_team \"2\""}) && (of("scr_teaminfo 1\nscr_teaminfo_align_right 0\n") == Lines{"set hud_team \"1\""}));
+        const Lines l = of("scr_newhud 1\nhud_teaminfo_show 0\nscr_teaminfo 1\nscr_teaminfo_scale 0.9\nscr_teaminfo_order \"%n %w\"\nscr_teaminfo_y 10\n");
+        assert(has(l, "set hud_team \"3\"") && has(l, "set hud_teaminfo_scale \"0.9\"") && has(l, "set hud_teaminfo_layout \"%n %w\"") && has(l, "set hud_teaminfo_pos_y \"65\""));
+        assert(std::find(l.begin(), l.end(), "set hud_teaminfo_show \"1\"") > std::find(l.begin(), l.end(), "set hud_teaminfo_show \"0\"") && l.back() != "set hud_teaminfo_show \"0\"");
+        assert(has(of("gl_textureless 1\nr_drawflat 0\n"), "set r_drawflat \"1\"") && of("gl_textureless 1\nr_drawflat 2\n").size() == 1 && of("gl_textureless 0\n").empty());
+    }
     const qw::CfgImport im = qw::importEzCfg(
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"

@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 
 #include "client/arsenal.h"  // rulesetNames
 #include "client/console.h"
@@ -34,6 +35,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
     bool sawFov = false;
     bool flatTurb = false, flatSky = false;
     std::vector<std::string> flat;
+    std::map<std::string, std::string> team;  // scr_teaminfo*, hud_teaminfo_show, scr_newhud, gl_textureless, r_drawflat: read together at the end
     std::vector<std::string> aliases;
     for (size_t at = 0, e; at < text.size(); at = e + 1) {  // the names first: a bind may come before its alias
         e = std::min(text.find('\n', at), text.size());
@@ -61,6 +63,8 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             const bool on = std::atof(v.c_str()) != 0;
             if (key == "con_notifylines") key = "_con_notifylines";  // its name in newer ezQuakes
             if (key == "r_fastturb") flatTurb = on;
+            if (w.size() == 2 && (key.rfind("scr_teaminfo", 0) == 0 || key == "hud_teaminfo_show" || key == "scr_newhud" || key == "gl_textureless" || key == "r_drawflat")) team[key] = v;
+            if (w.size() == 2 && (key.rfind("scr_teaminfo", 0) == 0 || key == "gl_textureless") && !scriptDefaults().contains(key)) continue;
             if (key == "r_fastsky") flatSky = on;
             if (int rgb = -1; w.size() == 2 && std::find(std::begin(kFlatColors), std::end(kFlatColors), key) != std::end(kFlatColors) && Settings::parseRgb(v, rgb) && rgb >= 0) {
                 flat.push_back(key + " " + v);
@@ -101,7 +105,6 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "gl_contrast" && w.size() == 2) r.commands.push_back("set v_contrast " + quote(v));
             else if (key == "gl_colorlights" && w.size() == 2) r.commands.push_back(std::string("r_colorlights ") + (on ? "1" : "0"));
             else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (std::atof(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
-            else if (key == "scr_teaminfo" && w.size() == 2) r.commands.push_back(std::string("set hud_team ") + (on ? "\"3\"" : "\"0\""));
             else if (key == "ruleset" && w.size() == 2 && std::count(rulesetNames().begin(), rulesetNames().end(), lowerName(v))) r.commands.push_back("ruleset " + lowerName(v));
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + v);
             else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
@@ -153,6 +156,22 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
+    const auto is = [&](const char* k) { const auto it = team.find(k); return it != team.end() && std::atof(it->second.c_str()) != 0; };
+    if (is("scr_newhud") && is("hud_teaminfo_show")) r.commands.push_back("set hud_team \"3\"");
+    else if (is("scr_teaminfo") && is("scr_newhud")) {  // the list that is not an element: the element in its place
+        r.commands.push_back("set hud_team \"3\"");
+        const auto put = [&](const std::string& k, const std::string& v) { r.commands.push_back("set hud_teaminfo_" + k + " " + quote(v)); };
+        const auto had = [&](const char* k) { const auto it = team.find(k); return it == team.end() ? 0 : std::atoi(it->second.c_str()); };
+        const bool right = !team.contains("scr_teaminfo_align_right") || is("scr_teaminfo_align_right");
+        put("show", "1"); put("place", "screen"); put("align_x", right ? "right" : "left"); put("align_y", "center");
+        put("pos_x", std::to_string(had("scr_teaminfo_x") + (right ? -8 : 8)));
+        put("pos_y", std::to_string(had("scr_teaminfo_y") + 55));  // ponytail: its top at 60% of a screen 432 high, with three in the list
+        for (const char* k : {"scale", "loc_width", "name_width", "low_health", "armor_style", "powerup_style", "flag_style", "weapon_style", "show_ammo", "show_countdown", "show_enemies", "show_self", "order"})
+            if (const auto it = team.find(std::string("scr_teaminfo_") + k); it != team.end()) put(std::string(k) == "order" ? "layout" : k, it->second);
+    } else if (is("scr_teaminfo")) r.commands.push_back(std::string("set hud_team ") + (!team.contains("scr_teaminfo_align_right") || is("scr_teaminfo_align_right") ? "\"2\"" : "\"1\""));  // our own list, on that side
+    else if (team.contains("scr_teaminfo")) r.commands.push_back("set hud_team \"0\"");
+    if (is("gl_textureless") && !is("r_drawflat"))  // one colour of each texture, without the tints of r_drawflat
+        for (const char* c : {"set r_drawflat \"1\"", "set r_floorcolor \"\"", "set r_wallcolor \"\""}) r.commands.push_back(c);
     for (const std::string& f : flat)
         if (f.rfind("r_skycolor", 0) == 0 ? flatSky : flatTurb) r.commands.push_back(f);
     if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 130)));
