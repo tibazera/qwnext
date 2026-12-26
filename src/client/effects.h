@@ -49,7 +49,8 @@ public:
     void coronas(const std::vector<Lamp>& lamps, const float eye[3], double now, float strength);
     void reset();
     // Particles emitted since the last call, for Renderer::addFx. cleared: drop the ones already there first.
-    std::vector<FxParticle> take(bool& cleared);
+    // solid (may be null): marks those that begin under water.
+    std::vector<FxParticle> take(bool& cleared, const Collision* solid = nullptr);
     float clock(double now) const { return static_cast<float>(now - epoch_); }  // the clock FxParticle::born is on
 
 private:

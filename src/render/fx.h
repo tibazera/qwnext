@@ -15,7 +15,7 @@ struct FxParticle {
     float size0 = 1, size1 = 1;    // half width in units, from birth to death (Flame: half width and half height)
     uint8_t color0[4] = {255, 255, 255, 255}, color1[4] = {255, 255, 255, 255};  // rgb and strength, birth to death
     float shape = 0;
-    float seed = 0;                // 0..1: noise offset and rotation
+    float seed = 0;                // 0..1: noise offset and rotation; -1 - seed when it began under water, which dims it seen from above
 };
 // Plasma and Shell are balls, worked out inside their quad. Wave (a ring) and Scar (hot cracks) lie flat and do not move: vel is
 // the way they face, gravity 1 keeps them to the wall behind them. Ribbon is a piece of a trail: it goes from org to org + vel,

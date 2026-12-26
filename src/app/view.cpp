@@ -260,12 +260,12 @@ int main(int argc, char** argv) {
     }
     r->setRenderScale(scale);
     r->setFsr(fsr);
+    std::optional<qw::Collision> hulls;
+    if (auto bytes = vfs.read(map)) hulls = qw::Collision::load(*bytes);
     if (te >= 0) {
         float f[3], right[3], up[3];
         qw::angleVectors(cam.angles, f, right, up);
         qw::TempEvent e{te, 4, {cam.origin[0] + f[0] * 160, cam.origin[1] + f[1] * 160, cam.origin[2] + f[2] * 160}, demoTime - teAge};
-        std::optional<qw::Collision> hulls;
-        if (auto bytes = vfs.read(map)) hulls = qw::Collision::load(*bytes);
         if (hulls) {  // on the wall, if there is one before that
             const auto t = hulls->traceLine({{}}, cam.origin, e.pos);
             for (int k = 0; k < 3; k++) e.pos[k] = t.endpos[k] - (t.fraction < 1 ? f[k] * (te == 3 ? 8 : 1) : 0);
@@ -292,10 +292,11 @@ int main(int argc, char** argv) {
     if (fx) {
         bool clear = false;
         effects.flames(scene, cam.origin, demoTime);
-        const std::vector<qw::FxParticle> fresh = effects.take(clear);
+        const std::vector<qw::FxParticle> fresh = effects.take(clear, hulls ? &*hulls : nullptr);
         r->addFx(fresh, effects.clock(demoTime), clear);
         std::printf("view: %zu effect particles emitted\n", fresh.size());
     }
+    cam.wet = hulls && hulls->pointContents(cam.origin) == qw::kContentsWater;
     r->setWater(water);
     r->setRefraction(refraction);
     r->setMapColors(dyes);

@@ -15,6 +15,7 @@ struct Camera {
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll
     float fovX = 90;              // horizontal field of view, degrees
     float time = 0;               // seconds, animates water and sky
+    bool wet = false;             // under water: effects outside it are the ones dimmed by its surface
 };
 
 // Where view k of n goes in a picture of w x h, as x y width height: the whole, two halves side by side, or four quarters.

@@ -2654,6 +2654,24 @@ static void testMotion() {
     }
 }
 
+// Effects that begin under water carry a mark, for the shader to dim them seen from above.
+static void testWetEffects() {
+    std::vector<uint8_t> f = boxMap();
+    int32_t leaves = 0;
+    std::memcpy(&leaves, &f[4 + 8 * 10], 4);
+    const int32_t water = kContentsWater;
+    for (const bool wet : {false, true}) {
+        if (wet) std::memcpy(&f[static_cast<size_t>(leaves) + 28], &water, 4);  // leaf 1, all that is open
+        const auto c = Collision::load(f);
+        assert(c);
+        qw::Effects fx;
+        bool cleared = false;
+        fx.effect({3, 1, {0, 0, 200}, 5}, nullptr);
+        const auto all = fx.take(cleared, &*c);
+        assert(!all.empty() && std::all_of(all.begin(), all.end(), [&](const qw::FxParticle& p) { return (p.seed < 0) == wet && p.seed >= -2 && p.seed <= 1; }));
+    }
+}
+
 // Our own player as the window drives it: a frame a millisecond, a command every 13, the server's answer 26 later.
 static void testOwnView() {
     const auto c = Collision::load(boxMap());
@@ -3417,6 +3435,7 @@ int main() {
     testPlayerMove();
     testMotion();
     testOwnView();
+    testWetEffects();
     testRecordedAngles();
     testMatchName();
     testSprite();

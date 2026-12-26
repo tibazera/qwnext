@@ -4837,6 +4837,7 @@ int main(int argc, char** argv) {
             if (const float a = t[3] * tints; a > 0) tintView(static_cast<int>(t[0] * 255) << 16 | static_cast<int>(t[1] * 255) << 8 | static_cast<int>(t[2] * 255), a);
         } else hurt = bonus = 0, hurtSeen = bonusSeen = 0;
         viewIn = collision && hasSource() ? collision->pointContents(cam.origin) : 0;
+        cam.wet = viewIn == qw::kContentsWater;
         if (collision && hasSource() && settings.contentBlend > 0 && tints > 0) {  // V_SetContentsColor: the view inside a liquid, under the HUD
             const int in = viewIn;
             int tint = in == qw::kContentsWater ? 0x825032 : in == qw::kContentsSlime ? 0x001905 : in == qw::kContentsLava ? 0xff5000 : -1;
@@ -4873,6 +4874,7 @@ int main(int argc, char** argv) {
                 qw::buildScene(ps, slot, eye, {false, &motion});  // only for where they look from
                 qw::Camera from = cam;
                 for (int k = 0; k < 3; k++) from.origin[k] = eye.eye[k], from.angles[k] = eye.angles[k];
+                from.wet = collision && collision->pointContents(from.origin) == qw::kContentsWater;
                 without(seen, slot);
                 qw::leaveOutAround(from.origin, seen);
                 const auto& has = ps.playerStats[static_cast<size_t>(slot)];
@@ -4913,7 +4915,7 @@ int main(int argc, char** argv) {
                 if (collision) effects.rain(*collision, assets->skyFaces(), cam.origin, scene.now, cvarFloat("gl_weather_rain"));
             }
             bool fxClear = false;
-            const std::vector<qw::FxParticle> fresh = effects.take(fxClear);
+            const std::vector<qw::FxParticle> fresh = effects.take(fxClear, collision ? &*collision : nullptr);
             r->addFx(fresh, effects.clock(scene.now), fxClear);
             r->setBloom(settings.bloom ? 0.55f : 0.0f);
             float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;

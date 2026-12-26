@@ -1,12 +1,12 @@
 #version 450
 // QWNext effects: one instance per particle, a quad placed from its start values and the clock (see render/fx.h).
-layout(push_constant) uniform PC { mat4 mvp; vec4 right; vec4 up; vec4 eye; vec4 misc; } pc;  // right.w: clock; eye.w, misc.x: depth to distance; misc.y: light boost
+layout(push_constant) uniform PC { mat4 mvp; vec4 right; vec4 up; vec4 eye; vec4 misc; } pc;  // right.w: clock; eye.w, misc.x: depth to distance; misc.y: light boost, z: half a pixel; w: what see-through water lets by, up.w: 1 = the eye is in it
 layout(location = 0) in vec4 orgBorn;
 layout(location = 1) in vec4 velLife;
 layout(location = 2) in vec4 motion;  // drag, gravity, size0, size1
 layout(location = 3) in vec4 color0;
 layout(location = 4) in vec4 color1;
-layout(location = 5) in vec2 look;    // shape, seed
+layout(location = 5) in vec2 look;    // shape, seed; -1 - seed = it began under water
 layout(location = 0) out vec2 quad;   // -1..1 across the quad
 layout(location = 1) out vec4 tint;
 layout(location = 2) flat out vec2 vlook;
@@ -21,8 +21,11 @@ void main() {
     float t = pc.right.w - orgBorn.w;
     age = t / velLife.w;
     quad = corners[gl_VertexIndex];
-    vlook = look;
+    bool wet = look.y < 0.0;
+    float seed = wet ? -1.0 - look.y : look.y;
+    vlook = vec2(look.x, seed);
     tint = mix(color0, color1, clamp(age, 0.0, 1.0));
+    if (wet != (pc.up.w > 0.5)) tint.a *= pc.misc.w;  // the surface lies between it and the eye
     dist = 0.0;
     softness = 1.0;
     along = motion.y;
@@ -45,12 +48,12 @@ void main() {
         p += to / far * min(size * 0.7, far * 0.5);
     }
     if (look.x == 14.0) {  // mote: its way winds more and more, and it turns
-        float w = min(t * 1.6, 1.0) * 5.0, h = look.y * 40.0;
+        float w = min(t * 1.6, 1.0) * 5.0, h = seed * 40.0;
         p += vec3(sin(t * 3.1 + h) + sin(t * 5.3 + h * 1.7) * 0.5, cos(t * 2.7 + h * 1.3) + sin(t * 4.9 + h) * 0.5, sin(t * 2.3 + h * 2.1)) * w;
-        float a = h + t * (look.y * 14.0 - 7.0);
+        float a = h + t * (seed * 14.0 - 7.0);
         ax = pc.right.xyz * cos(a) + pc.up.xyz * sin(a);
         ay = (pc.up.xyz * cos(a) - pc.right.xyz * sin(a)) * 3.2;
-        tint.a *= 0.55 + 0.45 * sin(t * (17.0 + look.y * 14.0) + h);
+        tint.a *= 0.55 + 0.45 * sin(t * (17.0 + seed * 14.0) + h);
     } else if (look.x == 2.0 || look.x == 13.0) {  // spark: a streak along the way it moves
         vec3 v = velLife.xyz * decay;
         v.z -= motion.y * t;
@@ -60,7 +63,7 @@ void main() {
         ax = side / max(length(side), 0.001);
         ay = dir * (1.0 + min(speed * 0.02, 14.0) / max(size, 0.1));
     } else if (look.x == 1.0 || look.x == 4.0) {  // smoke and fire: a slow turn, either way
-        float a = look.y * 6.2831853 + (look.y - 0.5) * 2.0 * t;
+        float a = seed * 6.2831853 + (seed - 0.5) * 2.0 * t;
         ax = pc.right.xyz * cos(a) + pc.up.xyz * sin(a);
         ay = pc.up.xyz * cos(a) - pc.right.xyz * sin(a);
     }
@@ -71,7 +74,7 @@ void main() {
     }
     if (look.x == 9.0 || look.x == 10.0 || look.x == 12.0) {  // flat on what it faces
         vec3 n = normalize(velLife.xyz);
-        float a = look.x == 12.0 ? 0.0 : look.y * 6.2831853;  // a stain runs down
+        float a = look.x == 12.0 ? 0.0 : seed * 6.2831853;  // a stain runs down
         vec3 s = normalize(cross(n, abs(n.z) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0))), u = cross(n, s);
         ax = s * cos(a) + u * sin(a);
         ay = u * cos(a) - s * sin(a);

@@ -134,9 +134,9 @@ struct FxPush {
     float mvp[16];
     float right[3], clock;
     float up[3];
-    float pad;
+    float wet;                 // 1 = the eye is under water
     float eye[3], depthA;      // view distance = depthB / (depth - depthA)
-    float depthB, boost, pixel, pad2;  // boost: brightness of what adds light; pixel: half a pixel at distance 1
+    float depthB, boost, pixel, through;  // through: what see-through water lets by; boost: brightness of what adds light; pixel: half a pixel at distance 1
 };
 static_assert(sizeof(FxPush) == 128, "matches the GLSL push constant block");
 struct PostPush { float texel[2]; float mode, strength; };
@@ -2385,6 +2385,8 @@ private:
         pc.depthB = -zn * zf / (zf - zn);
         pc.boost = hdr ? 1.7f : 1.0f;
         pc.pixel = std::tan(cam.fovX * 3.14159265f / 360) / float(w);
+        pc.wet = cam.wet;
+        pc.through = water_ > 0 && water_ < 1 && !fastTurb_ ? 1 - water_ : 1;  // opaque water hides by its depth
         vkCmdPushConstants(cmd_, fxLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
         const uint32_t first = static_cast<uint32_t>(fxTail_ % kMaxFx), n = static_cast<uint32_t>(fxHead_ - fxTail_);
         const uint32_t part = std::min<uint32_t>(n, static_cast<uint32_t>(kMaxFx) - first);  // the ring may wrap
