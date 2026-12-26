@@ -171,6 +171,9 @@ public:
     // QWNext effects (render/fx.h): adds particles, which then live on the GPU until they die. clear drops the live
     // ones first. clock is the time to draw at, on the scale of FxParticle::born; it applies to the next frames.
     virtual void addFx(const std::vector<FxParticle>& fresh, float clock, bool clear) = 0;
+    // fov_natural: strength of the Panini projection, 0 to 1 (0 = off), and how much larger than the window the scene is drawn
+    // so that its middle, which grows, stays sharp. Not with several views.
+    virtual void setWide(float strength, float larger) = 0;
     // r_bloom: the 3D scene in floating point, with light above 1 (fire, sparks, fullbright texels) glowing. 0 = off.
     virtual void setBloom(float strength) = 0;
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).

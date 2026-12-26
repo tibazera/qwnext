@@ -94,6 +94,7 @@ public:
     std::vector<std::string> takeArrivedSkins();
     void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
     void setSafeStrafe(int least);  // cl_safestrafe: commands without a strafe between two of them; the server may ask for more
+    void setDelay(int add, int to);  // cl_delay_packet, cl_delay_packet_target: ms more on the ping (0 to 150), or a ping to reach (0 to 155)
     void setCopies(int more);  // cl_c2sdupe: each move goes out again this many times (0 to 3), against loss
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
@@ -101,7 +102,7 @@ public:
     bool startRecord(const std::string& path);  // from now on, in the middle of a map too; false if already recording, not in yet, or no such file
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
-    void rcon(const std::string& password, const std::string& command);  // the answer comes as a print
+    void rcon(const std::string& password, const std::string& command, bool hashed);  // the answer comes as a print
     PendingMoves pending() const;  // for the prediction
     GameSide* csqc() const;  // the server's module while it runs, else null; a new map brings another
     NetTimes net() const;

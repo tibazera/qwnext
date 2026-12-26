@@ -16,7 +16,7 @@ Pedido do usuário (2026-12-18, `docs/decisoes-pendentes.md`, item 3): antes de 
 | `vsync [0\|1]` | `vid_vsync` | 0/1 (`r_swapInterval`) | apelido aceito |
 | `fullscreen [0\|1]` | `vid_fullscreen` | 0/1, latched (vale no `vid_restart`) | apelido aceito; no QWNext vale na hora |
 | `renderscale 25-100` | `vid_framebuffer_scale` | fator 0.25 a 2 | apelido aceito: fator × 100, limitado a 25..100 |
-| `fov 60-130` | `fov` | 10 a 140 | mesmo nome; faixa menor de propósito |
+| `fov 60-140` | `fov` | 10 a 140 | mesmo nome; mínimo maior de propósito |
 | `teamcolor`, `enemycolor` | iguais | `off`, `N` (ambas) ou `TOPO BAIXO`, 0..16 | iguais; QWNext limita a 0..13, as cores válidas da paleta de jogador |
 | `hud [0\|1]` | `scr_newhud`, `cl_hud` | escolhem entre HUDs antigos | sem apelido: o HUD do QWNext é outro (D13) |
 | `name` | `name` | userinfo | igual |

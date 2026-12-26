@@ -70,7 +70,15 @@ std::vector<std::vector<TextRun>> runsOf(const std::vector<std::string>& lines, 
 }
 std::vector<std::vector<TextRun>> consoleTail(const Console& console) {
     const auto& all = console.lines();
-    return runsOf({all.size() > 40 ? all.end() - 40 : all.begin(), all.end()}, "#c8d0d8");
+    return runsOf({all.begin(), all.end()}, "#c8d0d8");
+}
+// What stands before the cursor: of a long line, the end, so that the cursor is always in sight.
+std::string consoleHead(const Console& console) {
+    std::string head = console.input.substr(0, console.cursor());
+    if (head.size() <= 100) return head;
+    size_t from = head.size() - 100;
+    while (from < head.size() && (static_cast<unsigned char>(head[from]) & 0xC0) == 0x80) ++from;
+    return "..." + head.substr(from);
 }
 void registerRuns(Rml::DataModelConstructor& c) {
     if (auto r = c.RegisterStruct<TextRun>()) {
@@ -177,6 +185,7 @@ const char* optionHint(const std::string& cmd) {
         {"vsync", "On avoids tearing, but adds mouse delay."},
         {"vid_width", "In fullscreen only."},
         {"r_netgraph", "Ping of each answer of the server, what was skipped or held back, and what it means. Only while connected."},
+        {"cl_delay_packet_target", "Raises your ping to this one, to play even with someone far away. The others are told, and it cannot change during a match."},
         {"cl_c2sdupe", "Every packet already carries your last three moves. On a line that loses packets, copies help a little more, for more upload."},
         {"cl_autoshownick", "The server writes who it is, on servers that have shownick (KTX)."},
         {"sys_highpriority", "High helps when other programs are busy."},
@@ -231,6 +240,8 @@ const char* optionHint(const std::string& cmd) {
         {"cl_sayfilter_coloredtext", "Some servers and older clients show the color codes as letters."},
         {"cfg_autosave", "Only when I ask: a bar in Settings offers Save or Undo. What was not saved when you quit stays in unsaved.cfg (cfg_load unsaved)."},
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
+        {"cl_savehistory", "The arrow keys of the console bring back what you typed the last time you played. Lines with a password are never kept."},
+        {"sys_disable_alt_enter", "Turn off if you press Alt and Enter while you play."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
         {"qtv_buffertime", "Watching over QTV: seconds kept in hand, so that a slow moment of the network does not stop the picture."},
@@ -267,6 +278,7 @@ const char* optionHint(const std::string& cmd) {
         {"vid_minimize_on_focus_loss", "For full screen, when another window takes the keyboard."},
         {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
         {"fx_explosions", "Plasma: glowing balls and waves. Fire and smoke: flames, smoke and sparks."},
+        {"fov_natural", "A wide field of view without stretched sides: what is at the edge keeps its shape, and the middle grows. It draws more pixels, so it costs FPS."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
@@ -461,7 +473,7 @@ struct Screens::Impl {
     bool scoreHead = true, scoreBorder = true;
     bool grouped = false, dense = false;
     std::string spectators, spectatorLabel, speed, crossColor = "#ffffffd0", crossSize = "22dp";
-    std::string conInput;
+    std::string conInput, conAfter;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
     bool myPlayer = true;
@@ -1027,6 +1039,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     registerRuns(cc);
     cc.Bind("lines", &m.conLines);
     cc.Bind("input", &m.conInput);
+    cc.Bind("after", &m.conAfter);
     m.conModel = cc.GetModelHandle();
 
     ctx.SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.f);  // the console's at-bottom check sees the whole step
@@ -1496,6 +1509,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
             step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
+            bar("video", "Natural wide view", "fov_natural_scale", real("fov_natural_scale"), 1, 1, "fov_natural", var("fov_natural") != "0"),
             words("video", "Upscaling and sharpness", "renderscale", [&] {
                 std::vector<Swatch> s;
                 for (const auto& [name, v] : {std::pair{"Performance", 50}, std::pair{"Balanced", 59}, std::pair{"Quality", 67}, std::pair{"Ultra quality", 77}, std::pair{"Native", 100}, std::pair{"Sharper", 150}, std::pair{"Sharpest", 200}})
@@ -1652,6 +1666,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("arsenal", "Show the weapon chosen for the next shot", "r_viewpreselgun", var("r_viewpreselgun") != "0", "On", "Off"),
             pick("efeitos", "View bob", "cl_bob", bobText(settings.viewBob), {{"Off", "0"}, {"A little", "0.01"}, {"As in Quake", "0.02"}, {"Strong", "0.04"}}),
             pick("jogador", "Send each move again (against packet loss)", "cl_c2sdupe", var("cl_c2sdupe"), {{"Off", "0"}, {"Once", "1"}, {"Twice", "2"}, {"Three times", "3"}}),
+            pick("jogador", "Play with the ping of", "cl_delay_packet_target", var("cl_delay_packet_target"), {{"My own", "0"}, {"25 ms", "25"}, {"50 ms", "50"}, {"75 ms", "75"}, {"100 ms", "100"}, {"150 ms", "150"}}),
             toggle("jogador", "Steady sending to the server", "cl_steadysend", var("cl_steadysend") != "0", "On", "Off"),
             toggle("jogador", "When the player you watch dies", "cl_track_killer", var("cl_track_killer") != "0", "Go to the killer", "Stay"),
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
@@ -1723,6 +1738,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
             pick("interface", "Open the client at", "cl_onload", var("cl_onload"), {{"Home", "menu"}, {"Servers", "browser"}, {"Demos", "demos"}, {"Console", "console"}}),
+            toggle("interface", "Remember what I type in the console", "cl_savehistory", var("cl_savehistory") != "0", "On", "Off"),
+            toggle("interface", "Alt+Enter changes full screen", "sys_disable_alt_enter", var("sys_disable_alt_enter") == "0", "On", "Off"),
             toggle("interface", "Save my settings", "cfg_autosave", var("cfg_autosave") != "0", "At every change", "Only when I ask"),
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
@@ -2339,8 +2356,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
     bool newLines = false;
     if (console.open) {
-        sync(m.conModel, "input", m.conInput, console.input);
-        // ponytail: the last 40 lines are shown, no scrollback paging yet
+        sync(m.conModel, "input", m.conInput, consoleHead(console));
+        sync(m.conModel, "after", m.conAfter, console.input.substr(console.cursor()));
         const auto tail = consoleTail(console);
         newLines = tail != m.conLines;
         sync(m.conModel, "lines", m.conLines, tail);
@@ -2370,11 +2387,16 @@ void Screens::showConsole(const Console& console) {
     // opening: current lines, layout, then the newest line, all before the rest of this event batch is routed
     const auto tail = consoleTail(console);
     sync(m.conModel, "lines", m.conLines, tail);
-    sync(m.conModel, "input", m.conInput, console.input);
+    sync(m.conModel, "input", m.conInput, consoleHead(console));
+    sync(m.conModel, "after", m.conAfter, console.input.substr(console.cursor()));
     if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     d->PullToFront();
     m.ui->context().Update();
     if (Rml::Element* log = d->GetElementById("log")) log->SetScrollTop(log->GetScrollHeight());
+}
+
+void Screens::scrollConsole(int pages) {
+    if (Rml::Element* log = impl_->conDoc->GetElementById("log")) log->SetScrollTop(log->GetScrollTop() + static_cast<float>(pages) * log->GetClientHeight() * 0.8f);
 }
 
 bool Screens::consoleShown() const {

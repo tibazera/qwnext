@@ -20,6 +20,7 @@
 #include <cstdlib>
 #include <string_view>
 #include <thread>
+#include <utility>
 
 namespace qw {
 namespace {
@@ -109,6 +110,12 @@ void QtvStream::take(std::vector<uint8_t>& into) {
     into.insert(into.end(), line_->got.begin(), line_->got.end());
     line_->got.clear();
 }
+void QtvStream::tell(const std::string& command) {  // a length that counts itself, 1 for a command, the text and its zero
+    if (command.empty() || command.size() > 1000) return;
+    const size_t n = command.size() + 4;
+    const std::lock_guard lock(line_->mutex);
+    if (line_->out.size() < 8192) line_->out += {static_cast<char>(n & 255), static_cast<char>(n >> 8), '\x01'}, line_->out += command, line_->out += '\0';
+}
 bool QtvStream::over() { const std::lock_guard lock(line_->mutex); return line_->over; }
 std::string QtvStream::error() { const std::lock_guard lock(line_->mutex); return line_->error; }
 
@@ -142,6 +149,11 @@ void QtvStream::run(Line& line, const QtvAddress& to, std::string name, const st
     uint8_t buf[16384];
     auto heard = Clock::now();
     while (!line.stop) {
+        if (begun && sent == ask.size()) {
+            const std::lock_guard lock(line.mutex);
+            ask = std::exchange(line.out, {});
+            sent = 0;
+        }
         pollfd p{};
         p.fd = s;
         p.events = static_cast<short>(POLLIN | (sent < ask.size() ? POLLOUT : 0));

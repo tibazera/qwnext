@@ -13,12 +13,17 @@ while p+2<=len(d):
 s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(('127.0.0.1',port)); s.listen(1); s.settimeout(60)
 c,_=s.accept(); q=b''
 while b'\n\n' not in q: q+=c.recv(999)
-print(q,flush=True); c.sendall(b'QTVSV 1\nBEGIN: test\n\n'); z=time.time()
+print(q,flush=True); q=b''; c.sendall(b'QTVSV 1\nBEGIN: test\n\n'); z=time.time()
 try:
     for t,a,b in recs:
         if t>drop: break
         w=z+t+(sl if t>sa else 0)-time.time()
         if w>0: time.sleep(w)
         c.sendall(d[a:b])
+        try:q+=c.recv(999,socket.MSG_DONTWAIT) if hasattr(socket,'MSG_DONTWAIT') else b''
+        except BlockingIOError: pass
+        while len(q)>3 and len(q)>=(n:=struct.unpack_from('<H',q)[0]):  # chat of the viewer: said back as a proxy does
+            m,q=q[3:n-1],q[n:]; print(m,flush=True); w,_,x=m.partition(b' ')
+            x=bytes([8,3])+b'#0:qtv_'+w+b':#7:viewer: '+x.strip(b'"')+b'\n\0'; c.sendall(bytes([0,6])+struct.pack('<I',len(x))+x)
 except OSError as e: print('gone',e)
 c.close()

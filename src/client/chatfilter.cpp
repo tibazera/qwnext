@@ -11,6 +11,24 @@ const char* chatSound(ChatLine::Kind kind, bool fromSpectator, int custom) {
     return kind == ChatLine::kTeam ? "s_mm2" : "s_mm1";
 }
 
+std::string qtvChat(const std::string& text) {
+    size_t at = 0, who = std::string::npos;
+    bool game = false;
+    while (at < text.size() && text[at] == '#') {
+        const size_t id = text.find_first_not_of("0123456789", at + 1);
+        if (id == at + 1 || id == std::string::npos || text[id] != ':') break;
+        const size_t end = text.find(':', id + 1);
+        if (end == std::string::npos) break;
+        const std::string name = text.substr(id + 1, end - id - 1);
+        if (name.starts_with("qtv_say")) game = name.ends_with("_game");
+        else who = id + 1;
+        at = end + 1;
+        if (who != std::string::npos && text.compare(at, 2, " #") != 0) break;  // the name; more of them when proxies are chained
+        at += at < text.size() && text[at] == ' ';
+    }
+    return who == std::string::npos ? text : (game ? "[QTV to the game] " : "[QTV] ") + text.substr(who);
+}
+
 ChatLine readChat(const std::string& plain, const std::vector<std::string>& names) {
     ChatLine best;
     size_t length = 0;

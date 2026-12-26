@@ -23,6 +23,7 @@ public:
     explicit DemoPlayer(const std::string& path);
     DemoPlayer(std::unique_ptr<QtvStream> stream, double buffer);  // a game going on: plays `buffer` seconds behind what has arrived
     bool live() const { return stream_ != nullptr; }
+    void tell(const std::string& command) { if (stream_) stream_->tell(command); }  // live: chat to the proxy
     double ahead() const { return tailTime_ - clock_; }  // live: seconds that have arrived and are still to be shown
     bool ok() const { return error_.empty(); }
     const std::string& error() const { return error_; }  // file or parse failure, with the reason

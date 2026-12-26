@@ -467,6 +467,15 @@ Seis imagens no lugar das nuvens, com os nomes do ezQuake: `env/` ou `gfx/env/`,
 
 `Renderer::setFastSky(true)` faz as superfícies de céu (kind 2) serem desenhadas como kind 4. O `world.frag` pinta essas superfícies com a cor média da textura do céu, lida da menor mip (`textureLod` em 16), com a gama aplicada e sem as duas camadas rolando. O cliente repassa a opção a cada quadro, e ela aparece na aba Vídeo como "Céu simples".
 
+### Visão ampla natural (`fov_natural`, padrão 0)
+
+Com campo de visão largo a projeção comum estica o que está nos lados: a 130° um jogador na borda aparece mais de duas vezes mais largo. `fov_natural 1` (Vídeo, "Natural wide view") troca a projeção pela de Panini: linhas verticais continuam retas, o que está nos lados mantém a forma e o centro cresce. `fov_natural_scale` vai de 0 (comum) a 1 (inteira).
+
+- **Como:** a cena, com todos os efeitos, vai para `broad_`, maior que a janela, e `wide.frag` a curva para o tamanho da janela antes da HUD, que fica como estava. A imagem maior (até 1,6 vez por lado, `Wide::zoom`) paga a nitidez do centro; perto dos lados cada pixel é a média dos que ele cobre.
+- **Custo:** a 130° são 2,6 vezes mais pixels de cena. `renderscale` vale sobre a imagem maior e devolve o fps.
+- **Os quatro cantos mostram o mesmo que antes**, então não se vê nada além do que o `fov` já dava. O limite do `fov` passou de 130 para 140, igual ao do ezQuake.
+- **Nomes e números sobre jogadores** seguem a mesma conta (`Wide::place` em `camera.h`). Com a tela dividida a opção não vale.
+
 ### Paredes simples (`r_drawflat`)
 
 Superfícies comuns do mundo (kind 0) viram kind 5, multiplicadas pelo lightmap e pelas luzes dinâmicas. Os valores são os do ezQuake: 1 tudo, 2 só pisos e tetos (normal com |z| > 0,5), 3 só paredes. `r_floorcolor` e `r_wallcolor` dão a cor ("R G B"); vazias, o padrão, cada superfície fica com a cor média da textura (menor mip). `setDrawFlat` leva as duas ao `world.frag` em `pc.tint` (x piso, y parede, em 0xRRGGBB; -1 cor média, -2 com textura). Água e céu continuam como antes. O `r_drawflat_mode` do ezQuake não existe. O ruleset `mtfl` desliga tudo para quem joga.
@@ -508,6 +517,8 @@ Todos definem `cl_muzzleflash`, `r_explosionlight` e `r_rocketlight`, para sair 
 O perfil não mexe em `r_shaftlook`: o raio é escolha do jogador, e os dois ficam no menu.
 
 **Brilho sem estourar o branco:** `fx.frag` cobre o fundo na proporção da cor somada, e `world.frag` limita a luz dinâmica ao que falta para o branco; assim explosão e raio aparecem também sobre parede clara. Normal de triângulo menor que um pixel vale "para cima" (`facing`), e o raio fino tem coordenada de textura que varia ao longo dele: sem isso o filtro de textura devolvia pontos pretos.
+
+**Cáusticas em paredes:** as duas projeções (yz e xz) são misturadas pela direção da parede. Escolher só a do eixo mais próximo chiava nas paredes a 45°, comuns em mapas redondos.
 
 ### Resolução alvo dos benchmarks
 

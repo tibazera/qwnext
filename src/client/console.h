@@ -2,6 +2,7 @@
 // commands (connect, playdemo, name...), the console only keeps text and splits command lines.
 #pragma once
 
+#include <algorithm>
 #include <deque>
 #include <string>
 #include <vector>
@@ -17,9 +18,10 @@ inline void popUtf8(std::string& s) {
 
 class Console {
 public:
-    static constexpr size_t kMaxLines = 200;
+    static constexpr size_t kMaxLines = 200, kMaxInput = 1024;
     bool open = false;
     std::string input;
+    size_t after = 0;            // bytes of the input that stand after the cursor
     std::string* log = nullptr;  // match_auto_logconsole: every line goes here too
 
     void print(const std::string& line);  // splits on '\n', drops the oldest past kMaxLines
@@ -27,9 +29,19 @@ public:
     void clear() { lines_.clear(); }
     // Takes the input line: echoes it, keeps it in history, returns it.
     std::string submit();
+    void write(const std::string& line) { input = line; after = 0; }
+    // Editing at the cursor. insert() takes one line: what comes after a line break of a pasted text is left out, so
+    // that a paste never runs or joins commands by itself.
+    size_t cursor() const { return input.size() - std::min(after, input.size()); }
+    void insert(const std::string& text);
+    void erase(bool forward);
+    void move(int to);           // -1 and 1 a character, -2 the beginning, 2 the end
+    // The history as text, one command a line, without the ones that carry a password; and back.
+    std::string history() const;
+    void remember(const std::string& text);
     void historyUp();
     void historyDown();
-    // Tab on the first word: extends it to the longest common prefix of the matching names (a space after a single
+    // Tab on the last word, with the cursor at the end: extends it to the longest common prefix of the matching names (a space after a single
     // match); when that adds nothing and several match, prints them.
     void complete(const std::vector<std::string>& names);
 

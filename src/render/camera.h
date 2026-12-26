@@ -70,4 +70,20 @@ inline Mat4 fromPicture(const Camera& c, float aspect, float zNear = 4, float zF
     return {r[0] * tx, r[1] * tx, r[2] * tx, 0, -u[0] * ty, -u[1] * ty, -u[2] * ty, 0, 0, 0, 0, 1 / b, f[0], f[1], f[2], -a / b};
 }
 
+// fov_natural (wide.frag): from the flat picture to the Panini one. d: 0 = flat, 1 = all of it.
+struct Wide {
+    float d = 0, tx = 1, edge = 1;
+    Wide(float strength, float fovX) : d(strength), tx(std::tan(fovX * 3.14159265358979f / 360)) {
+        const float c = 1 / std::sqrt(1 + tx * tx);
+        edge = (d + 1) * tx * c / (d + c);
+    }
+    float zoom() const { return tx / edge; }  // how much larger the middle gets
+    // u, v: tangents to the right and up. They become places in the picture, -1 to 1 across it; v on the scale of u.
+    void place(float& u, float& v) const {
+        const float c = 1 / std::sqrt(1 + u * u), s = (d + 1) / (d + c);
+        u = s * u * c / edge;
+        v = s * v * c / edge;
+    }
+};
+
 }  // namespace qw

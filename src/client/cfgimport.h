@@ -10,7 +10,7 @@ namespace qw {
 
 struct CfgImport {
     std::vector<std::string> commands;  // QWNext console lines, in file order (colours last)
-    std::vector<std::string> notes;     // values changed on the way ("fov 150 -> 130")
+    std::vector<std::string> notes;     // values changed on the way ("fov 150 -> 140")
     int aliases = 0;            // among the commands
     int binds = 0, execs = 0;   // binds to commands that QWNext does not know (imported all the same: the server may know them), and other files (not read)
     std::vector<std::string> ignored;   // other variable names, file order, no repeats

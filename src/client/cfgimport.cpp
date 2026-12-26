@@ -115,7 +115,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "default_fov" && w.size() > 1) startFov = v;
             else if (key == "fov" && w.size() > 1) {
                 sawFov = true;
-                const int f = static_cast<int>(std::atof(v.c_str()) + 0.5), c = std::clamp(f, 60, 130);
+                const int f = static_cast<int>(std::atof(v.c_str()) + 0.5), c = std::clamp(f, 60, 140);
                 if (c != f) r.notes.push_back("fov " + v + " -> " + std::to_string(c));
                 r.commands.push_back("fov " + std::to_string(c));
             } else if (key == "vid_vsync" && w.size() > 1) r.commands.push_back(std::string("vsync ") + (on ? "1" : "0"));
@@ -174,7 +174,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
         for (const char* c : {"set r_drawflat \"1\"", "set r_floorcolor \"\"", "set r_wallcolor \"\""}) r.commands.push_back(c);
     for (const std::string& f : flat)
         if (f.rfind("r_skycolor", 0) == 0 ? flatSky : flatTurb) r.commands.push_back(f);
-    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 130)));
+    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 140)));
     if (own[0] >= 0 || own[1] >= 0) r.commands.push_back("color " + std::to_string(own[0] < 0 ? own[1] : own[0]) + " " + std::to_string(own[1] < 0 ? own[0] : own[1]));
     for (int k = 0; k < 2; ++k) {
         if (!sawColors[k]) continue;

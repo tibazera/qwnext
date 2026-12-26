@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <deque>
 #include <future>
 #include <memory>
 #include <optional>
@@ -181,6 +183,17 @@ public:
     }
     uint8_t nextImpulse_ = 0;
     int copies_ = 0, safeStrafe_ = 0;
+    // cl_delay_packet: what waits before it goes out or is read. In order, so a packet never passes the one before it.
+    struct Waiting { Clock::time_point due; std::vector<uint8_t> bytes; };
+    std::deque<Waiting> leaving_, held_;
+    int delayAdd_ = 0, delayTo_ = 0;
+    static void hold(std::deque<Waiting>& line, std::vector<uint8_t> bytes, double ms) {
+        const auto due = Clock::now() + std::chrono::microseconds(static_cast<int64_t>(std::max(ms, 0.0) * 1000));
+        line.push_back({line.empty() ? due : std::max(due, line.back().due), std::move(bytes)});
+    }
+    int dueIn(const std::deque<Waiting>& line, int wait) const {
+        return line.empty() ? wait : std::min(wait, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(line.front().due - Clock::now()).count()));
+    }
     SafeStrafe strafe_;
     int strafeRest() const {
         if (!parser_ || parser_->spectator) return 0;
@@ -782,7 +795,10 @@ void Session::sendMove() {
         }
     }
     auto pkt = chan_->transmit(w.buf);
-    for (int i = 0; i <= copies_; i++) sock_.send(server_, pkt.data(), pkt.size());  // the server drops a sequence it has seen
+    const bool later = (active_ && delayAdd_ && !delayTo_) || !leaving_.empty();
+    for (int i = 0; i <= copies_; i++)
+        if (later) hold(leaving_, pkt, active_ && !delayTo_ ? delayAdd_ * 0.5 : 0);
+        else sock_.send(server_, pkt.data(), pkt.size());  // the server drops a sequence it has seen
     ++packetsOut_;
     trace_.sent(static_cast<int>(pkt.size()), clock());
 }
@@ -964,13 +980,29 @@ bool Session::step(int maxWaitMs) {
             requestNew();
             reconnectPending_ = false;
         }
+        for (; !leaving_.empty() && leaving_.front().due <= Clock::now(); leaving_.pop_front())
+            sock_.send(server_, leaving_.front().bytes.data(), leaving_.front().bytes.size());
         int wait = std::min(maxWaitMs, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend_ - Clock::now()).count()));
-        idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
+        wait = dueIn(held_, dueIn(leaving_, wait));
+        const bool ripe = !held_.empty() && held_.front().due <= Clock::now();
+        if (ripe) {
+            buf = std::move(held_.front().bytes);
+            from = server_;
+            held_.pop_front();
+            idle_ = false;
+        } else idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
         if (idle_) {
             if (Clock::now() - lastRecv_ > std::chrono::seconds(opt_.timeout)) fail("timeout: nothing from the server for " + std::to_string(opt_.timeout) + " s");
             return true;
         }
         if (!(from == server_) || buf.size() < 4) return true;
+        if (!ripe && ((active_ && (delayAdd_ || delayTo_) && buf.size() >= 8) || !held_.empty())) {
+            uint32_t ack = 0;
+            if (buf.size() >= 8) std::memcpy(&ack, buf.data() + 4, 4);
+            const double trip = (clock() - sentAt_[ack & static_cast<uint32_t>(kUpdateMask)]) * 1000;
+            hold(held_, buf, !active_ ? 0 : delayTo_ ? delayTo_ - trip : delayAdd_ * 0.5);
+            return true;
+        }
         lastRecv_ = Clock::now();
         if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
             if (buf.size() > 11 && buf[4] == 'n' && std::memcmp(buf.data() + 5, "\\chunk", 6) == 0) {
@@ -1140,13 +1172,14 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::setDelay(int add, int to) { s_->delayAdd_ = std::clamp(add, 0, 150); s_->delayTo_ = std::clamp(to, 0, 155); }
 void LiveSession::setSafeStrafe(int least) { s_->safeStrafe_ = std::clamp(least, 0, 100); }
 void LiveSession::setCopies(int more) { s_->copies_ = std::clamp(more, 0, 3); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
 bool LiveSession::stopRecord() { return s_->stopRecord(); }
-void LiveSession::rcon(const std::string& p, const std::string& c) { s_->rcon("rcon " + p + " " + c); }
+void LiveSession::rcon(const std::string& p, const std::string& c, bool hashed) { s_->rcon(rconLine(p, c, hashed ? static_cast<uint64_t>(std::time(nullptr)) : 0) + '\0'); }  // the server reads up to a zero
 bool LiveSession::recording() const { return s_->recording(); }
 PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }

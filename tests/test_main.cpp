@@ -985,6 +985,15 @@ static void testViewParts() {
     assert((qw::viewPart(0, 2, 1920, 1080) == P{0, 0, 959, 1080}) && (qw::viewPart(1, 2, 1920, 1080) == P{961, 0, 959, 1080}));
     assert((qw::viewPart(3, 4, 1920, 1080) == P{961, 541, 959, 539}) && (qw::viewPart(2, 3, 1920, 1080) == P{0, 541, 959, 539}));
     for (size_t k = 0; k < 4; k++) { const P p = qw::viewPart(k, 4, 641, 361); assert(p[0] + p[2] <= 641 && p[1] + p[3] <= 361); }
+    for (const float d : {0.0f, 0.5f, 1.0f}) {  // the edge and the corner stay where they are; the middle grows; nothing passes the edge
+        const qw::Wide w(d, 130);
+        float u = w.tx, v = w.tx / 2;
+        w.place(u, v);
+        assert(std::fabs(u - 1) < 1e-4f && std::fabs(v - 0.5f) < 1e-4f);
+        u = 0.01f, v = 0;
+        w.place(u, v);
+        assert(std::fabs(u * w.tx / 0.01f - w.zoom()) < 1e-3f && (d == 0 ? std::fabs(w.zoom() - 1) < 1e-5f : w.zoom() > 1.2f));
+    }
     assert(std::fabs(qw::partFov(90, 2, 2) - 90) < 0.01f && std::fabs(qw::partFov(90, 2, 1) - 53.13f) < 0.01f);
 }
 
@@ -1751,6 +1760,19 @@ static void testConsole() {
     c.historyDown();
     c.historyDown();
     assert(c.input.empty());
+    c.insert("cole\xC3\xA7" "ao\r\nquit");  // a paste is one line and never runs the next
+    c.move(-1); c.move(-1); c.erase(false);
+    assert(c.input == "coleao" && c.cursor() == 4);
+    c.insert("X"); c.move(-2); c.erase(true); c.move(2); c.erase(true);
+    assert(c.input == "oleXao" && !c.after);
+    c.write("set fu"); c.complete(names);
+    assert(c.input == "set fullscreen ");
+    for (const char* line : {"rcon_password abc", "setinfo Password x", "connect host"}) c.write(line), c.submit();
+    assert(c.history() == "name foo\nquit\nconnect host\n");
+    qw::Console later;
+    later.remember(c.history());
+    later.historyUp();
+    assert(later.input == "connect host" && later.history() == c.history());
 }
 
 static void testQwReadable() {
@@ -1760,7 +1782,7 @@ static void testQwReadable() {
 static void testSettings() {
     qw::Settings s = qw::Settings::parse("name Te\"st\\Name1234567890xyz\r\nfullscreen 1\nhud 0\nbogus 9\nhud maybe\nvsync 0\nfov 110\nfov 20\nfov 9x\n");
     assert(s.name == "TestName1234567" && s.fullscreen && !s.showHud && !s.vsync && s.fov == 110);
-    { int f = 0; assert(qw::Settings::parseFov("090", f) && f == 90 && !qw::Settings::parseFov("131", f) && !qw::Settings::parseFov(" 90", f) && f == 90); }
+    { int f = 0; assert(qw::Settings::parseFov("090", f) && f == 90 && !qw::Settings::parseFov("141", f) && !qw::Settings::parseFov(" 90", f) && f == 90); }
     { int c = -1; assert(qw::Settings::parseColors("4 13", c) && c == qw::colorPair(4, 13) && !qw::Settings::parseColors("4 35", c) && qw::Settings::parseColors("17 34", c) && c == qw::colorPair(17, 34) && qw::Settings::parseColors("4", c) && c == qw::colorPair(4, 4) && !qw::Settings::parseColors("4 1x", c) && qw::Settings::parseColors("off", c) && c == -1); }
     { int v = 100; assert(qw::Settings::parseScale("50", v) && v == 50 && !qw::Settings::parseScale("24", v) && !qw::Settings::parseScale("201", v) && v == 50 && qw::Settings::parseScale("200", v)); }
     s.renderScale = 60;
@@ -2069,6 +2091,13 @@ static void testBrowserParse() {
 }
 
 static void testQtv() {
+    assert(qw::sha1Hex("abc") == "A9993E364706816ABA3E25717850C26C9CD0D89D" && qw::sha1Hex("") == "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709");
+    assert(qw::sha1Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "84983E441C3BD26EBAAE4AA1F95129E5E54670F1");
+    assert(qw::rconLine("pw", "say  \"a b\"", 0) == "rcon pw say a b ");
+    assert(qw::rconLine("pw", "status", 0x0102) == "rcon " + qw::sha1Hex("rcon pw0201000000000000 status ") + "0201000000000000 status ");
+    assert(qw::qtvChat("#0:qtv_say:#12:bob: hi: #1") == "[QTV] bob: hi: #1" && qw::qtvChat("#0:qtv_say_game:#3:bob: x") == "[QTV to the game] bob: x");
+    assert(qw::qtvChat("#2:proxy: #12:bob: hi") == "[QTV] bob: hi");
+    for (const char* same : {"bob: #1 hi", "#", "#1", "#1:", "#1:bob", "#:a: b", "#0:qtv_say: x"}) assert(qw::qtvChat(same) == same);
     const auto a = qw::QtvAddress::parse("2@inner:1@host.net");
     assert(a && a->stream == "2@inner:1" && a->host == "host.net:28000");  // chained proxies; the usual port
     assert(qw::QtvAddress::parse("host:1")->stream.empty());
@@ -2452,7 +2481,7 @@ static void testCfgImport() {
         "// comment\r\nname                \"tiba x\"\r\nFOV \"150\"\nvid_vsync \"0\"; bind mouse1 +attack\nalias +a \"x;y\"\n"
         "teamtopcolor \"13\"\nteambottomcolor \"-1\"\nenemytopcolor \"-1\"\nenemybottomcolor \"-1\"\nnoskins \"2\"\n"
         "gl_turbalpha \"0.05\"\ngl_anisotropy \"9\"\ngl_multisamples \"0\"\nteamskin \"../evil\"\ngl_clear \"1\"\ngl_clear \"0\"\nexec foo.cfg\n");
-    const std::vector<std::string> want = {"name \"tiba x\"", "fov 130", "vsync 0", "bind mouse1 \"+attack\"", "alias +a \"x;y\"", "noskins 0", "r_wateralpha 0.10", "r_anisotropy 8", "r_msaa 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
+    const std::vector<std::string> want = {"name \"tiba x\"", "fov 140", "vsync 0", "bind mouse1 \"+attack\"", "alias +a \"x;y\"", "noskins 0", "r_wateralpha 0.10", "r_anisotropy 8", "r_msaa 0", "teamskin off", "teamcolor 13 13", "enemycolor off"};
     assert(im.commands == want);
     assert(im.binds == 1 && im.aliases == 1 && im.execs == 1 && im.ignored == std::vector<std::string>{"gl_clear"} && im.notes.size() == 4);
 }

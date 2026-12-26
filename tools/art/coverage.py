@@ -1,6 +1,6 @@
 """How much of each map our textures cover, by visible area, and what is missing the most.
 
-usage: python coverage.py BASEDIR [MAP...]   (BASEDIR holds id1/ and qw/textures; default: every deathmatch map found)
+usage: python coverage.py BASEDIR [MAP...]   (BASEDIR holds id1/, qw/ and qwnext/textures; default: every deathmatch map found)
 """
 import sys
 from pathlib import Path
@@ -10,8 +10,8 @@ from inventory import pak_files, read_map
 
 def main():
     base = Path(sys.argv[1])
-    files = pak_files(base / "id1") | pak_files(base / "qw")
-    have = {p.relative_to(base / "qw/textures").with_suffix("").as_posix().lower() for p in (base / "qw/textures").rglob("*") if p.suffix in (".jpg", ".png", ".tga")}
+    files = pak_files(base / "id1") | pak_files(base / "qw") | pak_files(base / "qwnext")
+    have = {p.relative_to(base / "qwnext/textures").with_suffix("").as_posix().lower() for p in (base / "qwnext/textures").rglob("*") if p.suffix in (".jpg", ".png", ".tga")}
     maps = sys.argv[2:] or sorted(n[5:-4] for n in files if n.startswith("maps/") and n.endswith(".bsp") and not n.startswith("maps/b_"))
     lack = {}
     for m in maps:

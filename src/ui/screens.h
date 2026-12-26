@@ -104,6 +104,7 @@ public:
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
+    void scrollConsole(int pages);  // PageUp -1, PageDown 1
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setDemos(std::vector<DemoFile> demos, bool hub = false);  // the Demos page list, newest first; hub: the ones of hub.quakeworld.nu
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).

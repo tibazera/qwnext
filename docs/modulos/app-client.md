@@ -17,6 +17,7 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 - **Teclas:** Espaço pausa e retoma uma demo gravada; no QTV passa para o próximo jogador, como o `+jump` de quem assiste; Tab passa para o próximo jogador atual, Esc sai.
 - **HUD provisório:** o título da janela mostra mapa, origem (demo), estado (playing, paused ou end), tempo da demo e nome do jogador acompanhado. O HUD em RmlUi (M2-D3) substitui isso.
 - **`--selftest S`:** toca a demo em 4x durante S segundos de relógio:
+  - `QWNEXT_TEST_AT=X,Y` (variável de ambiente) põe a janela do teste nesse ponto da área de trabalho, sem nunca tomar o foco; vale também para `--selftest-page` e `--timedemo`.
   - pausa aos 25% e confere que o relógio da demo não anda até os 35%;
   - retoma aos 35% e confere aos 40% que o relógio voltou a andar;
   - aos 50%, redimensiona a janela para 3/4;

@@ -36,6 +36,7 @@ public:
     QtvStream& operator=(const QtvStream&) = delete;
 
     void take(std::vector<uint8_t>& into);  // appends what has arrived since the last call
+    void tell(const std::string& command);  // to the proxy: say TEXT (who watches), say_game TEXT (who plays too)
     bool over();                            // the connection ended; what it sent before may still be there to take
     std::string error();                    // why, when it was not a plain end
 
@@ -43,6 +44,7 @@ private:
     struct Line {  // shared with the thread, which is left alone at the end: it may be waiting for a slow DNS
         std::mutex mutex;
         std::vector<uint8_t> got;
+        std::string out;  // still to be sent
         std::string error;
         bool over = false;
         std::atomic<bool> stop{false};

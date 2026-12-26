@@ -174,9 +174,9 @@ void paint() {
     if (pc.lit > 0.5) {  // R_AddDynamicLights: (radius - distance) luxels per light; wpos is model space (moved doors: off)
         light = vec3(texture(lightmap, vec2(lmuv.x - (lmuv.x > 1.5 ? 2.0 : 0.0), lmuv.y)).rgb * 2.0 * dl.look.y);
         if (dl.more.y > 0.0 && lmuv.x > 1.5) {
-            vec3 an = abs(cross(dFdx(wpos), dFdy(wpos)));
-            vec2 p = an.z > max(an.x, an.y) ? wpos.xy : an.x > an.y ? wpos.yz : wpos.xz;
-            float net = caustic(p);
+            vec3 an = abs(facing());
+            // walls: both sides mixed; taking the nearest axis flickers on a wall that stands at 45 degrees
+            float net = an.z > 0.707 ? caustic(wpos.xy) : mix(caustic(wpos.yz), caustic(wpos.xz), smoothstep(0.3, 0.7, an.y * an.y / max(an.x * an.x + an.y * an.y, 1e-6)));
             light = light * (1.0 + dl.more.y * (net - 0.35)) + dl.more.y * net * 0.12;  // the second part shows where the map has no light
         }
         if (dl.more.x > 0.0 && pc.eye.z > wpos.z) {  // floors: what is seen from above

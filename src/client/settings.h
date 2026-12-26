@@ -55,7 +55,7 @@ struct Settings {
     bool vsync = false;  // off: the answer to the mouse comes first
     bool lowLatency = true;  // r_lowlatency: AMD Anti-Lag 2 where the driver has it
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
-    static constexpr int kFovMin = 60, kFovMax = 130;
+    static constexpr int kFovMin = 60, kFovMax = 140;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range
     int renderScale = 100;  // percent of the window the 3D scene is drawn at, kScaleMin..kScaleMax
     static constexpr int kScaleMin = 25, kScaleMax = 200;

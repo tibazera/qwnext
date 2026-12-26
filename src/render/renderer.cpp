@@ -43,6 +43,7 @@
 #include "post.frag.h"
 #include "fsr.frag.h"
 #include "fxaa.frag.h"
+#include "wide.frag.h"
 #include "motion.frag.h"
 #include "motion.vert.h"
 #include "motion_camera.frag.h"
@@ -507,6 +508,7 @@ public:
         keep(easuPipeline_, createPipeline(post_vert, sizeof(post_vert), fsr_frag, sizeof(fsr_frag), Kind::Post, postLayout_, kLdr));
         keep(rcasPipeline_, createPipeline(post_vert, sizeof(post_vert), fsr_frag, sizeof(fsr_frag), Kind::PostDepth, postLayout_, kLdr));
         keep(fxaaPipeline_[0], createPipeline(post_vert, sizeof(post_vert), fxaa_frag, sizeof(fxaa_frag), Kind::Post, postLayout_, kLdr));
+        keep(widePipeline_, createPipeline(post_vert, sizeof(post_vert), wide_frag, sizeof(wide_frag), Kind::PostDepth, postLayout_, kLdr));
         keep(fxaaPipeline_[1], createPipeline(post_vert, sizeof(post_vert), fxaa_frag, sizeof(fxaa_frag), Kind::PostDepth, postLayout_, kLdr));
         fxBuf_ = createBuffer(kMaxFx * sizeof(FxParticle), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
         cleanup_.push_back([this] { destroy(fxBuf_); });
@@ -514,15 +516,15 @@ public:
         si.magFilter = si.minFilter = VK_FILTER_NEAREST;
         VK(vkCreateSampler(dev_, &si, nullptr, &depthSampler_));
         cleanup_.push_back([this] { vkDestroySampler(dev_, depthSampler_, nullptr); });
-        VkDescriptorPoolSize fps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kBloomLevels + 8};
+        VkDescriptorPoolSize fps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, kBloomLevels + 9};
         VkDescriptorPoolCreateInfo fpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
         fpi.maxSets = fps.descriptorCount;
         fpi.poolSizeCount = 1;
         fpi.pPoolSizes = &fps;
         VK(vkCreateDescriptorPool(dev_, &fpi, nullptr, &targetPool_));
         cleanup_.push_back([this] { if (!idleFailed_) vkDestroyDescriptorPool(dev_, targetPool_, nullptr); });
-        VkDescriptorSet* targetSets[kBloomLevels + 8] = {&underSet_, &smoothSet_, &depthSet_, &hdrSet_, &skySet_, &sceneSet_, &easuSet_, &boxSet_};
-        for (uint32_t i = 0; i < kBloomLevels; i++) targetSets[i + 8] = &bloomSets_[i];
+        VkDescriptorSet* targetSets[kBloomLevels + 9] = {&wideSet_, &underSet_, &smoothSet_, &depthSet_, &hdrSet_, &skySet_, &sceneSet_, &easuSet_, &boxSet_};
+        for (uint32_t i = 0; i < kBloomLevels; i++) targetSets[i + 9] = &bloomSets_[i];
         for (VkDescriptorSet* ts : targetSets) {
             VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
             ai.descriptorPool = targetPool_;
@@ -1235,6 +1237,7 @@ public:
         }
     }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
+    void setWide(float strength, float larger) override { wide_ = std::clamp(strength, 0.0f, 1.0f), larger_ = std::clamp(larger, 1.0f, 2.0f); }
     void setBloom(float strength) override { bloom_ = strength; }
     void addFx(const std::vector<FxParticle>& fresh, float clock, bool clear) override {
         if (clear) fxTail_ = fxHead_;
@@ -1623,6 +1626,7 @@ private:
     void destroyTarget() {
         if (!dev_) return;
         destroy(color_);
+        destroy(broad_);
         destroy(depth_);
         destroy(scene_);
         destroy(easu_);
@@ -1966,12 +1970,19 @@ private:
     }
 
     void ensureTarget(uint32_t w, uint32_t h) {
-        const uint32_t dw = std::max(w, w * scale_ / 100), dh = std::max(h, h * scale_ / 100);  // above 100% the scene is the larger one
-        if (color_.img && color_.w == w && color_.h == h && depth_.w == dw && depth_.h == dh) return;
+        const bool wide = bends();
+        const uint32_t fw = wide ? uint32_t(float(w) * larger_) : w, fh = wide ? uint32_t(float(h) * larger_) : h;
+        const uint32_t dw = std::max(fw, fw * scale_ / 100), dh = std::max(fh, fh * scale_ / 100);  // above 100% the scene is the larger one
+        if (color_.img && color_.w == w && color_.h == h && !broad_.img == !wide && (!wide || (broad_.w == fw && broad_.h == fh)) && depth_.w == dw && depth_.h == dh) return;
         idleOrThrow();
         destroyTarget();
         color_ = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
                              VK_IMAGE_ASPECT_COLOR_BIT);
+        if (wide) {
+            broad_ = createImage(fw, fh, kLdr, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                                VK_IMAGE_ASPECT_COLOR_BIT);
+            writeSet(wideSet_, broad_.view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        }
         depth_ = createImage(dw, dh, depthFormat_, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT);
         writeSet(depthSet_, depth_.view, depthSampler_, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL);
         readback_ = createBuffer(VkDeviceSize(w) * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT);
@@ -2209,8 +2220,26 @@ private:
             vkCmdResetQueryPool(cmd_, timePool_, 2 * frameIndex_, 2);
             vkCmdWriteTimestamp2(cmd_, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, timePool_, 2 * frameIndex_);  // once the frame before is done
         }
+        if (!broad_.img || !vbuf_.buf) return recordFlat(cam, entities, width, height, overlay);
+        {  // fov_natural: all of the above into a larger picture without the HUD, which is then bent into the window
+            struct Aside {
+                VkRenderer& r;
+                const bool lent = std::exchange(r.lent_, false);
+                explicit Aside(VkRenderer& r) : r(r) { std::swap(r.color_, r.broad_), r.inner_ = true; }
+                ~Aside() { std::swap(r.color_, r.broad_), r.inner_ = false, r.lent_ = lent; }
+            } aside(*this);
+            recordFlat(cam, entities, color_.w, color_.h, nullptr);
+        }
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_NONE,
+                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        drawWorld(cam, {}, width, height, color_.view, depth_.view, overlay, Pass::Wide);
+        finishScene();
+    }
+    bool bends() const { return wide_ > 0 && views_.empty(); }
+    void recordFlat(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height, const Overlay* overlay) {
+        imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | (inner_ ? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT : 0), VK_ACCESS_2_NONE,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
                      VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
@@ -2302,6 +2331,7 @@ private:
     }
     void finishScene() {
         jitter_[0] = jitter_[1] = 0;
+        if (inner_) return toSampled(color_.img);  // recordScene goes on with it
         if (lent_) imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR,
                                 VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, VK_ACCESS_2_NONE);
         else imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
@@ -2696,7 +2726,7 @@ private:
 
     // Scene: clear and draw it. Overlay: keep what color holds (the scaled-up scene). Composite: hdr_ and its bloom go into
     // color. Sharpen: easu_, sharpened, into color. Smooth: scene_, by FXAA. Each then draws the overlay, if given. keepDepth: the effects pass reads the depth afterwards.
-    enum class Pass { Scene, Overlay, Composite, Sharpen, Smooth };
+    enum class Pass { Scene, Overlay, Composite, Sharpen, Smooth, Wide };
     void drawWorld(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, VkImageView colorView, VkImageView depthView,
                    const Overlay* overlay, Pass pass = Pass::Scene, bool keepDepth = false, bool hdr = false) {
         if (pass != Pass::Scene) {  // this pass clears the depth the scene pass wrote
@@ -2779,6 +2809,15 @@ private:
         if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_ * 1.14f);  // the weight of the level that is not there
         else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, large_.img ? large_ : easu_, 1, large_.img ? 0.4f : 0.2f);  // AMD's own defaults, for FSR 2 and FSR 1
         else if (pass == Pass::Smooth) drawPost(fxaaPipeline_[1], sceneSet_, scene_, 0, kSmoothSpots);
+        else if (pass == Pass::Wide) {
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, widePipeline_);
+            const VkDescriptorSet bound[2] = {wideSet_, wideSet_};
+            vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, postLayout_, 0, 2, bound, 0, nullptr);
+            const float push[4] = {std::tan(cam.fovX * 3.14159265358979f / 360), float(w) / float(h), wide_, 0};
+            static_assert(sizeof push == sizeof(PostPush));
+            vkCmdPushConstants(cmd_, postLayout_, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push, push);
+            vkCmdDraw(cmd_, 3, 1, 0, 0);
+        }
         else if (vbuf_.buf && pass == Pass::Scene) eachView(cam, entities, w, h, [&](const Camera& c, const std::vector<DrawEntity>& e, uint32_t vw, uint32_t vh) { drawScene(c, e, vw, vh, hdr); });  // no world yet (menu before any map): overlay only
         const bool later = parted && solidIn(overlay);
         if (overlay && !overlay->draws.empty() && !later) drawOverlay(*overlay, w, h);
@@ -3164,6 +3203,11 @@ private:
     bool askedPixels_ = false;
     Image smooth_;  // FXAA before FSR 1: the scene without its jagged edges; the two then change places
     VkDescriptorSet smoothSet_ = VK_NULL_HANDLE;
+    Image broad_;  // fov_natural: the 3D picture before it is bent, larger_ times the window
+    VkDescriptorSet wideSet_ = VK_NULL_HANDLE;
+    VkPipeline widePipeline_ = VK_NULL_HANDLE;
+    float wide_ = 0, larger_ = 1;
+    bool inner_ = false;  // recordFlat draws into broad_
     VkPipeline fxaaPipeline_[2] = {};  // into an image of its own; into the final picture, under the overlay
     VkSampler depthSampler_ = VK_NULL_HANDLE;
     VkDescriptorPool targetPool_ = VK_NULL_HANDLE;

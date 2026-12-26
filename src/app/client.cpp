@@ -242,8 +242,13 @@ int main(int argc, char** argv) {
     };
     if (keepsPlace && winVar("vid_win_save_size") != "0")
         if (const int sw = std::atoi(winVar("vid_win_width").c_str()), sh = std::atoi(winVar("vid_win_height").c_str()); sw >= 320 && sh >= 200 && sw <= 16384 && sh <= 16384) w = sw, h = sh;
-    SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+    // QWNEXT_TEST_AT "X,Y": where a test puts its window, which then never takes the focus
+    int testX = 0, testY = 0;
+    const char* where = std::getenv("QWNEXT_TEST_AT");
+    const bool testAt = (selftest > 0 || !pageOut.empty() || timedemo) && where && std::sscanf(where, "%d,%d", &testX, &testY) == 2;
+    SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0) | (testAt ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
+    if (testAt) SDL_SetWindowPosition(win, testX, testY), SDL_ShowWindow(win);
     if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetEventFilter(onlyOwn, nullptr);
     if (keepsPlace && winVar("vid_win_save_pos") != "0" && !winVar("vid_xpos").empty() && !winVar("vid_ypos").empty()) {
         const SDL_Point at{std::atoi(winVar("vid_xpos").c_str()), std::atoi(winVar("vid_ypos").c_str())}, title{at.x + 100, at.y + 20};
@@ -607,6 +612,9 @@ int main(int argc, char** argv) {
     SDL_StartTextInput(win);
     qw::Console console;
     console.print("QWNext: console. Type help for the commands.");
+    const std::filesystem::path historyFile = qw::utf8Path(settingsPath).parent_path() / "console_history.txt";
+    const bool keepsHistory = selftest <= 0 && !timedemo && pageOut.empty();
+    if (std::ifstream in(historyFile, std::ios::binary); keepsHistory && in) console.remember({std::istreambuf_iterator<char>(in), {}});
     std::string lastStatus;
 
     Uint64 last = SDL_GetTicksNS(), started = last;
@@ -727,7 +735,7 @@ int main(int argc, char** argv) {
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
-        "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -968,7 +976,8 @@ int main(int argc, char** argv) {
             if (ps.servercount != tallied.server || (tallied.standby && !standby) || ps.now < tallied.now - 1) tally.clear();
             tallied = {ps.servercount, ps.now, standby};
         }
-        for (const qw::ServerPrint& print : lines) {
+        for (qw::ServerPrint print : lines) {
+            if (print.level == 3) print.text = qw::qtvChat(print.text);
             const std::string plain = qw::plainText(print.text);
             std::string line = cvarInt("scr_coloredtext") ? print.text : plain;
             if (print.level == 3 && chatFilter.hides(plain, names, teams, playing() ? me : -1, teamGame, wall, [&](const char* n) { return static_cast<double>(cvarFloat(n)); })) continue;
@@ -1505,6 +1514,16 @@ int main(int argc, char** argv) {
                     runCommand({"say", "side", "step", "aid", "(strafescript):", v == "0" ? "off" : "on"});
                 }
             }
+            if (n == "cl_delay_packet" || n == "cl_delay_packet_target") {  // two players with the same ping: said aloud, and never during a match
+                const bool to = n == "cl_delay_packet_target";
+                const int ms = std::atoi(v.c_str());
+                if (v.empty() || v.find_first_not_of("0123456789") != std::string::npos || v.size() > 3 || ms > (to ? 155 : 150)) { console.print(n + ": 0 to " + (to ? "155" : "150")); return; }
+                if (playing() && v != cvar(n).value_or("0")) {
+                    const auto st = parser()->serverinfo.find("status");
+                    if (st == parser()->serverinfo.end() || qw::lowerName(st->second) != "standby") { console.print(n + ": not during the match"); return; }
+                    runCommand({"say", "delay", "packet:", !ms ? "off" : (to ? "target ping " : "adding ") + v + " ms"});
+                }
+            }
             if (!cvar(n) && settings.cvars().contains(n)) { runCommand({n, v}); return; }
             if (settings.vars.size() >= 4096 && !settings.vars.contains(n)) { console.print("set: too many variables"); return; }
             if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);  // the default needs no line in the file
@@ -1686,7 +1705,7 @@ int main(int argc, char** argv) {
             if (c[0] == 'c') now = valueOf(k).value_or("");
             else if (const auto& list = c[0] == 'a' ? settings.aliases : settings.binds; list.contains(k)) now = list.at(k);
             console.open = true;
-            console.input = (c[0] == 'a' ? "alias " : c[0] == 'b' ? "bind " : "set ") + k + " \"" + now + "\"";
+            console.write((c[0] == 'a' ? "alias " : c[0] == 'b' ? "bind " : "set ") + k + " \"" + now + "\"");
             return;
         }
         if (c == "togglehud" || c == "move") {  // an element of the HUD by its name; togglehud: or any variable
@@ -1967,7 +1986,7 @@ int main(int argc, char** argv) {
             const std::string pass = cvar("rcon_password").value_or("");
             if (!session || w.size() < 2) console.print("usage: rcon COMMAND (connected, with rcon_password set)");
             else if (pass.empty()) console.print("rcon: set rcon_password first");
-            else session->rcon(pass, rest());
+            else session->rcon(pass, rest(), cvarInt("cl_crypt_rcon") != 0);
             return;
         }
         if (c == "hud_editor") {
@@ -2091,7 +2110,7 @@ int main(int argc, char** argv) {
             console.print(b);
             return;
         }
-        if (c == "help") console.print("commands: map NAME, connect HOST:PORT, playdemo FILE.qwd/.mvd, disconnect, name NAME, fullscreen/hud/vsync [0|1], fov [60-130], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NAME], noskins [0|1], importcfg FILE [apply], bind KEY [COMMAND], unbind KEY, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], observe HOST:PORT, track NAME, autotrack, pause, servers, clear, quit");
+        if (c == "help") console.print("commands: map NAME, connect HOST:PORT, playdemo FILE.qwd/.mvd, disconnect, name NAME, fullscreen/hud/vsync [0|1], fov [60-140], renderscale [25-100], teamcolor/enemycolor [off|T B], teamskin/enemyskin [off|NAME], noskins [0|1], importcfg FILE [apply], bind KEY [COMMAND], unbind KEY, volume [0-1], spectator [0|1], sensitivity N, gamma [0.3-1], observe HOST:PORT, track NAME, autotrack, pause, servers, clear, quit");
         else if (c == "map") {  // as in Quake: a game on this computer
             const std::string map = w.size() >= 2 ? w[1] : std::string();
             if (!qw::LocalServer::safeMap(map)) { console.print("map NAME: opens the map on this computer (e.g. map dm3)"); return; }
@@ -2406,15 +2425,23 @@ int main(int argc, char** argv) {
             ownFrag.clear();
             tempSeen = demo->parser().tempEventCount;
             demo->takePrints();
+        } else if (c == "qtvusers") {  // who is watching over QTV
+            const qw::SvcParser* ps = session ? &session->parser() : demo ? &demo->parser() : nullptr;
+            console.print("QTV viewers: " + std::to_string(ps ? ps->qtvUsers.size() : 0));
+            if (ps) for (const auto& [id, who] : ps->qtvUsers) console.print("  " + qw::qwReadable(who));
+        } else if (demo && demo->live() && (c == "say" || c == "say_team" || c == "say_game")) {  // the proxy passes it on
+            if (blank(rest())) return;
+            if (c == "say_team") console.print("There is no team on a QTV: say (who watches) or say_game (who plays too)");
+            else demo->tell(c + " \"" + qw::funChars(rest(), true) + "\"");
         } else if (c == "cmd") {  // cmd ARGS: straight to the server
             if (session && session->active() && w.size() > 1) session->forward(rest());
         } else if (c == "messagemode" || c == "messagemode2") {  // chat line: the console opens with say / say_team typed
             console.open = true;
-            console.input = c == "messagemode" ? "say " : "say_team ";
+            console.write(c == "messagemode" || (demo && demo->live()) ? "say " : "say_team ");
             swallowText = true;  // the key's own character
         } else if (c == "edit") {  // menu rows for text values: open the console with the command and its value typed
             console.open = true;
-            console.input = rest();
+            console.write(rest());
         } else if (c == "fullscreen") { if (toggleWanted(settings.fullscreen)) act(qw::Menu::Action::ToggleFullscreen); }
         else if (c == "hud") { if (toggleWanted(settings.showHud)) act(qw::Menu::Action::ToggleHud); }
         else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 200 percent
@@ -2434,7 +2461,7 @@ int main(int argc, char** argv) {
             if (!blank(v)) {
                 if (qw::Settings::parseFov(v, settings.fov)) {
                     saveSettings();
-                } else console.print("fov: use a number from 60 to 130");
+                } else console.print("fov: use a number from 60 to 140");
             }
             console.print("fov " + std::to_string(settings.fov));
         }
@@ -2737,6 +2764,7 @@ int main(int argc, char** argv) {
             screens->showConsole(console);
         } else if (c == "clear") console.clear();
         else if (c == "quit") quit = true;
+        else if (c == "gl_picmip" && !blank(rest())) runCommand({"gl_miptexlevel", std::to_string(std::clamp(std::atoi(rest().c_str()), 0, 3))});
         else if (const auto same = kSameHere.find(c); same != kSameHere.end()) {  // an ezQuake graphics name in the player's own aliases
             const std::string v = rest(), now = valueOf(same->second).value_or("");
             if (blank(v)) console.print(c + ": here it is " + same->second + " " + now);
@@ -3149,6 +3177,10 @@ int main(int argc, char** argv) {
                 saveSettings();
             }
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode != SDL_SCANCODE_GRAVE) swallowText = false;  // dead-key layouts
+            if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_RETURN && (ev.key.mod & SDL_KMOD_ALT) && !cvarInt("sys_disable_alt_enter")) {
+                if (!ev.key.repeat) act(qw::Menu::Action::ToggleFullscreen);
+                continue;
+            }
             if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.scancode == SDL_SCANCODE_GRAVE) {
                 if (!ev.key.repeat) {  // the key left of 1, whatever the layout prints on it
                     console.open = !console.open;
@@ -3195,16 +3227,45 @@ int main(int argc, char** argv) {
                     console.open = false;
                     screens->showConsole(console);
                 }
-                if (ev.key.key == SDLK_BACKSPACE) qw::popUtf8(console.input);
+                const bool ctrl = (ev.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_GUI)) && !(ev.key.mod & SDL_KMOD_ALT);
+                if (ev.key.key == SDLK_BACKSPACE) console.erase(false);
+                if (ev.key.key == SDLK_DELETE) console.erase(true);
+                if (ev.key.key == SDLK_LEFT) console.move(-1);
+                if (ev.key.key == SDLK_RIGHT) console.move(1);
+                if (ev.key.key == SDLK_HOME) console.move(-2);
+                if (ev.key.key == SDLK_END) console.move(2);
+                if (ev.key.key == SDLK_PAGEUP) screens->scrollConsole(-1);
+                if (ev.key.key == SDLK_PAGEDOWN) screens->scrollConsole(1);
+                if (ctrl && ev.key.key == SDLK_U) console.write("");
+                if (ctrl && ev.key.key == SDLK_C && !console.input.empty()) SDL_SetClipboardText(console.input.c_str());
+                if ((ctrl && ev.key.key == SDLK_V) || ((ev.key.mod & SDL_KMOD_SHIFT) && ev.key.key == SDLK_INSERT))
+                    if (char* text = SDL_GetClipboardText()) { console.insert(text); SDL_free(text); }
                 if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runText(console.submit());
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
-                if (ev.key.key == SDLK_TAB)
-                    console.complete(kCommands);
+                if (ev.key.key == SDLK_TAB) {  // the first word: commands, variables and aliases; then what that command takes
+                    const auto w = qw::Console::split(console.input);
+                    std::vector<std::string> names;
+                    const std::string first = w.empty() ? "" : w[0];
+                    const bool one = console.input.find(' ') == std::string::npos;
+                    if (one) names = kCommands;
+                    if (one || first == "set" || first == "toggle" || first == "describe" || first == "cvar_reset" || first == "inc" || first == "cvaredit") {
+                        for (const auto& [n, v] : qw::scriptDefaults()) names.push_back(n);
+                        for (const auto& [n, v] : settings.vars) names.push_back(n);
+                    }
+                    if (one || first == "unalias" || first == "aliasedit") for (const auto& [n, v] : settings.aliases) names.push_back(n);
+                    if (first == "cfg_load" || first == "cfg_delete" || first == "cfg_rename") names = cfgNames();
+                    if (first == "map" && !one && vfs)
+                        for (const std::string& f : vfs->folders("maps", true))
+                            if (f.size() > 4 && f.ends_with(".bsp") && f.rfind("b_", 0) != 0) names.push_back(f.substr(0, f.size() - 4));
+                    std::sort(names.begin(), names.end());
+                    names.erase(std::unique(names.begin(), names.end()), names.end());
+                    console.complete(names);
+                }
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
-                if (!swallowText && console.input.size() < 256) console.input += ev.text.text;
+                if (!swallowText) console.insert(ev.text.text);
                 swallowText = false;
                 continue;
             }
@@ -3524,6 +3585,7 @@ int main(int argc, char** argv) {
             play.tapped = 0;
             c.impulse = std::exchange(play.impulse, std::exchange(play.after, uint8_t{0}));
             session->setCopies(cvarInt("cl_c2sdupe"));
+            session->setDelay(cvarInt("cl_delay_packet"), cvarInt("cl_delay_packet_target"));
             session->setSafeStrafe(cvarInt("cl_safestrafe"));
             session->setCmd(c);
         };
@@ -4625,16 +4687,18 @@ int main(int argc, char** argv) {
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         const auto f1 = Clock::now();
         const bool gallery = assets && assets->map() == qw::kGalleryMap;
+        const qw::Wide bent(cvarInt("fov_natural") && split.empty() ? std::clamp(cvarFloat("fov_natural_scale"), 0.0f, 1.0f) : 0.0f, static_cast<float>(zoomed ? 50 : settings.fov));
         const auto project = [&, d2r = 3.14159265f / 180](const float at[3], float& sx, float& sy, float side = 0) {  // to pixels; SIDE: units to the right. The depth
             const float p = cam.angles[0] * d2r, y = cam.angles[1] * d2r;
             const float fw[3] = {std::cos(p) * std::cos(y), std::cos(p) * std::sin(y), -std::sin(p)};
             const float rt[3] = {std::sin(y), -std::cos(y), 0};
             const float up[3] = {rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]};
-            const float focal = (pw / 2.f) / std::tan((zoomed ? 50 : settings.fov) * d2r / 2);
             const float d[3] = {at[0] - cam.origin[0] + rt[0] * side, at[1] - cam.origin[1] + rt[1] * side, at[2] - cam.origin[2]};
             const float z = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
-            sx = pw / 2.f + (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z * focal;
-            sy = ph / 2.f - (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z * focal;
+            float u = (d[0] * rt[0] + d[1] * rt[1] + d[2] * rt[2]) / z, v = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / z;
+            bent.place(u, v);
+            sx = pw / 2.f * (1 + u);
+            sy = ph / 2.f - pw / 2.f * v;
             return z;
         };
         {  // scr_damage_floating, scr_damage_hitbeep: how much we took from whom
@@ -5048,6 +5112,8 @@ int main(int argc, char** argv) {
             bool fxClear = false;
             const std::vector<qw::FxParticle> fresh = effects.take(fxClear, collision ? &*collision : nullptr);
             r->addFx(fresh, effects.clock(scene.now), fxClear);
+            const float natural = cvarInt("fov_natural") ? std::clamp(cvarFloat("fov_natural_scale"), 0.0f, 1.0f) : 0.0f;
+            r->setWide(natural, std::min(qw::Wide(natural, static_cast<float>(settings.fov)).zoom(), 1.6f));  // of the setting, not of +zoom: nothing is made anew when it is pressed
             r->setBloom(settings.bloom ? 0.55f * std::clamp(cvarFloat("r_bloom_scale"), 0.02f, 1.0f) : 0.0f);
             float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;
             if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
@@ -5372,6 +5438,8 @@ int main(int argc, char** argv) {
     if (scriptsChanged) saveSettings();
     if (selftest <= 0 && !timedemo && pageOut.empty() && asText() != savedText)  // nothing is lost: cfg_load unsaved
         settings.save(utf8(qw::utf8Path(settingsPath).parent_path() / "unsaved.cfg"));
+    if (std::error_code ec; keepsHistory && !cvarInt("cl_savehistory")) std::filesystem::remove(historyFile, ec);
+    else if (const std::string typed = console.history(); keepsHistory && !typed.empty()) std::ofstream(historyFile, std::ios::binary) << typed;
     smoothPlayers.report("other players");
     smoothEntities.report("entities");
     if (hitBeeps || damageShown) std::printf("qwnext: %llu hit sounds, %llu damage numbers drawn\n", static_cast<unsigned long long>(hitBeeps), static_cast<unsigned long long>(damageShown));

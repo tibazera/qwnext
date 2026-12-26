@@ -93,6 +93,7 @@ Em `tests/test_main.cpp`:
 ## 4. Limites conhecidos e próximos passos
 - Não há fragmentação de pacotes grandes. O QW 28 não usa; o FTE negocia isso como `PROTOCOL_VERSION_FRAGMENT` ("FRAG"), que fica para depois do M1.
 - O byte de perda do `clc_move` leva a perda medida (`net().loss`), que o servidor repassa a todos: é o PL do nosso jogador no placar. Não contam como perda o pacote que o servidor segurou (choke) nem a resposta única a dois movimentos que saíram juntos (abaixo de 77 fps). Até 25/12/2026 ia sempre 0.
+- **`cl_delay_packet_target MS`** (0 a 155; menu Player, "Play with the ping of") segura o que chega até o ping dar esse valor, para igualar com quem está longe. **`cl_delay_packet MS`** (0 a 150) soma um valor fixo, metade em cada sentido. Os pacotes saem na ordem em que entraram (`hold`). A mudança é dita no chat e recusada durante a partida, como no ezQuake; falta o `_deviation`.
 - **`cl_c2sdupe 0..3`** (menu Player, "Send each move again") manda cada pacote de movimento de novo, contra perda. O servidor descarta a sequência repetida. Desligado por padrão: cada pacote já leva os três últimos movimentos.
 
 ## Envio regular (`cl_steadysend`)
