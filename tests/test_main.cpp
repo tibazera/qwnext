@@ -2325,7 +2325,22 @@ static void testBinds() {
     assert((qw::Console::statements("hud; say \"a;b\" // x") == std::vector<std::string>{"hud", " say \"a;b\" "}));
 }
 
+static void testVars() {  // the client keeps what it read until the version changes
+    qw::Vars a, b;
+    assert(a.version() == b.version());
+    a["x"] = "1";
+    const uint64_t one = a.version();
+    b["x"] = "2";
+    assert(one != 0 && one != b.version());
+    const qw::Vars copy = a;
+    assert(copy.version() == one && copy.at("x") == "1");
+    a.erase("x");
+    assert(a.version() != one && a.empty() && !a.contains("x"));
+    b.eraseIf([](const auto& kv) { return kv.second == "2"; });
+    assert(b.empty() && b.version() != a.version());
+}
 static void testCfgImport() {
+    testVars();
     using Lines = std::vector<std::string>;
     assert((qw::importEzCfg("bottomcolor \"4\"\ntopcolor \"13\"\ndefault_fov \"114\"\nshow_fps \"1\"\ncl_fakeshaft \"2\"\ngl_contrast \"1.2\"\nscr_teaminfo \"0\"\nruleset \"qcon\"\ns_ambientlevel \"0\"\n").commands ==
             Lines{"show_fps 1", "cl_fakeshaft 1", "set v_contrast \"1.2\"", "set hud_team \"0\"", "ruleset qcon", "set s_ambientlevel \"0\"", "fov 114", "color 13 4"}));

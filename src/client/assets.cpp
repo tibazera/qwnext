@@ -178,6 +178,7 @@ bool Assets::step(std::string& err, bool wait) {
         world_ = std::move(p.world);
         itemBrushes_ = std::move(p.itemBrushes);
         atlas_ = std::move(p.atlas);
+        lit_++;
         styles_.fill(1.0f);  // until animateLights sees the server's patterns
         fullbright_ = false;
         if (!r_.loadWorld(*world_, atlas_, palette_, err, p.ready)) { err = next_ + ": " + err; return false; }
@@ -244,6 +245,7 @@ bool Assets::animateLights(const std::array<std::string, 64>& patterns, double t
     if (now == styles_) return true;
     const auto [first, last] = updateLightmapAtlas(atlas_, *world_, now, styles_[0] < 0 ? nullptr : &styles_);
     styles_ = now;
+    lit_++;
     return first >= last || r_.updateLightmap(atlas_, err, first, last);
 }
 
@@ -656,14 +658,17 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         de.model = it->second.first;
         // static things that share a model (torches) do not flicker as one
         de.pose = mdlPose(*it->second.second, se.frame, t + (se.number >= kRdMaxEdicts ? se.number % 17 * 0.37 : 0));
+        Lerp* lasting = nullptr;
         {  // R_SetupAliasFrame lerping: a pose change blends from the old pose over 0.1 s (Quake animates at 10 Hz)
             const int64_t key = se.number > 0 ? se.number : se.slot >= 0 ? -1 - se.slot
                                 : se.holder >= 0 ? -1000 - se.holder : static_cast<int64_t>(std::hash<std::string>{}(se.model) | (int64_t{1} << 40));
             Lerp& l = lerps_[key];
-            if (l.model != de.model || t < l.since) l = {de.model, de.pose, de.pose, t};
-            else if (de.pose != l.cur) l = {de.model, de.pose, l.cur, t};
+            if (l.lit != lit_ || !std::equal(l.at, l.at + 3, se.origin)) l.lit = 0;
+            if (l.model != de.model || t < l.since) l.model = de.model, l.cur = l.prev = de.pose, l.since = t;
+            else if (de.pose != l.cur) l.prev = l.cur, l.cur = de.pose, l.since = t;
             de.pose2 = l.prev;
             de.lerp = static_cast<float>(std::min(1.0, (t - l.since) / 0.1));
+            lasting = &l;
         }
         if (it->second.second->flags & 8) de.angles[1] = static_cast<float>(turn), de.origin[2] += lift;  // EF_ROTATE: pickups spin
         if (se.skinnum > 0)
@@ -677,7 +682,10 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
         const bool shines = se.model.rfind("progs/bolt", 0) == 0 || se.model.rfind("progs/flame", 0) == 0;
         if (se.shines) de.fullLight = true;
-        else if (!shines && !fullbright_) de.light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f);
+        else if (!shines && !fullbright_) {  // most of what a map shows stands still: looked up once
+            if (!lasting->lit) lasting->light = std::clamp(floor_.at(atlas_, de.origin), 0.3f, 1.0f), lasting->lit = lit_, std::copy_n(se.origin, 3, lasting->at);
+            de.light = lasting->light;
+        }
         if (isBody(se.model) && se.colors >= 0) {  // r_fullbrightSkins
             de.light = std::max(de.light, (8 + 120 * skinLight) / 128);
             de.fullLight = skinLight >= 1;

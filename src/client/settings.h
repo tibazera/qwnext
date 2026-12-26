@@ -3,6 +3,8 @@
 #pragma once
 #include "client/chatfilter.h"
 
+#include <atomic>
+#include <cstdint>
 #include <map>
 #include <array>
 #include <string>
@@ -20,6 +22,30 @@ inline std::string bobText(float f) {
     std::snprintf(b, sizeof b, "%g", static_cast<double>(f));
     return b;
 }
+
+// The variables that are not a field of Settings, by name. version is another number after every change, and never the number
+// of other contents: who keeps something made from them compares it.
+class Vars {
+public:
+    using Map = std::map<std::string, std::string>;
+    std::string& operator[](const std::string& n) { change(); return map_[n]; }
+    size_t erase(const std::string& n) { change(); return map_.erase(n); }
+    template <class Test> size_t eraseIf(Test test) { change(); return std::erase_if(map_, test); }
+    operator const Map&() const { return map_; }
+    Map::const_iterator begin() const { return map_.begin(); }
+    Map::const_iterator end() const { return map_.end(); }
+    Map::const_iterator find(const std::string& n) const { return map_.find(n); }
+    const std::string& at(const std::string& n) const { return map_.at(n); }
+    bool contains(const std::string& n) const { return map_.contains(n); }
+    size_t size() const { return map_.size(); }
+    bool empty() const { return map_.empty(); }
+    uint64_t version() const { return version_; }
+
+private:
+    void change() { static std::atomic<uint64_t> last{0}; version_ = ++last; }
+    Map map_;
+    uint64_t version_ = 0;
+};
 
 struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
@@ -121,7 +147,8 @@ struct Settings {
     std::vector<MsgTrigger> triggers;  // msg_trigger
     // From the words of the command, "msg_trigger ALIAS TEXT [-l LEVEL]": made, or changed if the alias has one. False: not valid.
     bool setTrigger(const std::vector<std::string>& words);
-    std::map<std::string, std::string> vars, aliases, info;
+    std::map<std::string, std::string> aliases, info;
+    Vars vars;
     static bool scriptName(const std::string& s);   // no spaces, quotes, ';' or control characters, 1..63
     static bool infoText(const std::string& s);     // fit for the userinfo: no backslash, quote or line break, up to 63
     std::map<std::string, std::string> cvars() const;  // every setting as it is saved, by name

@@ -9,6 +9,7 @@
 #include <atomic>
 #include <future>
 #include <map>
+#include <unordered_map>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -155,8 +156,9 @@ private:
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
-    struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; };
-    std::map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
+    struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; float at[3] = {0, 0, 0}, light = 1; unsigned lit = 0; };  // light: of the floor at that place, when lit_ was lit
+    unsigned lit_ = 1;  // another number whenever the map's light changes
+    std::unordered_map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
     std::map<std::string, int> itemBrushes_;  // pickup BSP name -> brush model index in the world  // kept for lightmap recomposition
     LightmapAtlas atlas_;
     bool fullbright_ = false;

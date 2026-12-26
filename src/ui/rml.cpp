@@ -408,8 +408,12 @@ void RmlUi::render(Overlay& out) {
     impl_->append(out);
 }
 
-bool RmlUi::again(Overlay& out, double seconds) {
-    if (impl_->render->stale || std::chrono::duration<double>(std::chrono::steady_clock::now() - impl_->lastAt).count() >= seconds) return false;
+bool RmlUi::fresh(double seconds) const {
+    return !impl_->render->stale && std::chrono::duration<double>(std::chrono::steady_clock::now() - impl_->lastAt).count() < seconds;
+}
+
+bool RmlUi::again(Overlay& out) {
+    if (impl_->render->stale) return false;
     impl_->append(out);
     return true;
 }

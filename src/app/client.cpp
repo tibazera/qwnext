@@ -37,6 +37,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "app/local_server.h"
@@ -756,13 +757,24 @@ int main(int argc, char** argv) {
     struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
     qw::WeaponOrder weaponOrder{2, 1};  // the last `weapon` list
     auto stats = [&]() -> const std::array<int, 32>& { static const std::array<int, 32> none{}; return session ? session->parser().stats : none; };
-    auto cvar = [&](const std::string& n) -> std::optional<std::string> {
-        if (const auto it = settings.vars.find(n); it != settings.vars.end()) return it->second;
-        if (const auto it = qw::scriptDefaults().find(n); it != qw::scriptDefaults().end()) return it->second;
-        return std::nullopt;
+    // A frame reads some 200 of them and a cfg with a HUD has 2000: what was read once is kept, as text and as a number, until one changes.
+    struct Known { std::optional<std::string> text; int whole; float real; };
+    struct ByName { using is_transparent = void; size_t operator()(std::string_view n) const { return std::hash<std::string_view>{}(n); } };
+    std::unordered_map<std::string, Known, ByName, std::equal_to<>> known;
+    uint64_t knownOf = settings.vars.version();
+    const auto read = [&](std::string_view n) -> const Known& {
+        if (std::exchange(knownOf, settings.vars.version()) != settings.vars.version()) known.clear();
+        if (const auto it = known.find(n); it != known.end()) return it->second;
+        const std::string name(n);
+        Known k{std::nullopt, 0, 0};
+        if (const auto it = settings.vars.find(name); it != settings.vars.end()) k.text = it->second;
+        else if (const auto d = qw::scriptDefaults().find(name); d != qw::scriptDefaults().end()) k.text = d->second;
+        if (k.text) k.whole = std::atoi(k.text->c_str()), k.real = std::strtof(k.text->c_str(), nullptr);
+        return known.emplace(name, std::move(k)).first->second;
     };
-    auto cvarInt = [&](const std::string& n) { return std::atoi(cvar(n).value_or("0").c_str()); };
-    auto cvarFloat = [&](const std::string& n) { return std::strtof(cvar(n).value_or("0").c_str(), nullptr); };
+    auto cvar = [&](std::string_view n) { return read(n).text; };
+    auto cvarInt = [&](std::string_view n) { return read(n).whole; };
+    auto cvarFloat = [&](std::string_view n) { return read(n).real; };
     // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.
     auto splitCount = [&] {
         const int n = autoTrack && autoViews ? autoViews : cvarInt("cl_multiview");
@@ -2452,7 +2464,7 @@ int main(int argc, char** argv) {
             const auto file = qw::utf8Path(settingsPath).parent_path() / "hud-mine.cfg";
             const auto ready = qw::hudPreset(v);
             std::error_code ec;
-            const auto clear = [&] { std::erase_if(settings.vars, [](const auto& kv) { return qw::hudElementKey(kv.first); }); };
+            const auto clear = [&] { settings.vars.eraseIf([](const auto& kv) { return qw::hudElementKey(kv.first); }); };
             if (v == "mine") {
                 if (now.empty() || !std::filesystem::exists(file, ec)) { console.print("hud_preset: this is already your own HUD"); return; }
                 clear();
@@ -3892,6 +3904,7 @@ int main(int argc, char** argv) {
 
         qw::Overlay overlay;
         if (pw != uiW || ph != uiH) { screens->resize(pw, ph); uiW = pw; uiH = ph; }
+        const bool hudDue = screens->due(menu, console, film || !pageOut.empty());  // else what only the documents show is left out
         qw::HudState hs;
         if (hasSource()) {
             hs.map = assets ? assets->map() : "";
@@ -4157,7 +4170,7 @@ int main(int argc, char** argv) {
                 }
                 hs.player.clear();
             }
-            if (const int panel = hs.cast.on ? 0 : cvarInt("hud_team"); ready && settings.showHud && (panel == 1 || panel == 2) && !parser()->intermission) {
+            if (const int panel = hs.cast.on ? 0 : cvarInt("hud_team"); hudDue && ready && settings.showHud && (panel == 1 || panel == 2) && !parser()->intermission) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;
                 const auto tp = ps.serverinfo.find("teamplay");
@@ -4177,7 +4190,7 @@ int main(int argc, char** argv) {
                                            colorCss(qw::topOf(qw::playerColors(info))), w.health, w.armor, w.items, c == std::string::npos ? "" : "#" + painted.substr(c + 2, 3)});
                     }
             }
-            if (const int strip = hs.cast.on ? 0 : cvarInt("hud_match"); ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
+            if (const int strip = hs.cast.on ? 0 : cvarInt("hud_match"); hudDue && ready && !parser()->intermission && (strip == 2 || (strip && settings.hudStyle != "ezquake"))) {
                 const qw::SvcParser& ps = *parser();
                 const int who = playing() ? ps.playernum : scene.tracked;
                 std::vector<std::pair<std::string, qw::MatchSide>> everyone;
@@ -4750,7 +4763,7 @@ int main(int argc, char** argv) {
             if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
         }
         screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
-                       overlay, film || !pageOut.empty());
+                       overlay);
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
             figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);

@@ -512,6 +512,8 @@ O tempo continua dominado pela espera da apresentação (cerca de 220 µs); a CP
 
 Com 2, 4 ou 8 imagens e com `MAILBOX` também não houve ganho. Os 5% das duas filas juntas não pagam as imagens compartilhadas e a segunda fila. Menos trabalho da placa e do processador continua valendo: o quadro é a soma dessa espera com o maior dos dois.
 
+Com `gfx_preset competitivo` a 1280x720 o quadro já é só essa espera mais o tempo da placa (95 µs): cerca de 4000 fps neste PC, também com as duas filas (3838 contra 3991). No mesmo dia o trabalho do processador por quadro caiu de 238 para 120 µs, sem contar a gravação dos comandos: HUD repetido por 4 ms (`ui.md`), variáveis lidas de `known` em vez de um mapa de até 4096 nomes (`Vars::version` avisa a mudança) e a luz do chão guardada por entidade parada (`Assets::lit_`). Quem tem processador mais lento ganha mais.
+
 ## Nitidez: `r_msaa` e `r_anisotropy`
 
 `Renderer::setSmoothing(msaa, anisotropia)` recebe os dois valores a cada quadro e só trabalha quando mudam. Os dois descem até o que a placa oferece.

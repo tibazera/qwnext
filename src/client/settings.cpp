@@ -293,8 +293,9 @@ Settings Settings::parse(const std::string& text) {
             const std::string n = value.substr(0, ns);
             std::string t = ns == std::string::npos ? "" : value.substr(ns + 1);
             if (t.size() >= 2 && t.front() == '"' && t.back() == '"') t = t.substr(1, t.size() - 2);
-            auto& to = key == "set" ? s.vars : key == "alias" ? s.aliases : s.info;
-            if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t;
+            const auto put = [&](auto& to) { if (scriptName(n) && t.size() <= 4096 && to.size() < 4096 && (key != "setinfo" || infoText(t))) to[n] = t; };
+            if (key == "set") put(s.vars);
+            else put(key == "alias" ? s.aliases : s.info);
         }
         else if (key == "msg_trigger") s.setTrigger(Console::split("msg_trigger " + value));
         else if (key == "bind") {  // "bind KEY LINE"
