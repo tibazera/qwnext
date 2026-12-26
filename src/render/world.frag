@@ -24,6 +24,10 @@ float caustic(vec2 p) {
     return line.x + line.y * 0.6;
 }
 void paint() {
+    if (pc.kind > 8.5) {  // what a wall hides of a player (gl_spec_xray)
+        color = vec4(pc.tint, 1.0) * 0.6;
+        return;
+    }
     if (pc.kind > 7.5) {  // the lines of gl_outline
         color = vec4(pc.tint, 1.0);
         return;

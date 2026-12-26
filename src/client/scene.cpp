@@ -158,6 +158,15 @@ void powerupShells(Scene& s) {
     }
 }
 
+void xrayPlayers(Scene& s, const float eye[3], float reach) {
+    for (SceneEntity& e : s.entities) {
+        if (e.slot < 0 || !isBody(e.model) || (e.frame >= 41 && e.frame <= 102)) continue;  // the deaths
+        const float d[3] = {e.origin[0] - eye[0], e.origin[1] - eye[1], e.origin[2] - eye[2]};
+        if (reach > 0 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > reach * reach) continue;
+        e.xray = e.colors >= 0 ? static_cast<int>(kPlayerColors[std::min(topOf(e.colors), kLastColor)].rgb) : 0xffffff;
+    }
+}
+
 int flameKind(const SceneEntity& e) {
     if (e.number < kRdMaxEdicts) return 0;
     return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;

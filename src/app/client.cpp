@@ -318,6 +318,7 @@ int main(int argc, char** argv) {
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
     bool autoTrack = false;    // autotrack: the director chooses whom to follow
     int autoViews = 0;         // viewer_auto: with autoTrack, how many views the director wants; 0 = that is up to cl_multiview
+    int mapTurn = 0, mapLean = 0;  // viewer_map left, right, up and down: degrees
     std::string splitKind;     // viewer_split: a, b, mix or 2; for the buttons
     double viewerAt = -1e9;    // when the mouse last moved over the game: the buttons of the viewer show for a while
     bool viewerShown = false;
@@ -1294,18 +1295,25 @@ int main(int argc, char** argv) {
         if (c == "viewer_hud") {  // unezQuake's: one piece of the screen for viewers, on or off
             static const std::vector<std::string> kPieces = {"score", "clock", "feed", "team", "stats", "weapons", "ammo", "powerup", "pov", "map"};
             const std::string piece = w.size() > 1 ? w[1] : "";
+            if (piece == "heat") { runCommand({"set", "viewer_heat", (w.size() > 2 ? w[2] != "0" : !cvarInt("viewer_heat")) ? "1" : "0"}); return; }
             std::set<std::string> off;
             for (auto [in, one] = std::pair{std::istringstream(cvar("viewer_hud_off").value_or("")), std::string()}; in >> one;) off.insert(one);
             if (piece == "all") off.clear();
             else if (piece == "none") off.insert(kPieces.begin(), kPieces.end());
             else if (std::find(kPieces.begin(), kPieces.end(), piece) == kPieces.end()) {
-                console.print("viewer_hud PIECE [0|1]: score clock feed team stats weapons ammo powerup pov map, all or none");
+                console.print("viewer_hud PIECE [0|1]: score clock feed team stats weapons ammo powerup pov map heat, all or none");
                 return;
             } else if (w.size() > 2 ? w[2] != "0" : off.contains(piece)) off.erase(piece);
             else off.insert(piece);
             std::string list;
             for (const std::string& p : off) list += (list.empty() ? "" : " ") + p;
             runCommand({"set", "viewer_hud_off", list});
+            return;
+        }
+        if (c == "viewer_map" && w.size() == 2 && (w[1] == "left" || w[1] == "right" || w[1] == "up" || w[1] == "down" || w[1] == "reset")) {  // unezQuake's: turns the model
+            if (w[1] == "reset") mapTurn = mapLean = 0;
+            else if (w[1] == "left" || w[1] == "right") mapTurn = (mapTurn + (w[1] == "left" ? 15 : 345)) % 360;
+            else mapLean = std::clamp(mapLean + (w[1] == "up" ? 8 : -8), -32, 32);
             return;
         }
         if (c == "viewer_pause") { if (demo) runCommand({"pause"}); return; }
@@ -3883,22 +3891,25 @@ int main(int argc, char** argv) {
                 static std::string mapDrawn, mapAsked;  // names of pictures
                 static qw::MiniMapView mapView;
                 const int mapKind = std::clamp(cvarInt("viewer_map"), 0, 2);
-                const std::string mapName = assets && assets->world() && !assets->map().empty() ? "@" + std::filesystem::path(assets->map()).stem().string() + "-" + std::to_string(mapKind) : "";
+                const std::string mapName = assets && assets->world() && !assets->map().empty() ? "@" + std::filesystem::path(assets->map()).stem().string() + "-" + std::to_string(mapKind) + (mapKind == 2 ? "-" + std::to_string(mapTurn) + "-" + std::to_string(mapLean) : "") : "";
+                static int pictures = 0;  // every picture has a name of its own, so that the interface can let go of the old one
+                static std::string mapPicture;
                 if (mapJob.valid() && mapJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
                     MapJob done = mapJob.get();
                     mapView = done.view;
                     mapDrawn = mapAsked;
-                    mapPictures.clear();
-                    mapPictures[mapDrawn] = std::move(done.picture);
+                    if (!mapPicture.empty()) mapPictures.erase(mapPicture), screens->dropPicture(mapPicture);
+                    mapPicture = "@map" + std::to_string(++pictures);
+                    mapPictures[mapPicture] = std::move(done.picture);
                 }
                 if (mapKind && !mapName.empty() && mapName != mapDrawn && !mapJob.valid()) {
                     mapAsked = mapName;
-                    mapJob = std::async(std::launch::async, [shape = qw::miniMapShape(*assets->world()), tilted = mapKind == 2] {
-                        const qw::MiniMapView v = qw::miniMapView(shape, tilted);
+                    mapJob = std::async(std::launch::async, [shape = qw::miniMapShape(*assets->world()), tilted = mapKind == 2, turn = static_cast<float>(mapTurn), lean = static_cast<float>(mapLean)] {
+                        const qw::MiniMapView v = qw::miniMapView(shape, tilted, turn, lean);
                         return MapJob{v, qw::drawMiniMap(shape, v, 768)};
                     });
                 }
-                const bool mapped = mapKind && !mapName.empty() && mapName == mapDrawn;
+                const bool mapped = mapKind && !mapName.empty() && mapDrawn.substr(0, mapDrawn.find('-')) == mapName.substr(0, mapName.find('-'));  // while the view turns, the one before stays
                 static std::vector<qw::HudState::Cast::Mark> marks;
                 static double marksAt = -1;
                 const bool remark = mapped && (wall < marksAt || wall - marksAt >= 1.0 / 60);  // the eye asks no more of it
@@ -4003,7 +4014,33 @@ int main(int argc, char** argv) {
                     marks.insert(marks.end(), people.begin(), people.end());
                     marksAt = wall;
                 }
-                if (mapped) cast.mapImage = "wad:" + mapDrawn, cast.marks = marks;
+                if (mapped) cast.mapImage = "wad:" + mapPicture, cast.marks = marks;
+                // The heat map (viewer_heat): where whoever is on camera, their team or everyone was in the whole demo.
+                static std::string heatOf, heatPicture;
+                std::string heatWanted;
+                std::set<std::string> heatNames;
+                const int heatKind = mapped && demo && split.empty() ? std::clamp(cvarInt("viewer_heat"), 0, 3) : 0;
+                const qw::DemoMoments* told = heatKind ? seeker.of(demoFile) : nullptr;
+                if (told && (heatKind == 3 || who >= 0)) {
+                    std::string side;
+                    for (const auto& [name, players] : teams) for (const qw::Watched& p : players) if (p.slot == who) side = name;
+                    for (const auto& [name, players] : teams)
+                        for (const qw::Watched& p : players)
+                            if (heatKind == 3 || p.slot == who || (heatKind == 2 && !side.empty() && name == side)) heatNames.insert(qw::qwReadable(qw::infoStr(ps.players[static_cast<size_t>(p.slot)].userinfo, "name")));
+                    heatWanted = demoFile + mapPicture + std::to_string(heatKind);
+                    for (const std::string& n : heatNames) heatWanted += "\n" + n;
+                }
+                if (heatWanted != heatOf) {
+                    heatOf = heatWanted;
+                    if (!heatPicture.empty()) mapPictures.erase(heatPicture), screens->dropPicture(heatPicture), heatPicture.clear();
+                    if (!heatWanted.empty()) {
+                        std::vector<std::array<float, 3>> places;
+                        for (const auto& [n, at] : told->places) if (heatNames.contains(told->names[n])) places.push_back(at);
+                        heatPicture = "@heat" + std::to_string(++pictures);
+                        mapPictures[heatPicture] = qw::heatMap(mapView, places, 192);
+                    }
+                }
+                if (!heatPicture.empty()) cast.heatImage = "wad:" + heatPicture;
                 if (!split.empty() && who >= 0) {  // a caption for each view; what tells of one player gives way
                     std::vector<int> seen = split;
                     seen.insert(seen.begin(), who);
@@ -4018,6 +4055,7 @@ int main(int argc, char** argv) {
                     }
                     cast.teams.clear();
                     cast.mapImage.clear();
+                    cast.heatImage.clear();
                 }
                 const MatchClock clock = matchClock(ps);
                 cast.time = clock.status == "standby" ? "WARMUP" : clock.status == "countdown" ? "GET READY" : qw::matchTime(clock.limit, clock.gone);
@@ -4506,6 +4544,9 @@ int main(int argc, char** argv) {
             qw::WatchState ws;
             ws.split = splitKind;
             ws.hud = castHud();
+            ws.heat = demo ? std::clamp(cvarInt("viewer_heat"), 0, 3) : -1;
+            ws.map3d = cvarInt("viewer_map") == 2;
+            ws.xray = demo || (parser() && parser()->mvd) ? cvarInt("gl_spec_xray") != 0 : -1;
             ws.hudOff = " " + cvar("viewer_hud_off").value_or("") + " ";
             if (watching() && parser()) {
                 const qw::SvcParser& ps = *parser();
@@ -4677,6 +4718,7 @@ int main(int argc, char** argv) {
         cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         std::vector<qw::Renderer::View> others;
+        const bool xray = watching() && parser() && (demo || parser()->mvd) && cvarInt("gl_spec_xray") != 0;  // never for who plays, nor in a live server
         if (!split.empty() && assets && hasSource() && !assets->map().empty()) {
             const qw::SvcParser& ps = *parser();
             const auto without = [](qw::Scene& s, int slot) { std::erase_if(s.entities, [&](const qw::SceneEntity& e) { return !e.number && (e.slot == slot || e.holder == slot); }); };
@@ -4698,12 +4740,14 @@ int main(int argc, char** argv) {
                     holdGun(gun, from);
                     seen.entities.push_back(std::move(gun));
                 }
+                if (xray) qw::xrayPlayers(seen, from.origin, cvarFloat("gl_spec_xray_distance"));
                 others.push_back({from, assets->resolve(seen, demo ? demo->time() : wall)});
             }
             if (!settings.chaseCam) without(scene, scene.tracked);
         }
         r->setViews(std::move(others));
         qw::leaveOutAround(cam.origin, scene);
+        if (xray) qw::xrayPlayers(scene, cam.origin, cvarFloat("gl_spec_xray_distance"));
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)

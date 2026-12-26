@@ -23,6 +23,7 @@
 #include "net/route.h"
 #include "client/pacing.h"
 #include "render/camera.h"
+#include "demo/item_clock.h"
 #include "demo/moments.h"
 #include "demo/qwd.h"
 #include "client/console.h"
@@ -642,6 +643,15 @@ static void testBspWorld() {
         }
         qw::MiniMapShape floor;
         floor.tris.push_back({{{0, 0, 0}, {64, 0, 0}, {0, 64, 0}}, {0, 0, 1}, 0});
+        {  // heat: none where nobody was, most where they were most
+            const auto v = qw::miniMapView(floor, false);
+            std::vector<std::array<float, 3>> at(50, floor.tris[0].p[0]);
+            const auto heat = qw::heatMap(v, at, 96);
+            const auto xy = v.at(at[0].data());
+            const size_t k = (static_cast<size_t>(xy[1] * 96) * 96 + static_cast<size_t>(xy[0] * 96)) * 4;
+            assert(heat.rgba[k] > 200 && heat.rgba[k + 3] > 150 && heat.rgba[(95 - static_cast<size_t>(xy[1] * 96)) * 96 * 4 + (95 - static_cast<size_t>(xy[0] * 96)) * 4 + 3] == 0);
+            assert(qw::heatMap(v, {}, 8).rgba == std::vector<uint8_t>(256, 0));
+        }
         const auto pic = qw::drawMiniMap(floor, qw::miniMapView(floor, false), 32);
         assert(pic.rgba[(24 * 32 + 8) * 4 + 3] > 150 && pic.rgba[(4 * 32 + 28) * 4 + 3] == 0);  // north is up
     }
@@ -915,7 +925,18 @@ static void testMoments() {
     frag(72, "");                                        // a fall
     f.mark(60);
     f.powerups(80, "bia", 4194304 | 1048576);
+    f.items(1, "ana", 100, 0, 1);                        // born: nothing taken
+    f.items(2, "ana", 100, 200, 1 | 32768 | 32);           // red armor and rocket launcher
+    f.items(3, "ana", 100, 150, 1 | 32768 | 32);           // hit
+    f.items(4, "ana", 200, 200, 1 | 32768 | 32 | 65536);   // red again, and mega
+    f.items(5, "ana", 0, 0, 0);
+    f.items(6, "ana", 100, 100, 1 | 8192);                 // born with an armor
+    const float here[3] = {1, 2, 3};
+    f.place("ana", here), f.place("bia", here), f.place("ana", here);
     const auto r = f.finish();
+    std::string taken;
+    for (const auto& t : r.taken) taken += std::to_string(static_cast<int>(t.time)) + qw::kItemKinds[t.item].key + " ";
+    assert(taken == "2rl 2ra 4ra 4mh " && r.names.size() == 2 && r.places.size() == 3 && r.places[2].first == 0);
     const std::vector<qw::DemoMoment> want = {{10, 'q', "ana", 2}, {50, 's', "bia", 3}, {60, 'm', "", 0}, {80, 'q', "bia", 0}, {80, 'p', "bia", 0}};
     assert(r.moments == want && r.deaths.size() == 9);
     std::atomic<bool> stop{false};
@@ -3275,6 +3296,15 @@ int main() {
         qw::powerupShells(sc);
         assert(sc.entities[0].shell == 0x3070ff && sc.entities[1].shell == 0x3070ff);
         assert(sc.entities[2].shell == -1 && sc.entities[3].shell == 0xd040ff);
+        qw::Scene hid;  // through walls: the living, near enough
+        for (const auto& [frame, x] : {std::pair{0, 100.0f}, {50, 100.0f}, {0, 2000.0f}}) {
+            qw::SceneEntity p;
+            p.model = "progs/player.mdl", p.frame = frame, p.slot = 1, p.origin[0] = x;
+            hid.entities.push_back(p);
+        }
+        const float eyeAt[3] = {0, 0, 0};
+        qw::xrayPlayers(hid, eyeAt, 1500);
+        assert(hid.entities[0].xray == 0xffffff && hid.entities[1].xray == -1 && hid.entities[2].xray == -1);
     }
     testFChecks();
     testViewKick();

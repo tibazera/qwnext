@@ -42,6 +42,9 @@ struct WatchState {
     bool director = false;   // viewer_auto: whom to follow and how many views
     std::string split;       // viewer_split
     bool hud = false;        // the screen for viewers is on
+    int heat = -1;           // viewer_heat; -1 = not here
+    int xray = -1;           // gl_spec_xray; -1 = not here
+    bool map3d = false;      // the small map is the model, which turns
     std::string hudOff;      // its hidden pieces, each between spaces
     std::vector<Player> players;
     const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
@@ -61,6 +64,7 @@ public:
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    void dropPicture(const std::string& name);  // of setPictures: nothing shows it from the next frame on
     void showViewer(bool on);           // the buttons over the game while watching (rml/viewer.rml)
     bool overViewer(float x, float y);  // moves the pointer there; true: on those buttons
     std::string hint(const std::string& command) const;  // the menu's one line about it, empty = none

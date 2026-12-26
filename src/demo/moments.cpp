@@ -4,6 +4,7 @@
 
 #include "client/scene.h"
 #include "client/script.h"
+#include "demo/item_clock.h"
 #include "demo/player.h"
 #include "proto/qwchar.h"
 
@@ -41,6 +42,24 @@ void MomentFinder::powerups(double t, const std::string& who, int items) {
     }
 }
 
+void MomentFinder::items(double t, const std::string& who, int health, int armor, int items) {
+    auto h = std::find_if(had_.begin(), had_.end(), [&](const Had& x) { return x.who == who; });
+    if (h == had_.end()) h = had_.insert(h, Had{who});
+    if (h->health > 0 && health > 0)  // what they are born with is not taken
+        for (int k = 0; k < 13; k++) {
+            const int bit = kItemKinds[k].bit;
+            const bool worn = bit == 8192 || bit == 16384 || bit == 32768;
+            if (worn ? (items & bit) && armor > h->armor : (bit == 65536 || bit == 32 || bit == 64) && (items & ~h->items & bit)) found_.taken.push_back({t, who, k});
+        }
+    *h = {who, health, armor, items};
+}
+
+void MomentFinder::place(const std::string& who, const float at[3]) {
+    auto n = std::find(found_.names.begin(), found_.names.end(), who);
+    if (n == found_.names.end()) n = found_.names.insert(n, who);
+    if (n - found_.names.begin() <= UINT16_MAX) found_.places.push_back({static_cast<uint16_t>(n - found_.names.begin()), {at[0], at[1], at[2]}});
+}
+
 DemoMoments MomentFinder::finish() {
     for (const Run& r : runs_) close(r);
     runs_.clear();
@@ -64,6 +83,8 @@ DemoMoments demoMoments(const std::string& path, const std::atomic<bool>& stop) 
             if (names[i].empty() || (!ps.mvd && (ps.spectator || i != static_cast<size_t>(ps.playernum)))) continue;  // a player's own recording tells only of that one
             const auto& stats = ps.mvd ? ps.playerStats[i] : ps.stats;
             find.powerups(d.time(), names[i], stats[0] > 0 ? stats[15] : 0);  // STAT_HEALTH, STAT_ITEMS
+            find.items(d.time(), names[i], stats[0], stats[4], stats[15]);
+            if (stats[0] > 0 && playerCurrent(ps, static_cast<int>(i))) find.place(names[i], ps.playerStates[i].origin);
         }
         for (; marks < d.marks(); marks++) find.mark(d.time());
     }

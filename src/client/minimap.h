@@ -22,9 +22,11 @@ struct MiniMapView {
     std::array<float, 2> at(const float p[3]) const;  // 0..1 across and down the picture
     float turn(float yawDegrees) const;               // degrees clockwise from up, on the picture, of someone looking that way
 };
-MiniMapView miniMapView(const MiniMapShape& s, bool tilted);
+MiniMapView miniMapView(const MiniMapShape& s, bool tilted, float turn = 0, float lean = 0);  // turn, lean: degrees more than the usual view of the tilted one
 
 Picture drawMiniMap(const MiniMapShape& s, const MiniMapView& v, uint32_t size);
+// Where people were, over that picture: clear, then blue, green, yellow and red where they were most.
+Picture heatMap(const MiniMapView& v, const std::vector<std::array<float, 3>>& places, uint32_t size);
 Picture miniMapCone(uint32_t size, float half = 42);  // what a player sees: white, fading, pointing up from the middle; half its angle, 180 = a round glow
 
 }  // namespace qw

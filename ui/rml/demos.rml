@@ -34,6 +34,7 @@
       <div class="wt-now">{{ watch.title }}</div>
       <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"><i data-style-height="s.high"></i></wtseg></div>
       <div class="wt-ticks"><wtick data-for="e : moments" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
+      <div class="wt-ticks"><wtick data-for="e : item_ticks" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
       <div class="wt-time"><span>{{ watch.time }}</span><span>{{ watch.length }}</span></div>
       <div class="wt-cams">
         <wtbtn data-event-click="action('cmd', 'demo_jump -10')">-10 s</wtbtn>
@@ -49,6 +50,7 @@
         <wtbtn data-class-on="event_kind == ''" data-event-click="action('events', '')">Highlights</wtbtn>
         <wtbtn data-class-on="event_kind == 'mine'" data-event-click="action('events', 'mine')">On camera</wtbtn>
         <wtbtn data-class-on="event_kind == 'all'" data-event-click="action('events', 'all')">Every kill</wtbtn>
+        <wtbtn data-class-on="event_kind == 'items'" data-event-click="action('events', 'items')">Items</wtbtn>
       </div>
       <div class="wt-moments" data-if="moments.size > 0"><wtm data-for="e : events" data-class-past="e.past" data-event-click="action('cmd', e.cmd)"><span class="t">{{ e.time }}</span><b data-attr-class="e.kind"></b><span class="n">{{ e.who }}</span><span>{{ e.what }}</span></wtm></div>
       <div class="wt"><template src="watch"/></div></div>

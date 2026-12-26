@@ -71,6 +71,7 @@ struct HudState {
         };
         std::vector<View> views;
         std::string mapImage;  // "" = no small map
+        std::string heatImage;  // over it, "" = none (viewer_heat)
         std::vector<Mark> marks;
         bool on = false, ending = false;
         std::string off;  // viewer_hud: "no-PIECE " for each piece that is hidden

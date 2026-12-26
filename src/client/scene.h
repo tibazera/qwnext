@@ -35,6 +35,7 @@ struct SceneEntity {
     bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)
     int shell = -1;  // gl_powerupshells
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
+    int xray = -1;        // gl_spec_xray: 0xRRGGBB of what a wall hides of it, -1 = nothing
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.
@@ -91,6 +92,8 @@ void forceLooks(const SvcParser& p, int refSlot, const ForcedLooks& f, Scene& s)
 std::vector<std::array<float, 4>> shadowsOf(const Scene& s, int which, const float eye[3]);
 // gl_powerupshells: a bright line around players with quad (blue), pentagram (red) or both, and around the weapon they hold.
 void powerupShells(Scene& s);
+// gl_spec_xray, for viewers only: the living players within reach of eye (0 = all) show through walls, in the color of their shirt.
+void xrayPlayers(Scene& s, const float eye[3], float reach);
 void outlineModels(const SvcParser& p, int refSlot, int color, int team, int enemy, bool shirts, Scene& s);  // shirts: players in the color of theirs
 
 // Players in the newest playerinfo batch, minus spectators.

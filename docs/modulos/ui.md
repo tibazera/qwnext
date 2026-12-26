@@ -305,7 +305,10 @@ Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, m
 - **Câmeras:** cada jogador, livre, `autotrack` e `viewer_auto [0|1]`. Esse também escolhe quantas vistas há (`Director::layout`): uma com alguém muito à frente ou pouca ação, duas com dois ou três em ação, quatro numa briga grande. Vale por 8 s. Cada vista fica no seu time (`Director::spread`). Não muda o ajuste `cl_multiview`.
 - **Peças:** `viewer_hud PEÇA [0|1]`, com `score clock feed team stats weapons ammo powerup pov map`, `all` ou `none`. As escondidas ficam em `viewer_hud_off`.
 - **Outros comandos:** `viewer_pause`, `demo_viewer_next`, `demo_viewer_prev`; `viewer_cam N` volta para uma vista só.
-- **Falta do unezQuake:** mapa de calor, itens pegos na linha do tempo, contorno dos jogadores através das paredes e girar a maquete (`viewer_map left`).
+- **Mapa de calor (`viewer_heat`, só em demos):** 0 desligado, 1 quem está na câmera, 2 o time, 3 todos. Usa a partida inteira: a leitura da linha do tempo (`demoMoments`) guarda onde cada um estava, vivo, a cada 0,25 s, e `heatMap` desenha por cima do mapa pequeno. `viewer_hud heat` liga e desliga. Não aparece com a tela dividida.
+- **Itens pegos:** armaduras e mega health, e RL e LG de quem não tinha. Vêm das estatísticas dos jogadores, então servem também para demos sem KTX. Vermelha e mega viram marcas sob a linha do tempo; a lista inteira está em **Items**, na página Demos. Clicar volta para 3 s antes.
+- **Girar a maquete:** `viewer_map left|right|up|down|reset` (com `viewer_map 2`). O ângulo não vai para a cfg. Cada desenho tem nome próprio, e o anterior é solto com `Screens::dropPicture`.
+- **Através das paredes (`gl_spec_xray`, padrão 0):** só em demo e QTV, nunca para quem joga nem num servidor ao vivo. `gl_spec_xray_distance` (1500; 0 sem limite). O desenho está em `render.md`.
 
 ### Tela dividida (`cl_multiview`)
 

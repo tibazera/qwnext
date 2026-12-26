@@ -1849,7 +1849,8 @@ private:
             VkDynamicState dyn[5] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_CULL_MODE};
             if (ui) dyn[2] = VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, dyn[3] = VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, dyn[4] = VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;
             VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-            dy.dynamicStateCount = ui ? 5 : world ? 3 : 2;
+            if (water) dyn[3] = VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;  // the other way round for what shows through walls
+            dy.dynamicStateCount = ui ? 5 : water ? 4 : world ? 3 : 2;
             dy.pDynamicStates = dyn;
             VkPipelineRenderingCreateInfo pr{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
             pr.colorAttachmentCount = 1;
@@ -2459,6 +2460,34 @@ private:
             vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
             vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
         }
+        // Players behind walls (gl_spec_xray): before any model, so that only the world hides them and their own arms do not.
+        if (std::any_of(entities.begin(), entities.end(), [](const DrawEntity& e) { return e.xray >= 0; })) {
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
+            vkCmdSetDepthCompareOp(cmd_, VK_COMPARE_OP_GREATER);
+            vkCmdSetCullMode(cmd_, VK_CULL_MODE_BACK_BIT);
+            const PushConstants before = pc;
+            for (const DrawEntity& e : entities) {
+                if (e.xray < 0 || e.inHand || e.model < 0 || static_cast<size_t>(e.model) >= models_.size()) continue;
+                const Model& md = models_[e.model];
+                if (e.pose >= md.poses || md.sprite) continue;
+                const Mat4 mvp = mul(m, entityMatrix(e));
+                std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+                pc.kind = 9;
+                pc.ambient = 0;  // no wider than the model
+                pc.lerp = e.lerp;
+                paint(e.xray);
+                const VkBuffer bufs[2] = {md.vbuf.buf, md.vbuf.buf};
+                const VkDeviceSize offs[2] = {VkDeviceSize(e.pose) * md.vertsPerPose * sizeof(WorldVertex),
+                                              VkDeviceSize(e.pose2 < md.poses ? e.pose2 : e.pose) * md.vertsPerPose * sizeof(WorldVertex)};
+                vkCmdBindVertexBuffers(cmd_, 0, 2, bufs, offs);
+                vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 0, 1, &modelSets_[md.texture], 0, nullptr);
+                vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
+                vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
+            }
+            pc = before;
+            vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
+        }
         // Alias models.
         const auto drawModels = [&](bool seeThrough) {
           for (const DrawEntity& e : entities) {
@@ -2538,6 +2567,7 @@ private:
         }
         if (clearWater && waterLeft) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
+            vkCmdSetDepthCompareOp(cmd_, VK_COMPARE_OP_LESS);
             vkCmdSetCullMode(cmd_, VK_CULL_MODE_BACK_BIT);  // the map holds each surface twice, once per side: draw the near one
             vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
             pc.lerp = 0;
@@ -2550,6 +2580,7 @@ private:
         }
         if (std::any_of(entities.begin(), entities.end(), [](const DrawEntity& e) { return e.model >= 0 && e.alpha < 1; })) {
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, waterPipeline_[hdr]);
+            vkCmdSetDepthCompareOp(cmd_, VK_COMPARE_OP_LESS);
             drawModels(true);
             vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline_[hdr]);
         }

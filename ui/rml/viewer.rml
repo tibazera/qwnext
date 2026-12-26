@@ -6,8 +6,11 @@
 <style>
 /* The buttons over a demo or a broadcast (viewer_panel): they come when the mouse moves. Only the panel takes the mouse. */
 body { background-color: transparent; pointer-events: none; }
-#vw { display: block; pointer-events: auto; position: absolute; left: 16dp; top: 44dp; width: 384dp; max-height: 62%; overflow-y: auto; padding: 12dp 8dp 6dp 14dp;
+#vw { display: block; pointer-events: auto; position: absolute; left: 16dp; top: 44dp; width: 500dp; max-height: 86%; overflow-y: auto; padding: 12dp 8dp 6dp 14dp;
       background-color: #0a0e14e8; border: 1dp #ffffff24; border-radius: 8dp; }
+#vw.map { max-height: 47%; }  /* the small map is below */
+#vw scrollbarvertical { width: 8dp; }
+#vw scrollbarvertical sliderbar { background-color: #ffffff40; border-radius: 4dp; }
 #vw h { display: block; font-size: 13dp; line-height: 18dp; margin: 2dp 0 5dp 0; color: #ffffff90; }
 #vw .wt-cams { display: flex; margin-bottom: 2dp; }
 #vw wtbtn { height: 28dp; line-height: 28dp; padding: 0 10dp; font-size: 14dp; margin: 0 5dp 5dp 0; }
@@ -23,10 +26,11 @@ body { background-color: transparent; pointer-events: none; }
 </style>
 </head>
 <body data-model="menu">
-<div id="vw">
+<div id="vw" data-class-map="watch.hud &amp;&amp; watch.views == 1">
   <div data-if="watch.demo">
     <div class="wt-line"><wtseg data-for="s : segments" data-class-past="s.past" data-event-click="action('cmd', s.cmd)"><i data-style-height="s.high"></i></wtseg></div>
     <div class="wt-ticks"><wtick data-for="e : moments" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
+    <div class="wt-ticks"><wtick data-for="e : item_ticks" data-attr-class="e.kind" data-style-left="e.left == '' ? '0%' : e.left" data-event-click="action('cmd', e.cmd)"></wtick></div>
     <div class="wt-time"><span>{{ watch.time }}</span><span>{{ watch.length }}</span></div>
     <div class="wt-cams">
       <wtbtn data-event-click="action('cmd', 'demo_jump_kill back')">Previous kill</wtbtn>
@@ -56,6 +60,7 @@ body { background-color: transparent; pointer-events: none; }
     <wtbtn data-if="watch.can_split" data-class-on="watch.director" data-event-click="action('cmd', 'viewer_auto')">Automatic, with split</wtbtn>
     <wtbtn data-class-on="watch.auto_on" data-event-click="action('cmd', 'autotrack')">Automatic</wtbtn>
     <wtbtn data-event-click="action('cmd', 'track off')">Free</wtbtn>
+    <wtbtn data-if="watch.xray > -1" data-class-on="watch.xray == 1" data-event-click="action('cmd', watch.xray == 1 ? 'gl_spec_xray 0' : 'gl_spec_xray 1')">Through walls</wtbtn>
   </div>
   <vwp><pb data-for="p : watch_players" data-class-on="p.on" data-class-head="p.head" data-class-dead="p.dead" data-event-click="action('cmd', p.cmd)">{{ p.name }}</pb></vwp>
   <h>Screen for viewers</h>
@@ -63,6 +68,19 @@ body { background-color: transparent; pointer-events: none; }
     <wtbtn data-class-on="watch.hud" data-event-click="action('cmd', 'viewer_broadcast')">Show</wtbtn>
     <wtbtn data-if="watch.hud" data-event-click="action('cmd', 'viewer_hud all')">Everything</wtbtn>
     <wtbtn data-if="watch.hud" data-event-click="action('cmd', 'viewer_hud none')">Nothing</wtbtn>
+  </div>
+  <div class="wt-cams" data-if="watch.hud &amp;&amp; watch.map3d">
+    <wtbtn data-event-click="action('cmd', 'viewer_map left')">Turn map left</wtbtn>
+    <wtbtn data-event-click="action('cmd', 'viewer_map right')">Right</wtbtn>
+    <wtbtn data-event-click="action('cmd', 'viewer_map up')">Up</wtbtn>
+    <wtbtn data-event-click="action('cmd', 'viewer_map down')">Down</wtbtn>
+  </div>
+  <h data-if="watch.hud &amp;&amp; watch.heat > -1 &amp;&amp; watch.views == 1">Heat map</h>
+  <div class="wt-cams" data-if="watch.hud &amp;&amp; watch.heat > -1 &amp;&amp; watch.views == 1">
+    <wtbtn data-class-on="watch.heat == 0" data-event-click="action('cmd', 'viewer_heat 0')">Off</wtbtn>
+    <wtbtn data-class-on="watch.heat == 1" data-event-click="action('cmd', 'viewer_heat 1')">On camera</wtbtn>
+    <wtbtn data-class-on="watch.heat == 2" data-event-click="action('cmd', 'viewer_heat 2')">Their team</wtbtn>
+    <wtbtn data-class-on="watch.heat == 3" data-event-click="action('cmd', 'viewer_heat 3')">Everyone</wtbtn>
   </div>
   <vwp data-if="watch.hud"><pb data-for="p : hud_pieces" data-class-on="p.on" data-event-click="action('cmd', p.cmd)">{{ p.name }}</pb></vwp>
 </div>

@@ -76,6 +76,7 @@
 /* The small map (viewer_map): a picture of the map with everything that matters on it. */
 #bc-map { position: absolute; left: 2vh; bottom: 2vh; width: 43vh; height: 43vh; }
 #bc-map .plan { display: block; width: 43vh; height: 43vh; opacity: 0.94; }
+#bc-map .heat { display: block; position: absolute; left: 0; top: 0; width: 43vh; height: 43vh; }
 #bc-map mk { display: block; position: absolute; width: 0; height: 0; }
 #bc-map mk.off { display: none; }
 #bc-map mk .cone { display: none; }
@@ -111,7 +112,7 @@
     <span class="hd" data-style-color="t.color == '' ? '#6f8265' : t.color">{{ t.name }}</span>
     <pl data-for="p : t.players" data-class-dead="p.dead" data-class-me="p.me"><span class="n">{{ p.tag }}</span><span class="who">{{ p.name }}</span><span data-attr-class="'v big hp ' + p.health_look">{{ p.health }}</span><span data-attr-class="'v big ar ' + p.armor_look">{{ p.armor }}</span><span class="g big">{{ p.guns }}</span></pl>
   </div></div>
-  <div id="bc-map" data-if="bc_mapimage != ''"><img class="plan" data-attr-src="bc_mapimage"/>
+  <div id="bc-map" data-if="bc_mapimage != ''"><img class="plan" data-attr-src="bc_mapimage"/><img class="heat" data-if="bc_heat != ''" data-attr-src="bc_heat"/>
     <mk data-for="k : bc_marks" data-attr-class="k.kind" data-style-left="k.left" data-style-top="k.top"><img class="cone" src="wad:@cone" data-style-image-color="k.color" data-style-transform="k.turn"/><img class="glow" src="wad:@glow"/><span class="dot" data-style-color="k.turn == 'none' ? k.color : '#ffffff'" data-style-background-color="k.turn == 'none' ? '#070b0ed0' : k.color">{{ k.text }}</span></mk>
   </div>
   <div data-if="bc_pov != ''">

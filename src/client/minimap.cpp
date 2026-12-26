@@ -61,9 +61,9 @@ float MiniMapView::turn(float yawDegrees) const {
     return std::atan2(std::cos(a), std::sin(a) * std::sin(tilt)) * 57.29578f;
 }
 
-MiniMapView miniMapView(const MiniMapShape& s, bool tilted) {
+MiniMapView miniMapView(const MiniMapShape& s, bool tilted, float turn, float lean) {
     MiniMapView v;
-    if (tilted) v.yaw = 30 / 57.29578f, v.tilt = 52 / 57.29578f;
+    if (tilted) v.yaw = (30 + turn) / 57.29578f, v.tilt = std::clamp(52 + lean, 20.0f, 90.0f) / 57.29578f;
     float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
     for (const auto& t : s.tris)
         for (const auto& p : t.p) {
@@ -152,6 +152,45 @@ Picture drawMiniMap(const MiniMapShape& s, const MiniMapView& v, uint32_t size) 
             for (int k = 0; k < 3; k++) o[k] = static_cast<uint8_t>(sum[3] > 0 ? std::min(sum[k] / sum[3], 1.0f) * 255 : 0);
             o[3] = static_cast<uint8_t>(std::min(sum[3], 1.0f) * 255);
         }
+    return out;
+}
+
+Picture heatMap(const MiniMapView& v, const std::vector<std::array<float, 3>>& places, uint32_t size) {
+    const int n = static_cast<int>(size), reach = std::max(1, n / 48);
+    std::vector<float> heat(static_cast<size_t>(n) * static_cast<size_t>(n)), next(heat.size());
+    for (const auto& p : places) {
+        const auto a = v.at(p.data());
+        const int x = static_cast<int>(a[0] * static_cast<float>(n)), y = static_cast<int>(a[1] * static_cast<float>(n));
+        if (a[0] >= 0 && a[1] >= 0 && x < n && y < n) heat[static_cast<size_t>(y * n + x)]++;
+    }
+    for (int pass = 0; pass < 6; pass++) {  // three box blurs each way are near enough to a round one
+        for (int a = 0; a < n; a++) {
+            const auto at = [&](int k) { return static_cast<size_t>(pass % 2 ? k * n + a : a * n + k); };
+            float sum = 0;
+            for (int k = 0; k < reach && k < n; k++) sum += heat[at(k)];
+            for (int k = 0; k < n; k++) {
+                if (k + reach < n) sum += heat[at(k + reach)];
+                next[at(k)] = std::max(sum, 0.0f) / static_cast<float>(2 * reach + 1);
+                if (k - reach >= 0) sum -= heat[at(k - reach)];
+            }
+        }
+        std::swap(heat, next);
+    }
+    std::vector<float> order;
+    for (const float h : heat) if (h > 0.001f) order.push_back(h);
+    Picture out;
+    out.w = out.h = size;
+    out.rgba.assign(heat.size() * 4, 0);
+    if (order.empty()) return out;
+    std::sort(order.begin(), order.end());
+    const float top = order[order.size() - 1 - order.size() / 50];  // someone who stood still must not make the rest pale
+    static constexpr float kRamp[5][3] = {{30, 70, 255}, {0, 200, 230}, {60, 230, 80}, {255, 225, 40}, {255, 50, 20}};
+    for (size_t k = 0; k < heat.size(); k++) {
+        const float h = std::sqrt(std::min(heat[k] / top, 1.0f)), at = h * 4;
+        const int step = std::min(static_cast<int>(at), 3);
+        for (size_t c = 0; c < 3; c++) out.rgba[k * 4 + c] = static_cast<uint8_t>(kRamp[step][c] + (kRamp[step + 1][c] - kRamp[step][c]) * (at - static_cast<float>(step)));
+        out.rgba[k * 4 + 3] = static_cast<uint8_t>(215 * std::clamp((h - 0.08f) * 2.2f, 0.0f, 1.0f));
+    }
     return out;
 }
 

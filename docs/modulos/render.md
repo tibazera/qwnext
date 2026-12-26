@@ -171,6 +171,10 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 `powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 2 pixels em 1080 linhas, e a cor não passa de 1, para o bloom não a espalhar: com 4 pixels e brilho, um jogador distante virava um borrão (25/12/2026). Respeita a profundidade: não aparece através de parede.
 
+### Jogadores através das paredes (`gl_spec_xray`, padrão 0)
+
+`xrayPlayers` (scene.cpp) marca os vivos na cor da camisa. O renderizador os pinta com a mistura da água e a profundidade invertida (`GREATER`), logo depois do mundo e antes de todos os modelos: só a parede os esconde, e o próprio braço não mancha o corpo. A parte à vista continua normal.
+
 ### Sombras no chão (`r_shadows`, padrão 0; 1 nos ajustes prontos High e Maximum)
 
 1 jogadores, 2 também itens. `shadowsOf` (scene.cpp) escolhe os 32 mais próximos e `world.frag` escurece o chão debaixo de cada um: sem malha extra, sem briga de profundidade, e a sombra acompanha degraus. Fica maior e mais fraca conforme a altura e some a 150 unidades. O olho do anel não faz sombra. Limite conhecido: um piso fino logo abaixo de outro também escurece um pouco, porque não há teste do que está no meio. Com sombras 2 e cáusticas 1, a GPU foi de 174 para 195 µs por quadro na dm2 (RX 6800 XT, 1920x1080, uma execução). `qwnext-view` aceita `--shadows N` e `--caustics FORÇA`.

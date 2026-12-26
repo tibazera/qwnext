@@ -41,6 +41,11 @@ wtick.q, wtm b.q { background-color: #4a8cff; }
 wtick.p, wtm b.p { background-color: #ff4a3c; }
 wtick.r, wtm b.r { background-color: #ffd34a; }
 wtick.m, wtm b.m { background-color: #5ae08c; }
+wtick.i-ra, wtm b.i-ra { background-color: #ff6a5c; }
+wtick.i-mh, wtm b.i-mh { background-color: #6cf0ff; }
+wtm b.i-ya { background-color: #ffee44; }
+wtm b.i-ga { background-color: #6cf07c; }
+wtm b.i-rl, wtm b.i-lg { background-color: #ff8cff; }
 /* The Demos page has more above the cameras than a small window holds: the side scrolls as one. */
 .wt-scroll { display: block; flex: 1 1 0; min-height: 0; overflow-y: auto; }
 .wt-scroll .wt-moments { display: block; height: 190dp; }
