@@ -1059,3 +1059,8 @@ Over the small map of a demo: where the player on camera, their team or everyone
 Through walls = Através das paredes
 Players through walls, in demos and QTV = Jogadores através das paredes, em demos e QTV
 Watching a demo or QTV: players behind walls show in the color of their shirt. = Assistindo a uma demo ou QTV: quem está atrás da parede aparece na cor da camisa.
+Free camera = Câmera livre
+Attack: follow a player = Ataque: seguir um jogador
+Watching a server starts = Ao entrar para assistir
+Behind a player = Seguindo alguém
+Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two. = Ao entrar num servidor para assistir: já seguindo um jogador, com o HUD dele, ou com a câmera livre, como no ezQuake. O ataque alterna entre as duas.

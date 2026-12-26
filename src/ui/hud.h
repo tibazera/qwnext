@@ -40,6 +40,7 @@ struct HudState {
     bool match = false;  // hud_match: the strip at the top, with one side or two, the time, and what the match waits for
     Frags sideA, sideB;
     std::string matchTime, matchNote, watching;  // note: "Warmup" and the like; watching: whom the camera follows, "" when playing
+    bool freeCamera = false;  // watching a server, following nobody
     bool matchEnding = false;                    // the last minute, or past the limit
     struct Mate {  // hud_team: a teammate of the player shown
         std::string name, place, color;  // colour of the shirt

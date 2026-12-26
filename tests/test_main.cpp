@@ -277,6 +277,7 @@ static void testSafePath() {
 }
 
 static void testStuffFilter() {
+    assert(qw::serverEvent("on_spec_enter_ffa") && !qw::serverEvent("on_spec_enter_x") && !qw::serverEvent("quit"));
     StuffFilter f;
     assert(f.feed("skins\n") == "skins\n");
     assert(f.feed("echo a;packet 1.2.3.4:5 \"ip 1 2\";echo b\n") == "echo a;echo b\n");

@@ -27,6 +27,8 @@
 #match .tm.end { color: #ff6a5a; }
 #match .tm.note { font-size: 15dp; color: #ffc894; }
 #match .wt { display: block; margin-top: 4dp; text-align: center; font-size: 14dp; color: #f4f6fa; font-effect: outline(1dp #000000d0); }
+#freecam { display: block; position: absolute; left: 0; width: 100%; bottom: 40dp; text-align: center; font-size: 15dp; color: #f4f6fa; font-effect: outline(1dp #000000d0); }
+#freecam b { color: #ffb060; margin-right: 10dp; }
 #match .wt i { margin-left: 8dp; color: #ffb060; }
 
 /* The teammates (hud_team): shirt colour, name over place, weapon, then health over armour as bars. */
@@ -202,6 +204,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <div class="wt" data-if="match_time != '' &amp;&amp; match_note != ''"><i>{{ match_note }}</i></div>
   <div class="wt" data-if="match_watching != ''"><span>Watching</span> <i>{{ match_watching }}</i></div>
 </div>
+<div id="freecam" data-if="free_camera"><b>Free camera</b><span>Attack: follow a player</span></div>
 <div id="bar" data-if="bar">
   <span id="state" data-if="state != 'live' &amp;&amp; state != 'playing'">{{ state }}</span>
   <gap></gap>

@@ -166,6 +166,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - **Arquivos do jogo (KTX):** ficam em `qwnext/server/` na pasta do Quake (pacote) ou em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versão e licença vão junto, em `SOURCE.txt` e `LICENSE-ktx.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o jogo do servidor.
 - **Pasta do Quake:** o MVDSV só lê o mod de dentro dela, então o cliente copia o nosso para `qwnext-ktx/`. Um `ktx/` que o usuário já tenha não é tocado.
 - **Configuração:** `tools/server.cfg`, sobre a do KTX: modo ffa, 16 vagas, bots liberados (`addbot`). `k_defmap` recebe o mapa pedido; sem isso o KTX volta ao dm3 enquanto está vazio.
+- **Observar os bots:** `observe` no próprio mapa. O KTX recarregaria o mapa dez segundos depois que a última pessoa deixa de jogar, sem os bots; `host.c` liga `k_lockmap` enquanto alguém assiste.
 - **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair põe o servidor para descansar.
 - **Validação:** o nome só aceita os caracteres usados em mapas, sem `..`, e o mapa precisa existir em `maps/`.
 - **Teste:** no Windows, com um basedir novo e `--selftest-do`: museu; dm3, `disconnect`, dm6 e dm4 na mesma execução; mapa inexistente e `../../x` recusados; `quit` com o servidor aberto; nenhum `mvdsv.exe` na lista de processos.

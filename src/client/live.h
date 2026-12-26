@@ -63,6 +63,9 @@ struct LiveOptions {
     int msec = 13;  // ~77 packets per second
 };
 
+// The names by which a server may call an alias of the player (ezQuake's cl_remote_capabilities): on_enter, on_spec_enter_ffa...
+bool serverEvent(const std::string& name);
+
 class Session;
 class GameSide;
 struct NetTimes {  // of the last second or so, in ms
@@ -105,6 +108,7 @@ public:
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
+    std::vector<std::string> takeEvents();  // names of serverEvent the server called since the last call
     std::vector<ServerPrint> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:

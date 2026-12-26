@@ -326,6 +326,7 @@ int main(int argc, char** argv) {
     qw::Director director;
     struct { std::string name; bool follow = false, asked = false; std::string follower; } sought;  // find, find_and_follow
     bool flying = false;       // watching with the camera free, following nobody
+    bool meetFirst = false;    // free only because nobody plays: whoever comes first is followed (viewer_follow)
     float flySpeed[3] = {0, 0, 0};
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     std::vector<qw::WeaponSkin> skins = qw::findSkins(*vfs);  // those found in the game dirs
@@ -1177,7 +1178,7 @@ int main(int argc, char** argv) {
             if (!watching()) { console.print("track: only while watching"); return; }
             const std::string who = rest();
             autoTrack = false;  // whoever chooses a camera takes it from the director
-            if (who == "off") { flying = true; return; }
+            if (who == "off") { flying = true, meetFirst = false; return; }
             if (who == "next" || who == "prev") { followNext(who == "next" ? 1 : -1); return; }
             for (int k = 0; !who.empty() && k < qw::kMaxClients; k++)
                 if (const auto& p = parser()->players[k]; qw::playerPresent(*parser(), k) && (std::to_string(p.userid) == who || qw::qwReadable(qw::infoStr(p.userinfo, "name")) == who)) {
@@ -3326,11 +3327,14 @@ int main(int argc, char** argv) {
             if (play.lookup != play.lookdown)
                 play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * tilt) * (play.lookdown - play.lookup), -70.0f, 80.0f);
         }
-        static bool watched = false;  // a spectator starts with the camera free, as in ezQuake
+        static bool watched = false;  // a spectator starts behind a player, so that there is a HUD; with viewer_follow 0 the camera is free, as in ezQuake
         if (const bool live = session && watching(); live != watched) {
             watched = live;
-            if (live && track < 0 && selftest <= 0) flying = true;
+            meetFirst = live && track < 0 && cvarInt("viewer_follow");
+            if (live && track < 0) flying = true;
         }
+        if (meetFirst && !(flying && watched)) meetFirst = false;
+        if (meetFirst && followNext(1)) meetFirst = false;
         if (killedAt >= 0 && wall - killedAt >= 1) {  // cl_track_killer: a second to see the death, then on with whoever did it
             if (cvarInt("cl_track_killer") && !autoTrack && !flying && watching() && parser()) followName(lastKiller);
             killedAt = -1;
@@ -3363,6 +3367,7 @@ int main(int argc, char** argv) {
                 for (const std::string& name : session->takeArrivedSkins())
                     if (assets) assets->skinArrived(name);
                 for (auto& [name, body] : session->takeAliases()) aliases[name] = body;
+                for (const std::string& name : session->takeEvents()) if (settings.aliases.contains(name)) firedTriggers.push_back(name);
                 showPrints(session->takePrints(), session->parser(), wall);
                 runTriggers();
             }
@@ -3378,6 +3383,7 @@ int main(int argc, char** argv) {
                 // The server refuses whoever is still loading the map ("Invalid client to track") and then sends nothing of them: ask again.
                 const bool silent = whom >= 0 && ps.stats[0] == 0 && ps.stats[15] == 0;  // STAT_HEALTH, STAT_ITEMS
                 if (key != ptracked || (silent && wall - ptrackedAt >= 1)) {
+                    if (const char* seen = whom < 0 ? "f_freeflyspectate" : "f_trackspectate"; key != ptracked && settings.aliases.contains(seen)) firedTriggers.push_back(seen);
                     ptracked = key;
                     ptrackedAt = wall;
                     session->forward(whom < 0 ? "ptrack" : "ptrack " + std::to_string(whom));
@@ -4124,6 +4130,7 @@ int main(int argc, char** argv) {
                 if (!playing() && who >= 0) hs.watching = hs.player;
                 hs.player.clear();
             }
+            hs.freeCamera = ready && session && flying && watching() && !hs.cast.on && settings.showHud;
             if (ready) {  // the status bar and the scoreboard
                 const auto& st = parser()->stats;
                 // a spectator's own stats are all zero (free-flying recorder of a .qwd): no status bar then

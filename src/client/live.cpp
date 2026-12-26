@@ -132,6 +132,7 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<std::string> takeEvents() { return std::exchange(events_, {}); }
     std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
     PendingMoves pending() const {
         PendingMoves m;
@@ -179,6 +180,7 @@ public:
     uint8_t nextImpulse_ = 0;
     int copies_ = 0;
     std::vector<ServerPrint> prints_;
+    std::vector<std::string> events_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
@@ -442,6 +444,12 @@ bool Session::handshake() {
     return false;
 }
 
+bool serverEvent(const std::string& name) {
+    static constexpr const char* kNames[] = {"on_admin", "on_unadmin", "on_connect", "on_connect_ctf", "on_connect_ffa", "on_enter", "on_enter_ctf", "on_enter_ffa",
+        "on_matchstart", "on_matchend", "on_observe", "on_observe_ctf", "on_observe_ffa", "on_spec_enter", "on_spec_enter_ctf", "on_spec_enter_ffa", "on_spec_matchstart", "on_spec_matchend"};
+    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
+}
+
 void Session::onStufftext(const std::string& text) {
     for (auto& line : splitCommands(text)) {
         std::string rest;
@@ -540,6 +548,9 @@ void Session::onStufftext(const std::string& text) {
             std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
             if (body.size() >= 2 && body.front() == '"' && body.back() == '"') body = body.substr(1, body.size() - 2);
             aliases_.push_back({rest.substr(0, sp), body});
+        } else if (serverEvent(c)) {
+            if (events_.size() < 32) events_.push_back(c);
+            log("stuff", line);
         } else if (!c.empty()) {
             log("stuff", "(ignored) " + line);
         }
@@ -1202,6 +1213,7 @@ const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
 std::vector<ServerPrint> LiveSession::takePrints() { return s_->takePrints(); }
+std::vector<std::string> LiveSession::takeEvents() { return s_->takeEvents(); }
 std::vector<std::pair<std::string, std::string>> LiveSession::takeAliases() { return s_->takeAliases(); }
 
 }  // namespace qw

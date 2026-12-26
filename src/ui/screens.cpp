@@ -199,6 +199,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
         {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
         {"gl_spec_xray", "Watching a demo or QTV: players behind walls show in the color of their shirt."},
         {"viewer_heat", "Over the small map of a demo: where the player on camera, their team or everyone was during the whole match."},
@@ -299,6 +300,7 @@ struct WatchView {
 struct Screens::Impl {
     WatchView watch;
     std::vector<Piece2> hudPieces;
+    bool freeCamera = false;
     std::vector<std::string> dropped;  // pictures to let go of once nothing shows them
     std::vector<Moment> itemTicks;     // red armors and mega healths, below the time line
     Rml::ElementDocument* viewerDoc = nullptr;
@@ -941,6 +943,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("match_time", &m.matchTime);
     hc.Bind("match_note", &m.matchNote);
     hc.Bind("match_watching", &m.matchWatching);
+    hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
@@ -1403,6 +1406,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
             pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            pick("hud", "Watching a server starts", "viewer_follow", var("viewer_follow"), {{"Behind a player", "1"}, {"Free camera", "0"}}),
             pick("hud", "Buttons over a demo or a broadcast", "viewer_panel", var("viewer_panel"), {{"Never", "0"}, {"On mouse move", "1"}, {"Always", "2"}}),
             pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
             toggle("hud", "Players through walls, in demos and QTV", "gl_spec_xray", var("gl_spec_xray") != "0", "On", "Off"),
@@ -2181,6 +2185,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "match_ending", m.matchEnding, hud->matchEnding);
         sync(m.hudModel, "match_note", m.matchNote, m.t(hud->matchNote.c_str()));
         sync(m.hudModel, "match_watching", m.matchWatching, hud->watching);
+        sync(m.hudModel, "free_camera", m.freeCamera, hud->freeCamera);
     }
     const bool cast = hud && hud->cast.on && !menu.open;
     sync(m.hudModel, "bc_on", m.cast.on, cast);
