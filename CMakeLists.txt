@@ -82,7 +82,7 @@ endif()
 find_package(Vulkan COMPONENTS glslangValidator)
 if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   set(QW_SHADERS)
-  foreach(shader world.vert world.frag sky.frag skybox.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fsr.frag fxaa.frag)
+  foreach(shader world.vert world.frag sky.frag skybox.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fsr.frag fxaa.frag motion.vert motion.frag motion_camera.frag)
     string(REPLACE "." "_" var ${shader})
     set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.h)
     add_custom_command(OUTPUT ${out}
@@ -91,9 +91,31 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       DEPENDS src/render/${shader} src/render/fsr1/ffx_a.h src/render/fsr1/ffx_fsr1.h VERBATIM)
     list(APPEND QW_SHADERS ${out})
   endforeach()
-  add_library(qwrender STATIC src/render/renderer.cpp src/client/assets.cpp src/client/figure.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/netgraph.cpp src/ui/menu.cpp ${QW_SHADERS})
+  # AMD FSR 2.2.1 (src/render/fsr2, see README.md there): its shaders in the one variant temporal.cpp asks for, and its C++ with the
+  # warnings off. port.h gives GCC what the files expect of Microsoft's compiler.
+  set(QW_FSR2 ${CMAKE_CURRENT_SOURCE_DIR}/src/render/fsr2)
+  file(GLOB QW_FSR2_PARTS CONFIGURE_DEPENDS ${QW_FSR2}/shaders/*)
+  foreach(pass tcr_autogen autogen_reactive accumulate compute_luminance_pyramid depth_clip lock reconstruct_previous_depth rcas)
+    set(out ${CMAKE_CURRENT_BINARY_DIR}/shaders/fsr2_${pass}.h)
+    add_custom_command(OUTPUT ${out}
+      COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/shaders
+      COMMAND ${Vulkan_GLSLANG_VALIDATOR_EXECUTABLE} -V --target-env vulkan1.1 -S comp --vn fsr2_${pass} -DFFX_GPU=1 -DFFX_GLSL=1 -DFFX_HALF=0
+              -DFFX_FSR2_OPTION_REPROJECT_USE_LANCZOS_TYPE=1 -DFFX_FSR2_OPTION_HDR_COLOR_INPUT=0 -DFFX_FSR2_OPTION_LOW_RESOLUTION_MOTION_VECTORS=1
+              -DFFX_FSR2_OPTION_JITTERED_MOTION_VECTORS=0 -DFFX_FSR2_OPTION_INVERTED_DEPTH=0 -DFFX_FSR2_OPTION_APPLY_SHARPENING=0
+              -o ${out} ${QW_FSR2}/shaders/ffx_fsr2_${pass}_pass.glsl
+      DEPENDS ${QW_FSR2_PARTS} VERBATIM)
+    list(APPEND QW_SHADERS ${out})
+  endforeach()
+  add_library(qwfsr2 STATIC ${QW_FSR2}/ffx_fsr2.cpp ${QW_FSR2}/ffx_assert.cpp ${QW_FSR2}/vk/ffx_fsr2_vk.cpp)
+  target_include_directories(qwfsr2 PRIVATE ${QW_FSR2})
+  target_link_libraries(qwfsr2 PUBLIC Vulkan::Vulkan)
+  set_target_properties(qwfsr2 PROPERTIES CXX_STANDARD 17)
+  if(NOT MSVC)
+    target_compile_options(qwfsr2 PRIVATE -w -include ${QW_FSR2}/port.h)
+  endif()
+  add_library(qwrender STATIC src/render/renderer.cpp src/render/temporal.cpp src/client/assets.cpp src/client/figure.cpp src/ui/font.cpp src/ui/charset.cpp src/ui/hud.cpp src/ui/hud_draw.cpp src/ui/netgraph.cpp src/ui/menu.cpp ${QW_SHADERS})
   target_include_directories(qwrender PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/shaders)
-  target_link_libraries(qwrender PUBLIC qwcore Vulkan::Vulkan)
+  target_link_libraries(qwrender PUBLIC qwcore qwfsr2 Vulkan::Vulkan)
   if(MINGW)  # static FreeType from MSYS2 (plain names + -static pick the .a), with the codecs it pulls in
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(FT REQUIRED freetype2)

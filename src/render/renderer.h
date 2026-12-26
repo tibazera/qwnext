@@ -149,7 +149,9 @@ public:
     virtual void setTearFree(bool on) = 0;
     virtual bool tearFreeAvailable() const = 0;
     virtual void setFxaa(bool on) = 0;  // vid_framebuffer_fxaa: jagged edges smoothed in the finished 3D picture, below the HUD
-    virtual void setFsr(bool on) = 0;  // r_fsr: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent
+    // r_fsr. 1: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent. 2: AMD FSR 2 builds it from several frames, and
+    // smooths the edges at 100 percent too, in place of MSAA and FXAA; with several views, or on a card that cannot, it is 1.
+    virtual void setFsr(int mode) = 0;
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
     virtual std::string gpuName() const = 0;

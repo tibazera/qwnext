@@ -227,7 +227,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
-        else if (key == "r_fsr" && (value == "0" || value == "1")) s.fsr = value == "1";
+        else if (key == "r_fsr" && (value == "0" || value == "1" || value == "2")) s.fsr = value[0] - '0';
         else if (key == "r_msaa") parsePower(value, 8, s.msaa);
         else if (key == "r_anisotropy") sawAniso = parsePower(value, 16, s.anisotropy) || sawAniso;
         else if (key == "r_wateralpha") sawWater = parseWaterAlpha(value, s.waterAlpha) || sawWater;
@@ -415,7 +415,7 @@ std::string Settings::lines() const {
         return std::string(b);
     }() + "\nspectator " + (spectator ? "1" : "0") + "\nmenu_theme " + menuTheme + "\nui_font " + uiFont + "\nteam " + team + "\nskin " + skin + "\ncolor " + std::to_string(topColor) + " " + std::to_string(bottomColor) + "\nshow_fps " + (showFps ? "1" : "0") + "\nscr_clock " + (showClock ? "1" : "0") + "\ncl_bob " + bobText(viewBob) + "\ncl_nolerp " + (noLerp ? "1" : "0") + "\ncl_fakeshaft " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", fakeShaft); return std::string(b); }() + "\nscr_autoid " + std::to_string(autoId) + "\ncon_notifytime " + std::to_string(notifyTime) +
            "\n_con_notifylines " + std::to_string(notifyLines) + "\nm_yaw " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mYaw); return std::string(b); }() + "\nm_pitch " + [&] { char b[16]; std::snprintf(b, sizeof b, "%g", mPitch); return std::string(b); }() + "\ncl_chasecam " + (chaseCam ? "1" : "0") + "\nr_fastsky " + (fastSky ? "1" : "0") + "\nr_fastturb " + (fastTurb ? "1" : "0") + "\nshow_speed " + (showSpeed ? "1" : "0") + "\nshow_ping " + (showPing ? "1" : "0") + "\ngfx_preset " + gfxPreset + "\nsys_inactivesound " + (inactiveSound ? "1" : "0") + "\ncl_run " + (alwaysRun ? "1" : "0") + "\nr_dynamic " + (dynamicLights ? "1" : "0") +
-           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + (fsr ? "1" : "0") + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
+           "\nr_fullbright " + (fullbright ? "1" : "0") + "\nr_particles " + std::to_string(particles) + "\nr_bloom " + (bloom ? "1" : "0") + "\nr_fsr " + std::to_string(fsr) + "\nr_lowlatency " + (lowLatency ? "1" : "0") + "\nr_msaa " + std::to_string(msaa) + "\nr_anisotropy " + std::to_string(anisotropy) + "\nr_wateralpha " + pct(waterAlpha) + [&] {
         std::string t;
         for (size_t i = 0; i < mapColors.size(); i++) t += std::string("\n") + kColorKeys[i] + " " + rgbText(mapColors[i]);
         return t;

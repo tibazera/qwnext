@@ -163,6 +163,34 @@ Dentro de um quadro ou envio (`loadWorld`, `updateSkin`, `updateLightmap`, `ensu
 
 Com mapa carregado e escala abaixo de 100, `drawFsr` troca a ampliação simples pelo AMD FidelityFX Super Resolution 1: `scene_` é ampliada para `easu_` seguindo as bordas (EASU) e o resultado é realçado para dentro de `color_` (RCAS, 0,2 stop, o padrão da AMD), na mesma passada que desenha o overlay em resolução cheia. Com bloom, a composição vai primeiro para `scene_`. O shader é `fsr.frag`; `src/render/fsr1/` tem os dois arquivos da AMD sem alteração, em licença MIT (`LICENSE.txt`). `r_fsr 0` volta ao caminho anterior. Validado em 50%, com e sem bloom, MSAA 4x e troca durante o jogo, sem mensagens de validação. O ganho está na tabela seguinte.
 
+### FSR 2 (`r_fsr 2`)
+
+Soma vários quadros, cada um desenhado uma fração de pixel ao lado do outro. O código é o oficial da AMD (2.2.1, MIT), em `src/render/fsr2/`; o `README.md` de lá lista o pouco que mudou. `temporal.cpp` é a ponte: entrega os shaders, compilados pelo nosso CMake numa só variante, e lê no SPIR-V o que cada um usa. O resto é do renderizador:
+
+- **Deslocamento:** `clipOf` soma `jitter_` à projeção do mundo, dos modelos e dos efeitos. A sequência vem da AMD (`nextJitter`).
+- **Movimento** (`drawMotion`, imagem `motion_`): uma passada de tela cheia calcula, pela profundidade, quanto a câmera moveu cada ponto. Depois o que se mexeu (jogadores, itens girando, portas, a arma) é redesenhado por cima com a posição do quadro anterior. `before` acha a mesma entidade no quadro anterior: mesmo modelo, a mais próxima. A conta parte do olho atual, para não perder precisão longe do centro do mapa.
+- **Efeitos:** partículas não têm profundidade. A imagem de antes delas (`keepOpaque`) é comparada com a de depois pela própria AMD, e nesses pontos o passado pesa menos.
+- **Recomeço:** mapa novo, salto da câmera de mais de 100 unidades (teleporte, corte, troca de jogador), tamanho novo ou volta de outro modo.
+- **Fim:** a imagem vai para `large_` e passa pelo RCAS com 0,4 stop.
+
+Vale a 100% também, como suavização: enquanto está ligado, MSAA e FXAA ficam de fora e as texturas ganham nitidez (`mipLodBias`, regra da AMD). Com a tela dividida, acima de 100% ou numa placa sem os recursos, vale o FSR 1.
+
+Limites: contornos, sprites e coisas transparentes usam o movimento do que está atrás; a animação só conta entre as mesmas duas poses.
+
+Conferido na RX 6800 XT, na dm3. Contra a imagem nativa, a 50%, o erro médio foi 2,5 (FSR 1: 3,4) parado, e 2,8 a 3,8 girando; com o vetor invertido, zerado ou dobrado sobe para 6 a 12. Sem mensagens de validação na placa e no lavapipe, com ASan, trocando de modo, escala e divisão de tela no meio da demo. `qwnext-view` aceita `--fsr N`, `--frames N` e `--pan GRAUS`.
+
+**Custo, no jogo** (demo de 4on4 na dm3, cfg do usuário, 26/12/2026, duas execuções de 7 s, diferença de até 3%):
+
+| Ajuste | 1920x1080: GPU, fps | 2560x1440: GPU, fps |
+|---|---|---|
+| nativo | 207 µs, 2060 | 268 µs, 1860 |
+| FSR 1, 67% | 236 µs, 2040 | 311 µs, 1750 |
+| FSR 2, 67% | 508 µs, 1240 | 828 µs, 780 |
+| FSR 2, 100% | 657 µs, 955 | 1033 µs, 595 |
+| MSAA 4x | 281 µs, 1870 | 434 µs, 1345 |
+
+Numa placa forte o FSR 2 custa mais do que economiza: escolha pela imagem, não pelo fps. Só rende onde a cena sozinha leva mais tempo do que ele. Por isso o padrão continua FSR 1.
+
 ### FXAA (`vid_framebuffer_fxaa`, padrão 0)
 
 Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sobre a ideia do FXAA de Timothy Lottes). A cena vai para `scene_` e `drawSmooth` a passa para `color_`, já na escala final. Com FSR 1 ativo, roda antes dele: o resultado vai para `smooth_`, que troca de lugar com `scene_`. Qualquer valor diferente de 0 liga; os números de 1 a 17 do ezQuake não mudam a qualidade. Na RX 6800 XT, 1920x1080, dm2: 24 µs de GPU por quadro, contra 45 µs do MSAA 4x (uma execução de cada).
@@ -200,7 +228,7 @@ RX 6800 XT, 1920x1080, demo de 4on4 na dm2, 25/12/2026, em microssegundos por qu
 | predefinição Medium | 164 |
 | predefinição Competitive / Minimum | 116 / 121 |
 
-- **FSR quase não rende nesta placa a 1080p:** a cena é tão leve que o próprio FSR gasta o que a escala economiza. Pode compensar em 1440p e 4K ou com MSAA; não foi medido.
+- **FSR quase não rende nesta placa a 1080p:** a cena é tão leve que o próprio FSR gasta o que a escala economiza. A 1440p, com a cfg do usuário, também não (tabela do FSR 2). Fora da janela, a 4K (`qwnext-view --bench`, dm3), a cena simples caiu de 1071 para 715 µs a 67% e 515 µs a 50%; com MSAA 4x, brilho, sombras e cáusticas, de 2780 para 1619 e 1054 µs.
 - **Nenhuma placa GTX ou RX antiga foi testada.** Quem tem uma deve começar por Medium ou Competitive e só depois baixar a escala.
 - **Memória é o limite mais provável:** na mesma cena, 2081 MB de vídeo com `gl_max_size 2048`, 876 com 1024, 551 com 512 e 249 com a arte original. `textureLimit` já impõe 512 a placas com menos de 3 GB e 1024 abaixo de 5,5 GB.
 - **É preciso Vulkan 1.3.** Sem ele o cliente mostra o nome da placa, a versão que ela oferece e pede para atualizar o driver.

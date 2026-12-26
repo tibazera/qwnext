@@ -205,8 +205,8 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 |---|---|---|
 | T1 | AMD Anti-Lag 2 | **Feito** (`r_lowlatency`, `render.md`). Falta medir do clique até a tela |
 | T2 | NVIDIA Reflex | Pela extensão `VK_NV_low_latency2`, sem SDK, na mesma chave `r_lowlatency`. Precisa de teste numa placa NVIDIA |
-| T3 | FSR 1 | **Feito** (`r_fsr`, `render.md`). Falta medir o ganho de fps |
-| T4 | FSR 2 ou posterior, com suavização na resolução nativa | Precisa de vetores de movimento do mundo, das entidades e da arma, e de deslocamento da câmera por quadro. Partir do trabalho no fork do ezQuake |
+| T3 | FSR 1 | **Feito** (`r_fsr`, `render.md`). Medido: rende a 4K; a 1080p e 1440p, numa placa forte, não |
+| T4 | FSR 2 ou posterior, com suavização na resolução nativa | **Feito** (`r_fsr 2`, `render.md`), com o código oficial do FSR 2.2.1. É opção de imagem: custa mais do que economiza numa placa forte. Falta testar em placa integrada e no Steam Deck |
 | T5 | DLSS | **Entra, por decisão do usuário (24/12/2026):** desenvolver como módulo opcional, desligado na compilação padrão, com a biblioteca da NVIDIA fora do repositório. **Antes de distribuir um programa com ele:** a biblioteca é fechada e o QWNext tem código GPLv2+ de terceiros (`pmove`, `chktbl.h`, partículas); mudar a nossa licença não basta, é preciso reescrever essas partes ou ter autorização dos autores. Precisa de uma placa RTX para testar |
 
 Geração de quadros (FSR 3, DLSS 3) fica de fora: aumenta o atraso entre o clique e a tela, o contrário do que este cliente busca.

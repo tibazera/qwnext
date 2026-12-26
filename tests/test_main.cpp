@@ -1134,7 +1134,16 @@ static void testEffects() {
         const qw::Settings m = qw::Settings::parse("gfx_preset maximo\n");
         const auto fav = qw::Settings::parse(qw::Settings::parse("fav_server 1.2.3.4:27500\nfav_server a.b:1\nfav_server a.b:1\nfav_server x;quit\n").serialize()).favourites;
         assert(fav.size() == 2 && fav[1] == "a.b:1");
-        assert(m.fsr && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
+        assert(m.fsr == 1 && !qw::Settings::parse(qw::Settings::parse("r_fsr 0\n").serialize()).fsr);
+        assert(qw::Settings::parse(qw::Settings::parse("r_fsr 2\n").serialize()).fsr == 2 && qw::Settings::parse("r_fsr 3\n").fsr == 1);
+        qw::Camera eye;  // there and back: fromPicture undoes viewProjection
+        eye.angles[0] = 20, eye.angles[1] = 130, eye.angles[2] = 5;
+        const float at[3] = {-300, 250, -90}, aspect = 16.0f / 9;
+        const qw::Mat4 there = qw::viewProjection(eye, aspect), back = qw::fromPicture(eye, aspect);
+        float c[4], w[4];
+        for (int i = 0; i < 4; i++) c[i] = there[i] * at[0] + there[4 + i] * at[1] + there[8 + i] * at[2] + there[12 + i];
+        for (int i = 0; i < 4; i++) w[i] = back[i] * c[0] / c[3] + back[4 + i] * c[1] / c[3] + back[8 + i] * c[2] / c[3] + back[12 + i];
+        for (int i = 0; i < 3; i++) assert(std::fabs(w[i] / w[3] - at[i]) < 0.5f);
         assert(m.lowLatency && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
         assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
     }

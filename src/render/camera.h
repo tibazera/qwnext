@@ -59,4 +59,14 @@ inline Mat4 viewProjection(const Camera& c, float aspect, float zNear = 4, float
     return mul(proj, view);
 }
 
+// The way back, for an eye at the middle of the world: a point of the picture (-1 to 1) and its depth, to a point of the world
+// (to be divided by its last number).
+inline Mat4 fromPicture(const Camera& c, float aspect, float zNear = 4, float zFar = 16384) {
+    float f[3], r[3], u[3];
+    angleVectors(c.angles, f, r, u);
+    const float tx = std::tan(c.fovX * 3.14159265358979f / 360), ty = tx / aspect;
+    const float a = zFar / (zFar - zNear), b = -zNear * zFar / (zFar - zNear);  // depth = a + b / distance
+    return {r[0] * tx, r[1] * tx, r[2] * tx, 0, -u[0] * ty, -u[1] * ty, -u[2] * ty, 0, 0, 0, 0, 1 / b, f[0], f[1], f[2], -a / b};
+}
+
 }  // namespace qw

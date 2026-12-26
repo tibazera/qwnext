@@ -2518,12 +2518,13 @@ int main(int argc, char** argv) {
             std::snprintf(b, sizeof b, "m_pitch %g", settings.invertMouse ? -settings.mPitch : settings.mPitch);
             console.print(b);
         } else if (c == "r_fsr") {
-            if (toggleWanted(settings.fsr)) {
-                settings.fsr = !settings.fsr;
+            const std::string v = rest();
+            if (v == "0" || v == "1" || v == "2") {
+                settings.fsr = v[0] - '0';
                 r->setFsr(settings.fsr);
                 saveSettings();
-            }
-            console.print(std::string("r_fsr ") + (settings.fsr ? "1" : "0") + (settings.renderScale < 100 ? "" : " (only acts with renderscale below 100)"));
+            } else if (!blank(v)) console.print("r_fsr: 0 = off, 1 = FSR 1, 2 = FSR 2");
+            console.print("r_fsr " + std::to_string(settings.fsr) + (settings.renderScale < 100 || settings.fsr != 1 ? "" : " (only acts with renderscale below 100)"));
         } else if (c == "r_lowlatency") {
             if (toggleWanted(settings.lowLatency)) {
                 settings.lowLatency = !settings.lowLatency;

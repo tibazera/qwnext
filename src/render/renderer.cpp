@@ -27,6 +27,7 @@
 #include <utility>
 
 #include "render/sky.h"
+#include "render/temporal.h"
 #include "world.frag.h"
 #include "sky.frag.h"
 #include "skybox.frag.h"
@@ -38,6 +39,9 @@
 #include "post.frag.h"
 #include "fsr.frag.h"
 #include "fxaa.frag.h"
+#include "motion.frag.h"
+#include "motion.vert.h"
+#include "motion_camera.frag.h"
 #include "post.vert.h"
 
 #ifndef VK_AMD_anti_lag  // Vulkan headers older than 1.3.291 (Ubuntu 24.04): the declarations from the specification
@@ -132,8 +136,10 @@ struct FxPush {
 };
 static_assert(sizeof(FxPush) == 128, "matches the GLSL push constant block");
 struct PostPush { float texel[2]; float mode, strength; };
+struct MotionPush { float mvp[16]; float before[3][4]; float jitter[2]; float lerp, lerpBefore; };
+static_assert(sizeof(MotionPush) == 128, "matches motion.vert");
 
-constexpr VkFormat kLdr = VK_FORMAT_R8G8B8A8_UNORM, kHdr = VK_FORMAT_R16G16B16A16_SFLOAT;
+constexpr VkFormat kLdr = VK_FORMAT_R8G8B8A8_UNORM, kHdr = VK_FORMAT_R16G16B16A16_SFLOAT, kMotion = VK_FORMAT_R16G16_SFLOAT;
 constexpr size_t kMaxFx = 32768;     // live effect particles; past that new ones are dropped
 constexpr uint32_t kBloomLevels = 4;  // a quarter of the size down to 1/32: the half-size level cost more than all the others
 
@@ -266,6 +272,8 @@ public:
         want.synchronization2 = VK_TRUE;
         VkPhysicalDeviceFeatures base{};
         base.samplerAnisotropy = f2.features.samplerAnisotropy;
+        if ((canTemporal_ = f2.features.shaderStorageImageExtendedFormats && f2.features.shaderStorageImageWriteWithoutFormat && Temporal::supported(pd_)))
+            base.shaderStorageImageExtendedFormats = base.shaderStorageImageWriteWithoutFormat = VK_TRUE;
         float prio = 1;
         VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
         qci.queueFamilyIndex = qfi_;
@@ -448,6 +456,9 @@ public:
         keep(downPipeline_, createPipeline(post_vert, sizeof(post_vert), post_frag, sizeof(post_frag), Kind::Post, postLayout_, kHdr));
         keep(upPipeline_, createPipeline(post_vert, sizeof(post_vert), post_frag, sizeof(post_frag), Kind::PostAdd, postLayout_, kHdr));
         keep(finalPipeline_, createPipeline(post_vert, sizeof(post_vert), post_frag, sizeof(post_frag), Kind::PostDepth, postLayout_, kLdr));
+        keep(compositePipeline_, createPipeline(post_vert, sizeof(post_vert), post_frag, sizeof(post_frag), Kind::Post, postLayout_, kLdr));
+        keep(motionPipeline_[0], createPipeline(post_vert, sizeof(post_vert), motion_camera_frag, sizeof(motion_camera_frag), Kind::PostDepth, fxLayout_, kMotion));
+        keep(motionPipeline_[1], createPipeline(motion_vert, sizeof(motion_vert), motion_frag, sizeof(motion_frag), Kind::Motion, fxLayout_, kMotion));
         keep(easuPipeline_, createPipeline(post_vert, sizeof(post_vert), fsr_frag, sizeof(fsr_frag), Kind::Post, postLayout_, kLdr));
         keep(rcasPipeline_, createPipeline(post_vert, sizeof(post_vert), fsr_frag, sizeof(fsr_frag), Kind::PostDepth, postLayout_, kLdr));
         keep(fxaaPipeline_[0], createPipeline(post_vert, sizeof(post_vert), fxaa_frag, sizeof(fxaa_frag), Kind::Post, postLayout_, kLdr));
@@ -1102,14 +1113,35 @@ public:
         data.pPresentationInfo = &info;
         antiLag_(dev_, &data);
     }
-    void setFsr(bool on) override { fsr_ = on; }
+    void setFsr(int mode) override {
+        fsr_ = std::clamp(mode, 0, 2);
+        smoothen();
+    }
     void setFxaa(bool on) override { fxaa_ = on; }
-    void setRenderScale(int percent) override { scale_ = std::clamp(percent, 25, 200); }
+    void setRenderScale(int percent) override {
+        scale_ = std::clamp(percent, 25, 200);
+        smoothen();
+    }
+    bool temporal() const { return fsr_ == 2 && canTemporal_ && scale_ <= 100; }
     void setSmoothing(int msaa, int anisotropy, bool pixels, int skip) override {
+        askedMsaa_ = msaa;
+        askedAniso_ = anisotropy;
+        askedPixels_ = pixels;
+        askedSkip_ = skip;
+        smoothen();
+    }
+    void smoothen() {
+        const int msaa = temporal() ? 1 : askedMsaa_, anisotropy = askedAniso_;  // FSR 2 smooths the edges itself and wants one sample
+        const bool pixels = askedPixels_;
+        const float bias = temporal() ? std::log2(float(scale_) / 100) - 1 : 0;  // AMD's rule: textures as sharp as the larger picture wants them
         uint32_t samples = 1;
         while (samples * 2 <= static_cast<uint32_t>(std::max(msaa, 1)) && (sampleCounts_ & (samples * 2))) samples *= 2;
         const float aniso = std::clamp(static_cast<float>(anisotropy), 1.0f, maxAniso_);
         try {
+            if (temporal_ && !temporal()) {
+                idleOrThrow();
+                destroyTemporal();
+            }
             if (samples != samples_) {
                 idleOrThrow();
                 destroyScenePipelines();
@@ -1117,9 +1149,10 @@ public:
                 samples_ = samples;
                 createScenePipelines();
             }
-            skip = std::clamp(skip, 0, 3);
-            if (aniso != aniso_ || pixels != pixels_ || skip != skip_) {
+            const int skip = std::clamp(askedSkip_, 0, 3);
+            if (bias != bias_ || aniso != aniso_ || pixels != pixels_ || skip != skip_) {
                 idleOrThrow();
+                bias_ = bias;
                 VkSampler fresh = textureSampler(aniso, pixels, 0), world = VK_NULL_HANDLE;
                 try { world = textureSampler(aniso, pixels, skip); } catch (...) { vkDestroySampler(dev_, fresh, nullptr); throw; }
                 vkDestroySampler(dev_, texSampler_, nullptr);
@@ -1498,6 +1531,7 @@ private:
 
     void destroyWorld() {
         if (!dev_) return;
+        seen_ = false;
         for (Image& t : textures_) scrap(t);
         textures_.clear();
         paletteTex_ = -1;
@@ -1525,6 +1559,7 @@ private:
         destroy(scene_);
         destroy(easu_);
         destroy(smooth_);
+        destroyTemporal();
         destroyHdr();
         destroyMs();
         destroy(readback_);
@@ -1550,6 +1585,7 @@ private:
         si.minFilter = VK_FILTER_LINEAR;  // far away squares would only shimmer
         si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
         si.minLod = static_cast<float>(skip);
+        si.mipLodBias = bias_;
         si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
         si.maxLod = VK_LOD_CLAMP_NONE;
         si.anisotropyEnable = anisotropy > 1 ? VK_TRUE : VK_FALSE;
@@ -1586,7 +1622,7 @@ private:
         if (hdr_.img && hdr_.w == w && hdr_.h == h) return;
         idleOrThrow();
         destroyHdr();
-        const VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+        const VkImageUsageFlags use = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
         hdr_ = createImage(w, h, kHdr, use, VK_IMAGE_ASPECT_COLOR_BIT);
         writeSet(hdrSet_, hdr_.view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         for (uint32_t i = 0; i < kBloomLevels; i++) {
@@ -1604,7 +1640,7 @@ private:
     }
     static constexpr float kSmoothSpots = 0.5f;  // how much FXAA softens single bright pixels: more blurs the textures
     // One full-screen pass into dst, whose old content is not needed; texel sizes from sizeOf.
-    void drawInto(Image& dst, VkPipeline pipe, VkDescriptorSet src, const Image& sizeOf, float strength) {
+    void drawInto(Image& dst, VkPipeline pipe, VkDescriptorSet src, const Image& sizeOf, float strength, float mode = 0) {
         toAttachment(dst.img);
         VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca.imageView = dst.view;
@@ -1618,7 +1654,7 @@ private:
         ri.pColorAttachments = &ca;
         vkCmdBeginRendering(cmd_, &ri);
         setView(dst.w, dst.h);
-        drawPost(pipe, src, sizeOf, 0, strength);
+        drawPost(pipe, src, sizeOf, mode, strength);
         vkCmdEndRendering(cmd_);
     }
     // scene_ (attachment) to color_ by FXAA, scaled if need be, then the overlay.
@@ -1630,6 +1666,7 @@ private:
     void drawFsr(const Camera& cam, uint32_t w, uint32_t h, const Overlay* overlay) {
         if (!easu_.img || easu_.w != w || easu_.h != h) {
             idleOrThrow();
+            destroyTemporal();  // the two share a set
             destroy(easu_);
             easu_ = createImage(w, h, kLdr, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
             writeSet(easuSet_, easu_.view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -1649,6 +1686,207 @@ private:
         toSampled(scene_.img);
         drawInto(easu_, easuPipeline_, sceneSet_, easu_, 0);
         toSampled(easu_.img);
+        drawWorld(cam, {}, w, h, color_.view, depth_.view, overlay, Pass::Sharpen);
+    }
+
+    void destroyTemporal() {
+        temporal_.reset();
+        for (Image* i : {&motion_, &opaque_, &reactive_, &large_}) destroy(*i);
+        seen_ = false;
+    }
+    // False: this device cannot after all, FSR 1 takes its place.
+    bool ensureTemporal(uint32_t w, uint32_t h, uint32_t outW, uint32_t outH) {
+        if (temporal_ && temporal_->w == w && temporal_->h == h && temporal_->outW == outW && temporal_->outH == outH) return true;
+        if (failedTemporal_) return false;
+        idleOrThrow();
+        destroyTemporal();
+        std::string err;
+        if (!(temporal_ = Temporal::create(pd_, dev_, w, h, outW, outH, err))) {
+            std::fprintf(stderr, "vulkan: %s\n", err.c_str());
+            failedTemporal_ = true;
+            return false;
+        }
+        motion_ = createImage(w, h, kMotion, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        reactive_ = createImage(w, h, VK_FORMAT_R32_SFLOAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        large_ = createImage(outW, outH, kLdr, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        writeSet(easuSet_, large_.view, lmSampler_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        destroy(easu_);  // its set now belongs to large_
+        return true;
+    }
+    // The picture as it is before the effects, to find what they change.
+    void keepOpaque(const Image& from, VkFormat format) {
+        if (!opaque_.img || opaqueAs_ != format) {
+            idleOrThrow();
+            destroy(opaque_);
+            opaque_ = createImage(from.w, from.h, opaqueAs_ = format, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT);
+        }
+        imageBarrier(from.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        imageBarrier(opaque_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        VkImageCopy part{};
+        part.srcSubresource = part.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+        part.extent = {from.w, from.h, 1};
+        vkCmdCopyImage(cmd_, from.img, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, opaque_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &part);
+        imageBarrier(from.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+                     VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        toSampled(opaque_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    }
+    Mat4 clipOf(const Camera& cam, uint32_t w, uint32_t h) const {
+        Mat4 m = viewProjection(cam, float(w) / float(h));
+        for (int c = 0; c < 4; c++)
+            for (int k = 0; k < 2; k++) m[c * 4 + k] += jitter_[k] * m[c * 4 + 3];
+        return m;
+    }
+    // The same thing in the last frame, or nullptr. Things have no number here: the nearest of the same model is it.
+    const DrawEntity* before(const DrawEntity& e, size_t at) const {
+        const auto apart = [&](const DrawEntity& o) {
+            if (o.model != e.model || o.brush != e.brush || o.inHand != e.inHand) return 1e9f;
+            float d = 0;
+            for (int k = 0; k < 3; k++) d += (o.origin[k] - e.origin[k]) * (o.origin[k] - e.origin[k]);
+            return d;
+        };
+        if (at < seenEntities_.size() && apart(seenEntities_[at]) < 16) return &seenEntities_[at];  // most often in the same place of the list
+        const DrawEntity* best = nullptr;
+        float nearest = 100 * 100;
+        for (const DrawEntity& o : seenEntities_)
+            if (const float d = apart(o); d < nearest) nearest = d, best = &o;
+        return best;
+    }
+    // motion_: how far every point of the picture went since the last frame. depth_ stays readable.
+    // ponytail: outlines, sprites and see-through things move as what is behind them does; give them their own if they smear
+    void drawMotion(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h) {
+        const VkPipelineStageFlags2 z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL, z,
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, z | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                     VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        imageBarrier(motion_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        VkRenderingAttachmentInfo ca{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        ca.imageView = motion_.view;
+        ca.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        ca.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        ca.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingAttachmentInfo da{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        da.imageView = depth_.view;
+        da.imageLayout = VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL;
+        da.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        da.storeOp = VK_ATTACHMENT_STORE_OP_NONE;
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = {{0, 0}, {w, h}};
+        ri.layerCount = 1;
+        ri.colorAttachmentCount = 1;
+        ri.pColorAttachments = &ca;
+        ri.pDepthAttachment = &da;
+        vkCmdBeginRendering(cmd_, &ri);
+        setView(w, h);
+        // Seen from the eye of now: far from the middle of the map the difference of two large numbers would shake.
+        const float aspect = float(w) / float(h);
+        Camera then = seenCam_;
+        for (int k = 0; k < 3; k++) then.origin[k] -= cam.origin[k];
+        const Mat4 was = viewProjection(then, aspect);
+        MotionPush pc{};
+        const auto put = [&](const Mat4& m) {
+            for (int c = 0; c < 4; c++) pc.before[0][c] = m[c * 4], pc.before[1][c] = m[c * 4 + 1], pc.before[2][c] = m[c * 4 + 3];
+        };
+        const auto push = [&] { vkCmdPushConstants(cmd_, fxLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc); };
+        pc.jitter[0] = jitter_[0];
+        pc.jitter[1] = jitter_[1];
+        put(mul(was, fromPicture(cam, aspect)));
+        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, motionPipeline_[0]);
+        vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxLayout_, 0, 1, &depthSet_, 0, nullptr);
+        push();
+        vkCmdDraw(cmd_, 3, 1, 0, 0);
+        vkCmdBindPipeline(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, motionPipeline_[1]);
+        const Mat4 m = clipOf(cam, w, h);
+        for (size_t i = 0; i < entities.size(); i++) {
+            const DrawEntity& e = entities[i];
+            const bool alias = e.model >= 0;
+            if (alias ? static_cast<size_t>(e.model) >= models_.size() || models_[e.model].sprite || e.pose >= models_[e.model].poses || e.alpha < 1
+                      : e.brush <= 0 || static_cast<size_t>(e.brush) >= modelBatches_.size()) continue;
+            const DrawEntity* o = before(e, i);
+            if (!o) continue;
+            const bool samePoses = o->pose == e.pose && o->pose2 == e.pose2;
+            if (!e.inHand && samePoses && o->lerp == e.lerp && o->length == e.length && !std::memcmp(o->origin, e.origin, sizeof e.origin) &&
+                !std::memcmp(o->angles, e.angles, sizeof e.angles)) continue;  // stood still: the camera's motion is its own
+            const Mat4 mvp = mul(m, entityMatrix(e));
+            std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
+            DrawEntity old = *o;
+            for (int k = 0; k < 3; k++) old.origin[k] -= cam.origin[k];
+            put(mul(was, entityMatrix(old)));
+            pc.lerp = alias ? e.lerp : 1;
+            pc.lerpBefore = alias && samePoses ? o->lerp : pc.lerp;
+            push();
+            if (!alias) {
+                const VkBuffer both[2] = {vbuf_.buf, vbuf_.buf};
+                const VkDeviceSize none[2] = {0, 0};
+                vkCmdBindVertexBuffers(cmd_, 0, 2, both, none);
+                vkCmdBindIndexBuffer(cmd_, ibuf_.buf, 0, VK_INDEX_TYPE_UINT32);
+                vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
+                for (uint32_t b = modelBatches_[e.brush].first; b < modelBatches_[e.brush].second; b++)
+                    vkCmdDrawIndexed(cmd_, batches_[b].indexCount, 1, batches_[b].firstIndex, 0, 0);
+                continue;
+            }
+            const Model& md = models_[e.model];
+            const VkBuffer both[2] = {md.vbuf.buf, md.vbuf.buf};
+            const VkDeviceSize pose = VkDeviceSize(md.vertsPerPose) * sizeof(WorldVertex);
+            const VkDeviceSize from[2] = {e.pose * pose, (e.pose2 < md.poses ? e.pose2 : e.pose) * pose};
+            vkCmdBindVertexBuffers(cmd_, 0, 2, both, from);
+            vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
+            vkCmdSetCullMode(cmd_, VK_CULL_MODE_BACK_BIT);
+            if (e.inHand) setView(w, h, 0.3f);
+            vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
+            if (e.inHand) setView(w, h);
+        }
+        vkCmdEndRendering(cmd_);
+        toSampled(motion_.img);
+        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                     z | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    }
+    // scene_ (attachment) and depth_ to color_ at full size by FSR 2, then the overlay. blended: what the effects were drawn into.
+    void drawTemporal(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, const Overlay* overlay, const Image* blended) {
+        const uint32_t sw = scene_.w, sh = scene_.h;
+        const auto now = std::chrono::steady_clock::now();
+        float moved = 0;
+        for (int k = 0; k < 3; k++) moved += (cam.origin[k] - seenCam_.origin[k]) * (cam.origin[k] - seenCam_.origin[k]);
+        const bool fresh = !seen_ || moved > 100 * 100;  // another place: a teleport, a cut, another player
+        if (fresh) seenCam_ = cam, seenEntities_ = entities;
+        drawMotion(cam, entities, sw, sh);
+        toSampled(scene_.img);
+        imageBarrier(large_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
+                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        Temporal::Frame f{};
+        const auto picture = [](const Image& i, VkFormat format) { return Temporal::Picture{i.img, i.view, i.w, i.h, format}; };
+        f.color = picture(scene_, kLdr);
+        f.depth = picture(depth_, depthFormat_);
+        f.motion = picture(motion_, kMotion);
+        f.out = picture(large_, kLdr);
+        if (blended) {
+            imageBarrier(reactive_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_NONE,
+                         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+            f.opaque = picture(opaque_, opaqueAs_);
+            f.blended = picture(*blended, opaqueAs_);
+            f.reactive = picture(reactive_, VK_FORMAT_R32_SFLOAT);
+        }
+        f.jitter[0] = aside_[0];
+        f.jitter[1] = aside_[1];
+        f.milliseconds = std::clamp(std::chrono::duration<float, std::milli>(now - seenAt_).count(), 0.05f, 200.0f);
+        f.nearest = 4;  // viewProjection's own
+        f.farthest = 16384;
+        f.fovY = 2 * std::atan(std::tan(cam.fovX * 3.14159265358979f / 360) * float(sh) / float(sw));
+        f.reset = fresh;
+        const bool done = temporal_->record(cmd_, f);
+        if (!done) std::fprintf(stderr, "vulkan: FSR 2 failed, FSR 1 takes its place\n"), failedTemporal_ = true;
+        seen_ = done;
+        seenCam_ = cam;
+        seenEntities_ = entities;
+        seenAt_ = now;
+        const VkPipelineStageFlags2 z = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+        imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
+                     VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_NONE, z, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+        toSampled(large_.img, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
+        jitter_[0] = jitter_[1] = 0;
         drawWorld(cam, {}, w, h, color_.view, depth_.view, overlay, Pass::Sharpen);
     }
 
@@ -1770,11 +2008,11 @@ private:
     // World: WorldVertex input, depth test. Sky: the same, shaded once per 2x2 pixels where the device can. Water: World with premultiplied alpha without depth writes. Ui: OverlayVertex, premultiplied alpha, no depth test. Fx: FxParticle per
     // instance, premultiplied alpha, depth test without writes. Post*: a full-screen triangle; PostAdd adds to the
     // target, PostDepth runs in a pass that has the depth buffer attached (the overlay follows in it).
-    enum class Kind { World, Sky, Water, Ui, Fx, Post, PostAdd, PostDepth };
+    enum class Kind { World, Sky, Water, Ui, Fx, Post, PostAdd, PostDepth, Motion };
     VkPipeline createPipeline(const uint32_t* vcode, size_t vbytes, const uint32_t* fcode, size_t fbytes, Kind kind, VkPipelineLayout layout,
                               VkFormat colorFormat) {
         const bool ui = kind == Kind::Ui, fx = kind == Kind::Fx, water = kind == Kind::Water, world = kind == Kind::World || kind == Kind::Sky || water;
-        const bool post = !ui && !fx && !world;
+        const bool motion = kind == Kind::Motion, post = !ui && !fx && !world && !motion;
         VkPipeline result = VK_NULL_HANDLE;
         VkShaderModule vs = module(vcode, vbytes);
         VkShaderModule fs = VK_NULL_HANDLE;
@@ -1812,9 +2050,10 @@ private:
                 attr[5] = {5, 0, VK_FORMAT_R32G32_SFLOAT, offsetof(FxParticle, shape)};
             }
             VkPipelineVertexInputStateCreateInfo vin{VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
-            vin.vertexBindingDescriptionCount = post ? 0 : world ? 2 : 1;
+            vin.vertexBindingDescriptionCount = post ? 0 : world || motion ? 2 : 1;
             vin.pVertexBindingDescriptions = bind;
-            vin.vertexAttributeDescriptionCount = post ? 0 : ui ? 4 : fx ? 6 : 4;
+            if (motion) attr[1] = attr[3];
+            vin.vertexAttributeDescriptionCount = post ? 0 : motion ? 2 : ui ? 4 : fx ? 6 : 4;
             vin.pVertexAttributeDescriptions = attr;
             VkPipelineInputAssemblyStateCreateInfo ia{VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO};
             ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -1829,9 +2068,9 @@ private:
             VkPipelineMultisampleStateCreateInfo ms{VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO};
             ms.rasterizationSamples = static_cast<VkSampleCountFlagBits>(world ? samples_ : 1);
             VkPipelineDepthStencilStateCreateInfo ds{VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};
-            ds.depthTestEnable = world || fx ? VK_TRUE : VK_FALSE;
+            ds.depthTestEnable = world || fx || motion ? VK_TRUE : VK_FALSE;
             ds.depthWriteEnable = world && !water ? VK_TRUE : VK_FALSE;
-            ds.depthCompareOp = VK_COMPARE_OP_LESS;
+            ds.depthCompareOp = motion ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_LESS;
             VkPipelineColorBlendAttachmentState cba{};
             cba.colorWriteMask = 0xF;
             if (ui || fx || water || kind == Kind::PostAdd) {
@@ -1850,7 +2089,7 @@ private:
             if (ui) dyn[2] = VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE, dyn[3] = VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, dyn[4] = VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;
             VkPipelineDynamicStateCreateInfo dy{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
             if (water) dyn[3] = VK_DYNAMIC_STATE_DEPTH_COMPARE_OP;  // the other way round for what shows through walls
-            dy.dynamicStateCount = ui ? 5 : water ? 4 : world ? 3 : 2;
+            dy.dynamicStateCount = ui ? 5 : water ? 4 : world || motion ? 3 : 2;
             dy.pDynamicStates = dyn;
             VkPipelineRenderingCreateInfo pr{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
             pr.colorAttachmentCount = 1;
@@ -1902,21 +2141,35 @@ private:
         const uint32_t sw = std::max(1u, width * scale_ / 100), sh = std::max(1u, height * scale_ / 100);
         const bool fx = vbuf_.buf && fxTail_ < fxHead_;
         fxDrawn_[frameIndex_] = fx ? fxTail_ : UINT64_MAX;
-        const bool fsr = fsr_ && vbuf_.buf && (sw < width || sh < height);
+        const bool twice = vbuf_.buf && temporal() && views_.empty() && ensureTemporal(sw, sh, width, height);  // several views: FSR 1
+        const bool fsr = twice || (fsr_ && vbuf_.buf && (sw < width || sh < height));
+        if (twice) {
+            temporal_->nextJitter(aside_);
+            jitter_[0] = 2 * aside_[0] / float(sw);
+            jitter_[1] = 2 * aside_[1] / float(sh);
+        } else
+            seen_ = false;
         if (!vbuf_.buf) {  // no map yet: make what its first frame will need now, not in the frame that joins the game (50 ms with MSAA)
             if (bloom_ > 0) ensureHdr(sw, sh);
             if (samples_ > 1) ensureMs(sw, sh, bloom_ > 0);
+            if (temporal()) ensureTemporal(sw, sh, width, height);
         }
         if (vbuf_.buf && bloom_ > 0) {
             ensureHdr(sw, sh);
             toAttachment(hdr_.img);
-            drawWorld(cam, entities, sw, sh, hdr_.view, depth_.view, nullptr, Pass::Scene, fx, true);
+            drawWorld(cam, entities, sw, sh, hdr_.view, depth_.view, nullptr, Pass::Scene, fx || twice, true);
+            if (fx && twice) keepOpaque(hdr_, kHdr);
             if (fx) drawFx(cam, sw, sh, hdr_.view, true, nullptr);
             toSampled(hdr_.img);
             drawBloom();
             if (fsr || fxaa_) {
                 ensureScene(sw, sh);
                 toAttachment(scene_.img, VK_PIPELINE_STAGE_2_BLIT_BIT);
+                if (twice) {  // the depth is still wanted
+                    drawInto(scene_, compositePipeline_, hdrSet_, hdr_, bloom_ * 1.14f, 3);
+                    drawTemporal(cam, entities, width, height, overlay, fx ? &hdr_ : nullptr);
+                    return finishScene();
+                }
                 drawWorld(cam, entities, sw, sh, scene_.view, depth_.view, nullptr, Pass::Composite);
                 if (fsr) drawFsr(cam, width, height, overlay);
                 else drawSmooth(cam, width, height, overlay);
@@ -1928,12 +2181,12 @@ private:
             drawWorld(cam, entities, sw, sh, scene_.view, depth_.view, nullptr, Pass::Scene, fx);
             if (fx) drawFx(cam, sw, sh, scene_.view, false, nullptr);
             drawSmooth(cam, width, height, overlay);
-        } else if (sw == width && sh == height && fx) {
+        } else if (sw == width && sh == height && fx && !twice) {
             drawWorld(cam, entities, width, height, color_.view, depth_.view, nullptr, Pass::Scene, true);
             drawFx(cam, width, height, color_.view, false, overlay);
-        } else if (sw == width && sh == height && !(vbuf_.buf && samples_ > 1)) {
+        } else if (sw == width && sh == height && !twice && !(vbuf_.buf && samples_ > 1)) {
             drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay);
-        } else if (sw == width && sh == height) {  // the overlay has one sample: a pass of its own after the resolve
+        } else if (sw == width && sh == height && !twice) {  // the overlay has one sample: a pass of its own after the resolve
             drawWorld(cam, entities, width, height, color_.view, depth_.view, nullptr);
             colorBarrier();
             drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay, Pass::Overlay);
@@ -1942,9 +2195,11 @@ private:
             // color_, then the overlay over it at full resolution
             ensureScene(sw, sh);
             toAttachment(scene_.img, VK_PIPELINE_STAGE_2_BLIT_BIT);
-            drawWorld(cam, entities, sw, sh, scene_.view, depth_.view, nullptr, Pass::Scene, fx);
+            drawWorld(cam, entities, sw, sh, scene_.view, depth_.view, nullptr, Pass::Scene, fx || twice);
+            if (fx && twice) keepOpaque(scene_, kLdr);
             if (fx) drawFx(cam, sw, sh, scene_.view, false, nullptr);
-            if (fsr) drawFsr(cam, width, height, overlay);
+            if (twice) drawTemporal(cam, entities, width, height, overlay, fx ? &scene_ : nullptr);
+            else if (fsr) drawFsr(cam, width, height, overlay);
             else {
             imageBarrier(scene_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                          VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_BLIT_BIT,
@@ -1964,6 +2219,10 @@ private:
             drawWorld(cam, entities, width, height, color_.view, depth_.view, overlay, Pass::Overlay);
             }
         }
+        finishScene();
+    }
+    void finishScene() {
+        jitter_[0] = jitter_[1] = 0;
         imageBarrier(color_.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                      VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
@@ -1988,10 +2247,10 @@ private:
         di.pMemoryBarriers = &mb;
         vkCmdPipelineBarrier2(cmd_, &di);
     }
-    void toSampled(VkImage img) {
-        imageBarrier(img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                     VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-                     VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    void toSampled(VkImage img, VkImageLayout from = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+                   VkPipelineStageFlags2 by = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VkAccessFlags2 how = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT) {
+        const VkPipelineStageFlags2 readers = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | (temporal_ ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : 0);
+        imageBarrier(img, VK_IMAGE_ASPECT_COLOR_BIT, from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, by, how, readers, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
     }
 
     // The effect particles, after the scene: the same colour image, with the scene's depth both tested and sampled (soft
@@ -2035,7 +2294,7 @@ private:
 
     void drawFxOf(const Camera& cam, uint32_t w, uint32_t h, bool hdr) {
         FxPush pc{};
-        const Mat4 m = viewProjection(cam, float(w) / float(h));
+        const Mat4 m = clipOf(cam, w, h);
         std::memcpy(pc.mvp, m.data(), sizeof pc.mvp);
         float f[3];
         angleVectors(cam.angles, f, pc.right, pc.up);
@@ -2359,7 +2618,7 @@ private:
         vkCmdBeginRendering(cmd_, &ri);
         setView(w, h);
         if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_ * 1.14f);  // the weight of the level that is not there
-        else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, easu_, 1, 0.2f);  // AMD's own default
+        else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, large_.img ? large_ : easu_, 1, large_.img ? 0.4f : 0.2f);  // AMD's own defaults, for FSR 2 and FSR 1
         else if (pass == Pass::Smooth) drawPost(fxaaPipeline_[1], sceneSet_, scene_, 0, kSmoothSpots);
         else if (vbuf_.buf && pass == Pass::Scene) eachView(cam, entities, w, h, [&](const Camera& c, const std::vector<DrawEntity>& e, uint32_t vw, uint32_t vh) { drawScene(c, e, vw, vh, hdr); });  // no world yet (menu before any map): overlay only
         if (overlay && !overlay->draws.empty()) drawOverlay(*overlay, w, h);
@@ -2402,7 +2661,7 @@ private:
         PushConstants pc{};
         for (int k = 0; k < 3; k++) pc.eye[k] = cam.origin[k];
         pc.time = cam.time;
-        const Mat4 m = viewProjection(cam, float(w) / float(h));
+        const Mat4 m = clipOf(cam, w, h);
         const bool niceWater = water_ > 0 && !fastTurb_;
         const bool clearWater = niceWater && water_ < 1;  // at 1 it goes with the walls and writes depth: effects under it stay hidden
         auto see = [&](const Batch& b) { return niceWater && static_cast<size_t>(b.texture) < isWater_.size() && isWater_[b.texture]; };
@@ -2672,7 +2931,20 @@ private:
     VkPipeline easuPipeline_ = VK_NULL_HANDLE, rcasPipeline_ = VK_NULL_HANDLE;
     VkDescriptorSet sceneSet_ = VK_NULL_HANDLE, easuSet_ = VK_NULL_HANDLE;
     Image easu_;  // FSR 1: the enlarged scene, before sharpening
-    bool fsr_ = false, fxaa_ = false;
+    int fsr_ = 0;
+    bool fxaa_ = false;
+    // FSR 2 (render/temporal.h): what it adds up, and the last frame it saw.
+    bool canTemporal_ = false, failedTemporal_ = false, seen_ = false;
+    std::unique_ptr<Temporal> temporal_;
+    Image motion_, opaque_, reactive_, large_;
+    VkFormat opaqueAs_ = VK_FORMAT_UNDEFINED;
+    VkPipeline motionPipeline_[2] = {}, compositePipeline_ = VK_NULL_HANDLE;
+    float jitter_[2] = {0, 0}, aside_[2] = {0, 0}, bias_ = 0;  // jitter_: on the screen from -1 to 1; aside_: in pixels
+    Camera seenCam_;
+    std::vector<DrawEntity> seenEntities_;
+    std::chrono::steady_clock::time_point seenAt_;
+    int askedMsaa_ = 1, askedAniso_ = 1, askedSkip_ = 0;
+    bool askedPixels_ = false;
     Image smooth_;  // FXAA before FSR 1: the scene without its jagged edges; the two then change places
     VkDescriptorSet smoothSet_ = VK_NULL_HANDLE;
     VkPipeline fxaaPipeline_[2] = {};  // into an image of its own; into the final picture, under the overlay

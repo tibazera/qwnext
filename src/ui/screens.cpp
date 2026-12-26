@@ -180,7 +180,7 @@ const char* optionHint(const std::string& cmd) {
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
-        {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
+        {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},
         {"r_shadows", "Soft and round, they show how high somebody is jumping."},
         {"gl_coronas", "A halo in front of the lamps in the walls and ceilings of the map."},
@@ -1395,12 +1395,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("video", "Upscaling and sharpness", "renderscale", [&] {
                 std::vector<Swatch> s;
                 for (const auto& [name, v] : {std::pair{"Performance", 50}, std::pair{"Balanced", 59}, std::pair{"Quality", 67}, std::pair{"Ultra quality", 77}, std::pair{"Native", 100}, std::pair{"Sharper", 150}, std::pair{"Sharpest", 200}})
-                    s.push_back({"transparent", std::string(v < 100 ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
+                    s.push_back({"transparent", std::string(v < 100 && !settings.fsr ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
                 return s;
             }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            toggle("video", "FSR 1 upscaling (below 100%)", "r_fsr", settings.fsr, "On", "Off"),
+            pick("video", "FSR", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}}),
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
