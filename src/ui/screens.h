@@ -15,6 +15,7 @@
 #include "client/settings.h"
 #include "client/textures.h"
 #include "net/browser.h"
+#include "demo/moments.h"
 #include "ui/hud.h"
 #include "ui/menu.h"
 
@@ -37,6 +38,7 @@ struct WatchState {
     std::string title;
     double time = 0, length = 0, speed = 1;  // of a demo
     std::vector<Player> players;
+    const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
 };
 
 class Screens {

@@ -22,6 +22,7 @@
 #include "client/nettrace.h"
 #include "net/route.h"
 #include "client/pacing.h"
+#include "demo/moments.h"
 #include "demo/qwd.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
@@ -58,6 +59,7 @@
 #include "csqc/module.h"
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
+#include "demo/moments.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -865,6 +867,25 @@ static void testSpawn() {
     assert(d && d->origin[1] == 2 && d->yaw == 0);
     assert(mapSky("{ \"classname\" \"worldspawn\" \"sky\" \"space\" } { \"skyname\" \"no\" }") == "space" && mapSky("{ \"a\" \"b\" } { \"sky\" \"no\" }").empty() && mapSky("{ \"sky\"").empty());
     assert(!findSpawn("{ \"classname\" \"info_player_start\" }") && !findSpawn("{ \"origin\" ") && !findSpawn(""));
+}
+
+static void testMoments() {
+    qw::MomentFinder f;
+    f.powerups(10, "ana", 4194304);  // quad, two frags in it and one after
+    f.frag(12, "ana");
+    f.frag(13, "ana");
+    f.powerups(40, "ana", 0);
+    f.frag(41, "ana");
+    for (const double t : {50, 54, 58}) f.frag(t, "bia");  // a run
+    f.frag(70, "bia");                                     // too late for it, and too few
+    f.frag(71, "");                                        // a fall
+    f.mark(60);
+    f.powerups(80, "bia", 4194304 | 1048576);
+    const auto r = f.finish();
+    const std::vector<qw::DemoMoment> want = {{10, 'q', "ana", 2}, {50, 's', "bia", 3}, {60, 'm', "", 0}, {80, 'q', "bia", 0}, {80, 'p', "bia", 0}};
+    assert(r.moments == want && r.frags.size() == 8);
+    std::atomic<bool> stop{false};
+    assert(qw::demoMoments("no such file.mvd", stop).moments.empty());
 }
 
 static void testLightstyle() {
@@ -3224,6 +3245,7 @@ int main() {
     testConsole();
     testSpawn();
     testLightstyle();
+    testMoments();
     testDemoPlayer();
     testMapChecksums();
     testMdl();

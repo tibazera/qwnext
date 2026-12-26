@@ -264,7 +264,13 @@ struct Weapon {
 struct Segment {  // a piece of a demo's length on the Demos page
     std::string cmd;
     bool past = false;
+    std::string high = "4dp";  // how many frags fell in it
     bool operator==(const Segment&) const = default;
+};
+struct Moment {  // of a demo, below its timeline
+    std::string cmd, time, kind, who, what, left;  // left: its place on the line
+    bool past = false;
+    bool operator==(const Moment&) const = default;
 };
 struct WatchView {
     bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
@@ -276,6 +282,7 @@ struct Screens::Impl {
     WatchView watch;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
+    std::vector<Moment> moments;
     std::vector<Card> cards, tiles, crowd;  // Servidores, as a list and as pictures; Início
     Card quick;                             // the closest server with people and a place left
     std::string view;                       // menu_serverview: cards or list
@@ -649,8 +656,20 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     if (auto s = mc.RegisterStruct<Segment>()) {
         s.RegisterMember("cmd", &Segment::cmd);
         s.RegisterMember("past", &Segment::past);
+        s.RegisterMember("high", &Segment::high);
     }
     mc.RegisterArray<std::vector<Segment>>();
+    if (auto s = mc.RegisterStruct<Moment>()) {
+        s.RegisterMember("cmd", &Moment::cmd);
+        s.RegisterMember("time", &Moment::time);
+        s.RegisterMember("kind", &Moment::kind);
+        s.RegisterMember("who", &Moment::who);
+        s.RegisterMember("what", &Moment::what);
+        s.RegisterMember("left", &Moment::left);
+        s.RegisterMember("past", &Moment::past);
+    }
+    mc.RegisterArray<std::vector<Moment>>();
+    mc.Bind("moments", &m.moments);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -2377,7 +2396,23 @@ void Screens::setWatch(const WatchState& w) {
     for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
     sync(m.menuModel, "watch", m.watch, v);
     sync(m.menuModel, "watch_players", m.watchPlayers, w.players);
+    std::vector<Moment> moments;
+    if (w.moments && !line.empty()) {
+        std::vector<int> count(line.size());
+        for (const float t : w.moments->frags) count[std::min(static_cast<size_t>(std::max(t, 0.0f) / w.length * static_cast<double>(line.size())), line.size() - 1)]++;
+        const int most = std::max(1, *std::max_element(count.begin(), count.end()));
+        for (size_t k = 0; k < line.size(); k++) line[k].high = std::to_string(4 + 34 * count[k] / most) + "dp";
+        for (const DemoMoment& e : w.moments->moments) {
+            char left[24];
+            std::snprintf(left, sizeof left, "%.2f%%", std::clamp(e.time / w.length, 0.0, 1.0) * 100);
+            const char* name = e.kind == 'q' ? "Quad" : e.kind == 'p' ? "Pentagram" : e.kind == 'r' ? "Ring" : e.kind == 'm' ? "Mark" : "";
+            std::string what = m.t(name);
+            if (e.frags) what += (what.empty() ? "" : ", ") + std::to_string(e.frags) + " " + m.t(e.frags == 1 ? "frag" : "frags");
+            moments.push_back({"demo_jump_moment " + std::to_string(moments.size()), clock(e.time), std::string(1, e.kind), e.who, what, left, w.time >= e.time});
+        }
+    }
     sync(m.menuModel, "segments", m.segments, line);
+    sync(m.menuModel, "moments", m.moments, moments);
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;

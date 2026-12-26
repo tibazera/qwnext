@@ -1009,3 +1009,7 @@ Small map in the broadcast HUD = Mapa pequeno no HUD de transmissão
 From above = Visto de cima
 3D model = Maquete 3D
 The map in the corner of the broadcast HUD: who is where, where they look, and which items are up. = O mapa no canto do HUD de transmissão: onde está cada um, para onde olha e quais itens estão no lugar.
+Mark = Marca
+Pentagram = Pentagrama
+frag = frag
+frags = frags

@@ -82,3 +82,9 @@ Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do
 - A leitura e o inflate do `.mvd` correm em outra thread (`loading_`); `arriving()` diz se ainda falta. O cliente só chama `advance` depois; quem chamar antes (`qwnext-view`, testes) espera. No quadro em que a demo abre, 81 ms caíram para 9.
 - `fullserverinfo` é o único comando de texto da gravação que o player aplica: é dele que o placar tira nome do servidor, modo e `teamplay`.
 - MVDs com o bit de chat de voz (`VOICECHAT`) são aceitos; a mensagem de voz é pulada.
+
+## Linha do tempo (`moments.{h,cpp}`)
+
+`demoMoments(arquivo, stop)` toca a demo inteira num segundo `DemoPlayer`, em outra thread, e devolve o tempo de cada frag e os **momentos**: quad, pentagrama e anel (com os frags feitos enquanto duraram), sequências de três frags ou mais com até 5 s entre um e outro, e as marcas da gravação. Uma sequência feita com um poder conta só no poder. Mortes saem do texto do servidor (`readObituary`); poderes, das estatísticas de cada jogador, que só o MVD tem. Numa demo de jogador (`.qwd`) aparecem os poderes dele e os frags de todos.
+
+A busca começa quando a página Demos abre com uma demo tocando, ou no primeiro `demo_jump_moment`. Trocar de demo ou fechar o cliente a interrompe. Na página, a altura de cada barra é a quantidade de frags naquele trecho, os traços coloridos são os momentos e a lista leva a cada um. `MomentFinder` é a regra separada do arquivo, coberta por `testMoments`.

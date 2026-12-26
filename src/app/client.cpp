@@ -74,6 +74,7 @@
 #include "client/match.h"
 #include "world/pmove.h"
 #include "proto/qwchar.h"
+#include "demo/moments.h"
 #include "demo/player.h"
 #include "demo/qwd.h"
 #include "fs/vfs.h"
@@ -544,6 +545,26 @@ int main(int argc, char** argv) {
     qw::HudState lastHud;  // the HUD of the last frame (UI selftest checks its fields)
     double uiPausedAt = 0;  // frames presented with a map from a source  // selftest: the menu was opened and closed over a running source
 
+    // The moments of the open demo (moments.h), looked for the first time they are wanted.
+    struct Seeker {
+        std::string file;
+        std::atomic<bool> stop{false};
+        std::future<qw::DemoMoments> coming;
+        std::optional<qw::DemoMoments> found;
+        ~Seeker() { stop = true; }
+        const qw::DemoMoments* of(const std::string& demo) {
+            if (demo != file) {
+                stop = true;
+                coming = {};  // waits for it to leave
+                stop = false;
+                found.reset();
+                file = demo;
+                coming = std::async(std::launch::async, [this, demo] { return qw::demoMoments(demo, stop); });
+            }
+            if (coming.valid() && coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready) found = coming.get();
+            return found ? &*found : nullptr;
+        }
+    } seeker;
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
@@ -774,7 +795,7 @@ int main(int argc, char** argv) {
     static const std::vector<std::string> kCommands = {
         "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
-        "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end",
+        "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
@@ -1780,6 +1801,24 @@ int main(int argc, char** argv) {
             demo->setPaused(paused);
             runCommand({"demo_jump", at < 0 ? qw::numberText(from) : back ? qw::numberText(at) : "+0"});
             console.print(at < 0 ? back ? "demo_jump_mark: no mark before this" : "demo_jump_mark: no more marks" : "Mark at " + qw::numberText(std::round(at * 10) / 10) + " s");
+            return;
+        }
+        if (c == "demo_jump_moment") {  // demo_jump_moment [back|NUMBER]: 3 s before the next powerup, run of frags or mark, and to who did it
+            if (!demo) { console.print("demo_jump_moment: during a demo"); return; }
+            const qw::DemoMoments* all = seeker.of(demoFile);
+            if (!all) { console.print("demo_jump_moment: still reading the demo, try again"); return; }
+            const bool back = w.size() > 1 && qw::lowerName(w[1]) == "back";
+            const qw::DemoMoment* to = nullptr;
+            const bool counted = w.size() > 1 && !back;  // from the list of the Demos page
+            if (const size_t n = counted ? std::strtoul(w[1].c_str(), nullptr, 10) : 0; counted && n < all->moments.size()) to = &all->moments[n];
+            for (const qw::DemoMoment& e : all->moments) {
+                if (counted) break;
+                const double at = std::max(e.time - 3, 0.0);
+                if (back ? at < demo->time() - 2 : at > demo->time() + 0.5) { to = &e; if (!back) break; }
+            }
+            if (!to) { console.print(back ? "demo_jump_moment: nothing before this" : "demo_jump_moment: nothing more"); return; }
+            runCommand({"demo_jump", qw::numberText(std::max(to->time - 3, 0.0))});
+            if (to->kind != 'm') runCommand({"track", to->who});
             return;
         }
         if (c == "demo_jump_end") {
@@ -4238,7 +4277,7 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "demos" ? demosListed
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
@@ -4470,7 +4509,7 @@ int main(int argc, char** argv) {
                 ws.title = ws.demo ? sourceLabel : qw::qwReadable([&] { const auto it = ps.serverinfo.find("hostname"); return it == ps.serverinfo.end() ? std::string() : it->second; }());
                 ws.automatic = autoTrack;
                 ws.free = flying;
-                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; }
+                if (demo) { ws.paused = demo->paused(); ws.time = demo->time(); ws.length = demo->arriving() ? 0 : demo->length(); ws.speed = demoSpeed; ws.moments = seeker.of(demoFile); }
                 std::vector<std::pair<std::string, std::vector<std::pair<int, qw::WatchState::Player>>>> teams;
                 for (const qw::Watched& p : watchedNow()) {
                     const std::string& ui = ps.players[static_cast<size_t>(p.slot)].userinfo;
