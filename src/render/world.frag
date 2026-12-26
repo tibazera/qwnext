@@ -119,7 +119,8 @@ void paint() {
         if (dl.more.y > 0.0 && lmuv.x > 1.5) {
             vec3 an = abs(cross(dFdx(wpos), dFdy(wpos)));
             vec2 p = an.z > max(an.x, an.y) ? wpos.xy : an.x > an.y ? wpos.yz : wpos.xz;
-            light *= 1.0 + dl.more.y * (caustic(p) - 0.35);
+            float net = caustic(p);
+            light = light * (1.0 + dl.more.y * (net - 0.35)) + dl.more.y * net * 0.12;  // the second part shows where the map has no light
         }
         if (dl.more.x > 0.0 && pc.eye.z > wpos.z) {  // floors: what is seen from above
             vec3 n = normalize(cross(dFdx(wpos), dFdy(wpos)));

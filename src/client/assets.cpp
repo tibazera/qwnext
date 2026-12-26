@@ -36,29 +36,37 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
     return true;
 }
 
-// Files, arithmetic and what the renderer takes from any thread: runs on another one.
+// Which faces are under water: several places of every triangle are asked, since part of a face may be buried in another
+// brush, where the answer is "solid" and says nothing. Doors and lifts are asked where the map puts them.
 void markWet(BspWorld& w, const Collision& hulls) {
-    if (w.models.empty()) return;
-    for (uint32_t fi = w.models[0].firstFace; fi < w.models[0].firstFace + w.models[0].numFaces; fi++) {
-        WorldFace& f = w.faces[fi];
-        if (f.texFlags & 1 || !f.lmW || f.indexCount < 3) continue;
-        const float *a = w.vertices[w.indices[f.firstIndex]].pos, *b = w.vertices[w.indices[f.firstIndex + 1]].pos, *c = w.vertices[w.indices[f.firstIndex + 2]].pos;
-        float n[3], len = 0;
-        for (int k = 0; k < 3; k++) {
-            const int i = (k + 1) % 3, j = (k + 2) % 3;
-            n[k] = (b[i] - a[i]) * (c[j] - a[j]) - (b[j] - a[j]) * (c[i] - a[i]);
-            len += n[k] * n[k];
+    for (WorldFace& f : w.faces) {
+        if (f.texFlags & 1 || !f.lmW) continue;
+        int wet = 0, dry = 0;
+        for (uint32_t t = 0; t + 2 < f.indexCount; t += 3) {
+            const float* v[3];
+            for (uint32_t k = 0; k < 3; k++) v[k] = w.vertices[w.indices[f.firstIndex + t + k]].pos;
+            float n[3], mid[3], len = 0;
+            for (int k = 0; k < 3; k++) {
+                const int i = (k + 1) % 3, j = (k + 2) % 3;
+                n[k] = (v[1][i] - v[0][i]) * (v[2][j] - v[0][j]) - (v[1][j] - v[0][j]) * (v[2][i] - v[0][i]);
+                mid[k] = (v[0][k] + v[1][k] + v[2][k]) / 3;
+                len += n[k] * n[k];
+            }
+            if (!(len > 0)) continue;
+            for (int corner = 0; corner < 4; corner++)  // near each corner, and the middle
+                for (const float side : {2.0f, -2.0f}) {  // the other side is solid
+                    float p[3];
+                    for (int k = 0; k < 3; k++) p[k] = mid[k] + (corner < 3 ? (v[corner][k] - mid[k]) * 0.8f : 0) + n[k] / std::sqrt(len) * side;
+                    const int in = hulls.pointContents(p);
+                    if (in == kContentsWater || in == kContentsSlime) wet++;
+                    else if (in != kContentsSolid) dry++;
+                }
         }
-        if (!(len > 0)) continue;
-        for (const float side : {2.0f, -2.0f}) {  // the other side is solid
-            float p[3];
-            for (int k = 0; k < 3; k++) p[k] = (a[k] + b[k] + c[k]) / 3 + n[k] / std::sqrt(len) * side;
-            const int in = hulls.pointContents(p);
-            f.wet = f.wet || in == kContentsWater || in == kContentsSlime;
-        }
+        f.wet = wet > 0 && wet >= dry;  // ponytail: a wall that crosses the surface goes with its larger part; cut it there if it ever shows
     }
 }
 
+// Files, arithmetic and what the renderer takes from any thread: runs on another one.
 Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::string>& precache) const {
     Prepared p;
     auto bsp = vfs_.read(map);

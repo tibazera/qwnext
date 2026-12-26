@@ -181,7 +181,7 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 ### Luz ondulando na água (`gl_caustics`, padrão 0; 1 em High e Maximum)
 
-`markWet` (assets.cpp) marca, ao carregar o mapa, as faces cujo lado aberto está em água ou slime. A marca viaja na coordenada do lightmap (x + 2), porque o vértice não tem campo livre. `caustic` em `world.frag` desenha a rede de luz e multiplica a luz do mapa; o valor da variável é a força. Com `r_fastturb 1` fica desligada.
+`markWet` (assets.cpp) marca, ao carregar o mapa, as faces cujo lado aberto está em água ou slime. Testa quatro pontos de cada triângulo e ignora os que caem dentro de sólido (parte da face pode estar enterrada em outro bloco; com um ponto só, paredes inteiras da dm3 ficavam sem o efeito). Portas e plataformas contam na posição inicial. Parede que cruza a superfície segue a parte maior. A marca viaja na coordenada do lightmap (x + 2), porque o vértice não tem campo livre. `caustic` em `world.frag` desenha a rede de luz e multiplica a luz do mapa, mais uma parte pequena somada, para aparecer também onde o mapa é escuro; o valor da variável é a força. Com `r_fastturb 1` fica desligada.
 
 ### Custo na GPU e placas modestas
 
