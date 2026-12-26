@@ -68,6 +68,7 @@
 #include "client/pacing.h"
 #include "client/script.h"
 #include "client/updater.h"
+#include "client/video.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
 #include "client/textures.h"
@@ -398,6 +399,18 @@ int main(int argc, char** argv) {
     }
     if (!audio) std::fprintf(stderr, "qwnext: no sound: %s\n", SDL_GetError());
     struct AudioClose { SDL_AudioStream*& a; ~AudioClose() { if (a) SDL_DestroyAudioStream(a); } } audioClose{audio};  // stops the callback before mixer goes
+    // demo_capture: the game's clock goes one frame of the video at a time, however long each takes, and the sound is mixed to match.
+    std::unique_ptr<qw::VideoFile> film;
+    double filmFor = 0, clockAhead = 0;  // seconds asked for (0: to the end of the demo); how far the game's clock is from the real one
+    std::string filmPath;
+    const auto stopFilm = [&] {
+        if (!film) return std::string();
+        const bool good = film->finish();
+        const std::string told = !good ? "demo_capture: could not write " + filmPath : "video saved: " + filmPath + " (" + std::to_string(film->frames() / film->fps) + " s" + (film->files() > 1 ? ", " + std::to_string(film->files()) + " files)" : ")");
+        film.reset();
+        if (audio) SDL_ResumeAudioStreamDevice(audio);
+        return told;
+    };
     bool menuSeen = false, menuDrawn = false;
     int galleryAt = -1;  // the piece of the museum in the crosshair
     bool galleryTake = false, galleryHeld = false;
@@ -660,7 +673,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
+        "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
@@ -1316,6 +1329,31 @@ int main(int argc, char** argv) {
             if (w[1] == "reset") mapTurn = mapLean = 0;
             else if (w[1] == "left" || w[1] == "right") mapTurn = (mapTurn + (w[1] == "left" ? 15 : 345)) % 360;
             else mapLean = std::clamp(mapLean + (w[1] == "up" ? 8 : -8), -32, 32);
+            return;
+        }
+        if (c == "demo_capture") {  // ezQuake's: start [SECONDS] [NAME] | stop
+            if (w.size() == 2 && w[1] == "stop") { console.print(film ? stopFilm() : "demo_capture: not capturing"); return; }
+            const bool timed = w.size() > 2;
+            const double length = timed ? std::atof(w[2].c_str()) : 0;
+            const std::string name = w.size() > 3 ? w[3] : "";
+            if (w.size() < 2 || w.size() > 4 || w[1] != "start" || (timed && !(length > 0)) || name.find_first_of("/\\:*?\"<>|") != std::string::npos) {
+                console.print("demo_capture start [SECONDS] [NAME] | stop: a video of the demo, demo_capture_fps frames a second, into demo_capture_dir");
+                return;
+            }
+            if (film || !demo || timedemo || demo->arriving()) { console.print(film ? "demo_capture: already capturing" : "demo_capture: open a demo first"); return; }
+            const std::string dir = basedir + "/" + gameFolder("demo_capture_dir", "qwnext/capture"), stem = name.empty() ? qw::utf8Path(demoFile).stem().string() : name.ends_with(".avi") ? name.substr(0, name.size() - 4) : name;
+            std::error_code ec;
+            std::filesystem::create_directories(qw::utf8Path(dir), ec);
+            filmPath = dir + "/" + stem + ".avi";
+            for (int n = 1; std::filesystem::exists(qw::utf8Path(filmPath), ec); n++) filmPath = dir + "/" + stem + "-" + std::to_string(n) + ".avi";  // never over another
+            int wide = 0, high = 0;
+            SDL_GetWindowSizeInPixels(win, &wide, &high);
+            film = std::make_unique<qw::VideoFile>(filmPath, static_cast<uint32_t>(wide), static_cast<uint32_t>(high), static_cast<uint32_t>(std::clamp(cvarInt("demo_capture_fps"), 10, 240)), 44100u, std::clamp(cvarInt("demo_capture_quality"), 30, 100));
+            filmFor = length;
+            if (audio) SDL_PauseAudioStreamDevice(audio);
+            viewerShown = false;
+            console.print("capturing to " + filmPath + " (Esc stops)");
+            menu.open = console.open = false;
             return;
         }
         if (c == "viewer_pause") { if (demo) runCommand({"pause"}); return; }
@@ -2889,7 +2927,7 @@ int main(int argc, char** argv) {
             const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
             most = cvarInt("cl_maxfps_menu") >= 30 ? cvarInt("cl_maxfps_menu") : mode && mode->refresh_rate >= 30 ? static_cast<int>(mode->refresh_rate + 0.5f) : 60;
         }
-        if (most && (selftest <= 0 || capped) && !timedemo) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
+        if (most && (selftest <= 0 || capped) && !timedemo && !film) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
             static Uint64 next = 0;
             const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / most;
             if (next > now && next - now <= slice) {
@@ -2901,7 +2939,7 @@ int main(int argc, char** argv) {
             }
             if (!sendOnly) next = qw::nextDue(next, now, slice);
         }
-        if (selftest <= 0 && !timedemo && pageOut.empty() && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
+        if (selftest <= 0 && !timedemo && pageOut.empty() && !film && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
             const SDL_WindowFlags seen = SDL_GetWindowFlags(win);
             if (seen & SDL_WINDOW_MINIMIZED) SDL_Delay(50);
             else if (!(seen & SDL_WINDOW_INPUT_FOCUS)) SDL_Delay(20);
@@ -2971,7 +3009,7 @@ int main(int argc, char** argv) {
                 // the buttons of the viewer, over the game: what is on them does not reach the binds
                 const bool wheel = ev.type == SDL_EVENT_MOUSE_WHEEL, move = ev.type == SDL_EVENT_MOUSE_MOTION;
                 const float x = (wheel ? ev.wheel.mouse_x : move ? ev.motion.x : ev.button.x) * mouseScale, y = (wheel ? ev.wheel.mouse_y : move ? ev.motion.y : ev.button.y) * mouseScale;
-                viewerAt = static_cast<double>(SDL_GetTicksNS() - started) / 1e9;
+                viewerAt = static_cast<double>(SDL_GetTicksNS() - started) / 1e9 + clockAhead;
                 if (viewerShown && screens->overViewer(x, y)) {
                     if (wheel) screens->wheel(ev.wheel.y);
                     if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) screens->click(x, y);
@@ -3096,7 +3134,8 @@ int main(int argc, char** argv) {
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos";
-                if (ev.key.key == SDLK_ESCAPE) {
+                if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
+                else if (ev.key.key == SDLK_ESCAPE) {
                     if (!ev.key.repeat && !((list || options || demoList) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
                 } else if (list) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
@@ -3160,9 +3199,12 @@ int main(int argc, char** argv) {
             }
         }
         const Uint64 now = SDL_GetTicksNS();
-        const double dt = (now - last) / 1e9;
+        const double passed = (now - last) / 1e9;
+        const bool filmHeld = menu.open || console.open || (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) || (assets && assets->loading());  // nothing to see: the demo waits too
+        const double dt = !film ? passed : filmHeld ? 0 : 1.0 / film->fps;
+        clockAhead += dt - passed;
         last = now;
-        const double wall = (now - started) / 1e9;
+        const double wall = (now - started) / 1e9 + clockAhead;
         {  // every frame, still or not: m_filter and the acceleration count the time between two movements
             const qw::Mouse::Move d = mouse.step(movedX, movedY, dt, settings.sensitivity, [&](const char* n) { return cvar(n).value_or("0"); });
             if (d.x != 0) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
@@ -4355,7 +4397,7 @@ int main(int argc, char** argv) {
                 const double secs = (t - fpsSince) / 1e9;
                 char b[64];
                 std::snprintf(b, sizeof b, "%.0f fps  %.2f ms", fpsFrames / secs, secs * 1000 / fpsFrames);
-                std::string line = settings.showFps ? b : "";
+                std::string line = settings.showFps && !film ? b : "";
                 if (settings.showPing && playing() && parser()) {  // show_ping: our own ping from the scoreboard updates
                     const int pg = parser()->players[parser()->playernum % qw::kMaxClients].ping;
                     line += (line.empty() ? "" : "  ") + std::to_string(pg) + " ms ping";
@@ -4541,7 +4583,7 @@ int main(int argc, char** argv) {
         {  // the buttons over the game: always, while the mouse moves, or never (viewer_panel)
             const bool here = watching() && parser() && !flying && !menu.open && !console.open && !hudEditing && (demo || castHud()), awake = wall - viewerAt < 3;
             const int when = cvarInt("viewer_panel");
-            viewerShown = here && (when == 2 || (when == 1 && awake));
+            viewerShown = !film && here && (when == 2 || (when == 1 && awake));
             static bool arrow = true;
             if (const bool want = !here || awake || when == 2; want != arrow) {
                 if (want) SDL_ShowCursor();
@@ -4865,7 +4907,7 @@ int main(int argc, char** argv) {
             const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
             {  // sys_inactivesound 0: silent while the window is not focused
                 static float applied = -1;
-                const float want = muted || (!settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;
+                const float want = muted || (!film && !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;
                 if (want != applied) { mixer.setVolume(want); applied = want; }
             }
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
@@ -4889,6 +4931,18 @@ int main(int argc, char** argv) {
             });
             console.print("screenshot: " + shotPath);
             shotPath.clear();
+        }
+        if (film && (!demo || demo->finished() || static_cast<uint32_t>(pw) != film->w || static_cast<uint32_t>(ph) != film->h || (filmFor > 0 && film->frames() >= filmFor * film->fps))) console.print(stopFilm());
+        if (film && !filmHeld) {
+            std::vector<uint8_t> rgba;
+            if (!r->renderOffscreen(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), rgba, err, &overlay)) return fail(err);
+            const uint64_t n = film->frames();
+            const auto samples = static_cast<int>((n + 1) * film->rate / film->fps - n * film->rate / film->fps);
+            std::vector<float> loud(static_cast<size_t>(samples) * 2);
+            mixer.mix(loud.data(), samples, static_cast<int>(film->rate));
+            std::vector<int16_t> stereo;
+            for (const float v : loud) stereo.push_back(static_cast<int16_t>(std::clamp(v, -1.0f, 1.0f) * 32767));
+            if (!film->add(std::move(rgba), std::move(stereo))) console.print(stopFilm());
         }
         tLoop += std::chrono::duration<double>(f1 - f0).count();
         tUi += std::chrono::duration<double>(f2 - f1).count();

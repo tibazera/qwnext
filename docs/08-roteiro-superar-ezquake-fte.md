@@ -13,7 +13,7 @@ As seções 1 a 4 descrevem o ponto de partida, em 24/12. Desde então:
 | 1, jogar sério | J1 a J9 | Combinar o ruleset com as ligas (D2) |
 | 2, latência | L3 na AMD (Anti-Lag 2), gráfico da conexão | L2, L4 (medir do clique à tela), L5, Reflex numa placa NVIDIA |
 | 3, visual | V1, V2 (sem o formato HDR), V3, V4, V5, V7, V8 e MD3 | V6 (refração), IQM, V10 |
-| 4, interface e demos | H1, H2 (linha do tempo), H4 (várias câmeras), foto da tela, câmera automática, HUD de transmissão com mapa pequeno | Vídeo, H5 |
+| 4, interface e demos | H1, H2 (linha do tempo), H4 (várias câmeras), foto da tela, câmera automática, HUD de transmissão com mapa pequeno, mapa de calor, vídeo de demos (H3) | H5 |
 | 5, engenharia | E1, E2, E4, E5 (falta testar num Steam Deck) | E3 (dividir `main()`) |
 
 **A versão estável sai quando tudo isto valer:**

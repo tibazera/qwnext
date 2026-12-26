@@ -36,7 +36,7 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp src/net/browser.cpp src/net/route.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/gallery.cpp src/client/director.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)

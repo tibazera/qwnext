@@ -1064,3 +1064,6 @@ Attack: follow a player = Ataque: seguir um jogador
 Watching a server starts = Ao entrar para assistir
 Behind a player = Seguindo alguém
 Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two. = Ao entrar num servidor para assistir: já seguindo um jogador, com o HUD dele, ou com a câmera livre, como no ezQuake. O ataque alterna entre as duas.
+Record video = Gravar vídeo
+Frames per second of a demo's video = Quadros por segundo do vídeo de uma demo
+Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops. = Gravar vídeo, nos botões sobre a demo, ou demo_capture start: um AVI em qwnext/capture, sem perder quadros por mais lento que seja. Esc para.

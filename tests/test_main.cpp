@@ -23,6 +23,7 @@
 #include "net/route.h"
 #include "client/pacing.h"
 #include "render/camera.h"
+#include "client/video.h"
 #include "demo/item_clock.h"
 #include "demo/moments.h"
 #include "demo/qwd.h"
@@ -910,6 +911,24 @@ static void testSpawn() {
     assert(d && d->origin[1] == 2 && d->yaw == 0);
     assert(mapSky("{ \"classname\" \"worldspawn\" \"sky\" \"space\" } { \"skyname\" \"no\" }") == "space" && mapSky("{ \"a\" \"b\" } { \"sky\" \"no\" }").empty() && mapSky("{ \"sky\"").empty());
     assert(!findSpawn("{ \"classname\" \"info_player_start\" }") && !findSpawn("{ \"origin\" ") && !findSpawn(""));
+}
+
+static void testVideo() {
+    const std::string path = (std::filesystem::temp_directory_path() / "qwnext-test-video.avi").string();
+    {
+        qw::VideoFile v(path, 16, 8, 30, 44100, 90);
+        for (int n = 0; n < 20; n++) assert(v.add(std::vector<uint8_t>(16 * 8 * 4, static_cast<uint8_t>(n * 10)), std::vector<int16_t>(1470 * 2, 100)));
+        assert(v.finish() && v.frames() == 20 && v.files() == 1);
+    }
+    std::ifstream f(path, std::ios::binary);
+    const std::string all((std::istreambuf_iterator<char>(f)), {});
+    const auto u32 = [&](size_t at) { uint32_t n; std::memcpy(&n, &all[at], 4); return n; };
+    assert(all.substr(0, 4) == "RIFF" && u32(4) == all.size() - 8 && u32(48) == 20);
+    const size_t movi = all.find("movi"), index = movi - 4 + u32(movi - 4) + 4;
+    assert(all.substr(index, 4) == "idx1" && u32(index + 4) == 40 * 16 && index + 8 + 40 * 16 == all.size());
+    for (size_t k = 0; k < 40; k++) assert(all.substr(movi + u32(index + 16 + k * 16), 4) == (k % 2 ? "01wb" : "00dc"));
+    f.close();
+    std::filesystem::remove(path);
 }
 
 static void testMoments() {
@@ -3367,6 +3386,7 @@ int main() {
     testConsole();
     testSpawn();
     testLightstyle();
+    testVideo();
     testMoments();
     testLinkedFolders();
     testViewParts();

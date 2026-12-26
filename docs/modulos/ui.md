@@ -310,6 +310,15 @@ Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, m
 - **Girar a maquete:** `viewer_map left|right|up|down|reset` (com `viewer_map 2`). O ângulo não vai para a cfg. Cada desenho tem nome próprio, e o anterior é solto com `Screens::dropPicture`.
 - **Através das paredes (`gl_spec_xray`, padrão 0):** só em demo e QTV, nunca para quem joga nem num servidor ao vivo. `gl_spec_xray_distance` (1500; 0 sem limite). O desenho está em `render.md`.
 
+### Vídeo de uma demo (`demo_capture`)
+
+`demo_capture start [SEGUNDOS] [NOME]` e `stop`, como no ezQuake, ou "Record video" no painel. Sem os segundos, vai até o fim da demo ou até o Esc. Grava em `demo_capture_dir` (`qwnext/capture`), sem escrever por cima de outro arquivo.
+
+- **Relógio:** durante a gravação cada volta do laço vale um quadro do vídeo (`demo_capture_fps`, 60), demore o que demorar. Nenhum quadro se perde, nem em 4K. Com menu ou console aberto, ou o mapa carregando, a demo espera e nada é gravado. `clockAhead` guarda a diferença para o relógio real, para o tempo do jogo nunca voltar.
+- **Som:** o alto-falante para, e o misturador é chamado pelo laço com as amostras exatas de cada quadro.
+- **Arquivo (`src/client/video.*`):** AVI com um JPEG por quadro (`demo_capture_quality`, 90) e som PCM, sem biblioteca nova. O JPEG sai de várias threads e entra na ordem. Acima de 1,9 GB continua em `NOME_2.avi`.
+- **Imagem:** o que está na janela, no tamanho dela, sem o painel de botões. Mudar o tamanho encerra a gravação.
+
 ### Tela dividida (`cl_multiview`)
 
 `cl_multiview` 2 mostra dois jogadores lado a lado; 3 ou 4, quatro quartos; 0 (padrão), um só. Fica em Ajustes, em HUD, e nos botões **Uma visão**, **Duas visões** e **Quatro visões** das câmeras da página Demos.

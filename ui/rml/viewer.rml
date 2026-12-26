@@ -38,6 +38,7 @@ body { background-color: transparent; pointer-events: none; }
       <wtbtn data-class-on="watch.paused" data-event-click="action('cmd', 'pause')">Pause</wtbtn>
       <wtbtn data-event-click="action('cmd', 'demo_jump +10')">+10 s</wtbtn>
       <wtbtn data-event-click="action('cmd', 'demo_jump_kill')">Next kill</wtbtn>
+      <wtbtn data-event-click="action('cmd', 'demo_capture start')">Record video</wtbtn>
     </div>
     <div class="wt-cams">
       <wtbtn data-class-on="watch.speed == '0.25x'" data-event-click="action('cmd', 'cl_demospeed 0.25')">0.25x</wtbtn>
