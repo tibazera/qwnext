@@ -3304,6 +3304,17 @@ static void testEzHud() {
     for (const char* n : extra) assert(hud.box(n));
     hud.build(s);
     for (const char* n : extra) assert(!hud.box(n));
+    v["hud_keys_show"] = v["hud_static_text_show"] = "1";
+    v["hud_static_text_text"] = "&cFF0SCORE$\\BOARD";
+    hud.configure(cvar);
+    hud.build(s);
+    assert(!hud.box("keys") && !hud.box("static_text"));
+    s.keys = 6; s.demo = true;
+    hud.build(s);
+    assert(hud.box("keys") && hud.box("static_text")->w == 40 && hud.box("static_text")->h == 16);
+    v["hud_keys_show"] = v["hud_static_text_show"] = "0";
+    hud.configure(cvar);
+    s.keys = -1; s.demo = false;
     s.network = true; s.speed = 320; s.ownFrag = "a > b";
     s.tracker = {"a [rl] b", "b [lg] a"}; s.notify = {"old", "abcdef"};
     s.elapsed[0] = 5; s.radar = {{-10, 0, 0xff0000, true}, {10, 0, 0x0000ff, false}};

@@ -55,6 +55,7 @@ struct EzHudState {
     bool tracking = false;
     bool spectator = false, network = false;
     int speed = -1, speed3d = -1;
+    int keys = -1;  // what we hold: attack 1, forward 2, jump 4, left 8, back 16, right 32; -1 = not playing
     std::array<int, 3> elapsed{-1, -1, -1};
     struct Due {                            // hud_itemsclock with a demo that tells: what comes back in LEFT seconds
         std::string name, place, by;        // by: who dropped the backpack

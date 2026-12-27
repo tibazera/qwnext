@@ -3101,6 +3101,7 @@ int main(int argc, char** argv) {
             const MatchClock match = matchClock(ps);
             s.timeLimit = match.limit;
             s.standby = match.waiting();
+            s.keys = playing() ? play.attack | play.forward << 1 | play.jump << 2 | play.moveleft << 3 | play.back << 4 | play.moveright << 5 : -1;
             const double moment = session ? session->clock() : ps.now;
             s.gameTime = match.gone;
             s.demoTime = demo ? static_cast<int>(demo->time()) : -1;

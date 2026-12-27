@@ -84,6 +84,8 @@ static const char* const kElements[] = {
     "scoreclock|show=1|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=-10|frame=0|frame_color=0 0 0|order=8|scale=1|format=%d-%m-%Y %H:%M:%S",
     "centerprint|show=0|place=screen|align_x=center|align_y=center|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1",
     "weaponstats|show=0|place=screen|align_x=center|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1|textalign=center|format=&c990sg&r:%2 &c099ssg&r:%3 &c900rl&r:#7 &c009lg&r:%8",
+    "static_text|show=0|place=screen|align_x=left|align_y=top|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|scale=1|text=|textalign=left",
+    "keys|show=0|place=screen|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0.5|frame_color=20 20 20|order=1|scale=2",
     "mapvote|show=1|place=screen|align_x=right|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=10 10 10 160|order=0|scale=1",
     "radar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|width=30%|height=25%|opacity=0.5",
 };
@@ -1049,12 +1051,22 @@ struct EzHud::Painter {
             }
             return;
         }
-        if (n == "weaponstats") {
-            if (!s.player && !editing) return;
+        if (n == "keys") {
+            if (s.keys < 0 && !editing) return;
+            const float cell = 8 * scale(e);
+            if (!put(e, static_cast<int>(3 * cell), static_cast<int>(2 * cell), x, y)) return;
+            for (int i = 0; i < 6; i++)
+                text(std::string(1, "x^J<_>"[i]), static_cast<float>(x) + static_cast<float>(i % 3) * cell, static_cast<float>(y) + static_cast<float>(i / 3) * cell, scale(e), s.keys > 0 && s.keys >> i & 1);
+            return;
+        }
+        if (n == "weaponstats" || n == "static_text") {
+            const bool fixed = n == "static_text";
+            if (!(fixed ? s.demo || s.spectator : s.player) && !editing) return;
             const std::string& side = str(e, "textalign");
             std::vector<std::string> rows{""};
-            const std::string t = weaponStatsText(funChars(str(e, "format"), false), s.weapons);
-            for (const char c : t) if (c == '\n') rows.emplace_back(); else rows.back() += c;
+            const std::string t = fixed ? funChars(str(e, "text"), false) : weaponStatsText(funChars(str(e, "format"), false), s.weapons);
+            if (t.empty() && !editing) return;
+            for (const char c : t) if (c == '\n' || c == '\r') rows.emplace_back(); else rows.back() += c;
             int cols = 0;
             for (const auto& r : rows) cols = std::max(cols, letters(r));
             const float cell = 8 * scale(e);
