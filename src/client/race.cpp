@@ -232,4 +232,47 @@ std::optional<RaceRun> RaceRecorder::take() {
     return std::exchange(done_, std::nullopt);
 }
 
+RaceGuide::RaceGuide(RaceRun run, const std::function<float(const float*)>& floor) : run_(std::move(run)) {
+    const auto land = [&](std::array<float, 3>& at) {
+        const float down = floor(at.data());
+        at[2] -= std::max(down, 0.0f);
+        return down >= 0;
+    };
+    for (const RaceStep& s : run_.steps) {
+        const std::array<float, 3> at{s.at[0], s.at[1], s.at[2] - kFeet};
+        if (points_.empty() || std::hypot(at[0] - points_.back().at[0], at[1] - points_.back().at[1], at[2] - points_.back().at[2]) >= 20) points_.push_back({at, s.t, points_.empty() ? 0 : points_.back().along + std::hypot(at[0] - points_.back().at[0], at[1] - points_.back().at[1])});
+    }
+    for (Point& p : points_) p.ground = land(p.at);
+    for (const RaceJump& j : run_.jumps()) {
+        const RaceStep s = run_.at(j.t), after = run_.at(j.t + 0.2f);
+        const float v = std::max(s.speed(), 1.0f);
+        const bool left = after.keys & kRaceLeft, right = after.keys & kRaceRight;
+        marks_.push_back({{j.at[0], j.at[1], j.at[2] - kFeet}, j.t, std::max_element(points_.begin(), points_.end(), [&](const Point& a, const Point& b) { return (a.t <= j.t ? a.t : -1) < (b.t <= j.t ? b.t : -1); })->along, j.speed, s.velocity[0] / v, s.velocity[1] / v, left == right ? "" : left ? "A" : "D"});
+        land(marks_.back().at);
+    }
+}
+
+float RaceGuide::until() const {
+    const auto last = std::find_if(points_.begin() + static_cast<std::ptrdiff_t>(at_), points_.end(), [&](const Point& p) { return p.t > points_[at_].t + kAhead; });
+    return std::max(points_[at_].along + kFar, last == points_.end() ? points_.back().along : last->along);
+}
+
+bool RaceGuide::startsAt(const float* at) const {
+    return !points_.empty() && std::hypot(points_[0].at[0] - at[0], points_[0].at[1] - at[1], points_[0].at[2] + kFeet - at[2]) < 160;
+}
+
+void RaceGuide::follow(double now, const float* at, const std::function<bool(const float*)>& clear) {
+    if (points_.empty() || (looked_ >= 0 && now >= looked_ && now - looked_ < 1.0 / 60)) return;
+    looked_ = now;
+    const auto far = [&](size_t i) { return std::hypot(points_[i].at[0] - at[0], points_[i].at[1] - at[1], points_[i].at[2] + kFeet - at[2]); };
+    // The way may cross itself: what comes next counts, and only who is far from it is looked for everywhere.
+    size_t best = at_;
+    for (size_t i = at_ > 3 ? at_ - 3 : 0; i < points_.size() && points_[i].t < points_[at_].t + 1.5f; i++) if (far(i) < far(best)) best = i;
+    if (far(best) > 400) for (size_t i = 0; i < points_.size(); i++) if (far(i) < far(best)) best = i;
+    at_ = best;
+    const float from = points_[at_].along, end = until();
+    for (size_t i = at_; i < points_.size() && points_[i].along < end; i++) points_[i].seen = points_[i].ground && clear(points_[i].at.data());
+    for (Mark& m : marks_) if (m.along > from - 30 && m.along < end) m.seen = clear(m.at.data());
+}
+
 }  // namespace qw

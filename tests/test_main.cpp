@@ -1558,6 +1558,23 @@ static void testRace() {
         b.time = 0;  // still running: only the start is known
         assert(qw::ownRoute({a}, b, "dm3") == "dm3");
     }
+    {  // the way of that run, in front of who runs now
+        qw::RaceGuide guide(*run, [](const float* at) { return at[0] > 200 ? -1.0f : 10.0f; });
+        assert(guide.points()[0].ground && !guide.points().back().ground && guide.points()[0].at[2] == run->steps[0].at[2] - 31 && guide.marks().size() == 2);
+        const float start[3] = {run->steps[0].at[0], run->steps[0].at[1], run->steps[0].at[2]}, off[3] = {start[0] + 900, start[1], start[2]};
+        assert(guide.points().size() > 10 && guide.startsAt(start) && !guide.startsAt(off));
+        int asked = 0;
+        const auto clear = [&](const float*) { return ++asked > 0; };
+        guide.follow(1, start, clear);
+        assert(guide.where() < 2 && asked > 5);
+        const auto& late = run->steps[run->stepAt(1.2f)];
+        guide.follow(1.001, late.at, clear);
+        assert(guide.where() < 2);  // not at every frame
+        guide.follow(2, late.at, clear);
+        assert(guide.where() > guide.points().size() / 3 && guide.where() < guide.points().size());
+        guide.restart();
+        assert(guide.where() == 0);
+    }
     {  // falls: back at the start, and later leaves in the middle of another
         qw::RaceRecorder r;
         const float start[3] = {0, 0, 0}, still[3] = {0, 0, 0};

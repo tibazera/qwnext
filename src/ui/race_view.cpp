@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace qw {
 namespace {
@@ -162,6 +163,42 @@ void drawNotice(Overlay& o, const Font& font, float x, float top, float u, const
     pen.rect(left, top, w, h, {8, 11, 14, 215});
     pen.rect(left, top, 4 * u, h, kBad);
     sayMid(o, font, x, top + h / 2, text, kText);
+}
+
+void drawRaceGuide(Overlay& o, const Font& font, int width, int height, float u, const RaceGuide& guide, const RaceProject& project) {
+    const auto& points = guide.points();
+    if (points.empty()) return;
+    const size_t here = guide.where();
+    const Pen pen = penOf(o, 0, 0, static_cast<float>(width), static_cast<float>(height));
+    const auto put = [&](float x, float y, float z, std::array<float, 2>& p) { const float at[3] = {x, y, z}; return project(at, p[0], p[1]) > 12; };
+    const float from = points[here].along, end = guide.until();
+    const auto left = [&](float along) { return std::clamp((end - along) / 200, 0.0f, 1.0f); };  // it fades far away
+    for (size_t i = here; i + 1 < points.size() && points[i + 1].along < end; i++) {
+        const RaceGuide::Point &a = points[i], &b = points[i + 1];
+        const float x = b.at[0] - a.at[0], y = b.at[1] - a.at[1], l = std::hypot(x, y), w = 2;
+        if (!a.seen || !b.seen || l < 1 || l > 200 || std::fabs(a.at[2] - b.at[2]) > 40) continue;  // a teleport, or an edge
+        const float nx = -y / l * w, ny = x / l * w;
+        std::array<float, 2> p[4];
+        if (!put(a.at[0] - nx, a.at[1] - ny, a.at[2], p[0]) || !put(a.at[0] + nx, a.at[1] + ny, a.at[2], p[1]) || !put(b.at[0] - nx, b.at[1] - ny, b.at[2], p[2]) || !put(b.at[0] + nx, b.at[1] + ny, b.at[2], p[3])) continue;
+        const Color c = faded(kGood, 0.6f * left(b.along) * std::clamp((b.along - from) / 50, 0.0f, 1.0f));
+        pen.triangle(p[0], p[1], p[2], c), pen.triangle(p[2], p[1], p[3], c);
+    }
+    bool next = true;
+    for (const RaceGuide::Mark& m : guide.marks()) {
+        if (m.along < from - 8 || m.along > end) continue;
+        const bool first = std::exchange(next, false);
+        if (!m.seen) continue;
+        const auto at = [&](float ahead, float side, std::array<float, 2>& p) { return put(m.at[0] + m.x * ahead - m.y * side, m.at[1] + m.y * ahead + m.x * side, m.at[2] + 1, p); };
+        std::array<float, 2> tip, l, r, notch, word;
+        if (!at(30, 0, tip) || !at(-18, 22, l) || !at(-18, -22, r) || !at(-6, 0, notch)) continue;
+        const Color c = faded(first ? kGood : kFree, left(m.along) * (first ? 0.85f : 0.45f));
+        pen.triangle(tip, l, notch, c), pen.triangle(tip, notch, r, c);
+        if (put(m.at[0], m.at[1], m.at[2] + 34, word)) {
+            const std::string text = std::to_string(static_cast<int>(m.speed + 0.5f)) + (m.key.empty() ? "" : "  " + m.key);
+            sayMid(o, font, word[0] + 1.5f * u, word[1] + 1.5f * u, text, faded({0, 0, 0, 255}, left(m.along)));
+            sayMid(o, font, word[0], word[1], text, faded(first ? kText : kFree, left(m.along)));
+        }
+    }
 }
 
 void drawJumpSpeeds(Overlay& o, const Font& font, float right, float top, float u, const std::vector<RaceJump>& jumps, const std::vector<RaceJump>* theirs, const std::string& whose,

@@ -1251,3 +1251,6 @@ Later = Depois
 Close = Fechar
 Restart now = Reiniciar agora
 Try again = Tentar de novo
+Green line = Linha verde
+Line of the best run, while I run = Linha da melhor corrida, enquanto corro
+In a speed jump run, a green line on the floor shows the way of the best run, with an arrow where it jumped. = Numa corrida de speed jump, uma linha verde no chão mostra o caminho da melhor corrida, com uma seta onde ela pulou.

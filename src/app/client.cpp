@@ -338,6 +338,10 @@ int main(int argc, char** argv) {
     int raceFontSize = 0;
     struct { std::string map, which; } raceWatch;  // race_watch: until its map is here
     struct { std::vector<qw::RaceJump> jumps, best; bool known = false; double next = 0, until = 0; } raceLive;  // race_speeds; known: best was looked for
+    std::unique_ptr<qw::RaceGuide> raceGuide;  // race_guide: the way of the best run, on the floor
+    std::future<std::optional<qw::RaceRun>> guideComing;
+    std::string guideName;     // its course, when we chose one
+    bool guideKnown = false;   // looked for since the start, found or not
     bool raceLined = false;  // we stood in the line-up before the replay
     std::string raceMap;    // where the run going on began
     double raceSeen = -1;  // when the last one ended: for a while Esc opens its page
@@ -997,6 +1001,25 @@ int main(int argc, char** argv) {
             if (std::ifstream in(qw::utf8Path(dir + "/race/routes/" + map + ".route"), std::ios::binary); in) return qw::raceRoutes({std::istreambuf_iterator<char>(in), {}});
         return std::vector<qw::RaceRoute>();
     };
+    // The best run of a course, read beside the frames. ROUTE "": the course that starts where we stand.
+    const auto findGuide = [&](const std::string& map, const std::string& route, const float* at) {
+        if (guideComing.valid()) return;
+        qw::RaceRun here;
+        here.steps.emplace_back();
+        if (at) std::copy_n(at, 3, here.steps[0].at);
+        guideKnown = true;
+        guideComing = std::async(std::launch::async, [racesOf, routesOf, map, route, here]() -> std::optional<qw::RaceRun> {
+            auto runs = racesOf(map);
+            std::string name = route;
+            if (name.empty()) {
+                const auto routes = routesOf(map);
+                const qw::RaceRoute* r = qw::raceRouteOf(routes, here);
+                name = r ? r->name : qw::ownRoute(runs, here, map);
+            }
+            for (qw::RaceRun& r : runs) if (r.finished() && r.route == name) return std::move(r);  // the best is the first
+            return std::nullopt;
+        });
+    };
     const auto raceDone = [&](qw::RaceRun run) {
         if (!assets || run.steps.size() < 2 || !cvarInt("race_save")) return;
         run.map = raceMap.empty() ? utf8(qw::utf8Path(assets->map()).stem()) : raceMap;
@@ -1025,6 +1048,7 @@ int main(int argc, char** argv) {
         for (const qw::RaceRun& r : known)
             if (!r.finished() && r.route == run.route && r.date != run.date && ++tries > 5 && r.date.find_first_not_of("0123456789") == std::string::npos) std::filesystem::remove(dir / qw::utf8Path(r.date + ".run"), ec);
         jumpPick = {run.map, run.route}, jumpsListed = false;
+        if (run.finished() && (!best || run.time < best)) raceGuide.reset(), guideKnown = false, guideName = run.route;  // the next try follows this one
         raceSeen = SDL_GetTicksNS() / 1e9;
         char took[48];
         std::snprintf(took, sizeof took, run.finished() ? "%.3f" : "%.1f s", static_cast<double>(run.length()));
@@ -4012,7 +4036,15 @@ int main(int argc, char** argv) {
                         runText("botcmd disable; race");
                     } else if (!jumpTo.now) runText("race_show_route");
                     else if (jumpTo.now != jumpTo.route) runText("race_route_switch");
-                    else runText("race_ready"), raceLined = true, jumpTo.map.clear();
+                    else {
+                        runText("race_ready");
+                        raceLined = true;
+                        const auto routes = routesOf(jumpTo.map);
+                        guideName = jumpTo.route >= 1 && jumpTo.route <= static_cast<int>(routes.size()) ? routes[static_cast<size_t>(jumpTo.route) - 1].name : "";
+                        raceGuide.reset();
+                        if (cvarInt("race_guide")) findGuide(jumpTo.map, guideName, nullptr);
+                        jumpTo.map.clear();
+                    }
                 }
                 if (racing.running() && cvarInt("race_speeds") && wall > raceLive.next) {
                     if (racing.run().steps.size() < 3) raceLive = {};
@@ -4060,7 +4092,7 @@ int main(int argc, char** argv) {
         undrawn = sendOnly ? frameTime : 0;
         if (sendOnly) continue;
         if (hudEditing && !hasSource()) hudEditing = false;
-        if (!hasSource()) raceView.reset(), raceLined = false, racing.drop(), raceLive = {};
+        if (!hasSource()) raceView.reset(), raceLined = false, racing.drop(), raceLive = {}, raceGuide.reset(), guideKnown = false, guideName.clear();
         if (auto run = racing.take()) raceDone(std::move(*run));  // left in the middle of it
         if (!raceWatch.map.empty() && hasSource() && ready && assets && assets->world() && assets->map() == "maps/" + raceWatch.map + ".bsp") {
             const auto runs = racesOf(raceWatch.map);
@@ -5398,14 +5430,40 @@ int main(int argc, char** argv) {
             }
             if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
         }
+        if (guideComing.valid() && guideComing.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            if (auto run = guideComing.get(); run && hasSource() && assets && assets->map() == "maps/" + run->map + ".bsp") {
+                char time[32];
+                std::snprintf(time, sizeof time, "%.3f", static_cast<double>(run->time));
+                notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, screens->translated("Green line") + ": " + run->player + ", " + time});
+                raceGuide = std::make_unique<qw::RaceGuide>(std::move(*run), [&](const float* at) {
+                    if (!collision) return 0.0f;
+                    constexpr float kDeep = 160;  // a jump goes 45 up; what is further down is a hole
+                    const float down[3] = {at[0], at[1], at[2] - kDeep};
+                    const auto t = collision->traceLine({qw::Collision::Physent{}}, at, down);
+                    return t.fraction >= 1 ? -1.0f : std::max(t.fraction * kDeep - 2, 0.0f);
+                });
+            }
+        }
+        const bool guided = cvarInt("race_guide") && playing() && hasSource() && split.empty() && !raceView && !menu.open && (raceLined || racing.running());
+        if (guided) {
+            const float feet[3] = {cam.origin[0], cam.origin[1], cam.origin[2] - 22};
+            if (racing.running() && racing.run().steps.size() < 3) {
+                if (raceGuide && !raceGuide->startsAt(feet)) raceGuide.reset(), guideKnown = false, guideName.clear();
+                if (raceGuide) raceGuide->restart();
+                else if (!guideKnown && assets) findGuide(utf8(qw::utf8Path(assets->map()).stem()), guideName, feet);
+            }
+            if (!racing.running() && !guideComing.valid() && !raceGuide) guideKnown = false;
+            if (raceGuide) raceGuide->follow(wall, feet, [&](const float* at) { return !collision || collision->traceLine({qw::Collision::Physent{}}, cam.origin, at).fraction == 1; });
+        }
         const bool raceList = !raceView && cvarInt("race_speeds") && wall < raceLive.until && hasSource() && !raceLive.jumps.empty();
         const qw::NetTimes line = session && !raceView && cvarInt("scr_netwarning") ? session->net() : qw::NetTimes{};
         const bool quiet = line.quiet > 1.5f;  // a server says something many times a second, paused or not
-        if ((raceView || raceList || quiet) && !menu.open) {  // under the console, over all else
+        if ((raceView || raceList || quiet || (guided && raceGuide)) && !menu.open) {  // under the console, over all else
             if (raceView) overlay = {};
             const float unit = static_cast<float>(ph) / 1080;
             if (const int px = std::max(static_cast<int>(std::lround(17 * unit)), 9); px != raceFontSize)
                 raceFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), raceBig = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px * 2), raceFontSize = px;
+            if (guided && raceGuide && raceBig->ok()) qw::drawRaceGuide(overlay, *raceBig, pw, ph, unit, *raceGuide, [&](const float* at, float& x, float& y) { return project(at, x, y); });
             if (raceList && raceFont->ok())
                 qw::drawJumpSpeeds(overlay, *raceFont, static_cast<float>(pw) - 18 * unit, static_cast<float>(ph) * 0.2f, unit, raceLive.jumps, raceLive.best.empty() ? nullptr : &raceLive.best, "record", 1e9f,
                                    std::clamp<size_t>(raceLive.jumps.size(), 1, 12), [&](const std::string& text) { return screens->translated(text); });

@@ -44,6 +44,10 @@ private:
     std::vector<Floor> floors_;  // what can be stood on near the way
 };
 
+// The green line of a guide, and its arrows. project: to pixels, says the depth.
+using RaceProject = std::function<float(const float*, float&, float&)>;
+void drawRaceGuide(Overlay& o, const Font& font, int width, int height, float u, const RaceGuide& guide, const RaceProject& project);
+
 // The speed at each jump up to t, one under the other, against theirs (or nullptr) called whose; right: its right edge.
 void drawJumpSpeeds(Overlay& o, const Font& font, float right, float top, float u, const std::vector<RaceJump>& jumps, const std::vector<RaceJump>* theirs, const std::string& whose,
                     float t, size_t rows, const RaceView::Translate& tr);

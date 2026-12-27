@@ -6,6 +6,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **New**
 - An update now shows in a box over the menu: what is new, how much of it is here, and "Restart now" or "Later". Later puts it in place when you close the client.
+- Speed Jump: a green line on the floor shows the way of the best run on that course, with an arrow where it jumped, the speed it had there and the key it turned with. Off in Settings, Interface. To learn from somebody else, put their `.run` file in `qwnext/races/MAP`.
 - The version is in the bottom right corner of every page of the menu.
 
 ## 0.1.1

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -69,6 +70,32 @@ private:
     std::optional<RaceRun> done_;
     double began_ = 0;
     RaceRun run_;
+};
+
+// The way of a good run, on the floor in front of who runs now: a green line, and an arrow where to jump with the speed it
+// had there and the key it turned with. Only what is near and in sight.
+class RaceGuide {
+public:
+    // floor: how far down the floor is under a point of the way, below 0 = none near. Over a hole the line stops: that is to be jumped.
+    RaceGuide(RaceRun run, const std::function<float(const float*)>& floor);
+    const RaceRun& run() const { return run_; }
+    bool startsAt(const float* at) const;
+    void restart() { at_ = 0; }
+    void follow(double now, const float* at, const std::function<bool(const float*)>& clear);  // clear: nothing between the eyes and that point
+    size_t where() const { return at_; }  // which of the points
+    float until() const;  // how far along the way is shown
+    static constexpr float kFeet = 21, kAhead = 2.2f, kFar = 600;  // units under the middle of the player, just over the floor; of the way are shown so many seconds, or units if that is more
+    struct Point { std::array<float, 3> at; float t, along; bool ground = true, seen = false; };  // along: units from the start
+    struct Mark { std::array<float, 3> at; float t, along, speed, x, y; std::string key; bool seen = false; };  // x, y: where it goes
+    const std::vector<Point>& points() const { return points_; }
+    const std::vector<Mark>& marks() const { return marks_; }
+
+private:
+    RaceRun run_;
+    std::vector<Point> points_;
+    std::vector<Mark> marks_;
+    size_t at_ = 0;
+    double looked_ = -1;
 };
 
 }  // namespace qw
