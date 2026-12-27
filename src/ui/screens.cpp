@@ -241,6 +241,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_autosave", "Only when I ask: a bar in Settings offers Save or Undo. What was not saved when you quit stays in unsaved.cfg (cfg_load unsaved)."},
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
         {"race_save", "Every run that gets to the end is saved with its time. The console command races lists them."},
+        {"race_speeds", "In a speed jump run, a list at the right: each jump, what it gained and your record at the same jump."},
         {"cl_savehistory", "The arrow keys of the console bring back what you typed the last time you played. Lines with a password are never kept."},
         {"sys_disable_alt_enter", "Turn off if you press Alt and Enter while you play."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
@@ -373,7 +374,11 @@ struct Screens::Impl {
     std::string me;                         // Início: the player's name and team
     bool demoHub = false;
     std::string demoQuery, demoSel;         // search text, path of the selected demo
-    std::string& typed() { return page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
+    std::vector<JumpCourse> jumps, allJumps;  // the rows that match the search; every course
+    std::vector<JumpRun> jumpRuns;
+    JumpCourse jumpNow;
+    std::string jumpQuery;
+    std::string& typed() { return page == "jump" ? jumpQuery : page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
         optsFresh = 4;
         if (!cfgNaming.empty()) {  // as cfg_save takes it
@@ -383,8 +388,14 @@ struct Screens::Impl {
                 else if (c == ' ') ok += '-';
             cfgName = ok.substr(0, 32);
         }
-        for (const char* v : {"query", "cfg_query", "demo_query", "cfg_name"}) menuModel.DirtyVariable(v);
+        for (const char* v : {"query", "cfg_query", "demo_query", "jump_query", "cfg_name"}) menuModel.DirtyVariable(v);
         if (page == "demos") filterDemos();
+        if (page == "jump") filterJumps();
+    }
+    void filterJumps() {
+        jumps.clear();
+        for (const JumpCourse& j : allJumps) if (wordsMatch(j.map + ' ' + j.name, jumpQuery)) jumps.push_back(j);
+        menuModel.DirtyVariable("jumps");
     }
     void filterDemos() {
         demos.clear();
@@ -698,6 +709,32 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
+    if (auto j = mc.RegisterStruct<JumpCourse>()) {
+        j.RegisterMember("map", &JumpCourse::map);
+        j.RegisterMember("name", &JumpCourse::name);
+        j.RegisterMember("best", &JumpCourse::best);
+        j.RegisterMember("runs", &JumpCourse::runs);
+        j.RegisterMember("pick", &JumpCourse::pick);
+        j.RegisterMember("play", &JumpCourse::play);
+        j.RegisterMember("watch", &JumpCourse::watch);
+        j.RegisterMember("speeds", &JumpCourse::speeds);
+        j.RegisterMember("missing", &JumpCourse::missing);
+        j.RegisterMember("sel", &JumpCourse::sel);
+    }
+    mc.RegisterArray<std::vector<JumpCourse>>();
+    if (auto j = mc.RegisterStruct<JumpRun>()) {
+        j.RegisterMember("place", &JumpRun::place);
+        j.RegisterMember("time", &JumpRun::time);
+        j.RegisterMember("gap", &JumpRun::gap);
+        j.RegisterMember("date", &JumpRun::date);
+        j.RegisterMember("top", &JumpRun::top);
+        j.RegisterMember("cmd", &JumpRun::cmd);
+    }
+    mc.RegisterArray<std::vector<JumpRun>>();
+    mc.Bind("jumps", &m.jumps);
+    mc.Bind("jump_runs", &m.jumpRuns);
+    mc.Bind("jump_now", &m.jumpNow);
+    mc.Bind("jump_query", &m.jumpQuery);
     mc.Bind("recent", &m.recent);
     mc.RegisterArray<std::vector<std::string>>();
     mc.Bind("maps", &m.mapTiles);
@@ -1740,6 +1777,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
             pick("interface", "Open the client at", "cl_onload", var("cl_onload"), {{"Home", "menu"}, {"Servers", "browser"}, {"Demos", "demos"}, {"Console", "console"}}),
             toggle("interface", "Keep my speed jump runs", "race_save", var("race_save") != "0", "On", "Off"),
+            toggle("interface", "Speed at each jump, while I run", "race_speeds", var("race_speeds") != "0", "On", "Off"),
             toggle("interface", "Remember what I type in the console", "cl_savehistory", var("cl_savehistory") != "0", "On", "Off"),
             toggle("interface", "Alt+Enter changes full screen", "sys_disable_alt_enter", var("sys_disable_alt_enter") == "0", "On", "Off"),
             toggle("interface", "Save my settings", "cfg_autosave", var("cfg_autosave") != "0", "At every change", "Only when I ask"),
@@ -2170,6 +2208,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
     sync(m.menuModel, "unsaved", m.unsaved, menu.unsaved);
     sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
+    if (!hud) sync(m.hudModel, "notify", m.notify, {}), sync(m.hudModel, "cross", m.cross, std::string());
     if (hud) {
         std::string rtc;
         if (settings.showClock) {
@@ -2586,6 +2625,14 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
 }
 
 void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
+
+void Screens::setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> runs) {
+    const auto at = std::find_if(courses.begin(), courses.end(), [](const JumpCourse& j) { return j.sel; });
+    sync(impl_->menuModel, "jump_now", impl_->jumpNow, at == courses.end() ? JumpCourse{} : *at);
+    sync(impl_->menuModel, "jump_runs", impl_->jumpRuns, std::move(runs));
+    impl_->allJumps = std::move(courses);
+    impl_->filterJumps();
+}
 
 void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {
     impl_->allDemos = std::move(demos);

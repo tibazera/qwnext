@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <sstream>
+
+#include "proto/qwchar.h"
 
 namespace qw {
 
@@ -24,6 +27,15 @@ std::vector<std::string> words(const std::string& line) {
     return out;
 }
 float distance(const float* a, const std::array<float, 3>& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+std::string title(const std::string& s) {  // "\\360" stands for the character 0360, as in the console of a server
+    std::string out;
+    const auto digit = [&](size_t i) { return i < s.size() && s[i] >= '0' && s[i] <= '7'; };
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == '\\' && digit(i + 1) && digit(i + 2) && digit(i + 3)) out += static_cast<char>((s[i + 1] - '0') * 64 + (s[i + 2] - '0') * 8 + (s[i + 3] - '0')), i += 3;
+        else out += s[i];
+    }
+    return qwReadable(out);
+}
 std::string clean(std::string s) {  // one line of a file
     std::erase_if(s, [](char c) { return static_cast<unsigned char>(c) < 32; });
     return s;
@@ -32,6 +44,7 @@ std::string clean(std::string s) {  // one line of a file
 
 std::vector<RaceRoute> raceRoutes(const std::string& text) {
     std::vector<RaceRoute> out;
+    std::map<size_t, std::string> about;
     bool open = false;
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
@@ -41,9 +54,16 @@ std::vector<RaceRoute> raceRoutes(const std::string& text) {
         else if (w[0] == "race_route_add_end") open = false;
         else if (!open) continue;
         else if (w[0] == "race_add_route_node" && w.size() >= 4) out.back().nodes.push_back({std::strtof(w[1].c_str(), nullptr), std::strtof(w[2].c_str(), nullptr), std::strtof(w[3].c_str(), nullptr)});
-        else if (w[0] == "race_set_route_name" && w.size() >= 2) out.back().name = w[1];
+        else if (w[0] == "race_set_route_name" && w.size() >= 2) {
+            out.back().name = title(w[1]);
+            about[out.size() - 1] = w.size() > 2 ? title(w[2]) : "";
+        }
         else if (w[0] == "race_set_route_timeout" && w.size() >= 2) out.back().timeout = std::atoi(w[1].c_str());
     }
+    // The nine courses of e1m2 are all called "e1m2": what tells them apart goes along, and their times do not mix.
+    std::map<std::string, int> same;
+    for (const RaceRoute& r : out) ++same[r.name];
+    for (size_t i = 0; i < out.size(); ++i) if (same[out[i].name] > 1) out[i].name += ": " + (about[i].empty() ? std::to_string(i + 1) : about[i]);
     std::erase_if(out, [](const RaceRoute& r) { return r.nodes.size() < 2; });
     return out;
 }
@@ -66,6 +86,20 @@ std::vector<RaceJump> RaceRun::jumps() const {
 size_t RaceRun::stepAt(float t) const {
     const auto it = std::upper_bound(steps.begin(), steps.end(), t, [](float v, const RaceStep& s) { return v < s.t; });
     return it == steps.begin() ? 0 : static_cast<size_t>(it - steps.begin()) - 1;
+}
+
+RaceStep RaceRun::at(float t) const {
+    if (steps.empty()) return {};
+    const size_t i = stepAt(t);
+    RaceStep s = steps[i];
+    if (i + 1 >= steps.size() || t <= s.t) return s;
+    const RaceStep& n = steps[i + 1];
+    const float f = std::clamp((t - s.t) / std::max(n.t - s.t, 1e-6f), 0.0f, 1.0f);
+    for (int k = 0; k < 3; ++k) s.at[k] += (n.at[k] - s.at[k]) * f, s.velocity[k] += (n.velocity[k] - s.velocity[k]) * f;
+    s.yaw += std::remainder(n.yaw - s.yaw, 360.0f) * f;
+    s.pitch += (n.pitch - s.pitch) * f;
+    s.t = t;
+    return s;
 }
 
 float RaceRun::topSpeed() const {

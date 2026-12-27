@@ -27,6 +27,14 @@ struct DemoFile {
     bool operator==(const DemoFile&) const = default;
 };
 
+// The Speed Jump page.
+struct JumpCourse {
+    std::string map, name, best, runs, pick, play, watch, speeds;  // pick, play, watch: command lines
+    bool missing = false, sel = false;                             // the map is not on this computer; the chosen one
+    bool operator==(const JumpCourse&) const = default;
+};
+struct JumpRun { std::string place, time, gap, date, top, cmd; bool operator==(const JumpRun&) const = default; };
+
 // What is being watched, for the Demos and Transmissão pages.
 struct WatchState {
     struct Player {
@@ -106,6 +114,7 @@ public:
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
     void scrollConsole(int pages);  // PageUp -1, PageDown 1
     bool consoleShown() const;  // the console document is visible and in front (selftest)
+    void setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> runs);  // every course, and the times on the chosen one
     void setDemos(std::vector<DemoFile> demos, bool hub = false);  // the Demos page list, newest first; hub: the ones of hub.quakeworld.nu
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();

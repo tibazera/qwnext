@@ -46,6 +46,7 @@
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
 #include "ui/netgraph.h"
+#include "ui/race_view.h"
 #include "client/arsenal.h"
 #include "client/matchstrip.h"
 #include "client/assets.h"
@@ -328,6 +329,12 @@ int main(int argc, char** argv) {
     std::vector<std::string> bodies;  // r_playermodel: progs/players/*.mdl
     std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
+    std::unique_ptr<qw::RaceView> raceView;  // a run being seen again
+    std::unique_ptr<qw::Font> raceFont, raceBig;
+    int raceFontSize = 0;
+    struct { std::string map, which; } raceWatch;  // race_watch: until its map is here
+    struct { std::vector<qw::RaceJump> jumps, best; bool known = false; double next = 0, until = 0; } raceLive;  // race_speeds; known: best was looked for
+    bool raceLined = false;  // we stood in the line-up before the replay
     qw::RaceRecorder racing;  // the speed jump run going on
     struct { std::string map; int route = 1, now = 0, tries = 0; double next = 0; } jumpTo;  // speedjump MAP [N]: until we stand in the line-up; now: the route the server has, -1 not in race mode, 0 not known
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
@@ -740,7 +747,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -994,6 +1001,76 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(dir, ec);
         std::ofstream out(dir / qw::utf8Path(run.date + ".run"), std::ios::binary);
         if (!(out << run.text())) console.print("the run could not be saved in " + utf8(dir));
+    };
+    const auto leaveReplay = [&] {
+        if (raceView && raceLined) firedTriggers.push_back("race_ready");
+        raceView.reset();
+        raceWatch = {};
+    };
+    bool jumpsListed = false;
+    std::pair<std::string, std::string> jumpPick;  // map and name of the course chosen in the Speed Jump page
+    static constexpr const char* kJumpMaps[] = {"ztricks", "zjumps", "slide", "race", "hoppa", "escape", "speedrush", "rawspeed", "rampcity", "dungeonsurf", "subslide", "slstart", "2bfree", "shifter", "rj3"};
+    const auto listJumps = [&] {
+        std::map<std::string, std::vector<qw::RaceRoute>> maps;  // those with courses, and those with times
+        std::error_code ec;
+        for (const std::string& dir : {basedir + "/qwnext-ktx", basedir + "/" + qw::kOwnFolder + "/server/qwnext-ktx"})
+            for (std::filesystem::directory_iterator it(qw::utf8Path(dir + "/race/routes"), ec), end; !ec && it != end; it.increment(ec))
+                if (it->path().extension() == ".route") maps[utf8(it->path().stem())];
+        std::map<std::string, std::vector<qw::RaceRun>> times;
+        for (std::filesystem::directory_iterator it(raceFolder(""), ec), end; !ec && it != end; it.increment(ec))
+            if (it->is_directory(ec)) maps[utf8(it->path().filename())];
+        const auto here = vfs->folders("maps", true);
+        std::vector<qw::JumpCourse> rows;
+        for (auto& [map, routes] : maps) {
+            if (!qw::LocalServer::safeMap(map)) continue;
+            routes = routesOf(map);
+            const auto& runs = times[map] = racesOf(map);
+            for (const qw::RaceRun& r : runs)  // a course of another server
+                if (std::none_of(routes.begin(), routes.end(), [&](const qw::RaceRoute& known) { return known.name == r.route; })) routes.push_back({r.route, {}, 0});
+            const bool missing = std::find(here.begin(), here.end(), map + ".bsp") == here.end() && std::find(here.begin(), here.end(), map) == here.end();
+            for (size_t i = 0; i < routes.size(); ++i) {
+                qw::JumpCourse row{map, routes[i].name, "", "", "race_pick " + map + " \"" + routes[i].name + "\"", missing || routes[i].nodes.empty() ? "" : "speedjump " + map + " " + std::to_string(i + 1), "", "", missing, false};
+                int count = 0;
+                for (const qw::RaceRun& r : runs) {
+                    if (r.route != row.name || count++) continue;
+                    char best[32];
+                    std::snprintf(best, sizeof best, "%.3f", static_cast<double>(r.time));
+                    row.best = best, row.watch = missing ? "" : "race_watch " + map + " " + r.date;
+                    for (const qw::RaceJump& j : r.jumps()) row.speeds += (row.speeds.empty() ? "" : "  ") + std::to_string(static_cast<int>(j.speed + 0.5f));
+                }
+                if (count) row.runs = std::to_string(count);
+                rows.push_back(std::move(row));
+            }
+        }
+        // First where there are times, then the maps made for this, then those of matches, then what is missing.
+        const auto rank = [](const qw::JumpCourse& j) {
+            const bool made = std::any_of(std::begin(kJumpMaps), std::end(kJumpMaps), [&](const char* n) { return j.map.rfind(n, 0) == 0; });
+            return j.missing ? 3 : !j.runs.empty() ? 0 : made ? 1 : 2;
+        };
+        std::stable_sort(rows.begin(), rows.end(), [&](const qw::JumpCourse& a, const qw::JumpCourse& b) { return rank(a) < rank(b); });
+        auto at = std::find_if(rows.begin(), rows.end(), [&](const qw::JumpCourse& j) { return j.map == jumpPick.first && j.name == jumpPick.second; });
+        if (at == rows.end()) at = rows.begin();
+        std::vector<qw::JumpRun> list;
+        if (at != rows.end()) {
+            at->sel = true;
+            float best = 0;
+            for (const qw::RaceRun& r : times[at->map]) {
+                if (r.route != at->name || list.size() >= 100) continue;
+                char time[32], gap[32] = "";
+                std::snprintf(time, sizeof time, "%.3f", static_cast<double>(r.time));
+                if (best > 0) std::snprintf(gap, sizeof gap, "+%.3f", static_cast<double>(r.time - best));
+                else best = r.time;
+                const std::string& d = r.date;  // 20261226200159
+                list.push_back({std::to_string(list.size() + 1), time, gap, d.size() == 14 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) + " " + d.substr(8, 2) + ":" + d.substr(10, 2) : "",
+                                std::to_string(static_cast<int>(r.topSpeed() + 0.5f)), at->missing ? "" : "race_watch " + at->map + " " + d});
+            }
+        }
+        screens->setJumps(std::move(rows), std::move(list));
+    };
+    const auto raceNamed = [](std::vector<qw::RaceRun> runs, const std::string& which) -> std::optional<qw::RaceRun> {  // its date, or its place in the list
+        const size_t place = which.size() < 6 ? static_cast<size_t>(std::max(std::atoi(which.c_str()), 0)) : 0;
+        for (size_t i = 0; i < runs.size(); ++i) if (i + 1 == place || runs[i].date == which) return std::move(runs[i]);
+        return std::nullopt;
     };
     auto showPrints = [&](const std::vector<qw::ServerPrint>& lines, const qw::SvcParser& ps, double wall) {
         if (lines.empty()) return;
@@ -1396,9 +1473,9 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "vid_restart" || c == "s_restart") { console.print(c + ": not needed, every option here takes effect at once"); return; }
-        if (c == "menu_main" || c == "menu_slist" || c == "menu_demos" || c == "menu_options") {
+        if (c == "menu_main" || c == "menu_slist" || c == "menu_demos" || c == "menu_jump" || c == "menu_options") {
             menu.open = true;
-            screens->setPage(c == "menu_main" ? "home" : c == "menu_slist" ? "servers" : c == "menu_demos" ? "demos" : "settings");
+            screens->setPage(c == "menu_main" ? "home" : c == "menu_slist" ? "servers" : c == "menu_demos" ? "demos" : c == "menu_jump" ? "jump" : "settings");
             return;
         }
         if (c == "menu_quit") { runCommand({"quit"}); return; }
@@ -2169,16 +2246,31 @@ int main(int argc, char** argv) {
             const bool here = playing() && assets && assets->map() == "maps/" + map + ".bsp" && !localServer.address().empty();
             if (!here) runCommand({"map", map});
             else if (jumpTo.now != route) runText("race_break");  // the course only changes with nobody in the line-up
+            menu.open = console.open = false;
+            raceView.reset();
             jumpTo.map = map, jumpTo.route = route, jumpTo.tries = 0, jumpTo.next = 0;
             if (!here) jumpTo.now = 0;
+        }
+        else if (c == "race_pick") {  // the Speed Jump page: the course whose times are shown
+            if (w.size() == 3) jumpPick = {w[1], w[2]}, jumpsListed = false;
+        }
+        else if (c == "race_watch") {  // race_watch MAP [PLACE IN races, OR DATE]: sees a run again; race_watch off
+            if (w.size() == 2 && w[1] == "off") { leaveReplay(); return; }
+            const std::string map = w.size() > 1 ? w[1] : assets ? utf8(qw::utf8Path(assets->map()).stem()) : "";
+            const std::string which = w.size() > 2 ? w[2] : "1";
+            if (!qw::LocalServer::safeMap(map) || !raceNamed(racesOf(map), which)) { console.print("usage: race_watch MAP [PLACE]; races MAP lists them"); return; }
+            if (!hasSource() || !assets || assets->map() != "maps/" + map + ".bsp") runCommand({"map", map});
+            raceWatch = {map, which};
+            menu.open = console.open = false;
         }
         else if (c == "races") {  // the times of a map: races [MAP]
             const std::string map = w.size() > 1 ? w[1] : assets ? utf8(qw::utf8Path(assets->map()).stem()) : "";
             if (!qw::LocalServer::safeMap(map)) { console.print("usage: races MAP"); return; }
             const auto runs = racesOf(map);
-            for (const qw::RaceRun& r : runs) {
+            for (size_t i = 0; i < runs.size(); ++i) {
+                const qw::RaceRun& r = runs[i];
                 char line[96];
-                std::snprintf(line, sizeof line, "%9.3f  top speed %4.0f  %zu jumps  ", static_cast<double>(r.time), static_cast<double>(r.topSpeed()), r.jumps().size());
+                std::snprintf(line, sizeof line, "%3zu %9.3f  top speed %4.0f  %zu jumps  ", i + 1, static_cast<double>(r.time), static_cast<double>(r.topSpeed()), r.jumps().size());
                 console.print(line + r.route);
             }
             if (runs.empty()) console.print("no times on " + map + " yet");
@@ -3275,6 +3367,22 @@ int main(int argc, char** argv) {
                 if (const std::string* l = bindFor(quakeKeyName(ev.key.key), true)) runBind(*l, false);
             if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button <= 5)
                 if (const std::string* l = bindFor(quakeMouseName(ev.button.button), true)) runBind(*l, false);
+            if (raceView && !menu.open && !console.open && ev.type >= SDL_EVENT_KEY_DOWN && ev.type <= SDL_EVENT_MOUSE_WHEEL && ev.type != SDL_EVENT_KEY_UP && ev.type != SDL_EVENT_MOUSE_BUTTON_UP) {
+                if (ev.type == SDL_EVENT_KEY_DOWN) switch (ev.key.key) {
+                    case SDLK_ESCAPE: leaveReplay(); break;
+                    case SDLK_SPACE: if (ev.key.repeat) break; if (raceView->t >= raceView->length()) raceView->seek(0), raceView->paused = false; else raceView->paused = !raceView->paused; break;
+                    case SDLK_LEFT: raceView->seek(raceView->t - 0.25f); break;
+                    case SDLK_RIGHT: raceView->seek(raceView->t + 0.25f); break;
+                    case SDLK_UP: raceView->jump(1); break;
+                    case SDLK_DOWN: raceView->jump(-1); break;
+                    case SDLK_1: raceView->rate = 1; break;
+                    case SDLK_2: raceView->rate = 0.5f; break;
+                    case SDLK_3: raceView->rate = 0.25f; break;
+                    case SDLK_R: raceView->seek(0), raceView->paused = false; break;
+                    default: break;
+                }
+                continue;
+            }
             if (const bool over = watching() && !flying && !menu.open && !console.open && !hudEditing && !grabbed; over && ev.type >= SDL_EVENT_MOUSE_MOTION && ev.type <= SDL_EVENT_MOUSE_WHEEL) {
                 // the buttons of the viewer, over the game: what is on them does not reach the binds
                 const bool wheel = ev.type == SDL_EVENT_MOUSE_WHEEL, move = ev.type == SDL_EVENT_MOUSE_MOTION;
@@ -3432,10 +3540,10 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
-                const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos";
+                const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos", jumpList = menu.open && screens->page() == "jump";
                 if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
                 else if (ev.key.key == SDLK_ESCAPE) {
-                    if (!ev.key.repeat && !((list || options || demoList) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
+                    if (!ev.key.repeat && !((list || options || demoList || jumpList) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
                 } else if (list) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveServer(ev.key.key == SDLK_DOWN ? 1 : -1);
@@ -3457,6 +3565,9 @@ int main(int argc, char** argv) {
                     if (ev.key.key == SDLK_F5) demosListed = false;
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat && !screens->selectedDemo().empty())
                         openSource(screens->selectedDemo());
+                } else if (jumpList) {
+                    if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
+                    if (ev.key.key == SDLK_F5) jumpsListed = false;
                 } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") {
@@ -3478,7 +3589,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
-                if (screens->page() == "servers" || screens->page() == "settings" || screens->page() == "demos") screens->search(ev.text.text);
+                if (screens->page() == "servers" || screens->page() == "settings" || screens->page() == "demos" || screens->page() == "jump") screens->search(ev.text.text);
                 else if (screens->page() == "home") menu.typed(ev.text.text);
             }
             if (ev.type == SDL_EVENT_MOUSE_WHEEL && (menu.open || console.open)) {
@@ -3646,7 +3757,7 @@ int main(int argc, char** argv) {
             track = ps.playernum;
             qw::Usercmd c;
             for (int k = 0; k < 3; k++) c.angles[k] = play.angles[k];
-            if (!menu.open && !console.open && !hudEditing) {
+            if (!menu.open && !console.open && !hudEditing && !raceView) {
                 keys(c);
                 c.buttons = static_cast<uint8_t>((play.attack ? 1 : 0) | (play.jump ? 2 : 0) | play.tapped);
                 galleryTake |= c.buttons & 1 && !galleryHeld && stats()[0] > 0;  // the museum: what the shot meets is chosen
@@ -3663,7 +3774,7 @@ int main(int argc, char** argv) {
             session->setSafeStrafe(cvarInt("cl_safestrafe"));
             session->setCmd(c);
         };
-        if ((playing() || flying) && !menu.open && !console.open && !hudEditing) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
+        if ((playing() || flying) && !menu.open && !console.open && !hudEditing && !raceView) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
             const int turn = yawLimited() ? std::clamp(cvarInt("cl_yawspeed"), -900, 900) : cvarInt("cl_yawspeed");
             const int tilt = cvarInt("allow_scripts") == 0 || fpd() & 1 << 14 ? std::clamp(cvarInt("cl_pitchspeed"), -700, 700) : cvarInt("cl_pitchspeed");
             play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * turn) * (play.left - play.right), 360.0f);
@@ -3721,7 +3832,19 @@ int main(int argc, char** argv) {
                         runText("botcmd disable; race");
                     } else if (!jumpTo.now) runText("race_show_route");
                     else if (jumpTo.now != jumpTo.route) runText("race_route_switch");
-                    else runText("race_ready"), jumpTo.map.clear();
+                    else runText("race_ready"), raceLined = true, jumpTo.map.clear();
+                }
+                if (racing.running() && cvarInt("race_speeds") && wall > raceLive.next) {
+                    if (racing.run().steps.size() < 3) raceLive = {};
+                    raceLive.next = wall + 0.05, raceLive.until = wall + 6;  // it stays a little after the end
+                    raceLive.jumps = racing.run().jumps();
+                    if (!raceLive.known && assets && !raceLive.jumps.empty()) {  // at the first jump: reading the files is not for the start
+                        raceLive.known = true;
+                        const std::string map = utf8(qw::utf8Path(assets->map()).stem());
+                        const auto routes = routesOf(map);
+                        const qw::RaceRoute* route = qw::raceRouteOf(routes, racing.run());
+                        for (const qw::RaceRun& r : racesOf(map)) if (r.route == (route ? route->name : map)) { raceLive.best = r.jumps(); break; }
+                    }
                 }
                 if (auto run = racing.take()) raceDone(std::move(*run));
                 for (const std::string& name : session->takeEvents()) if (settings.aliases.contains(name)) firedTriggers.push_back(name);
@@ -3754,7 +3877,18 @@ int main(int argc, char** argv) {
         undrawn = sendOnly ? frameTime : 0;
         if (sendOnly) continue;
         if (hudEditing && !hasSource()) hudEditing = false;
-        if (const bool grab = steering() && !menu.open && !console.open && !hudEditing; grab != grabbed) {
+        if (!hasSource()) raceView.reset(), raceLined = false, racing.drop(), raceLive = {};
+        if (!raceWatch.map.empty() && hasSource() && ready && assets && assets->world() && assets->map() == "maps/" + raceWatch.map + ".bsp") {
+            const auto runs = racesOf(raceWatch.map);
+            if (auto run = raceNamed(runs, raceWatch.which)) {
+                std::optional<qw::RaceRun> best;  // the record of the same course, unless it is the run itself: then the one after it
+                for (const qw::RaceRun& r : runs) if (!best && r.route == run->route && r.date != run->date) best = r;
+                raceView = std::make_unique<qw::RaceView>(std::move(*run), std::move(best), qw::miniMapShape(*assets->world()));
+                if (raceLined) runText("race_break");  // or the countdown goes on under the replay
+            }
+            raceWatch = {};
+        }
+        if (const bool grab = steering() && !menu.open && !console.open && !hudEditing && !raceView; grab != grabbed) {
             SDL_SetWindowRelativeMouseMode(win, grab);
             grabbed = grab;
         }
@@ -3947,7 +4081,7 @@ int main(int argc, char** argv) {
                 f.onground = own.onground;
                 f.track = who;
                 SDL_GetWindowSizeInPixels(win, &f.width, &f.height);
-                f.game = !menu.open && !console.open && !hudEditing;
+                f.game = !menu.open && !console.open && !hudEditing && !raceView;
                 view = &module->frame(f, session->pending());
                 if (playing() && view->drawn && view->moved && ps.stats[0] > 0) {
                     qw::Motion::Pose at = me;
@@ -4179,7 +4313,7 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { play.angles[k] = cam.angles[k]; flySpeed[k] = 0; }
             } else if (flying) {
                 qw::Usercmd c;
-                if (!menu.open && !console.open && !hudEditing) keys(c);
+                if (!menu.open && !console.open && !hudEditing && !raceView) keys(c);
                 qw::PmoveCmd move;
                 for (int k = 0; k < 3; k++) move.angles[k] = cam.angles[k] = play.angles[k];
                 move.forward = c.forward; move.side = c.side; move.up = c.up;
@@ -4190,6 +4324,12 @@ int main(int argc, char** argv) {
                 for (int k = 0; k < 3; k++) { play.angles[k] = k < 2 ? cam.angles[k] : 0; flySpeed[k] = 0; }
         }
 
+        if (raceView) {  // through the eyes of who ran
+            if (!menu.open && !console.open) raceView->advance(static_cast<float>(std::min(frameTime, 0.1)));
+            const qw::RaceStep s = raceView->run().at(raceView->t);
+            for (int k = 0; k < 3; k++) cam.origin[k] = s.at[k] + (k == 2 ? 22.0f : 0.0f);
+            cam.angles[0] = s.pitch, cam.angles[1] = s.yaw, cam.angles[2] = 0;
+        }
         int pw = 0, ph = 0, ww = 0, wh = 0;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);
         SDL_GetWindowSize(win, &ww, &wh);
@@ -4695,7 +4835,7 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
@@ -4707,6 +4847,8 @@ int main(int argc, char** argv) {
             mapsListed = true;
         }
         if (!menu.open || screens->page() != "home") mapsListed = false;  // a map put there meanwhile
+        if (!menu.open || screens->page() != "jump") jumpsListed = false;
+        else if (!jumpsListed) jumpsListed = true, listJumps();
         if (!menu.open || (screens->page() != "demos" && screens->page() != "home")) demosListed = false;
         else if (const bool wanted = hubShown && screens->page() == "demos"; !demosListed || wanted != hubListed) {
             demosListed = true;
@@ -4915,7 +5057,7 @@ int main(int argc, char** argv) {
         if (hasSource() && ready && parser()) drawEzHud(overlay, hs, wall, pw, ph);
         if (!split.empty()) hs.crossDrawn = true;  // it would stand between the views
         const std::string image = cvar("crosshairimage").value_or("");
-        if (const bool drawn = cvarInt("crosshairvec") != 0; hasSource() && ready && !menu.open && split.empty() && (drawn || (settings.crosshair && !image.empty()))) {
+        if (const bool drawn = cvarInt("crosshairvec") != 0; hasSource() && ready && !menu.open && split.empty() && !raceView && (drawn || (settings.crosshair && !image.empty()))) {
             std::string pic = "crosshairs/" + image, rim;
             if (drawn) {  // as many pixels as it takes on screen, so its edges stay sharp
                 const float wide = static_cast<float>(8 << std::clamp(cvarInt("crosshairscale"), 0, 5)) * (cvarInt("crosshairscalemethod") ? 1 : static_cast<float>(pw) / 320) * settings.crossSize;
@@ -5071,7 +5213,18 @@ int main(int argc, char** argv) {
             }
             if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
         }
-        screens->frame(menu, hasSource() ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
+        const bool raceList = !raceView && cvarInt("race_speeds") && wall < raceLive.until && hasSource() && !raceLive.jumps.empty();
+        if ((raceView || raceList) && !menu.open) {  // under the console, over all else
+            if (raceView) overlay = {};
+            const float unit = static_cast<float>(ph) / 1080;
+            if (const int px = std::max(static_cast<int>(std::lround(17 * unit)), 9); px != raceFontSize)
+                raceFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), raceBig = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px * 2), raceFontSize = px;
+            if (raceList && raceFont->ok())
+                qw::drawJumpSpeeds(overlay, *raceFont, static_cast<float>(pw) - 18 * unit, static_cast<float>(ph) * 0.2f, unit, raceLive.jumps, raceLive.best.empty() ? nullptr : &raceLive.best, "record", 1e9f,
+                                   std::clamp<size_t>(raceLive.jumps.size(), 1, 12), [&](const std::string& text) { return screens->translated(text); });
+            if (raceView && raceFont->ok() && raceBig->ok()) raceView->draw(overlay, *raceFont, *raceBig, pw, ph, [&](const std::string& text) { return screens->translated(text); });
+        }
+        screens->frame(menu, hasSource() && !raceView ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
             figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
@@ -5092,7 +5245,7 @@ int main(int argc, char** argv) {
             for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
             overlay.draws.insert(overlay.draws.begin(), d);
         };
-        if (const int mode = cvarInt("r_netgraph"); mode > 0 && session && session->active() && !menu.open && !hudEditing) {
+        if (const int mode = cvarInt("r_netgraph"); mode > 0 && session && session->active() && !menu.open && !hudEditing && !raceView) {
             const float scale = static_cast<float>(ph) / 1080 * std::clamp(cvarFloat("r_netgraph_scale"), 0.5f, 3.0f);
             if (const int px = std::max(static_cast<int>(std::lround(15 * scale)), 9); px != netFontSize) netFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), netFontSize = px;
             static qw::NetSummary read;  // the numbers change four times a second, or nobody could read them; the bars at once
@@ -5176,6 +5329,13 @@ int main(int argc, char** argv) {
                 others.push_back({from, assets->resolve(seen, demo ? demo->time() : wall)});
             }
             if (!settings.chaseCam) without(scene, scene.tracked);
+        }
+        if (raceView) {  // the picture is the first of four parts; the overlay covers the others, which look at nothing
+            std::erase_if(scene.entities, [&](const qw::SceneEntity& e) { return e.inHand || (!e.number && e.slot >= 0); });
+            others.clear();
+            qw::Camera nothing = cam;
+            nothing.origin[2] = 100000, nothing.angles[0] = -89;
+            for (int k = 0; k < 3; k++) others.push_back({nothing, {}});
         }
         r->setViews(std::move(others));
         qw::leaveOutAround(cam.origin, scene);
@@ -5469,6 +5629,11 @@ int main(int argc, char** argv) {
                 if (pageName == "cast") {
                     if (screens->takeCommand().rfind("broadcast ", 0) != 0) return fail("selftest-page: the live game did not answer the click");
                     pageChecked = quit = true;  // not joined: it is somebody's game
+                    continue;
+                }
+                if (pageName == "jump") {
+                    if (screens->takeCommand().rfind("race_pick ", 0) != 0) return fail("selftest-page: the course did not answer the click");
+                    pageChecked = quit = true;
                     continue;
                 }
                 if (clicked != qw::Menu::Action::Open) return fail("selftest-page: the first entry did not answer the click");

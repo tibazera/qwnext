@@ -6,6 +6,7 @@
 <link type="text/template" href="../../rml/settings.rml"/>
 <link type="text/template" href="../../rml/home.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
+<link type="text/template" href="../../rml/jump.rml"/>
 <link type="text/template" href="../../rml/watch.rml"/>
 <link type="text/template" href="../../rml/cast.rml"/>
 <style>
@@ -87,7 +88,7 @@ nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21d
 nav.small tab .rivet, nav.small tab .frame { display: none; }
 #page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #e0902f38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #e0902f; }
 #sv card.live .c-state { color: #e0902f; }
@@ -116,6 +117,7 @@ sec.on { background-color: #e0962f; color: #221005; }
   <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Home</tab>
   <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Play</tab>
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Speed Jump</tab>
   <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Broadcast</tab>
   <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Settings</tab>
   <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>{{ quit_text }}</tab>
@@ -129,6 +131,7 @@ sec.on { background-color: #e0962f; color: #221005; }
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="jppage" data-if="page == 'jump'"><template src="jump"/></div>
   <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>

@@ -14,7 +14,11 @@ while [ $# -gt 0 ]; do
     wait
     shift; [ $# -gt 0 ] && shift; [ $# -gt 0 ] && shift
 done
+cp "$cfg" "$out/jump.cfg"  # the Speed Jump page: a click on the first course
+( timeout 40 "$exe" --basedir "$base" --config "$out/jump.cfg" --selftest-page jump "$out/jump.ppm" --size 1280x720 </dev/null >"$out/jump.log" 2>&1
+  grep -q 'SELFTEST: PASS' "$out/jump.log" || { echo "FAIL jump: $(grep -i selftest-page "$out/jump.log" | tail -1)"; : >"$out/failed"; } ) &
 cp "$cfg" "$out/clicks.cfg"  # the clicks: the HUD toggle, a key, and a config saved by name, put in use and deleted
 timeout 40 "$exe" --basedir "$base" --config "$out/clicks.cfg" --selftest-page settings "$out/clicks.ppm" --size 1280x720 </dev/null >"$out/clicks.log" 2>&1
 grep -q 'SELFTEST: PASS' "$out/clicks.log" || { echo "FAIL clicks: $(grep -i selftest-page "$out/clicks.log" | tail -1)"; : >"$out/failed"; }
+wait
 [ ! -e "$out/failed" ] && echo "menu tabs: OK"

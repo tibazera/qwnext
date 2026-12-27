@@ -36,7 +36,7 @@ bool Options::parse(int argc, const char* const* argv) {
             pageName = argv[++i];
             if (const size_t c = pageName.find(':'); c != std::string::npos) { pageQuery = pageName.substr(c + 1); pageName.resize(c); }
             pageOut = argv[++i];
-            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "cast" && pageName != "settings" && pageName != "console") || pageOut.empty()) return false;
+            if ((pageName != "home" && pageName != "servers" && pageName != "demos" && pageName != "jump" && pageName != "cast" && pageName != "settings" && pageName != "console") || pageOut.empty()) return false;
         }
         else if (!std::strcmp(argv[i], "--selftest-capture-first") && need(1)) captureFirst = argv[++i];
         else if (!std::strcmp(argv[i], "--selftest-ui") && need(1)) uiSource = argv[++i];

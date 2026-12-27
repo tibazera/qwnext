@@ -52,3 +52,10 @@ wtm b.i-rl, wtm b.i-lg { background-color: #ff8cff; }
 .wt-scroll .wt { display: block; }
 .wt-scroll .wt-list { overflow-y: visible; }
 @media (max-width: 1500dp) { #sv .sided .sv-list .c-state { display: none; } }
+/* The Speed Jump page. */
+#sv card.jp-off { color: #ffffff58; }
+#sv card.jp-off .c-map { color: #ffffff58; }
+.jp-place { flex: 0 0 34dp; color: #ffffff80; }
+.jp-time { flex: 0 0 82dp; color: #ffffff; }
+.jp-gap { flex: 0 0 78dp; color: #ffffffa0; }
+.jp-date { color: #ffffffa0; }

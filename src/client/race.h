@@ -37,6 +37,7 @@ struct RaceRun {
 
     std::vector<RaceJump> jumps() const;
     size_t stepAt(float t) const;          // the last step at or before t
+    RaceStep at(float t) const;            // between two steps, for a picture that moves smoothly
     float topSpeed() const;
     std::string text() const;
     static std::optional<RaceRun> parse(const std::string& text);

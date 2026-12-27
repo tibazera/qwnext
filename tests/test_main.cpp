@@ -1515,6 +1515,15 @@ static void testRace() {
     const auto routes = qw::raceRoutes("race_route_add_start\n race_add_route_node -45 685 -743 0 -45\n race_add_route_node 16 -736 -1024 0 0 // end\n race_set_route_name \"Ztricks: 1st room\" \"1st\"\n"
                                        " race_set_route_timeout 10\nrace_route_add_end\nrace_route_add_start\n race_add_route_node 3200 2900 -1000 0 90\nrace_route_add_end\n");
     assert(routes.size() == 1 && routes[0].name == "Ztricks: 1st room" && routes[0].nodes.size() == 2 && routes[0].timeout == 10);  // one place is no route
+    {
+        const std::string nodes = " race_add_route_node 0 0 0 0 0\n race_add_route_node 9 9 9 0 0\n race_set_route_name ";
+        const auto twins = qw::raceRoutes("race_route_add_start\n" + nodes + "\"e1m2\" \"YA\"\nrace_route_add_end\nrace_route_add_start\n" + nodes + "\"e1m2\" \"RL\"\nrace_route_add_end\nrace_route_add_start\n" + nodes + "\"\\360\\263 run\"\nrace_route_add_end\n");
+        assert(twins.size() == 3 && twins[0].name == "e1m2: YA" && twins[1].name == "e1m2: RL" && twins[2].name == "p3 run");
+        qw::RaceRun r;
+        r.steps.resize(2);
+        r.steps[0].yaw = 350, r.steps[1].t = 1, r.steps[1].yaw = 10, r.steps[1].at[0] = 100;
+        assert(r.at(0.5f).at[0] == 50 && std::fabs(r.at(0.5f).yaw - 360) < 0.01f && r.at(2).at[0] == 100 && r.at(-1).yaw == 350);  // the short way round
+    }
     qw::RaceRecorder rec;
     assert(!rec.line("//ktx di 1", 0) && rec.line("//ktx race start 0 0 20261226200159", 100) && rec.running());
     float at[3] = {-40, 680, -743}, v[3] = {300, 0, 0};
