@@ -990,10 +990,11 @@ int main(int argc, char** argv) {
         run.player = settings.name;
         const auto routes = routesOf(run.map);
         const qw::RaceRoute* route = qw::raceRouteOf(routes, run);
-        run.route = route ? route->name : run.map;
+        const auto known = racesOf(run.map);
+        run.route = route ? route->name : qw::ownRoute(known, run, run.map);
         if (run.date.size() != 14 || run.date.find_first_not_of("0123456789") != std::string::npos) run.date = std::to_string(SDL_GetTicksNS());
         float best = 0;
-        for (const qw::RaceRun& r : racesOf(run.map)) if (r.route == run.route && (!best || r.time < best)) best = r.time;
+        for (const qw::RaceRun& r : known) if (r.route == run.route && (!best || r.time < best)) best = r.time;
         char text[160];
         if (!best) std::snprintf(text, sizeof text, "%.3f, the first time here", static_cast<double>(run.time));
         else std::snprintf(text, sizeof text, "%.3f, %s by %.3f", static_cast<double>(run.time), run.time < best ? "your new record" : "behind your record", static_cast<double>(std::fabs(run.time - best)));
@@ -3906,7 +3907,9 @@ int main(int argc, char** argv) {
                         const std::string map = utf8(qw::utf8Path(assets->map()).stem());
                         const auto routes = routesOf(map);
                         const qw::RaceRoute* route = qw::raceRouteOf(routes, racing.run());
-                        for (const qw::RaceRun& r : racesOf(map)) if (r.route == (route ? route->name : map)) { raceLive.best = r.jumps(); break; }
+                        const auto known = racesOf(map);
+                        const std::string name = route ? route->name : qw::ownRoute(known, racing.run(), map);
+                        for (const qw::RaceRun& r : known) if (r.route == name) { raceLive.best = r.jumps(); break; }
                     }
                 }
                 if (auto run = racing.take()) raceDone(std::move(*run));

@@ -46,6 +46,10 @@ struct RaceRun {
 // The route a run went: the one whose start is nearest to where it began; of several, the one that ends nearest.
 const RaceRoute* raceRouteOf(const std::vector<RaceRoute>& routes, const RaceRun& run);
 
+// The name of a course somebody laid out themselves: that of the run in KNOWN between the same two places (the start alone
+// while RUN goes on), else a new one: "dm3", "dm3 (2)"...
+std::string ownRoute(const std::vector<RaceRun>& known, const RaceRun& run, const std::string& map);
+
 class RaceRecorder {
 public:
     static constexpr float kEvery = 0.008f, kLongest = 600;  // a step each 8 ms, and one at every key pressed or let go

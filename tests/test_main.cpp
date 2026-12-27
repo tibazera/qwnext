@@ -1543,6 +1543,19 @@ static void testRace() {
     assert(qw::raceRouteOf(routes, *run) == &routes[0]);
     const auto back = qw::RaceRun::parse(run->text());
     assert(back && back->steps.size() == run->steps.size() && back->player == "ab" && back->jumps().size() == 2 && back->steps[back->stepAt(0.505f)].t < 0.505f);
+    {
+        qw::RaceRun a = *run, b = *run;
+        a.time = b.time = 1;
+        assert(qw::ownRoute({}, a, "dm3") == "dm3");
+        a.route = "dm3";
+        assert(qw::ownRoute({a}, b, "dm3") == "dm3");
+        b.steps.back().at[0] += 900;
+        assert(qw::ownRoute({a}, b, "dm3") == "dm3 (2)");
+        b.route = "dm3 (2)";
+        assert(qw::ownRoute({a, b}, b, "dm3") == "dm3 (2)" && qw::ownRoute({a, b}, a, "dm3") == "dm3");
+        b.time = 0;  // still running: only the start is known
+        assert(qw::ownRoute({a}, b, "dm3") == "dm3");
+    }
     assert(!qw::RaceRun::parse("x") && !qw::RaceRun::parse("qwnext run 1\ntime nan\nmap a\nsteps\n"));
 }
 

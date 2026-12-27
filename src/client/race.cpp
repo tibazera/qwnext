@@ -26,7 +26,7 @@ std::vector<std::string> words(const std::string& line) {
     }
     return out;
 }
-float distance(const float* a, const std::array<float, 3>& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
+template <class A, class B> float distance(const A& a, const B& b) { return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 std::string title(const std::string& s) {  // "\\360" stands for the character 0360, as in the console of a server
     std::string out;
     const auto digit = [&](size_t i) { return i < s.size() && s[i] >= '0' && s[i] <= '7'; };
@@ -161,6 +161,20 @@ const RaceRoute* raceRouteOf(const std::vector<RaceRoute>& routes, const RaceRun
         if (!best || all < least) best = &r, least = all;
     }
     return best;
+}
+
+std::string ownRoute(const std::vector<RaceRun>& known, const RaceRun& run, const std::string& map) {
+    const auto name = [&](int n) { return n < 2 ? map : map + " (" + std::to_string(n) + ")"; };
+    int n = 1;
+    for (bool taken = true; taken; n += taken) {
+        taken = false;
+        for (const RaceRun& r : known) {
+            if (r.route != name(n) || r.steps.empty() || run.steps.empty()) continue;
+            if (distance(r.steps.front().at, run.steps.front().at) < 160 && (run.time <= 0 || distance(r.steps.back().at, run.steps.back().at) < 160)) return r.route;
+            taken = true;
+        }
+    }
+    return name(n);
 }
 
 bool RaceRecorder::line(const std::string& text, double now) {
