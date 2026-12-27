@@ -171,6 +171,8 @@ public:
             n.deviation = static_cast<float>(std::sqrt(std::max(0.0, squares / came - sum / came * (sum / came))));
         }
         if (came + lost) n.loss = 100 * lost / (came + lost);
+        n.quiet = active_ ? std::chrono::duration<float>(Clock::now() - lastRecv_).count() : 0;
+        n.patience = opt_.timeout;
         n.stuck = active_ && chan_ && chan_->outgoingSequence() - chan_->incomingAcknowledged() >= kUpdateBackup - 1;
         return n;
     }

@@ -48,4 +48,7 @@ private:
 void drawJumpSpeeds(Overlay& o, const Font& font, float right, float top, float u, const std::vector<RaceJump>& jumps, const std::vector<RaceJump>* theirs, const std::string& whose,
                     float t, size_t rows, const RaceView::Translate& tr);
 
+// One line in a box, for what the player has to know now; x: its middle.
+void drawNotice(Overlay& o, const Font& font, float x, float top, float u, const std::string& text);
+
 }  // namespace qw

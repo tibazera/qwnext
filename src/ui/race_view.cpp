@@ -156,6 +156,14 @@ void RaceView::draw(Overlay& o, const Font& font, const Font& big, int width, in
     mouse(o, font, part(3), u, tr);
 }
 
+void drawNotice(Overlay& o, const Font& font, float x, float top, float u, const std::string& text) {
+    const float w = font.width(text) + 40 * u, h = static_cast<float>(font.lineHeight()) + 18 * u, left = std::round(x - w / 2);
+    const Pen pen = penOf(o, left, top, w + 1, h + 1);
+    pen.rect(left, top, w, h, {8, 11, 14, 215});
+    pen.rect(left, top, 4 * u, h, kBad);
+    sayMid(o, font, x, top + h / 2, text, kText);
+}
+
 void drawJumpSpeeds(Overlay& o, const Font& font, float right, float top, float u, const std::vector<RaceJump>& jumps, const std::vector<RaceJump>* theirs, const std::string& whose,
                     float t, size_t rows, const RaceView::Translate& tr) {
     if (!rows || jumps.empty()) return;

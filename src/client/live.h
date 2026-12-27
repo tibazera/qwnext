@@ -73,6 +73,8 @@ struct NetTimes {  // of the last second or so, in ms
     float average = 0, least = 0, most = 0, deviation = 0;
     int loss = 0;        // % of the packets from the server
     bool stuck = false;  // it answered nothing for a while
+    float quiet = 0;     // seconds since its last packet
+    int patience = 0;    // seconds of that until the game gives up
 };
 
 class LiveSession {

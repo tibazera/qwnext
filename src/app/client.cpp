@@ -5282,7 +5282,9 @@ int main(int argc, char** argv) {
             if (static std::string title; title != now) SDL_SetWindowTitle(win, (title = now).c_str());
         }
         const bool raceList = !raceView && cvarInt("race_speeds") && wall < raceLive.until && hasSource() && !raceLive.jumps.empty();
-        if ((raceView || raceList) && !menu.open) {  // under the console, over all else
+        const qw::NetTimes line = session && !raceView && cvarInt("scr_netwarning") ? session->net() : qw::NetTimes{};
+        const bool quiet = line.quiet > 1.5f;  // a server says something many times a second, paused or not
+        if ((raceView || raceList || quiet) && !menu.open) {  // under the console, over all else
             if (raceView) overlay = {};
             const float unit = static_cast<float>(ph) / 1080;
             if (const int px = std::max(static_cast<int>(std::lround(17 * unit)), 9); px != raceFontSize)
@@ -5290,6 +5292,9 @@ int main(int argc, char** argv) {
             if (raceList && raceFont->ok())
                 qw::drawJumpSpeeds(overlay, *raceFont, static_cast<float>(pw) - 18 * unit, static_cast<float>(ph) * 0.2f, unit, raceLive.jumps, raceLive.best.empty() ? nullptr : &raceLive.best, "record", 1e9f,
                                    std::clamp<size_t>(raceLive.jumps.size(), 1, 12), [&](const std::string& text) { return screens->translated(text); });
+            if (quiet && raceFont->ok())
+                qw::drawNotice(overlay, *raceFont, static_cast<float>(pw) / 2, static_cast<float>(ph) * 0.12f, unit, screens->translated("The server does not answer") + ": " + std::to_string(static_cast<int>(line.quiet)) + " s. " +
+                               screens->translated("The game gives up at") + " " + std::to_string(line.patience) + " s");
             if (raceView && raceFont->ok() && raceBig->ok()) raceView->draw(overlay, *raceFont, *raceBig, pw, ph, [&](const std::string& text) { return screens->translated(text); });
         }
         screens->frame(menu, hasSource() && !raceView ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
