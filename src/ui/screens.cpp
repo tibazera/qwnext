@@ -284,6 +284,7 @@ const char* optionHint(const std::string& cmd) {
         {"fov_natural", "A wide field of view without stretched sides: what is at the edge keeps its shape, and the middle grows. It draws more pixels, so it costs FPS."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
+        {"cl_net_clientport", "Always the same UDP port, for a router with a rule for it. With one, no best route is looked for. The next connection uses it; cl_net_clientport takes any number."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
         {"cl_run", "Always moves at full speed."},
     };
@@ -1444,6 +1445,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
+            pick("jogador", "Network port of this computer", "cl_net_clientport", var("cl_net_clientport"), {{"Automatic", "0"}, {"27001", "27001"}, {"27005", "27005"}}),
             toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
             pick("predicao", "Predict my movement", "cl_nopred", mod("cl_nopred"), {{"On", "0"}, {"Off", "1"}}),
             pick("predicao", "Predict my weapons", "cl_nopred_weapon", mod("cl_nopred_weapon"), {{"On", "0"}, {"Off", "1"}}),

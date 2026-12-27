@@ -542,6 +542,7 @@ int main(int argc, char** argv) {
         lo.findRoute = probe != settings.vars.end() && probe->second != "0";
         const auto own = [&](const char* n) { const auto it = settings.vars.find(n); return it == settings.vars.end() ? std::string() : it->second; };
         lo.proxies = own("cl_proxyaddr");
+        lo.port = std::atoi(own("cl_net_clientport").c_str());
         lo.bestProxies = std::exchange(joinBestRoute, false) || std::atoi(own("cl_bestroute").c_str()) != 0;
         const auto patience = settings.vars.find("cl_timeout");
         const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;

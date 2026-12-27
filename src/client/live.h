@@ -44,6 +44,7 @@ struct LiveOptions {
     std::string record;
     bool recordLate = false;  // qwnext-spectate: startRecord in the middle of the session instead
     bool findRoute = false;  // cl_portpingprobe_enable: try other ports of ours first and keep the one with the lowest ping
+    int port = 0;  // cl_net_clientport: the UDP port of ours, 0 = any; with one there is no other to try (findRoute)
     bool bestProxies = false;  // cl_bestroute: go through qwfwd proxies where that is shorter
     std::string proxies;  // cl_proxyaddr: always through these, "FIRST@SECOND"
     int timeout = 15;       // cl_timeout: seconds without a packet before it gives up

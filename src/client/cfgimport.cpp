@@ -89,6 +89,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
                 std::string names;
                 for (size_t i = 1; i < w.size(); ++i) names += (i > 1 ? " " : "") + lowerName(w[i]);
                 r.commands.push_back("set " + key + " " + quote(names));
+            } else if (key == "cl_net_clientport" && std::atoi(v.c_str()) == 27001) {  // ezQuake's default, written in every file: nobody chose it
             } else if (w.size() == 2 && (scriptDefaults().contains(key) || key.rfind("loc_name_", 0) == 0)) r.commands.push_back("set " + key + " " + quote(v));
             else if ((key == "gl_particle_blood_color" || key == "r_explosion_color") && w.size() == 2) {  // "90 47 207" is only its default
                 int rgb = -1;

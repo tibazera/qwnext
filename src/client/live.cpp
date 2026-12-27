@@ -394,7 +394,12 @@ bool Session::handshake() {
         for (size_t i = 1; i < via.size(); i++) prx_ += via[i].str() + "@";
         prx_ += target_.str();
     }
-    if (opt_.findRoute) {
+    if (opt_.port > 0 && opt_.port < 65536) {
+        const std::string t = sock_.bindPort(static_cast<uint16_t>(opt_.port)) ? "Client port " + std::to_string(opt_.port)
+                                                                              : "Client port " + std::to_string(opt_.port) + " is taken by another program: using any other";
+        route_ += (route_.empty() ? "" : "\n") + t;
+        log("route", t);
+    } else if (opt_.findRoute) {
         const Routes r = Routes::best(sock_, server_, 24, 4, cancel_);
         char t[128] = "Best route: this server does not answer pings";
         if (r.answered && r.after < r.before) std::snprintf(t, sizeof t, "Best route: %.1f ms, down from %.1f (%d ports tried)", r.after, r.before, r.answered);

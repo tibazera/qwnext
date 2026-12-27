@@ -2084,6 +2084,12 @@ static void testRoutes() {
     assert(Routes::choose({20, 19.5f, 21}) == 0 && Routes::choose({20, 15, 12, 0}) == 2 && Routes::choose({0, 30, 0}) == 1 && Routes::choose({0, 0}) == 0);
     const std::atomic<bool> cancel{false};
     qw::UdpSocket sock;
+    {
+        UdpSocket a, b;
+        const uint16_t fixed = qw::freeUdpPort();
+        assert(fixed && a.bindPort(fixed) && !b.bindPort(fixed));
+        assert(importEzCfg("cl_net_clientport 27001\n").commands.empty() && importEzCfg("cl_net_clientport 27005\n").commands.size() == 1);
+    }
     const uint16_t port = qw::freeUdpPort();
     const auto nobody = qw::Addr::resolve("127.0.0.1:" + std::to_string(port));
     assert(nobody);

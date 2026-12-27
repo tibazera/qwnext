@@ -15,6 +15,10 @@
 
 Funciona em Linux e Windows; IPv6 não existe.
 
+### Porta fixa (`cl_net_clientport`)
+
+0 (padrão) deixa o sistema escolher. Com um número, os pacotes saem sempre dessa porta UDP (`UdpSocket::bindPort`), o que serve a quem tem uma regra no roteador; a melhor rota deixa de ser procurada, pois ela funciona trocando de porta. Se outro programa já usa a porta, a conexão segue por outra e o console avisa. Na importação de uma cfg do ezQuake, 27001 é ignorado: é o padrão que ele grava em todo arquivo.
+
 ### Melhor rota (`Routes`, `cl_portpingprobe_enable`)
 
 Roteadores no caminho dividem os pacotes entre vários enlaces conforme endereço e porta. Por isso a mesma máquina pode ter pings diferentes para o mesmo servidor, só mudando a porta local. Com `cl_portpingprobe_enable 1` (menu Player, "Look for the best route when connecting"; padrão 0), a thread da conexão testa antes de pedir o desafio:
