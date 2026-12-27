@@ -12,8 +12,10 @@ mkdir -p dist/release
 cp dist/qwnext-win64.zip dist/release/
 printf 'version %s\nfile qwnext-win64.zip\nsha256 %s\nnotes %s\n' "$version" "$(sha256sum dist/release/qwnext-win64.zip | cut -c1-64)" "$notes" > dist/release/update.txt
 cat dist/release/update.txt
+awk -v v="## $version" '{ sub(/\r$/, "") } /^## /{ on = $0 == v; next } on' CHANGELOG.md > dist/changes.md
+[ -s dist/changes.md ] || { echo "CHANGELOG.md says nothing about $version" >&2; exit 1; }
 if [ "$2" = --publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "commit first" >&2; exit 1; }
   [ "$(git rev-parse HEAD)" = "$(git rev-parse @{u})" ] || { echo "push first: the tag is the source of what is published" >&2; exit 1; }
-  gh release create "v$version" --target "$(git rev-parse HEAD)" dist/release/qwnext-win64.zip dist/release/update.txt --title "QWNext $version" --notes "$notes"
+  gh release create "v$version" --target "$(git rev-parse HEAD)" dist/release/qwnext-win64.zip dist/release/update.txt --title "QWNext $version" --notes-file dist/changes.md
 fi

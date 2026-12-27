@@ -205,7 +205,8 @@ bool RaceRecorder::line(const std::string& text, double now) {
 }
 
 void RaceRecorder::drop() {
-    if (on_ && run_.length() >= 1) done_ = std::move(run_);
+    // Who stood there is not running: the server starts one course after the other by itself.
+    if (on_ && run_.length() >= 1 && std::any_of(run_.steps.begin(), run_.steps.end(), [&](const RaceStep& s) { return distance(s.at, run_.steps.front().at) > 64; })) done_ = std::move(run_);
     on_ = false;
     run_ = {};
 }

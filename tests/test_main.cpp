@@ -1571,6 +1571,10 @@ static void testRace() {
         assert(!qw::RaceRun::parse(fell->text()));  // it has no map yet
         r.line("//ktx race start 0 0 20261227040100", 20);
         for (int i = 0; i < 150; i++) r.frame(20 + i * 0.01, start, still, 0, 0, 0);
+        r.line("//ktx race start 0 0 20261227040130", 22);
+        assert(!r.take());  // stood still
+        r.line("//ktx race start 0 0 20261227040100", 20);
+        for (int i = 0; i < 150; i++) here[0] = static_cast<float>(i), r.frame(20 + i * 0.01, here, still, 0, 0, 0);
         r.line("//ktx race start 0 0 20261227040200", 22);
         const auto next = r.take();
         assert(next && next->date == "20261227040100" && r.running());

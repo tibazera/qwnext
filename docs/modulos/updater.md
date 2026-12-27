@@ -26,7 +26,8 @@ Tudo roda fora do quadro. Fechar o cliente no meio encerra o download.
 ## Para publicar uma versão
 
 1. Subir a versão em `project(qwnext VERSION x.y.z)` e compilar `build/win`.
+2. Escrever a parte `## x.y.z` no topo do `CHANGELOG.md`: é o texto da página da release.
 2. `sh tools/release.sh "uma linha sobre ela"` monta `dist/release` com o pacote e o `update.txt`, e para se o programa compilado não for dessa versão.
 3. Com `--publish` no fim, cria a release `vX.Y.Z` no GitHub. A partir daí todos os clientes atualizam.
 
-Teste: `testUpdater` cobre versões, hash, `update.txt` inválido, pacote trocado e volta atrás. Na prática, `--update-from file:///PASTA/` usa uma pasta no lugar do GitHub.
+Teste: `testUpdater` cobre versões, hash, `update.txt` inválido, pacote trocado e volta atrás. Na prática, `python -m http.server --bind 127.0.0.1 --directory dist/release 8123` e `--update-from http://127.0.0.1:8123/` usam uma pasta no lugar do GitHub (o cliente só aceita http e https).

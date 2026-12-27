@@ -1,0 +1,19 @@
+# Changelog
+
+What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
+
+## 0.1.1
+
+The first version on GitHub, for Windows 64 bit. It is a test version.
+
+**New**
+- The last line of Home shows the version you have. A click looks for a new one and installs it. Your settings are not touched.
+- Speed Jump keeps every try, also the ones that do not get to the end. Esc right after a run opens its page, to watch it again.
+- "Test" on Home, or in Settings, Video, measures your PC and chooses the graphics for it. It takes about 20 seconds.
+- Museum: the pieces turn and stand further apart. The new map with a way out of the shooting range comes in the art package.
+
+**Fixed**
+- Choosing a graphics level no longer replaces the art you had chosen.
+- 1000 of health was shown as 000 in the ezQuake HUD.
+
+**You need** your own Quake (`id1\pak0.pak` and `id1\pak1.pak`) and a graphics card with Vulkan 1.3. Copy what is in the zip into the folder that has `id1`. The new textures and models are not in this package.
