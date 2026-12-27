@@ -5,6 +5,7 @@
 <body>
 <!-- The Servidores page of every theme. Layout in rcss/servers.rcss, colours in each theme. Typing searches (no focus needed). -->
 <div id="sv">
+  <div class="pg-about">Play online: click a server and choose Play or Watch.</div>
   <div class="sv-tools">
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="query != ''">{{ query }}</span><span class="accent">|</span><span class="sv-hint" data-if="query == ''">type a name, map, player or address</span></div>
     <button id="sv-clear" data-if="query != ''" data-event-click="action('clear-search')">Clear</button>

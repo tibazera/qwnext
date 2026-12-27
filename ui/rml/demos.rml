@@ -7,6 +7,7 @@
 <body>
 <!-- The Demos page of every theme: same table as Servidores (rcss/servers.rcss). Typing searches (no focus needed). -->
 <div id="sv">
+  <div class="pg-about">Recorded matches: yours, and those of the QuakeWorld hub. A click plays one.</div>
   <div class="sv-tools">
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">type part of the name, folder or date</span></div>
     <button data-class-on="!demo_hub" data-event-click="action('cmd', 'demo_hub off')">My demos</button>

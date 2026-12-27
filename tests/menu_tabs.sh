@@ -5,10 +5,11 @@ exe=$1 base=$2 cfg=$3 out=$4
 one() {
     cp "$cfg" "$out/$1.cfg"
     timeout 40 "$exe" --basedir "$base" --config "$out/$1.cfg" --selftest-page "settings:tab-$1" "$out/$1.ppm" --size 1920x1080 </dev/null >"$out/$1.log" 2>&1
+    grep -m 1 'no block for' "$out/$1.log" && : >"$out/failed"  # a setting that no section shows
     grep -q 'SELFTEST: PASS' "$out/$1.log" || { echo "FAIL $1: $(grep -i fail "$out/$1.log" | tail -1)"; : >"$out/failed"; }
 }
 mkdir -p "$out"; rm -f "$out/failed"
-set -- cfgs jogador predicao time video mundo arsenal cores efeitos hud mira controles som letras interface
+set -- cfgs jogador controles mira time video mundo arsenal efeitos hud placar chat assistir som predicao interface
 while [ $# -gt 0 ]; do
     for t in "$1" "$2" "$3"; do [ -n "$t" ] && one "$t" & done
     wait

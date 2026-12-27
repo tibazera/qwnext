@@ -7,6 +7,7 @@
 <body>
 <!-- The Transmissão page of every theme: live games to watch, and the cameras of the one being watched. -->
 <div id="sv" class="hm">
+  <div class="pg-about">Watch live matches with score, map and cameras, as on TV. To play, go to Servers.</div>
   <div class="sv-main">
     <div class="sv-list">
       <div class="hm-title"><icon class="i-eye"></icon><span>Live games</span><span class="hm-count">{{ browse }}</span></div>

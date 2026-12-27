@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(qwnext VERSION 0.1.2 LANGUAGES C CXX)  # the version: tools/release.sh and the updater go by it
+project(qwnext VERSION 0.1.3 LANGUAGES C CXX)  # the version: tools/release.sh and the updater go by it
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

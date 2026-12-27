@@ -24,7 +24,7 @@ std::optional<std::vector<uint8_t>> slurp(const fs::path& p) {
     if (!f) return std::nullopt;
     return std::vector<uint8_t>{std::istreambuf_iterator<char>(f), {}};
 }
-// Windows 10 and later bring both; by their full path, so that one in the game's folder is never run.
+// Windows 10 and later bring both, and so do the Linux desktops; on Windows by their full path, so that one in the game's folder is never run.
 std::string tool(const char* name) {
 #ifdef _WIN32
     const char* root = std::getenv("SystemRoot");
@@ -151,7 +151,7 @@ void removeOld(const fs::path& program) {
         std::error_code e;
         if (f.path().extension() == ".old" && f.is_regular_file(e)) fs::remove(f.path(), e);
     };
-    for (const char* f : {"qwnext.exe.old", "SDL3.dll.old", "LEIAME.txt.old", "README.txt.old", "qwnext/LEIAME.txt.old"}) fs::remove(program / f, ec);
+    for (const char* f : {"qwnext.exe.old", "qwnext.x86_64.old", "SDL3.dll.old", "LEIAME.txt.old", "README.txt.old", "qwnext/LEIAME.txt.old"}) fs::remove(program / f, ec);
     for (const char* dir : {"ui", "server"})
         for (fs::recursive_directory_iterator it(program / "qwnext" / dir, ec), end; !ec && it != end; it.increment(ec)) drop(*it);
 }
@@ -166,8 +166,8 @@ void Updater::check() {
         std::error_code ec;
         fs::remove_all(work_, ec);
         fs::create_directories(work_, ec);
-        const fs::path list = work_ / "update.txt";
-        if (!run_(downloadArgs(url_ + "update.txt", list, "20", kMostText)))
+        const fs::path list = work_ / kReleaseList;
+        if (!run_(downloadArgs(url_ + kReleaseList, list, "20", kMostText)))
             return "no answer about new versions";
         const auto text = slurp(list);
         const auto r = text ? parseRelease({text->begin(), text->end()}) : std::nullopt;
@@ -189,7 +189,7 @@ void Updater::fetch() {
         std::error_code ec;
         fs::remove_all(out, ec);
         fs::create_directories(out, ec);
-        if (!run_({tool("tar"), "-xf", utf8(zip), "-C", utf8(out), "--strip-components", "1"}) || !fs::is_regular_file(out / "qwnext.exe", ec) || !fs::is_directory(out / "qwnext" / "ui", ec))
+        if (!run_({tool("tar"), "-xf", utf8(zip), "-C", utf8(out), "--strip-components", "1"}) || !fs::is_regular_file(out / kProgram, ec) || !fs::is_directory(out / "qwnext" / "ui", ec))
             return "the package of " + release_.version + " cannot be opened";
         return "";
     });

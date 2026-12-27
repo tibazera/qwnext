@@ -6,6 +6,7 @@
 <body>
 <!-- The Speed Jump page of every theme: the courses, and the times on the chosen one. Same table as Servers. Typing searches. -->
 <div id="sv">
+  <div class="pg-about">Run a course against the clock. Your tries stay here, to watch again and to race against.</div>
   <div class="sv-tools">
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="jump_query != ''">{{ jump_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="jump_query == ''">type part of the map or course</span></div>
     <button data-if="jump_query != ''" data-event-click="action('clear-search')">Clear</button>

@@ -2,6 +2,15 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.3
+
+**New**
+- Settings are easier to find your way in: the sections are in groups (You, Picture, Screen, System), each says what it is for, and its settings are in blocks with a title, the most used first. New sections: Frags and scoreboard, Messages, Watching and demos.
+- Video: the eight graphics levels are one line of buttons, from the lightest to the prettiest.
+- Servers, Demos, Speed Jump and Broadcast say in a line what they are for.
+- Linux: the client updates itself too. Who has 0.1.2 on Linux downloads this one by hand, for the last time.
+- `f_version` always tells the version: QWNext 0.1.3 Experimental.
+
 ## 0.1.2
 
 **New**

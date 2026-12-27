@@ -10,6 +10,9 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>  // UTF-8 argv on Windows
 #include <SDL3/SDL_vulkan.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "app/win_keys.h"
 #include <vulkan/vulkan.h>
@@ -179,6 +182,10 @@ int main(int argc, char** argv) {
             std::vector<const char*> a;
             for (const std::string& s : args) a.push_back(s.c_str());
             a.push_back(nullptr);
+#ifndef _WIN32  // in place of this one: Steam, or the script that started it, still sees the same program running
+            std::fflush(nullptr);
+            execv(a[0], const_cast<char* const*>(a.data()));
+#endif
             if (SDL_Process* p = SDL_CreateProcess(a.data(), false)) SDL_DestroyProcess(p);
             else std::fprintf(stderr, "qwnext: updated, but could not start again: %s\n", SDL_GetError());
         }
@@ -1190,6 +1197,7 @@ int main(int argc, char** argv) {
                         facts.players = settings.newPlayers != 0;
                         facts.world = settings.newWorld != 0;
                         facts.skins = settings.newWeapons != 0 && std::any_of(settings.weaponSkins.begin(), settings.weaponSkins.end(), [](const auto& w) { return w.second != "quake"; });
+                        facts.version = QWNEXT_VERSION;
                         facts.ruleset = settings.ruleset;
                         facts.server = liveServer;
                         if (const std::string text = qw::fReply(f, facts); !text.empty()) firedTriggers.push_back("say " + text);
@@ -3384,7 +3392,7 @@ int main(int argc, char** argv) {
         else if (first == "demos") screens->setPage("demos");
         else if (first == "console") menu.open = false, console.open = true;
     }
-#ifdef _WIN32  // the only package there is
+#if defined(_WIN32) || (defined(__linux__) && defined(__x86_64__))  // the packages there are
     if (const auto program = qw::utf8Path(SDL_GetBasePath() ? SDL_GetBasePath() : ""); std::filesystem::exists(program / "qwnext" / "ui" / "rml" / "menu.rml")) {
         qw::removeOld(program);
         updater.emplace(program, updateUrl.empty() ? "https://github.com/tibazera/qwnext/releases/latest/download/" : updateUrl, QWNEXT_VERSION, runHidden);
@@ -3431,7 +3439,7 @@ int main(int argc, char** argv) {
         if (now != S::Ready || !std::exchange(updateNow, false)) return;
         std::string err;
         if (!installUpdate(err)) { menu.status = "Update: " + err + ". The version you had is still in place"; return; }
-        relaunch.args = {utf8(qw::utf8Path(SDL_GetBasePath()) / "qwnext.exe")};
+        relaunch.args = {utf8(qw::utf8Path(SDL_GetBasePath()) / qw::kProgram)};
         for (int i = 1; i < argc; i++)
             if (!std::strcmp(argv[i], "--updated")) i++;
             else relaunch.args.push_back(argv[i]);

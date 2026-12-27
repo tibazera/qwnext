@@ -133,7 +133,7 @@ O `fpd` do servidor é respeitado em jogo, como no ezQuake: 256 proíbe forçar 
 
 - Nenhum ruleset proíbe modelos de arma. O `f_modified` do ezQuake confere `g_*`, `missile`, `grenade` e os pregos, e quem os troca aparece com a marca `m`; os `v_*`, na mão, nem são conferidos.
 - `r_fullbright` só funciona em demo, como espectador ou com `*cheats` no serverinfo, em qualquer ruleset.
-- As respostas `f_*` (`fchecks.{h,cpp}`) saem coloridas e sempre dizem "QWNext experimental": `f_version` (data da compilação e sistema), `f_system` (processador, memória e placa; `allow_f_system 0` desliga), `f_modified` (o que não está no visual do Quake, pelos ajustes; os arquivos não são conferidos, e a resposta diz isso), `f_ruleset` ("not certified") e `f_server`. Só em jogo, no chat aberto, uma vez a cada 20 s por pergunta. O cliente não anuncia `*rsn`: um ruleset certificado depende de combinar antes com as ligas (D2).
+- As respostas `f_*` (`fchecks.{h,cpp}`) saem coloridas e sempre dizem a versão, "QWNext 0.1.3 Experimental": `f_version` (data da compilação e sistema), `f_system` (processador, memória e placa; `allow_f_system 0` desliga), `f_modified` (o que não está no visual do Quake, pelos ajustes; os arquivos não são conferidos, e a resposta diz isso), `f_ruleset` ("not certified") e `f_server`. Só em jogo, no chat aberto, uma vez a cada 20 s por pergunta. O cliente não anuncia `*rsn`: um ruleset certificado depende de combinar antes com as ligas (D2).
 
 ## Lightstyles animados
 

@@ -13,7 +13,7 @@ struct FFacts {
     std::string cpu, gpu;                    // f_system
     int ramMb = 0;
     bool weapons = false, items = false, players = false, world = false, skins = false;  // f_modified: what does not look as Quake's
-    std::string ruleset, server;
+    std::string ruleset, server, version;
 };
 // What to say, without the "say"; "" = no answer to that question.
 std::string fReply(const std::string& request, const FFacts& f);

@@ -1,4 +1,4 @@
-QWNext - test version (Linux 64 bit, Steam Deck)
+QWNext - experimental version (Linux 64 bit, Steam Deck)
 
 You need
   - a graphics card with Vulkan 1.3, its driver, and the Vulkan loader (libvulkan1 or vulkan-icd-loader)
@@ -18,4 +18,5 @@ Start
 Trouble
   Run ./qwnext.x86_64 > log.txt 2>&1 and send log.txt, your graphics card and what you did.
 
-This is a test version: please do not pass it on. It does not update itself on Linux yet.
+This is an experimental version. It updates itself: a new one is fetched when the client opens (with curl and tar, which
+most systems have); the corner of the menu says which you have.

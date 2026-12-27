@@ -10,6 +10,13 @@
 
 namespace qw {
 
+// Every system has its own list in a release, and its own package.
+#ifdef _WIN32
+inline constexpr const char *kProgram = "qwnext.exe", *kReleaseList = "update.txt";
+#else
+inline constexpr const char *kProgram = "qwnext.x86_64", *kReleaseList = "update-linux.txt";
+#endif
+
 struct Release {
     std::string version, file, sha256, notes;
     uintmax_t size = 0;  // bytes of the file; 0: not said
@@ -30,7 +37,7 @@ public:
     using Run = std::function<bool(const std::vector<std::string>&)>;  // a program with its arguments; true when it ended well
     enum class State { Idle, Checking, Current, Found, Fetching, Ready, Failed };
 
-    // program: the folder of qwnext.exe; url: where the last release's files are, ending in '/'.
+    // program: the folder of the client; url: where the last release's files are, ending in '/'.
     Updater(std::filesystem::path program, std::string url, std::string here, Run run);
     void check();                 // looks for a release
     void fetch();                 // State::Found: gets it and checks it

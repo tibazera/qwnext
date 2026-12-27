@@ -1990,11 +1990,11 @@ static void testUpdater() {
     fs::remove_all(base);
     const auto put = [](const fs::path& p, const std::string& s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; };
     const auto get = [](const fs::path& p) { std::ifstream f(p, std::ios::binary); return std::string{std::istreambuf_iterator<char>(f), {}}; };
-    put(to / "qwnext.exe", "old"), put(to / "qwnext/configs/qwnext.cfg", "mine"), put(to / "qwnext/ui/a.rml", "old");
+    put(to / kProgram, "old"), put(to / "qwnext/configs/qwnext.cfg", "mine"), put(to / "qwnext/ui/a.rml", "old");
     put(site / "package.zip", "zip");
     // curl copies from "site" and tar "unpacks" a new version: only the programs are stood in for
     const auto run = [&](const std::vector<std::string>& a) {
-        if (a[1] == "-xf") { const fs::path out = a[4]; put(out / "qwnext.exe", "new"), put(out / "qwnext/ui/a.rml", "new"), put(out / "qwnext/ui/b.rml", "new"), put(out / "qwnext/configs/qwnext.cfg", "theirs"); return true; }
+        if (a[1] == "-xf") { const fs::path out = a[4]; put(out / kProgram, "new"), put(out / "qwnext/ui/a.rml", "new"), put(out / "qwnext/ui/b.rml", "new"), put(out / "qwnext/configs/qwnext.cfg", "theirs"); return true; }
         fs::path from = a.back(), out;
         for (size_t i = 0; i + 1 < a.size(); i++) if (a[i] == "-o") out = a[i + 1];
         std::error_code ec;
@@ -2004,23 +2004,23 @@ static void testUpdater() {
     Updater u(to, site.string() + "/", "0.1.0", run);
     u.check();
     assert(wait(u) == Updater::State::Failed);  // no release yet
-    put(site / "update.txt", "version 0.1.0\nfile package.zip\nsha256 " + hash("zip"));
+    put(site / kReleaseList, "version 0.1.0\nfile package.zip\nsha256 " + hash("zip"));
     u.check();
     assert(wait(u) == Updater::State::Current);
-    put(site / "update.txt", "version 0.2.0\nfile package.zip\nsha256 " + hash("another"));
+    put(site / kReleaseList, "version 0.2.0\nfile package.zip\nsha256 " + hash("another"));
     u.check();
     assert(wait(u) == Updater::State::Found);
     u.fetch();
     std::string err;
-    assert(wait(u) == Updater::State::Failed && !u.install(err) && get(to / "qwnext.exe") == "old");  // not what was announced
-    put(site / "update.txt", "version 0.2.0\nfile package.zip\nsha256 " + hash("zip"));
+    assert(wait(u) == Updater::State::Failed && !u.install(err) && get(to / kProgram) == "old");  // not what was announced
+    put(site / kReleaseList, "version 0.2.0\nfile package.zip\nsha256 " + hash("zip"));
     u.check();
     assert(wait(u) == Updater::State::Found);
     u.fetch();
     assert(wait(u) == Updater::State::Ready && u.install(err));
-    assert(get(to / "qwnext.exe") == "new" && get(to / "qwnext.exe.old") == "old" && get(to / "qwnext/ui/b.rml") == "new" && get(to / "qwnext/configs/qwnext.cfg") == "mine" && !fs::exists(to / "qwnext/update"));
+    assert(get(to / kProgram) == "new" && get(to / (std::string(kProgram) + ".old")) == "old" && get(to / "qwnext/ui/b.rml") == "new" && get(to / "qwnext/configs/qwnext.cfg") == "mine" && !fs::exists(to / "qwnext/update"));
     removeOld(to);
-    assert(!fs::exists(to / "qwnext.exe.old") && !fs::exists(to / "qwnext/ui/a.rml.old") && fs::exists(to / "qwnext/ui/a.rml"));
+    assert(!fs::exists(to / (std::string(kProgram) + ".old")) && !fs::exists(to / "qwnext/ui/a.rml.old") && fs::exists(to / "qwnext/ui/a.rml"));
     // half way through something cannot be written: all as before
     put(base / "from/a.txt", "2"), put(base / "from/b/c.txt", "2"), put(base / "dest/a.txt", "1"), put(base / "dest/b", "a file where a folder goes");
     assert(!installFiles(base / "from", base / "dest", err) && get(base / "dest/a.txt") == "1" && !err.empty());
@@ -3621,12 +3621,13 @@ static void testFChecks() {
     qw::FFacts f{"Dec 25 2026", "Windows", "CPU \"x\"; quit", "GPU $a", 32700};
     f.weapons = f.skins = true;
     f.ruleset = "default";
+    f.version = "0.1.3";
     for (const char* q : {"f_version", "f_system", "f_modified", "f_ruleset"}) {
         const std::string s = qw::fReply(q, f);
-        assert(s.find("QWNext") != std::string::npos && s.find("experimental") != std::string::npos && s.find_first_of("\";$%\n") == std::string::npos);
+        assert(s.find("QWNext 0.1.3") != std::string::npos && s.find("Experimental") != std::string::npos && s.find_first_of("\";$%\n") == std::string::npos);
     }
-    assert(qw::plainText(qw::fReply("f_modified", f)) == "QWNext experimental modified looks: weapons, weapon skins (files not checked)");
-    assert(qw::plainText(qw::fReply("f_system", f)) == "QWNext experimental Windows, CPU x quit, 32 GB, GPU a" && qw::fReply("f_server", f).empty());
+    assert(qw::plainText(qw::fReply("f_modified", f)) == "QWNext 0.1.3 Experimental modified looks: weapons, weapon skins (files not checked)");
+    assert(qw::plainText(qw::fReply("f_system", f)) == "QWNext 0.1.3 Experimental Windows, CPU x quit, 32 GB, GPU a" && qw::fReply("f_server", f).empty());
 }
 
 static void testArsenal() {

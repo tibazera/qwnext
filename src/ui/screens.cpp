@@ -180,7 +180,7 @@ const char* optionHint(const std::string& cmd) {
         {"gl_consolefont", "The letters of the console, the chat and the HUD. Off: the text font. More of them go in qw/textures/charsets."},
         {"teamcolor", "Paints your whole team in one color, only on your screen."},
         {"enemycolor", "Paints every enemy in one color, only on your screen."},
-        {"video_test", "Tries the presets below on a map, from the prettiest down, and stays with the first that runs smoothly here."},
+        {"video_test", "Tries the qualities above on a map, from the prettiest down, and stays with the first that runs smoothly here."},
         {"r_newart", "Map, weapons, items and players together."},
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
         {"vsync", "On avoids tearing, but adds mouse delay."},
@@ -254,7 +254,7 @@ const char* optionHint(const std::string& cmd) {
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
-        {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Arsenal."},
+        {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
@@ -1160,7 +1160,7 @@ void Screens::setTestOffer(bool on) {
 }
 std::string Screens::presetName(const std::string& id) const {
     for (size_t k = 0; k < std::size(kPresets); k++)
-        if (id == kPresets[k].first) return std::to_string(k + 1) + "/8 " + impl_->t(kPresets[k].second);
+        if (id == kPresets[k].first) return impl_->t(kPresets[k].second);
     return id;
 }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
@@ -1395,7 +1395,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return o;
         };
         const auto real = [&](const char* name) { return std::strtof(var(name).c_str(), nullptr); };
-        auto presetRow = [&](size_t k) {  // one row each: the name, what it changes, and the button
+        auto presetRow = [&] {  // one row: the button of each, and below the name what the one in use does
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
                 "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
@@ -1405,12 +1405,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 "Medium with glow, colored lights, moving sky and shells on powerups. High FPS.",
                 "Eyecandy with smooth edges, shadows, halos, moving light in water and a brighter lightning gun. Lower FPS.",
                 "High eyecandy with the smoothest edges (MSAA 8x). The heaviest."};
-            const auto& [id, name] = kPresets[k];
             const std::string worn = settings.gfxPreset == "qwnext" ? "eyecandy" : settings.gfxPreset == "alto" ? "higheyecandy" : settings.gfxPreset;  // the older names
-            const bool now = worn == id;
-            Opt o{"video", std::to_string(k + 1) + "/8  " + m.t(name), m.t(now ? "In use" : "Use"), "", std::string("gfx_preset ") + id, std::string("preset-") + id, now};
-            o.cmd = "gfx_preset";
-            o.hint = m.t(kWhat[k]);
+            Opt o = words("video", "Quality", "gfx_preset", {});
+            o.hint = m.t("From the lightest to the prettiest. Each one sets everything below at once.");
+            for (size_t k = 0; k < std::size(kPresets); k++) {
+                o.swatches.push_back({"transparent", std::string("gfx_preset ") + kPresets[k].first, worn == kPresets[k].first, m.t(kPresets[k].second)});
+                if (worn == kPresets[k].first) o.hint = m.t(kWhat[k]);
+            }
             return o;
         };
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
@@ -1526,7 +1527,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
             // from the prettiest to the plainest
             step("video", "Choose for this PC", m.t("Test"), "", "video_test"),
-            presetRow(7), presetRow(6), presetRow(5), presetRow(4), presetRow(3), presetRow(2), presetRow(1), presetRow(0),
+            presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 3; n++)
@@ -1534,7 +1535,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                                  m.t(n == 2 ? "New" : n ? "Remastered" : "Quake's own")});
                 return s;
             }()),
-            words("video", "All settings", "cfg_reset", {{"transparent", "cfg_reset", false, m.t("Reset everything")}, {"transparent", "cfg_reset undo", false, m.t("Undo the reset")}}),
             mapColors("Water", 0),
             mapColors("Under water", 5),
             bar("cores", "Tint inside liquids", "v_contentblend", settings.contentBlend / 100.f, 1),
@@ -2072,33 +2072,114 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& a : kActions) listed |= line == a.second;
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
+        // Where every row goes: the sections in the order of the menu, their blocks and the commands in each. A row is found by
+        // its command, whatever section it was made for; "*" takes those of the section that are named nowhere.
+        struct Block { const char *tab, *title; std::vector<std::string> cmds; };
+        static const std::vector<Block> kBlocks = {
+            {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "*"}},
+            {"jogador", "", {"name", "team", "color", "skin", "*"}},
+            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_pitch", "m_accel"}},
+            {"controles", "Moving", {"cl_run", "+forward", "+back", "+moveleft", "+moveright", "+jump", "+speed", "+moveup", "+movedown"}},
+            {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe"}},
+            {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "kill", "reconnect", "screenshot", "toggleconsole"}},
+            {"controles", "Messages to the team", {"tp_msgreport", "tp_msgtook", "tp_msglost", "tp_msgpoint", "tp_msgsafe", "tp_msghelp", "tp_msgcoming", "tp_msgneed", "tp_msgenemypwr", "tp_msgyesok", "tp_msggetquad", "tp_msggetpent", "tp_msgquaddead", "tp_msgutake", "tp_msgwaiting", "tp_msgslipped", "tp_msgreplace", "tp_msgtrick"}},
+            {"controles", "Other keys", {"*", "+left", "+right", "+lookup", "+lookdown", "centerview", "+strafe"}},
+            {"controles", "Fine points", {"cl_smartjump", "cl_smartspawn", "cl_socd", "cl_safestrafe", "sys_disablewinkeys", "sys_disable_alt_enter"}},
+            {"mira", "", {"*"}},
+            {"time", "Colors", {"teamcolor", "enemycolor", "r_teamskincolor", "r_enemyskincolor", "r_skincolormode", "r_fullbrightskins"}},
+            {"time", "Skins", {"noskins", "teamforceskins", "enemyforceskins", "*"}},
+            {"time", "Messages to the team", {"tp_tooksilent", "tp_pointsilent", "tp_loc_color"}},
+            {"video", "Graphics", {"gfx_preset", "video_test", "r_newart"}},
+            {"video", "Screen", {"fullscreen", "vid_width", "vid_displayfrequency", "vsync", "vid_displaynumber", "vid_win_borderless"}},
+            {"video", "Picture", {"fov", "fov_natural_scale", "gamma", "v_contrast", "gl_modulate"}},
+            {"video", "FPS", {"cl_maxfps", "fps_match", "renderscale", "r_fsr", "r_lowlatency", "vid_vulkan_device", "sys_highpriority", "sys_inactivesleep"}},
+            {"video", "Sharpness", {"r_msaa", "vid_framebuffer_fxaa", "r_anisotropy", "gl_texturemode", "gl_max_size", "*"}},
+            {"video", "Window", {"vid_win_save_pos", "vid_win_save_size", "vid_minimize_on_focus_loss", "vid_flashonactivity", "cl_window_caption"}},
+            {"mundo", "To see better", {"r_fullbright", "gl_outline", "gl_outline_use_player_color", "r_drawflat", "r_drawflat_mode", "r_floorcolor", "r_wallcolor"}},
+            {"mundo", "Water, sky and fog", {"r_refraction", "r_wateralpha", "v_contentblend", "r_fastturb", "gl_caustics", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_underwatercolor", "r_sky3d", "r_skyname", "r_fastsky", "r_skycolor", "gl_weather_rain", "r_fx_fog", "r_fx_fog_density", "r_fx_fog_color_air"}},
+            {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
+            {"mundo", "Textures", {"gl_miptexlevel", "gl_lumatextures", "gl_loadlitfiles", "texturepack", "*"}},
+            {"arsenal", "Look of the weapons", {"*"}},
+            {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
+            {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
+            {"arsenal", "Shots in flight", {"cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
+            {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
+            {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
+            {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
+            {"efeitos", "Quad and pentagram", {"gl_powerupshells", "r_powerupglow_scale"}},
+            {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "cl_bob", "cl_rollangle", "v_viewheight"}},
+            {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
+            {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},
+            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "hud_pictures", "hud_editor"}},
+            {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
+            {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
+            {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
+            {"placar", "Frag list", {"r_tracker_scale", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
+            {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
+            {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood"}},
+            {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "ignore_no_weapon", "ignore_not_enough_ammo"}},
+            {"chat", "What you send", {"cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
+            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
+            {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
+            {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
+            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir"}},
+            {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
+            {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "*"}},
+            {"predicao", "Shown at once, without waiting for the server", {"cl_nopred", "cl_nopred_weapon", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_explosions", "cl_predict_weaponsound", "cl_predict_sound", "cl_predict_knockback", "cl_predict_teleport", "cl_predict_hook"}},
+            {"predicao", "Other players", {"cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
+            {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "cl_delay_packet_target", "cl_net_clientport"}},
+            {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Letters", {"ui_font", "gl_consolefont"}},
+            {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
+            {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
+            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update"}},
+            {"interface", "Files and links", {"sshot_format", "sshot_autoname", "register_qwurl_protocol", "*"}}};
+        static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
+            std::unordered_map<std::string, std::pair<size_t, size_t>> at;
+            for (size_t i = 0; i < kBlocks.size(); i++)
+                for (size_t k = 0; k < kBlocks[i].cmds.size(); k++) at[kBlocks[i].cmds[k] == "*" ? std::string("*") + kBlocks[i].tab : kBlocks[i].cmds[k]] = {i, k};
+            return at;
+        }();
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
-            {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"mira", "Crosshair"}, {"controles", "Controls"}, {"som", "Sound"}, {"letras", "Fonts and charset"}, {"interface", "Interface"}};
-        std::vector<Opt> shown;
-        for (const auto& [tab, title] : kSections) {
-            if (m.cfgQuery.empty() && m.stab != tab) continue;
-            bool first = true;
-            for (Opt& row : o) {
-                if (row.tab != tab) continue;
-                if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
-                    std::istringstream line(row.inc.empty() ? row.dec : row.inc);
-                    line >> row.cmd;
-                    if (row.cmd == "capture") std::getline(line >> std::ws, row.cmd);
-                    else if (row.cmd == "edit") line >> row.cmd;
-                    else if (row.cmd == "unbind") row.cmd = row.dec;
-                }
-                if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
-                if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
-                    for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
-                if (!m.cfgQuery.empty() && !wordsMatch(row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(title), m.cfgQuery)) continue;
-                if (!m.cfgQuery.empty() && first) row.head = m.t(title);
-                first = false;
-                row.sel = !m.optSel.empty() && row.cmd + row.label == m.optSel;
-                shown.push_back(std::move(row));
+        static const std::unordered_map<std::string, const char*> kSections = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"controles", "Controls"}, {"mira", "Crosshair"}, {"time", "Team and enemy"}, {"video", "Video"},
+            {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scoreboard"}, {"chat", "Messages"}, {"assistir", "Watching and demos"}, {"som", "Sound"},
+            {"predicao", "Connection"}, {"interface", "Interface"}};
+        std::vector<std::pair<std::pair<size_t, size_t>, Opt>> shown;
+        for (Opt& row : o) {
+            if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
+                std::istringstream line(row.inc.empty() ? row.dec : row.inc);
+                line >> row.cmd;
+                if (row.cmd == "capture") std::getline(line >> std::ws, row.cmd);
+                else if (row.cmd == "edit") line >> row.cmd;
+                else if (row.cmd == "unbind") row.cmd = row.dec;
             }
+            auto place = kPlaces.find(row.cmd);
+            if (place == kPlaces.end()) place = kPlaces.find("*" + row.tab);
+            if (place == kPlaces.end()) { std::fprintf(stderr, "qwnext: menu: no block for %s\n", row.cmd.c_str()); continue; }
+            const Block& block = kBlocks[place->second.first];
+            if (m.cfgQuery.empty() && m.stab != block.tab) continue;
+            if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
+            if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
+                for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
+            if (!m.cfgQuery.empty()) {
+                std::string all = row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(kSections.at(block.tab)) + ' ' + m.t(block.title);
+                if (row.cmd == "gfx_preset") for (const Swatch& w : row.swatches) all += ' ' + w.text;
+                if (!wordsMatch(all, m.cfgQuery)) continue;
+            }
+            row.sel = !m.optSel.empty() && row.cmd + row.label == m.optSel;
+            shown.push_back({place->second, std::move(row)});
         }
-        o = std::move(shown);
+        std::stable_sort(shown.begin(), shown.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+        o.clear();
+        for (size_t before = kBlocks.size(); auto& [place, row] : shown) {
+            const Block& block = kBlocks[place.first];
+            if (std::exchange(before, place.first) != place.first) {
+                row.head = m.t(block.title);
+                if (!m.cfgQuery.empty()) row.head = m.t(kSections.at(block.tab)) + (row.head.empty() ? "" : ": " + row.head);
+            }
+            o.push_back(std::move(row));
+        }
         m.showRows(std::move(o));
         if (m.scrollToOpt) {
             m.scrollToOpt = false;

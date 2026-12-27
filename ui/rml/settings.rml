@@ -14,19 +14,24 @@
   <div class="cfg-main">
     <div class="cfg-nav">
       <sec id="tab-cfgs" data-class-on="cfg_query == '' &amp;&amp; stab == 'cfgs'" data-event-click="action('stab', 'cfgs')"><icon class="i-gear"></icon><span>My configs</span></sec>
+      <navhead>You</navhead>
       <sec id="tab-jogador" data-class-on="cfg_query == '' &amp;&amp; stab == 'jogador'" data-event-click="action('stab', 'jogador')"><icon class="i-person"></icon><span>Player</span></sec>
-      <sec id="tab-predicao" data-class-on="cfg_query == '' &amp;&amp; stab == 'predicao'" data-event-click="action('stab', 'predicao')"><icon class="i-play"></icon><span>Prediction</span></sec>
+      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controls</span></sec>
+      <sec id="tab-mira" data-class-on="cfg_query == '' &amp;&amp; stab == 'mira'" data-event-click="action('stab', 'mira')"><icon class="i-cross"></icon><span>Crosshair</span></sec>
       <sec id="tab-time" data-class-on="cfg_query == '' &amp;&amp; stab == 'time'" data-event-click="action('stab', 'time')"><icon class="i-people"></icon><span>Team and enemy</span></sec>
+      <navhead>Picture</navhead>
       <sec id="tab-video" data-class-on="cfg_query == '' &amp;&amp; stab == 'video'" data-event-click="action('stab', 'video')"><icon class="i-screen"></icon><span>Video</span></sec>
       <sec id="tab-mundo" data-class-on="cfg_query == '' &amp;&amp; stab == 'mundo'" data-event-click="action('stab', 'mundo')"><icon class="i-globe"></icon><span>Map and models</span></sec>
-      <sec id="tab-arsenal" data-class-on="cfg_query == '' &amp;&amp; stab == 'arsenal'" data-event-click="action('stab', 'arsenal')"><icon class="i-play"></icon><span>Arsenal</span></sec>
-      <sec id="tab-cores" data-class-on="cfg_query == '' &amp;&amp; stab == 'cores'" data-event-click="action('stab', 'cores')"><icon class="i-eye"></icon><span>Map colors</span></sec>
-      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-play"></icon><span>Effects</span></sec>
+      <sec id="tab-arsenal" data-class-on="cfg_query == '' &amp;&amp; stab == 'arsenal'" data-event-click="action('stab', 'arsenal')"><icon class="i-play"></icon><span>Weapons</span></sec>
+      <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-eye"></icon><span>Effects</span></sec>
+      <navhead>Screen</navhead>
       <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>
-      <sec id="tab-mira" data-class-on="cfg_query == '' &amp;&amp; stab == 'mira'" data-event-click="action('stab', 'mira')"><icon class="i-cross"></icon><span>Crosshair</span></sec>
-      <sec id="tab-controles" data-class-on="cfg_query == '' &amp;&amp; stab == 'controles'" data-event-click="action('stab', 'controles')"><icon class="i-keys"></icon><span>Controls</span></sec>
+      <sec id="tab-placar" data-class-on="cfg_query == '' &amp;&amp; stab == 'placar'" data-event-click="action('stab', 'placar')"><icon class="i-people"></icon><span>Frags and scoreboard</span></sec>
+      <sec id="tab-chat" data-class-on="cfg_query == '' &amp;&amp; stab == 'chat'" data-event-click="action('stab', 'chat')"><icon class="i-person"></icon><span>Messages</span></sec>
+      <sec id="tab-assistir" data-class-on="cfg_query == '' &amp;&amp; stab == 'assistir'" data-event-click="action('stab', 'assistir')"><icon class="i-film"></icon><span>Watching and demos</span></sec>
+      <navhead>System</navhead>
       <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Sound</span></sec>
-      <sec id="tab-letras" data-class-on="cfg_query == '' &amp;&amp; stab == 'letras'" data-event-click="action('stab', 'letras')"><icon class="i-keys"></icon><span>Fonts and charset</span></sec>
+      <sec id="tab-predicao" data-class-on="cfg_query == '' &amp;&amp; stab == 'predicao'" data-event-click="action('stab', 'predicao')"><icon class="i-globe"></icon><span>Connection</span></sec>
       <sec id="tab-interface" data-class-on="cfg_query == '' &amp;&amp; stab == 'interface'" data-event-click="action('stab', 'interface')"><icon class="i-gear"></icon><span>Interface</span></sec>
     </div>
     <div id="opts">
@@ -51,6 +56,21 @@
         </div>
       </div>
       <div class="sv-none" data-if="no_opts">No setting matches these words. The console takes any command (key ').</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'jogador'">Your name, team, colors and skin.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'controles'">Mouse and keys. Click a key and press the new one.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'mira'">Shape, size and color of the mark in the middle of the screen.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'time'">How your team and the enemies look, and what you tell your team.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'video'">Quality, resolution, field of view and FPS.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'mundo'">Walls, water, sky, items and players.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'arsenal'">The weapon in your hand and what it shoots.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'efeitos'">Explosions, trails, blood, light and what shakes the view.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'hud'">Health, armor, ammo and everything else over the game.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'placar'">The list of who fragged whom, and the table of the match.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'chat'">What others write, and what you send.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'assistir'">For who watches: camera, broadcast, demos and recording.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'som'">Volume and what you hear.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'predicao'">Ping: what the client shows before the server answers. If in doubt, leave it as it is.</div>
+      <div class="cfg-about" data-if="cfg_query == '' &amp;&amp; stab == 'interface'">Language, menu, letters, console and new versions.</div>
       <div id="cfg-rows"></div>
     </div>
   </div>
