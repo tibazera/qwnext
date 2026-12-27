@@ -215,6 +215,7 @@ Empty server. Join and wait, or watch another. = Servidor vazio. Entre e espere,
 servers = servidores
 playing = jogando
 in this search = nesta busca
+min left = min
 showing = mostrando
 Time limit = Tempo de partida
 Frag limit = Limite de frags

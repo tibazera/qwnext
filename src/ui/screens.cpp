@@ -2122,6 +2122,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const std::string current = here(m.selected) ? m.selected : held && here(m.sel.addr) ? m.sel.addr : up.empty() ? "" : up[0].addr;
         if (!held) m.order.clear();
         for (size_t i = held ? m.order.size() : 0; i < std::min(up.size(), shown); i++) m.order.push_back(up[i].addr);
+        const auto stateText = [&](const std::string& state) {  // KTX: "Standby", "Countdown", "7 min left"
+            const size_t at = state.find("min left");
+            return at == std::string::npos ? m.t(state) : state.substr(0, at) + m.t("min left") + state.substr(at + 8);
+        };
         std::vector<Card> cards;
         Card sel;
         for (size_t i = 0; i < up.size(); ++i) {
@@ -2131,7 +2135,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (i >= shown && !isSel) continue;
             const auto w = watching(*s);
             Card c{row.addr, s->name.empty() ? row.addr : s->name, s->map, s->mode, std::to_string(s->players) + "/" + std::to_string(s->maxPlayers),
-                   std::to_string(s->pingMs) + " ms", s->roster, s->matchStatus, w ? std::to_string(w) : "",
+                   std::to_string(s->pingMs) + " ms", s->roster, stateText(s->matchStatus), w ? std::to_string(w) : "",
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
             const auto seats = s->rules.find("maxspectators");
             c.watch = seats != s->rules.end() && w < std::atoi(seats->second.c_str());  // a server that takes none does not say it
@@ -2210,7 +2214,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         std::string browse = browsing && !answered ? m.t("Querying servers...")
                            : servers.empty() ? m.t("No servers: check the network and click Refresh.")
                            : std::to_string(answered) + " " + m.t("servers") + ", " + std::to_string(playing) + " " + m.t("playing");
-        if (!home && answered && up.size() != answered) browse += "  ·  " + std::to_string(up.size()) + " " + m.t("in this search");
+        if (!home && answered && up.size() != answered) browse = std::to_string(up.size()) + " " + m.t("in this search") + "  ·  " + browse;  // first: a narrow window cuts the end
         if (!home && up.size() > kShown) browse += " (" + m.t("showing") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }

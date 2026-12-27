@@ -86,6 +86,10 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
 nav.small { left: 20%; right: 3%; top: 22dp; bottom: auto; height: 52dp; }
 nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21dp; line-height: 28dp; }
 nav.small tab .rivet, nav.small tab .frame { display: none; }
+@media (max-width: 1400dp) {
+  nav.small { left: 22%; right: 2%; }
+  nav.small tab, nav.small tab.active { margin-right: 6dp; padding: 10dp 8dp; font-size: 17dp; text-align: center; white-space: nowrap; }
+}
 #page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
 /* Servidores (rml/servers.rml): this theme's accent */
 #svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
