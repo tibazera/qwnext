@@ -436,7 +436,7 @@ bool Session::handshake() {
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
-            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (opt_.spectator ? "1" : "0") + "\\rate\\" + std::to_string(opt_.rate) + "\\msg\\1\\*z_ext\\" +
+            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (!opt_.spectator ? "0" : opt_.password.empty() || opt_.password == "0" ? "1" : opt_.password) + "\\rate\\" + std::to_string(opt_.rate) + "\\msg\\1\\*z_ext\\" +
                                    std::to_string(kClientZExt);
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;

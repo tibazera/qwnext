@@ -468,6 +468,7 @@ int main(int argc, char** argv) {
             return found ? &*found : nullptr;
         }
     } seeker;
+    bool passwordAsked = false, joinedAsSpectator = false;  // the last server wants a password; how we went to it
     std::string joinPassword, liveServer, demoFile;  // demoFile: the open demo's path (demo_jump back reopens it)
     std::map<std::string, std::string> qtvPasswords;  // by address, as typed in qtvplay
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
@@ -526,6 +527,9 @@ int main(int argc, char** argv) {
         lo.spectator = std::exchange(joinAsSpectator, std::nullopt).value_or(settings.spectator);
         lo.team = settings.team;
         lo.skin = settings.skin;
+        joinedAsSpectator = lo.spectator;
+        passwordAsked = false;
+        lo.password = joinPassword;
         if (!joinPassword.empty()) lo.info += "\\password\\" + joinPassword;
         if (!settings.info.contains("qul")) lo.info += "\\qul\\1";  // MVDSV tells who watches over QTV
         weaponStatsAsked = false;
@@ -2087,7 +2091,7 @@ int main(int argc, char** argv) {
             if (liveServer.empty()) console.print("reconnect: no server yet");
             else {  // as we were: a broadcast, a spectator or a player
                 castNext = casting;
-                if (session && session->active()) joinAsSpectator = session->parser().spectator;
+                joinAsSpectator = session && session->active() ? session->parser().spectator : joinedAsSpectator;
                 runCommand({"connect", liveServer});
                 castNext = false;
                 joinAsSpectator.reset();
@@ -2114,6 +2118,7 @@ int main(int argc, char** argv) {
         if (c == "password") {  // for this run only; "none" or nothing takes it away
             joinPassword = rest() == "none" || !qw::Settings::infoText(rest()) ? std::string() : rest();
             console.print(joinPassword.empty() ? "password: none" : "password: kept until the game closes (used from the next connection)");
+            if (passwordAsked && !joinPassword.empty()) console.open = false, runCommand({"reconnect"});  // it was refused for this alone
             return;
         }
         if (c == "rcon") {
@@ -3878,8 +3883,14 @@ int main(int argc, char** argv) {
             // Until the socket is empty; 64 packets are more than any sane rate brings in a frame.
             for (int k = 0; k < 64 && session; k++) {
                 if (!session->step(0)) {
-                    if (selftest > 0 && badCurrent.empty()) return fail("live: " + session->error());
-                    closeSource("connection closed: " + session->error());
+                    const std::string why = session->error();
+                    const bool locked = why.find("requires a") != std::string::npos && why.find("password") != std::string::npos;
+                    if (selftest > 0 && badCurrent.empty() && !locked) return fail("live: " + why);
+                    closeSource("connection closed: " + why + (locked ? ". Type the password and press Enter: it connects again" : ""));
+                    if (locked) {  // only the password is left to type
+                        passwordAsked = true;
+                        runCommand({"edit", "password", ""});
+                    }
                 } else if (session->idle()) break;
             }
             ready = session && session->active();

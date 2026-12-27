@@ -435,7 +435,7 @@ Testes: `testScript`, `testTeamplay`.
 
 - `cl_forwardspeed`, `cl_backspeed`, `cl_sidespeed`, `cl_upspeed` (400), `cl_yawspeed` (140) e `cl_pitchspeed` (150). Sem "sempre correr", a metade.
 - **`screenshot [NOME]`** grava `qwnext/screenshots/NOME.png` em outra thread.
-- **`password SENHA`** vale até fechar o jogo e nunca é gravada. **`rcon COMANDO`** usa `rcon_password`; a resposta sai no console. A senha não viaja: vai um SHA-1 dela com a hora e o comando, como o MVDSV exige por padrão (`sv_crypt_rcon`). `cl_crypt_rcon 0` manda em texto puro, para servidores antigos. A `rcon_password` fica em `qwnext.cfg`.
+- **`password SENHA`** vale até fechar o jogo e nunca é gravada. Quando o servidor recusa por falta de senha, o console abre com `password ` já escrito, e o Enter conecta de novo no mesmo papel. Quem assiste manda a senha no campo `spectator`, como o MVDSV espera. **`rcon COMANDO`** usa `rcon_password`; a resposta sai no console. A senha não viaja: vai um SHA-1 dela com a hora e o comando, como o MVDSV exige por padrão (`sv_crypt_rcon`). `cl_crypt_rcon 0` manda em texto puro, para servidores antigos. A `rcon_password` fica em `qwnext.cfg`.
 
 ### exec e autoexec.cfg
 

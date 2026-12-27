@@ -49,6 +49,7 @@ struct LiveOptions {
     std::string proxies;  // cl_proxyaddr: always through these, "FIRST@SECOND"
     int timeout = 15;       // cl_timeout: seconds without a packet before it gives up
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
+    std::string password;   // of the server: a player sends it in "password", a spectator in "spectator"
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..kLastColor
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
