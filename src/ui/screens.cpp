@@ -2093,7 +2093,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (s.pingMs < 0 || s.map.empty()) continue;  // no map: a QTV or a proxy, nowhere to play
             ++answered;
             playing += static_cast<size_t>(s.players);
-            Row row{&s, s.addr.str(), false};
+            Row row{&s, s.named.empty() ? s.addr.str() : s.named, false};
             row.fav = favourite(row.addr);
             if (s.players > 0 && s.players < s.maxPlayers && (!best || s.pingMs < best->pingMs)) best = &s;
             if (held && place(row.addr) < static_cast<std::ptrdiff_t>(m.order.size())) { up.push_back(std::move(row)); continue; }

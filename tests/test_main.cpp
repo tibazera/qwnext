@@ -2137,6 +2137,22 @@ static void testBrowserParse() {
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st23.data()), st23.size(), s23));
     assert(s23.mode == "race" && s23.players == 1 && s23.people.size() == 2 && s23.people[0].team == "red" && s23.people[1].spectator);
     assert(!qw::parseStatusReply(m, sizeof m, si));
+    {  // a favourite is asked with no master at all, and keeps the name it was given
+        qw::UdpSocket server;
+        uint16_t port = 28731;
+        while (!server.bindPort(port) && port < 28760) port++;
+        const std::string at = "localhost:" + std::to_string(port);
+        qw::ServerBrowser list1;
+        list1.refresh({}, {at});
+        double now = 1;
+        for (int i = 0; i < 400 && list1.busy() && (list1.servers().empty() || list1.servers()[0].pingMs < 0); i++, now += 5) {
+            std::vector<uint8_t> q;
+            qw::Addr from;
+            list1.poll(now);
+            if (server.recv(q, from, 5)) server.send(from, reinterpret_cast<const uint8_t*>(st.data()), st.size());
+        }
+        assert(list1.servers().size() == 1 && list1.servers()[0].pingMs > 0 && list1.servers()[0].map == "dm3" && list1.servers()[0].named == at);
+    }
     const std::string st55 = std::string("\xff\xff\xff\xffn\\maxclients\\4\\map\\x\n") + "qtv 1 \"some QTV (4)\" \"4@qtv.example.net:28000\" 3\n1 2 5 30 \"ann\" \"base\" 4 4 \"red\"\n";
     qw::ServerInfo s55;
     assert(qw::parseStatusReply(reinterpret_cast<const uint8_t*>(st55.data()), st55.size(), s55));

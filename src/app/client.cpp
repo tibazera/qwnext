@@ -725,7 +725,7 @@ int main(int argc, char** argv) {
             settings.showHud = !settings.showHud;
             saveSettings();
         }
-        if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters); browsed = true; }
+        if (a == qw::Menu::Action::Refresh) { browser.refresh(qw::kDefaultMasters, settings.favourites); browsed = true; }
         if (std::string addr = screens->takeChosen(); a == qw::Menu::Action::Open && !addr.empty()) menu.input = addr;
         if (a == qw::Menu::Action::Resume && hasSource()) menu.open = false;
         if (a == qw::Menu::Action::Open && menu.input.rfind("hub:", 0) == 0) {  // a row of the hub's list: fetched first, played by the loop
@@ -1691,7 +1691,7 @@ int main(int argc, char** argv) {
         if (c == "find" || c == "find_and_follow") {  // where somebody plays or watches; the answer may need the server list first
             sought = {qw::lowerName(rest()), c != "find", true};
             if (sought.name.empty()) { sought = {}; console.print("usage: " + c + " NAME"); return; }
-            if (!browsed && !browser.busy()) { browser.refresh(qw::kDefaultMasters); browsed = true; }
+            if (!browsed && !browser.busy()) { browser.refresh(qw::kDefaultMasters, settings.favourites); browsed = true; }
             if (browser.busy()) console.print(c + ": asking the servers...");
             return;
         }
@@ -2222,9 +2222,10 @@ int main(int argc, char** argv) {
         if (c == "sb_refresh") { act(qw::Menu::Action::Refresh); return; }
         if (c == "addserver") {  // ezQuake's: here it is kept, among the favourites
             auto& f = settings.favourites;
-            if (w.size() != 2 || !qw::Settings::address(w[1])) console.print("usage: addserver HOST[:PORT]");
-            else if (std::find(f.begin(), f.end(), w[1]) != f.end()) console.print(w[1] + " is a favourite already");
-            else if (f.size() < 128) f.push_back(w[1]), saveSettings(), console.print(w[1] + " is among the favourites");
+            const std::string at = w.size() != 2 ? "" : w[1].find(':') == std::string::npos ? w[1] + ":27500" : w[1];
+            if (!qw::Settings::address(at)) console.print("usage: addserver HOST[:PORT]");
+            else if (std::find(f.begin(), f.end(), at) != f.end()) console.print(at + " is a favourite already");
+            else if (f.size() < 128) f.push_back(at), saveSettings(), browsed = false, console.print(at + " is among the favourites");
             return;
         }
         if (c == "spectator") {
