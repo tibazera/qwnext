@@ -133,10 +133,16 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
-                if (mvd || (ext.mvd1 & 0x2)) r.u8();
-                for (float& a : setAngles) a = r.angle();
+            {
+                const int first = mvd || (ext.mvd1 & kMvdLagTeleport) ? r.u8() : 0;
+                float to[3];
+                for (float& a : to) a = r.angle();
+                if (!mvd && csqc && csqc->turned(to)) break;
+                std::copy(to, to + 3, setAngles);
+                turnKind = mvd ? 0 : first;
                 ++setAngleCount;
                 break;
+            }
             case svc_lightstyle: {
                 const uint8_t i = r.u8();
                 std::string p = r.str();

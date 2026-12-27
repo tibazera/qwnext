@@ -28,6 +28,7 @@ public:
         bool scale = false;                // cl_predict_scale: less of it for who is slower than a run
         int lerp = 2;                      // cl_predict_lerp: corrections of players 0 at once, 1 evenly, 2 fast, then slowly
         double lerpTime = 0.04;            // _cl_predict_lerp_time, seconds
+        std::vector<Collision::Physent> lifts{};  // what a CSQC module moves itself: the packets do not have it, and players stand on it
     };
 
     void reset() { *this = Motion{}; }

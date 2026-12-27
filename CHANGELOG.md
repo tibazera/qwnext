@@ -9,6 +9,11 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Speed Jump: a green line on the floor shows the way of the best run on that course, with an arrow where it jumped, the speed it had there and the key it turned with. Off in Settings, Interface. To learn from somebody else, put their `.run` file in `qwnext/races/MAP`.
 - The version is in the bottom right corner of every page of the menu.
 
+**Fixed**
+- Servers with the newest KTX: your lightning follows the crosshair again as you turn, instead of the server's word a ping later.
+- Respawning or leaving a teleporter with a high ping no longer pulls the view back.
+- A jump out of water is predicted as the server runs it, lifts carry the other players, and the lightning no longer shakes on stairs.
+
 ## 0.1.1
 
 The first version on GitHub, for Windows 64 bit. It is a test version.

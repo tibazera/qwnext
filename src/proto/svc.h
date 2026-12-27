@@ -24,6 +24,7 @@ public:
     virtual void removeEntity(int number) = 0;
     virtual bool event(MsgReader& r) = 0;
     virtual bool tempEntity(MsgReader& r) = 0;  // true: taken; false: nothing was read
+    virtual bool turned(const float /*angles*/[3]) { return false; }  // svc_setangle; true: the view is not to be turned
     virtual void setup(MsgReader&) {}           // svc_ezcsqc_setup
     virtual bool ownBeam(const Beam&) { return false; }         // true: shown already
     virtual bool exploded(const float /*pos*/[3]) { return false; }
@@ -210,6 +211,7 @@ public:
     GameStream* csqc = nullptr;  // the running module or our own predictor, owned by the session
     std::array<float, 10> movevars{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};  // svc_serverdata: gravity .. entgravity
     float setAngles[3] = {0, 0, 0};  // the last svc_setangle (spawn, teleport): a player's own view snaps to it
+    int turnKind = 0;                // with kMvdLagTeleport, why the last one came: 1 a teleporter, 2 a respawn
     uint64_t setAngleCount = 0;      // svc_setangle messages seen
     bool paused = false;             // svc_setpause: nothing moves until it ends
     bool intermission = false;       // svc_intermission: the match is over, the view is here until the next map

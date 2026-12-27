@@ -150,6 +150,24 @@ public:
         m.ms = std::max(0.0f, static_cast<float>(opt_.msec) + std::chrono::duration<float, std::milli>(Clock::now() - nextSend_).count());
         return m;
     }
+    // kMvdLagTeleport: the server runs what we sent before we knew of the turn as if we had: so does our prediction.
+    void turnSent() {
+        const int ack = chan_->incomingAcknowledged(), last = chan_->outgoingSequence() - 1;
+        if (last - ack >= kUpdateBackup) return;
+        const float by = parser_->setAngles[1] - sent_[ack & kUpdateMask].angles[1], a = by * 3.14159265f / 180, s = std::sin(a), c = std::cos(a);
+        for (int q = ack + 1; q <= last; q++) {
+            Usercmd& u = sent_[q & kUpdateMask];
+            if (parser_->turnKind == 2) {
+                u.angles[1] = parser_->setAngles[1];
+            } else {
+                const float side = u.side, forward = u.forward;
+                u.side = static_cast<int16_t>(side * c - forward * s);
+                u.forward = static_cast<int16_t>(side * s + forward * c);
+            }
+            if (csqc_ && csqc_->ok()) csqc_->resent(q, u);
+        }
+        if (parser_->turnKind == 1) parser_->setAngles[1] = sent_[last & kUpdateMask].angles[1] + by;  // how far they turned since goes along
+    }
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
     GameSide* csqc() const { return csqc_ && csqc_->ok() ? csqc_.get() : nullptr; }
     const NetTrace& trace() const { return trace_; }
@@ -1040,7 +1058,10 @@ bool Session::step(int maxWaitMs) {
             const uint64_t full = parser_->rdResets + parser_->counts[svc_packetentities];
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             if (csqc_ && csqc_->ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
+            const uint64_t turns = parser_->setAngleCount;
+            parser_->turnKind = 0;
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
+            if (parser_->turnKind && parser_->setAngleCount != turns) turnSent();
             // a gap is a packet lost or one the server held back (choke), which it tells in this one: only the first is loss
             // Neither is the answer to a move that left together with the next one (under 77 fps): the server answers the pair once.
             int gone = std::min(chan_->dropped(), kUpdateBackup / 2), paired = 0;

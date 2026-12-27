@@ -55,6 +55,7 @@ void CsqcHost::publish(double now) {
     auto setF = [&](const char* name, double x) { if (const int at = g(name); at >= 0) vm_.setF(at, static_cast<float>(x)); };
     auto setV = [&](const char* name, const float* v) { if (const int at = g(name); at >= 0) vm_.setV(at, vec(v)); };
     setF("time", p_.paused ? stamp_ * 0.001 : now + ahead_);
+    setF("servertime", stamp_ * 0.001);
     setF("cltime", now - began_);
     setF("gamespeed", !p_.paused);
     setF("intermission", p_.intermission);
@@ -136,7 +137,8 @@ const CsqcView& CsqcHost::frame(const CsqcFrame& f, const PendingMoves& moves) {
     if (const int at = g("frametime"); at >= 0) vm_.setF(at, p_.paused ? 0 : static_cast<float>(std::clamp(now - last_, 0.0, 0.1)));
     publish(now);
     if (now >= cvarsAt_) cvars();
-    const float dt = static_cast<float>(std::clamp(now - last_, 0.0, 0.1));
+    dt_ = static_cast<float>(std::clamp(now - last_, 0.0, 0.1));
+    climbed_ = false;
     last_ = now;
     if (const int news = p_.lastSequence * 64 + (moves.sequence & 63); news != solidsAt_) {
         solidsAt_ = news;
@@ -155,25 +157,30 @@ const CsqcView& CsqcHost::frame(const CsqcFrame& f, const PendingMoves& moves) {
     const bool done = m_.run(update, 3);
     inFrame_ = false;
     if (!done) { out_ = CsqcView{}; return out_; }
-    if (out_.moved) {
-        // Stairs are climbed, not jumped; a lift of the module's carries the eye.
-        const float *o = out_.origin, below[3] = {o[0], o[1], o[2] - 1};
-        std::vector<Collision::Physent> ents = solids_.ents;
-        std::vector<int> of(ents.size(), 0);
-        addBrushes(ents, of, 0);
-        const bool ground = out_.velocity[2] < 180 && world_ && in_.onground;
-        const int on = ground ? world_->trace(ents, o, below).ent : -1;
-        const int ride = on > 0 ? of[static_cast<size_t>(on)] : 0;
-        const float z = ride ? vm_.ev(ride, e("origin"))[2] : 0;
-        if (ride && ride == rideOn_) stairs_.z += z - rideZ_;
-        rideOn_ = ride;
-        rideZ_ = z;
-        out_.origin[2] += stairs_.step(out_.origin[2], ground, dt);
-    } else {
+    if (!out_.moved) {
         stairs_ = Stairs{out_.origin[2]};
         rideOn_ = 0;
+    } else if (!climbed_) {
+        climb();
     }
     return out_;
+}
+
+// Stairs are climbed, not jumped; a lift of the module's carries the eye.
+void CsqcHost::climb() {
+    const float *o = out_.origin, below[3] = {o[0], o[1], o[2] - 1};
+    std::vector<Collision::Physent> ents = solids_.ents;
+    std::vector<int> of(ents.size(), 0);
+    addBrushes(ents, of, 0);
+    const bool ground = out_.velocity[2] < 180 && world_ && in_.onground;
+    const int on = ground ? world_->trace(ents, o, below).ent : -1;
+    const int ride = on > 0 ? of[static_cast<size_t>(on)] : 0;
+    const float z = ride ? vm_.ev(ride, e("origin"))[2] : 0;
+    if (ride && ride == rideOn_) stairs_.z += z - rideZ_;
+    rideOn_ = ride;
+    rideZ_ = z;
+    out_.origin[2] += stairs_.step(out_.origin[2], ground, climbed_ ? 0.0f : dt_);
+    climbed_ = true;
 }
 
 // Models: the server's list by index, then the ones only the module asked for, below zero.
@@ -286,6 +293,8 @@ void CsqcHost::physics(int ent) {
     const int flags = whole(vm_.ef(ent, e("flags")));
     s.onground = flags & kOnGround;
     s.jumpHeld = whole(vm_.ef(ent, e("pmove_flags"))) & kJumpHeld;
+    const int water = e("teleport_time");  // as on the server, what is left of a jump out of water
+    if (water >= 0) s.waterjumptime = std::clamp(vm_.ef(ent, water), 0.0f, 2.0f);
     const int type = whole(vm_.ef(ent, e("movetype")));
     s.type = type == kFly || type == kNoclip ? PmType::Fly : PmType::Normal;  // ponytail: noclip runs into walls
     const Vec angles = v("input_angles"), move = v("input_movevalues");
@@ -304,6 +313,7 @@ void CsqcHost::physics(int ent) {
     vm_.setEv(ent, e("velocity"), vec(s.velocity));
     vm_.setEv(ent, e("angles"), {-angles[0] / 3, angles[1], angles[2]});
     vm_.setEf(ent, e("flags"), static_cast<float>(s.onground ? flags | kOnGround : flags & ~kOnGround));
+    if (water >= 0) vm_.setEf(ent, water, s.waterjumptime);
     vm_.setEf(ent, e("pmove_flags"), s.jumpHeld ? kJumpHeld : 0);
     link(ent);
 }
@@ -439,7 +449,10 @@ void CsqcHost::addBuiltins() {
     on(345, [=, this](Vm& m) { m.setF(R, inputState(whole(m.f(arg(0))))); });
     on(347, [=, this](Vm& m) { physics(m.i(arg(0))); });
 
-    on(45, [=, this](Vm& m) { m.setF(R, std::strtof(cvar_(m.s(arg(0))).c_str(), nullptr)); });
+    on(45, [=, this](Vm& m) {
+        if (m.s(arg(0)) == "cl_pext_lagteleport") { m.setF(R, (p_.ext.mvd1 & kMvdLagTeleport) != 0); return; }  // what this server does
+        m.setF(R, std::strtof(cvar_(m.s(arg(0))).c_str(), nullptr));
+    });
     on(448, [=, this](Vm& m) { m.setS(R, cvar_(m.s(arg(0)))); });
     on(349, [=, this](Vm& m) { m.setF(R, p_.mvd ? 2 : 0); });
     on(354, [=, this](Vm& m) { const auto it = p_.serverinfo.find(m.s(arg(0))); m.setS(R, it == p_.serverinfo.end() ? std::string() : it->second); });
@@ -503,6 +516,7 @@ void CsqcHost::addBuiltins() {
         in_.onground = whole(m.ef(x, e("flags"))) & kOnGround;
         out_.moved = true;
         out_.turned = false;
+        climb();  // now: a module's lightning starts under the eye
     });
 
     on(335, [=, this](Vm& m) {

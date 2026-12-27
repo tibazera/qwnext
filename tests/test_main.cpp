@@ -2459,6 +2459,17 @@ static void testCsqcHost() {  // tests/csqc/host.qc
     assert(sounds.size() == 1 && sounds[0].name == "b.wav" && sounds[0].volume == 0.5f && sounds[0].entity < 0 && h.takeSounds().empty());
     const float at[3] = {0, 0, 0};
     assert(h.heard(7, 1, "a.wav", 1, 1, at) && !h.heard(8, 1, "a.wav", 1, 1, at));
+    p.csqc = &h.module();
+    auto turn = [&](int yaw) {
+        MsgWriter w;
+        w.u8(svc_setangle); w.u8(0); w.u8(static_cast<uint8_t>(yaw * 256 / 360)); w.u8(0);
+        MsgReader r(w.buf.data(), w.size());
+        const uint64_t before = p.setAngleCount;
+        p.parse(r, 1, 1);
+        return p.setAngleCount != before;
+    };
+    assert(turn(90) && !turn(45));  // the module may keep the view as it is
+    p.csqc = nullptr;
     setting = "9";  // a setting changed while playing
     m.frame(p, 2.0, {});
     assert(h.frame(f, moves).entities.empty());  // its predraw said no

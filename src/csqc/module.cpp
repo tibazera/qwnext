@@ -119,6 +119,14 @@ void Module::removeEntity(int number) {
 
 bool Module::event(MsgReader& r) { return ok() && event_ && read(event_, 0, r); }
 
+bool Module::turned(const float angles[3]) {
+    const int f = vm_.function("CSQC_Parse_SetAngles");
+    if (!f) return false;
+    vm_.setV(Vm::arg(0), {angles[0], angles[1], angles[2]});
+    vm_.setF(Vm::arg(1), 0);
+    return run(f, 2) && vm_.f(Vm::kReturn) != 0;
+}
+
 bool Module::tempEntity(MsgReader& r) {
     if (!ok() || temp_ == 0) return false;
     const size_t at = r.pos();

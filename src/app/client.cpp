@@ -4252,7 +4252,8 @@ int main(int argc, char** argv) {
             // Everything moves on every frame, not only when a packet comes.
             const auto number = [&](const char* name) { return std::strtof(settings.module[name].c_str(), nullptr); };
             motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp,
-                                  number("cl_predict_players") != 0, number("cl_predict_half") != 0, number("cl_predict_scale") != 0, static_cast<int>(number("cl_predict_lerp")), number("_cl_predict_lerp_time") / 1000});
+                                  number("cl_predict_players") != 0, number("cl_predict_half") != 0, number("cl_predict_scale") != 0, static_cast<int>(number("cl_predict_lerp")), number("_cl_predict_lerp_time") / 1000,
+                                  playing() && session->active() && session->csqc() ? session->csqc()->lifts() : std::vector<qw::Collision::Physent>{}});
             if (playing()) {
                 qw::Motion::Pose me = motion.player(ps.playernum, ps.playerStates[ps.playernum]);
                 if (collision && ps.stats[0] > 0) {

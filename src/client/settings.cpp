@@ -331,9 +331,11 @@ std::string Settings::moduleCvar(const std::string& name) const {
     if (const auto it = module.find(name); it != module.end()) return it->second;
     if (name == "r_drawviewmodel") return bobText(drawViewModel);
     if (name == "cl_nolerp") return noLerp ? "1" : "0";
-    if (name == "r_drawviewmodelinvis") return "1";
-    if (name == "cl_weaponpreselect" || name == "r_viewpreselgun")
-        if (const auto it = vars.find(name); it != vars.end()) return it->second;
+    if (name == "r_drawviewmodelinvis" || name == "r_drawviewmodel_invisible") return "1";  // the first is FTE's name for it
+    if (name == "cl_fakeshaft") return bobText(fakeShaft);
+    if (name == "cl_fakeshaft_extra_updates") return "1";  // the bolt follows the crosshair on every frame
+    if (name == "fov") return bobText(fov);
+    if (const auto it = vars.find(name); it != vars.end()) return it->second;
     return "";  // cl_independentPhysics too: the command being typed is in the replay, so the module need not smooth the steps
 }
 

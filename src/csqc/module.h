@@ -28,6 +28,7 @@ public:
     void removeEntity(int number) override;
     bool event(MsgReader& r) override;       // svc_fte_cgamepacket; same meaning of the result
     bool tempEntity(MsgReader& r) override;  // true: the module took it; false: nothing was read
+    bool turned(const float angles[3]) override;
     int entityOf(int number) const { auto it = numbers_.find(number); return it == numbers_.end() ? 0 : it->second; }
 
     // Runs a callback the module may not have; false when it has none or it failed.
