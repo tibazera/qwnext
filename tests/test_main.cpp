@@ -14,6 +14,7 @@
 #include "client/director.h"
 #include "client/mouse.h"
 #include "client/match.h"
+#include "client/figure.h"
 #include "client/script.h"
 #include "client/updater.h"
 #include "client/teamplay.h"
@@ -3591,6 +3592,10 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // the logo: always onward, once around, slower in front than at its edge
+        for (int p = 0; p < 360; p++) assert(qw::logoTurn(static_cast<float>(p + 1)) > qw::logoTurn(static_cast<float>(p)));
+        assert(qw::logoTurn(0) == 0 && std::abs(qw::logoTurn(360) - 360) < 0.01f && qw::logoTurn(10) < 5 && qw::logoTurn(95) - qw::logoTurn(85) > 12);
+    }
     {  // a message in parts, each in the player's language; what is not known stays
         const std::map<std::string, std::string> pt{{"connection closed", "fim"}, {"no answer from", "sem resposta de"}, {"Full", "x"}, {"a whole: one", "tudo"}};
         const auto t = [&](const std::string& s) { const auto it = pt.find(s); return it == pt.end() ? s : it->second; };

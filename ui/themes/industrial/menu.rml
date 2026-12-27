@@ -18,6 +18,7 @@ body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
 #floor { decorator: linear-gradient(to bottom, #08050339 0%, #08050300 42%, #080503d8 88%, #080503fc 100%); }
 
 #brand { position: absolute; left: 30%; right: 30%; top: 12.7%; height: 12.6%; decorator: image(../../logo.png contain); }
+#brand.model { decorator: image(../../logo-next.png contain); }
 .tagline { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: 12dp;
            color: #e7b974; letter-spacing: 5dp; }
 
@@ -82,7 +83,7 @@ scrollbarvertical sliderbar { background-color: #a96a35; }
   #page { left: 9%; right: 9%; bottom: 27%; }
 }
 /* Away from the home page the logo and the plates give their room to the content. */
-#brand.small { left: 3%; right: auto; width: 260dp; top: 26dp; height: 44dp; }
+#brand.small { left: 3%; right: auto; width: 172dp; top: 16dp; height: 66dp; }
 nav.small { left: 20%; right: 3%; top: 22dp; bottom: auto; height: 52dp; }
 nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21dp; line-height: 28dp; }
 nav.small tab .rivet, nav.small tab .frame { display: none; }
@@ -115,7 +116,7 @@ sec.on { background-color: #e0962f; color: #221005; }
 <div id="shade" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand" data-class-small="page != 'home'" aria-label="QWNEXT"></div>
+<div id="brand" data-class-small="page != 'home'" data-class-model="logo_model" aria-label="QWNEXT"></div>
 <div class="tagline" data-if="page == 'home'">QUAKEWORLD · REBORN IN VULKAN</div>
 <nav data-class-small="page != 'home'">
   <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Home</tab>

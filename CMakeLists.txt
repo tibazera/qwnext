@@ -180,6 +180,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     if(WIN32)  # the icon of the program and of its window
       enable_language(RC)
       target_sources(qwnext PRIVATE src/app/qwnext.rc)
+      set_source_files_properties(src/app/qwnext.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/qwnext.ico)
       set_target_properties(qwnext PROPERTIES WIN32_EXECUTABLE ON)  # no terminal behind the game; output still goes to a file or pipe
     endif()
     target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}")

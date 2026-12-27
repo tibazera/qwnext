@@ -253,6 +253,7 @@ const char* optionHint(const std::string& cmd) {
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Arsenal."},
+        {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -491,7 +492,7 @@ struct Screens::Impl {
     std::string conInput, conAfter;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    bool myPlayer = true;
+    bool myPlayer = true, logoModel = false;
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
@@ -746,6 +747,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
     mc.Bind("my_player", &m.myPlayer);
+    mc.Bind("logo_model", &m.logoModel);
     mc.Bind("my_team", &m.myTeam);
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
@@ -1569,8 +1571,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            m.display.dlss ? pick("video", "FSR and DLSS", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}, {"DLSS", "3"}})
-                           : pick("video", "FSR", "r_fsr", std::to_string(std::min(settings.fsr, 2)), {{"Off", "0"}, {"FSR 1 (lightest)", "1"}, {"FSR 2 (smoothest)", "2"}}),
+            m.display.dlss ? pick("video", "FSR and DLSS", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {settings.renderScale < 100 ? "FSR 1 (lightest)" : "FSR 1 (needs 3D below 100%)", "1"}, {"FSR 2 (smoothest)", "2"}, {"DLSS", "3"}})
+                           : pick("video", "FSR", "r_fsr", std::to_string(std::min(settings.fsr, 2)), {{"Off", "0"}, {settings.renderScale < 100 ? "FSR 1 (lightest)" : "FSR 1 (needs 3D below 100%)", "1"}, {"FSR 2 (smoothest)", "2"}}),
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
@@ -1780,6 +1782,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
+            pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
                  {{"Axe", "axe"}, {"SG", "sg"}, {"SSG", "ssg"}, {"NG", "ng"}, {"SNG", "sng"}, {"GL", "gl"}, {"RL", "rl"}, {"LG", "lg"}}),
@@ -2883,6 +2886,20 @@ bool centre(Rml::Element* e, float& x, float& y) {
     return true;
 }
 }  // namespace
+
+bool Screens::logoBox(float& x, float& y, float& side) const {
+    if (!impl_->menuDoc->IsVisible()) return false;
+    Rml::Element* e = impl_->menuDoc->GetElementById("brand");
+    if (!e) e = impl_->menuDoc->GetElementById("logo");
+    if (!e || !e->IsVisible(true)) return false;
+    const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
+    constexpr float kAspect = 2.6f;  // of logo.png and logo-next.png (tools/art/logo.py)
+    side = std::min(size.y, size.x / kAspect);
+    x = p.x + (size.x - side * kAspect) / 2, y = p.y + (size.y - side) / 2;
+    return side > 8;
+}
+
+void Screens::setLogoModel(bool on) { sync(impl_->menuModel, "logo_model", impl_->logoModel, on); }
 
 bool Screens::figureBox(float& x, float& y, float& w, float& h) const {
     Rml::Element* e = impl_->menuDoc->IsVisible() ? impl_->menuDoc->GetElementById("hm-figure") : nullptr;

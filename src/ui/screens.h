@@ -119,6 +119,8 @@ public:
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
     std::string takeCommand();
+    bool logoBox(float& x, float& y, float& side) const;  // the square at the left of the logo, for the model that turns there
+    void setLogoModel(bool on);                             // the picture of the logo leaves that square empty
     bool figureBox(float& x, float& y, float& w, float& h) const;  // where the Home page leaves room for the player, in pixels
     // The Servidores page's keyboard: typing searches, arrows move the selection.
     void search(const std::string& typed);  // adds to the query

@@ -32,7 +32,7 @@
     <div id="opts">
       <div id="cfgs" data-if="cfg_query == '' &amp;&amp; stab == 'cfgs'">
         <div class="cf-top">
-          <div class="cf-now"><span class="cf-in">In use now</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="cf-dirty" data-if="unsaved">changed, not saved</span></div>
+          <div class="cf-now"><span class="cf-in">In use now</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">none of these, no name yet</b><span class="cf-dirty" data-if="unsaved">changed, not saved</span></div>
           <button class="cf-main" id="cf-save" data-if="cfg_now != '' &amp;&amp; unsaved" data-event-click="action('cmd', 'cfg_save')">Save</button>
           <button id="cf-new" data-if="cfg_naming != '+'" data-event-click="action('cfg-name', '+')">Save as new</button>
         </div>
@@ -43,7 +43,7 @@
           <div class="cf-name" data-if="cfg_naming != c.name" data-event-click="action('cmd', 'cfg_load ' + c.name)"><b>⁠{{ c.name }}</b><span>{{ c.when }}</span></div>
           <div class="cf-field" data-if="cfg_naming == c.name">⁠{{ cfg_name }}<span class="accent">|</span></div>
           <span class="cf-used" data-if="c.on &amp;&amp; cfg_naming != c.name">in use</span>
-          <button class="cf-main cf-load" data-if="!c.on &amp;&amp; cfg_naming != c.name" data-event-click="action('cmd', 'cfg_load ' + c.name)">Use</button>
+          <button class="cf-load" data-if="!c.on &amp;&amp; cfg_naming != c.name" data-event-click="action('cmd', 'cfg_load ' + c.name)">Load</button>
           <button data-if="cfg_naming != c.name" data-event-click="action('cfg-name', c.name)">Rename</button>
           <button class="cf-del" data-class-asked="c.asked" data-if="cfg_naming != c.name" data-event-click="action('cfg-delete', c.name)"><span data-if="!c.asked">Delete</span><span data-if="c.asked">Sure?</span></button>
           <button class="cf-main" data-if="cfg_naming == c.name" data-event-click="action('cfg-ok')">Save</button>

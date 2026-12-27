@@ -56,10 +56,10 @@ Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a
 
 ## Logo
 
-Conceito C, "Rocket jump", escolhido pelo usuário em 24/12/2026: o arco de fumaça forma o Q e a explosão empurra o N. O conceito veio do Codex; o desenho final está em `tools/art/logo.py`, em contornos.
+O Q é o nosso Quad (anel azul com quatro luzes e um cristal na perna) e a palavra é NEXT, na fonte dos títulos do menu. Ideia do usuário, 26/12/2026; substitui o "Rocket jump" de 24/12.
 
-- `python tools/art/logo.py` refaz `ui/logo.svg` (mestre), `ui/logo.png` (símbolo e nome, usado nos menus) e `src/app/qwnext.ico` (programa, janela e atalho).
-- **Cores:** laranja `#FF7A00` e branco, sobre fundo escuro.
+- **No menu o Q é o modelo de verdade, girando** (`Figure` com `model = "quaddama"`): passa rápido pelo perfil, onde vira um risco, e devagar de frente (`logoTurn`). `menu_logo` 1 gira (padrão), 2 parado, 0 desenho plano. Sem `progs/quaddama.md3` e `textures/models/quaddama_0`, que ficam fora do repositório, aparece o plano.
+- `python tools/art/logo.py` refaz `ui/logo.svg` (o Q), `ui/logo.png` (Q plano e nome), `ui/logo-next.png` (o mesmo com o lugar do Q vazio, para o modelo) e `src/app/qwnext.ico` (programa, janela e atalho; até 32 px sem detalhes).
 - **Ícones do menu:** a folha com 16 está em `qwnext-arte/logo/icones_ui.png`; ainda não entrou no cliente.
 
 ## Mapas da comunidade

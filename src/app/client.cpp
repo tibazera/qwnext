@@ -442,6 +442,7 @@ int main(int argc, char** argv) {
     std::vector<qw::GalleryPiece> galleryAll;  // built once for each map
     bool galleryTake = false, galleryHeld = false;
     qw::Figure figure;  // the player on the Home page
+    qw::Figure logo;    // the Quad that is the Q of the logo
     unsigned sourceFrames = 0;
     int uiStep = 0;
     double uiClock = 0;
@@ -4914,7 +4915,7 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && !logo.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
@@ -5313,6 +5314,10 @@ int main(int argc, char** argv) {
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
             figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);
+        if (float x, y, side; menu.open && cvarInt("menu_logo") && screens->logoBox(x, y, side) && !console.open) {
+            logo.draw(overlay, *vfs, *r, {.art = {}, .model = "quaddama"}, x, y, side, side, cvarInt("menu_logo") == 1, wall);
+            screens->setLogoModel(logo.ready());  // without our art: the flat one
+        } else if (!cvarInt("menu_logo")) screens->setLogoModel(false);
         const auto tintView = [&](int rgb, float a) {  // the whole view, under the HUD
             qw::OverlayVertex v{};
             for (int k = 0; k < 3; k++) v.color[k] = static_cast<uint8_t>((rgb >> (16 - 8 * k) & 255) * a + 0.5f);
