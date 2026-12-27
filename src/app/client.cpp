@@ -3681,7 +3681,8 @@ int main(int argc, char** argv) {
         const double wall = (now - started) / 1e9 + clockAhead;
         {  // every frame, still or not: m_filter and the acceleration count the time between two movements
             const qw::Mouse::Move d = mouse.step(movedX, movedY, dt, settings.sensitivity, [&](const char* n) { return cvar(n).value_or("0"); });
-            play.slide = play.strafe ? d.x * cvarFloat("m_side") : 0;
+            // a move is sent some 77 times a second, not every frame: what the mouse did since the last one counts
+            play.slide = play.strafe ? play.slide * static_cast<float>(std::max(0.0, 1 - dt * 77)) + d.x * cvarFloat("m_side") : 0;
             if (d.x != 0 && !play.strafe) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
             if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));  // cl_minpitch / cl_maxpitch
         }
