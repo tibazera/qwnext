@@ -13,7 +13,7 @@ sec:hover { background-color: #ffffff14; color: #ffffff; }
 .cfg-text { flex: 1; min-width: 0; padding: 6dp 0; }
 .cfg-label { display: block; font-size: 16dp; line-height: 21dp; color: #ffffffec; }
 .cfg-hint { display: block; font-size: 13dp; line-height: 18dp; color: #ffffffa0; }
-.cfg-cmd { flex: 0 0 170dp; margin: 0 16dp; text-align: right; font-size: 13dp; color: #ffffff80; white-space: nowrap; overflow: hidden; }
+.cfg-cmd { flex: 0 0 196dp; margin: 0 16dp; text-align: right; font-size: 13dp; color: #ffffff80; white-space: nowrap; overflow: hidden; }
 .cfg-ctl { flex: 0 0 420dp; width: 420dp; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 #cfg .cfg-ctl button { height: 20dp; line-height: 20dp; padding: 6dp 0; margin: 0; font-family: "DejaVu Sans"; font-weight: normal; font-size: 15dp; letter-spacing: 0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; }
 #cfg .cfg-ctl button.toggle, #cfg .cfg-ctl button.cfg-edit { flex: 0 0 268dp; width: 268dp; }
@@ -27,9 +27,9 @@ swatch.on { border-color: #ffffff; }
 /* Words to pick from, all in sight (Arsenal). */
 .cfg-row.wide { min-height: 64dp; align-items: flex-start; padding: 8dp 20dp; }
 .cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
-.cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; margin: 3dp 0; }
+.cfg-row.wide sw { flex: 0 0 auto; width: auto; min-width: 168dp; margin: 3dp 0; }  /* wider for a long word */
 /* A bar as a volume control: 21 steps side by side, the first one is nothing. */
-.cfg-row.wide sw.seg { flex: 0 0 24dp; width: 24dp; margin: 0; }
+.cfg-row.wide sw.seg { flex: 0 0 24dp; width: 24dp; min-width: 0; margin: 0; }
 seg { display: block; width: 22dp; height: 16dp; margin: 10dp 2dp 10dp 0; background-color: #ffffff1c; cursor: pointer; }
 seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: border-box; }
 seg.on { background-color: #ff8c1a; }
@@ -37,7 +37,7 @@ seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
 .cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
-#cfg .cfg-ctl chip { display: block; box-sizing: border-box; width: 160dp; margin-left: 8dp; height: 36dp; line-height: 34dp; padding: 0 4dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
+#cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
@@ -47,7 +47,7 @@ seg.none.on { background-color: #ffffff60; }
 #cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
 #cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
-.cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; }
+.cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
 .cfg-row.wide sw.hud { flex: 0 0 336dp; width: 336dp; }
 hudset { display: block; box-sizing: border-box; width: 328dp; margin-left: 8dp; padding: 6dp; background-color: #3a3f46; border: 2dp #ffffff28; cursor: pointer; }
