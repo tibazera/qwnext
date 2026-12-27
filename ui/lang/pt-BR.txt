@@ -131,6 +131,7 @@ Weapons = Armas
 Items = Itens
 New = Novo
 Quake's own = Do Quake
+Loud = Alto
 Without textures = Sem texturas
 Without textures: how = Sem texturas: como
 One color = Uma cor

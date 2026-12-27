@@ -3745,6 +3745,7 @@ int main(int argc, char** argv) {
                     SDL_Event e{};
                     e.type = SDL_EVENT_MOUSE_WHEEL;
                     e.wheel.y = static_cast<float>(n);
+                    e.wheel.mouse_x = mouseX / mouseScale, e.wheel.mouse_y = mouseY / mouseScale;  // over what is under the mouse
 #if SDL_VERSION_ATLEAST(3, 2, 12)
                     e.wheel.integer_y = n;
 #endif
