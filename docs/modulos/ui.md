@@ -438,6 +438,7 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 
 ### Monitor e janela (Vídeo)
 
+- **Volumes em barra:** o volume geral e os quatro das mensagens (aba Som) usam a mesma barra de 20 passos dos efeitos (`bar`), na cor de cada tema. "Figura da mira" só aparece quando há imagens de mira na pasta.
 - **Maiúsculas com acento:** o `text-transform: uppercase` do RmlUi só conhece a-z ("INíCIO"). Um texto do .rml que começa com U+2061 é traduzido e passado a maiúsculas por nós (`TranslateString`); é o que fazem as abas dos temas esports e industrial.
 - **`vid_vulkan_device`** (menu Vídeo, "Graphics card"): qual placa, na ordem da lista; -1 (padrão) escolhe a dedicada. É a única opção de vídeo que só vale na próxima abertura: tudo que está na memória da placa pertence a ela. Um número que não serve volta ao automático.
 - **`vid_displaynumber`**: -1 deixa com o sistema (padrão), 0 é o primeiro monitor. Troca na hora, também em tela cheia.

@@ -34,6 +34,8 @@ button.primary:hover { background-color: #48c0f4; }
 button.danger:hover { background-color: #c0402f; }
 #page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
 #page .sv-keys { background-color: #0a0e14f0; }  /* the game and its HUD show through this menu: not under the words */
+#cfg seg.on { background-color: #28aae6; }
+#cfg seg.none.on { background-color: #ffffff60; }
 scrollbarvertical { width: 8dp; }
 scrollbarvertical slidertrack { background-color: #0e1218; }
 scrollbarvertical sliderbar { background-color: #2a3442; border-radius: 4dp; }

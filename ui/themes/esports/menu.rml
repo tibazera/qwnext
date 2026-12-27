@@ -74,6 +74,8 @@ full { background-color: #00e5ff; }
 sec.on { background-color: #00e5ff; color: #041820; }
 .cfg-row.sel { background-color: #00e5ff30; }
 #cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #00e5ff; color: #041820; border-color: #00e5ff; decorator: none; }
+#cfg seg.on { background-color: #00e5ff; }
+#cfg seg.none.on { background-color: #ffffff60; }
 </style>
 </head>
 <body data-model="menu">

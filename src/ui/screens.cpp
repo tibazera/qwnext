@@ -1766,12 +1766,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 return pick("controles", "Mouse up and down", "m_pitch", num(settings.invertMouse ? -settings.mPitch : settings.mPitch, "%.3g"), {{"Half", times(0.5f)}, {"Slower", times(0.75f)}, {"Same as sideways", times(1)}, {"Faster", times(1.35f)}});
             }(),
             pick("controles", "Mouse acceleration", "m_accel", var("m_accel") + "; m_accel_type " + var("m_accel_type"), {{"Off", "0; m_accel_type 0"}, {"A little", "0.05; m_accel_type 0"}, {"Medium", "0.15; m_accel_type 0"}, {"Strong", "0.4; m_accel_type 0"}}),
-            step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
-                 "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
-            pick("som", "Volume of everybody's messages", "s_mm1_volume", var("s_mm1_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of team messages", "s_mm2_volume", var("s_mm2_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of spectators' messages", "s_spec_volume", var("s_spec_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of other messages", "s_otherchat_volume", var("s_otherchat_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
+            bar("som", "Volume", "volume", vol, 1),
+            bar("som", "Volume of everybody's messages", "s_mm1_volume", real("s_mm1_volume"), 1),
+            bar("som", "Volume of team messages", "s_mm2_volume", real("s_mm2_volume"), 1),
+            bar("som", "Volume of spectators' messages", "s_spec_volume", real("s_spec_volume"), 1),
+            bar("som", "Volume of other messages", "s_otherchat_volume", real("s_otherchat_volume"), 1),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
             pick("som", "Wind and water around you", "s_ambientlevel", var("s_ambientlevel"), {{"Off", "0"}, {"Soft", "0.15"}, {"As in Quake", "0.3"}, {"Loud", "0.6"}}),
             toggle("som", "Other runners in a race", "s_silent_racing", var("s_silent_racing") == "0", "Heard", "Silent"),
@@ -1958,7 +1957,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
         if (m.museum) {
-            o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
+            std::erase_if(o, [](const Opt& row) { return row.cmd == "crosshairimage" && row.swatches.empty(); });  // no pictures in this folder
+            o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", false, m.t("Forget choices")}}));
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
         for (const WeaponSet& w : weapons()) {
