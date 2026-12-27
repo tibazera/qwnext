@@ -54,6 +54,9 @@ struct TextRun {
 std::vector<TextRun> colorRuns(const std::string& s, const std::string& normal);
 
 // The commands of an alias with %1..%9 (its arguments), %0 (its name), %* (all of them) filled in.
+// A link of a page, qw://HOST[:PORT][/join, /observe, /spectate or /qtv[/PASSWORD]], as a command line: "join HOST:PORT".
+// Empty for anything else: whoever wrote the page chose it, so it may only name an address.
+std::string linkCommand(const std::string& url);
 std::string aliasArguments(const std::string& body, const std::vector<std::string>& words);
 
 // The colour over the view (red, green, blue, strength, 0..1): pain (red, paler when the armour took it), an item just taken,

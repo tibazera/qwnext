@@ -747,7 +747,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -2165,6 +2165,55 @@ int main(int argc, char** argv) {
             else if (c == "serverinfo") for (const auto& [k, v] : session->parser().serverinfo) console.print(k + "  " + qw::qwReadable(v));
             else for (const auto& p : session->parser().players)
                 if (!p.userinfo.empty()) console.print(std::to_string(p.userid) + "  " + qw::qwReadable(qw::infoStr(p.userinfo, "name")) + "  " + qw::qwReadable(qw::infoStr(p.userinfo, "team")));
+            return;
+        }
+        if (c == "qwurl") {
+            if (const std::string go = w.size() == 2 ? qw::linkCommand(w[1]) : ""; !go.empty()) runText(go);
+            else console.print("usage: qwurl qw://HOST[:PORT][/join, /observe or /qtv]");
+            return;
+        }
+        if (c == "register_qwurl_protocol") {
+            const std::string why = qw::takeLinks();
+            console.print(why.empty() ? "qw:// links now open QWNext" : c + ": " + why);
+            return;
+        }
+        if (c == "vid_gfxinfo") {
+            int pw = 0, ph = 0;
+            SDL_GetWindowSizeInPixels(win, &pw, &ph);
+            const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+            console.print("card      " + r->gpuName() + ", " + std::to_string(r->videoMemory() >> 20) + " MB, Vulkan");
+            console.print("picture   " + std::to_string(pw) + "x" + std::to_string(ph) + (settings.fullscreen ? ", fullscreen" : ", window"));
+            if (mode) console.print("monitor   " + std::to_string(mode->w) + "x" + std::to_string(mode->h) + "@" + qw::numberText(mode->refresh_rate));
+            return;
+        }
+        if (c == "vid_displaylist") {
+            int n = 0;
+            SDL_DisplayID* ids = SDL_GetDisplays(&n);
+            for (int i = 0; ids && i < n; ++i) {
+                const char* name = SDL_GetDisplayName(ids[i]);
+                console.print(std::to_string(i) + "  " + (name ? name : "?") + (ids[i] == SDL_GetDisplayForWindow(win) ? "  (this one)" : ""));
+            }
+            SDL_free(ids);
+            return;
+        }
+        if (c == "vid_modelist") {
+            int n = 0;
+            SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(win), &n);
+            std::vector<std::string> seen;
+            for (int i = 0; modes && i < n; ++i) {
+                const std::string text = std::to_string(modes[i]->w) + "x" + std::to_string(modes[i]->h) + "@" + qw::numberText(modes[i]->refresh_rate);
+                if (std::find(seen.begin(), seen.end(), text) == seen.end()) seen.push_back(text), console.print(text);
+            }
+            if (seen.empty()) console.print("no modes known for this monitor");
+            SDL_free(modes);
+            return;
+        }
+        if (c == "sb_refresh") { act(qw::Menu::Action::Refresh); return; }
+        if (c == "addserver") {  // ezQuake's: here it is kept, among the favourites
+            auto& f = settings.favourites;
+            if (w.size() != 2 || !qw::Settings::address(w[1])) console.print("usage: addserver HOST[:PORT]");
+            else if (std::find(f.begin(), f.end(), w[1]) != f.end()) console.print(w[1] + " is a favourite already");
+            else if (f.size() < 128) f.push_back(w[1]), saveSettings(), console.print(w[1] + " is among the favourites");
             return;
         }
         if (c == "spectator") {

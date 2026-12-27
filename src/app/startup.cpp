@@ -9,6 +9,7 @@
 #include <ctime>
 #include <set>
 
+#include "client/script.h"
 #include "demo/qwd.h"
 #include "fs/vfs.h"
 
@@ -47,6 +48,8 @@ bool Options::parse(int argc, const char* const* argv) {
             if (!line) return false;
             selftestDo.push_back({std::atof(argv[i]), line + 1});
         }
+        else if (const std::string go = qw::linkCommand(argv[i]); !go.empty()) startLines += (startLines.empty() ? "" : "\n") + go;  // a link clicked in the browser
+        else if (!std::strncmp(argv[i], "qw:", 3)) std::fprintf(stderr, "qwnext: this link names no server\n");
         else if (argv[i][0] == '+' && argv[i][1]) {
             startLines += std::string(startLines.empty() ? "" : "\n") + (argv[i] + 1);
             while (i + 1 < argc && argv[i + 1][0] != '+' && std::strncmp(argv[i + 1], "--", 2) != 0) {

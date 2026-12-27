@@ -333,6 +333,24 @@ std::string plainText(const std::string& s) {
     return out;
 }
 
+std::string linkCommand(const std::string& url) {
+    if (url.size() > 200 || lowerName(url.substr(0, 5)) != "qw://") return {};
+    const size_t slash = url.find('/', 5);
+    const std::string to = url.substr(5, slash == std::string::npos ? slash : slash - 5);
+    std::string what = slash == std::string::npos ? "" : url.substr(slash + 1), word;
+    const auto plain = [](const std::string& s, const char* also) {
+        return std::all_of(s.begin(), s.end(), [&](unsigned char c) { return c < 128 && (std::isalnum(c) || std::strchr(also, c)) && c; });
+    };
+    if (const size_t end = what.find('/'); end != std::string::npos) word = what.substr(end + 1), what.resize(end);
+    if (!word.empty() && word.back() == '/') word.pop_back();
+    what = lowerName(what.substr(0, what.find('?')));
+    if (to.empty() || to[0] == '-' || !plain(to, ".:-_@") || !plain(word, ".-_")) return {};
+    if (what == "qtv" || what == "qtvplay") return "qtvplay " + to + (word.empty() ? "" : " " + word);
+    if (to.find('@') != std::string::npos) return what.empty() ? "qtvplay " + to : "";
+    if (what.empty() || what == "join" || what == "connect" || what == "challenge") return "join " + to;
+    return what == "observe" || what == "spectate" ? "observe " + to : "";
+}
+
 std::string aliasArguments(const std::string& body, const std::vector<std::string>& w) {
     std::string out;
     for (size_t i = 0; i < body.size(); ++i) {

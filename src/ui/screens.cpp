@@ -1776,6 +1776,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
             pick("interface", "Open the client at", "cl_onload", var("cl_onload"), {{"Home", "menu"}, {"Servers", "browser"}, {"Demos", "demos"}, {"Console", "console"}}),
+            words("interface", "Server links of web pages (qw://)", "register_qwurl_protocol", {{"transparent", "register_qwurl_protocol", false, m.t("Open them here")}}),
             toggle("interface", "Keep my speed jump runs", "race_save", var("race_save") != "0", "On", "Off"),
             toggle("interface", "Speed at each jump, while I run", "race_speeds", var("race_speeds") != "0", "On", "Off"),
             toggle("interface", "Remember what I type in the console", "cl_savehistory", var("cl_savehistory") != "0", "On", "Off"),

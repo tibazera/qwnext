@@ -3142,6 +3142,9 @@ static void testScript() {
     const std::vector<TextRun> runs = colorRuns("a&cf13rl&r b&c0f0", "n");
     assert((runs == std::vector<TextRun>{{"n", "a"}, {"#ff1133", "rl"}, {"n", " b"}}) && colorRuns("", "n").size() == 1 && colorRuns("&cfg0", "n")[0].text == "&cfg0");
     assert(plainText("{&cf13rl&cfff} no {ra} &r&cx") == "rl no ra &cx");
+    assert(linkCommand("qw://quake.se:28501") == "join quake.se:28501" && linkCommand("QW://1.2.3.4:27500/observe") == "observe 1.2.3.4:27500");
+    assert(linkCommand("qw://3@qtv.se:28000/qtvplay") == "qtvplay 3@qtv.se:28000" && linkCommand("qw://a.b/spectate/") == "observe a.b" && linkCommand("qw://a.b:1/join/") == "join a.b:1");
+    for (const char* bad : {"qw://", "http://a.b", "qw://a.b;quit", "qw://a b", "qw://a.b/exec", "qw://-x", "qw://a.b/qtv/x;quit", "qw://a\"b", "qw://a.b/qtv/x y"}) assert(linkCommand(bad).empty());
     assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
 
     const auto full = [](const char*) { return 1.0; };
