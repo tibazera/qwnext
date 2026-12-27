@@ -1668,8 +1668,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             bar("efeitos", "Light moving under water", "gl_caustics", real("gl_caustics"), 2),
             toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
             art("Map textures", "r_newart_world", settings.newWorld),
-            step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
-                 "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
+            [&] { Opt w = bar("mundo", "Water opacity", "r_wateralpha", settings.waterAlpha / 100.f, 1); w.swatches.erase(w.swatches.begin(), w.swatches.begin() + 2); return w; }(),  // from 10%
             toggle("video", "Smooth edges (FXAA)", "vid_framebuffer_fxaa", var("vid_framebuffer_fxaa") != "0", "On", "Off"),
             step("video", "Anti-aliasing (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Off"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
@@ -1828,8 +1827,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "_con_notifylines " + std::to_string(std::min(16, settings.notifyLines + 1))),
             step("interface", "Console height", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
-            step("interface", "Console opacity", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
-                 "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
+            bar("interface", "Console opacity", "scr_conalpha", settings.conAlpha / 100.f, 1),
             pick("interface", "Names in death messages", "scr_coloredfrags", var("scr_coloredfrags"), {{"Plain", "0"}, {"Shirt color", "1"}, {"Friend and enemy", "2"}}),
             toggle("interface", "Messages: no weapon", "ignore_no_weapon", var("ignore_no_weapon") != "0", "Hidden", "Shown"),
             toggle("interface", "Messages: not enough ammo", "ignore_not_enough_ammo", var("ignore_not_enough_ammo") != "0", "Hidden", "Shown"),
@@ -1957,7 +1955,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
         if (m.museum) {
-            std::erase_if(o, [](const Opt& row) { return row.cmd == "crosshairimage" && row.swatches.empty(); });  // no pictures in this folder
+            std::erase_if(o, [](const Opt& row) { return (row.cmd == "crosshairimage" || row.cmd == "gl_consolefont") && row.swatches.empty(); });  // no pictures in this folder
             o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", false, m.t("Forget choices")}}));
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
