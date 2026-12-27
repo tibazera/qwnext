@@ -12,8 +12,9 @@ namespace qw {
 
 struct Release {
     std::string version, file, sha256, notes;
+    uintmax_t size = 0;  // bytes of the file; 0: not said
 };
-std::optional<Release> parseRelease(const std::string& text);        // update.txt: "version 0.2.0", "file NAME.zip", "sha256 HEX", "notes TEXT"
+std::optional<Release> parseRelease(const std::string& text);        // update.txt: "version 0.2.0", "file NAME.zip", "sha256 HEX", "notes TEXT", "size BYTES"
 bool newerVersion(const std::string& there, const std::string& here);  // 0.10.0 is newer than 0.9.3
 std::string sha256(const std::vector<uint8_t>& bytes);               // lower-case hex
 // Puts what is in `from` over `to`, but for qwnext/configs. What was there is renamed to NAME.old, which works for a program
@@ -35,6 +36,7 @@ public:
     void fetch();                 // State::Found: gets it and checks it
     bool install(std::string& err);  // State::Ready: puts it in place; the caller then starts the program again
     State poll();                 // call it every frame
+    int progress() const;         // State::Fetching: percent of the package that is here, -1 = not known
     const Release& release() const { return release_; }
     const std::string& error() const { return error_; }
 

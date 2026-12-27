@@ -10,7 +10,7 @@ sh tools/package-win.sh >/dev/null
 rm -rf dist/release
 mkdir -p dist/release
 cp dist/qwnext-win64.zip dist/release/
-printf 'version %s\nfile qwnext-win64.zip\nsha256 %s\nnotes %s\n' "$version" "$(sha256sum dist/release/qwnext-win64.zip | cut -c1-64)" "$notes" > dist/release/update.txt
+printf 'version %s\nfile qwnext-win64.zip\nsize %s\nsha256 %s\nnotes %s\n' "$version" "$(stat -c %s dist/release/qwnext-win64.zip)" "$(sha256sum dist/release/qwnext-win64.zip | cut -c1-64)" "$notes" > dist/release/update.txt
 cat dist/release/update.txt
 awk -v v="## $version" '{ sub(/\r$/, "") } /^## /{ on = $0 == v; next } on' CHANGELOG.md > dist/changes.md
 [ -s dist/changes.md ] || { echo "CHANGELOG.md says nothing about $version" >&2; exit 1; }

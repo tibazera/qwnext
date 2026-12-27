@@ -56,6 +56,7 @@ std::optional<Release> parseRelease(const std::string& text) {
         else if (key == "file") r.file = value;
         else if (key == "sha256") r.sha256 = value;
         else if (key == "notes") r.notes = value.substr(0, 200);
+        else if (key == "size") r.size = std::strtoull(value.c_str(), nullptr, 10);
     }
     const auto only = [](const std::string& s, const char* set) { return !s.empty() && s.size() <= 64 && s.find_first_not_of(set) == std::string::npos; };
     if (!only(r.version, "0123456789.") || !only(r.file, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.") || r.file[0] == '.' || r.file[0] == '-' ||
@@ -150,7 +151,7 @@ void removeOld(const fs::path& program) {
         std::error_code e;
         if (f.path().extension() == ".old" && f.is_regular_file(e)) fs::remove(f.path(), e);
     };
-    for (const char* f : {"qwnext.exe.old", "SDL3.dll.old", "LEIAME.txt.old", "qwnext/LEIAME.txt.old"}) fs::remove(program / f, ec);
+    for (const char* f : {"qwnext.exe.old", "SDL3.dll.old", "LEIAME.txt.old", "README.txt.old", "qwnext/LEIAME.txt.old"}) fs::remove(program / f, ec);
     for (const char* dir : {"ui", "server"})
         for (fs::recursive_directory_iterator it(program / "qwnext" / dir, ec), end; !ec && it != end; it.increment(ec)) drop(*it);
 }
@@ -203,6 +204,12 @@ Updater::State Updater::poll() {
     std::error_code ec;
     if (state_ == State::Failed || state_ == State::Current) fs::remove_all(work_, ec);
     return state_;
+}
+
+int Updater::progress() const {
+    std::error_code ec;
+    const auto here = release_.size ? fs::file_size(work_ / "package.zip", ec) : 0;
+    return !release_.size ? -1 : ec ? 0 : static_cast<int>(std::min<uintmax_t>(here * 100 / release_.size, 100));
 }
 
 bool Updater::install(std::string& err) {

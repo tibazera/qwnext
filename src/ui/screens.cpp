@@ -463,6 +463,8 @@ struct Screens::Impl {
     bool museum = false;  // its map is here
     bool testOffer = false;
     std::string versionHere, versionThere, versionState;
+    std::string updState, updVersion, updText;
+    int updPercent = 0;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -647,6 +649,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("version_here", &m.versionHere);
     mc.Bind("version_there", &m.versionThere);
     mc.Bind("version_state", &m.versionState);
+    mc.Bind("upd_state", &m.updState);
+    mc.Bind("upd_version", &m.updVersion);
+    mc.Bind("upd_text", &m.updText);
+    mc.Bind("upd_percent", &m.updPercent);
     mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
     mc.Bind("quit_text", &m.quitText);
@@ -1140,6 +1146,12 @@ void Screens::setVersion(const std::string& here, const std::string& there, cons
     sync(impl_->menuModel, "version_here", impl_->versionHere, here);
     sync(impl_->menuModel, "version_there", impl_->versionThere, there);
     sync(impl_->menuModel, "version_state", impl_->versionState, state);
+}
+void Screens::setUpdate(const std::string& state, const std::string& version, const std::string& text, int percent) {
+    sync(impl_->menuModel, "upd_state", impl_->updState, state);
+    sync(impl_->menuModel, "upd_version", impl_->updVersion, version);
+    sync(impl_->menuModel, "upd_text", impl_->updText, text);
+    sync(impl_->menuModel, "upd_percent", impl_->updPercent, percent);
 }
 void Screens::setTestOffer(bool on) {
     impl_->testOffer = on;

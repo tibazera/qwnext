@@ -5,6 +5,7 @@
 <link type="text/template" href="servers.rml"/>
 <link type="text/template" href="settings.rml"/>
 <link type="text/template" href="home.rml"/>
+<link type="text/template" href="update.rml"/>
 <link type="text/template" href="demos.rml"/>
 <link type="text/template" href="jump.rml"/>
 <link type="text/template" href="watch.rml"/>
@@ -87,5 +88,6 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
   <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
+<div id="up"><template src="update"/></div>
 </body>
 </rml>

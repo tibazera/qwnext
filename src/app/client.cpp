@@ -217,7 +217,7 @@ int main(int argc, char** argv) {
     std::optional<qw::Updater> updater;
     qw::Hub hub(runHidden);
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
-    bool updateAsked = false;
+    bool updateAsked = false, updateHidden = false, updateNow = false, updateFailed = false;  // hidden: Later; now: Restart now
     qw::Updater::State updateSeen = qw::Updater::State::Idle;
     qw::Settings settings = qw::Settings::load(settingsPath);
     if (const auto it = settings.vars.find("cfg_backup"); selftest <= 0 && !timedemo && pageOut.empty() && (it == settings.vars.end() || it->second != "0")) {
@@ -1748,11 +1748,15 @@ int main(int argc, char** argv) {
             else setVar(qw::lowerName(w[1]), *v);
             return;
         }
-        if (c == "update") {  // looks now, and installs what it finds
-            updateAsked = true;
+        if (c == "update") {  // looks now, and installs what it finds; "update later": not now
+            if (w.size() > 1 && w[1] == "later") { updateHidden = true; return; }
+            if (selftest > 0 && w.size() > 2 && w[1] == "show") { screens->setUpdate(w[2], "9.9.9", "What is new in it, in one line that is long enough to need a second one", w.size() > 3 ? std::atoi(w[3].c_str()) : -1); return; }
+            updateAsked = true, updateHidden = false;
+            const auto state = updater ? updater->poll() : qw::Updater::State::Idle;
             if (!updater) console.print("update: this copy was not installed from a package (qwnext/ui beside the program), so it is updated from its source");
             else if (hasSource()) console.print("update: leave the game first (disconnect)"), updateAsked = false;
-            else if (updater->poll() == qw::Updater::State::Found) updater->fetch();
+            else if (state == qw::Updater::State::Found) updater->fetch();
+            else if (state == qw::Updater::State::Ready) updateNow = true;
             else updater->check();
             return;
         }
@@ -3365,37 +3369,49 @@ int main(int argc, char** argv) {
 #endif
     screens->setVersion(QWNEXT_VERSION, "", updater ? "" : "source");
     if (!updatedTo.empty()) menu.status = "Updated to QWNext " + updatedTo;
-    // A new version: found when the client opens or by the command "update"; fetched and installed only with no game open.
+    // A new version: found when the client opens or by the command "update", fetched beside the menu, and put in place when
+    // the player says so, or when they close the client.
+    const auto installUpdate = [&](std::string& err) {
+        localServer.stop();  // its program is replaced too
+        return updater->install(err);
+    };
     auto followUpdate = [&] {
         using S = qw::Updater::State;
         const S now = updater->poll();
         const bool go = updateAsked || cvarInt("cl_update") == 1;
-        const std::string name = "QWNext " + updater->release().version;
+        const qw::Release& next = updater->release();
+        const std::string name = "QWNext " + next.version;
         if (now != updateSeen) {
             updateSeen = now;
-            const std::string what = now == S::Found ? name + " is out" + (updater->release().notes.empty() ? "" : ": " + updater->release().notes) + (go ? "" : ". Type update in the console, or Settings, Interface")
-                                   : now == S::Fetching ? "Downloading " + name + "..." : now == S::Ready ? name + " is ready: it opens as soon as no game is running"
+            const std::string what = now == S::Found ? name + " is out" + (next.notes.empty() ? "" : ": " + next.notes) : now == S::Fetching ? "Downloading " + name + "..."
+                                   : now == S::Ready ? name + " is ready: Restart now in the menu, or it is put in place when you close the client"
                                    : now == S::Failed && updateAsked ? "Update: " + updater->error() : now == S::Current && updateAsked ? "QWNext " QWNEXT_VERSION " is the last version" : "";
             if (!what.empty()) console.print(what);
-            if (!what.empty() && !hasSource()) menu.status = what;
-            else if (!what.empty()) notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, what});
+            if (!what.empty() && hasSource()) notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, what});
+            else if (now == S::Current && updateAsked) menu.status = what;
+            if (now == S::Ready) updateHidden = false;
+            updateFailed = now == S::Failed && updateAsked;
             if (now == S::Current || now == S::Failed) updateAsked = false;
             const bool fresh = now == S::Found || now == S::Fetching || now == S::Ready;
-            screens->setVersion(QWNEXT_VERSION, fresh ? updater->release().version : "", now == S::Checking || now == S::Fetching ? "busy" : now == S::Current ? "last" : "");
+            screens->setVersion(QWNEXT_VERSION, fresh ? next.version : "", now == S::Checking || now == S::Fetching ? "busy" : now == S::Current ? "last" : now == S::Ready ? "ready" : "");
         }
+        static int percent = -1;
+        static Uint64 measured = 0;
+        if (const Uint64 t = SDL_GetTicksNS(); t - measured > 100000000) measured = t, percent = now == S::Fetching ? updater->progress() : now == S::Ready ? 100 : -1;
+        const char* box = hasSource() || updateHidden ? "" : now == S::Found && !go ? "found" : now == S::Fetching ? "busy" : now == S::Ready ? "ready" : updateFailed && now == S::Failed ? "failed" : "";
+        screens->setUpdate(box, next.version, now == S::Failed ? updater->error() : next.notes, percent);
         static Uint64 looked = SDL_GetTicksNS();  // a client that stays open looks again every half an hour
         if (const Uint64 t = SDL_GetTicksNS(); t - looked > 1800ull * 1000000000 && cvarInt("cl_update") && (now == S::Current || now == S::Failed || now == S::Idle)) looked = t, updater->check();
-        if (hasSource() || !go) return;
-        if (now == S::Found) updater->fetch();
-        if (now != S::Ready || console.open) return;
-        localServer.stop();  // its program is replaced too
+        if (hasSource()) { updateNow = false; return; }
+        if (now == S::Found && go) updater->fetch();
+        if (now != S::Ready || !std::exchange(updateNow, false)) return;
         std::string err;
-        if (!updater->install(err)) { menu.status = "Update: " + err + ". The version you had is still in place"; return; }
+        if (!installUpdate(err)) { menu.status = "Update: " + err + ". The version you had is still in place"; return; }
         relaunch.args = {utf8(qw::utf8Path(SDL_GetBasePath()) / "qwnext.exe")};
         for (int i = 1; i < argc; i++)
             if (!std::strcmp(argv[i], "--updated")) i++;
             else relaunch.args.push_back(argv[i]);
-        relaunch.args.insert(relaunch.args.end(), {"--updated", updater->release().version});
+        relaunch.args.insert(relaunch.args.end(), {"--updated", next.version});
         quit = true;
     };
     endTrial = [&](bool stopped) {
@@ -5858,6 +5874,7 @@ int main(int argc, char** argv) {
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
     if (session) session->finish();
+    if (std::string err; updater && updater->poll() == qw::Updater::State::Ready && !installUpdate(err)) std::fprintf(stderr, "qwnext: update: %s\n", err.c_str());  // the next start is the new one
 
     if (session && session->sendWait() > 0) std::printf("qwnext: moves sent %.3f ms after their time on average\n", session->sendWait());
     if (frames) std::printf("qwnext: frame time us: loop %.1f, ui %.1f, present %.1f, gpu %.1f\n", tLoop * 1e6 / frames, tUi * 1e6 / frames, tPresent * 1e6 / frames, r->gpuMicros());

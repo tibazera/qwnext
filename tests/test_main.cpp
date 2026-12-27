@@ -1966,8 +1966,8 @@ static void testUpdater() {
     assert(hash("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
     assert(newerVersion("0.10.0", "0.9.3") && newerVersion("1.0", "0.9.9") && !newerVersion("0.1.0", "0.1") && !newerVersion("0.0.9", "0.1.0"));
     const std::string h = hash("x");
-    const auto r = parseRelease("version 0.2.0\r\nfile a.zip\nsha256 " + h + "\nnotes two words\n");
-    assert(r && r->version == "0.2.0" && r->file == "a.zip" && r->notes == "two words");
+    const auto r = parseRelease("version 0.2.0\r\nfile a.zip\nsha256 " + h + "\nsize 1234\nnotes two words\n");
+    assert(r && r->size == 1234 && r->version == "0.2.0" && r->file == "a.zip" && r->notes == "two words");
     for (const std::string& bad : std::vector<std::string>{"version 0.2.0\nfile ../a.zip\nsha256 " + h, "version 0.2.0\nfile a.zip\nsha256 12", "version x\nfile a.zip\nsha256 " + h, std::string("<html>")}) assert(!parseRelease(bad));
     const fs::path base = fs::temp_directory_path() / "qwnext-updater", to = base / "to", site = base / "site";
     fs::remove_all(base);

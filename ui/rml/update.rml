@@ -1,0 +1,25 @@
+<template name="update" content="up-body">
+<head>
+<link type="text/rcss" href="../rcss/update.rcss"/>
+</head>
+<body>
+<!-- Over every page of every theme: the version, in the corner, and the box of an update. -->
+<div id="up-version">QWNext {{ version_here }}</div>
+<div id="up-back" data-if="upd_state != ''">
+  <div id="up-box">
+    <div class="up-top"><span class="up-title" data-if="upd_state != 'failed'">QWNext {{ upd_version }}</span><span class="up-title" data-if="upd_state == 'failed'">The update did not work</span></div>
+    <div class="up-text">{{ upd_text }}</div>
+    <div class="up-bar" data-if="upd_state == 'busy' || upd_state == 'ready'"><div class="up-done" data-class-wait="upd_state == 'busy' &amp;&amp; upd_percent == -1" data-style-width="(upd_percent == -1 ? 100 : upd_percent) + '%'"></div></div>
+    <div class="up-say" data-if="upd_state == 'busy'"><span>Downloading...</span><b data-if="upd_percent > -1">{{ upd_percent }}%</b></div>
+    <div class="up-say" data-if="upd_state == 'ready'"><span>Ready. Your settings stay as they are.</span></div>
+    <div class="up-say" data-if="upd_state == 'found'"><span>There is a new version.</span></div>
+    <div class="up-say" data-if="upd_state == 'failed'"><span>The version you have still works.</span></div>
+    <div class="up-go">
+      <button id="up-later" data-event-click="action('cmd', 'update later')"><span data-if="upd_state == 'busy'">Hide</span><span data-if="upd_state == 'found' || upd_state == 'ready'">Later</span><span data-if="upd_state == 'failed'">Close</span></button>
+      <button id="up-now" class="primary" data-if="upd_state != 'busy'" data-event-click="action('cmd', 'update')"><span data-if="upd_state == 'ready'">Restart now</span><span data-if="upd_state == 'found'">Update now</span><span data-if="upd_state == 'failed'">Try again</span></button>
+    </div>
+  </div>
+</div>
+<div id="up-body"></div>
+</body>
+</template>
