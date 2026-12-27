@@ -326,6 +326,25 @@ std::optional<std::string> spliced(std::string text, const std::string& piece, i
     return text;
 }
 
+std::string translatedParts(const std::string& s, const std::function<std::string(const std::string&)>& t) {
+    if (const std::string whole = t(s); whole != s) return whole;
+    std::string out;
+    for (size_t at = 0; at < s.size();) {
+        size_t end = std::min(s.find(": ", at), s.find(". ", at));
+        if (end == std::string::npos) end = s.size();
+        const std::string part = s.substr(at, end - at);
+        std::string said = t(part);
+        for (size_t cut = part.rfind(' '); said == part && cut != std::string::npos && cut; cut = part.rfind(' ', cut - 1)) {
+            const std::string words = part.substr(0, cut);
+            if (std::count(words.begin(), words.end(), ' ') < 2) break;  // one or two words may be the label of something else
+            if (const std::string known = t(words); known != words) said = known + part.substr(cut);
+        }
+        out += said + s.substr(end, 2);
+        at = end + 2;
+    }
+    return out;
+}
+
 std::string plainText(const std::string& s) {
     std::string out;
     for (const TextRun& r : colorRuns(s, "")) out += r.text;

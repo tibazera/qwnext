@@ -870,7 +870,7 @@ bool Session::start(bool wait) {
 
     joined_ = std::async(std::launch::async, [this] {
         const auto a = Addr::resolve(opt_.server);
-        if (!a) { fail("cannot resolve " + opt_.server); return false; }
+        if (!a) { fail("cannot resolve the address " + opt_.server); return false; }
         server_ = target_ = *a;
         log("connect", server_.str() + " qport " + std::to_string(qport_));
         return handshake();

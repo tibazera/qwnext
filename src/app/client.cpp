@@ -552,7 +552,7 @@ int main(int argc, char** argv) {
         const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;
         lo.timeout = seconds > 0 ? std::min(seconds, 86400) : 60;
         session = std::make_unique<qw::LiveSession>(lo);
-        if (!session->start(false)) { menu.status = session->error(); session.reset(); return false; }
+        if (!session->start(false)) { menu.status = qw::translatedParts(session->error(), [&](const std::string& part) { return screens->translated(part); }); session.reset(); return false; }
         sourceLabel = "live " + what;
         liveServer = what;
         return true;
@@ -620,7 +620,7 @@ int main(int argc, char** argv) {
     double badSince = 0;
     bool goodPending = !demoPath.empty() || !server.empty();
     auto closeSource = [&](const std::string& why) {  // a source failed: back to the menu, the message says why
-        menu.status = why;
+        menu.status = qw::translatedParts(why, [&](const std::string& part) { return screens->translated(part); });
         if (session) { session->finish(); session.reset(); }
         localServer.stop();
         demo.reset();
@@ -2405,7 +2405,7 @@ int main(int argc, char** argv) {
             if (hasSource() && !menu.open) console.print("opening " + what);
             else menu.open = true;  // the old source is gone either way: the menu shows the error and stays reachable
         } else if (c == "disconnect") {
-            if (hasSource()) closeSource("desconectado pelo console");
+            if (hasSource()) closeSource(""), console.print(screens->translated("disconnected"));
             else console.print("nothing is open");
         } else if (c == "name") {
             if (w.size() >= 2) {
@@ -3886,7 +3886,7 @@ int main(int argc, char** argv) {
                     const std::string why = session->error();
                     const bool locked = why.find("requires a") != std::string::npos && why.find("password") != std::string::npos;
                     if (selftest > 0 && badCurrent.empty() && !locked) return fail("live: " + why);
-                    closeSource("connection closed: " + why + (locked ? ". Type the password and press Enter: it connects again" : ""));
+                    closeSource(locked ? why.substr(why.rfind(": ") + 2) + ". Type it and press Enter" : "connection closed: " + why);
                     if (locked) {  // only the password is left to type
                         passwordAsked = true;
                         runCommand({"edit", "password", ""});

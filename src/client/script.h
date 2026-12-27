@@ -42,6 +42,9 @@ std::string funChars(const std::string& s, bool chat);
 
 // The text without its colour codes: &cRGB, &r and the {} around coloured words. For what cannot show them.
 std::string plainText(const std::string& s);
+// A message made of parts ("a: b. c 12 s"): each part in the language of T, which gives back what it does not know. Of a part
+// with a value at its end, the words before the value.
+std::string translatedParts(const std::string& s, const std::function<std::string(const std::string&)>& t);
 // ezQuake's cvar_in and alias_in (in) and cvar_out and alias_out: `piece` put before `text` (options 1: after; 2: only if it is not
 // there yet) or its first copy taken out (options 1: only looked for). Nothing when there is nothing to do.
 std::optional<std::string> spliced(std::string text, const std::string& piece, int options, bool in);

@@ -3591,6 +3591,13 @@ static void testArsenal() {
 }
 
 int main() {
+    {  // a message in parts, each in the player's language; what is not known stays
+        const std::map<std::string, std::string> pt{{"connection closed", "fim"}, {"no answer from", "sem resposta de"}, {"Full", "x"}, {"a whole: one", "tudo"}};
+        const auto t = [&](const std::string& s) { const auto it = pt.find(s); return it == pt.end() ? s : it->second; };
+        assert(qw::translatedParts("connection closed: no answer from 10.0.0.1:27500", t) == "fim: sem resposta de 10.0.0.1:27500");
+        assert(qw::translatedParts("connection closed: Full of words. here", t) == "fim: Full of words. here");
+        assert(qw::translatedParts("a whole: one", t) == "tudo" && qw::translatedParts("", t).empty() && qw::translatedParts("x: ", t) == "x: ");
+    }
     {  // r_drawviewmodel: how see-through the weapon is
         const auto half = qw::Settings::parse("r_drawviewmodel 0.5\n"), odd = qw::Settings::parse("r_drawviewmodel 7\n");
         assert(qw::Settings::parse("tp_weapon_order \"78653241\"\n").vars.at("tp_weapon_order") == "78653241" && qw::Settings::parse("tp_weapon_order 87\nnot_a_word 1\n").vars.size() == 1);
