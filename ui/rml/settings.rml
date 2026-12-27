@@ -26,9 +26,9 @@
       <sec id="tab-efeitos" data-class-on="cfg_query == '' &amp;&amp; stab == 'efeitos'" data-event-click="action('stab', 'efeitos')"><icon class="i-eye"></icon><span>Effects</span></sec>
       <navhead>Screen</navhead>
       <sec id="tab-hud" data-class-on="cfg_query == '' &amp;&amp; stab == 'hud'" data-event-click="action('stab', 'hud')"><icon class="i-hud"></icon><span>HUD</span></sec>
-      <sec id="tab-placar" data-class-on="cfg_query == '' &amp;&amp; stab == 'placar'" data-event-click="action('stab', 'placar')"><icon class="i-people"></icon><span>Frags and scoreboard</span></sec>
+      <sec id="tab-placar" data-class-on="cfg_query == '' &amp;&amp; stab == 'placar'" data-event-click="action('stab', 'placar')"><icon class="i-people"></icon><span>Frags and scores</span></sec>
       <sec id="tab-chat" data-class-on="cfg_query == '' &amp;&amp; stab == 'chat'" data-event-click="action('stab', 'chat')"><icon class="i-person"></icon><span>Messages</span></sec>
-      <sec id="tab-assistir" data-class-on="cfg_query == '' &amp;&amp; stab == 'assistir'" data-event-click="action('stab', 'assistir')"><icon class="i-film"></icon><span>Watching and demos</span></sec>
+      <sec id="tab-assistir" data-class-on="cfg_query == '' &amp;&amp; stab == 'assistir'" data-event-click="action('stab', 'assistir')"><icon class="i-film"></icon><span>Watch and demos</span></sec>
       <navhead>System</navhead>
       <sec id="tab-som" data-class-on="cfg_query == '' &amp;&amp; stab == 'som'" data-event-click="action('stab', 'som')"><icon class="i-sound"></icon><span>Sound</span></sec>
       <sec id="tab-predicao" data-class-on="cfg_query == '' &amp;&amp; stab == 'predicao'" data-event-click="action('stab', 'predicao')"><icon class="i-globe"></icon><span>Connection</span></sec>

@@ -2143,7 +2143,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }();
         // The rows of the section on screen, or in a search those of every section that match it.
         static const std::unordered_map<std::string, const char*> kSections = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"controles", "Controls"}, {"mira", "Crosshair"}, {"time", "Team and enemy"}, {"video", "Video"},
-            {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scoreboard"}, {"chat", "Messages"}, {"assistir", "Watching and demos"}, {"som", "Sound"},
+            {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scores"}, {"chat", "Messages"}, {"assistir", "Watch and demos"}, {"som", "Sound"},
             {"predicao", "Connection"}, {"interface", "Interface"}};
         std::vector<std::pair<std::pair<size_t, size_t>, Opt>> shown;
         for (Opt& row : o) {
