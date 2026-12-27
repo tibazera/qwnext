@@ -85,13 +85,13 @@ sec.on { background-color: #00e5ff; color: #041820; }
 <div id="brand" aria-label="QWNEXT"></div>
 
 <nav>
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Play</tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
-  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">Speed Jump</tab>
-  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">⁡Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">⁡Play</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">⁡Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">⁡Speed Jump</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">⁡Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">⁡Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">⁡{{ quit_text }}</tab>
 </nav>
 
 <div id="keys"><b>ESC</b><span>back</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>fullscreen</span></div>

@@ -305,6 +305,16 @@ public:
             out = in.find("{{") == std::string::npos ? in.substr(3) : in;  // the document as it loads: the mark stays for when the value is in
             return 0;
         }
+        if (in.starts_with("\xE2\x81\xA1")) {  // U+2061: in capitals, once translated; text-transform knows only a to z
+            if (in.find("{{") != std::string::npos) { out = in; return 0; }  // the mark stays for when the value is in
+            const int n = TranslateString(out, in.substr(3));
+            for (size_t i = 0; i < out.size(); i++) {
+                const auto c = static_cast<unsigned char>(out[i]);
+                if (c >= 'a' && c <= 'z') out[i] = static_cast<char>(c - 32);
+                else if (i && out[i - 1] == '\xC3' && c >= 0xA0 && c <= 0xBE && c != 0xB7) out[i] = static_cast<char>(c - 32);
+            }
+            return n;
+        }
         const auto it = translations.find(in);
         if (it == translations.end()) {
             out = in;

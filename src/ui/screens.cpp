@@ -1512,8 +1512,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             words("video", "Graphics card", "vid_vulkan_device", [&] {
                 std::vector<Swatch> s{{"transparent", "vid_vulkan_device -1", std::atoi(var("vid_vulkan_device").c_str()) < 0, m.t("Automatic")}};
-                for (size_t i = 0; i < m.display.cards.size(); i++)
-                    if (!m.display.cards[i].empty()) s.push_back({"transparent", "vid_vulkan_device " + std::to_string(i), var("vid_vulkan_device") == std::to_string(i), m.display.cards[i].substr(0, 28)});
+                for (size_t i = 0; i < m.display.cards.size(); i++) {
+                    std::string card = m.display.cards[i];
+                    for (const char* maker : {"AMD ", "NVIDIA ", "Intel(R) ", "Radeon(TM) ", "Radeon ", "GeForce "}) if (card.rfind(maker, 0) == 0) card.erase(0, std::strlen(maker));
+                    if (!card.empty()) s.push_back({"transparent", "vid_vulkan_device " + std::to_string(i), var("vid_vulkan_device") == std::to_string(i), card.substr(0, 14)});
+                }
                 return s;
             }()),
             toggle("video", "Window frame", "vid_win_borderless", var("vid_win_borderless") != "0", "None", "Normal"),

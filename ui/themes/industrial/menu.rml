@@ -114,13 +114,13 @@ sec.on { background-color: #e0962f; color: #221005; }
 <div id="brand" data-class-small="page != 'home'" aria-label="QWNEXT"></div>
 <div class="tagline" data-if="page == 'home'">QUAKEWORLD · REBORN IN VULKAN</div>
 <nav data-class-small="page != 'home'">
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Home</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Play</tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Demos</tab>
-  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Speed Jump</tab>
-  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Broadcast</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>Settings</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>{{ quit_text }}</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Play</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Speed Jump</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡{{ quit_text }}</tab>
 </nav>
 
 <div class="ticker">
