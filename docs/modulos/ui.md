@@ -437,6 +437,7 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 
 ### Monitor e janela (Vídeo)
 
+- **`vid_vulkan_device`** (menu Vídeo, "Graphics card"): qual placa, na ordem da lista; -1 (padrão) escolhe a dedicada. É a única opção de vídeo que só vale na próxima abertura: tudo que está na memória da placa pertence a ela. Um número que não serve volta ao automático.
 - **`vid_displaynumber`**: -1 deixa com o sistema (padrão), 0 é o primeiro monitor. Troca na hora, também em tela cheia.
 - **`vid_win_borderless 1`**: janela sem moldura.
 - **`vid_win_save_pos`, `vid_win_save_size`** (ligados): a janela volta ao lugar e ao tamanho de antes, guardados em `vid_xpos`, `vid_ypos`, `vid_win_width` e `vid_win_height` um segundo depois da última mudança. O lugar só vale se o monitor ainda existe. `--size` e os testes não usam nem gravam.

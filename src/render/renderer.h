@@ -79,6 +79,7 @@ struct Overlay {
 
 struct RendererOptions {
     bool validation = false;  // Khronos validation + synchronization validation; any message counts as an error
+    int device = -1;          // which card, in the order of gpuNames; -1, or one that cannot: the best
     std::vector<std::string> instanceExtensions;  // e.g. what SDL_Vulkan_GetInstanceExtensions asks for
 };
 
@@ -156,6 +157,7 @@ public:
     // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
     // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
     virtual std::string gpuName() const = 0;
+    virtual std::vector<std::string> gpuNames() const = 0;  // every card of the computer; "" for one without Vulkan 1.3
     virtual bool lowLatencyAvailable() const = 0;
     virtual bool dlssAvailable() const = 0;  // setFsr(3)
     virtual void setLowLatency(bool on) = 0;

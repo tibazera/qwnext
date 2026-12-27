@@ -268,6 +268,7 @@ int main(int argc, char** argv) {
     for (Uint32 i = 0; i < extCount; i++) opt.instanceExtensions.push_back(exts[i]);
 
     std::string err;
+    opt.device = std::atoi(winVar("vid_vulkan_device").c_str());
     auto r = qw::Renderer::create(opt, err);
     if (!r) return fail(err);
     struct Settle { qw::Renderer* r; bool& keep; ~Settle() { if (!r->settle()) keep = true; } } settle{r.get(), keepWindow};  // before r goes
@@ -314,6 +315,8 @@ int main(int argc, char** argv) {
         bool forward = false, back = false, moveleft = false, moveright = false, moveup = false, movedown = false;
         bool jump = false, attack = false;
         uint8_t tapped = 0;  // jump or attack pressed since the last frame, even if already released (a wheel notch)
+        bool walk = false, strafe = false;  // +speed: the other pace; +strafe: turning goes sideways
+        float slide = 0;                    // the mouse, with +strafe
         bool left = false, right = false, lookup = false, lookdown = false;  // turning with keys
         uint8_t impulse = 0, after = 0;  // after: the impulse of the next frame
         bool swimUp = false;  // jump, held under water
@@ -745,7 +748,7 @@ int main(int argc, char** argv) {
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
-        "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "say_game", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -939,6 +942,7 @@ int main(int argc, char** argv) {
             SDL_free(list);
         }
         d.tearFree = r->tearFreeAvailable();
+        d.cards = r->gpuNames();
         d.dlss = r->dlssAvailable();
         return d;
     };
@@ -1391,7 +1395,8 @@ int main(int argc, char** argv) {
             return b == "forward" ? &play.forward : b == "back" ? &play.back : b == "moveleft" ? &play.moveleft
                  : b == "moveright" ? &play.moveright : b == "moveup" ? &play.moveup : b == "movedown" ? &play.movedown
                  : b == "jump" ? &play.jump : b == "attack" ? &play.attack : b == "left" ? &play.left : b == "right" ? &play.right
-                 : b == "lookup" ? &play.lookup : b == "lookdown" ? &play.lookdown : nullptr;
+                 : b == "lookup" ? &play.lookup : b == "lookdown" ? &play.lookdown
+                 : b == "speed" ? &play.walk : b == "strafe" ? &play.strafe : nullptr;
         };
         if (watching() && (c == "+attack" || c == "+fire" || c == "+fire_ar")) {
             if (!flying) flying = true;
@@ -3669,7 +3674,8 @@ int main(int argc, char** argv) {
         const double wall = (now - started) / 1e9 + clockAhead;
         {  // every frame, still or not: m_filter and the acceleration count the time between two movements
             const qw::Mouse::Move d = mouse.step(movedX, movedY, dt, settings.sensitivity, [&](const char* n) { return cvar(n).value_or("0"); });
-            if (d.x != 0) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
+            play.slide = play.strafe ? d.x * cvarFloat("m_side") : 0;
+            if (d.x != 0 && !play.strafe) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
             if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));  // cl_minpitch / cl_maxpitch
         }
 
@@ -3791,9 +3797,9 @@ int main(int argc, char** argv) {
         // this frame's; again after it, because the server may have turned us (svc_setangle).
         auto keys = [&](qw::Usercmd& c) {
             // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
-            const auto speed = [&](const char* n) { return std::clamp(cvarInt(n), 0, 4000) / (settings.alwaysRun ? 1 : 2); };
+            const auto speed = [&](const char* n) { return std::clamp(cvarInt(n), 0, 4000) / (settings.alwaysRun != play.walk ? 1 : 2); };
             c.forward = static_cast<int16_t>((play.forward ? speed("cl_forwardspeed") : 0) - (play.back ? speed("cl_backspeed") : 0));
-            c.side = static_cast<int16_t>(qw::sideOf(play.moveleft, play.moveright, play.rightLast, cvarInt("cl_socd")) * speed("cl_sidespeed"));
+            c.side = static_cast<int16_t>(std::clamp(static_cast<float>(qw::sideOf(play.moveleft || (play.strafe && play.left), play.moveright || (play.strafe && play.right), play.rightLast, cvarInt("cl_socd")) * speed("cl_sidespeed")) + play.slide, -4000.0f, 4000.0f));
             c.up = static_cast<int16_t>(((play.moveup || play.swimUp || (flying && play.jump)) - play.movedown) * speed("cl_upspeed"));
         };
         auto drive = [&] {
@@ -3826,7 +3832,7 @@ int main(int argc, char** argv) {
         if ((playing() || flying) && !menu.open && !console.open && !hudEditing && !raceView) {  // CL_AdjustAngles: cl_yawspeed 140, cl_pitchspeed 150
             const int turn = yawLimited() ? std::clamp(cvarInt("cl_yawspeed"), -900, 900) : cvarInt("cl_yawspeed");
             const int tilt = cvarInt("allow_scripts") == 0 || fpd() & 1 << 14 ? std::clamp(cvarInt("cl_pitchspeed"), -700, 700) : cvarInt("cl_pitchspeed");
-            play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * turn) * (play.left - play.right), 360.0f);
+            if (!play.strafe) play.angles[1] = std::fmod(play.angles[1] + static_cast<float>(dt * turn) * (play.left - play.right), 360.0f);
             if (play.lookup != play.lookdown)
                 play.angles[0] = std::clamp(play.angles[0] + static_cast<float>(dt * tilt) * (play.lookdown - play.lookup), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));
         }

@@ -258,13 +258,15 @@ public:
         int best = -1;
         std::string seen;  // cards with an older Vulkan
         for (VkPhysicalDevice pd : pds) {
+            gpus_.emplace_back();
             VkPhysicalDeviceProperties p;
             vkGetPhysicalDeviceProperties(pd, &p);
             if (p.apiVersion < VK_API_VERSION_1_3) {
                 seen += std::string("\n") + p.deviceName + ": Vulkan " + std::to_string(VK_API_VERSION_MAJOR(p.apiVersion)) + "." + std::to_string(VK_API_VERSION_MINOR(p.apiVersion));
                 continue;
             }
-            int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
+            gpus_.back() = p.deviceName;
+            int score = static_cast<int>(gpus_.size()) - 1 == opt.device ? 9 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 3 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2 : 1;
             uint32_t qn = 0;
             vkGetPhysicalDeviceQueueFamilyProperties(pd, &qn, nullptr);
             std::vector<VkQueueFamilyProperties> qf(qn);
@@ -1153,6 +1155,7 @@ public:
     void setTearFree(bool on) override { tearFree_ = on; }
     bool tearFreeAvailable() const override { return mailbox_; }
     std::string gpuName() const override { return gpu_; }
+    std::vector<std::string> gpuNames() const override { return gpus_; }
     bool lowLatencyAvailable() const override { return antiLag_ != nullptr; }
     void setLowLatency(bool on) override {
         if (on == lowLatency_) return;
@@ -3149,6 +3152,7 @@ private:
     VkCommandBuffer cmd_ = VK_NULL_HANDLE;
     VkFence fence_ = VK_NULL_HANDLE;
     std::string gpu_;
+    std::vector<std::string> gpus_;
     float maxAniso_ = 1, aniso_ = 1;
     VkSampleCountFlags sampleCounts_ = 1;
     uint32_t samples_ = 1;

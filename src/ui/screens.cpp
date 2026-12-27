@@ -240,6 +240,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_sayfilter_coloredtext", "Some servers and older clients show the color codes as letters."},
         {"cfg_autosave", "Only when I ask: a bar in Settings offers Save or Undo. What was not saved when you quit stays in unsaved.cfg (cfg_load unsaved)."},
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
+        {"vid_vulkan_device", "For a computer with two cards. The other one takes over the next time QWNext opens."},
         {"race_save", "Every run that gets to the end is saved with its time. The console command races lists them."},
         {"race_speeds", "In a speed jump run, a list at the right: each jump, what it gained and your record at the same jump."},
         {"cl_savehistory", "The arrow keys of the console bring back what you typed the last time you played. Lines with a password are never kept."},
@@ -1507,6 +1508,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     s.push_back({"transparent", "vid_displaynumber " + std::to_string(i), var("vid_displaynumber") == std::to_string(i), std::to_string(i + 1) + (m.display.screens[i].empty() ? "" : ": " + m.display.screens[i].substr(0, 14))});
                 return s;
             }()),
+            words("video", "Graphics card", "vid_vulkan_device", [&] {
+                std::vector<Swatch> s{{"transparent", "vid_vulkan_device -1", std::atoi(var("vid_vulkan_device").c_str()) < 0, m.t("Automatic")}};
+                for (size_t i = 0; i < m.display.cards.size(); i++)
+                    if (!m.display.cards[i].empty()) s.push_back({"transparent", "vid_vulkan_device " + std::to_string(i), var("vid_vulkan_device") == std::to_string(i), m.display.cards[i].substr(0, 28)});
+                return s;
+            }()),
             toggle("video", "Window frame", "vid_win_borderless", var("vid_win_borderless") != "0", "None", "Normal"),
             toggle("video", "Window opens where it was", "vid_win_save_pos", var("vid_win_save_pos") != "0", "On", "Off"),
             toggle("video", "Window opens as large as it was", "vid_win_save_size", var("vid_win_save_size") != "0", "On", "Off"),
@@ -1972,7 +1979,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Strafe left", "+moveleft"}, {"Strafe right", "+moveright"}, {"Axe", "impulse 1"}, {"Shotgun", "impulse 2"},
             {"Super shotgun", "impulse 3"}, {"Nailgun", "impulse 4"}, {"Super nailgun", "impulse 5"}, {"Grenade launcher", "impulse 6"},
             {"Rocket launcher", "impulse 7"}, {"Lightning gun", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
-            {"Zoom (hold)", "+zoom"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
+            {"Zoom (hold)", "+zoom"}, {"Walk (hold)", "+speed"}, {"Turning keys and mouse go sideways (hold)", "+strafe"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
             {"Turn left", "+left"}, {"Turn right", "+right"}, {"Look up", "+lookup"}, {"Look down", "+lookdown"}, {"Look straight ahead", "centerview"}, {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
             {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
             {"Team: report status", "tp_msgreport"}, {"Team: item taken", "tp_msgtook"}, {"Team: lost the place", "tp_msglost"}, {"Team: point at", "tp_msgpoint"},
