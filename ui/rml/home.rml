@@ -12,6 +12,7 @@
     <button id="hm-play" class="primary" data-if="map_first != ''" data-event-click="action('cmd', 'map ' + map_first)"><span>Play</span> <b>{{ map_first }}</b></button>
   </div>
   <div id="status" class="sv-alert" data-if="status != ''">{{ status }}</div>
+  <div id="hm-test" class="sv-tools" data-if="test_offer"><span>New here? QWNext can choose the graphics for this PC. It takes about 20 seconds.</span><button id="hm-test-go" class="primary" data-event-click="action('cmd', 'video_test')">Test</button><button data-event-click="action('cmd', 'video_test no')">No</button></div>
   <div class="sv-filters">
     <chip data-class-on="map_set == 'played'" data-event-click="action('maps', 'played')">Most played</chip>
     <chip data-class-on="map_set == 'quake'" data-event-click="action('maps', 'quake')">Quake's own</chip>
@@ -41,6 +42,7 @@
       <div class="hm-demos"><demo data-for="d : recent" data-event-click="action('pick', d.path)"><span class="d-name">{{ d.name }}</span><span class="d-date">{{ d.date }}</span></demo></div>
       <div class="hm-me" data-if="!my_player" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>You play as</span><b>⁠{{ me }}</b></div>
       <div class="hm-me" id="hm-config" data-event-click="action('configs')"><icon class="i-gear"></icon><span>Config</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="hm-swap">Switch</span></div>
+      <div class="hm-me" id="hm-version" data-class-new="version_there != ''" data-event-click="action('cmd', 'update')"><icon class="i-play"></icon><span>QWNext</span><b>{{ version_there != '' ? version_there : version_here }}</b><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == ''">Look for updates</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'busy'">Looking...</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'last'">Up to date</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'busy'">Downloading...</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == ''">Update now</span></div>
     </div>
   </div>
 </div>

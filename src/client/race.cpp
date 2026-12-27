@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <map>
 #include <sstream>
+#include <utility>
 
 #include "proto/qwchar.h"
 
@@ -102,6 +103,11 @@ RaceStep RaceRun::at(float t) const {
     return s;
 }
 
+bool RaceRun::before(const RaceRun& other) const {
+    if (finished() != other.finished()) return finished();
+    return finished() ? time < other.time : date > other.date;
+}
+
 float RaceRun::topSpeed() const {
     float top = 0;
     for (const RaceStep& s : steps) top = std::max(top, s.speed());
@@ -181,8 +187,7 @@ bool RaceRecorder::line(const std::string& text, double now) {
     if (text.rfind("//ktx race ", 0) != 0) return false;
     const std::string what = text.substr(11);
     if (what.rfind("start", 0) == 0) {
-        run_ = {};
-        ended_ = false;
+        drop();  // the server says nothing when a run fails: the next one just starts
         on_ = true;
         began_ = now;
         int weapon = 0, early = 0;
@@ -190,17 +195,27 @@ bool RaceRecorder::line(const std::string& text, double now) {
         if (std::sscanf(what.c_str(), "start %d %d %31s", &weapon, &early, date) == 3) run_.date = date;
     } else if (what.rfind("end", 0) == 0 && on_) {
         float time = 0;
+        if (std::sscanf(what.c_str(), "end %f", &time) != 1 || !std::isfinite(time) || time <= 0) return drop(), true;
         on_ = false;
-        ended_ = std::sscanf(what.c_str(), "end %f", &time) == 1 && std::isfinite(time) && time > 0;
-        run_.time = ended_ ? time : 0;
+        run_.time = time;
+        done_ = std::move(run_);
+        run_ = {};
     }
     return true;
+}
+
+void RaceRecorder::drop() {
+    if (on_ && run_.length() >= 1) done_ = std::move(run_);
+    on_ = false;
+    run_ = {};
 }
 
 void RaceRecorder::frame(double now, const float* at, const float* velocity, float yaw, float pitch, uint8_t keys) {
     if (!on_) return;
     const float t = static_cast<float>(now - began_);
     if (t > kLongest) return drop();
+    // Fell or gave up: the server puts the player back at the start.
+    if (!run_.steps.empty() && distance(run_.steps.back().at, at) > 200 && distance(run_.steps.front().at, at) < 160) return drop();
     if (!run_.steps.empty() && keys == run_.steps.back().keys && t - run_.steps.back().t < kEvery) return;
     RaceStep s;
     s.t = std::max(t, 0.0f);
@@ -213,9 +228,7 @@ void RaceRecorder::frame(double now, const float* at, const float* velocity, flo
 }
 
 std::optional<RaceRun> RaceRecorder::take() {
-    if (!ended_) return std::nullopt;
-    ended_ = false;
-    return std::move(run_);
+    return std::exchange(done_, std::nullopt);
 }
 
 }  // namespace qw

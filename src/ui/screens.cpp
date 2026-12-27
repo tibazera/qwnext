@@ -180,6 +180,7 @@ const char* optionHint(const std::string& cmd) {
         {"gl_consolefont", "The letters of the console, the chat and the HUD. Off: the text font. More of them go in qw/textures/charsets."},
         {"teamcolor", "Paints your whole team in one color, only on your screen."},
         {"enemycolor", "Paints every enemy in one color, only on your screen."},
+        {"video_test", "Tries the presets below on a map, from the prettiest down, and stays with the first that runs smoothly here."},
         {"r_newart", "Map, weapons, items and players together."},
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
         {"vsync", "On avoids tearing, but adds mouse delay."},
@@ -460,6 +461,8 @@ struct Screens::Impl {
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
     bool museum = false;  // its map is here
+    bool testOffer = false;
+    std::string versionHere, versionThere, versionState;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -640,6 +643,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("test_offer", &m.testOffer);
+    mc.Bind("version_here", &m.versionHere);
+    mc.Bind("version_there", &m.versionThere);
+    mc.Bind("version_state", &m.versionState);
     mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
     mc.Bind("quit_text", &m.quitText);
@@ -722,6 +729,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         j.RegisterMember("play", &JumpCourse::play);
         j.RegisterMember("watch", &JumpCourse::watch);
         j.RegisterMember("speeds", &JumpCourse::speeds);
+        j.RegisterMember("last", &JumpCourse::last);
         j.RegisterMember("missing", &JumpCourse::missing);
         j.RegisterMember("sel", &JumpCourse::sel);
     }
@@ -1128,6 +1136,20 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setVersion(const std::string& here, const std::string& there, const std::string& state) {
+    sync(impl_->menuModel, "version_here", impl_->versionHere, here);
+    sync(impl_->menuModel, "version_there", impl_->versionThere, there);
+    sync(impl_->menuModel, "version_state", impl_->versionState, state);
+}
+void Screens::setTestOffer(bool on) {
+    impl_->testOffer = on;
+    impl_->menuModel.DirtyVariable("test_offer");
+}
+std::string Screens::presetName(const std::string& id) const {
+    for (size_t k = 0; k < std::size(kPresets); k++)
+        if (id == kPresets[k].first) return std::to_string(k + 1) + "/8 " + impl_->t(kPresets[k].second);
+    return id;
+}
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
@@ -1164,10 +1186,10 @@ void Screens::setConfigs(std::vector<Config> files, const std::string& loaded) {
     sync(m.menuModel, "cfg_now", m.configLoaded, loaded);
 }
 std::string Screens::nameLine() const { return impl_->nameLine(); }
-void Screens::showConfigs() {
+void Screens::showSettings(const std::string& tab) {
     Impl& m = *impl_;
     m.cfgQuery.clear();
-    m.stab = "cfgs";
+    m.stab = tab;
     sync(m.menuModel, "page", m.page, std::string("settings"));
     for (const char* v : {"stab", "cfg_query"}) m.menuModel.DirtyVariable(v);
     m.optsFresh = 4;
@@ -1490,6 +1512,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Enemy skin with pentagram", "enemypentskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
             // from the prettiest to the plainest
+            step("video", "Choose for this PC", m.t("Test"), "", "video_test"),
             presetRow(7), presetRow(6), presetRow(5), presetRow(4), presetRow(3), presetRow(2), presetRow(1), presetRow(0),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;

@@ -668,8 +668,8 @@ const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& mo
 // SceneEntity::hang. BOX: mins and maxs of the model.
 static void hangOn(const SceneEntity& se, const float box[6], DrawEntity& de) {
     const float x = box[3] - box[0], y = box[4] - box[1], z = box[5] - box[2];
-    const float yaw = se.angles[1] + (se.sideways ? y > x ? 180.0f : -90.0f : 0.0f);
-    const float wide = se.sideways ? std::max(x, y) : y, deep = se.sideways ? std::min(x, y) : x;
+    const float yaw = se.angles[1] + (se.sideways ? y > x ? 180.0f : -90.0f : 0.0f) + se.turned;
+    const float wide = se.turns ? std::hypot(x, y) : se.sideways ? std::max(x, y) : y, deep = se.turns ? 0 : se.sideways ? std::min(x, y) : x;
     de.length = std::min({se.hang[0] / std::max(wide, 1.0f), se.hang[1] / std::max(z, 1.0f), 36 / std::max(deep, 1.0f), 4.0f});
     de.angles[0] = de.angles[2] = 0, de.angles[1] = yaw;
     const float a = yaw * 3.14159265f / 180, mid[3] = {(box[0] + box[3]) / 2 * de.length, (box[1] + box[4]) / 2 * de.length, (box[2] + box[5]) / 2 * de.length};

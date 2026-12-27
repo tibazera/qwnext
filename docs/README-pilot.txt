@@ -21,4 +21,4 @@ Trouble
   In a command prompt, in the folder: qwnext.exe > log.txt 2>&1
   Send log.txt, qwnext\configs\slow-fps.txt (if it is there), your graphics card and what you did.
 
-This is a test version: please do not pass it on.
+This is a test version. It updates itself: a new one is fetched when the client opens; the last line of Home says which you have.

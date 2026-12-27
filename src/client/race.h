@@ -35,6 +35,9 @@ struct RaceRun {
     float time = 0;                        // the server's; 0: did not get to the end
     std::vector<RaceStep> steps;
 
+    bool finished() const { return time > 0; }
+    float length() const { return finished() || steps.empty() ? time : steps.back().t; }
+    bool before(const RaceRun& other) const;  // in a list: the best time first, then what did not finish, the newest first
     std::vector<RaceJump> jumps() const;
     size_t stepAt(float t) const;          // the last step at or before t
     RaceStep at(float t) const;            // between two steps, for a picture that moves smoothly
@@ -56,13 +59,14 @@ public:
     // A line the server put in the console. true: it was one of a race.
     bool line(const std::string& text, double now);
     void frame(double now, const float* at, const float* velocity, float yaw, float pitch, uint8_t keys);
-    void drop() { on_ = false; run_ = {}; }  // left the game, or the map changed
+    void drop();  // left the game: what there is of the run is kept as one that did not finish
     bool running() const { return on_; }
     const RaceRun& run() const { return run_; }
-    std::optional<RaceRun> take();  // a run that has just ended
+    std::optional<RaceRun> take();  // a run that has just ended, at the finish or not (time 0)
 
 private:
-    bool on_ = false, ended_ = false;
+    bool on_ = false;
+    std::optional<RaceRun> done_;
     double began_ = 0;
     RaceRun run_;
 };

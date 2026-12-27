@@ -59,6 +59,7 @@
 #include "client/director.h"
 #include "client/gallery.h"
 #include "client/race.h"
+#include "client/video_test.h"
 #include "client/figure.h"
 #include "client/viewkick.h"
 #include "client/fchecks.h"
@@ -338,6 +339,8 @@ int main(int argc, char** argv) {
     struct { std::string map, which; } raceWatch;  // race_watch: until its map is here
     struct { std::vector<qw::RaceJump> jumps, best; bool known = false; double next = 0, until = 0; } raceLive;  // race_speeds; known: best was looked for
     bool raceLined = false;  // we stood in the line-up before the replay
+    std::string raceMap;    // where the run going on began
+    double raceSeen = -1;  // when the last one ended: for a while Esc opens its page
     qw::RaceRecorder racing;  // the speed jump run going on
     struct { std::string map; int route = 1, now = 0, tries = 0; double next = 0; } jumpTo;  // speedjump MAP [N]: until we stand in the line-up; now: the route the server has, -1 not in race mode, 0 not known
     std::pair<int, int> ptracked{-1, -1};  // the server and the player it was last told we follow
@@ -474,6 +477,8 @@ int main(int argc, char** argv) {
     std::map<std::string, std::string> qtvPasswords;  // by address, as typed in qtvplay
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
+    std::optional<qw::VideoTest> trial;  // video_test is running
+    qw::Settings trialBefore;
     static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
     bool joinBestRoute = false;  // connectbr
     std::optional<bool> joinAsSpectator;  // the role of the next connect only (join / observe ADDRESS), instead of the setting
@@ -629,6 +634,7 @@ int main(int argc, char** argv) {
         menu.open = true;
     };
     SDL_StartTextInput(win);
+    std::function<void(bool)> endTrial;  // video_test: true = stopped before its end
     qw::Console console;
     console.print("QWNext: console. Type help for the commands.");
     const std::filesystem::path historyFile = qw::utf8Path(settingsPath).parent_path() / "console_history.txt";
@@ -756,7 +762,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "video_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -971,7 +977,9 @@ int main(int argc, char** argv) {
         std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(qw::kPlayerColors[std::clamp(c, 0, qw::kLastColor)].rgb));
         return c >= 0 && c < 14 ? std::string(kColor[c]) : std::string(css);
     };
-    // Speed jump. Each run that got to the end is a file: qwnext/races/MAP/DATE.run
+    // Speed jump. Each run is a file: qwnext/races/MAP/DATE.run
+    bool jumpsListed = false;
+    std::pair<std::string, std::string> jumpPick;  // map and name of the course chosen in the Speed Jump page
     const auto raceFolder = [&](const std::string& map) { return qw::utf8Path(basedir + "/" + qw::kOwnFolder + "/races") / qw::utf8Path(map); };
     const auto racesOf = [&](const std::string& map) {  // the best time first
         std::vector<qw::RaceRun> runs;
@@ -981,7 +989,7 @@ int main(int argc, char** argv) {
             std::ifstream in(it->path(), std::ios::binary);
             if (auto run = qw::RaceRun::parse({std::istreambuf_iterator<char>(in), {}})) runs.push_back(std::move(*run));
         }
-        std::stable_sort(runs.begin(), runs.end(), [](const qw::RaceRun& a, const qw::RaceRun& b) { return a.time < b.time; });
+        std::stable_sort(runs.begin(), runs.end(), [](const qw::RaceRun& a, const qw::RaceRun& b) { return a.before(b); });
         return runs;
     };
     const auto routesOf = [&](const std::string& map) {
@@ -991,7 +999,7 @@ int main(int argc, char** argv) {
     };
     const auto raceDone = [&](qw::RaceRun run) {
         if (!assets || run.steps.size() < 2 || !cvarInt("race_save")) return;
-        run.map = utf8(qw::utf8Path(assets->map()).stem());
+        run.map = raceMap.empty() ? utf8(qw::utf8Path(assets->map()).stem()) : raceMap;
         run.player = settings.name;
         const auto routes = routesOf(run.map);
         const qw::RaceRoute* route = qw::raceRouteOf(routes, run);
@@ -999,9 +1007,10 @@ int main(int argc, char** argv) {
         run.route = route ? route->name : qw::ownRoute(known, run, run.map);
         if (run.date.size() != 14 || run.date.find_first_not_of("0123456789") != std::string::npos) run.date = std::to_string(SDL_GetTicksNS());
         float best = 0;
-        for (const qw::RaceRun& r : known) if (r.route == run.route && (!best || r.time < best)) best = r.time;
+        for (const qw::RaceRun& r : known) if (r.finished() && r.route == run.route && (!best || r.time < best)) best = r.time;
         char text[160];
-        if (!best) std::snprintf(text, sizeof text, "%.3f, the first time here", static_cast<double>(run.time));
+        if (!run.finished()) std::snprintf(text, sizeof text, "%.1f s, did not finish", static_cast<double>(run.length()));
+        else if (!best) std::snprintf(text, sizeof text, "%.3f, the first time here", static_cast<double>(run.time));
         else std::snprintf(text, sizeof text, "%.3f, %s by %.3f", static_cast<double>(run.time), run.time < best ? "your new record" : "behind your record", static_cast<double>(std::fabs(run.time - best)));
         console.print(run.route + ": " + text);
         std::string speeds;
@@ -1011,15 +1020,21 @@ int main(int argc, char** argv) {
         const auto dir = raceFolder(run.map);
         std::filesystem::create_directories(dir, ec);
         std::ofstream out(dir / qw::utf8Path(run.date + ".run"), std::ios::binary);
-        if (!(out << run.text())) console.print("the run could not be saved in " + utf8(dir));
+        if (!(out << run.text())) { console.print("the run could not be saved in " + utf8(dir)); return; }
+        size_t tries = !run.finished();  // of those that did not finish, the last five of a course stay
+        for (const qw::RaceRun& r : known)
+            if (!r.finished() && r.route == run.route && r.date != run.date && ++tries > 5 && r.date.find_first_not_of("0123456789") == std::string::npos) std::filesystem::remove(dir / qw::utf8Path(r.date + ".run"), ec);
+        jumpPick = {run.map, run.route}, jumpsListed = false;
+        raceSeen = SDL_GetTicksNS() / 1e9;
+        char took[48];
+        std::snprintf(took, sizeof took, run.finished() ? "%.3f" : "%.1f s", static_cast<double>(run.length()));
+        notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, (run.finished() ? "" : screens->translated("Did not finish") + ": ") + took + ". " + screens->translated("Esc: see this run again")});
     };
     const auto leaveReplay = [&] {
         if (raceView && raceLined) firedTriggers.push_back("race_ready");
         raceView.reset();
         raceWatch = {};
     };
-    bool jumpsListed = false;
-    std::pair<std::string, std::string> jumpPick;  // map and name of the course chosen in the Speed Jump page
     static constexpr const char* kJumpMaps[] = {"ztricks", "zjumps", "slide", "race", "hoppa", "escape", "speedrush", "rawspeed", "rampcity", "dungeonsurf", "subslide", "slstart", "2bfree", "shifter", "rj3"};
     const auto listJumps = [&] {
         std::map<std::string, std::vector<qw::RaceRoute>> maps;  // those with courses, and those with times
@@ -1040,15 +1055,19 @@ int main(int argc, char** argv) {
                 if (std::none_of(routes.begin(), routes.end(), [&](const qw::RaceRoute& known) { return known.name == r.route; })) routes.push_back({r.route, {}, 0});
             const bool missing = std::find(here.begin(), here.end(), map + ".bsp") == here.end() && std::find(here.begin(), here.end(), map) == here.end();
             for (size_t i = 0; i < routes.size(); ++i) {
-                qw::JumpCourse row{map, routes[i].name, "", "", "race_pick " + map + " \"" + routes[i].name + "\"", missing || routes[i].nodes.empty() ? "" : "speedjump " + map + " " + std::to_string(i + 1), "", "", missing, false};
+                qw::JumpCourse row{map, routes[i].name, "", "", "race_pick " + map + " \"" + routes[i].name + "\"", missing || routes[i].nodes.empty() ? "" : "speedjump " + map + " " + std::to_string(i + 1), "", "", "", missing, false};
                 int count = 0;
+                std::string newest;
                 for (const qw::RaceRun& r : runs) {
-                    if (r.route != row.name || count++) continue;
+                    if (r.route != row.name) continue;
+                    if (const std::string see = missing ? "" : "race_watch " + map + " " + r.date; r.date > newest) newest = r.date, row.last = see;
+                    if (count++ || !r.finished()) continue;
                     char best[32];
                     std::snprintf(best, sizeof best, "%.3f", static_cast<double>(r.time));
                     row.best = best, row.watch = missing ? "" : "race_watch " + map + " " + r.date;
                     for (const qw::RaceJump& j : r.jumps()) row.speeds += (row.speeds.empty() ? "" : "  ") + std::to_string(static_cast<int>(j.speed + 0.5f));
                 }
+                if (row.last == row.watch) row.last.clear();
                 if (count) row.runs = std::to_string(count);
                 rows.push_back(std::move(row));
             }
@@ -1068,11 +1087,12 @@ int main(int argc, char** argv) {
             for (const qw::RaceRun& r : times[at->map]) {
                 if (r.route != at->name || list.size() >= 100) continue;
                 char time[32], gap[32] = "";
-                std::snprintf(time, sizeof time, "%.3f", static_cast<double>(r.time));
-                if (best > 0) std::snprintf(gap, sizeof gap, "+%.3f", static_cast<double>(r.time - best));
+                std::snprintf(time, sizeof time, r.finished() ? "%.3f" : "%.1f s", static_cast<double>(r.length()));
+                if (!r.finished()) std::snprintf(gap, sizeof gap, "%s", screens->translated("not finished").c_str());
+                else if (best > 0) std::snprintf(gap, sizeof gap, "+%.3f", static_cast<double>(r.time - best));
                 else best = r.time;
                 const std::string& d = r.date;  // 20261226200159
-                list.push_back({std::to_string(list.size() + 1), time, gap, d.size() == 14 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) + " " + d.substr(8, 2) + ":" + d.substr(10, 2) : "",
+                list.push_back({r.finished() ? std::to_string(list.size() + 1) : "-", time, gap, d.size() == 14 ? d.substr(0, 4) + "-" + d.substr(4, 2) + "-" + d.substr(6, 2) + " " + d.substr(8, 2) + ":" + d.substr(10, 2) : "",
                                 std::to_string(static_cast<int>(r.topSpeed() + 0.5f)), at->missing ? "" : "race_watch " + at->map + " " + d});
             }
         }
@@ -2337,7 +2357,7 @@ int main(int argc, char** argv) {
             for (size_t i = 0; i < runs.size(); ++i) {
                 const qw::RaceRun& r = runs[i];
                 char line[96];
-                std::snprintf(line, sizeof line, "%3zu %9.3f  top speed %4.0f  %zu jumps  ", i + 1, static_cast<double>(r.time), static_cast<double>(r.topSpeed()), r.jumps().size());
+                std::snprintf(line, sizeof line, "%3zu %9.3f%s  top speed %4.0f  %zu jumps  ", i + 1, static_cast<double>(r.length()), r.finished() ? "" : " (not finished)", static_cast<double>(r.topSpeed()), r.jumps().size());
                 console.print(line + r.route);
             }
             if (runs.empty()) console.print("no times on " + map + " yet");
@@ -2491,6 +2511,30 @@ int main(int argc, char** argv) {
             if (c == "m_yaw") std::snprintf(b, sizeof b, "m_yaw %g", settings.mYaw);
             else std::snprintf(b, sizeof b, "%s %d", c.c_str(), c == "con_notifytime" ? settings.notifyTime : settings.notifyLines);
             console.print(b);
+        } else if (c == "video_test") {  // which preset this PC carries (video_test.h)
+            std::error_code ec;
+            const auto note = qw::utf8Path(settingsPath).parent_path() / "video-test.txt";
+            if (w.size() == 2 && w[1] == "no") {  // the question of the Home page, answered
+                std::ofstream(note, std::ios::app) << "not wanted\n";
+                screens->setTestOffer(false);
+                return;
+            }
+            if (w.size() != 1) { console.print("usage: video_test"); return; }
+            if (trial) return;
+            if (hasSource() && localServer.address().empty()) { menu.status = screens->translated("Leave the server or the demo first"); console.print(menu.status); return; }
+            const char* const kMaps[] = {"dm3", "dm2", "dm4", "dm6", "e1m2", "start"};
+            const auto map = std::find_if(std::begin(kMaps), std::end(kMaps), [&](const char* n) { return vfs->read(std::string("maps/") + n + ".bsp").has_value(); });
+            if (map == std::end(kMaps)) { console.print("video_test: no map to test on"); return; }
+            const qw::Settings before = settings;
+            runCommand({"map", *map});
+            if (!hasSource()) return;  // it has said why
+            const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
+            trialBefore = before;
+            trial.emplace().start(mode ? mode->refresh_rate : 60, SDL_GetTicksNS() / 1e9);
+            menu.open = console.open = false;
+            screens->setTestOffer(false);
+            runCommand({"gfx_preset", trial->preset()});
+            r->setVsync(false);
         } else if (c == "gfx_preset") {  // a set of the visual options at once (the menu's "Predefinição")
             static const std::map<std::string, const char*> presets = {
                 {"competitivo", "r_msaa 0; r_shadows 0; gl_caustics 0; r_refraction 0; gl_coronas 0; r_anisotropy 1; r_newart 0; r_fastsky 1; r_drawflat 0; r_fastturb 1; r_dynamic 0; r_particles 1; r_bloom 0; r_colorlights 0; r_sky3d 0; r_wateralpha 1; r_drawviewmodel 1; r_fullbright 0; cl_muzzleflash 1; r_explosionlight 1; r_rocketlight 1"},
@@ -2510,7 +2554,11 @@ int main(int argc, char** argv) {
             const auto it = w.size() == 2 ? presets.find(en == english.end() ? w[1] : en->second) : presets.end();
             if (it == presets.end()) { console.print("usage: gfx_preset fastest | fast | faithful | clear | medium | eyecandy | higheyecandy | maximum"); return; }
             for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "gl_powerupshells 0"}) runCommand(qw::Console::split(st));  // what only some of them change
-            for (const std::string& st : qw::Console::statements(it->second)) runCommand(qw::Console::split(st));
+            for (const std::string& st : qw::Console::statements(it->second)) {
+                if (st.find("r_newart 1") != std::string::npos) {  // with new art: the remastered or the new, whichever is worn stays
+                    if (!(settings.newWorld | settings.newWeapons | settings.newItems | settings.newPlayers)) runCommand({"r_newart", "2"});
+                } else runCommand(qw::Console::split(st));
+            }
             if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
             settings.gfxPreset = it->first;
             saveSettings();
@@ -2573,7 +2621,7 @@ int main(int argc, char** argv) {
         } else if (c == "cfg_menu") {
             menu.open = true;
             console.open = false;
-            screens->showConfigs();
+            screens->showSettings("cfgs");
         } else if (c == "cfg_import") {  // the system's window to choose a file; the answer comes later, from any thread
             static const SDL_DialogFileFilter kCfg[] = {{"Quake config", "cfg"}};
             SDL_ShowOpenFileDialog([](void* to, const char* const* files, int) {
@@ -3315,6 +3363,7 @@ int main(int argc, char** argv) {
         if (updatedTo.empty() && cvarInt("cl_update") && selftest <= 0 && !timedemo && pageOut.empty()) updater->check();
     }
 #endif
+    screens->setVersion(QWNEXT_VERSION, "", updater ? "" : "source");
     if (!updatedTo.empty()) menu.status = "Updated to QWNext " + updatedTo;
     // A new version: found when the client opens or by the command "update"; fetched and installed only with no game open.
     auto followUpdate = [&] {
@@ -3329,8 +3378,13 @@ int main(int argc, char** argv) {
                                    : now == S::Failed && updateAsked ? "Update: " + updater->error() : now == S::Current && updateAsked ? "QWNext " QWNEXT_VERSION " is the last version" : "";
             if (!what.empty()) console.print(what);
             if (!what.empty() && !hasSource()) menu.status = what;
+            else if (!what.empty()) notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, what});
             if (now == S::Current || now == S::Failed) updateAsked = false;
+            const bool fresh = now == S::Found || now == S::Fetching || now == S::Ready;
+            screens->setVersion(QWNEXT_VERSION, fresh ? updater->release().version : "", now == S::Checking || now == S::Fetching ? "busy" : now == S::Current ? "last" : "");
         }
+        static Uint64 looked = SDL_GetTicksNS();  // a client that stays open looks again every half an hour
+        if (const Uint64 t = SDL_GetTicksNS(); t - looked > 1800ull * 1000000000 && cvarInt("cl_update") && (now == S::Current || now == S::Failed || now == S::Idle)) looked = t, updater->check();
         if (hasSource() || !go) return;
         if (now == S::Found) updater->fetch();
         if (now != S::Ready || console.open) return;
@@ -3344,6 +3398,32 @@ int main(int argc, char** argv) {
         relaunch.args.insert(relaunch.args.end(), {"--updated", updater->release().version});
         quit = true;
     };
+    endTrial = [&](bool stopped) {
+        const qw::VideoTest t = *std::exchange(trial, std::nullopt);
+        const std::string why = stopped && !hasSource() ? menu.status : "";
+        if (stopped) settings = trialBefore, drawAsSet(), saveSettings();
+        else runCommand({"gfx_preset", t.chosen});
+        r->setVsync(settings.vsync);
+        std::string told = screens->translated("Test stopped: everything is as it was");
+        if (!stopped) {
+            int pw = 0, ph = 0, fps = 0;
+            SDL_GetWindowSizeInPixels(win, &pw, &ph);
+            const std::string size = std::to_string(pw) + "x" + std::to_string(ph);
+            std::ofstream note(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", std::ios::app);
+            note << size << ", goal " << static_cast<int>(t.goal) << ':';
+            for (const auto& [preset, got] : t.results) { note << ' ' << preset << ' ' << got; if (preset == t.chosen) fps = got; }
+            note << ", chosen " << t.chosen << '\n';
+            told = screens->translated("Best for this PC") + ": " + screens->presetName(t.chosen) + ", " + std::to_string(fps) + " FPS, " + size + ". " + screens->translated("To keep it: Save");
+        }
+        closeSource("");
+        menu.status = why.empty() ? told : why;
+        screens->showSettings("video");
+        console.print(menu.status);
+    };
+    {
+        std::error_code ec;
+        screens->setTestOffer(!std::filesystem::exists(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", ec));
+    }
     while (!quit) {
         if (updater) followUpdate();
         int most = settings.maxFps;
@@ -3354,6 +3434,7 @@ int main(int argc, char** argv) {
             const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(win));
             most = cvarInt("cl_maxfps_menu") >= 30 ? cvarInt("cl_maxfps_menu") : mode && mode->refresh_rate >= 30 ? static_cast<int>(mode->refresh_rate + 0.5f) : 60;
         }
+        if (trial) most = 0;
         if (most && (selftest <= 0 || capped) && !timedemo && !film) {  // cl_maxfps: wait before reading the input, so the wait is no aiming delay
             static Uint64 next = 0;
             const Uint64 now = SDL_GetTicksNS(), slice = 1000000000ull / most;
@@ -3366,7 +3447,7 @@ int main(int argc, char** argv) {
             }
             if (!sendOnly) next = qw::nextDue(next, now, slice);
         }
-        if (selftest <= 0 && !timedemo && pageOut.empty() && !film && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
+        if (selftest <= 0 && !timedemo && pageOut.empty() && !film && !trial && cvarInt("sys_inactivesleep")) {  // nobody looks: leave the processor and the card to others
             const SDL_WindowFlags seen = SDL_GetWindowFlags(win);
             if (seen & SDL_WINDOW_MINIMIZED) SDL_Delay(50);
             else if (!(seen & SDL_WINDOW_INPUT_FOCUS)) SDL_Delay(20);
@@ -3610,9 +3691,14 @@ int main(int argc, char** argv) {
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
                 const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos", jumpList = menu.open && screens->page() == "jump";
-                if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
+                if (ev.key.key == SDLK_ESCAPE && trial) endTrial(true);
+                else if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
                 else if (ev.key.key == SDLK_ESCAPE) {
-                    if (!ev.key.repeat && !((list || options || demoList || jumpList) && screens->searchBack(true)) && hasSource()) menu.open = !menu.open;
+                    if (!ev.key.repeat && !((list || options || demoList || jumpList) && screens->searchBack(true)) && hasSource()) {
+                        menu.open = !menu.open;
+                        if (menu.open && raceSeen >= 0 && SDL_GetTicksNS() / 1e9 - raceSeen < 30) screens->setPage("jump");
+                        raceSeen = -1;
+                    }
                 } else if (list) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_DOWN || ev.key.key == SDLK_UP) screens->moveServer(ev.key.key == SDLK_DOWN ? 1 : -1);
@@ -3923,9 +4009,10 @@ int main(int argc, char** argv) {
                         const qw::RaceRoute* route = qw::raceRouteOf(routes, racing.run());
                         const auto known = racesOf(map);
                         const std::string name = route ? route->name : qw::ownRoute(known, racing.run(), map);
-                        for (const qw::RaceRun& r : known) if (r.route == name) { raceLive.best = r.jumps(); break; }
+                        for (const qw::RaceRun& r : known) if (r.finished() && r.route == name) { raceLive.best = r.jumps(); break; }
                     }
                 }
+                if (racing.running() && racing.run().steps.size() < 3 && assets) raceMap = utf8(qw::utf8Path(assets->map()).stem());
                 if (auto run = racing.take()) raceDone(std::move(*run));
                 for (const std::string& name : session->takeEvents()) if (settings.aliases.contains(name)) firedTriggers.push_back(name);
                 showPrints(session->takePrints(), session->parser(), wall);
@@ -3958,11 +4045,12 @@ int main(int argc, char** argv) {
         if (sendOnly) continue;
         if (hudEditing && !hasSource()) hudEditing = false;
         if (!hasSource()) raceView.reset(), raceLined = false, racing.drop(), raceLive = {};
+        if (auto run = racing.take()) raceDone(std::move(*run));  // left in the middle of it
         if (!raceWatch.map.empty() && hasSource() && ready && assets && assets->world() && assets->map() == "maps/" + raceWatch.map + ".bsp") {
             const auto runs = racesOf(raceWatch.map);
             if (auto run = raceNamed(runs, raceWatch.which)) {
                 std::optional<qw::RaceRun> best;  // the record of the same course, unless it is the run itself: then the one after it
-                for (const qw::RaceRun& r : runs) if (!best && r.route == run->route && r.date != run->date) best = r;
+                for (const qw::RaceRun& r : runs) if (!best && r.finished() && r.route == run->route && r.date != run->date) best = r;
                 raceView = std::make_unique<qw::RaceView>(std::move(*run), std::move(best), qw::miniMapShape(*assets->world()));
                 if (raceLined) runText("race_break");  // or the countdown goes on under the replay
             }
@@ -4447,6 +4535,7 @@ int main(int argc, char** argv) {
                 centerUntil = wall + 2;
             }
             if (wall < centerUntil) hs.center = centerText;
+            if (trial) hs.center = screens->translated("Testing this PC") + "\n" + std::to_string(trial->step + 1) + " / " + std::to_string(qw::VideoTest::ladder().size()) + "\n" + screens->translated("Esc: stop");
             if (session && !session->active()) hs.center = session->progress();
             else if (hasSource() && assets && assets->loading() && assets->map().empty()) hs.center = "Loading the map...";
             if (settings.showSpeed && parser() && scene.tracked >= 0) {  // show_speed: units per second, ground plane
@@ -5738,6 +5827,12 @@ int main(int argc, char** argv) {
             }
         }
         ++frames;
+        if (trial) {
+            using Now = qw::VideoTest::Now;
+            const Now said = hasSource() ? trial->frame(SDL_GetTicksNS() / 1e9, worldUp && !assets->loading() && playing() && session->active()) : Now::Failed;
+            if (said == Now::Try) runCommand({"gfx_preset", trial->preset()}), r->setVsync(false);
+            else if (said != Now::Waiting) endTrial(said == Now::Failed);
+        }
         if (selftest <= 0 || capped) {  // under 600 fps for five seconds of play: a line in configs/slow-fps.txt says where the time went
             static struct { double at = 0, loop = 0, ui = 0, present = 0; unsigned n = 0; int lines = 0; } seen;
             const double t = SDL_GetTicksNS() / 1e9;

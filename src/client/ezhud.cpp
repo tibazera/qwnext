@@ -488,26 +488,28 @@ struct EzHud::Painter {
         const int style = whole(e, "style"), digits = std::clamp(whole(e, "digits"), 0, 6);
         const float k = scale(e);
         std::string t = std::to_string(style == 2 || style == 3 ? value : std::abs(value));
-        if (digits && t.size() > static_cast<size_t>(digits)) {
+        const size_t room = static_cast<size_t>(digits);
+        if (digits && t.size() > room && wide("hud_digits_trim") == 0) {
             const std::string sign = value < 0 && t[0] == '-' ? "-" : "";
-            const size_t keep = static_cast<size_t>(digits) - (digits > 1 ? sign.size() : 0);
-            t = wide("hud_digits_trim") == 0 ? sign + std::string(keep, '9') : sign + t.substr(t.size() - keep);
+            t = sign + std::string(room - (digits > 1 ? sign.size() : 0), '9');
         }
+        const float fit = digits && t.size() > room ? static_cast<float>(digits) / static_cast<float>(t.size()) : 1;  // ezQuake drops the first digits, and the 1000 of a warmup reads 000
         const bool small = style == 1 || style == 3;
         const float size = small ? 8.f : 24.f;
         const int n = static_cast<int>(t.size()), w = static_cast<int>((digits ? digits : n) * size * k), h = static_cast<int>(size * k);
         int x = 0, y = 0;
         if (!put(e, w, h, x, y) || !content) return;
         const char side = static_cast<char>(std::tolower(static_cast<unsigned char>(str(e, "align").empty() ? 'l' : str(e, "align")[0])));
-        const float spare = static_cast<float>(w) - static_cast<float>(n) * size * k;
+        const float each = size * k * fit, top = static_cast<float>(y) + size * k * (1 - fit) / 2;
+        const float spare = static_cast<float>(w) - static_cast<float>(n) * each;
         float at = static_cast<float>(x) + (side == 'r' ? spare : side == 'c' ? spare / 2 : 0);
         const std::string& own = low ? low_ : normal;
         for (char c : t) {
             if (small) {
                 if (style == 3 && c != '-') c = static_cast<char>(c - '0' + 18);  // the gold ones
-                letter(static_cast<unsigned char>(c | (low && own.empty() && style == 1 ? 128 : 0)), at, static_cast<float>(y), 8 * k, own.empty() ? Rgba{255, 255, 255, 255} : colour(own));
-            } else picture(std::string(low ? "anum_" : "num_") + (c == '-' ? "minus" : std::string(1, c)), at, static_cast<float>(y), size * k, size * k);
-            at += size * k;
+                letter(static_cast<unsigned char>(c | (low && own.empty() && style == 1 ? 128 : 0)), at, top, each, own.empty() ? Rgba{255, 255, 255, 255} : colour(own));
+            } else picture(std::string(low ? "anum_" : "num_") + (c == '-' ? "minus" : std::string(1, c)), at, top, each, each);
+            at += each;
         }
     }
     void icon(Element& e, const std::string& pic, int size, float u = 1) {

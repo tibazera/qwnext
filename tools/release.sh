@@ -14,5 +14,6 @@ printf 'version %s\nfile qwnext-win64.zip\nsha256 %s\nnotes %s\n' "$version" "$(
 cat dist/release/update.txt
 if [ "$2" = --publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "commit first" >&2; exit 1; }
-  gh release create "v$version" dist/release/qwnext-win64.zip dist/release/update.txt --title "QWNext $version" --notes "$notes"
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse @{u})" ] || { echo "push first: the tag is the source of what is published" >&2; exit 1; }
+  gh release create "v$version" --target "$(git rev-parse HEAD)" dist/release/qwnext-win64.zip dist/release/update.txt --title "QWNext $version" --notes "$notes"
 fi

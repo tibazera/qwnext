@@ -193,11 +193,11 @@ void drawJumpSpeeds(Overlay& o, const Font& font, float right, float top, float 
 
 void RaceView::eyes(Overlay& o, const Font& font, const Font& big, const Box& b, float u, const Translate& tr) const {
     const float line = static_cast<float>(font.lineHeight()), m = 18 * u;
-    drawJumpSpeeds(o, font, b.x + b.w - m, b.y + m, u, jumps_, other_ ? &theirs_ : nullptr, other_ && other_->time <= run_.time ? "record" : "second time", t, std::min<size_t>(jumps_.size(), 12), tr);
+    drawJumpSpeeds(o, font, b.x + b.w - m, b.y + m, u, jumps_, other_ ? &theirs_ : nullptr, other_ && (!run_.finished() || other_->time <= run_.time) ? "record" : "second time", t, std::min<size_t>(jumps_.size(), 12), tr);
     const Pen pen = penOf(o, b.x, b.y, b.w, b.h);
     const float bottom = b.y + b.h - 2 * line - 26 * u;
     pen.rect(b.x, bottom, b.w, b.y + b.h - bottom, {8, 11, 14, 176});
-    say(o, font, b.x + m, bottom + 8 * u, run_.route + "   " + run_.player + "   " + number(t, 2) + " / " + number(run_.time, 3) + "   " + number(rate, rate < 0.5f ? 2 : rate < 1 ? 1 : 0) + "x", kText);
+    say(o, font, b.x + m, bottom + 8 * u, run_.route + "   " + run_.player + "   " + number(t, 2) + " / " + number(run_.length(), 3) + (run_.finished() ? "" : " " + tr("did not finish")) + "   " + number(rate, rate < 0.5f ? 2 : rate < 1 ? 1 : 0) + "x", kText);
     say(o, font, b.x + m, bottom + 12 * u + line, tr("Space pause   Left Right 0.25 s   Up Down jump   1 2 3 speed   R again   Esc leave"), kDim);
     const float bar = 5 * u, share = length() > 0 ? t / length() : 0;
     pen.rect(b.x, b.y + b.h - bar, b.w, bar, kSlot);
@@ -258,7 +258,7 @@ void RaceView::above(Overlay& o, const Font& font, const Font& big, const Box& b
     legend(tr("ring: jump"), kText);
     legend(tr("A push"), kLeft);
     legend(tr("D push"), kRight);
-    if (other_) legend(tr(other_->time <= run_.time ? "green line: record" : "green line: second time"), faded(kGood, 0.7f));
+    if (other_) legend(tr(!run_.finished() || other_->time <= run_.time ? "green line: record" : "green line: second time"), faded(kGood, 0.7f));
 }
 
 void RaceView::keys(Overlay& o, const Font& font, const Font& big, const Box& b, float u, const Translate& tr) const {

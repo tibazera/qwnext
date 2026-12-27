@@ -34,18 +34,19 @@
       <div class="sv-now"><span class="sv-map">{{ jump_now.map }}</span><span class="sv-state">{{ jump_now.best }}</span></div>
       <div class="sv-go">
         <button id="jp-play" class="primary" data-if="jump_now.play != ''" data-event-click="action('cmd', jump_now.play)">Run</button>
-        <button id="jp-watch" data-if="jump_runs.size > 0" data-event-click="action('cmd', jump_now.watch)">Watch the record</button>
+        <button id="jp-watch" data-if="jump_now.watch != ''" data-event-click="action('cmd', jump_now.watch)">Watch the record</button>
+        <button id="jp-last" data-if="jump_now.last != ''" data-event-click="action('cmd', jump_now.last)">Watch the last run</button>
       </div>
       <div class="sv-none" data-if="jump_now.missing">This map is not on this computer. Put its .bsp in qwnext/maps.</div>
       <div class="sv-scroll">
         <div class="sv-sec">Times</div>
-        <div class="sv-none" data-if="jump_runs.size == 0">None yet. Every run that gets to the end is written down here.</div>
+        <div class="sv-none" data-if="jump_runs.size == 0">None yet. Click Run: every try is kept, also one that does not get to the end.</div>
         <wtrow class="jp-run" data-for="r : jump_runs" data-event-click="action('cmd', r.cmd)">
           <span class="jp-place">{{ r.place }}</span><span class="jp-time">{{ r.time }}</span><span class="jp-gap">{{ r.gap }}</span><span class="w-name jp-date">{{ r.date }}</span><span class="w-num">{{ r.top }}</span>
         </wtrow>
         <div data-if="jump_now.speeds != ''"><div class="sv-sec">Speed at each jump of the record</div><div class="sv-text">{{ jump_now.speeds }}</div></div>
       </div>
-      <div class="sv-keys">A click on a time shows that run again.</div>
+      <div class="sv-keys">A click on a run shows it again.</div>
     </div>
   </div>
 </div>

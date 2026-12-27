@@ -5,6 +5,7 @@ O cliente procura uma versão nova quando abre. Se houver, baixa, confere, troca
 ## Para o jogador
 
 - **Menu:** Settings, Interface, "New versions of QWNext": `Install by itself` (padrão, `cl_update 1`), `Ask me` (`2`, só avisa) ou `Off` (`0`, nem procura). A linha abaixo procura na hora, igual ao comando `update`.
+- **Na Home:** a última linha da coluna da direita mostra a versão, com "Look for updates", "Up to date", "Downloading..." ou, em laranja, "Update now"; um clique é o comando `update`. Depois de atualizar, o menu diz "Updated to QWNext X". Um cliente que fica aberto procura de novo a cada meia hora; se há jogo aberto, o aviso sai no canto da tela e a troca espera o fim.
 - **Nunca durante um jogo:** o download só começa e a troca só acontece sem servidor nem demo abertos. Se a partida começar durante o download, a troca espera ela acabar.
 - **O que muda:** `qwnext.exe`, `qwnext/ui`, `qwnext/server` e os textos de ajuda. `qwnext/configs`, mapas, texturas, demos e o resto da pasta do Quake ficam como estão.
 - **Sem internet ou sem versão nova:** nada aparece; só o comando `update` mostra o motivo.

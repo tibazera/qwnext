@@ -29,7 +29,7 @@ struct DemoFile {
 
 // The Speed Jump page.
 struct JumpCourse {
-    std::string map, name, best, runs, pick, play, watch, speeds;  // pick, play, watch: command lines
+    std::string map, name, best, runs, pick, play, watch, speeds, last;  // pick, play, watch, last: command lines; last: the newest run, if not the record
     bool missing = false, sel = false;                             // the map is not on this computer; the chosen one
     bool operator==(const JumpCourse&) const = default;
 };
@@ -95,6 +95,10 @@ public:
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
+    // The version, on the Home page: the newer one there is ("" = none known); state: "busy", "last" (looked, nothing newer), "source" (cannot update itself), "".
+    void setVersion(const std::string& here, const std::string& there, const std::string& state);
+    void setTestOffer(bool on);                          // the Home page asks whether to choose the graphics for this PC (video_test)
+    std::string presetName(const std::string& id) const;  // "7/8  High eyecandy"
     void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it
     void setBodies(std::vector<std::string> names);       // progs/players, for r_playermodel
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin
@@ -107,7 +111,7 @@ public:
         bool operator==(const Config&) const = default;
     };
     std::string nameLine() const;  // My configs, a name being typed: the line that Enter runs, "" = none is
-    void showConfigs();            // Settings, on My configs
+    void showSettings(const std::string& tab);  // "cfgs": My configs
     void setConfigs(std::vector<Config> files, const std::string& loaded);  // what cfg_load can open, and the last one it did
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer

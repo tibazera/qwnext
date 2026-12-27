@@ -1179,7 +1179,7 @@ def terrace(yaw):
     side = [i for i in range(n) if abs((360 * i / n + 180) % 360 - 180) < 126]
     BODY.ring(c, n, [(r, 0), (r + 22, 0), (r + 22, 8), (r, 8)], 'mb_white', 0.5, side)
     BODY.ring(c, n, [(r - 2, 40), (r + 24, 40), (r + 24, 50), (r - 2, 50)], 'mb_white', 0.5, side)
-    CLIP.ring(c, n, [(r + 6, 50), (r + 16, 50), (r + 16, roof), (r + 6, roof)], 'clip', 0.5)
+    CLIP.ring(c, n, [(r + 6, 50), (r + 16, 50), (r + 16, roof), (r + 6, roof)], 'clip', 0.5, side)
     for i in side:
         g = c.at(0, 0, 0, 360 * i / n)
         w = r * k
@@ -1256,7 +1256,9 @@ def check():
             w = f.o + pts[:, :1] * f.x + pts[:, 1:2] * f.y + pts[:, 2:] * UP
             if ((w @ n.T - d).max(1) < 0).any(): near.append(i)
         return near
-    for name, f, x in RACKS: assert not hits((x - 40, -208, 0), (x - 2, 208, 216), f), ('something in front of the board', name)
+    f = Frame(yaw=RAYS[4])  # the way back from the terrace, for a player: clip counts too
+    assert not hits((H + 20, -60, 1), (H + GATE + 200, 60, 70), f), 'the way out of the terrace is closed'
+    for name, f, x in RACKS: assert not hits((x - 110, -208, 0), (x - 2, 208, 216), f), ('something in front of the board', name)
     for e in ENTS:
         if e['classname'].startswith(('info_player', 'weapon_', 'item_')):
             o = np.array([float(v) for v in e['origin'].split()])

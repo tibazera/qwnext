@@ -26,4 +26,4 @@ Problemas
   No Prompt de Comando, dentro da pasta: qwnext.exe > log.txt 2>&1
   Mande o log.txt, qwnext\configs\slow-fps.txt (se existir), sua placa de vídeo e o que você fez.
 
-É uma versão de teste: não repasse, por favor.
+É uma versão de teste. Ela se atualiza sozinha: a nova é baixada quando o cliente abre; a última linha da Home diz qual você tem.

@@ -11,6 +11,7 @@
 #include "client/viewkick.h"
 #include "client/gallery.h"
 #include "client/race.h"
+#include "client/video_test.h"
 #include "client/director.h"
 #include "client/mouse.h"
 #include "client/match.h"
@@ -1557,7 +1558,52 @@ static void testRace() {
         b.time = 0;  // still running: only the start is known
         assert(qw::ownRoute({a}, b, "dm3") == "dm3");
     }
+    {  // falls: back at the start, and later leaves in the middle of another
+        qw::RaceRecorder r;
+        const float start[3] = {0, 0, 0}, still[3] = {0, 0, 0};
+        float here[3] = {0, 0, 0};
+        r.line("//ktx race start 0 0 20261227040000", 10);
+        for (int i = 0; i < 300; i++) here[0] = static_cast<float>(i * 4), r.frame(10 + i * 0.01, here, still, 0, 0, 0);
+        assert(r.running() && !r.take());
+        r.frame(13, start, still, 0, 0, 0);
+        const auto fell = r.take();
+        assert(!r.running() && fell && !fell->finished() && fell->length() > 2.9f && fell->steps.back().at[0] > 1000 && !r.take());
+        assert(!qw::RaceRun::parse(fell->text()));  // it has no map yet
+        r.line("//ktx race start 0 0 20261227040100", 20);
+        for (int i = 0; i < 150; i++) r.frame(20 + i * 0.01, start, still, 0, 0, 0);
+        r.line("//ktx race start 0 0 20261227040200", 22);
+        const auto next = r.take();
+        assert(next && next->date == "20261227040100" && r.running());
+        r.frame(22, start, still, 0, 0, 0);
+        r.drop();
+        assert(!r.take());  // nothing worth keeping
+        assert(run->before(*fell) && !fell->before(*run) && next->before(*fell));
+    }
     assert(!qw::RaceRun::parse("x") && !qw::RaceRun::parse("qwnext run 1\ntime nan\nmap a\nsteps\n"));
+}
+
+static void testVideoTest() {  // a PC of so many frames a second in each preset: which one is chosen
+    using Now = qw::VideoTest::Now;
+    const auto choose = [](std::vector<int> fps, float hz) {
+        qw::VideoTest t;
+        t.start(hz, 0);
+        double now = 0;
+        for (int loading = 0; loading < 50; loading++) assert(t.frame(now += 0.01, false) == Now::Waiting);
+        for (int k = 0; k < 1000000; k++) {
+            const Now said = t.frame(now += 1.0 / fps[t.step], true);
+            if (said == Now::Done) break;
+            assert(said != Now::Failed);
+        }
+        assert(std::abs(t.results[0].second - fps[0]) <= 2);
+        return t.chosen;
+    };
+    assert(choose({900, 1000, 1100, 1200, 1300, 1400}, 240) == "maximo");
+    assert(choose({200, 470, 500, 1200, 1300, 1400}, 240) == "eyecandy");
+    assert(choose({200, 245, 500, 1200, 1300, 1400}, 60) == "higheyecandy");
+    assert(choose({20, 30, 40, 50, 90, 80}, 144) == "competitivo");  // none reaches it: the fastest
+    qw::VideoTest stuck;
+    stuck.start(60, 0);
+    assert(stuck.frame(44, false) == Now::Waiting && stuck.frame(46, false) == Now::Failed);
 }
 
 static void testGallery() {
@@ -1588,7 +1634,7 @@ static void testGallery() {
         return -1;
     };
     const int gold = find("progs/v_rock2.mdl", 5);
-    assert(gold >= 0 && std::abs(all[gold].at[0] - 84) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", 4)].at[1] && all[gold].at[2] == 8 + 168);  // who looks east sees Quake's on the left, to the north
+    assert(gold >= 0 && std::abs(all[gold].at[0] - 40) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", 4)].at[1] && all[gold].at[2] > all[find("progs/g_rock2.mdl", 2)].at[2] && all[gold].at[2] < 208);  // who looks east sees Quake's on the left, to the north
     for (size_t i = 0; i < all.size(); i++) {  // each is hit from the front, from near and far, and not from behind
         const auto& p = all[i];
         const float yaw = p.yaw * 3.14159265f / 180;
@@ -1607,7 +1653,15 @@ static void testGallery() {
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
     // no rack holds more than it has room for
     for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
-    for (const auto& p : qw::galleryPieces(g)) assert(std::hypot(p.at[0] - (p.yaw == 180 ? 100 : 0), p.at[1] - (p.yaw == 180 ? 0 : 500)) + p.wide / 2 < 208);
+    for (const auto& p : qw::galleryPieces(g)) assert(std::abs(p.yaw == 180 ? p.at[1] : p.at[0]) + p.wide / 2 < 208 && p.at[2] < 8 + 200);
+    {  // and nothing meets what turns beside it
+        const auto full = qw::galleryPieces(g);
+        const auto turning = qw::galleryEntities(3, g);
+        for (size_t i = 0; i < full.size(); i++)
+            for (size_t j = 0; j < i; j++)
+                if (full[i].yaw == 180 && full[j].yaw == 180 && std::abs(full[i].at[2] - full[j].at[2]) < 40) assert(std::hypot(full[i].at[0] - full[j].at[0], full[i].at[1] - full[j].at[1]) >= 64 && full[i].wide >= 100);
+        assert(std::any_of(turning.begin(), turning.end(), [](const auto& e) { return e.turns && e.turned == 135; }));
+    }
     qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
     assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);
 }
@@ -3721,6 +3775,7 @@ int main() {
     testVisualCvars();
     testHudPresets();
     testGallery();
+    testVideoTest();
     testRace();
     testDirector();
     testPickViews();

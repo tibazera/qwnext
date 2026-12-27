@@ -38,6 +38,8 @@ struct SceneEntity {
     int xray = -1;        // gl_spec_xray: 0xRRGGBB of what a wall hides of it, -1 = nothing
     float hang[2] = {0, 0};  // on a rack of the museum: still, its middle at the origin, as large as fits in this width and height
     bool sideways = false;   // and with its longer side to the front
+    float turned = 0;        // degrees around its middle; then it fits whichever way it faces
+    bool turns = false;
 };
 
 // The two bodies a player may have: Quake's, with its weapon, and the one of vwep, that holds another model.
