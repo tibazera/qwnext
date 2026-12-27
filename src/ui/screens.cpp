@@ -1773,6 +1773,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("som", "Wind and water around you", "s_ambientlevel", var("s_ambientlevel"), {{"Off", "0"}, {"Soft", "0.15"}, {"As in Quake", "0.3"}, {"Loud", "0.6"}}),
             toggle("som", "Other runners in a race", "s_silent_racing", var("s_silent_racing") == "0", "Heard", "Silent"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
+            toggle("interface", "Messages of who watches on QTV", "ignore_qtv", var("ignore_qtv") != "0", "Hidden", "Shown"),
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),

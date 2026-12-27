@@ -786,6 +786,7 @@ After the shot, hide the weapon = Depois do tiro, esconder a arma
 Only in 1on1 = Só no 1on1
 Hide it behind the = Esconder atrás
 Jump swims up in water = Pulo sobe na água
+Messages of who watches on QTV = Mensagens de quem assiste pela QTV
 Messages of spectators = Mensagens de espectadores
 Hidden when I play = Ocultas se jogo
 Always hidden = Sempre ocultas

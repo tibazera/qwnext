@@ -492,6 +492,7 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 
 ## Chat: ignorar e gatilhos (`chatfilter.h`, `chatfilter.cpp`)
 
+- **`ignore_qtv 1`** esconde o que diz quem assiste pela QTV; **`messagemodeqtvtogame`** abre o chat com `say_game`; **`cl_warnexec 0`** cala o aviso de `exec` sem arquivo. Um nome com prefixo de ajuste do ezQuake (`graphicsName`: `gl_`, `cl_`, `sb_`, `qtv_`...) que não existe aqui nunca é mandado ao servidor.
 - **Ignorar:** `ignore NOME|USERID`, `unignore NOME|all`, `ignore_team TIME`, `unignore_team` e `ignorelist`; valem até fechar o jogo. `ignore_opponents 1` cala os adversários, `ignore_spec 1|2` os espectadores e `ignore_flood 1|2` a mesma linha repetida em `ignore_flood_duration` segundos (2 inclui o time). O time continua sendo ouvido, a não ser com `ignore_mode 1`.
 - **Gatilhos:** `msg_trigger ALIAS "TEXTO" [-l NÍVEL]` roda o alias quando uma linha do servidor contém o texto. Níveis: 0 itens, 1 mortes, 2 avisos (padrão), 3 chat. Ficam salvos e vêm no `importcfg`. `tp_msgtriggers 0` desliga; os rulesets smackdown, smackdrive, qcon e thunderdome também, para quem joga. Só rodam aliases do jogador, nunca os do servidor, e um chat com um pedido `f_*` não dispara nada.
 

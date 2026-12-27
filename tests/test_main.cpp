@@ -1240,6 +1240,7 @@ static void testSky() {
         bare[1].pixels = {5, 6, 5, 6}, full[2].width = 4, full[2].pixels.resize(8);
         assert(borrowTextures(bare, full) == 1 && bare[0].pixels == full[0].pixels && bare[1].pixels[1] == 6 && bare[2].pixels[0] == 7);
     }
+    assert(graphicsName("sb_findroutes") && graphicsName("qtv_adjustmaxspeed") && !graphicsName("switch") && !graphicsName("time5"));
     assert(graphicsName("gl_caustics") && graphicsName("vid_restart") && !graphicsName("ready") && !graphicsName("say") && !graphicsName("rpickup"));
     const Settings plain = Settings::parse("gfx_preset classico\n"), fine = Settings::parse("gfx_preset qwnext\nr_msaa 3\nr_anisotropy 32\n");
     assert(plain.msaa == 0 && plain.anisotropy == 1 && fine.msaa == 0 && fine.anisotropy == 16);
