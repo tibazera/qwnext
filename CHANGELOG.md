@@ -2,6 +2,15 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.4
+
+**New**
+- Optional art download: textures, models, skies and HUD (2.57 GB) can be downloaded from the menu, paused during a match and resumed later; the new art is available on the next map.
+- QTV matches now end when the match ends, instead of staying connected.
+- KTX countdown sounds play locally.
+- Industrial theme redesign: new layout for the menu, Home and settings.
+- Renderer: sky draws correctly after an outline pass.
+
 ## 0.1.3
 
 **New**
