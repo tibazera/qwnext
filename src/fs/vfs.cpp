@@ -73,6 +73,13 @@ namespace {
 bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p); }
 }  // namespace
 
+bool artInstalled(const fs::path& own) {
+    std::error_code ec;
+    for (const ArtPack& pack : kArtPacks)
+        if (fs::file_size(own / kArtFolder / pack.name, ec) != pack.size || ec) return false;
+    return true;
+}
+
 Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     std::vector<std::string> games;
     // The server names the game dir: accept only a single safe component.
@@ -123,11 +130,14 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
         std::sort(zips.rbegin(), zips.rend());  // the last name wins, as in Quake 3 and ezQuake
         for (const fs::path& z : zips) addZip(z);
     }
+    const auto own = anyCase(base_, kOwnFolder);
+    if (artInstalled(own))
+        for (const ArtPack& pack : kArtPacks) addZip(own / kArtFolder / pack.name, true);
 }
 
 // The central directory of a zip archive. ponytail: no zip64 and no encryption, which no .pk3 uses, and no pak.lst: every
 // .pk3 of the folder counts, in the order of the names.
-void Vfs::addZip(const fs::path& file) {
+void Vfs::addZip(const fs::path& file, bool art) {
     std::error_code ec;
     const auto fileSize = fs::file_size(file, ec);
     if (ec || fileSize < 22 || fileSize > UINT32_MAX) return;
@@ -149,17 +159,22 @@ void Vfs::addZip(const fs::path& file) {
         const size_t nameLen = le16(p + 28), next = p + 46 + nameLen + le16(p + 30) + le16(p + 32);
         if (p + 46 + nameLen > dir->size()) break;
         std::string name(reinterpret_cast<const char*>(&(*dir)[p + 46]), nameLen);
+        if (art) {
+            if (!name.starts_with("qwnext/") || !safeRelativePath(name.substr(7))) { p = next; continue; }
+            name.erase(0, 7);
+        }
         const uint32_t header = le32(&(*dir)[p + 42]);
         if (!(flags & 1) && (method == 0 ? packed == size : method == 8) && size <= kMaxEntry && packed <= kMaxEntry && header < fileSize && packed < fileSize - header)
-            zipEntries_.try_emplace(lower(std::move(name)), ZipEntry{static_cast<uint32_t>(zips_.size() - 1), header, packed, size, method == 8});
+            zipEntries_.try_emplace(lower(std::move(name)), ZipEntry{static_cast<uint32_t>(zips_.size() - 1), header, packed, size, method == 8, art});
         p = next;
     }
 }
 
-std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) const {
+std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath, bool artOnly) const {
     const auto it = zipEntries_.find(lowerPath);
     if (it == zipEntries_.end()) return std::nullopt;
     const ZipEntry& z = it->second;
+    if (artOnly && !z.art) return std::nullopt;
     const auto local = slurp(zips_[z.file], z.header, 30);  // its name and extra field may differ in length from the directory's
     if (!local || le32(local->data()) != 0x04034b50) return std::nullopt;
     const uint32_t skip = 30 + ((*local)[26] | (*local)[27] << 8) + ((*local)[28] | (*local)[29] << 8);
@@ -172,11 +187,18 @@ std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) c
     return out;
 }
 
+std::optional<std::vector<uint8_t>> Vfs::readArt(const std::string& path) const {
+    return safeRelativePath(path) ? readZip(lower(path), true) : std::nullopt;
+}
+
 std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool packs, int copy) const {
     if (!safeRelativePath(path)) return std::nullopt;
     std::string want = lower(path);
-    if (packs)
-        if (auto z = readZip(want)) return z;
+    if (packs) {
+        const auto it = zipEntries_.find(want);
+        if (it != zipEntries_.end() && !it->second.art)
+            if (auto z = readZip(want)) return z;
+    }
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
@@ -186,7 +208,7 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool pack
         for (auto& e : src.entries)
             if (e.name == want && copy-- <= 0) return slurp(src.pakFile, e.pos, e.len);
     }
-    return packs || copy > 0 ? std::nullopt : readZip(want);
+    return copy > 0 ? std::nullopt : readZip(want, packs);
 }
 
 std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const {

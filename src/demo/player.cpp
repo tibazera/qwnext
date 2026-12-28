@@ -207,6 +207,12 @@ bool DemoPlayer::advanceMvd() {
             parser_->forOthers = (type == dem_single || type == dem_multiple) && eye >= 0 && !(to >> eye & 1);  // CL_ReadDemoMessage
             parser_->statsOf = type == dem_stats ? who : -1;
             parser_->parse(r, mvdSeq_, mvdSeq_);
+            if (stream_) {
+                const auto it = parser_->serverinfo.find("status");
+                const std::string status = it == parser_->serverinfo.end() ? "" : lowerName(it->second);
+                if (status.ends_with("min left") || status.ends_with("sec left") || status == "overtime") qtvMatch_ = true;
+                if (parser_->intermission || (qtvMatch_ && status == "standby")) finished_ = true;
+            }
         } catch (const std::exception& e) {
             error_ = std::string("demo parse error at ") + std::to_string(clock_) + " s: " + e.what();
             return false;

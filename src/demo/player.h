@@ -55,6 +55,7 @@ private:
     size_t tail_ = 0;     // live: end and time of the last whole record in mvdData_
     bool over_ = false;    // live: nothing more will arrive
     bool filling_ = true;  // live: the clock waits for buffer_ seconds
+    bool qtvMatch_ = false;  // Standby alone can also mean someone joined before the match
     bool advanceMvd();  // MVD: the whole file is in mvdData_; records up to clock_
     bool mvd_ = false;
     void land() { if (loading_.valid()) mvdData_ = loading_.get(); }

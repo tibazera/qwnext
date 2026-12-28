@@ -466,6 +466,9 @@ struct Screens::Impl {
     std::string versionHere, versionThere, versionState;
     std::string updState, updVersion, updText;
     int updPercent = 0;
+    std::string artState;
+    int artPercent = 0;
+    bool artVisible = false;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -654,6 +657,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("upd_version", &m.updVersion);
     mc.Bind("upd_text", &m.updText);
     mc.Bind("upd_percent", &m.updPercent);
+    mc.Bind("art_state", &m.artState);
+    mc.Bind("art_percent", &m.artPercent);
+    mc.Bind("art_visible", &m.artVisible);
     mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
     mc.Bind("quit_text", &m.quitText);
@@ -1153,6 +1159,11 @@ void Screens::setUpdate(const std::string& state, const std::string& version, co
     sync(impl_->menuModel, "upd_version", impl_->updVersion, version);
     sync(impl_->menuModel, "upd_text", impl_->updText, text);
     sync(impl_->menuModel, "upd_percent", impl_->updPercent, percent);
+}
+void Screens::setArtDownload(const std::string& state, int percent, bool visible) {
+    sync(impl_->menuModel, "art_state", impl_->artState, state);
+    sync(impl_->menuModel, "art_percent", impl_->artPercent, percent);
+    sync(impl_->menuModel, "art_visible", impl_->artVisible, visible);
 }
 void Screens::setTestOffer(bool on) {
     impl_->testOffer = on;
@@ -1721,6 +1732,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
             step("mundo", "The Museum (old and new models side by side)", m.t("Open"), "", "map museum"),
+            step("mundo", "QWNext art", m.artState == "ready" ? m.t("Installed") : m.artState == "busy" ? std::to_string(m.artPercent) + "%" : m.t("Download"), "", "art_download"),
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             toggle("mundo", "Outline of players in their shirt color", "gl_outline_use_player_color", var("gl_outline_use_player_color") != "0", "On", "Off"),
@@ -2095,10 +2107,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"video", "FPS", {"cl_maxfps", "fps_match", "renderscale", "r_fsr", "r_lowlatency", "vid_vulkan_device", "sys_highpriority", "sys_inactivesleep"}},
             {"video", "Sharpness", {"r_msaa", "vid_framebuffer_fxaa", "r_anisotropy", "gl_texturemode", "gl_max_size", "*"}},
             {"video", "Window", {"vid_win_save_pos", "vid_win_save_size", "vid_minimize_on_focus_loss", "vid_flashonactivity", "cl_window_caption"}},
+            {"mundo", "Textures", {"art_download", "gl_miptexlevel", "gl_lumatextures", "gl_loadlitfiles", "texturepack", "*"}},
             {"mundo", "To see better", {"r_fullbright", "gl_outline", "gl_outline_use_player_color", "r_drawflat", "r_drawflat_mode", "r_floorcolor", "r_wallcolor"}},
             {"mundo", "Water, sky and fog", {"r_refraction", "r_wateralpha", "v_contentblend", "r_fastturb", "gl_caustics", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_underwatercolor", "r_sky3d", "r_skyname", "r_fastsky", "r_skycolor", "gl_weather_rain", "r_fx_fog", "r_fx_fog_density", "r_fx_fog_color_air"}},
             {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
-            {"mundo", "Textures", {"gl_miptexlevel", "gl_lumatextures", "gl_loadlitfiles", "texturepack", "*"}},
             {"arsenal", "Look of the weapons", {"*"}},
             {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
             {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
@@ -3006,7 +3018,7 @@ bool centre(Rml::Element* e, float& x, float& y) {
 }  // namespace
 
 bool Screens::logoBox(float& x, float& y, float& side) const {
-    if (!impl_->menuDoc->IsVisible()) return false;
+    if (!impl_->menuDoc->IsVisible() || impl_->artVisible || !impl_->updState.empty()) return false;
     Rml::Element* e = impl_->menuDoc->GetElementById("brand");
     if (!e) e = impl_->menuDoc->GetElementById("logo");
     if (!e || !e->IsVisible(true)) return false;
@@ -3020,6 +3032,7 @@ bool Screens::logoBox(float& x, float& y, float& side) const {
 void Screens::setLogoModel(bool on) { sync(impl_->menuModel, "logo_model", impl_->logoModel, on); }
 
 bool Screens::figureBox(float& x, float& y, float& w, float& h) const {
+    if (impl_->artVisible || !impl_->updState.empty()) return false;
     Rml::Element* e = impl_->menuDoc->IsVisible() ? impl_->menuDoc->GetElementById("hm-figure") : nullptr;
     if (!e || !e->IsVisible(true)) return false;
     const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);

@@ -151,6 +151,22 @@ static void testNetchanReliable() {
 }
 
 static void testSvcBasics() {
+    {
+        SvcParser sounds({});
+        MsgWriter cues;
+        for (const char* line : {"play items/protect2.wav\n", "play buttons/switch04.wav\n", "play ca/sffight.wav\n",
+                                 "play ../other.wav\n", "play buttons/switch04.wav;quit\n"}) {
+            cues.u8(svc_stufftext);
+            cues.str(line);
+        }
+        MsgReader reader(cues.buf.data(), cues.buf.size());
+        sounds.parse(reader, 1, 1);
+        assert(sounds.soundEventCount == 3 && std::string(sounds.soundEvents[1].local) == "buttons/switch04.wav");
+        sounds.forOthers = true;
+        MsgReader other(cues.buf.data(), cues.buf.size());
+        sounds.parse(other, 2, 2);
+        assert(sounds.soundEventCount == 3);
+    }
     int stuffs = 0;
     std::string lastStuff;
     SvcEvents ev;
@@ -2238,6 +2254,24 @@ static void testBrowserParse() {
 }
 
 static void testQtv() {
+    {
+        // A proxy can stay connected through the next countdown. End only after a match was in progress.
+        MsgWriter records;
+        for (const char* status : {"Standby", "Countdown", "10 min left", "Standby", "Countdown"}) {
+            MsgWriter packet;
+            packet.u8(svc_serverinfo);
+            packet.str("status");
+            packet.str(status);
+            records.u8(100);
+            records.u8(6);
+            records.s32(static_cast<int32_t>(packet.buf.size()));
+            for (uint8_t byte : packet.buf) records.u8(byte);
+        }
+        qw::DemoPlayer qtv(std::make_unique<qw::QtvStream>(records.buf), 0);
+        assert(qtv.advance(0.15) && !qtv.finished());
+        assert(qtv.advance(0.2) && !qtv.finished());
+        assert(qtv.advance(0.1) && qtv.finished());
+    }
     assert(qw::sha1Hex("abc") == "A9993E364706816ABA3E25717850C26C9CD0D89D" && qw::sha1Hex("") == "DA39A3EE5E6B4B0D3255BFEF95601890AFD80709");
     assert(qw::sha1Hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "84983E441C3BD26EBAAE4AA1F95129E5E54670F1");
     assert(qw::rconLine("pw", "say  \"a b\"", 0) == "rcon pw say a b ");

@@ -159,7 +159,7 @@ static std::string quakeKeyName(SDL_Keycode k) {
 
 // A program with its arguments, no window; waits for it. For the updater, on its own thread. Closing the client ends it.
 std::atomic<bool> leaving{false};
-bool runHidden(const std::vector<std::string>& args) {
+bool runProcess(const std::vector<std::string>& args, const std::atomic<bool>* pause) {
     std::vector<const char*> a;
     for (const std::string& s : args) a.push_back(s.c_str());
     a.push_back(nullptr);
@@ -167,12 +167,13 @@ bool runHidden(const std::vector<std::string>& args) {
     if (!p) return false;
     int code = 1;
     while (!SDL_WaitProcess(p, false, &code)) {
-        if (leaving) { SDL_KillProcess(p, true); SDL_WaitProcess(p, true, nullptr); code = 1; break; }
+        if (leaving || (pause && *pause)) { SDL_KillProcess(p, true); SDL_WaitProcess(p, true, nullptr); code = 1; break; }
         SDL_Delay(20);
     }
     SDL_DestroyProcess(p);
     return code == 0;
 }
+bool runHidden(const std::vector<std::string>& args) { return runProcess(args, nullptr); }
 
 int main(int argc, char** argv) {
     struct Relaunch {  // after an update: the last thing this program does is to start the new one
@@ -222,6 +223,12 @@ int main(int argc, char** argv) {
     if (configPath.empty()) configPath = settingsFile(basedir);
     const std::string settingsPath = configPath;
     std::optional<qw::Updater> updater;
+    const auto ownFolder = qw::anyCase(qw::utf8Path(basedir), qw::kOwnFolder);
+    qw::ArtDownload artDownload(ownFolder, std::string("https://github.com/tibazera/qwnext/releases/download/") + qw::kArtFolder + "/",
+        [](const auto& args, const auto& pause) { return runProcess(args, &pause); });
+    using ArtState = qw::ArtDownload::State;
+    const auto artChoice = ownFolder / "art-download.txt";
+    bool artDialog = false, artWanted = false, artReady = false;
     qw::Hub hub(runHidden);
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
     bool updateAsked = false, updateHidden = false, updateNow = false, updateFailed = false;  // hidden: Later; now: Restart now
@@ -373,7 +380,6 @@ int main(int argc, char** argv) {
     std::map<std::string, int> frags = qw::loadFrags(fragsPath), counted = frags;  // with each weapon, the count that opens skins; counted: as of the last time we did not play
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
-    screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
     std::map<std::string, qw::Picture> mapPictures;  // the small map of the broadcast HUD, until the interface has taken it
     screens->setPictures([&vfs, &mapPictures](const std::string& name, bool packed) -> std::optional<qw::Picture> {
         if (name == "@cone") return qw::miniMapCone(128);
@@ -382,8 +388,10 @@ int main(int argc, char** argv) {
         if (auto p = qw::vectorCross(name)) return p;
         return qw::loadWadPicture(*vfs, name, packed);
     });
-    screens->setCharsets(qw::charsetNames(*vfs));
-    {  // hud_pictures: ours, the game's own and every textures/hud_NAME
+    std::vector<qw::TexturePack> packs;
+    const auto refreshArt = [&] {
+        screens->setFiles([&vfs](const std::string& path) { return vfs->read(path); });
+        screens->setCharsets(qw::charsetNames(*vfs));
         std::vector<std::string> sets{"wad", "original"};
         for (const std::string& f : vfs->folders("textures")) if (f.rfind("hud_", 0) == 0) sets.push_back(f);
         screens->setHudPictures(std::move(sets));
@@ -395,9 +403,10 @@ int main(int argc, char** argv) {
         screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));
-    }
-    std::vector<qw::TexturePack> packs = qw::texturePacks(*vfs);
-    screens->setTexturePacks(packs);
+        packs = qw::texturePacks(*vfs);
+        screens->setTexturePacks(packs);
+    };
+    refreshArt();
     useCharset();
     auto skinOf = [&](const std::string& weapon, const std::string& id) -> const qw::WeaponSkin* {
         for (const qw::WeaponSkin& s : skins)
@@ -770,7 +779,7 @@ int main(int argc, char** argv) {
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
-        "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "video_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1778,6 +1787,29 @@ int main(int argc, char** argv) {
             if (!v) console.print(c + ": not understood: " + text);
             else if (c == "eval") console.print(*v);
             else setVar(qw::lowerName(w[1]), *v);
+            return;
+        }
+        if (c == "art_download") {
+            if (w.size() == 1) {
+                artDialog = true;
+                menu.open = true;
+                console.open = false;
+                return;
+            }
+            if (!artDialog || !menu.open || hasSource()) return;
+            if (w[1] == "later") {
+                artDialog = false;
+                if (!artReady && !artWanted && artDownload.poll() == ArtState::Idle)
+                    std::ofstream(artChoice) << "later\n";
+            } else if (w[1] == "pause") {
+                artWanted = false;
+                artDownload.pause();
+                std::ofstream(artChoice) << "pause\n";
+            } else if (w[1] == "start" && !artReady) {
+                artWanted = true;
+                std::ofstream(artChoice) << "download\n";
+                artDownload.start();
+            }
             return;
         }
         if (c == "update") {  // looks now, and installs what it finds; "update later": not now
@@ -3400,6 +3432,45 @@ int main(int argc, char** argv) {
     }
 #endif
     screens->setVersion(QWNEXT_VERSION, "", updater ? "" : "source");
+    artReady = artDownload.installed() || (std::filesystem::is_regular_file(ownFolder / "textures/hud/painel.png") &&
+        std::filesystem::is_regular_file(ownFolder / "textures/models/armor_0.png") &&
+        std::filesystem::is_regular_file(ownFolder / "textures/undertow/fc_wall.png"));
+    if (!artReady && selftest <= 0 && !timedemo && pageOut.empty()) {
+        std::string choice;
+        std::ifstream(artChoice) >> choice;
+        artWanted = choice == "download";
+        artDialog = choice.empty();
+    }
+    const auto followArt = [&] {
+        const auto state = artDownload.poll();
+        if (state == ArtState::Ready && !artReady && !hasSource()) {
+            artReady = true;
+            artWanted = false;
+            assets.reset();
+            hudPainter.reload();
+            vfs = std::make_unique<qw::Vfs>(basedir, vfsGame);
+            skins = qw::findSkins(*vfs);
+            screens->setArsenal(skins, frags);
+            refreshArt();
+            figure.refresh();
+            logo.refresh();
+            mapsListed = false;
+            menu.status = screens->translated("The new art is available on the next map.");
+        }
+        if (state == ArtState::Failed && artWanted) {
+            artWanted = false;
+            std::ofstream(artChoice) << "pause\n";
+            artDialog = true;
+        }
+        if (hasSource() && state == ArtState::Downloading) artDownload.pause();
+        if (!hasSource() && artWanted && (state == ArtState::Idle || state == ArtState::Paused)) artDownload.start();
+        const bool busy = artWanted || state == ArtState::Downloading;
+        int percent = 0;
+        if (!artReady && (busy || artDialog)) percent = artDownload.progress();
+        const char* label = artReady ? "ready" : busy ? "busy" : state == ArtState::Failed ? "failed" :
+                            state == ArtState::Paused || percent > 0 ? "paused" : "offer";
+        screens->setArtDownload(label, percent, artDialog && !hasSource());
+    };
     if (!updatedTo.empty()) menu.status = "Updated to QWNext " + updatedTo;
     // A new version: found when the client opens or by the command "update", fetched beside the menu, and put in place when
     // the player says so, or when they close the client.
@@ -3473,6 +3544,7 @@ int main(int argc, char** argv) {
         screens->setTestOffer(!std::filesystem::exists(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", ec));
     }
     while (!quit) {
+        followArt();
         if (updater) followUpdate();
         int most = settings.maxFps;
         bool sendOnly = false;  // this round reads the input and talks to the server, and draws nothing
@@ -3738,6 +3810,12 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (ev.type == SDL_EVENT_KEY_DOWN) {
+                if (artDialog && !hasSource() && menu.open && !console.open) {
+                    if (!ev.key.repeat && ev.key.key == SDLK_ESCAPE) runCommand({"art_download", "later"});
+                    if (!ev.key.repeat && (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER))
+                        runCommand({"art_download", artReady ? "later" : "start"});
+                    continue;
+                }
                 const bool list = menu.open && screens->page() == "servers", options = menu.open && screens->page() == "settings", demoList = menu.open && screens->page() == "demos", jumpList = menu.open && screens->page() == "jump";
                 if (ev.key.key == SDLK_ESCAPE && trial) endTrial(true);
                 else if (ev.key.key == SDLK_ESCAPE && film && !menu.open && !console.open) console.print(stopFilm());
@@ -4122,6 +4200,11 @@ int main(int argc, char** argv) {
         if (const int level = cvarInt("sys_highpriority"); level != priority) qw::setPriority(priority = level);
         if (demo) {
             if (timedemo && demo->finished()) quit = true;
+            if (demo->live() && demo->finished()) {
+                closeSource(screens->translated("The QTV match has ended."));
+                screens->setPage("servers");
+                continue;
+            }
             static double endedAt = -1;  // demo_autoplay: 1 the next of the folder, 2 this one again, some seconds after the final score
             if (!demo->finished() || menu.open || console.open || timedemo) endedAt = -1;
             else if (endedAt < 0) endedAt = wall;
@@ -4398,7 +4481,10 @@ int main(int argc, char** argv) {
                 const size_t fresh = static_cast<size_t>(std::min<uint64_t>(ps.soundEventCount - soundSeen, ps.soundEvents.size()));
                 for (size_t i = ps.soundEvents.size() - fresh; i < ps.soundEvents.size(); ++i) {
                     const auto& e = ps.soundEvents[i];
-                    if (e.sound < 0) mixer.stop(e.entity, e.channel);
+                    if (e.local) {
+                        if (const auto* sound = wav(e.local)) mixer.start(-1, 0, sound, 1, 0, e.pos), ++soundsStarted;
+                        else ++soundsMissing;
+                    } else if (e.sound < 0) mixer.stop(e.entity, e.channel);
                     else if (quietRace && qw::otherRacer(ps, flying ? qw::kNobody : track, e.entity)) continue;
                     else if (module && module->heard(e.entity, e.channel, name(e.sound), e.volume, e.attenuation, e.pos)) continue;  // it played already
                     else if (const qw::Wav* w = wav(name(e.sound))) { mixer.start(e.entity, e.channel, w, e.volume, e.attenuation, e.pos); ++soundsStarted; }
@@ -5865,6 +5951,13 @@ int main(int argc, char** argv) {
                 settingsRebind = true;
             } else {
             if (pageName == "home") {
+                if (artDialog) {
+                    if (!screens->firstCentre("#art-later", cx, cy)) return fail("selftest-page: missing art download choice");
+                    screens->click(cx, cy);
+                    if (screens->takeCommand() != "art_download later") return fail("selftest-page: art choice did not answer the click");
+                    pageChecked = quit = true;
+                    continue;
+                }
                 if (!screens->firstCentre("card.tile", cx, cy)) return fail("selftest-page: no map shown");
                 screens->click(cx, cy);
                 if (screens->takeCommand().rfind("map ", 0) != 0) return fail("selftest-page: a map did not answer the click");

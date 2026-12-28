@@ -4,136 +4,101 @@
 <link type="text/rcss" href="../../rcss/base.rcss"/>
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
-<link type="text/template" href="../../rml/home.rml"/>
+<link type="text/template" href="home.rml"/>
 <link type="text/template" href="../../rml/update.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
 <link type="text/template" href="../../rml/jump.rml"/>
 <link type="text/template" href="../../rml/watch.rml"/>
 <link type="text/template" href="../../rml/cast.rml"/>
 <style>
-body { background-color: #0b0806; color: #f0e6d7; font-size: 14dp; }
+body { background-color: #0b0e13; color: #eef1f6; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
 #bg { decorator: image(bg.jpg cover); }
-#glow { decorator: radial-gradient(ellipse at 50% 24%, #f6a84a2d 0%, #f6a84a00 49%); }
-#shade { decorator: radial-gradient(ellipse at 50% 43%, #08050300 12%, #080503df 85%); }
-#floor { decorator: linear-gradient(to bottom, #08050339 0%, #08050300 42%, #080503d8 88%, #080503fc 100%); }
-
-#brand { position: absolute; left: 30%; right: 30%; top: 12.7%; height: 12.6%; decorator: image(../../logo.png contain); }
+#shade { background-color: #080b12ec; }
+#glow { decorator: radial-gradient(ellipse at 48% 52%, #81392950 0%, #10131a00 54%); }
+#floor { decorator: linear-gradient(to bottom, #070910c0 0%, #07091000 40%, #070910c8 100%); }
+#brand { position: absolute; left: 3%; top: 11dp; width: 134dp; height: 52dp; decorator: image(../../logo.png contain); }
 #brand.model { decorator: image(../../logo-next.png contain); }
-.tagline { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: 12dp;
-           color: #e7b974; letter-spacing: 5dp; }
-
-nav { position: absolute; left: 14.8%; right: 14.8%; bottom: 13.8%; height: 12.5%; display: flex; }
-tab { flex: 1; display: block; position: relative; margin-right: 2%; padding: 10dp 12dp;
-      font: bold 25dp Oxanium; text-transform: uppercase; color: #f8e8d2; cursor: pointer;
-      decorator: linear-gradient(to bottom, #46301d, #21160e 73%, #171009);
-      border-top: 2dp #8a6034; border-bottom: 3dp #140c07; }
-tab:last-child { margin-right: 0; }
-tab:hover { border-top-color: #f2b96f; color: #fff6e5; decorator: linear-gradient(to bottom, #6d4728, #331f12); }
-tab.active { top: -9dp; border-top-color: #ffd28a; border-bottom-color: #562308;
-             color: #211006; decorator: linear-gradient(150deg, #e9a548, #e0902f 37%, #a75518 100%); }
-tab.danger:hover { border-top-color: #fb956c; decorator: linear-gradient(to bottom, #733726, #31170f); }
-tab .frame { position: absolute; left: 5dp; top: 5dp; right: 5dp; bottom: 4dp;
-             border: 1dp #daa57429; pointer-events: none; }
-tab.active .frame { border-color: #68370d5f; }
-tab .rivet { position: absolute; width: 5dp; height: 5dp; top: 9dp; border-radius: 3dp; pointer-events: none;
-             decorator: radial-gradient(circle at 30% 28%, #f4d5a1, #604021); }
-tab .rivet.left { left: 9dp; }
-tab .rivet.right { right: 9dp; }
-
-.ticker { position: absolute; left: 0; right: 0; bottom: 0; height: 43dp; border-top: 2dp #8a6034;
-          decorator: linear-gradient(to right, #1b1008, #2b1b0e); }
-#keys { position: absolute; right: 3%; top: 12dp; color: #d1b28f; font-size: 13dp; }
-#keys b { color: #ffc473; font-family: Oxanium; margin-left: 5dp; margin-right: 4dp; }
-
-#page { position: absolute; left: 6%; right: 6%; top: 29.7%; bottom: 29%; }
-#status { display: block; color: #ffd08e; font-size: 13dp; }
-#field { display: block; padding: 9dp 11dp; height: 21dp; overflow: hidden; white-space: nowrap;
-         background-color: #100a05; border: 1dp #946637; }
-.accent { color: #ffc373; }
-button { display: block; padding: 6dp 11dp; text-align: center; color: #f3dcc1; font: bold 14dp Oxanium;
-         letter-spacing: 1dp; border: 1dp #815a35; cursor: pointer;
-         decorator: linear-gradient(to bottom, #4c321e, #2a1b10); }
-button:hover { border-color: #e0902f; decorator: linear-gradient(to bottom, #714823, #382211); }
-button.primary, button.toggle.on { color: #221005; border-color: #fabb64;
-                                   decorator: linear-gradient(to bottom, #efaa4e, #ca761f); }
-button.primary:hover, button.toggle.on:hover { decorator: linear-gradient(to bottom, #ffc478, #dc8d30); }
-
-chip { display: inline-block; margin-right: 6dp; padding: 4dp 12dp; border: 1dp #735031;
-       background-color: #20150e; color: #e0c5a6; font-size: 12dp; cursor: pointer; }
-chip:hover { color: #ffe4ba; border-color: #ffbd66; }
-chip.on { color: #201005; background-color: #e0902f; border-color: #efa84e; }
-
-card { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 5dp; cursor: pointer;
-             border: 1dp #573c26; decorator: linear-gradient(to bottom, #322218, #231910); }
-card:hover { border-color: #e0902f; decorator: linear-gradient(to bottom, #5b3a20, #322011); }
-card.live { border-color: #b67d42; }
-
-scrollbarvertical { width: 6dp; }
-scrollbarvertical slidertrack { background-color: #20150c; }
-scrollbarvertical sliderbar { background-color: #a96a35; }
-
-@media (min-height: 900dp) {
-  .tagline { font-size: 16dp; letter-spacing: 9dp; }
-  nav { height: 14%; }
-  tab { padding: 18dp 19dp; font-size: 34dp; }
-  tab.active { top: -13dp; }
-  tab .rivet { top: 11dp; }
-  .ticker { height: 52dp; }
-  .ticker #keys { top: 16dp; }
-  #page { left: 9%; right: 9%; bottom: 27%; }
+nav { position: absolute; left: 3%; right: 3%; top: 0; margin-left: 168dp; height: 74dp; display: flex; }
+tab { flex: 1; display: block; text-align: center; white-space: nowrap; font: bold 17dp Oxanium; line-height: 72dp;
+      color: #acb2be; cursor: pointer; border-bottom: 2dp #ffffff15; }
+tab:hover { color: white; background-color: #ffffff08; }
+tab.active { color: #ffffff; border-bottom-color: #ff553b; decorator: linear-gradient(to bottom, #ff553b00, #ff553b30); }
+tab.danger:hover { color: #ff684b; }
+#page { position: absolute; left: 4%; right: 4%; top: 100dp; bottom: 48dp; }
+.ticker { position: absolute; left: 4%; right: 4%; bottom: 0; height: 36dp; border-top: 1dp #ffffff18; }
+#keys { position: absolute; left: 0; top: 8dp; color: #929cae; font-size: 13dp; }
+#keys b { color: #e8ecf2; font-family: Oxanium; margin-right: 6dp; }
+.accent { color: #ff664a; }
+button { display: block; padding: 8dp 12dp; text-align: center; color: #e9eef7; font: bold 15dp Oxanium;
+         background-color: #242932; border: 1dp #3b414c; cursor: pointer; }
+button:hover { border-color: #ff644b; background-color: #303744; }
+button.primary, button.toggle.on { background-color: #d43d2b; color: #fff; border-color: #ff644b; }
+button.primary:hover, button.toggle.on:hover { background-color: #ee5038; }
+chip { display: inline-block; padding: 5dp 10dp; margin-right: 5dp; color: #b7becc; background-color: #171c25; font-size: 14dp; cursor: pointer; }
+chip:hover { color: #ffffff; }
+chip.on { background-color: #d43d2b; color: white; }
+card { display: block; position: relative; padding: 7dp 10dp; margin-bottom: 5dp; cursor: pointer; background-color: #181d26; border: 1dp #303640; }
+card:hover { border-color: #ff6046; }
+scrollbarvertical { width: 5dp; }
+scrollbarvertical slidertrack { background-color: #13161d; }
+scrollbarvertical sliderbar { background-color: #586170; }
+@media (max-width: 1200dp) {
+  #brand { width: 108dp; top: 13dp; height: 42dp; }
+  nav { margin-left: 124dp; height: 64dp; }
+  tab { font-size: 14dp; line-height: 62dp; }
+  #page { top: 82dp; }
 }
-/* Away from the home page the logo and the plates give their room to the content. */
-#brand.small { left: 3%; right: auto; width: 172dp; top: 16dp; height: 66dp; }
-nav.small { left: 20%; right: 3%; top: 22dp; bottom: auto; height: 52dp; }
-nav.small tab, nav.small tab.active { top: 0; padding: 10dp 16dp; font-size: 21dp; line-height: 28dp; }
-nav.small tab .rivet, nav.small tab .frame { display: none; }
-@media (max-width: 1400dp) {
-  nav.small { left: 22%; right: 2%; }
-  nav.small tab, nav.small tab.active { margin-right: 6dp; padding: 10dp 8dp; font-size: 17dp; text-align: center; white-space: nowrap; }
+@media (max-width: 960dp) {
+  #brand { width: 88dp; height: 36dp; }
+  nav { margin-left: 98dp; }
+  tab { font-size: 12dp; }
 }
-#page.large { left: 3%; right: 3%; top: 100dp; bottom: 70dp; }
+@media (max-width: 780dp) {
+  #brand { display: none; }
+  nav { margin-left: 0; }
+  tab { font-size: 11dp; }
+}
 /* Servidores (rml/servers.rml): this theme's accent */
 #svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
-#sv card.sel { background-color: #e0902f38; color: #ffffff; }
-#sv card.sel .c-map, .sv-map { color: #e0902f; }
-#sv card.live .c-state { color: #e0902f; }
-#sv card.fav .c-name { color: #e0902f; }
-col1.by { color: #e0902f; }
-#sv-search { border-color: #946637; }
-.sv-filters chip.on { background-color: #e0902f; color: #201005; }
-#sv card.tile.sel, #sv card.tile.sel:hover { border-color: #e0902f; }
-tag.mode { background-color: #e0902f; color: #201005; }
-full { background-color: #e0902f; }
+#sv card.sel { background-color: #ef513c38; color: #ffffff; }
+#sv card.sel .c-map, .sv-map { color: #ef513c; }
+#sv card.live .c-state { color: #ef513c; }
+#sv card.fav .c-name { color: #ef513c; }
+col1.by { color: #ef513c; }
+#sv-search { border-color: #404759; }
+.sv-filters chip.on { background-color: #ef513c; color: #ffffff; }
+#sv card.tile.sel, #sv card.tile.sel:hover { border-color: #ef513c; }
+tag.mode { background-color: #ef513c; color: #ffffff; }
+full { background-color: #ef513c; }
 /* Ajustes (rml/settings.rml) */
-sec.on { background-color: #e0962f; color: #221005; }
-.cfg-row.sel { background-color: #e0962f30; }
-#cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #e0962f; color: #221005; border-color: #e0962f; decorator: none; }
+sec.on { background-color: #ef513c; color: #ffffff; }
+.cfg-row.sel { background-color: #ef513c30; }
+#cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #ef513c; color: #ffffff; border-color: #ef513c; decorator: none; }
 </style>
 </head>
 <body data-model="menu">
 <div id="bg" class="layer"></div>
-<div id="glow" class="layer"></div>
 <div id="shade" class="layer"></div>
+<div id="glow" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand" data-class-small="page != 'home'" data-class-model="logo_model" aria-label="QWNEXT"></div>
-<div class="tagline" data-if="page == 'home'">QUAKEWORLD · REBORN IN VULKAN</div>
-<nav data-class-small="page != 'home'">
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Home</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Play</tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Demos</tab>
-  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Speed Jump</tab>
-  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Broadcast</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡Settings</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')"><div class="frame"></div><div class="rivet left"></div><div class="rivet right"></div>⁡{{ quit_text }}</tab>
+<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<nav>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">⁡Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">⁡Play</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">⁡Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">⁡Speed Jump</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">⁡Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">⁡Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">⁡{{ quit_text }}</tab>
 </nav>
 
 <div class="ticker">
 <div id="keys"><b>ESC</b><span>back</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>fullscreen</span></div>
 </div>
 
-<div id="page" data-class-large="page != 'home'">
+<div id="page">
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>

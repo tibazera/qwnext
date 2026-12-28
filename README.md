@@ -1,48 +1,37 @@
 # QWNext
 
-Cliente QuakeWorld moderno, independente e escrito do zero, focado em **compatibilidade**, **desempenho competitivo** e **baixa latência**.
+QWNext is a QuakeWorld client for Windows and Linux with a Vulkan 1.3 renderer. Play online, run local matches, watch QTV streams, and replay QWD or MVD demos. The client is in active development.
 
-> **Status: cliente gráfico em desenvolvimento.** Já toca demos QWD e MVD, assiste e joga em servidores QuakeWorld, com renderizador Vulkan 1.3, som, menu e HUD próprios. Está em testes para a primeira versão estável: o que falta está no [roteiro](docs/08-roteiro-superar-ezquake-fte.md).
+## Install
 
-## Filosofia
+You need a Vulkan 1.3 GPU, an up-to-date driver, and your own Quake data files. Download a [client release](https://github.com/tibazera/qwnext/releases/latest) and extract the archive. Copy the executable and the included `qwnext/` folder into the Quake directory containing `id1/pak0.pak` and `id1/pak1.pak`.
 
-1. **Compatibilidade primeiro.**
-2. **Desempenho competitivo em segundo.**
-3. **Gráficos modernos em terceiro.**
-4. **Experiência do usuário em todas as etapas.**
+- **Windows** — run `qwnext.exe`.
+- **Linux** — run `./qwnext.x86_64` from the Quake folder.
 
-Os gráficos nunca podem comprometer a jogabilidade competitiva.
+To use a different Quake directory, pass `--basedir PATH`.
 
-## Documentação
+The [optional art packs](https://github.com/tibazera/qwnext/releases/tag/arte-v2) include textures, models, skies, and HUD graphics. For manual installation, extract both ZIP files into the Quake folder.
 
-| Capítulo | Documento |
-|---|---|
-| 0 | [Teses para revisão cruzada (Claude × Codex)](docs/00-teses-para-revisao-cruzada.md) |
-| 1 | [Estudo técnico e de arquitetura](docs/01-estudo-arquitetura.md) |
-| 2 | [Estudo comparativo de engines e projetos FPS](docs/02-estudo-comparativo-engines.md) |
-| 3 | [Verificação no código (capítulo 2)](docs/03-verificacao-codigo.md) |
-| 4 | [Consolidação Claude + Codex](docs/04-consolidacao-claude-codex.md) |
-| 5 | [Especificação do M1: espectador headless](docs/05-especificacao-m1.md) |
-| 6 | [Relatório do piloto M1](docs/06-relatorio-piloto-m1.md) |
-| 7 | [Módulos do cliente (documentação detalhada)](docs/modulos/README.md) |
-| 8 | [Roteiro: ficar e continuar à frente do ezQuake e do FTE](docs/08-roteiro-superar-ezquake-fte.md) |
-| — | [Decisões pendentes](docs/decisoes-pendentes.md) |
+## Play
 
-## Contribuir
+Press **Esc** to open the menu. Choose **Home** for a local map, **Play** for online servers, or **Demos** to watch a recording. Use **Settings** to configure controls, video, and audio.
 
-Colaboradores são bem-vindos, e todo *pull request* é revisado antes de entrar: [CONTRIBUTING.md](CONTRIBUTING.md).
+Console commands include `map dm3`, `connect HOST:PORT`, `observe HOST:PORT`, `qtvplay STREAM@HOST:PORT`, and `playdemo FILE.mvd`.
 
-## Licença
+## Build from source
 
-O código do QWNext é software livre sob a [GNU GPL versão 2](LICENSE) ou, se você preferir, qualquer versão posterior. Quem distribuir o programa ou uma versão modificada precisa manter os créditos, entregar o código-fonte e usar a mesma licença.
+Use a C++20 compiler, CMake 3.20 or newer, Git, the Vulkan SDK with `glslangValidator`, and FreeType. Linux also requires SDL3 development files. CMake fetches the other dependencies.
 
-- **Partes de outros projetos:** o movimento do jogador (`src/world/pmove.*`) é um port do MVDSV e do ZQuake, e `src/proto/chktbl.h` vem do QuakeWorld, da id Software; ambos sob GPLv2 ou posterior. As partículas clássicas (`src/client/particles.*`) seguem as do QuakeWorld.
-- **Fontes tipográficas:** cada uma tem a própria licença, em `ui/fonts`.
-- **Arte nova** (texturas e modelos do conjunto refeito): não está neste repositório e não é coberta por esta licença. Todos os direitos reservados.
-- **Dados do Quake** (`pak0.pak`, `pak1.pak`): não acompanham o projeto. Você precisa ter o jogo. Quake é marca da id Software; este projeto não tem ligação com ela.
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target qwnext
+```
 
-**In English:** QWNext is free software under the GNU GPL, version 2 or (at your option) any later version. Contributions are welcome and every pull request is reviewed first. The remade art is not in this repository and is not covered by this licence. You need your own copy of Quake to play.
+On Linux, build the `qwnext-tests` target and run `ctest --test-dir build --output-on-failure` for the unit tests.
 
-## Aviso sobre as fontes
+[Developer documentation](docs/modulos/README.md) · [Contributing](CONTRIBUTING.md)
 
-Os capítulos 1 e 2 foram escritos a partir do conhecimento do assistente (até meados de 2026), **sem verificação ao vivo** da documentação nem do código-fonte. Os itens marcados com **[V]** precisam ser verificados antes de qualquer decisão definitiva.
+## License
+
+QWNext is licensed under the [GNU GPL v2 or later](LICENSE). It includes code from QuakeWorld, MVDSV, and ZQuake. Fonts have separate licenses in `ui/fonts`. The optional artwork is distributed separately, with all rights reserved. Quake data files belong to id Software and are excluded from the distribution.

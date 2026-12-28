@@ -1,6 +1,7 @@
 // The client that updates itself: a small text file of the last release says what there is; the package is fetched beside
 // the frames, checked by its SHA-256 and put in place of the old files. See docs/modulos/updater.md.
 #pragma once
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -54,6 +55,28 @@ private:
     Release release_;
     State state_ = State::Idle;
     std::future<std::string> job_;  // "" = done, otherwise what went wrong
+};
+
+// The two archives stay in a staging directory until both have passed SHA-256.
+class ArtDownload {
+public:
+    using Run = std::function<bool(const std::vector<std::string>&, const std::atomic<bool>&)>;
+    enum class State { Idle, Downloading, Paused, Failed, Ready };
+    ArtDownload(std::filesystem::path own, std::string url, Run run);
+    void start();
+    void pause();
+    State poll();
+    int progress() const;
+    bool installed() const;
+
+private:
+    State download();
+    std::filesystem::path own_, work_;
+    std::string url_;
+    Run run_;
+    State state_ = State::Idle;
+    std::atomic<bool> stop_{false};
+    std::future<State> job_;
 };
 
 }  // namespace qw

@@ -3042,6 +3042,7 @@ private:
             vkCmdSetCullMode(cmd_, VK_CULL_MODE_NONE);
             vkCmdBindVertexBuffers(cmd_, 0, 2, worldBufs, zeros);
             vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout_, 1, 1, boxed ? &boxSet_ : &skySet_, 0, nullptr);
+            pc.kind = 2.0f;  // world.vert also draws the sky. A preceding outline leaves it in edge mode.
             pc.lerp = 0;
             auto drawSky = [&](uint32_t bspModel, const Mat4& mvp) {
                 std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);

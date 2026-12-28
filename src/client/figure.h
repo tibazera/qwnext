@@ -55,6 +55,7 @@ public:
     // Loads anew when the look changes; the old one stands there until the new one is ready.
     bool loading() const { return coming_.valid(); }
     bool ready() const { return body_.has_value(); }
+    void refresh() { look_.reset(); }
     void draw(Overlay& out, const Vfs& vfs, Renderer& r, const FigureLook& look, float x, float y, float w, float h, bool turning, double time);
 private:
     std::optional<FigureLook> look_;

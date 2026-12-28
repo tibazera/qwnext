@@ -99,6 +99,7 @@ public:
     void setVersion(const std::string& here, const std::string& there, const std::string& state);
     // The box of an update over the menu; state: "" (none), "found", "busy", "ready", "failed"; percent -1: not known.
     void setUpdate(const std::string& state, const std::string& version, const std::string& text, int percent);
+    void setArtDownload(const std::string& state, int percent, bool visible);
     void setTestOffer(bool on);                          // the Home page asks whether to choose the graphics for this PC (video_test)
     std::string presetName(const std::string& id) const;  // "7/8  High eyecandy"
     void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it

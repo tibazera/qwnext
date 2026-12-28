@@ -240,6 +240,7 @@ public:
         int entity = 0, channel = 0;
         int sound = 0;  // index into sounds; -1 = svc_stopsound for entity/channel
         float volume = 1, attenuation = 1, pos[3] = {0, 0, 0};
+        const char* local = nullptr;  // KTX countdown, sent as a play command outside the precache
     };
     struct StaticSound { int sound = 0; float volume = 1, attenuation = 1, pos[3] = {0, 0, 0}; };
     std::deque<SoundEvent> soundEvents;

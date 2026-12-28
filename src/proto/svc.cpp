@@ -122,6 +122,21 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_stufftext: {
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});
+                // Only the known KTX cues. Never run arbitrary commands from a server or a recording.
+                if (!forOthers && s.starts_with("play ")) {
+                    std::istringstream words(s.substr(5));
+                    std::string file, extra;
+                    if (words >> file && !(words >> extra)) {
+                        for (const char* cue : {"items/protect2.wav", "buttons/switch04.wav", "ca/sffight.wav"}) {
+                            if (file != cue) continue;
+                            SoundEvent event;
+                            event.local = cue;
+                            event.entity = -1;
+                            event.attenuation = 0;
+                            addSoundEvent(event);
+                        }
+                    }
+                }
                 if (!forOthers && (s == "bf\n" || s == "bf")) ++bonusCount;
                 if (s.rfind("//vwep ", 0) == 0) readVwep(s);
                 if (ev_.stufftext) ev_.stufftext(s);
