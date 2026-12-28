@@ -273,7 +273,8 @@ int ArtDownload::progress() const {
     for (const auto& pack : kArtPacks) {
         total += pack.size;
         std::error_code ec;
-        auto bytes = fs::file_size(work_ / pack.name, ec);
+        auto bytes = fs::file_size(own_ / kArtFolder / pack.name, ec);
+        if (ec) bytes = fs::file_size(work_ / pack.name, ec);
         if (ec) bytes = fs::file_size(work_ / (std::string(pack.name) + ".part"), ec);
         if (!ec) received += std::min(bytes, pack.size);
     }
@@ -286,6 +287,7 @@ ArtDownload::State ArtDownload::download() {
     if (ec) return State::Failed;
     for (const auto& pack : kArtPacks) {
         if (stop_) return State::Paused;
+        if (fs::file_size(own_ / kArtFolder / pack.name, ec) == pack.size && !ec) continue;
         const auto zip = work_ / pack.name;
         const auto part = work_ / (std::string(pack.name) + ".part");
         if (fs::file_size(zip, ec) == pack.size && !ec) continue;
@@ -308,8 +310,16 @@ ArtDownload::State ArtDownload::download() {
         if (ec) return State::Failed;
     }
     if (stop_) return State::Paused;
-    fs::rename(work_, own_ / kArtFolder, ec);
-    return ec ? State::Failed : State::Ready;
+    fs::create_directories(own_ / kArtFolder, ec);
+    if (ec) return State::Failed;
+    for (const auto& pack : kArtPacks) {
+        const fs::path from = work_ / pack.name;
+        if (!fs::exists(from)) continue;
+        fs::rename(from, own_ / kArtFolder / pack.name, ec);
+        if (ec) return State::Failed;
+    }
+    fs::remove_all(work_, ec);
+    return installed() ? State::Ready : State::Failed;
 }
 
 }  // namespace qw

@@ -23,6 +23,7 @@ if [ -n "$art" ]; then
   else
     rm -rf "$out/qwnext/progs/players" "$out/qwnext/progs/w_axe.md3" "$out"/qwnext/textures/models/player_0*
   fi
+  rm -f "$out/qwnext/new/progs/player.md3" "$out/qwnext/new/progs/vwplayer.md3" "$out"/qwnext/new/textures/models/player_0*
   cp tools/clean.cfg "$out/qwnext/configs/qwnext.cfg"
 fi
 python - "$out" <<'P'

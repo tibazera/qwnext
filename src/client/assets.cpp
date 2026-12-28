@@ -428,7 +428,7 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
     if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return 0;
     if (const auto m = art.models.find(n.substr(0, n.find('.'))); m != art.models.end()) return m->second;
     if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return 0;
-    if (is({"player.", "vwplayer.", "h_player.", "gib"})) return art.players;
+    if (is({"player.", "vwplayer.", "h_player.", "gib"})) return 0;  // shortcut: the new body is parked until it is rebuilt
     return is({"v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
 }
 

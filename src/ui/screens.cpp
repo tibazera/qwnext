@@ -1751,7 +1751,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
             pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
             art("Items", "r_newart_items", settings.newItems),
-            art("Players", "r_newart_players", settings.newPlayers),
             words("mundo", "Player model of my own", "r_playermodel", [&] {
                 const std::string now = var("r_playermodel");
                 std::vector<Swatch> s{{"transparent", "r_playermodel \"\"", now.empty(), m.t("None")}};

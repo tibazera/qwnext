@@ -2,6 +2,13 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.5
+
+**New**
+- Windows installer copies the player's Quake PAKs into a clean folder and includes the essential art; map textures download from GitHub.
+- Linux package includes the essential art, with a script for installing from an existing Quake folder.
+- Ranger is the default player model when available; the unfinished QWNext player sculpture is disabled.
+
 ## 0.1.4
 
 **New**

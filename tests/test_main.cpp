@@ -1666,6 +1666,8 @@ static void testGallery() {
     assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180 && qw::gallerySigns(g, true).size() == 3);
     const auto all = qw::galleryPieces(g);
     assert(all.size() == 2 + 3 + 2);  // on the floor: Quake's and the remastered; in hand: Quake's and two skins; the player: Quake's and Ranger
+    assert(qw::Assets::newArt("progs/player.mdl", {0, 0, 0, 2}) == 0);
+    assert(std::none_of(all.begin(), all.end(), [](const auto& p) { return p.model == "progs/player.mdl" && (p.art == qw::kArtNew || p.art == qw::kArtRemaster); }));
     const auto find = [&](const std::string& model, int art) {
         for (size_t i = 0; i < all.size(); i++) if (all[i].model == model && all[i].art == art) return static_cast<int>(i);
         return -1;

@@ -4,10 +4,10 @@ QWNext is a QuakeWorld client for Windows and Linux with a Vulkan 1.3 renderer. 
 
 ## Install
 
-You need a Vulkan 1.3 GPU, an up-to-date driver, and your own Quake data files. Download a [client release](https://github.com/tibazera/qwnext/releases/latest) and extract the archive. Copy the executable and the included `qwnext/` folder into the Quake directory containing `id1/pak0.pak` and `id1/pak1.pak`.
+You need a Vulkan 1.3 GPU, an up-to-date driver, and your own Quake data files. On Windows, run `QWNext-Setup.exe` from the [latest release](https://github.com/tibazera/qwnext/releases/latest), choose your Quake folder and an empty destination. The installer copies only `id1/pak0.pak` and, if present, `id1/pak1.pak`. It includes the models, HUD and other essential art; on first launch, the client downloads the larger map textures from GitHub. You can pause that download in the client. For manual installation, extract the client archive into the Quake directory containing those PAK files; the client will download both art packs from GitHub.
 
 - **Windows** — run `qwnext.exe`.
-- **Linux** — run `./qwnext.x86_64` from the Quake folder.
+- **Linux** — download `qwnext-linux64.tar.gz` and `install-linux.sh` from the release, then run `sh install-linux.sh /path/to/quake /path/to/new-qwnext`. Run `./qwnext.x86_64` in the new folder. The script copies only your PAKs; the package includes the essential art, and the client downloads map textures on first launch.
 
 To use a different Quake directory, pass `--basedir PATH`.
 

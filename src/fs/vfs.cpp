@@ -131,8 +131,11 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
         for (const fs::path& z : zips) addZip(z);
     }
     const auto own = anyCase(base_, kOwnFolder);
-    if (artInstalled(own))
-        for (const ArtPack& pack : kArtPacks) addZip(own / kArtFolder / pack.name, true);
+    for (const ArtPack& pack : kArtPacks) {
+        std::error_code ec;
+        const fs::path file = own / kArtFolder / pack.name;
+        if (fs::file_size(file, ec) == pack.size && !ec) addZip(file, true);
+    }
 }
 
 // The central directory of a zip archive. ponytail: no zip64 and no encryption, which no .pk3 uses, and no pak.lst: every

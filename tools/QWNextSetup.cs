@@ -156,10 +156,18 @@ sealed class Setup : Form
             }
             if (!File.Exists(Path.Combine(stage, "qwnext.exe")) || !File.Exists(Path.Combine(stage, "qwnext", "ui", "rml", "menu.rml")))
                 throw new InvalidDataException("Pacote do cliente incompleto.");
+            string art = Path.Combine(stage, "qwnext", "arte-v2");
+            Directory.CreateDirectory(art);
+            using (var embedded = Assembly.GetExecutingAssembly().GetManifestResourceStream("qwnext-arte.zip"))
+            using (var file = File.Create(Path.Combine(art, "qwnext-arte.zip"))) {
+                if (embedded == null) throw new InvalidDataException("Pacote de arte ausente.");
+                embedded.CopyTo(file);
+            }
             string data = Path.Combine(stage, "id1");
             Directory.CreateDirectory(data);
             File.Copy(first, Path.Combine(data, "pak0.pak"));
             if (File.Exists(second)) File.Copy(second, Path.Combine(data, "pak1.pak"));
+            File.WriteAllText(Path.Combine(stage, "qwnext", "art-download.txt"), "download\n");
             if (Directory.Exists(root)) Directory.Delete(root, false);
             Directory.Move(stage, root);
             return root;
