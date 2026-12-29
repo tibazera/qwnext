@@ -477,7 +477,7 @@ struct Screens::Impl {
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
-            if (d) d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+            if (d) d->SetClass("league", theme == "qwleague"), d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -543,7 +543,7 @@ struct Screens::Impl {
     std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
-    bool art = false, hasArt = false;  // the HUD of steel plates; whether its pictures are there
+    bool art = false, hasArt = false, flat = false;  // the HUD of steel plates; whether its pictures are there; hud_style league: the same pieces as flat panels
     std::string healthIcon, armorIcon, ammoIcon;
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
     std::map<std::string, std::string> iconSkins;   // the skins weaponIcons was made for
@@ -1093,6 +1093,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("match_watching", &m.matchWatching);
     hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
+    hc.Bind("flat", &m.flat);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
     hc.Bind("ammo_icon", &m.ammoIcon);
@@ -1624,7 +1625,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
-            pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
@@ -1949,7 +1950,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, "", false, "game:textures/charsets/" + c + ".png", "letters"});
                 return s;
             }()),
-            pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
+            pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),
         };
         if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
         {   // the player's sets of map textures, a row for each map that has any, under the art of the map
@@ -2452,7 +2453,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const int it = hud->items;
         sync(m.hudModel, "armor_class", m.armorClass, std::string(it & 32768 ? "red" : it & 16384 ? "yellow" : it & 8192 ? "green" : ""));
         auto icon = [](const char* n) { return std::string("game:textures/hud/") + n + ".png"; };
-        sync(m.hudModel, "art", m.art, m.hasArt && settings.hudStyle == "placas");
+        sync(m.hudModel, "art", m.art, m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league"));
+        sync(m.hudModel, "flat", m.flat, settings.hudStyle == "league");
         sync(m.hudModel, "health_icon", m.healthIcon, icon(hud->health > 100 ? "mega" : "health"));
         sync(m.hudModel, "armor_icon", m.armorIcon, icon(it & 32768 ? "armor_red" : it & 16384 ? "armor_yellow" : "armor_green"));
         std::string shot;

@@ -154,6 +154,16 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     URL_HASH SHA256=d977298bb6147610e5984d5db85ddf284020d655a8713913f6982074f1dbdede
     ${QW_STAMPS})
   FetchContent_MakeAvailable(rmlui)
+  # RmlUi's text-transform knows only a-z: "Português" in capitals came out as "PORTUGUêS". This teaches it the accented
+  # Latin-1 letters (UTF-8 C3 A0..BE, but for the division sign); done once, the marker tells.
+  file(READ ${rmlui_SOURCE_DIR}/Source/Core/ElementText.cpp QW_RML_TEXT)
+  if(NOT QW_RML_TEXT MATCHES "QWNext: accented")
+    string(REPLACE "character += ('A' - 'a');" "character += ('A' - 'a');\n\t\t\t\telse if (!token.empty() && token.back() == '\\xC3' && static_cast<unsigned char>(character) >= 0xA0 && static_cast<unsigned char>(character) <= 0xBE && static_cast<unsigned char>(character) != 0xB7)\n\t\t\t\t\tcharacter -= 0x20;  // QWNext: accented Latin-1 letters" QW_RML_TEXT "${QW_RML_TEXT}")
+    if(NOT QW_RML_TEXT MATCHES "QWNext: accented")
+      message(FATAL_ERROR "RmlUi changed: the capitals of accented letters could not be added to ElementText.cpp")
+    endif()
+    file(WRITE ${rmlui_SOURCE_DIR}/Source/Core/ElementText.cpp "${QW_RML_TEXT}")
+  endif()
   target_sources(qwrender PRIVATE src/ui/rml.cpp src/ui/screens.cpp)
   target_link_libraries(qwrender PUBLIC RmlUi::RmlUi)
   target_include_directories(qwrender SYSTEM PRIVATE ${rmlui_SOURCE_DIR}/Source/Core/FontEngineDefault)  # charset.cpp extends its engine

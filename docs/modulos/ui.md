@@ -108,6 +108,7 @@ O menu tem temas trocáveis. Cada tema é um `menu.rml` completo, com o mesmo da
 - **Esports neon (B, `esports`):** barra de abas horizontal com pílula ciano, logotipo em gradiente ciano para magenta, servidores em grade de cartões com miniatura de mapa e painel de detalhes à direita.
 - **Industrial Quake (C, `industrial`):** logotipo grande em metal dourado no centro, navegação em placas metálicas numeradas 01 a 05 embaixo e faixa inferior; paleta ferrugem e bronze.
 - B e C foram montados pelo Codex a partir dos mockups, com o mesmo data model e os mesmos ids do tema A.
+- **League (`qwleague`):** visual de site de liga. Fundo quase preto com brilho vermelho (só gradientes, sem imagem), barra no topo com o PLAY grande no centro (Home, Demos e Speed Jump à esquerda; Broadcast, Settings e Quit à direita), painéis arredondados de borda fina, títulos em Saira Condensed maiúscula, números em JetBrains Mono e texto em IBM Plex Sans (`ui_font IBMPlexSans`; as duas fontes ficam em `ui/fonts/text`, OFL). Paleta no comentário do topo de `ui/themes/qwleague/menu.rml`. Tem `home.rml` próprio (mapas em lista à esquerda, jogador no meio, cartão do jogador à direita); as outras páginas são as de todos os temas, recoloridas por regras `#page ...` no `menu.rml` do tema. Capturas conferidas em 1280x720, 1920x1080 e 2560x1440 com `--selftest-page`. Com este tema escolhido, `Screens` põe a classe `league` nos documentos do HUD, do console e do painel de quem assiste (`applyFont`), e `ui/themes/qwleague/hud.rcss` (ligado em `hud.rml`, `console.rml` e `viewer.rml`) dá a eles as mesmas cores e letras: placar, faixa da partida, companheiros, mortes, fps, console e botões. O HUD de transmissão (`broadcast.rml`) e o HUD por elementos não mudam. Conferido em partida local com bots do KTX (`cmd botcmd addbot`), FFA e 2on2; a lista de companheiros e o painel de quem assiste não foram vistos em captura. O `text-transform: uppercase` do RmlUi só conhecia a-z ("PORTUGUêS"); o `CMakeLists.txt` acrescenta as letras acentuadas do Latin-1 ao `ElementText.cpp` do RmlUi logo depois de baixá-lo.
 
 ### Página Ajustes
 
@@ -162,7 +163,7 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 #### Estilo do HUD (`hud_style`)
 
-`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
+`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `league` tem as mesmas peças das placas (precisa da mesma arte), como painéis lisos e escuros de borda fina, com números em Saira Condensed: regras `.flat` do `hud.rml`, ligadas pelo dado `flat`. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
 
 #### HUDs prontos (`hud_preset`)
 

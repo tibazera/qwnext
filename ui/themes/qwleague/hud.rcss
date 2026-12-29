@@ -1,0 +1,82 @@
+/* The game's HUD, the console and the viewer panel in the colours and letters of the "qwleague" menu theme (see its
+   menu.rml for the palette). Screens puts the class "league" on these documents while that theme is the chosen one, so
+   every rule here starts with it; the other themes see none of this. Linked from rml/hud.rml, console.rml and viewer.rml. */
+
+/* Top line, frame counter, clock */
+.league #state { background-color: #ff3b1f; color: #ffffff; border-radius: 4dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
+.league #clock { font-family: JetBrainsMono; }
+.league #fps { background-color: #0c0c10c8; border: 1dp #2a2a33; border-radius: 6dp; color: #34d977; font-family: JetBrainsMono; font-size: 12dp; }
+.league #rtc { font-family: JetBrainsMono; font-size: 17dp; }
+.league #speed { font-family: "Saira Condensed"; font-weight: 900; font-size: 25dp; color: #ededee; }
+.league #speed span { font-family: JetBrainsMono; font-weight: normal; font-size: 11dp; color: #babac2; }
+.league .aid.area { font-family: "Saira Condensed"; font-weight: 900; font-effect: glow(0dp 6dp #ff3b1fa0); }
+.league .aid.far { font-effect: glow(0dp 4dp #ff3b1fa0); }
+.league .aid.use { color: #ff5a3c; }
+.league #freecam b { color: #ff5a3c; }
+
+/* The match at the top: it hangs from the edge of the screen */
+.league #match { top: 0; }
+.league #match strip { background-color: #0c0c10e8; border: 1dp #2a2a33; border-top-width: 0; border-bottom: 2dp #ff3b1f; border-radius: 0 0 10dp 10dp; }
+.league #match .nm { font-family: "Saira Condensed"; font-weight: bold; font-size: 19dp; letter-spacing: 1dp; text-transform: uppercase; color: #ededee; }
+.league #match .fr { font-family: "Saira Condensed"; font-weight: 900; font-size: 31dp; }
+.league #match .tm { font-family: JetBrainsMono; font-weight: bold; font-size: 20dp; color: #ededee; }
+.league #match .tm.end { color: #ff3050; }
+.league #match .tm.note { font-family: "Saira Condensed"; font-size: 16dp; letter-spacing: 1.5dp; text-transform: uppercase; color: #f5b400; }
+.league #match .wt i { color: #ff5a3c; }
+
+/* Teammates */
+.league #team mt { background-color: #0c0c10d0; border: 1dp #2a2a33; border-radius: 6dp; }
+.league #team .who b { font-family: "Saira Condensed"; font-weight: bold; font-size: 17dp; letter-spacing: 0.5dp; color: #ededee; }
+.league #team .who i { font-size: 11dp; letter-spacing: 1dp; text-transform: uppercase; }
+.league #team .pw { font-family: "Saira Condensed"; color: #4aa3ff; }
+.league #team .ln { background-color: #ffffff12; }
+.league #team .ln .fill { background-color: #1f9d57; }
+.league #team .ln.a .fill.green { background-color: #1f9d57; }
+.league #team .ln.a .fill.yellow { background-color: #b98a00; }
+.league #team .ln.a .fill.red { background-color: #c92a14; }
+.league #team .ln b { font-family: JetBrainsMono; font-size: 12dp; }
+.league #team .weak .ln.h .fill { background-color: #ff3050; }
+
+/* Who killed whom */
+.league #kills kl { background-color: #0c0c10c8; border: 1dp #2a2a33; border-radius: 6dp; color: #ededee; }
+.league #kills i { color: #858590; }
+.league #kills .streak i { color: #f5b400; }
+
+/* The scoreboard */
+.league #scores { background-color: #0c0c10f2; border: 1dp #2a2a33; border-top: 3dp #ff3b1f; border-radius: 0 0 12dp 12dp; }
+.league #scores .title { height: 60dp; border-bottom: 1dp #2a2a33; decorator: linear-gradient(135deg, #ff3b1f 0%, #c92a14 2.4%, #1d1d24 2.5%, #14141a 100%); padding-left: 34dp; }
+.league #scores .title b { font-size: 28dp; letter-spacing: 1dp; text-transform: uppercase; color: #ffffff; }
+.league #scores .title i { font-size: 12dp; letter-spacing: 2dp; text-transform: uppercase; color: #ff5a3c; }
+.league.plain #scores .title b, .league.plain srow.team, .league.plain srow .frags { font-family: "Saira Condensed"; font-weight: 900; }
+.league #scores.dense .title { height: 44dp; }
+.league srow { color: #ededee; border-bottom: 1dp #2a2a33; }
+.league srow.head { height: 30dp; color: #858590; font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; background-color: #14141a; }
+.league srow.head .frags, .league srow.head .n { color: #858590; font-size: 11dp; font-weight: normal; }
+.league srow.me { decorator: linear-gradient(to right, #ff3b1f70, #ff3b1f0c); }
+.league srow.team { letter-spacing: 1dp; text-transform: uppercase; border-bottom-width: 0; }
+.league srow .frags { font-size: 22dp; }
+.league srow.team .frags { font-size: 40dp; }
+.league srow .tm { color: #858590; font-size: 12dp; letter-spacing: 1.5dp; text-transform: uppercase; }
+.league srow .n { font-family: JetBrainsMono; font-size: 13dp; color: #babac2; }
+.league srow .n.k { color: #ededee; }
+.league srow .n.bad { color: #ff3050; }
+.league #scores .none { color: #858590; }
+.league #specs { border-top: 1dp #2a2a33; background-color: #14141a; color: #858590; font-size: 13dp; }
+
+/* The console */
+.league #con { background-color: #08080af4; border-bottom: 2dp #ff3b1f; }
+.league #con .accent { color: #ff3b1f; }
+.league #log .ln { color: #babac2; }
+.league.plain #log .ln, .league.plain #in { font-family: JetBrainsMono; font-size: 13dp; }
+.league #con scrollbarvertical sliderbar { background-color: #3a3a45; }
+
+/* The buttons over a demo or a broadcast */
+.league #vw { background-color: #0c0c10ec; border: 1dp #2a2a33; border-radius: 12dp; }
+.league #vw h { font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; color: #858590; }
+.league #vw wtbtn, .league #vw pb { background-color: #1d1d24; border: 1dp #2a2a33; border-radius: 6dp; color: #babac2; }
+.league #vw wtbtn:hover, .league #vw pb:hover { background-color: #262630; color: #ffffff; }
+.league #vw wtbtn.on, .league #vw pb.on { background-color: #ff3b1f; border-color: #ff5a3c; color: #ffffff; }
+.league #vw pb.dead { color: #5c5c66; }
+.league #vw pb.head { background-color: transparent; border-width: 0; color: #858590; }
+.league #vw wtseg.past i { background-color: #ff3b1f; }
+.league #vw scrollbarvertical sliderbar { background-color: #3a3a45; }

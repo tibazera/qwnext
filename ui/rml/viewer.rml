@@ -2,6 +2,7 @@
 <head>
 <title>viewer</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
+<link type="text/rcss" href="../themes/qwleague/hud.rcss"/>
 <link type="text/rcss" href="../rcss/watch.rcss"/>
 <style>
 /* The buttons over a demo or a broadcast (viewer_panel): they come when the mouse moves. Only the panel takes the mouse. */
