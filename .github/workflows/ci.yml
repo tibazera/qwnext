@@ -10,6 +10,58 @@ env:
   UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
 
 jobs:
+  pr-checklist:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the contribution notes
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+
+          body = os.environ.get("PR_BODY", "")
+          required = {
+              "O que e por quê": ("Descreva o problema e o resultado esperado.",),
+              "O que mudou": ("Arquivos/pastas principais e motivo:",),
+              "Verificação": (
+                  "Comandos e resultados:",
+                  "O que ficou sem verificar e por quê:",
+              ),
+              "Conteúdo externo": (
+                  "Informe origem, licença e crédito necessário, ou escreva “nenhum”.",
+              ),
+          }
+          missing = []
+          for title, placeholders in required.items():
+              match = re.search(
+                  rf"(?ims)^## {re.escape(title)}\s*\n(.*?)(?=^## |\Z)", body
+              )
+              if not match:
+                  missing.append(title)
+                  continue
+              content = match.group(1)
+              for placeholder in placeholders:
+                  content = content.replace(placeholder, "")
+              content = re.sub(r"(?m)^\s*[-*]\s*$", "", content).strip()
+              if not content:
+                  missing.append(title)
+
+          release = re.search(
+              r"(?ims)^## Documentação e release\s*\n(.*?)(?=^## |\Z)", body
+          )
+          if not release or not re.search(r"(?m)^- \[[xX]\]", release.group(1)):
+              missing.append("Documentação e release (marque a opção aplicável)")
+
+          if missing:
+              print("Preencha as seções do template do PR: " + "; ".join(missing))
+              sys.exit(1)
+          print("Notas do PR preenchidas.")
+          PY
+
   test:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04

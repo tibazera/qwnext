@@ -416,6 +416,13 @@ void leaveOutAround(const float camera[3], Scene& s) {
     });
 }
 
+void hideTrackedEyes(Scene& s) {
+    if (s.tracked < 0) return;
+    std::erase_if(s.entities, [&](const SceneEntity& e) {
+        return e.model == "progs/eyes.mdl" && std::hypot(e.origin[0] - s.eye[0], e.origin[1] - s.eye[1], e.origin[2] - s.eye[2]) < 40;
+    });
+}
+
 void colorProjectiles(const ProjectileColors& c, Scene& s) {
     for (SceneEntity& e : s.entities) {
         const ProjectileColor* p = e.model.rfind("progs/bolt", 0) == 0 ? &c.lightning : e.model == "progs/missile.mdl" ? &c.rocket : e.model == "progs/grenade.mdl" ? &c.grenade : isNail(e.model) ? &c.spike : nullptr;

@@ -1,5 +1,9 @@
 # Decisões pendentes (Fase 0)
 
+## Linguagens futuras
+
+Avaliar Rust para componentes novos e isolados — por exemplo parsers, ferramentas ou serviços — quando isso trouxer segurança de memória sem exigir uma reescrita ampla. Manter o cliente e o renderizador atuais em C++20; não há plano aprovado para migrá-los.
+
 Estas decisões precisam ser tomadas **antes** de qualquer código.
 
 | # | Decisão | Opções | Recomendação | Status |

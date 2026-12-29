@@ -111,6 +111,10 @@ const char* optionHint(const std::string& cmd) {
         {"cl_predict_hook", "The grappling hook answers at once (servers that have it)."},
         {"cl_predict_players", "Other players are shown where they should be now, not where the last packet left them."},
         {"_cl_predict_lerp_time", "How long a corrected position takes to settle. Longer is smoother, shorter is truer."},
+        {"teamcolor", "Sets shirt and pants colors for teammates on your screen."},
+        {"enemycolor", "Sets shirt and pants colors for opponents on your screen."},
+        {"r_teamskincolor", "Paints the whole teammate model one color. The server can forbid it."},
+        {"r_enemyskincolor", "Paints the whole opponent model one color. The server can forbid it."},
         {"r_fullbrightskins", "Players shine in the dark. A server may limit it."},
         {"r_skincolormode", "How the single color covers the skin of the players above."},
         {"teamforceskins", "Each teammate wears a skin of their own, so you can tell who is who."},
@@ -578,7 +582,7 @@ struct Screens::Impl {
 };
 
 namespace {
-const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast"}, {"classico", "Faithful"}, {"limpo", "Clear view"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
+const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast (classic)"}, {"classico", "Faithful (classic)"}, {"limpo", "Competitive remastered"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
 static std::string rgbCss(int c) {
     char css[8];
@@ -1410,9 +1414,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto presetRow = [&] {  // one row: the button of each, and below the name what the one in use does
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
-                "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
+                "High FPS with Quake's original art, simple sky and water, and no moving lights.",
                 "As Quake was: its art, dots as particles, its sky and water, no glow.",
-                "New art with nothing in the way: no flashes, halos or glow, thin lightning, small and brief effects.",
+                "Remastered textures with classic lighting: no bloom, colored lights, moving sky, or effects that cover opponents.",
                 "New art and plasma effects, without glow and colored lights.",
                 "Medium with glow, colored lights, moving sky and shells on powerups. High FPS.",
                 "Eyecandy with smooth edges, shadows, halos, moving light in water and a brighter lightning gun. Lower FPS.",
@@ -1519,15 +1523,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("predicao", "Server's game module (CSQC)", "cl_csqc", mod("cl_csqc") != "0", "On", "Off"),
             toggle("predicao", "Built-in prediction (EZCSQC)", "cl_pext_ezcsqc", mod("cl_pext_ezcsqc") != "0", "On", "Off"),
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
-            colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
-            colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
+            colors("time", "Team model color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
+            colors("time", "Enemy model color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
             pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
             toggle("time", "Team message with nothing taken", "tp_tooksilent", var("tp_tooksilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Team message with nothing in sight", "tp_pointsilent", var("tp_pointsilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Places in color", "tp_loc_color", var("tp_loc_color") != "0", "On", "Off"),
-            tints("time", "Team in one color", "r_teamskincolor"),
-            tints("time", "Enemies in one color", "r_enemyskincolor"),
-            pick("time", "How that color is put on", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
+            tints("time", "Tint team models", "r_teamskincolor"),
+            tints("time", "Tint enemy models", "r_enemyskincolor"),
+            pick("time", "Tint method", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
             wear("Team skin", "teamskin", settings.teamSkin),
             wear("Enemy skin", "enemyskin", settings.enemySkin),
             pick("time", "Skin per teammate", "teamforceskins", var("teamforceskins"), {{"Off", "0"}, {"By name", "1"}, {"By userid", "2"}, {"t1, t2, t3...", "3"}}),
@@ -2098,7 +2102,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"controles", "Other keys", {"*", "+left", "+right", "+lookup", "+lookdown", "centerview", "+strafe"}},
             {"controles", "Fine points", {"cl_smartjump", "cl_smartspawn", "cl_socd", "cl_safestrafe", "sys_disablewinkeys", "sys_disable_alt_enter"}},
             {"mira", "", {"*"}},
-            {"time", "Colors", {"teamcolor", "enemycolor", "r_teamskincolor", "r_enemyskincolor", "r_skincolormode", "r_fullbrightskins"}},
+            {"time", "Model colors", {"teamcolor", "enemycolor", "r_teamskincolor", "r_enemyskincolor", "r_skincolormode", "r_fullbrightskins"}},
             {"time", "Skins", {"noskins", "teamforceskins", "enemyforceskins", "*"}},
             {"time", "Messages to the team", {"tp_tooksilent", "tp_pointsilent", "tp_loc_color"}},
             {"video", "Graphics", {"gfx_preset", "video_test", "r_newart"}},
@@ -2154,7 +2158,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return at;
         }();
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::unordered_map<std::string, const char*> kSections = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"controles", "Controls"}, {"mira", "Crosshair"}, {"time", "Team and enemy"}, {"video", "Video"},
+        static const std::unordered_map<std::string, const char*> kSections = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"controles", "Controls"}, {"mira", "Crosshair"}, {"time", "Player models"}, {"video", "Video"},
             {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scores"}, {"chat", "Messages"}, {"assistir", "Watch and demos"}, {"som", "Sound"},
             {"predicao", "Connection"}, {"interface", "Interface"}};
         std::vector<std::pair<std::pair<size_t, size_t>, Opt>> shown;

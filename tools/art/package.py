@@ -32,6 +32,8 @@ def collect(root):
     if (root / "progs/players/ranger.mdl").is_file():
         credits = Path(__file__).resolve().parents[2] / "docs/CREDITS-ranger.txt"
         groups[EXTRAS].append((credits, "qwnext/CREDITS-ranger.txt"))
+    if (root / "CREDITS-mapshots.txt").is_file():
+        groups[EXTRAS].append((root / "CREDITS-mapshots.txt", "qwnext/CREDITS-mapshots.txt"))
     return groups
 
 

@@ -150,5 +150,6 @@ constexpr int kNobody = -2;  // as the track: follow nobody (a free camera); -1 
 bool racing(const SvcParser& p);  // KTX's race: everyone on the same way at once
 bool otherRacer(const SvcParser& p, int track, int entity);  // a sound of a runner who is not the one we play or watch
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o = {});
+void hideTrackedEyes(Scene& scene);
 
 }  // namespace qw

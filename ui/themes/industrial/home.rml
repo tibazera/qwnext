@@ -16,9 +16,9 @@
 #sv.hm card.tile { height: 88dp; width: auto; margin: 0 0 8dp; display: flex; align-items: center;
                   border-radius: 0; border-width: 1dp; border-color: #313846; background-color: #1a202b; }
 #sv.hm card.tile:hover { border-color: #fc5440; background-color: #292d37; }
-#sv.hm shot { flex: 0 0 132dp; width: 132dp; height: 86dp; }
-#sv.hm shot img { width: 132dp; height: 86dp; }
-#sv.hm shot .map-mode { display: block; font: bold 18dp Oxanium; color: #e0e4ed; text-align: center; line-height: 86dp; }
+#sv.hm shot { flex: 0 0 132dp; width: 132dp; height: 74dp; }
+#sv.hm shot img { width: 132dp; height: 74dp; }
+#sv.hm shot .map-mode { display: block; font: bold 18dp Oxanium; color: #e0e4ed; text-align: center; line-height: 74dp; }
 #sv.hm .map-summary { display: block; flex: 1; min-width: 0; padding: 0 16dp; white-space: nowrap; overflow: hidden; }
 #sv.hm .map-title { display: block; font: bold 21dp Oxanium; color: white; text-transform: uppercase; }
 #sv.hm .map-info { display: block; font-size: 13dp; color: #aeb7c8; margin-top: 5dp; }
@@ -38,9 +38,9 @@
 #sv.hm #resume { margin-bottom: 10dp; }
 @media (max-width: 1100dp) {
   #sv.hm .local, #sv.hm .profile { flex: 0 0 34%; }
-  #sv.hm shot, #sv.hm shot img { width: 94dp; height: 62dp; }
+  #sv.hm shot, #sv.hm shot img { width: 94dp; height: 53dp; }
   #sv.hm shot { flex: 0 0 94dp; }
-  #sv.hm shot .map-mode { line-height: 62dp; font-size: 15dp; }
+  #sv.hm shot .map-mode { line-height: 53dp; font-size: 15dp; }
   #sv.hm card.tile { height: 64dp; }
   #sv.hm .map-title { font-size: 17dp; }
   #sv.hm .map-summary { padding: 0 9dp; }
