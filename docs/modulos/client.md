@@ -476,7 +476,7 @@ Testado em pub1b.qwd: +20 s levou de 0,4 a 20,4 s, e -15 s voltou para 6,1 s.
 
 ### Câmera de espectador (`cl_chasecam`)
 
-Desligada por padrão. Na aba Jogador aparece como "Câmera de espectador".
+Desligada por padrão. Na aba Jogador aparece como "Câmera de espectador". O valor é o contrário do ezQuake, onde 1 é a primeira pessoa e 0 a câmera atrás do jogador: o `importcfg` inverte.
 
 - **Posição:** ao seguir alguém sem estar jogando, a câmera fica 100 unidades atrás do olhar e 16 acima.
 - **Paredes:** um trace do hull 1 puxa a câmera para dentro quando ela bateria numa parede.
