@@ -74,8 +74,8 @@ struct Settings {
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
     static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
     std::string language = "en";  // UI language: en (as written) or pt-BR (ui/lang/pt-BR.txt)
-    std::string menuTheme = "qwleague";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
-    std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
+    std::string menuTheme = "qwleague";    // ui/themes/NAME/menu.rml (cinematica, esports, industrial, qwleague); "classico" = ui/rml/menu.rml
+    std::string uiFont = "IBMPlexSans";    // text font of the UI: a family from ui/fonts/text (file stem before "-"); DejaVu Sans if it is not there
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..kLastColor (Quake "color TOP BOTTOM")
     bool showFps = true;
@@ -108,7 +108,7 @@ struct Settings {
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
     float simpleSize = 16;                            // gl_simpleitems_size, 1 to 16
-    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons), league (the same pieces as flat panels), simples (Quake's bar, our art), original (Quake's own) or ezquake (elements: client/ezhud.h)
+    std::string hudStyle = "league";                 // hud_style: placas (steel plates, our icons), league (the same pieces as flat panels), simples (Quake's bar, our art), original (Quake's own) or ezquake (elements: client/ezhud.h)
     std::string charset = "off";                     // gl_consolefont: see charsetNames in client/textures.h
     std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water

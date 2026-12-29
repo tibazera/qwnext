@@ -103,7 +103,7 @@ Próximos passos: migrar o menu e o HUD do cliente para documentos RML com data 
 O menu tem temas trocáveis. Cada tema é um `menu.rml` completo, com o mesmo data model `menu` e os mesmos ids do menu clássico (`ui/rml/menu.rml`), então o cliente e os selftests funcionam igual em qualquer tema.
 
 - `Screens::setTheme(nome)` carrega o documento do tema, fecha o anterior e mantém a visibilidade. `classico` aponta para `ui/rml/menu.rml`. Tema inexistente mantém o atual e retorna false.
-- Configuração `menu_theme` em `qwnext.cfg` (padrão `cinematica`), aplicada ao abrir o cliente, e comando de console `menu_theme NOME`. O nome aceita só letras minúsculas (vira nome de pasta).
+- Configuração `menu_theme` em `qwnext.cfg` (padrão `qwleague`; era `cinematica` até 2026-12-28), aplicada ao abrir o cliente, e comando de console `menu_theme NOME`. O nome aceita só letras minúsculas (vira nome de pasta).
 - **Cinemática (A):** fundo `bg.jpg` (corredor desenhado com as nossas texturas, já desfocado, porque o backend ainda não tem filtro de blur; nenhuma imagem dos temas mostra mapas ou texturas do Quake), brilho radial laranja, navegação grande em Oxanium à esquerda e painel de conteúdo à direita.
 - **Esports neon (B, `esports`):** barra de abas horizontal com pílula ciano, logotipo em gradiente ciano para magenta, servidores em grade de cartões com miniatura de mapa e painel de detalhes à direita.
 - **Industrial Quake (C, `industrial`):** logotipo grande em metal dourado no centro, navegação em placas metálicas numeradas 01 a 05 embaixo e faixa inferior; paleta ferrugem e bronze.
@@ -164,7 +164,7 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 #### Estilo do HUD (`hud_style`)
 
-`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `league` tem as mesmas peças das placas (precisa da mesma arte), como painéis lisos e escuros de borda fina, com números em Saira Condensed: regras `.flat` do `hud.rml`, ligadas pelo dado `flat`. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
+`league` é o padrão desde 2026-12-28. `placas` (o padrão anterior) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `league` tem as mesmas peças das placas (precisa da mesma arte), como painéis lisos e escuros de borda fina, com números em Saira Condensed: regras `.flat` do `hud.rml`, ligadas pelo dado `flat`. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
 
 #### HUDs prontos (`hud_preset`)
 
@@ -218,7 +218,7 @@ As imagens ficam em `textures/hud/` na pasta do jogo (arte nossa, fora do reposi
 
 ### Fonte do texto (como no unezQuake)
 
-Configuração `ui_font` (padrão `DejaVu Sans`), comando de console `ui_font FAMÍLIA` (sem argumento válido, lista as fontes) e linha "Fonte do texto" na aba Interface.
+Configuração `ui_font` (padrão `IBMPlexSans`, a do tema padrão; sem o arquivo dela, `DejaVu Sans`), comando de console `ui_font FAMÍLIA` (sem argumento válido, lista as fontes) e linha "Fonte do texto" na aba Interface.
 
 - **Famílias disponíveis:** DejaVu Sans, Oxanium e uma por prefixo de arquivo em `ui/fonts/text`. O nome da família é o que vem antes do "-", e "Bold" no nome registra o peso negrito.
 - **Fontes incluídas:** Rajdhani, Chakra Petch, Titillium Web e Share Tech Mono, todas com licença OFL (os textos estão ao lado).
