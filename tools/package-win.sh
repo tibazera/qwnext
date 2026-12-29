@@ -12,6 +12,8 @@ rm -rf "$out" "$out.zip"
 mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/qwnext/demos" "$out/qwnext/screenshots"
 strip -o "$out/qwnext.exe" build/win/qwnext.exe
 cp -r ui "$out/qwnext/ui"
+mkdir -p "$out/qwnext/textures/charsets"
+cp ui/charsets/*.png "$out/qwnext/textures/charsets/"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
 if [ -d build/win/server ]; then cp -r build/win/server "$out/qwnext/server"; fi  # tools/build-server.sh build/win
 cp docs/LEIAME-piloto.txt "$out/LEIAME.txt"

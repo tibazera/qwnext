@@ -41,6 +41,8 @@ rm -rf "$work/pack"
 mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/qwnext/demos" "$out/qwnext/screenshots" dist
 strip -o "$out/qwnext.x86_64" "$work/b_qwnext/qwnext"
 cp -r ui "$out/qwnext/"
+mkdir -p "$out/qwnext/textures/charsets"
+cp ui/charsets/*.png "$out/qwnext/textures/charsets/"
 mkdir -p "$out/qwnext/arte-v2"
 curl -fsSL https://github.com/tibazera/qwnext/releases/download/arte-v2/qwnext-arte.zip -o "$out/qwnext/arte-v2/qwnext-arte.zip"
 echo '13e714942697833b7b773a2a7aa889e4e0c9c226e17b492a1be248d0ebd02dfc  '"$out/qwnext/arte-v2/qwnext-arte.zip" | sha256sum -c -
