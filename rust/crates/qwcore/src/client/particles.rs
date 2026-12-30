@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::effects::Effects;
 use super::look::Look;
 use crate::proto::svc::{Parser, TempEvent};
 use crate::world::{Vec3, mdl};
@@ -46,7 +47,7 @@ struct Trail {
 }
 
 /// `r_explosiontype`: another effect in place of an explosion, or none.
-fn as_wanted(e: &TempEvent, kind: u8) -> Option<TempEvent> {
+pub(super) fn as_wanted(e: &TempEvent, kind: u8) -> Option<TempEvent> {
     let mut e = *e;
     if e.kind == Some(3) {
         (e.kind, e.count) = match kind {
@@ -71,6 +72,9 @@ pub struct Particles {
     trails: HashMap<usize, Trail>,
     tracers: u32,
     seed: u32,
+    /// Those of `r_particles 2`, which takes the place of all this.
+    pub effects: Effects,
+    ours: bool,
 }
 
 impl Particles {
@@ -190,7 +194,18 @@ impl Particles {
         }
         let fresh = (p.temp_event_count - self.seen).min(p.temp_events.len() as u64) as usize;
         self.seen = p.temp_event_count;
+        if std::mem::replace(&mut self.ours, look.particles == 2) != self.ours {
+            self.live.clear();
+            self.trails.clear();
+            self.effects.reset();
+        }
+        if self.ours {
+            return;
+        }
         for e in p.temp_events.range(p.temp_events.len() - fresh..) {
+            if e.kind == Some(11) && !look.finish.splash {
+                continue;
+            }
             if let Some(e) = as_wanted(e, look.explosion_type) {
                 self.effect(&e);
             }
@@ -246,6 +261,9 @@ impl Particles {
             | mdl::TRACER
             | mdl::TRACER2
             | mdl::TRACER3;
+        if self.ours {
+            return self.effects.trail(entity, flags, at, now);
+        }
         if flags & LEAVE_ONE == 0 {
             return;
         }

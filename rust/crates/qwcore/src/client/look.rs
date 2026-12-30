@@ -1,5 +1,7 @@
 //! How the player wants the world to look: the graphics options by the names that the C++ client gives them.
 
+use super::effects::{BLUE, GREEN, LAVA, SMOKY, THIN, WAVE};
+use super::finish::{Finish, Make};
 use super::scene::{Entity, Light, Who};
 use crate::proto::info;
 use crate::proto::svc::Parser;
@@ -105,7 +107,7 @@ pub struct Look {
     pub simple_size: f32,
     /// `gl_simpleitems_ours`: 2 the small models in place of the signs, where the pictures are those of QWNext.
     pub simple_ours: u8,
-    /// `r_particles`: 0 none, else Quake's squares.
+    /// `r_particles`: 0 none, 1 Quake's squares, 2 the effects of [`super::effects`].
     pub particles: u8,
     /// `v_contrast` and `gamma`: below 1 the picture is lighter.
     pub contrast: f32,
@@ -162,6 +164,7 @@ pub struct Look {
     pub rocket: Plain,
     pub grenade: Plain,
     pub spike: Plain,
+    pub finish: Finish,
 }
 
 impl Default for Look {
@@ -227,6 +230,7 @@ impl Default for Look {
             rocket: plain,
             grenade: plain,
             spike: plain,
+            finish: Finish::default(),
         }
     }
 }
@@ -241,6 +245,19 @@ const NEW_COLORS: [u32; 21] = [
     0x9400d3, 0xff00ff, 0xff1493, 0xff6450, 0xdc143c, 0xffd700, 0x008080, 0x98ff98, 0xc8a2ff,
     0x000080, 0xffffff, 0xc0c0c0,
 ];
+
+/// Quake's 14 as one colour each: 0xRRGGBB.
+const OLD_COLORS: [u32; 14] = [
+    0xababab, 0x6b531f, 0x6b6b97, 0x4b4b0b, 0x5f0000, 0x835713, 0xbf772f, 0xa77b5f, 0x7f5b6f,
+    0x8b4f6b, 0xa3877b, 0x4f6357, 0xbba70f, 0x2323bf,
+];
+
+/// A colour of shirts, for a line or a flag.
+pub fn flag_color(color: u8) -> Rgb {
+    let mut all = OLD_COLORS.iter().chain(&NEW_COLORS);
+    let rgb = all.nth(color.into()).copied().unwrap_or(0x00c0_c0c0);
+    [16, 8, 0].map(|k| (rgb >> k) as u8)
+}
 
 /// The palette that a player's skin is drawn with: rows 1 and 6 are what the skins paint shirts and trousers with
 /// (`R_TranslatePlayerSkin`).
@@ -261,11 +278,11 @@ pub fn dress(palette: &Palette, colors: [u8; 2]) -> Palette {
     out
 }
 
-fn whole(text: &str) -> i32 {
+pub(super) fn whole(text: &str) -> i32 {
     atoi(text.as_bytes())
 }
 
-fn real(text: &str) -> Option<f32> {
+pub(super) fn real(text: &str) -> Option<f32> {
     let n: f32 = text.trim().parse().ok()?;
     n.is_finite().then_some(n)
 }
@@ -275,7 +292,7 @@ fn is_off(text: &str) -> bool {
 }
 
 /// `"R G B"`; nothing or `off` is none. `None`: not a colour.
-fn rgb(text: &str) -> Option<Option<Rgb>> {
+pub(super) fn rgb(text: &str) -> Option<Option<Rgb>> {
     if is_off(text) {
         return Some(None);
     }
@@ -309,7 +326,7 @@ pub fn safe_skin(name: &[u8]) -> String {
     }
 }
 
-fn change<T>(to: &mut T, value: Option<T>) {
+pub(super) fn change<T>(to: &mut T, value: Option<T>) {
     if let Some(value) = value {
         *to = value;
     }
@@ -424,7 +441,7 @@ impl Look {
             "gl_custom_rocket_fullbright" => self.rocket.bright = on,
             "gl_custom_grenade_fullbright" => self.grenade.bright = on,
             "gl_custom_spike_fullbright" => self.spike.bright = on,
-            _ => return false,
+            _ => return self.finish.set(&name, value),
         }
         true
     }
@@ -440,6 +457,17 @@ impl Look {
         }
         if p.spectator {
             return look;
+        }
+        let rules = look.finish.rules;
+        if rules.classic_particles {
+            look.particles = 1;
+        }
+        if rules.no_outline {
+            let line = &mut look.finish.outline;
+            (line.models, line.world) = (false, false);
+        }
+        if rules.no_flat {
+            look.draw_flat = 0;
         }
         let number = |key: &[u8]| {
             let text = std::str::from_utf8(say(key).unwrap_or_default());
@@ -489,15 +517,23 @@ impl Look {
             mdl::GRENADE => self.grenade_trail,
             _ => self.rocket_trail,
         };
+        // the new trails are one look: only its colour, and none at all, are not lost in it
+        let fixed = self.particles == 2 && self.finish.effects.trails == Make::New;
         let new = match kind {
             0 => 0,
+            _ if fixed && !matches!(kind, 8 | 10) => own,
             2 => own ^ (mdl::ROCKET | mdl::GRENADE),
             4 => mdl::ZOMBIE_GIB,
             5 => mdl::GIB,
             6 => mdl::TRACER,
             7 => mdl::TRACER2,
             // the looks of these are QWNext's: Quake's squares show them as a rocket's
-            3 | 8..=12 => mdl::ROCKET,
+            3 => mdl::ROCKET | THIN,
+            8 => mdl::ROCKET | BLUE,
+            9 => mdl::ROCKET | LAVA,
+            10 => mdl::ROCKET | GREEN,
+            11 => mdl::ROCKET | WAVE,
+            12 => mdl::ROCKET | SMOKY,
             _ => own,
         };
         flags & !own | new
@@ -603,7 +639,7 @@ impl Look {
 
     /// Whether an explosion shows its fire (`progs/s_explod.spr`).
     pub fn has_fire(&self) -> bool {
-        matches!(self.explosion_type, 0 | 1 | 7 | 8)
+        self.particles != 2 && matches!(self.explosion_type, 0 | 1 | 7 | 8)
     }
 }
 

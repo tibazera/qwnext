@@ -39,7 +39,7 @@ type Result<T> = std::result::Result<T, BadModel>;
 
 /// A frame as the server names it: one pose, or several that take turns.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Frame {
+pub(super) struct Frame {
     poses: Range<u32>,
     /// When each pose ends; empty for a frame of one.
     ends: Vec<f32>,
@@ -58,7 +58,7 @@ pub struct Model {
     pub pose_size: usize,
     /// All the poses in a row. `luxel` is the normal: [`pack_normal`].
     pub vertices: Vec<Vertex>,
-    frames: Vec<Frame>,
+    pub(super) frames: Vec<Frame>,
 }
 
 /// Reads on, or says that the file ends too soon.

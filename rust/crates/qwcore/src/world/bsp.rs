@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use super::extras::Extras;
 use super::lumps::*;
 use super::{BadMap, Vec3};
 use crate::scan::Scan;
@@ -75,6 +76,8 @@ pub struct World {
     pub spawn: Option<Spawn>,
     /// The pictures of the sky that the map was made for; empty = it does not say.
     pub sky: Vec<u8>,
+    /// Empty until [`Extras::of`] fills it.
+    pub extras: Extras,
 }
 
 /// The lumps that faces are made of.

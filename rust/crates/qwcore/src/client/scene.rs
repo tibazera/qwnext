@@ -1,14 +1,14 @@
 //! What there is to draw, out of what the server said: the eye, the entities and the lights.
 
-use super::look::{LAST_COLOR, Look, Rgb, safe_skin, skin_of_player};
+use super::look::{LAST_COLOR, Look, Rgb, flag_color, safe_skin, skin_of_player};
 use super::motion::{Motion, Pose};
 use super::predict::{Solids, slot, solids};
 use crate::proto::consts::MAX_CLIENTS;
 use crate::proto::info;
 use crate::proto::svc::Parser;
 use crate::scan::atoi;
-use crate::world::Vec3;
 use crate::world::collision::Collision;
+use crate::world::{Vec3, made};
 
 /// Quake's `DEFAULT_VIEWHEIGHT`: the eyes over the origin of a player.
 pub const EYES: f32 = 22.0;
@@ -51,8 +51,18 @@ pub struct Entity {
     pub tint: Option<(Rgb, u8)>,
     /// Light by itself, whatever the place.
     pub shines: bool,
-    /// A bright line around it.
-    pub shell: Option<Rgb>,
+    /// Around it.
+    pub line: Option<Line>,
+    /// Shows in this colour behind walls.
+    pub xray: Option<Rgb>,
+}
+
+/// A line around a model.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Line {
+    pub color: Rgb,
+    /// The bright one of who has quad or pentagram, whatever the width of the others.
+    pub shell: bool,
 }
 
 impl Entity {
@@ -83,6 +93,8 @@ pub struct Scene {
     pub angles: Vec3,
     pub entities: Vec<Entity>,
     pub lights: Vec<Light>,
+    /// Each bolt of lightning, by its place among those of the server, and where it ends.
+    pub beams: Vec<(usize, Vec3)>,
 }
 
 /// The newest packet with players; 0 = none yet.
@@ -230,6 +242,7 @@ impl Builder<'_> {
         let team_of = |slot: usize| info::get(&p.players[slot].userinfo, b"team");
         let team = me.filter(|&m| m < p.players.len());
         let team = team.map_or(&b""[..], team_of);
+        let edges = &look.finish.outline;
         let mut shells = [None; MAX_CLIENTS];
         for (at, slot, effects) in self.bodies.drain(..) {
             let mate = Some(slot) == me || (!team.is_empty() && team_of(slot) == team);
@@ -241,17 +254,48 @@ impl Builder<'_> {
                 64 => Some([0x30, 0x70, 0xff]),
                 128 => Some([0xff, 0x28, 0x18]),
                 192 => Some([0xd0, 0x40, 0xff]),
-                _ => shells[slot],
+                _ => None,
             }
-            .filter(|_| look.powerup_shells);
-            self.out.entities[at].shell = shells[slot];
+            .filter(|_| look.powerup_shells)
+            .map(|color| Line { color, shell: true })
+            .or(shells[slot]);
+            if edges.models && shells[slot].is_none() {
+                let side = if mate {
+                    edges.team_color
+                } else {
+                    edges.enemy_color
+                };
+                let shirt = self.out.entities[at].colors.filter(|_| edges.shirts);
+                let color = shirt.map(|c| flag_color(c[0])).or(side);
+                let color = color.unwrap_or(edges.model_color);
+                shells[slot] = Some(Line {
+                    color,
+                    shell: false,
+                });
+            }
+            self.out.entities[at].line = shells[slot];
         }
+        // never for who plays, nor in a live server
+        let xray = look.finish.xray && p.mvd && p.spectator;
         for e in &mut self.out.entities {
             if let Who::Held(slot) = e.who {
-                e.shell = shells[slot];
+                e.line = shells[slot];
             }
+            let has = |start: &[u8]| e.model.starts_with(start);
             if e.model == b"progs/eyes.mdl" {
-                e.shell = None;
+                e.line = None;
+            } else if edges.models
+                && e.line.is_none()
+                && !(has(b"progs/flame") || has(b"progs/bolt") || e.model.ends_with(b".spr"))
+            {
+                let color = edges.model_color;
+                e.line = Some(Line {
+                    color,
+                    shell: false,
+                });
+            }
+            if xray && e.is_body() && matches!(e.who, Who::Player(_)) && !e.is_falling() {
+                e.xray = Some(e.colors.map_or([255; 3], |c| flag_color(c[0])));
             }
             if let Some((color, bright)) = look.plain(&e.model) {
                 e.tint = Some((color, 0));
@@ -452,6 +496,7 @@ impl Builder<'_> {
     fn beams(&mut self, map: Option<&Collision>) {
         let now = self.m.now();
         let mut blocks: Option<Solids> = None;
+        let mut drawn = 0;
         for (i, b) in self.p.beams.iter().enumerate() {
             if b.end_time < now || !(1..=3).contains(&b.kind) {
                 continue;
@@ -472,6 +517,7 @@ impl Builder<'_> {
                     start = along(self.out.eye, [0.0, 0.0, 1.0], -EYES);
                 }
             }
+            self.out.beams.push((i, end));
             if self.look.color_lights {
                 let color = [0.6, 0.85, 1.6].map(|c| c * self.look.shaft_glow);
                 self.out.lights.push(Light {
@@ -488,13 +534,20 @@ impl Builder<'_> {
                 // each turned another way, and another one on every frame
                 let turn = i * 59 + n * 137 + (now * 7919.0) as usize;
                 angles[2] = (turn % 360) as f32;
+                let mut model = [
+                    &b"progs/bolt.mdl"[..],
+                    b"progs/bolt2.mdl",
+                    b"progs/bolt3.mdl",
+                ][usize::from(b.kind) - 1];
+                if self.look.finish.own_bolt {
+                    // 40 shapes a second, whatever the frame rate
+                    let shape = (now * 40.0 % 3600.0) as usize;
+                    angles[2] = ((shape * 211 + drawn * 137) % 360) as f32;
+                    model = made::BOLT;
+                }
+                drawn += 1;
                 self.add(Entity {
-                    model: [
-                        &b"progs/bolt.mdl"[..],
-                        b"progs/bolt2.mdl",
-                        b"progs/bolt3.mdl",
-                    ][usize::from(b.kind) - 1]
-                        .to_vec(),
+                    model: model.to_vec(),
                     origin: along(start, way.map(|v| v / long), n as f32 * SEGMENT),
                     angles,
                     ..Default::default()
@@ -658,7 +711,9 @@ mod tests {
         let [a, c] = [&s.entities[0], &s.entities[1]];
         assert_eq!((a.colors, &a.skin_name[..]), (Some([16; 2]), "t1"));
         assert_eq!((c.colors, &c.skin_name[..]), (Some([4, 3]), "quad"));
-        assert_eq!((a.shell, c.shell), (None, Some([0x30, 0x70, 0xff])));
+        let color = [0x30, 0x70, 0xff];
+        let shell = Some(Line { color, shell: true });
+        assert_eq!((a.line, c.line), (None, shell));
         // nobody's team: a free camera has only enemies
         assert_eq!(seen(&p, None, &look).entities[0].skin_name, "bad");
         p.player_states[2].frame = 50;
