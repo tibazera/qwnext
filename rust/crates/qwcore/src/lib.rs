@@ -4,6 +4,8 @@
 /// The version of the client, as `project()` in `CMakeLists.txt`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+pub mod proto;
+
 #[cfg(test)]
 mod tests {
     #[test]

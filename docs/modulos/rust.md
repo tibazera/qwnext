@@ -60,5 +60,11 @@ O inventário de paridade, dependências e corpus está em [rust-inventario.md](
 
 ## Limites
 
+### Etapa 03: primitivas binárias
+
+`qwcore::proto::{Reader, Writer, ReadError}` implementa a base de `src/proto/msg.h`: inteiros little-endian, floats com bits preservados, strings terminadas em NUL (descartando 0xff), coordenadas e ângulos assinados. `Reader` empresta o buffer e valida os limites antes de avançar em leituras fixas; strings sem terminador consomem o restante e retornam erro, como a referência C++. Strings são bytes, não UTF-8. O formato normal/estendido é explícito em `coord`/`angle`; o futuro parser fará a negociação.
+
+Validação local Windows/MSVC: fmt, Clippy sem avisos e sete testes passaram, incluindo quatro novos testes de wire/bounds/string/float. O parser `SvcParser`, constantes/extensões e comparação diferencial de mensagens ainda não foram portados: a etapa 03 permanece em andamento. Não usar estas primitivas como evidência de paridade do protocolo completo.
+
 - A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
 - Não há pacote nem instalador do programa em Rust (etapa 22).
