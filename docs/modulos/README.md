@@ -36,6 +36,7 @@ flowchart LR
 | Demo | [demo.md](demo.md) | `src/demo/*` | Gravação QWD compatível com o ezQuake, filtro de comandos perigosos |
 | Aplicação | [app-spectate.md](app-spectate.md) | `src/app/spectate.cpp` | Handshake, signon, troca de mapa, laço principal, relatório |
 | Testes | [testes.md](testes.md) | `tests/*`, `.github/workflows/ci.yml` | Unitários, fuzzing, testes ao vivo, CI |
+| Cliente em Rust | [rust.md](rust.md) | `rust/*`, `.github/workflows/rust.yml` | Base da reescrita: workspace, convenções e CI |
 
 ## Fronteira do M1
 - Não há renderização, som, entrada nem interface: o binário é um espectador de linha de comando.
