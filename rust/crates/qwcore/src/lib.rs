@@ -1,6 +1,9 @@
 //! The client without a window: protocol, network, files, demos and movement, as the C++ `qwcore` library.
 //! Each migration stage adds its own module here. The rules they share are in `docs/modulos/rust.md`.
 
+pub mod client;
+pub mod fs;
+pub mod net;
 pub mod proto;
 mod scan;
 pub mod world;

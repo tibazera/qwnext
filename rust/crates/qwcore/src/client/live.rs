@@ -1,0 +1,906 @@
+//! The session with a server: joins, goes through the signon of each map, sends a move every few ms and reads what comes.
+//! Not here yet: downloads, recording, proxies, the search for a better route, and client-side games.
+
+use std::collections::VecDeque;
+use std::fmt;
+use std::net::SocketAddrV4;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use super::predict::{Pending, slot};
+use crate::fs::Vfs;
+use crate::net::netchan::Netchan;
+use crate::net::udp::{OUT_OF_BAND, Socket, resolve};
+use crate::proto::checksum::{block_sequence_crc_byte, crc_block};
+use crate::proto::consts::*;
+use crate::proto::msg::{Reader, Writer};
+use crate::proto::svc::{self, Host, Parser};
+use crate::proto::text::readable;
+use crate::scan::{Scan, is_space};
+use crate::world::{BadMap, checksums, client_checksum};
+
+/// How long the signon of a map may take.
+const SIGNON: Duration = Duration::from_secs(20);
+/// Prints and lines of the log kept for whoever takes them.
+const MAX_KEPT: usize = 512;
+/// The packets of about the last second, for the loss and the ping.
+const TRIPS: usize = 77;
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    /// `HOST` or `HOST:PORT`.
+    pub server: String,
+    /// The folder with id1 and qw.
+    pub base: PathBuf,
+    pub name: String,
+    pub team: String,
+    /// Shirt and trousers.
+    pub colors: [u8; 2],
+    pub spectator: bool,
+    /// Of the server.
+    pub password: String,
+    /// More pairs of the userinfo.
+    pub info: Vec<(String, String)>,
+    pub rate: u32,
+    /// Between two moves; 13 is 77 a second.
+    pub msec: u8,
+    /// Without a packet, it gives up after this.
+    pub patience: Duration,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Options {
+            server: String::new(),
+            base: PathBuf::from("."),
+            name: "player".to_owned(),
+            team: String::new(),
+            colors: [0; 2],
+            spectator: false,
+            password: String::new(),
+            info: Vec::new(),
+            rate: 25000,
+            msec: 13,
+            patience: Duration::from_secs(15),
+        }
+    }
+}
+
+/// Why a session ended.
+#[derive(Debug)]
+pub enum Error {
+    /// The name of the server has no address.
+    Address(String),
+    Socket(std::io::Error),
+    NoAnswer(SocketAddrV4),
+    Refused(String),
+    Cancelled,
+    /// The server let us in as a player, and we came to watch.
+    NotSpectator,
+    Disconnected(String),
+    /// Nothing came for this long.
+    Silence(Duration),
+    /// The signon did not end in time; with the last thing that the server said.
+    Signon(String),
+    MissingMap(String),
+    BadMap(String, BadMap),
+    /// A list without the map.
+    NoMap,
+    CommandTooLong(String),
+    Protocol(svc::Error),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Address(name) => write!(f, "cannot resolve the address {name}"),
+            Error::Socket(e) => write!(f, "no socket: {e}"),
+            Error::NoAnswer(to) => write!(f, "no answer from {to}"),
+            Error::Refused(why) => write!(f, "the server refused the connection: {why}"),
+            Error::Cancelled => f.write_str("cancelled"),
+            Error::NotSpectator => f.write_str("the server put us in as a player, not to watch"),
+            Error::Disconnected(why) => write!(f, "the server disconnected us: {why}"),
+            Error::Silence(time) => write!(f, "nothing from the server for {} s", time.as_secs()),
+            Error::Signon(said) => write!(f, "could not join in {} s: {said}", SIGNON.as_secs()),
+            Error::MissingMap(map) => write!(f, "{map} is not here, and downloads are not ready"),
+            Error::BadMap(map, why) => write!(f, "{map}: {why}"),
+            Error::NoMap => f.write_str("the server named no map"),
+            Error::CommandTooLong(text) => write!(f, "too long for one packet: {text}"),
+            Error::Protocol(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Socket(e) => Some(e),
+            Error::BadMap(_, e) => Some(e),
+            Error::Protocol(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+/// A step of the session, for the console.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LogLine {
+    /// Seconds of the session.
+    pub time: f64,
+    pub topic: &'static str,
+    pub text: String,
+}
+
+/// What the server prints: 0 items, 1 deaths, 2 the rest, 3 chat.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Print {
+    pub level: u8,
+    pub text: String,
+}
+
+/// Of about the last second.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct NetTimes {
+    pub average: Duration,
+    /// Percent of the packets from the server.
+    pub loss: u8,
+    /// Since its last packet.
+    pub quiet: Duration,
+}
+
+/// Where the signon of a map is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stage {
+    /// Waiting for `svc_serverdata`.
+    Asked,
+    /// The lists of sounds and models, the map and the players.
+    Loading,
+    /// "begin" was sent: the next frame is the game.
+    Begun,
+    Active,
+}
+
+/// All but the parser, whose calls it answers.
+struct Link {
+    options: Options,
+    socket: Socket,
+    server: SocketAddrV4,
+    chan: Netchan,
+    announced: Extensions,
+    start: Instant,
+
+    stage: Stage,
+    signon_start: Instant,
+    /// "new" was sent, and its serverdata did not come. A second one would make the server queue two signons and drop us.
+    new_pending: bool,
+    /// The server asked for a new signon: when to send "new", if it does not start one by itself.
+    reconnect: Option<Instant>,
+    /// The game was running when "changing" came.
+    settled: bool,
+    map_changes: u32,
+
+    said: String,
+    prints: Vec<Print>,
+    log: Vec<LogLine>,
+    error: Option<Error>,
+}
+
+/// The text of an out-of-band packet, which may lack its NUL.
+fn plain_text(data: &[u8]) -> String {
+    let text = data.split(|&c| c == 0).next().unwrap_or_default();
+    readable(text.trim_ascii())
+}
+
+/// Splits stuffed text into commands: by line, and by ';' outside quotes.
+fn commands(text: &[u8]) -> impl Iterator<Item = &[u8]> {
+    let mut quoted = false;
+    text.split(move |&c| {
+        if c == b'"' {
+            quoted = !quoted;
+        }
+        let end = c == b'\n' || (c == b';' && !quoted);
+        if end {
+            quoted = false;
+        }
+        end
+    })
+    .filter(|c| !c.is_empty())
+}
+
+/// The first word, and what follows it.
+fn first_word(line: &[u8]) -> (&[u8], &[u8]) {
+    let line = line.trim_ascii_start();
+    let end = line.iter().position(|&c| is_space(c)).unwrap_or(line.len());
+    let (word, rest) = line.split_at(end);
+    (word, rest.trim_ascii_start())
+}
+
+fn unquoted(text: &[u8]) -> &[u8] {
+    match text {
+        [b'"', inner @ .., b'"'] => inner,
+        _ => text,
+    }
+}
+
+/// Exactly `ip SLOT NONCE`: how a server learns our real address, behind a proxy.
+fn is_address_probe(text: &[u8]) -> bool {
+    let digits = |t: &[u8]| !t.is_empty() && t.len() < 20 && t.iter().all(u8::is_ascii_digit);
+    let mut words = text.split(|&c| c == b' ');
+    let (ip, slot, nonce) = (words.next(), words.next(), words.next());
+    let slot = slot.filter(|s| digits(s)).and_then(|s| Scan(s).int());
+    let nonce = nonce.map(|n| n.strip_prefix(b"-").unwrap_or(n));
+    ip == Some(b"ip")
+        && slot.is_some_and(|s| (0..MAX_CLIENTS as i32).contains(&s))
+        && nonce.is_some_and(digits)
+        && words.next().is_none()
+}
+
+impl Link {
+    fn log(&mut self, topic: &'static str, text: impl Into<String>) {
+        if self.log.len() < MAX_KEPT {
+            self.log.push(LogLine {
+                time: self.start.elapsed().as_secs_f64(),
+                topic,
+                text: text.into(),
+            });
+        }
+    }
+
+    /// The first failure is the reason.
+    fn fail(&mut self, why: Error) {
+        self.error.get_or_insert(why);
+    }
+
+    fn send_command(&mut self, text: &[u8]) {
+        let mut w = Writer::new();
+        w.u8(clc::STRINGCMD);
+        w.str(text);
+        let shown = readable(text);
+        match self.chan.queue(w.buf) {
+            Ok(()) => self.log("send", shown),
+            Err(_) => self.fail(Error::CommandTooLong(shown)),
+        }
+    }
+
+    fn request_new(&mut self) {
+        if !self.new_pending {
+            self.new_pending = true;
+            self.send_command(b"new");
+        }
+    }
+
+    /// The game stops until the next map. This opens one window for its signon; a repeat does not make it longer.
+    fn leave_game(&mut self) {
+        if self.stage == Stage::Active {
+            self.map_changes += 1;
+            self.signon_start = Instant::now();
+        }
+        self.stage = Stage::Asked;
+    }
+
+    fn command_from_server(&mut self, parser: &mut Parser, line: &[u8]) {
+        let (word, rest) = first_word(line);
+        let next = first_word(rest).0.to_ascii_lowercase();
+        let waiting = self.reconnect.is_some();
+        match &word.to_ascii_lowercase()[..] {
+            b"cmd" if next == b"pext" => {
+                // it asks again for our extensions, in decimal
+                let a = self.announced;
+                let pairs = [
+                    (PROTO_FTE, a.fte),
+                    (PROTO_FTE2, a.fte2),
+                    (PROTO_MVD1, a.mvd1),
+                ];
+                let mut reply = "pext".to_owned();
+                for (id, mask) in pairs {
+                    reply += &format!(" {} {}", id as i32, mask as i32);
+                }
+                self.send_command(reply.as_bytes());
+            }
+            b"cmd" if waiting && next == b"new" => {
+                // the restart that we were waiting for
+                self.reconnect = None;
+                self.new_pending = true;
+                self.send_command(rest);
+            }
+            b"cmd" | b"skins" if waiting => {
+                self.log("stuff", format!("(old map) {}", readable(line)))
+            }
+            b"cmd" => self.send_command(rest),
+            b"packet" => {
+                // Only that probe, only while joining, and always to the server that we are connected to, whatever address it
+                // names: a server must not be able to make us send datagrams to others.
+                let text = unquoted(first_word(rest).1);
+                if is_address_probe(text) && self.stage != Stage::Active {
+                    self.socket.send_out_of_band(self.server, text);
+                    self.log("send", format!("packet {}", readable(text)));
+                } else {
+                    self.log("stuff", format!("(refused) {}", readable(line)));
+                }
+            }
+            b"skins" => {
+                self.stage = Stage::Begun;
+                self.send_command(format!("begin {}", parser.servercount).as_bytes());
+            }
+            b"reconnect" => {
+                // A command of the signon with the old count makes the server start the new one by itself, and a "new" on top
+                // would queue two. In the middle of the game there is none on its way: ask at once.
+                self.log("signon", "the map changes");
+                let idle = self.stage == Stage::Active || std::mem::take(&mut self.settled);
+                self.leave_game();
+                let wait = if idle { 0 } else { 1500 };
+                self.reconnect = Some(Instant::now() + Duration::from_millis(wait));
+            }
+            b"changing" => {
+                self.settled = self.stage == Stage::Active;
+                self.leave_game();
+            }
+            b"fullserverinfo" => parser.set_serverinfo(rest),
+            b"//tinfo" => _ = parser.read_team_info(line),
+            b"//wps" => _ = parser.read_weapon_stats(line),
+            b"//qul" => _ = parser.read_qtv_user(line),
+            b"//spi" => _ = parser.read_spectator_info(line),
+            b"//ktx" if next == b"di" => _ = parser.read_damage_done(line),
+            b"alias" => {} // KTX has some three hundred, for a console that is not here yet
+            _ => self.log("stuff", format!("(ignored) {}", readable(line))),
+        }
+    }
+
+    /// The map is known: its checksum is the way on.
+    fn enter_map(&mut self, parser: &Parser) -> Result<(), Error> {
+        let map = parser.models.get(1).ok_or(Error::NoMap)?;
+        let name = readable(map);
+        let file = Vfs::new(&self.options.base, &parser.gamedir).read(map);
+        let file = file.ok_or_else(|| Error::MissingMap(name.clone()))?;
+        let sums = checksums(&file).map_err(|e| Error::BadMap(name.clone(), e))?;
+        let sum = client_checksum(&name, sums.geometry) as i32;
+        self.log("signon", format!("map {name}, checksum {sum}"));
+        self.send_command(format!("prespawn {} 0 {sum}", parser.servercount).as_bytes());
+        Ok(())
+    }
+}
+
+impl Host for Link {
+    fn stufftext(&mut self, parser: &mut Parser, text: &[u8]) {
+        for line in commands(text) {
+            self.command_from_server(parser, line);
+        }
+    }
+
+    fn print(&mut self, _: &mut Parser, level: u8, text: &[u8]) {
+        let text = readable(text);
+        if !text.is_empty() {
+            self.said.clone_from(&text);
+            if self.prints.len() < MAX_KEPT {
+                self.prints.push(Print { level, text });
+            }
+        }
+    }
+
+    fn serverdata(&mut self, parser: &mut Parser) {
+        let role = if parser.spectator {
+            "watching"
+        } else {
+            "playing"
+        };
+        let level = readable(&parser.levelname);
+        self.log(
+            "signon",
+            format!("{level}, {role}, gamedir {}", readable(&parser.gamedir)),
+        );
+        if self.options.spectator && !parser.spectator {
+            self.fail(Error::NotSpectator);
+        }
+        self.leave_game(); // a new map, even when no "changing" came first
+        self.stage = Stage::Loading;
+        self.new_pending = false;
+        self.reconnect = None;
+        self.send_command(format!("soundlist {} 0", parser.servercount).as_bytes());
+    }
+
+    fn soundlist_done(&mut self, parser: &mut Parser, next: usize) {
+        let list = if next > 0 { "soundlist" } else { "modellist" };
+        self.send_command(format!("{list} {} {next}", parser.servercount).as_bytes());
+    }
+
+    fn modellist_done(&mut self, parser: &mut Parser, next: usize) {
+        if next > 0 {
+            let more = format!("modellist {} {next}", parser.servercount);
+            self.send_command(more.as_bytes());
+        } else if let Err(e) = self.enter_map(parser) {
+            self.fail(e);
+        }
+    }
+
+    fn disconnect(&mut self, _: &mut Parser, why: &[u8]) {
+        let said = format!("{} {}", self.said, readable(why));
+        self.fail(Error::Disconnected(said.trim().to_owned()));
+    }
+}
+
+/// `MSG_WriteDeltaUsercmd`
+fn write_delta(w: &mut Writer, from: &Usercmd, to: &Usercmd, msec: u8) {
+    let changed = [
+        to.angles[0] != from.angles[0],
+        to.angles[2] != from.angles[2],
+        to.forward != from.forward,
+        to.side != from.side,
+        to.up != from.up,
+        to.buttons != from.buttons,
+        to.impulse != from.impulse,
+        to.angles[1] != from.angles[1],
+    ];
+    let bits = changed
+        .iter()
+        .rev()
+        .fold(0, |bits, &on| bits << 1 | u8::from(on));
+    w.u8(bits);
+    for (bit, axis) in [(0, 0), (7, 1), (1, 2)] {
+        if changed[bit] {
+            w.i16((to.angles[axis] * 65536.0 / 360.0) as i32 as i16);
+        }
+    }
+    for (bit, value) in [(2, to.forward), (3, to.side), (4, to.up)] {
+        if changed[bit] {
+            w.i16(value);
+        }
+    }
+    for (bit, value) in [(5, to.buttons), (6, to.impulse)] {
+        if changed[bit] {
+            w.u8(value);
+        }
+    }
+    w.u8(msec);
+}
+
+/// Asks for a challenge and answers it with who we are. Blocks: a window calls it from another thread.
+fn join(
+    socket: &mut Socket,
+    to: SocketAddrV4,
+    qport: u16,
+    options: &Options,
+    cancel: &AtomicBool,
+) -> Result<Extensions, Error> {
+    /// The next out-of-band packet of the server.
+    fn hear(
+        socket: &mut Socket,
+        to: SocketAddrV4,
+        until: Instant,
+        cancel: &AtomicBool,
+    ) -> Option<Vec<u8>> {
+        while Instant::now() < until && !cancel.load(Ordering::Relaxed) {
+            if let Some((from, data)) = socket.receive(Duration::from_millis(100))
+                && from == to
+                && let Some(text) = data.strip_prefix(&OUT_OF_BAND)
+                && !text.is_empty()
+            {
+                return Some(text.to_vec());
+            }
+        }
+        None
+    }
+    for _ in 0..5 {
+        socket.send_out_of_band(to, b"getchallenge\n");
+        let until = Instant::now() + Duration::from_secs(2);
+        while let Some(answer) = hear(socket, to, until, cancel) {
+            let Some(challenge) = answer.strip_prefix(b"c") else {
+                continue;
+            };
+            let mut r = Reader::new(challenge);
+            let Ok(number) = r.str() else { continue };
+            let mut announced = Extensions::default();
+            while let (Ok(id), Ok(offered)) = (r.u32(), r.u32()) {
+                match id {
+                    // no chunked downloads until there are downloads
+                    PROTO_FTE => announced.fte = offered & SUPPORTED.fte & !FTE_CHUNKED_DOWNLOADS,
+                    PROTO_FTE2 => announced.fte2 = offered & SUPPORTED.fte2,
+                    PROTO_MVD1 => announced.mvd1 = offered & SUPPORTED.mvd1,
+                    _ => {}
+                }
+            }
+            socket.send_out_of_band(to, &connect_packet(options, qport, &number, announced));
+            let until = Instant::now() + Duration::from_secs(3);
+            while let Some(answer) = hear(socket, to, until, cancel) {
+                match &answer[..] {
+                    [b'j', ..] => return Ok(announced),
+                    [b'n', text @ ..] => {
+                        let why = plain_text(text);
+                        // full, but it lets us in to watch
+                        if !why.contains("connecting as spectator") {
+                            return Err(Error::Refused(why));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+    }
+    Err(Error::NoAnswer(to))
+}
+
+/// A value for the userinfo: what would end the pair, the string or the line is left out.
+fn clean(value: &str) -> String {
+    let bad = |c: char| matches!(c, '\\' | '"' | ';' | '$') || c.is_control();
+    value.chars().filter(|&c| !bad(c)).take(63).collect()
+}
+
+fn connect_packet(o: &Options, qport: u16, challenge: &[u8], announced: Extensions) -> Vec<u8> {
+    let password = clean(&o.password);
+    let spectator = match (o.spectator, password.as_str()) {
+        (false, _) => "0".to_owned(),
+        (true, "" | "0") => "1".to_owned(),
+        (true, _) => password.clone(),
+    };
+    let mut info = format!(
+        "\\name\\{}\\spectator\\{spectator}\\rate\\{}\\msg\\1\\*z_ext\\{CLIENT_Z_EXT}",
+        clean(&o.name),
+        o.rate
+    );
+    let mut add = |key: &str, value: &str| {
+        if !value.is_empty() {
+            info += &format!("\\{}\\{}", clean(key), clean(value));
+        }
+    };
+    add("team", &o.team);
+    if !o.spectator {
+        add("password", &password);
+    }
+    for (key, value) in &o.info {
+        add(key, value);
+    }
+    add("topcolor", &o.colors[0].to_string());
+    add("bottomcolor", &o.colors[1].to_string());
+    // the CRC of the models that we draw: the server warns everyone when they are missing
+    let files = Vfs::new(&o.base, b"qw");
+    for (key, file) in [("pmodel", "progs/player.mdl"), ("emodel", "progs/eyes.mdl")] {
+        if let Some(model) = files.read(file) {
+            add(key, &crc_block(&model).to_string());
+        }
+    }
+    let mut out = format!("connect {PROTOCOL_VERSION} {qport} ").into_bytes();
+    out.extend(challenge);
+    out.extend(format!(" \"{info}\"\n").bytes());
+    let pairs = [
+        (PROTO_FTE, announced.fte),
+        (PROTO_FTE2, announced.fte2),
+        (PROTO_MVD1, announced.mvd1),
+    ];
+    for (id, mask) in pairs.into_iter().filter(|(_, mask)| *mask != 0) {
+        out.extend(format!("{id:#x} {mask:#x}\n").bytes());
+    }
+    out
+}
+
+pub struct Session {
+    parser: Parser,
+    link: Link,
+    next_send: Instant,
+    /// The server tells the pings only when asked.
+    next_pings: Instant,
+    last_received: Instant,
+
+    held: Usercmd,
+    /// Buttons pressed since the last move, even if let go since; and those down now.
+    tapped: u8,
+    down: u8,
+    /// The impulse after the one in `held`.
+    next_impulse: u8,
+    /// By packet: what each of our last moves was, and when it left.
+    sent: [Usercmd; UPDATE_BACKUP],
+    sent_at: [Instant; UPDATE_BACKUP],
+    /// How long each packet took to be answered; `None` = lost on its way here.
+    trips: VecDeque<Option<Duration>>,
+}
+
+impl Session {
+    /// Joins a server; its signon goes on in [`Session::step`]. Takes as long as the server and the DNS do, or until `cancel`.
+    pub fn connect(options: Options, cancel: &AtomicBool) -> Result<Session, Error> {
+        let start = Instant::now();
+        let server = resolve(&options.server);
+        let server = server.ok_or_else(|| Error::Address(options.server.clone()))?;
+        let mut socket = Socket::open(0).map_err(Error::Socket)?;
+        // nothing here must be secret: it tells us from others behind the same address
+        let clock = std::time::SystemTime::UNIX_EPOCH
+            .elapsed()
+            .unwrap_or_default();
+        let qport = (clock.as_nanos() / 1000) as u16;
+        let announced = join(&mut socket, server, qport, &options, cancel)?;
+        let mut parser = Parser::new();
+        parser.announced = announced; // the server may turn on only that
+        let now = Instant::now();
+        let mut link = Link {
+            options,
+            socket,
+            server,
+            chan: Netchan::new(qport),
+            announced,
+            start,
+            stage: Stage::Asked,
+            signon_start: now,
+            new_pending: false,
+            reconnect: None,
+            settled: false,
+            map_changes: 0,
+            said: String::new(),
+            prints: Vec::new(),
+            log: Vec::new(),
+            error: None,
+        };
+        link.log("signon", format!("connected to {server}"));
+        link.request_new();
+        Ok(Session {
+            parser,
+            link,
+            next_send: now,
+            next_pings: now,
+            last_received: now,
+            held: Usercmd::default(),
+            tapped: 0,
+            down: 0,
+            next_impulse: 0,
+            sent: [Usercmd::default(); UPDATE_BACKUP],
+            sent_at: [now; UPDATE_BACKUP],
+            trips: VecDeque::new(),
+        })
+    }
+
+    pub fn parser(&self) -> &Parser {
+        &self.parser
+    }
+
+    /// The signon is over and the frames of the game come.
+    pub fn is_active(&self) -> bool {
+        self.link.stage == Stage::Active
+    }
+
+    pub fn map_changes(&self) -> u32 {
+        self.link.map_changes
+    }
+
+    /// The newest of our packets that the server answered.
+    pub fn acknowledged(&self) -> i32 {
+        self.link.chan.acknowledged()
+    }
+
+    pub fn take_prints(&mut self) -> Vec<Print> {
+        std::mem::take(&mut self.link.prints)
+    }
+
+    pub fn take_log(&mut self) -> Vec<LogLine> {
+        std::mem::take(&mut self.link.log)
+    }
+
+    /// A line for the server (say, say_team, commands of KTX). Before the game runs it is dropped.
+    pub fn command(&mut self, line: &str) {
+        if self.is_active() {
+            self.link.send_command(line.as_bytes());
+        }
+    }
+
+    /// What every move carries from now on. An impulse goes out once, and so does a button pressed and let go between two
+    /// moves; one only held until now is not sent again, or a short release between two jumps would never reach the server.
+    pub fn hold(&mut self, c: Usercmd) {
+        let waiting = self.held.impulse;
+        if waiting != 0 && c.impulse != 0 {
+            self.next_impulse = c.impulse;
+        }
+        self.tapped |= c.buttons & !self.down;
+        self.down = c.buttons;
+        self.held = Usercmd {
+            impulse: if waiting != 0 { waiting } else { c.impulse },
+            buttons: c.buttons | self.tapped,
+            ..c
+        };
+    }
+
+    /// The commands on their way, for the prediction.
+    pub fn pending(&self) -> Pending {
+        let last = self.link.chan.outgoing() - 1;
+        let oldest = last - (UPDATE_BACKUP as i32 - 2);
+        let first = self.acknowledged().max(oldest);
+        Pending {
+            commands: (first..=last).map(|q| self.sent[slot(q)]).collect(),
+            held: self.held,
+            msec: self.link.options.msec,
+            sequence: last,
+        }
+    }
+
+    pub fn net(&self) -> NetTimes {
+        let came: Vec<Duration> = self.trips.iter().flatten().copied().collect();
+        let lost = self.trips.len() - came.len();
+        NetTimes {
+            average: came.iter().sum::<Duration>() / came.len().max(1) as u32,
+            loss: (100 * lost / self.trips.len().max(1)) as u8,
+            quiet: self.last_received.elapsed(),
+        }
+    }
+
+    fn add_trip(&mut self, trip: Option<Duration>) {
+        if self.trips.len() == TRIPS {
+            self.trips.pop_front();
+        }
+        self.trips.push_back(trip);
+    }
+
+    fn send_move(&mut self) {
+        let active = self.is_active();
+        let sequence = self.link.chan.outgoing();
+        let msec = self.link.options.msec;
+        self.sent[slot(sequence)] = if active {
+            self.held
+        } else {
+            Usercmd::default()
+        };
+        self.sent_at[slot(sequence)] = Instant::now();
+        self.held.impulse = std::mem::take(&mut self.next_impulse);
+        self.tapped = 0;
+
+        let mut w = Writer::new();
+        w.u8(clc::MOVE);
+        w.u8(0); // the checksum of what follows
+        w.u8(self.net().loss); // the server shows it to everyone
+        // the last three, each as a change of the one before: a packet lost costs nothing
+        let mut from = Usercmd::default();
+        for q in sequence - 2..=sequence {
+            let to = self.sent[slot(q)];
+            write_delta(&mut w, &from, &to, msec);
+            from = to;
+        }
+        w.buf[1] = block_sequence_crc_byte(&w.buf[2..], sequence);
+
+        // A base older than the ring of frames is gone on both sides. Replacement deltas have none: the server repeats what we
+        // did not acknowledge.
+        let parser = &mut self.parser;
+        let old = sequence - parser.valid_sequence >= UPDATE_BACKUP as i32 - 1;
+        if old && parser.ext.fte2 & FTE2_REPLACEMENT_DELTAS == 0 {
+            parser.valid_sequence = 0;
+        }
+        let base = parser.valid_sequence;
+        let delta = active && base != 0;
+        parser.frames[slot(sequence)].delta_sequence = if delta { base } else { -1 };
+        if delta {
+            w.u8(clc::DELTA);
+            w.u8(base as u8);
+        }
+        let packet = self.link.chan.transmit(&w.buf);
+        self.link.socket.send(self.link.server, &packet);
+    }
+
+    /// Sends what is due and reads one packet, waiting for it up to `wait`. An error is the end of the session.
+    pub fn step(&mut self, wait: Duration) -> Result<(), Error> {
+        let now = Instant::now();
+        let active = self.is_active();
+        if now >= self.next_send {
+            self.send_move();
+            self.next_send += Duration::from_millis(self.link.options.msec.into());
+            // after a long stop, not all that was missed at once
+            self.next_send = self.next_send.max(now - Duration::from_millis(200));
+        }
+        if active && now >= self.next_pings {
+            // not through send_command: twice a second in the log would hide the rest
+            _ = self.link.chan.queue(b"\x04pings\0".to_vec());
+            self.next_pings = now + Duration::from_secs(2);
+        }
+        if !active && now - self.link.signon_start > SIGNON {
+            return Err(Error::Signon(self.link.said.clone()));
+        }
+        if self.link.reconnect.is_some_and(|due| now >= due) {
+            self.link.reconnect = None;
+            self.link.request_new();
+        }
+        let wait = wait.min(self.next_send.saturating_duration_since(now));
+        let Some((from, data)) = self.link.socket.receive(wait) else {
+            let patience = self.link.options.patience;
+            if self.last_received.elapsed() > patience {
+                return Err(Error::Silence(patience));
+            }
+            return Ok(());
+        };
+        if from != self.link.server || data.len() < 4 {
+            return Ok(());
+        }
+        let data = data.to_vec();
+        self.last_received = Instant::now();
+        match data.strip_prefix(&OUT_OF_BAND) {
+            Some([b'n', text @ ..]) => {
+                self.link.said = plain_text(text);
+                for line in text.split(|&c| c == b'\n') {
+                    self.link.print(&mut self.parser, 2, line);
+                }
+            }
+            Some(_) => {}
+            None => self.read_packet(&data)?,
+        }
+        self.link.error.take().map_or(Ok(()), Err)
+    }
+
+    fn read_packet(&mut self, data: &[u8]) -> Result<(), Error> {
+        let Some(message) = self.link.chan.process(data) else {
+            return Ok(());
+        };
+        let (incoming, outgoing) = (self.link.chan.incoming(), self.link.chan.outgoing());
+        let acknowledged = self.acknowledged();
+        if outgoing - acknowledged < UPDATE_BACKUP as i32 && acknowledged > 0 {
+            self.add_trip(Some(self.sent_at[slot(acknowledged)].elapsed()));
+        }
+        let parser = &mut self.parser;
+        let (valid, choked, turns) = (parser.valid_sequence, parser.choked, parser.set_angle_count);
+        parser.now = self.link.start.elapsed().as_secs_f64();
+        parser.turn_kind = 0;
+        parser
+            .parse(
+                &mut Reader::new(message),
+                incoming,
+                outgoing,
+                &mut self.link,
+            )
+            .map_err(Error::Protocol)?;
+        let turned = parser.turn_kind != 0 && parser.set_angle_count != turns;
+        let choked = (parser.choked - choked) as i32;
+        let new_frame = parser.valid_sequence != 0 && parser.valid_sequence != valid;
+        if turned {
+            self.turn_sent();
+        }
+        // A gap is packets lost, or that the server held back, which it tells in this one. Nor is lost the answer to a move that
+        // left together with the next: the server answers the two at once.
+        let gone = self.link.chan.dropped().min(UPDATE_BACKUP as i32 / 2);
+        let together = |q: &i32| {
+            let left = |q| self.sent_at[slot(q)];
+            left(q + 1).saturating_duration_since(left(*q)) < Duration::from_millis(6)
+        };
+        let paired = (incoming - gone..incoming).filter(together).count() as i32;
+        for _ in 0..gone - paired.max(choked) {
+            self.add_trip(None);
+        }
+        if self.link.stage == Stage::Begun && new_frame && self.link.reconnect.is_none() {
+            self.link.stage = Stage::Active;
+            self.link.log("signon", "in the game");
+        }
+        if self.is_active() {
+            // after "join" or "observe" the next map comes in the new role
+            self.link.options.spectator = self.parser.spectator;
+        }
+        Ok(())
+    }
+
+    /// `MVD_LAG_TELEPORT`: the server runs what we sent before we knew of the turn as if we had known. So must the prediction.
+    fn turn_sent(&mut self) {
+        let (first, last) = (self.acknowledged(), self.link.chan.outgoing() - 1);
+        if last - first >= UPDATE_BACKUP as i32 {
+            return;
+        }
+        let by = self.parser.set_angles[1] - self.sent[slot(first)].angles[1];
+        let (s, c) = (by * std::f32::consts::PI / 180.0).sin_cos();
+        for q in first + 1..=last {
+            let u = &mut self.sent[slot(q)];
+            if self.parser.turn_kind == 2 {
+                u.angles[1] = self.parser.set_angles[1];
+            } else {
+                let (side, forward) = (f32::from(u.side), f32::from(u.forward));
+                u.side = (side * c - forward * s) as i16;
+                u.forward = (side * s + forward * c) as i16;
+            }
+        }
+        if self.parser.turn_kind == 1 {
+            // how far they turned since goes along
+            self.parser.set_angles[1] = self.sent[slot(last)].angles[1] + by;
+        }
+    }
+
+    /// Leaves the server.
+    pub fn leave(mut self) {
+        for _ in 0..3 {
+            // it is not repeated: nobody will be here to do it
+            let packet = self.link.chan.transmit(b"\x04drop\0");
+            self.link.socket.send(self.link.server, &packet);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

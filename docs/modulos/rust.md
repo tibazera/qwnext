@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`); o programa em Rust ainda só diz a versão.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`) e a sessão com o servidor (`qwcore::client`). O programa em Rust ainda não tem janela: lista os servidores e entra em um deles pelo terminal.
 
 ## Arquivos
 
@@ -13,6 +13,9 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore` | Biblioteca sem janela nem Vulkan, como o `qwcore` do C++ |
 | `rust/crates/qwcore/src/proto` | Protocolo 28 e extensões: ver [Protocolo](#protocolo) |
 | `rust/crates/qwcore/src/world` | Mapas, colisão e movimento: ver [Mapas e movimento](#mapas-e-movimento) |
+| `rust/crates/qwcore/src/fs` | Arquivos soltos, PAK e PK3: ver [Arquivos, rede e sessão](#arquivos-rede-e-sessão) |
+| `rust/crates/qwcore/src/net` | UDP, netchan e lista de servidores |
+| `rust/crates/qwcore/src/client` | Sessão com o servidor e predição |
 | `rust/crates/qwnext` | O programa |
 | `rust/parity` | Comparação com o C++ |
 | `.github/workflows/rust.yml` | CI de Windows e Linux |
@@ -47,7 +50,8 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 - Proibido no workspace. O módulo que precisar (Vulkan, sistema) usa `#[allow(unsafe_code)]` nele mesmo, e cada bloco leva um comentário `// SAFETY:` com o que precisa ser verdade.
 
 **Dependências**
-- Nenhuma por enquanto. Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
+- Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
+- `miniz_oxide`: descompacta os `.pk3` (deflate). É Rust puro, sem `unsafe`; no C++ quem faz isso é a `stb_image`.
 
 **Versão**
 - É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
@@ -84,7 +88,28 @@ As regras estão em [client.md](client.md) ("Predição") e valem para as duas v
 
 O movimento tem de terminar onde o do servidor termina, até o último bit. Por isso a ordem das contas é a do C++, e `least` e `most` repetem `std::min` e `std::max`, que diferem de `f32::min` com `NaN` e com os dois zeros. Seno, cosseno e `hypot` são os da biblioteca C do sistema nas duas versões.
 
-Ainda não portados, porque só o renderizador os usa: `textureAnims`, `appendBspModel`, `worldCreases`, `skyTriangles`, `lamps`, lightmaps, modelos MDL, e os arquivos PAK e PK3.
+Ainda não portados, porque só o renderizador os usa: `textureAnims`, `appendBspModel`, `worldCreases`, `skyTriangles`, `lamps`, lightmaps e modelos MDL.
+
+## Arquivos, rede e sessão
+
+| C++ | Rust |
+|---|---|
+| `fs/vfs.h`: `Vfs` | `fs::Vfs`: `read`, `read_pack_first`, `read_copy`, `files`, `folders` |
+| `net/`: UDP, netchan, lista de servidores | `net::{udp, netchan, browser}` |
+| `client/live.h` | `client::live::Session`: `connect`, `step`, `command`, `leave` |
+| Predição | `client::predict::{Predictor, Pending, solids}` |
+
+Para experimentar, dentro de `rust/`:
+
+```sh
+qwnext --browse                                        # servidores que respondem
+qwnext HOST:PORTA --basedir PASTA                      # entra como espectador por 20 s
+qwnext HOST:PORTA --basedir PASTA --play --seconds 14  # joga sozinho e confere a predição
+```
+
+`PASTA` é a que tem `id1` e `qw`. Com `--play` o programa corre e pula sozinho e compara onde a predição termina com a resposta do servidor: use num servidor local, não num público.
+
+Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação, proxies, busca de rota, CSQC, QTV, skins e SafeStrafe.
 
 ## Testes
 
@@ -95,10 +120,12 @@ Ainda não portados, porque só o renderizador os usa: `textureAnims`, `appendBs
 | `rust/parity/proto.sh [SEED] [SESSÕES] [QWD...]` | Os mesmos pacotes no C++ e no Rust, comparando o estado inteiro depois de cada um. Gera sessões aleatórias com todas as extensões, com parte dos pacotes cortada ou alterada; aceita gravações |
 | `qwcore::world` | Os mesmos casos de `tests/test_main.cpp` num mapa montado à mão nos três formatos; mapas cortados em cada byte e com cada byte trocado |
 | `rust/parity/world.sh [SEED] [VOLTAS] [BSP...]` | Os mesmos mapas, traços e comandos no C++ e no Rust, comparando cada número até o último bit. Sem mapas, inventa 60, sem material comercial; parte deles é danificada de propósito |
-| `qwnext`: `tests/cli.rs` | `--version`; qualquer outro argumento sai com código 2 e nada na saída padrão |
+| `qwcore::{fs, net, client}` | Arquivos e pacotes montados à mão, inclusive cortados e danificados |
+| `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão |
 
 ## Limites
 
 - A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
 - A comparação com o C++ roda só em Linux (precisa de `g++`). Em outro sistema, seno e cosseno podem diferir no último bit, como já acontece entre builds do C++.
+- A leitura de arquivos e a sessão não têm comparação automática com o C++ no repositório: foram conferidas à mão, a leitura contra o C++ em pastas reais e a sessão contra um MVDSV com KTX.
 - Não há pacote nem instalador do programa em Rust (etapa 22).

@@ -10,6 +10,7 @@ license = "GPL-2.0-or-later"
 publish = false
 
 [workspace.dependencies]
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 qwcore = { path = "crates/qwcore" }
 
 [workspace.lints.rust]
