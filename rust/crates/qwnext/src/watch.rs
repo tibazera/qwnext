@@ -3,11 +3,12 @@
 
 use qwcore::client::config::Config;
 use qwcore::client::director::{Watched, watched};
-use qwcore::client::script::plain;
+use qwcore::client::script::{fun_chars, plain, to_bytes};
 use qwcore::demo::DemoPlayer;
 use qwcore::demo::items::{Entry, ITEM_KINDS, ItemClock};
 use qwcore::demo::moments::{Moment, Moments, What};
 use qwcore::proto::svc::Parser;
+use qwcore::proto::text::readable;
 
 use crate::demos;
 use crate::hud::{BLUE, PLATE, View, name_of, shirts};
@@ -37,6 +38,11 @@ pub fn draw(ui: &mut Ui, p: &Parser, v: &View<'_>, items: Option<&ItemClock>) {
     if let Some(items) = items.filter(|_| v.config.is_on("hud_itemsclock_show")) {
         clocks(ui, p, v, &wanted(items, v.config, v.now));
     }
+}
+
+/// The name of a place in plain letters: the files of the maps write their separators as `$.`.
+fn place(v: &View<'_>, at: [f32; 3]) -> String {
+    readable(&to_bytes(&fun_chars(&plain(&(v.place)(at)), false)))
 }
 
 /// The players by team, each with the number of its key (`viewer_cam`).
@@ -86,7 +92,7 @@ fn player(ui: &mut Ui, p: &Parser, v: &View<'_>, w: &Watched, number: usize, [x,
     };
     if w.health.is_some() && !dead {
         let s = style(Face::Text, 11.0, HOT).gap(1.0);
-        let place = plain(&(v.place)(at));
+        let place = place(v, at);
         ui.text_fitted(s, [x + 28.0, y + 29.0], &place, 108.0);
     }
     let s = style(Face::Title, 21.0, faded(WHITE, share));
@@ -166,7 +172,7 @@ fn clocks(ui: &mut Ui, p: &Parser, v: &View<'_>, all: &[Entry]) {
         ui.image(&picture, [x + 6.0, y + 4.0, 42.0, 26.0], WHITE);
         let name = match e.from {
             Some(slot) => name_of(p, slot),
-            None => plain(&(v.place)(e.at)),
+            None => place(v, e.at),
         };
         let s = style(Face::Text, 13.0, SOFT);
         ui.text_fitted(s, [x + 56.0, y + 17.0], &name, 84.0);

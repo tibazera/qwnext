@@ -270,10 +270,6 @@ impl Client {
     pub(super) fn track(&mut self, words: &[String]) {
         let word = |i: usize| words.get(i).map_or("", String::as_str);
         let name = word(0).to_ascii_lowercase();
-        let Some(game) = self.game.as_mut().filter(|g| g.is_watching()) else {
-            let line = format!("{name}: only while watching");
-            return self.shell.console.print(&line);
-        };
         if name == "autotrack" {
             self.watching.auto = match word(1) {
                 "" => !self.watching.auto,
@@ -282,6 +278,10 @@ impl Client {
             self.watching.looked = None;
             return;
         }
+        let Some(game) = self.game.as_mut().filter(|g| g.is_watching()) else {
+            let line = format!("{name}: only while watching");
+            return self.shell.console.print(&line);
+        };
         self.watching.auto = false;
         let p = game.parser();
         let eyes = game.followed();
