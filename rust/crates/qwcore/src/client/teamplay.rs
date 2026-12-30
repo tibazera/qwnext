@@ -466,7 +466,7 @@ fn colored(c: &Config, place: &str) -> String {
 
 impl Teamplay {
     /// The name of the nearest place.
-    fn place_name(&self, c: &Config, at: Vec3) -> String {
+    pub fn place_name(&self, c: &Config, at: Vec3) -> String {
         let near = |a: &&Place, b: &&Place| distance2(a.at, at).total_cmp(&distance2(b.at, at));
         let Some(best) = self.places.iter().min_by(near) else {
             return named(c, "someplace");

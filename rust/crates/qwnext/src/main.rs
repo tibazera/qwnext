@@ -1,45 +1,44 @@
-//! The program: a game on a server in a window; or, without one, the list of servers, a visit that tests the movement, and
-//! pictures for comparing with the C++ client.
+//! The program: the menu and the games on servers in a window; or, without one, the list of servers, a visit that tests the
+//! movement, and pictures for comparing with the C++ client.
 
 mod assets;
+mod client;
 mod game;
 mod headless;
 mod hud;
+mod keys;
+mod menu;
+mod options;
 mod picture;
 mod ui;
 mod window;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use qwcore::client::live::{Options, Session};
 use qwcore::client::scene::Entity;
 
 /// Why the program ends; only for being read.
 type Failure = Box<dyn std::error::Error>;
 
 const USAGE: &str = "\
-usage: qwnext --version
+usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set NAME VALUE] [--fullscreen] [--window]
+       qwnext --version
        qwnext --browse [MASTER:PORT ...]
-       qwnext HOST[:PORT] [--watch] [--basedir FOLDER] [--name NAME] [--fov DEGREES] [--sensitivity N] [--gamma N]
-              [--fullscreen] [--vsync]
        qwnext HOST[:PORT] --headless [--play] [--seconds N] [--say TEXT] [--basedir FOLDER] [--name NAME]
-       qwnext HOST[:PORT] --picture FILE.ppm [--watch] [--seconds N] [--size WxH] [--basedir FOLDER]
+       qwnext [HOST[:PORT]] --picture FILE.ppm [--watch] [--seconds N] [--size WxH] [--do COMMANDS] [--config FILE]
        qwnext --map NAME --picture FILE.ppm [--pos X Y Z] [--angles P Y R] [--model NAME X Y Z YAW FRAME] [--time S]
               [--size WxH] [--fov DEGREES] [--basedir FOLDER]
 
+  HOST        joins the server and plays; --watch only watches. Without it the menu opens
+  --basedir   the folder with id1 and qw; the one of the program when left out
+  --config    the settings, with the binds and aliases; qwnext/configs/qwnext.cfg of that folder when left out
+  --set       a setting for this time, over that of the file; --name, --fov, --gamma and --sensitivity are short for it
   --browse    lists the QuakeWorld servers that answer
-  HOST        joins the server and plays; --watch only watches
   --headless  without a window: shows what the server says; --play joins as a player, runs and jumps by itself, and checks
               that the movement here ends where the server's does
-  --picture   without a window: writes what it would show
-  --basedir   the folder with id1 and qw; the one of the program when left out
-
-keys: W A S D walk, Space or right button jump, left button or Ctrl shoots, 1 to 8 and the wheel choose the weapon,
-      Tab scores, T or Enter writes (/ready, /kill, /join and other commands start with /), Esc lets go of the mouse,
-      F11 full screen, F10 leaves. Watching: the left button goes to the next player, Space flies.";
+  --picture   without a window: writes what it would show; --do runs commands before, as in the console";
 
 #[derive(Debug)]
 struct Args {
@@ -47,17 +46,15 @@ struct Args {
     map: Option<String>,
     picture: Option<PathBuf>,
     base: Option<PathBuf>,
-    name: String,
+    config: Option<PathBuf>,
+    /// Settings over those of the file.
+    over: Vec<(String, String)>,
+    commands: String,
     say: Option<String>,
     seconds: u64,
     watch: bool,
     headless: bool,
     play: bool,
-    vsync: bool,
-    fullscreen: bool,
-    fov: f32,
-    sensitivity: f32,
-    gamma: f32,
     size: [u32; 2],
     pos: Option<[f32; 3]>,
     angles: [f32; 3],
@@ -72,17 +69,14 @@ impl Default for Args {
             map: None,
             picture: None,
             base: None,
-            name: "qwnext-rust".to_owned(),
+            config: None,
+            over: Vec::new(),
+            commands: String::new(),
             say: None,
             seconds: 20,
             watch: false,
             headless: false,
             play: false,
-            vsync: false,
-            fullscreen: false,
-            fov: 90.0,
-            sensitivity: 3.0,
-            gamma: 1.0,
             size: [640, 480],
             pos: None,
             angles: [0.0; 3],
@@ -96,6 +90,18 @@ enum Task {
     Version,
     Browse(Vec<String>),
     Game(Box<Args>),
+}
+
+impl Args {
+    fn set(&mut self, name: &str, value: String) {
+        self.over.push((name.to_owned(), value));
+    }
+
+    /// The last value given for a setting.
+    fn over(&self, name: &str) -> Option<&str> {
+        let found = self.over.iter().rev().find(|(n, _)| n == name)?;
+        Some(&found.1)
+    }
 }
 
 /// The next word as a number that is one.
@@ -115,9 +121,9 @@ fn numbers<const N: usize>(args: &mut impl Iterator<Item = String>) -> Option<[f
 /// `None` = not something we know.
 fn read_args(args: Vec<String>) -> Option<Task> {
     let mut args = args.into_iter().peekable();
-    match args.peek()?.as_str() {
-        "--version" => return (args.len() == 1).then_some(Task::Version),
-        "--browse" => return Some(Task::Browse(args.skip(1).collect())),
+    match args.peek().map(String::as_str) {
+        Some("--version") => return (args.len() == 1).then_some(Task::Version),
+        Some("--browse") => return Some(Task::Browse(args.skip(1).collect())),
         _ => {}
     }
     let mut a = Args::default();
@@ -126,17 +132,22 @@ fn read_args(args: Vec<String>) -> Option<Task> {
             "--map" => a.map = Some(args.next()?),
             "--picture" => a.picture = Some(args.next()?.into()),
             "--basedir" => a.base = Some(args.next()?.into()),
-            "--name" => a.name = args.next()?,
+            "--config" => a.config = Some(args.next()?.into()),
+            "--do" => a.commands = args.next()?,
+            "--set" => {
+                let name = args.next()?.to_ascii_lowercase();
+                a.set(&name, args.next()?);
+            }
+            "--name" | "--fov" | "--gamma" | "--sensitivity" => {
+                a.set(&arg[2..], args.next()?);
+            }
+            "--fullscreen" | "--vsync" => a.set(&arg[2..], "1".to_owned()),
+            "--window" => a.set("fullscreen", "0".to_owned()),
             "--say" => a.say = Some(args.next()?),
             "--seconds" => a.seconds = args.next()?.parse().ok()?,
             "--watch" => a.watch = true,
             "--headless" => a.headless = true,
             "--play" => a.play = true,
-            "--vsync" => a.vsync = true,
-            "--fullscreen" => a.fullscreen = true,
-            "--fov" => a.fov = number(&mut args)?.clamp(10.0, 170.0),
-            "--sensitivity" => a.sensitivity = number(&mut args)?,
-            "--gamma" => a.gamma = number(&mut args)?.clamp(0.3, 3.0),
             "--time" => a.time = number(&mut args)?.into(),
             "--pos" => a.pos = Some(numbers(&mut args)?),
             "--angles" => a.angles = numbers(&mut args)?,
@@ -164,9 +175,8 @@ fn read_args(args: Vec<String>) -> Option<Task> {
         }
     }
     let known = match (&a.server, &a.map, &a.picture) {
-        (Some(_), None, None) => true,
-        (Some(_), None, Some(_)) => !a.headless,
-        (None, Some(_), Some(_)) => true,
+        (Some(_), None, None) | (None, Some(_), Some(_)) => true,
+        (None, None, None) | (_, None, Some(_)) => !a.headless,
         _ => false,
     };
     let known = known && (a.headless || (!a.play && a.say.is_none()));
@@ -185,6 +195,8 @@ fn default_base() -> PathBuf {
 }
 
 fn run(a: Args) -> Result<(), Failure> {
+    let fov = a.over("fov").and_then(|n| n.parse().ok());
+    let name = a.over("name").unwrap_or("qwnext-rust").to_owned();
     let base = a.base.unwrap_or_else(default_base);
     let time = Duration::from_secs(a.seconds);
     if let (Some(map), Some(out)) = (a.map, &a.picture) {
@@ -193,47 +205,34 @@ fn run(a: Args) -> Result<(), Failure> {
             map,
             base,
             size: a.size,
-            fov: a.fov,
+            fov: fov.unwrap_or(90.0),
             from: a.pos,
             angles: a.angles,
             time: a.time,
             models: a.models,
         });
     }
-    let server = a.server.unwrap_or_default();
-    if a.headless {
+    if let (true, Some(server)) = (a.headless, &a.server) {
         return headless::visit(headless::Visit {
-            server,
+            server: server.clone(),
             play: a.play,
             time,
             base,
-            name: a.name,
+            name,
             say: a.say,
         });
     }
-    println!("connecting to {server}");
-    let options = Options {
-        server,
-        base: base.clone(),
-        name: a.name,
-        spectator: a.watch,
-        ..Default::default()
+    let usual = base.join("qwnext/configs/qwnext.cfg");
+    let setup = client::Setup {
+        base,
+        config: a.config.unwrap_or(usual),
+        over: a.over,
     };
-    let session = Session::connect(options, &AtomicBool::new(false))?;
-    if let Some(out) = a.picture {
-        return picture::of_game(session, base, &out, a.size, a.fov, time);
+    let server = a.server.map(|s| (s, a.watch));
+    match a.picture {
+        Some(out) => picture::of_client(setup, server, &out, a.size, &a.commands, time),
+        None => window::run(setup, server),
     }
-    window::play(
-        session,
-        window::Settings {
-            base,
-            sensitivity: a.sensitivity,
-            fov: a.fov,
-            gamma: a.gamma,
-            vsync: a.vsync,
-            fullscreen: a.fullscreen,
-        },
-    )
 }
 
 fn main() -> ExitCode {

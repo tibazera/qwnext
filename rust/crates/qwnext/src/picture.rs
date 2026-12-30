@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use qwcore::client::camera::Camera;
-use qwcore::client::live::Session;
 use qwcore::client::particles::Particles;
 use qwcore::client::scene::{Entity, Scene, Who};
 use qwcore::fs::Vfs;
@@ -12,9 +11,9 @@ use qwrender::{Frame, Overlay, Renderer};
 
 use crate::Failure;
 use crate::assets::{Stage, load};
-use crate::game::{Game, Input};
+use crate::client::{Client, Setup};
 
-/// How much longer than asked the map may take to come.
+/// How long the map may take to come.
 const PATIENCE: Duration = Duration::from_secs(30);
 
 pub struct Shot {
@@ -79,29 +78,41 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
     Ok(())
 }
 
-/// What a game on a server shows after a time. One who joins to play stands still.
-pub fn of_game(
-    session: Session,
-    base: PathBuf,
+/// What the program shows after a time: the menu, or a game on a server. One who joins to play stands still.
+pub fn of_client(
+    setup: Setup,
+    server: Option<(String, bool)>,
     out: &Path,
     size: [u32; 2],
-    fov: f32,
+    commands: &str,
     time: Duration,
 ) -> Result<(), Failure> {
     let mut r = Renderer::offscreen(size)?;
-    let mut game = Game::new(session, base, fov, 1.0, &mut r)?;
-    game.sound.set_muted(true);
+    let mut client = Client::new(setup, &mut r)?;
+    client.sound.set_muted(true);
+    if let Some((server, watch)) = &server {
+        client.join(server, *watch);
+    }
     let start = Instant::now();
+    let mut waits = server.is_some();
+    let mut begun = start;
     let mut frames = 0;
-    while start.elapsed() < time || !game.is_shown() {
-        if start.elapsed() > time + PATIENCE {
+    while waits || begun.elapsed() < time {
+        if waits && client.is_shown() || !waits && frames == 0 {
+            (waits, begun) = (false, Instant::now());
+            client.shell.add(commands);
+        }
+        if waits && !client.joins() && !client.error().is_empty() {
+            return Err(client.error().into());
+        }
+        if waits && start.elapsed() > PATIENCE {
             return Err("the map did not come".into());
         }
-        game.frame(&Input::default(), &mut r)?;
+        client.frame(&mut r)?;
         frames += 1;
     }
     write_ppm(out, size, &r.pixels())?;
-    game.leave();
+    client.leave();
     println!(
         "{frames} frames with {}, the last in {}",
         r.gpu(),

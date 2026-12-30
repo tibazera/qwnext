@@ -1,5 +1,5 @@
-//! A game on a server, frame by frame: what was pressed goes out, what the server says is drawn. The window is not here, so that
-//! `--picture` can join a server too.
+//! A game on a server, frame by frame: what was pressed goes out, what the server says becomes a scene. The window is not here,
+//! so that `--picture` can join a server too.
 
 use std::path::PathBuf;
 use std::thread::JoinHandle;
@@ -10,18 +10,25 @@ use qwcore::client::live::Session;
 use qwcore::client::motion::{Motion, OwnView, Pose};
 use qwcore::client::particles::Particles;
 use qwcore::client::predict::movevars;
-use qwcore::client::scene::{Entity, Who, build, is_current, is_spectator};
+use qwcore::client::scene::{Entity, Light, Who, build, is_current, is_spectator};
+use qwcore::client::script::from_bytes;
+use qwcore::client::shell::Shell;
+use qwcore::client::teamplay::read_places;
 use qwcore::fs::Vfs;
 use qwcore::proto::consts::Usercmd;
-use qwcore::proto::svc::Parser;
+use qwcore::proto::info;
+use qwcore::proto::svc::{Parser, Sound as Heard};
 use qwcore::proto::text::readable;
+use qwcore::world::collision::Physent;
 use qwcore::world::pmove::{Command, spectator_move};
-use qwrender::{Frame, Overlay, Renderer};
+use qwcore::world::texture::Palette;
+use qwrender::{Draw, Frame, Overlay, Renderer};
 use qwsound::{Ears, Sound};
 
 use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
 use crate::hud::{Hud, View};
+use crate::ui::Ui;
 
 /// Packets read for one frame: more are left for the next.
 const MOST_PACKETS: usize = 64;
@@ -36,17 +43,30 @@ pub struct Input {
     pub impulse: u8,
     /// Degrees down and left.
     pub turn: [f32; 2],
-    pub scores: bool,
-    /// The line being written.
-    pub chat: Option<String>,
+}
+
+/// What the program lends to the game for a frame.
+pub struct Tools<'a> {
+    pub shell: &'a mut Shell,
+    pub hud: &'a mut Hud,
+    pub sound: &'a mut Sound,
+}
+
+/// What was made of the last frame, to be drawn.
+#[derive(Default)]
+struct Shown {
+    camera: Option<Camera>,
+    draws: Vec<Draw>,
+    lights: Vec<Light>,
+    particles: Vec<([f32; 3], u8)>,
+    watched: Option<usize>,
+    inside: i32,
+    names: Vec<(usize, [f32; 3])>,
 }
 
 pub struct Game {
     session: Session,
     base: PathBuf,
-    fov: f32,
-    gamma: f32,
-    hud: Hud,
     stage: Option<Stage>,
     coming: Option<JoinHandle<Result<Loaded, String>>>,
     /// The map that `stage` or `coming` is of, by the count of the server.
@@ -66,8 +86,9 @@ pub struct Game {
     /// Whom the server was last asked to send, on which map, and when.
     asked: Option<(i32, Option<usize>, f64)>,
     last: f64,
-    overlay: Overlay,
-    pub sound: Sound,
+    shown: Shown,
+    /// How many of the sounds the parser counted were looked at.
+    sounds: u64,
 }
 
 /// The next player after `from` that can be watched.
@@ -79,20 +100,16 @@ fn next_player(p: &Parser, from: Option<usize>) -> Option<usize> {
     })
 }
 
+fn rule(p: &Parser, key: &[u8]) -> i32 {
+    let value = p.serverinfo.get(key).map(|v| readable(v));
+    value.and_then(|v| v.parse().ok()).unwrap_or(0)
+}
+
 impl Game {
-    pub fn new(
-        session: Session,
-        base: PathBuf,
-        fov: f32,
-        gamma: f32,
-        r: &mut Renderer,
-    ) -> Result<Game, Failure> {
-        Ok(Game {
+    pub fn new(session: Session, base: PathBuf) -> Game {
+        Game {
             session,
-            hud: Hud::new(&Vfs::new(&base, b""), r)?,
             base,
-            fov,
-            gamma,
             stage: None,
             coming: None,
             map: None,
@@ -108,20 +125,48 @@ impl Game {
             speed: [0.0; 3],
             asked: None,
             last: 0.0,
-            overlay: Overlay::default(),
-            sound: Sound::new(0.7),
-        })
+            shown: Shown::default(),
+            sounds: 0,
+        }
     }
 
-    /// A line for the server; `/` before it is a command such as `/ready`, else it is said.
-    pub fn say(&mut self, line: &str) {
-        match line.strip_prefix('/') {
-            Some(command) => self.session.command(command),
-            // it would end the text
-            None => self
-                .session
-                .command(&format!("say \"{}\"", line.replace('"', "'"))),
+    pub fn command(&mut self, line: &str) {
+        self.session.command(line);
+    }
+
+    pub fn parser(&self) -> &Parser {
+        self.session.parser()
+    }
+
+    /// `maps/NAME.bsp`, once the server said it.
+    pub fn map_name(&self) -> String {
+        let map = self.parser().models.get(1).map(|m| readable(m));
+        let map = map.unwrap_or_default();
+        let map = map.strip_prefix("maps/").unwrap_or(&map);
+        map.strip_suffix(".bsp").unwrap_or(map).to_owned()
+    }
+
+    pub fn center_view(&mut self) {
+        self.angles[0] = 0.0;
+    }
+
+    /// A spectator watches the player of this name, number or `userid`; nothing: the next one, `off`: nobody.
+    pub fn watch(&mut self, whom: &str) {
+        let p = self.session.parser();
+        if !p.spectator {
+            return;
         }
+        let found = match whom {
+            "" | "next" => next_player(p, self.track),
+            "off" => None,
+            _ => (0..p.players.len()).find(|&i| {
+                let player = &p.players[i];
+                let name = readable(info::get(&player.userinfo, b"name"));
+                name.eq_ignore_ascii_case(whom) || player.userid.to_string() == whom
+            }),
+        };
+        self.flying = found.is_none();
+        self.track = found.or(self.track);
     }
 
     pub fn leave(self) {
@@ -133,43 +178,105 @@ impl Game {
         self.stage.is_some()
     }
 
-    pub fn frame(&mut self, input: &Input, r: &mut Renderer) -> Result<(), Failure> {
-        self.talk(input)?;
-        self.load(r)?;
+    /// Sends, receives, and makes the scene of this frame.
+    pub fn advance(
+        &mut self,
+        input: &Input,
+        tools: &mut Tools<'_>,
+        r: &mut Renderer,
+    ) -> Result<(), Failure> {
+        self.talk(input, tools)?;
+        self.load(tools, r)?;
         let now = self.session.now();
         let past = (now - self.last).clamp(0.0, 0.1);
         self.last = now;
+        self.tell(tools.shell);
         if self.stage.is_none() || !self.session.is_active() {
-            let p = self.session.parser();
-            let map = p.models.get(1).map(|m| readable(m)).unwrap_or_default();
-            let message = if map.is_empty() {
-                "connecting".to_owned()
-            } else {
-                format!("loading {map}")
-            };
-            let view = View {
-                now,
-                message: Some(&message),
-                ..Default::default()
-            };
-            self.hud.draw(&mut self.overlay, p, &view, r.size());
-            r.draw(&Frame {
-                camera: None,
-                draws: &[],
-                lights: &[],
-                particles: &[],
-                overlay: &self.overlay,
-                gamma: 1.0,
-                contrast: 1.0,
-            })?;
+            self.shown = Shown::default();
             return Ok(());
         }
         self.choose(input, now);
-        self.show(input, now, past as f32, r)
+        self.show(input, now, past as f32, tools, r)
+    }
+
+    /// What the commands and the names in the texts (`$mapname`) want to know.
+    fn tell(&self, shell: &mut Shell) {
+        let p = self.session.parser();
+        shell.state.stats = p.stats;
+        shell.state.connected = self.session.is_active();
+        shell.state.spectator = p.spectator;
+        shell.state.deathmatch = rule(p, b"deathmatch");
+        shell.facts.insert("mapname", self.map_name());
+        let ping = self.session.net().average.as_millis();
+        shell.facts.insert("ping", ping.to_string());
+    }
+
+    /// Everything over the game. The renderer gets it with [`Game::draw`].
+    pub fn overlay(&self, ui: &mut Ui, tools: &mut Tools<'_>, palette: &Palette) {
+        let p = self.session.parser();
+        let Some(camera) = &self.shown.camera else {
+            return;
+        };
+        let [w, h] = ui.size;
+        let lens = camera.matrix(w / h);
+        let on_screen = |[x, y, z]: [f32; 3]| {
+            let [a, b, _, d] = std::array::from_fn(|i| {
+                lens[i] * x + lens[4 + i] * y + lens[8 + i] * z + lens[12 + i]
+            });
+            (d > 1.0).then(|| [(a / d + 1.0) * w / 2.0, (b / d + 1.0) * h / 2.0])
+        };
+        let names = self.shown.names.iter();
+        let names: Vec<_> = names
+            .filter_map(|&(slot, at)| Some((slot, on_screen(at)?)))
+            .collect();
+        let me = self.shown.watched.unwrap_or(p.playernum);
+        let velocity = if p.spectator {
+            p.player_states[me].velocity
+        } else {
+            self.own.velocity
+        };
+        let Shell { config, team, .. } = &*tools.shell;
+        let view = View {
+            now: self.session.now(),
+            config,
+            palette,
+            scores: tools.shell.play.scores,
+            watched: self.shown.watched,
+            inside: self.shown.inside,
+            speed: velocity[0].hypot(velocity[1]),
+            net: (!p.mvd).then(|| self.session.net()),
+            names: &names,
+            place: &|at| team.place_name(config, at),
+        };
+        tools.hud.draw(ui, p, &view);
+    }
+
+    pub fn draw(
+        &self,
+        r: &mut Renderer,
+        overlay: &Overlay,
+        light: [f32; 2],
+    ) -> Result<(), Failure> {
+        let Shown {
+            draws,
+            lights,
+            particles,
+            ..
+        } = &self.shown;
+        r.draw(&Frame {
+            camera: self.shown.camera,
+            draws,
+            lights,
+            particles,
+            overlay,
+            gamma: light[0],
+            contrast: light[1],
+        })?;
+        Ok(())
     }
 
     /// Our move, and the packets that came.
-    fn talk(&mut self, input: &Input) -> Result<(), Failure> {
+    fn talk(&mut self, input: &Input, tools: &mut Tools<'_>) -> Result<(), Failure> {
         let p = self.session.parser();
         if p.set_angle_count != self.turns {
             self.turns = p.set_angle_count;
@@ -195,21 +302,32 @@ impl Game {
             }
         }
         let now = self.session.now();
+        let Tools { shell, hud, sound } = tools;
         for print in self.session.take_prints() {
-            println!("{}", print.text);
-            self.hud.print(&print.text, now);
+            shell.console.print(print.raw.trim_end_matches('\n'));
+            hud.print(&print, self.session.parser(), &shell.config, now);
             if print.level == 3 {
-                self.sound.play_local("misc/talk.wav");
+                sound.play_local("misc/talk.wav");
             }
         }
+        for (name, text) in self.session.take_aliases() {
+            let name = from_bytes(&name).to_ascii_lowercase();
+            shell.server_aliases.insert(name, from_bytes(&text));
+        }
+        for event in self.session.take_events() {
+            shell.event(&from_bytes(&event));
+        }
         for line in self.session.take_log() {
-            println!("[{:8.3}] {:<7} {}", line.time, line.topic, line.text);
+            if shell.config.is_on("developer") {
+                let line = format!("[{:.3}] {} {}", line.time, line.topic, line.text);
+                shell.console.print(&line);
+            }
         }
         Ok(())
     }
 
     /// A new map is read in a thread of its own, so that the session goes on.
-    fn load(&mut self, r: &mut Renderer) -> Result<(), Failure> {
+    fn load(&mut self, tools: &mut Tools<'_>, r: &mut Renderer) -> Result<(), Failure> {
         let p = self.session.parser();
         if self.session.is_active() && self.map != Some(p.servercount) && self.coming.is_none() {
             self.map = Some(p.servercount);
@@ -219,7 +337,10 @@ impl Game {
             let vwep = p.vwep.clone();
             names.push(b"progs/s_explod.spr".to_vec());
             let (base, game) = (self.base.clone(), p.gamedir.clone());
-            let sounds = self.sound.new_map(p);
+            let sounds = tools.sound.new_map(p);
+            let file = format!("locs/{}.loc", self.map_name());
+            let places = Vfs::new(&self.base, &game).read(file);
+            tools.shell.team.places = places.map(|f| read_places(&f)).unwrap_or_default();
             let work = move || {
                 let vfs = Vfs::new(base, &game);
                 sounds.read(&vfs);
@@ -285,6 +406,7 @@ impl Game {
         input: &Input,
         now: f64,
         past: f32,
+        tools: &mut Tools<'_>,
         r: &mut Renderer,
     ) -> Result<(), Failure> {
         let Some(stage) = &mut self.stage else {
@@ -339,40 +461,77 @@ impl Game {
             };
             spectator_move(&movevars(p), &command, &mut self.eye, &mut self.speed);
         }
+        // the pickups among them are how the teammates' messages know what was taken
+        let new = (p.sound_event_count - self.sounds).min(p.sound_events.len() as u64);
+        self.sounds = p.sound_event_count;
+        let new = p.sound_events.range(p.sound_events.len() - new as usize..);
+        let heard: Vec<Vec<u8>> = new
+            .filter_map(|e| match e.sound {
+                Heard::Listed(number) if e.entity == me as i32 + 1 => p.sounds.get(number).cloned(),
+                _ => None,
+            })
+            .collect();
         let ears = Ears {
             origin: self.eye,
             angles,
             own: scene.tracked,
         };
-        self.sound.frame(p, Some(&stage.hulls), &ears, now);
+        tools.sound.frame(p, Some(&stage.hulls), &ears, now);
         stage.light(&p.lightstyles, now, r);
         self.particles.frame(p, now);
         let draws = stage.resolve(&mut scene, now, Some(p), &mut self.particles, r)?;
-        let view = View {
-            now,
-            scores: input.scores,
-            chat: input.chat.as_deref(),
-            watched: scene.tracked.filter(|_| !playing),
-            inside: stage.hulls.world_contents(self.eye),
-            message: None,
-        };
-        self.hud.draw(&mut self.overlay, p, &view, r.size());
+        let watched = scene.tracked.filter(|_| !playing);
+        let shell = &mut *tools.shell;
+        shell.state.in_water = playing && self.own.waterlevel >= 2;
+        if playing {
+            let own = self.own.origin;
+            let events = shell.team.frame(
+                &shell.config,
+                p,
+                &scene,
+                own,
+                angles,
+                &stage.hulls,
+                &heard,
+                now,
+            );
+            for event in events {
+                shell.event(event);
+            }
+        }
+        let mode = shell.config.int("scr_autoid");
+        let team = |i: usize| info::get(&p.players[i].userinfo, b"team");
+        let named = scene.entities.iter().filter_map(|e| {
+            let Who::Player(slot) = e.who else {
+                return None;
+            };
+            let mate = rule(p, b"teamplay") != 0 && team(slot) == team(me);
+            let wanted = mode > 0 && (mate || p.spectator);
+            let mut at = e.origin;
+            at[2] += 42.0;
+            // a wall between hides the name
+            let clear = stage
+                .hulls
+                .trace_line(&[Physent::WORLD], self.eye, at)
+                .fraction
+                >= 1.0;
+            (wanted && clear && Some(slot) != scene.tracked).then_some((slot, at))
+        });
         let live = self.particles.live().iter();
-        let particles: Vec<_> = live.map(|p| (p.at, p.color)).collect();
-        r.draw(&Frame {
+        self.shown = Shown {
+            names: named.collect(),
+            particles: live.map(|p| (p.at, p.color)).collect(),
             camera: Some(Camera {
                 origin: self.eye,
                 angles,
-                fov: self.fov,
+                fov: shell.fov(),
                 time: now,
             }),
-            draws: &draws,
-            lights: &scene.lights,
-            particles: &particles,
-            overlay: &self.overlay,
-            gamma: self.gamma,
-            contrast: 1.0,
-        })?;
+            draws,
+            lights: scene.lights,
+            watched,
+            inside: stage.hulls.world_contents(self.eye),
+        };
         Ok(())
     }
 }

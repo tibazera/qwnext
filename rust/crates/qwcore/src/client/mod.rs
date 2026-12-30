@@ -7,6 +7,7 @@ pub mod console;
 pub mod defaults;
 pub mod live;
 pub mod motion;
+pub mod obituary;
 pub mod particles;
 pub mod predict;
 pub mod scene;

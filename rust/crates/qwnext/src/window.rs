@@ -1,9 +1,9 @@
-//! The window, the keys and the mouse. The keys cannot be changed yet: that comes with the settings (stage 05).
+//! The window: what the keyboard and the mouse do goes to the [`Client`], which draws in it.
 
+use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use qwcore::client::live::Session;
 use qwrender::Renderer;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -14,70 +14,51 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use crate::Failure;
-use crate::game::{Game, Input};
+use crate::client::{Client, Press, Setup};
+use crate::keys;
+use crate::picture::write_ppm;
 
-/// `m_yaw` and `m_pitch`: degrees for each step of the mouse, before the sensitivity.
-const TURN: f32 = 0.022;
-/// The server cuts it to its `sv_maxspeed`.
-const SPEED: i16 = 400;
-const LONGEST_LINE: usize = 100;
-
-pub struct Settings {
-    pub base: std::path::PathBuf,
-    pub sensitivity: f32,
-    pub fov: f32,
-    pub gamma: f32,
-    pub vsync: bool,
-    pub fullscreen: bool,
-}
-
-/// What is down now.
-#[derive(Default)]
-struct Keys {
-    /// Forward, back, left, right, up, down.
-    ways: [bool; 6],
-    /// Attack and jump, each by the keyboard or the mouse.
-    buttons: [bool; 4],
-}
+/// Shorter waits than this are not left to the system, which may take longer.
+const EXACT: Duration = Duration::from_millis(2);
 
 struct App {
-    settings: Settings,
     /// Until the window is open.
-    session: Option<Session>,
-    // the game ends before the renderer, and the renderer before the window
-    open: Option<(Game, Renderer, Arc<Window>)>,
-    keys: Keys,
-    input: Input,
-    /// Ours is the mouse.
+    setup: Option<Setup>,
+    server: Option<(String, bool)>,
+    // the client ends before the renderer, and the renderer before the window
+    open: Option<(Client, Renderer, Arc<Window>)>,
     captured: bool,
     focused: bool,
+    fullscreen: bool,
+    alt: bool,
+    /// When the next frame is due.
+    next: Instant,
     failed: Option<Failure>,
-}
-
-fn axis(more: bool, less: bool) -> i16 {
-    SPEED * (i16::from(more) - i16::from(less))
 }
 
 impl App {
     fn open(&mut self, events: &ActiveEventLoop) -> Result<(), Failure> {
-        let Some(session) = self.session.take() else {
+        let Some(setup) = self.setup.take() else {
             return Ok(());
         };
-        let full = self.settings.fullscreen;
+        let config = crate::client::read_settings(&setup);
+        self.fullscreen = config.is_on("fullscreen");
+        let full = self.fullscreen.then_some(Fullscreen::Borderless(None));
         let attributes = Window::default_attributes()
             .with_title("QWNext (Rust)")
             .with_inner_size(LogicalSize::new(1280, 720))
-            .with_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+            .with_fullscreen(full);
         let window = Arc::new(events.create_window(attributes)?);
         let size = window.inner_size();
         let size = [size.width, size.height];
-        let mut renderer = Renderer::new(window.clone(), size, self.settings.vsync)?;
-        println!("drawing with {}", renderer.gpu());
-        let base = self.settings.base.clone();
-        let (fov, gamma) = (self.settings.fov, self.settings.gamma);
-        let game = Game::new(session, base, fov, gamma, &mut renderer)?;
-        self.open = Some((game, renderer, window));
-        self.capture(true);
+        let mut renderer = Renderer::new(window.clone(), size, config.is_on("vsync"))?;
+        let mut client = Client::new(setup, &mut renderer)?;
+        let line = format!("drawing with {}", renderer.gpu());
+        client.shell.console.print(&line);
+        if let Some((server, watch)) = self.server.take() {
+            client.join(&server, watch);
+        }
+        self.open = Some((client, renderer, window));
         Ok(())
     }
 
@@ -86,7 +67,6 @@ impl App {
             return;
         };
         self.captured = wanted;
-        self.keys = Keys::default();
         window.set_cursor_visible(!wanted);
         if wanted {
             let locked = window.set_cursor_grab(CursorGrabMode::Locked);
@@ -99,107 +79,104 @@ impl App {
 
     fn end(&mut self, events: &ActiveEventLoop, why: Option<Failure>) {
         self.failed = why;
-        if let Some((game, _, _)) = self.open.take() {
-            game.leave();
+        if let Some((mut client, _, _)) = self.open.take() {
+            client.leave();
         }
         events.exit();
     }
 
-    /// One frame, with what came in since the last.
-    fn frame(&mut self) -> Result<(), Failure> {
-        let Some((game, renderer, _)) = &mut self.open else {
+    fn frame(&mut self, events: &ActiveEventLoop) -> Result<(), Failure> {
+        let Some((client, renderer, window)) = &mut self.open else {
             return Ok(());
         };
-        let [forward, back, left, right, up, down] = self.keys.ways;
-        self.input.walk = [axis(forward, back), axis(right, left), axis(up, down)];
-        let [a, b, c, d] = self.keys.buttons;
-        self.input.buttons = u8::from(a || b) | u8::from(c || d) << 1;
-        let input = Input {
-            impulse: std::mem::take(&mut self.input.impulse),
-            turn: std::mem::take(&mut self.input.turn),
-            ..self.input.clone()
+        client.frame(renderer)?;
+        if std::mem::take(&mut client.screenshot) {
+            let line = match keep(client.folder(), renderer) {
+                Ok(name) => format!("screenshot: {name}"),
+                Err(e) => format!("screenshot: {e}"),
+            };
+            client.shell.console.print(&line);
+        }
+        let config = &client.shell.config;
+        let full = config.is_on("fullscreen");
+        if full != self.fullscreen {
+            self.fullscreen = full;
+            window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
+        }
+        let most = config.number("cl_maxfps");
+        let turns = client.turns() && self.focused;
+        if client.quits {
+            self.end(events, None);
+            return Ok(());
+        }
+        if turns != self.captured {
+            self.capture(turns);
+        }
+        // the menu has nothing to show a thousand times a second
+        let most = match (turns, most > 0.0) {
+            (true, true) => most.max(30.0),
+            (true, false) => return Ok(()),
+            (false, true) => most.clamp(30.0, 240.0),
+            (false, false) => 240.0,
         };
-        game.frame(&input, renderer)
+        let step = Duration::from_secs_f32(1.0 / most);
+        let now = Instant::now();
+        self.next = (self.next + step).max(now.checked_sub(step).unwrap_or(now));
+        if let Some(left) = self.next.checked_duration_since(now + EXACT) {
+            std::thread::sleep(left);
+        }
+        while Instant::now() < self.next {
+            std::hint::spin_loop();
+        }
+        Ok(())
     }
 
-    /// While a line is written, the keys go to it.
-    fn write(&mut self, key: &KeyEvent) {
-        let Some(line) = &mut self.input.chat else {
+    fn key(&mut self, key: &KeyEvent) {
+        let Some((client, _, _)) = &mut self.open else {
             return;
         };
-        match key.physical_key {
-            PhysicalKey::Code(KeyCode::Escape) => self.input.chat = None,
-            PhysicalKey::Code(KeyCode::Backspace) => _ = line.pop(),
-            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) => {
-                let line = self.input.chat.take().unwrap_or_default();
-                if let Some((game, _, _)) = &mut self.open
-                    && !line.trim().is_empty()
-                {
-                    game.say(&line);
-                }
-            }
-            _ => {
-                // the letters of the game have no accents
-                let typed = key.text.as_deref().unwrap_or_default().chars();
-                let typed = typed.filter(|c| c.is_ascii() && !c.is_ascii_control());
-                line.extend(typed.take(LONGEST_LINE.saturating_sub(line.len())));
-            }
-        }
-    }
-
-    fn key(&mut self, events: &ActiveEventLoop, key: &KeyEvent) {
         let down = key.state == ElementState::Pressed;
-        if self.input.chat.is_some() && down {
-            return self.write(key);
-        }
-        let PhysicalKey::Code(code) = key.physical_key else {
-            return;
+        let place = match key.physical_key {
+            PhysicalKey::Code(code) => Some(code),
+            PhysicalKey::Unidentified(_) => None,
         };
-        let way = match code {
-            KeyCode::KeyW | KeyCode::ArrowUp => Some(0),
-            KeyCode::KeyS | KeyCode::ArrowDown => Some(1),
-            KeyCode::KeyA => Some(2),
-            KeyCode::KeyD => Some(3),
-            KeyCode::KeyE => Some(4),
-            KeyCode::KeyC => Some(5),
-            _ => None,
-        };
-        if let Some(way) = way {
-            self.keys.ways[way] = down;
+        if matches!(place, Some(KeyCode::AltLeft | KeyCode::AltRight)) {
+            self.alt = down;
         }
-        match code {
-            KeyCode::ControlLeft => self.keys.buttons[0] = down,
-            KeyCode::Space => self.keys.buttons[2] = down,
-            KeyCode::Tab => self.input.scores = down,
-            _ => {}
-        }
-        if !down || key.repeat {
+        if self.alt && place == Some(KeyCode::Enter) {
+            if down && !key.repeat {
+                client.shell.add("toggle fullscreen");
+            }
             return;
         }
-        match code {
-            KeyCode::Digit1 => self.input.impulse = 1,
-            KeyCode::Digit2 => self.input.impulse = 2,
-            KeyCode::Digit3 => self.input.impulse = 3,
-            KeyCode::Digit4 => self.input.impulse = 4,
-            KeyCode::Digit5 => self.input.impulse = 5,
-            KeyCode::Digit6 => self.input.impulse = 6,
-            KeyCode::Digit7 => self.input.impulse = 7,
-            KeyCode::Digit8 => self.input.impulse = 8,
-            KeyCode::KeyT | KeyCode::Enter => {
-                self.keys = Keys::default();
-                self.input.chat = Some(String::new());
-            }
-            KeyCode::Escape => self.capture(!self.captured),
-            KeyCode::F10 => self.end(events, None),
-            KeyCode::F11 => {
-                if let Some((_, _, window)) = &self.open {
-                    let full = window.fullscreen().is_none();
-                    window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
-                }
-            }
-            _ => {}
+        client.press(&Press {
+            name: keys::name(key).as_deref(),
+            console: place == Some(KeyCode::Backquote),
+            text: key.text.as_deref(),
+            down,
+            repeat: key.repeat,
+        });
+    }
+}
+
+/// The frame on the screen, into `screenshots` beside the settings.
+fn keep(folder: &Path, renderer: &Renderer) -> Result<String, Failure> {
+    let folder = folder.join("screenshots");
+    std::fs::create_dir_all(&folder)?;
+    let size = renderer.size();
+    let pixels = renderer.pixels();
+    if pixels.is_empty() {
+        return Err("the picture could not be read".into());
+    }
+    for number in 0..10_000 {
+        let name = format!("qwnext{number:04}.ppm");
+        let file = folder.join(&name);
+        if !file.exists() {
+            write_ppm(&file, size, &pixels)?;
+            return Ok(name);
         }
     }
+    Err("too many of them".into())
 }
 
 impl ApplicationHandler for App {
@@ -210,43 +187,49 @@ impl ApplicationHandler for App {
     }
 
     fn window_event(&mut self, events: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if let WindowEvent::CloseRequested = event {
+            return self.end(events, None);
+        }
+        if let WindowEvent::KeyboardInput { event, .. } = &event {
+            return self.key(event);
+        }
+        let Some((client, renderer, _)) = &mut self.open else {
+            return;
+        };
         match event {
-            WindowEvent::CloseRequested => self.end(events, None),
             WindowEvent::Resized(PhysicalSize { width, height }) => {
-                if let Some((_, renderer, _)) = &mut self.open {
-                    renderer.resize([width, height]);
-                }
+                renderer.resize([width, height]);
             }
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
-                self.keys = Keys::default(); // nobody tells when they are let go
-                self.input.scores = false;
-                if focused && self.captured {
-                    self.capture(true);
-                }
+                self.alt = false;
+                client.focus(focused);
+                self.captured = false; // the system let go of it; the next frame takes it again
             }
-            WindowEvent::KeyboardInput { event, .. } => self.key(events, &event),
+            WindowEvent::CursorMoved { position, .. } => {
+                client.point([position.x as f32, position.y as f32]);
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = state == ElementState::Pressed;
-                if !self.captured {
-                    if down {
-                        self.capture(true);
-                    }
-                    return;
+                if button == MouseButton::Left {
+                    client.hold_button(down);
                 }
-                match button {
-                    MouseButton::Left => self.keys.buttons[1] = down,
-                    MouseButton::Right => self.keys.buttons[3] = down,
-                    _ => {}
-                }
+                client.press(&Press {
+                    name: keys::button(button),
+                    console: false,
+                    text: None,
+                    down,
+                    repeat: false,
+                });
             }
-            WindowEvent::MouseWheel { delta, .. } if self.captured => {
+            WindowEvent::MouseWheel { delta, .. } => {
                 let up = match delta {
                     MouseScrollDelta::LineDelta(_, y) => y,
-                    MouseScrollDelta::PixelDelta(at) => at.y as f32,
+                    MouseScrollDelta::PixelDelta(at) => at.y as f32 / 40.0,
                 };
-                // the next weapon, and the one before
-                self.input.impulse = if up > 0.0 { 10 } else { 12 };
+                if up != 0.0 {
+                    client.wheel(up);
+                }
             }
             _ => {}
         }
@@ -255,16 +238,14 @@ impl ApplicationHandler for App {
     fn device_event(&mut self, _: &ActiveEventLoop, _: DeviceId, event: DeviceEvent) {
         if let DeviceEvent::MouseMotion { delta: (x, y) } = event
             && self.captured
-            && self.focused
+            && let Some((client, _, _)) = &mut self.open
         {
-            let turn = TURN * self.settings.sensitivity;
-            self.input.turn[0] += y as f32 * turn;
-            self.input.turn[1] -= x as f32 * turn;
+            client.moved([x as f32, y as f32]);
         }
     }
 
     fn about_to_wait(&mut self, events: &ActiveEventLoop) {
-        if let Err(e) = self.frame() {
+        if let Err(e) = self.frame(events) {
             self.end(events, Some(e));
         }
         if !self.focused {
@@ -273,18 +254,19 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Until the window is closed or the server lets us go.
-pub fn play(session: Session, settings: Settings) -> Result<(), Failure> {
+/// Until the window is closed. `server`: where to go first, and whether only to watch.
+pub fn run(setup: Setup, server: Option<(String, bool)>) -> Result<(), Failure> {
     let events = EventLoop::new()?;
     events.set_control_flow(ControlFlow::Poll);
     let mut app = App {
-        settings,
-        session: Some(session),
+        setup: Some(setup),
+        server,
         open: None,
-        keys: Keys::default(),
-        input: Input::default(),
         captured: false,
         focused: true,
+        fullscreen: false,
+        alt: false,
+        next: Instant::now(),
         failed: None,
     };
     events.run_app(&mut app)?;

@@ -117,7 +117,7 @@ impl Play {
 }
 
 /// How the game is, for the commands that ask.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct State {
     pub stats: Stats,
     /// In a game of a server.
@@ -126,18 +126,6 @@ pub struct State {
     /// The body is under the water to the waist.
     pub in_water: bool,
     pub deathmatch: i32,
-}
-
-impl Default for State {
-    fn default() -> Self {
-        State {
-            stats: [0; 32],
-            connected: false,
-            spectator: false,
-            in_water: false,
-            deathmatch: 0,
-        }
-    }
 }
 
 #[derive(Default)]
@@ -258,6 +246,15 @@ impl Shell {
 
     pub fn take_acts(&mut self) -> Vec<Act> {
         std::mem::take(&mut self.acts)
+    }
+
+    /// Degrees across the view, with `+zoom` counted.
+    pub fn fov(&self) -> f32 {
+        if self.play.zoom {
+            50.0
+        } else {
+            self.config.number("fov").clamp(10.0, 170.0)
+        }
     }
 
     fn print(&mut self, text: impl AsRef<str>) {
@@ -662,7 +659,7 @@ impl Shell {
             "track" | "autotrack" | "trackkiller" | "trackteam" => Act::Track(words.to_vec()),
             "map" if !rest.is_empty() => Act::Map(word(1).to_owned()),
             "cfg_save" => Act::SaveConfig(word(1).to_owned()),
-            "cfg_load" if !rest.is_empty() => Act::LoadConfig(word(1).to_owned()),
+            "cfg_load" => Act::LoadConfig(word(1).to_owned()),
             "users" | "serverinfo" => Act::Users,
             "pause" | "playdemo" | "record" | "easyrecord" | "stop" => Act::Demo(words.to_vec()),
             _ if name.starts_with("demo_jump") || name == "demo_setspeed" => {

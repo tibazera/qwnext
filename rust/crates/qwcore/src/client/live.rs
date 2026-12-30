@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::predict::{Pending, slot};
-use super::script::to_bytes;
+use super::script::{from_bytes, to_bytes};
 use crate::fs::Vfs;
 use crate::net::netchan::Netchan;
 use crate::net::udp::{OUT_OF_BAND, Socket, resolve};
@@ -138,6 +138,8 @@ pub struct LogLine {
 pub struct Print {
     pub level: u8,
     pub text: String,
+    /// With its colours, a `char` for each byte.
+    pub raw: String,
 }
 
 /// Of about the last second.
@@ -408,11 +410,12 @@ impl Host for Link {
     }
 
     fn print(&mut self, _: &mut Parser, level: u8, text: &[u8]) {
+        let raw = from_bytes(text);
         let text = readable(text);
         if !text.is_empty() {
             self.said.clone_from(&text);
             if self.prints.len() < MAX_KEPT {
-                self.prints.push(Print { level, text });
+                self.prints.push(Print { level, text, raw });
             }
         }
     }

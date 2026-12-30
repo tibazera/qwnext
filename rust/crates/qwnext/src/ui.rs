@@ -35,7 +35,6 @@ pub const DEEP: u32 = 0xc92a14ff;
 pub const GOOD: u32 = 0x34d977ff;
 pub const BAD: u32 = 0xff3050ff;
 pub const WARN: u32 = 0xf5b400ff;
-pub const PURPLE: u32 = 0xb06bffff;
 
 /// The same colour, less visible.
 pub fn faded(color: u32, share: f32) -> u32 {
@@ -558,26 +557,6 @@ impl Ui {
     pub fn text_fitted(&mut self, s: Style, at: [f32; 2], text: &str, most: f32) -> f32 {
         let text = self.fitted(s, text, most);
         self.text(s, at, &text)
-    }
-
-    /// The text broken in lines of at most this width.
-    pub fn wrapped(&mut self, s: Style, text: &str, most: f32) -> Vec<String> {
-        let mut lines = vec![String::new()];
-        for word in text.split(' ') {
-            let line = lines.last().cloned().unwrap_or_default();
-            let longer = if line.is_empty() {
-                word.to_owned()
-            } else {
-                format!("{line} {word}")
-            };
-            if line.is_empty() || self.width(s, &longer) <= most {
-                lines.pop();
-                lines.push(longer);
-            } else {
-                lines.push(word.to_owned());
-            }
-        }
-        lines
     }
 
     /// A picture of the game by its path, `None` until it is here or if there is none. See [`Ui::is_missing`].
