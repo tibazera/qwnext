@@ -100,27 +100,29 @@ pub trait Host {
 /// Reacts to nothing.
 impl Host for () {}
 
-/// The running client-side module, or a predictor of our own.
+/// The running client-side module, or a predictor of our own. As those of [`Host`], a call may change the parser.
 pub trait GameStream {
     /// False: the rest of the packet cannot be read.
-    fn update_entity(&mut self, number: usize, r: &mut Reader<'_>) -> bool;
-    fn remove_entity(&mut self, number: usize);
+    fn update_entity(&mut self, p: &mut Parser, number: usize, r: &mut Reader<'_>) -> bool;
+    fn remove_entity(&mut self, p: &mut Parser, number: usize);
     /// Same meaning as [`GameStream::update_entity`].
-    fn event(&mut self, r: &mut Reader<'_>) -> bool;
+    fn event(&mut self, p: &mut Parser, r: &mut Reader<'_>) -> bool;
     /// True: taken; false: nothing was read.
-    fn temp_entity(&mut self, r: &mut Reader<'_>) -> bool;
+    fn temp_entity(&mut self, p: &mut Parser, r: &mut Reader<'_>) -> bool;
     /// `svc_setangle`; true: the view is not to be turned.
-    fn turned(&mut self, _angles: [f32; 3]) -> bool {
+    fn turned(&mut self, _p: &mut Parser, _angles: [f32; 3]) -> bool {
         false
     }
-    /// `svc_ezcsqc_setup`.
-    fn setup(&mut self, _r: &mut Reader<'_>) {}
-    /// True: shown already.
-    fn own_beam(&mut self, _beam: &Beam) -> bool {
+    /// `svc_ezcsqc_setup`; false: the rest of the packet cannot be read.
+    fn setup(&mut self, _p: &mut Parser, _r: &mut Reader<'_>) -> bool {
         false
     }
     /// True: shown already.
-    fn exploded(&mut self, _at: [f32; 3]) -> bool {
+    fn own_beam(&mut self, _p: &mut Parser, _beam: &Beam) -> bool {
+        false
+    }
+    /// True: shown already.
+    fn exploded(&mut self, _p: &mut Parser, _at: [f32; 3]) -> bool {
         false
     }
 }

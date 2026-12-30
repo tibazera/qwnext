@@ -139,7 +139,7 @@ impl Parser {
                     0
                 };
                 let to = [r.angle()?, r.angle()?, r.angle()?];
-                if self.mvd || !host.game().is_some_and(|g| g.turned(to)) {
+                if self.mvd || !host.game().is_some_and(|g| g.turned(self, to)) {
                     self.set_angles = to;
                     self.turn_kind = if self.mvd { 0 } else { first };
                     self.set_angle_count += 1;
@@ -287,18 +287,18 @@ impl Parser {
             }
             svc::FTE_CSQCENTITIES | svc::FTE_CSQCENTITIES_SIZED => {
                 need(fte(FTE_CSQC), "client-side entities")?;
-                read_game_entities(r, id == svc::FTE_CSQCENTITIES_SIZED, host)?;
+                self.read_game_entities(r, id == svc::FTE_CSQCENTITIES_SIZED, host)?;
             }
             svc::FTE_CGAMEPACKET => {
                 need(fte(FTE_CSQC), "game packet")?;
-                if !host.game().is_some_and(|g| g.event(r)) {
+                if !host.game().is_some_and(|g| g.event(self, r)) {
                     r.seek_end(); // no length: nothing after it can be found
                 }
             }
             svc::FTE_CGAMEPACKET_SIZED => {
                 let end = usize::from(r.u16()?) + r.pos();
                 if let Some(game) = host.game() {
-                    game.event(r);
+                    game.event(self, r);
                 }
                 r.seek(end)?;
             }
@@ -307,10 +307,11 @@ impl Parser {
                 r.str()?;
             }
             // with that extension the number is svc_ezcsqc_setup
-            svc::FTE_PRECACHE => match host.game() {
-                Some(game) => game.setup(r),
-                None => r.seek_end(),
-            },
+            svc::FTE_PRECACHE => {
+                if !host.game().is_some_and(|g| g.setup(self, r)) {
+                    r.seek_end();
+                }
+            }
 
             svc::UPDATESTAT => {
                 let index = r.u8()?;
@@ -779,7 +780,7 @@ impl Parser {
 
     /// Every type ezQuake's `CL_ParseTEnt` takes; the QW, FTE and DarkPlaces ones need no negotiation.
     fn read_temp_entity(&mut self, r: &mut Reader<'_>, host: &mut dyn Host) -> Result<()> {
-        if host.game().is_some_and(|g| g.temp_entity(r)) {
+        if host.game().is_some_and(|g| g.temp_entity(self, r)) {
             return Ok(());
         }
         let kind = r.u8()?;
@@ -793,7 +794,7 @@ impl Parser {
                     end: read_coords(r)?,
                     end_time: self.now + 0.2,
                 };
-                if !host.game().is_some_and(|g| g.own_beam(&beam)) {
+                if !host.game().is_some_and(|g| g.own_beam(self, &beam)) {
                     self.add_beam(beam);
                 }
             }
@@ -811,7 +812,8 @@ impl Parser {
             // The other Quake ones are a position, and get drawn.
             0..=13 => {
                 let at = read_coords(r)?;
-                let shown = kind == TE_EXPLOSION && host.game().is_some_and(|g| g.exploded(at));
+                let shown =
+                    kind == TE_EXPLOSION && host.game().is_some_and(|g| g.exploded(self, at));
                 if !shown {
                     self.add_effect(kind, at, self.now);
                 }
@@ -870,33 +872,40 @@ impl Parser {
         }
         Ok(())
     }
-}
 
-/// `svc_fte_csqcentities`: numbers, each to remove or with a payload that only the module can read.
-fn read_game_entities(r: &mut Reader<'_>, sized: bool, host: &mut dyn Host) -> Result<()> {
-    loop {
-        let word = r.u16()?;
-        let number = usize::from(word & 0x7fff);
-        if word == 0 {
-            return Ok(());
-        }
-        if word & 0x8000 != 0 {
-            if number == 0 {
-                return Err(Error::Invalid("removal of the world"));
+    /// `svc_fte_csqcentities`: numbers, each to remove or with a payload that only the module can read.
+    fn read_game_entities(
+        &mut self,
+        r: &mut Reader<'_>,
+        sized: bool,
+        host: &mut dyn Host,
+    ) -> Result<()> {
+        loop {
+            let word = r.u16()?;
+            let number = usize::from(word & 0x7fff);
+            if word == 0 {
+                return Ok(());
             }
-            if let Some(game) = host.game() {
-                game.remove_entity(number);
+            if word & 0x8000 != 0 {
+                if number == 0 {
+                    return Err(Error::Invalid("removal of the world"));
+                }
+                if let Some(game) = host.game() {
+                    game.remove_entity(self, number);
+                }
+                continue;
             }
-            continue;
-        }
-        let size = if sized { r.u16()?.into() } else { 0 };
-        let end = r.pos() + size;
-        let read = host.game().is_some_and(|g| g.update_entity(number, r));
-        if sized {
-            r.seek(end)?;
-        } else if !read {
-            r.seek_end(); // no length: the rest of the packet cannot be read
-            return Ok(());
+            let size = if sized { r.u16()?.into() } else { 0 };
+            let end = r.pos() + size;
+            let read = host
+                .game()
+                .is_some_and(|g| g.update_entity(self, number, r));
+            if sized {
+                r.seek(end)?;
+            } else if !read {
+                r.seek_end(); // no length: the rest of the packet cannot be read
+                return Ok(());
+            }
         }
     }
 }

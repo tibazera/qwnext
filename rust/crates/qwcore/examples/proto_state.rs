@@ -37,20 +37,20 @@ fn take(r: &mut Reader<'_>) -> bool {
 }
 
 impl GameStream for Log {
-    fn update_entity(&mut self, number: usize, r: &mut Reader<'_>) -> bool {
+    fn update_entity(&mut self, _: &mut Parser, number: usize, r: &mut Reader<'_>) -> bool {
         self.out.name("update");
         self.out.n(number);
         take(r)
     }
-    fn remove_entity(&mut self, number: usize) {
+    fn remove_entity(&mut self, _: &mut Parser, number: usize) {
         self.out.name("remove");
         self.out.n(number);
     }
-    fn event(&mut self, r: &mut Reader<'_>) -> bool {
+    fn event(&mut self, _: &mut Parser, r: &mut Reader<'_>) -> bool {
         self.out.name("event");
         take(r)
     }
-    fn temp_entity(&mut self, r: &mut Reader<'_>) -> bool {
+    fn temp_entity(&mut self, _: &mut Parser, r: &mut Reader<'_>) -> bool {
         if r.clone().u8() != Ok(200) {
             return false;
         }
@@ -59,19 +59,20 @@ impl GameStream for Log {
         take(r);
         true
     }
-    fn turned(&mut self, angles: [f32; 3]) -> bool {
+    fn turned(&mut self, _: &mut Parser, angles: [f32; 3]) -> bool {
         self.out.name("turned");
         self.out.fs(&angles);
         angles[0] > 45.0
     }
-    fn setup(&mut self, r: &mut Reader<'_>) {
+    fn setup(&mut self, _: &mut Parser, r: &mut Reader<'_>) -> bool {
         self.out.name("setup");
         take(r);
+        true
     }
-    fn own_beam(&mut self, beam: &Beam) -> bool {
+    fn own_beam(&mut self, _: &mut Parser, beam: &Beam) -> bool {
         beam.entity % 2 != 0
     }
-    fn exploded(&mut self, at: [f32; 3]) -> bool {
+    fn exploded(&mut self, _: &mut Parser, at: [f32; 3]) -> bool {
         at[0] > 0.0
     }
 }

@@ -2,6 +2,7 @@
 //! Each migration stage adds its own module here. The rules they share are in `docs/modulos/rust.md`.
 
 pub mod client;
+pub mod csqc;
 pub mod demo;
 pub mod fs;
 pub mod net;
