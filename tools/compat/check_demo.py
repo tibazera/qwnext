@@ -11,7 +11,9 @@ def fixtures(directory):
     def i32(n): return struct.pack('<i',n)
     def f32(n): return struct.pack('<f',n)
     def string(s): return s.encode()+b'\0'
-    def server(mvd): return bytes([11])+i32(28)+i32(7)+string('qw')+(f32(0) if mvd else bytes([0]))+string('synthetic')+f32(1)*10
+    def server(mvd):
+        header = bytes([11])+i32(28)+i32(7)+string('qw')+(f32(0) if mvd else bytes([0]))+string('synthetic')+f32(1)*10
+        return header + bytes([40,0])+i32(1)+string('\\name\\ana') + bytes([40,1])+i32(2)+string('\\name\\bia')
     def mvd(delta, tag, payload): return bytes([delta,tag])+i32(len(payload))+payload
     def packet(seq,payload): return i32(seq)+i32(0)+payload
     def qwd(t,kind,payload): return f32(t)+bytes([kind])+payload
