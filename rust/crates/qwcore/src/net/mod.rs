@@ -3,4 +3,5 @@
 pub mod browser;
 pub mod mirror;
 pub mod netchan;
+pub mod qtv;
 pub mod udp;

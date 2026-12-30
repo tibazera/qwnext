@@ -2,6 +2,9 @@
 //! it), packed by gzip or not, into the same [`Parser`] that a live session fills. See `docs/modulos/demo.md`.
 
 mod gzip;
+pub mod items;
+mod live;
+pub mod moments;
 pub mod qwd;
 mod stuff;
 
@@ -15,11 +18,14 @@ pub use stuff::StuffFilter;
 use crate::client::live::Print;
 use crate::client::scene::newest_players;
 use crate::client::script::from_bytes;
+use crate::net::qtv;
 use crate::proto::consts::{Extensions, FTE_CSQC, MVD_EZCSQC, svc};
 use crate::proto::info;
 use crate::proto::msg::Reader;
 use crate::proto::svc::{self as messages, Host, Parser};
 use crate::proto::text::{print_line, readable};
+use items::ItemClock;
+use live::Live;
 use qwd::{Layout, Record};
 
 /// The largest message of a record.
@@ -49,6 +55,10 @@ pub enum Error {
         time: f64,
         why: messages::Error,
     },
+    /// Of a QTV: its bytes are no records.
+    NotAGame,
+    /// Why nothing more comes from the QTV.
+    Qtv(qtv::Error),
 }
 
 impl fmt::Display for Error {
@@ -61,6 +71,8 @@ impl fmt::Display for Error {
             Error::Empty => f.write_str("the demo is empty"),
             Error::Record { what, at } => write!(f, "damaged demo: {what} at byte {at}"),
             Error::Message { time, why } => write!(f, "damaged demo at {time:.3} s: {why}"),
+            Error::NotAGame => f.write_str("the QTV sent something that is not a game"),
+            Error::Qtv(why) => write!(f, "{why}"),
         }
     }
 }
@@ -70,6 +82,7 @@ impl std::error::Error for Error {
         match self {
             Error::File(e) => Some(e),
             Error::Message { why, .. } => Some(why),
+            Error::Qtv(why) => Some(why),
             _ => None,
         }
     }
@@ -100,11 +113,14 @@ impl Format {
 #[derive(Default)]
 struct Listener {
     mvd: bool,
+    /// A game that goes on, of a QTV.
+    live: bool,
     /// Of the record being read.
     time: f64,
     finished: bool,
     maps: u32,
     marks: u32,
+    items: ItemClock,
     prints: Vec<Print>,
     /// Those of the moment `printed_at`.
     printed: HashSet<String>,
@@ -125,12 +141,20 @@ impl Host for Listener {
             parser.read_qtv_user(text);
         } else if text.starts_with(b"//wps ") {
             parser.read_weapon_stats(text);
+        } else if text.starts_with(b"//ktx ") {
+            self.items.read(text, parser, parser.now);
         }
     }
 
     fn print(&mut self, _: &mut Parser, level: u8, text: &[u8]) {
-        let raw = from_bytes(text);
-        let text = print_line(level, text);
+        let mut raw = from_bytes(text);
+        let mut text = print_line(level, text);
+        if self.live
+            && let Some(said) = qtv::chat(&text)
+        {
+            raw = qtv::chat(&raw).unwrap_or_else(|| said.clone());
+            text = said;
+        }
         if self.time != self.printed_at {
             self.printed.clear();
         }
@@ -147,10 +171,12 @@ impl Host for Listener {
 
     fn serverdata(&mut self, _: &mut Parser) {
         self.maps += 1;
+        self.items.clear();
     }
 
     fn disconnect(&mut self, _: &mut Parser, _: &[u8]) {
-        self.finished = true;
+        // a QTV writes it at the end of each map, and goes on
+        self.finished |= !self.live;
     }
 }
 
@@ -158,6 +184,7 @@ impl Host for Listener {
 pub struct DemoPlayer {
     format: Format,
     data: Vec<u8>,
+    live: Option<Live>,
     layout: Layout,
     duration: f64,
     parser: Box<Parser>,
@@ -319,11 +346,16 @@ impl DemoPlayer {
             Format::Qwd => qwd::layout_of(&data),
             Format::Mvd => Layout::Usual,
         };
+        Ok(DemoPlayer::new(format, data, layout))
+    }
+
+    fn new(format: Format, data: Vec<u8>, layout: Layout) -> DemoPlayer {
         let mut player = DemoPlayer {
             format,
             duration: duration_of(format, &data, layout),
             layout,
             data,
+            live: None,
             parser: new_parser(format),
             heard: Listener::default(),
             clock: 0.0,
@@ -338,7 +370,7 @@ impl DemoPlayer {
             view: [0.0; 3],
         };
         player.rewind();
-        Ok(player)
+        player
     }
 
     pub fn open_file(path: &Path) -> Result<DemoPlayer> {
@@ -356,6 +388,7 @@ impl DemoPlayer {
         self.parser = new_parser(self.format);
         self.parser.watch(watched);
         self.heard = Listener {
+            live: self.live.is_some(),
             mvd: self.format == Format::Mvd,
             printed_at: -1.0,
             ..Default::default()
@@ -375,8 +408,14 @@ impl DemoPlayer {
         if self.heard.finished {
             return Ok(());
         }
-        if !self.paused && dt.is_finite() {
-            self.clock += dt.max(0.0) * self.speed;
+        let dt = if dt.is_finite() { dt.max(0.0) } else { 0.0 };
+        if self.live.is_some() {
+            let played = self.advance_live(dt);
+            self.heard.finished |= played.is_err();
+            return played;
+        }
+        if !self.paused {
+            self.clock += dt * self.speed;
         }
         self.read_due()
     }
@@ -385,6 +424,9 @@ impl DemoPlayer {
     /// happened on the way is not shown: no prints, and whoever follows the counts of the parser (sounds, effects)
     /// takes them anew when [`DemoPlayer::seeks`] changes.
     pub fn seek(&mut self, to: f64) -> Result<()> {
+        if self.live.is_some() {
+            return Ok(()); // what was played is gone
+        }
         let to = if to.is_finite() { to } else { 0.0 };
         let to = to.clamp(0.0, self.duration);
         self.seeks += 1;
@@ -412,6 +454,9 @@ impl DemoPlayer {
 
     fn read_mvd(&mut self) -> Result<()> {
         while !self.heard.finished {
+            if self.live.is_some() && self.at >= self.end() {
+                return Ok(());
+            }
             let Some(&wait) = self.data.get(self.at) else {
                 self.heard.finished = true;
                 return Ok(());
@@ -554,7 +599,7 @@ impl DemoPlayer {
 
     /// 1 = as it was; from 0.1 to 16.
     pub fn set_speed(&mut self, speed: f64) {
-        if speed.is_finite() {
+        if speed.is_finite() && self.live.is_none() {
             self.speed = speed.clamp(0.1, 16.0);
         }
     }
@@ -577,6 +622,11 @@ impl DemoPlayer {
     /// The moments that somebody marked in the recording (`demomark` of KTX), so far.
     pub fn marks(&self) -> u32 {
         self.heard.marks
+    }
+
+    /// When the items come back, by the clock of [`DemoPlayer::now`].
+    pub fn items(&self) -> &ItemClock {
+        &self.heard.items
     }
 
     /// Goes up with each [`DemoPlayer::seek`].

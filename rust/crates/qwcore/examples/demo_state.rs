@@ -4,7 +4,9 @@
 #[path = "common/state.rs"]
 mod state;
 
-use qwcore::demo::DemoPlayer;
+use std::sync::atomic::AtomicBool;
+
+use qwcore::demo::{DemoPlayer, moments};
 use state::{Out, sum_of};
 
 fn main() {
@@ -30,6 +32,15 @@ fn main() {
                 out.n(p.level);
                 out.s(p.text.as_bytes());
             }
+            for e in d.items().due(d.time(), 30.0) {
+                out.name("item");
+                out.n(e.kind);
+                out.n(e.entity);
+                out.d(e.due);
+                out.b(e.from.is_some());
+                out.n(e.from.map_or(-1, |slot| slot as i64));
+                out.fs(&e.at);
+            }
             out.state(d.parser());
             if line == show {
                 println!("{}", out.0);
@@ -47,5 +58,39 @@ fn main() {
                 d.watch(usize::try_from(step / 40 % 9 - 1).ok());
             }
         }
+        let mut d = DemoPlayer::open(file, std::fs::read(file).unwrap()).unwrap();
+        let all = moments::find(&mut d, &AtomicBool::new(false)).unwrap();
+        for m in &all.moments {
+            out.name("moment");
+            out.d(m.time);
+            out.n(m.what.letter() as u32);
+            out.n(m.frags);
+            out.s(m.who.as_bytes());
+        }
+        for m in &all.deaths {
+            out.name("death");
+            out.d(m.time);
+            for text in [&m.how.killer, &m.how.victim, m.how.weapon] {
+                out.s(text.as_bytes());
+            }
+            out.b(m.how.suicide);
+            out.b(m.how.teamkill);
+        }
+        for m in &all.taken {
+            out.name("taken");
+            out.d(m.time);
+            out.n(m.item);
+            out.s(m.who.as_bytes());
+        }
+        if line == show {
+            println!("{}", out.0);
+            return;
+        }
+        let counts = [all.moments.len(), all.deaths.len(), all.taken.len()];
+        let [moments, deaths, taken] = counts;
+        let sum = sum_of(&out.0);
+        println!("{line} {file} moments {moments} {deaths} {taken} {sum:016x}");
+        out.0.clear();
+        line += 1;
     }
 }

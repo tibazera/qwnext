@@ -5,6 +5,7 @@ pub mod camera;
 pub mod config;
 pub mod console;
 pub mod defaults;
+pub mod director;
 pub mod live;
 pub mod look;
 pub mod motion;

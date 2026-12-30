@@ -12,7 +12,7 @@ fn message(write: impl FnOnce(&mut Writer)) -> Vec<u8> {
     w.buf
 }
 
-fn start(mvd: bool) -> Vec<u8> {
+pub(super) fn start(mvd: bool) -> Vec<u8> {
     message(|w| {
         w.u8(SERVERDATA);
         w.u32(PROTOCOL_VERSION);
@@ -52,7 +52,7 @@ fn entity(x: i16) -> Vec<u8> {
     })
 }
 
-fn print(text: &str) -> Vec<u8> {
+pub(super) fn print(text: &str) -> Vec<u8> {
     message(|w| {
         w.raw(&[PRINT, 2]);
         w.str(text);
@@ -89,7 +89,7 @@ fn qwd() -> Vec<u8> {
     file
 }
 
-fn mvd_put(file: &mut Vec<u8>, ms: u8, kind: u8, to: Option<u32>, message: &[u8]) {
+pub(super) fn mvd_put(file: &mut Vec<u8>, ms: u8, kind: u8, to: Option<u32>, message: &[u8]) {
     file.extend([ms, kind]);
     if let Some(to) = to {
         file.extend(to.to_le_bytes());
@@ -98,7 +98,7 @@ fn mvd_put(file: &mut Vec<u8>, ms: u8, kind: u8, to: Option<u32>, message: &[u8]
     file.extend(message);
 }
 
-fn mvd() -> Vec<u8> {
+pub(super) fn mvd() -> Vec<u8> {
     let mut file = Vec::new();
     mvd_put(&mut file, 0, 6, None, &start(true));
     file.extend([0, DEM_SET, 0, 0, 0, 0, 0, 0, 0, 0]);

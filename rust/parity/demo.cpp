@@ -2,6 +2,8 @@
 // examples/demo_state.rs prints the same for the Rust one; parity/demo.sh compares them.
 #include "client/chatfilter.h"
 #include "client/script.h"
+#include "client/settings.h"
+#include "demo/moments.h"
 #include "demo/player.h"
 #include "state.h"
 
@@ -16,7 +18,12 @@ std::string printLine(int level, const std::string& s) {
     return qwReadable(raw);
 }
 std::string lowerName(std::string) { return {}; }  // only for a live QTV
+std::string plainText(const std::string& s) { return s; }  // the prints are read without colours already
+bool Settings::parseRgb(const std::string&, int&) { return false; }  // the colours of the frag list are not compared
+bool playerCurrent(const SvcParser&, int) { return false; }  // only for the heat map, which the Rust client does not have
 }  // namespace qw
+
+static void dbl(double v) { d(v); }  // main has another d
 
 int main(int argc, char** argv) {  // STEP SHOW FILE...
     const double pace = std::atof(argv[1]);
@@ -38,6 +45,9 @@ int main(int argc, char** argv) {  // STEP SHOW FILE...
             std::memcpy(&clock, &time, 8);
             out += std::to_string(clock);
             for (const auto& p : d.takePrints()) name("print"), n(p.level), s(p.text);
+            for (const auto& e : d.items().due(d.time(), 30)) {
+                name("item"); n(e.kind); n(e.entity); dbl(e.due); n(e.pack); n(e.from); fs(e.at);
+            }
             state(d.parser());
             if (line == show) { std::puts(out.c_str()); return 0; }
             std::printf("%d %s %.3f %s %016llx\n", line, argv[f], d.time(), good ? "read" : "refused", static_cast<unsigned long long>(sumOf(out)));
@@ -45,5 +55,12 @@ int main(int argc, char** argv) {  // STEP SHOW FILE...
             if (!good || d.finished()) { line++; break; }
             if (step % 40 == 39) d.watch(step / 40 % 9 - 1);
         }
+        const DemoMoments all = demoMoments(argv[f], false);
+        for (const auto& m : all.moments) name("moment"), dbl(m.time), n(m.kind), n(m.frags), s(m.who);
+        for (const auto& m : all.deaths) name("death"), dbl(m.time), s(m.how.killer), s(m.how.victim), s(m.how.weapon), n(m.how.suicide), n(m.how.teamkill);
+        for (const auto& m : all.taken) name("taken"), dbl(m.time), n(m.item), s(m.who);
+        if (line == show) { std::puts(out.c_str()); return 0; }
+        std::printf("%d %s moments %zu %zu %zu %016llx\n", line++, argv[f], all.moments.size(), all.deaths.size(), all.taken.size(), static_cast<unsigned long long>(sumOf(out)));
+        out.clear();
     }
 }

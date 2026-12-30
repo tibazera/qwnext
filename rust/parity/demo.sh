@@ -1,5 +1,6 @@
 #!/bin/bash
-# Compares the playback of demos in Rust with the C++ one: the same files through both, and the whole state after each step.
+# Compares the playback of demos in Rust with the C++ one: the same files through both, and the whole state after each step,
+# with the clock of the items; then the moments of each.
 # Usage: rust/parity/demo.sh STEP FILE.mvd|FILE.qwd...    Needs g++, cargo and the folder of stb_image.h in STB.
 # STEP: seconds of the demo between two states, as 0.1. Not in the CI: the repository has no demos.
 set -euo pipefail
@@ -12,7 +13,7 @@ echo '#define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>' >"$work/stb.cpp"
 src=$here/../src
 g++ -std=c++20 -O2 -w -I"$src" -I"${STB:?the folder of stb_image.h}" "$here/parity/demo.cpp" "$work/stb.cpp" \
-    "$src"/demo/{player,qwd,item_clock}.cpp "$src"/net/{qtv,udp}.cpp "$src"/proto/{svc,checksum}.cpp -pthread -o "$work/cpp" &
+    "$src"/demo/{player,qwd,item_clock,moments}.cpp "$src"/client/obituary.cpp "$src"/net/{qtv,udp}.cpp "$src"/proto/{svc,checksum}.cpp -pthread -o "$work/cpp" &
 (cd "$here" && cargo build --quiet --release --locked -p qwcore --examples)
 wait $!
 rust=${CARGO_TARGET_DIR:-$here/target}/release/examples/demo_state

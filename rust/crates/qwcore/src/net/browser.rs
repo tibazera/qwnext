@@ -6,6 +6,7 @@ use std::net::{Ipv4Addr, SocketAddrV4};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
+use super::qtv;
 use super::udp::{OUT_OF_BAND, Socket, resolve};
 use crate::proto::info;
 use crate::proto::text::readable;
@@ -58,6 +59,8 @@ pub struct Status {
     pub rules: BTreeMap<String, String>,
     pub players: usize,
     pub max_players: usize,
+    /// Where its game can be watched without going in.
+    pub qtv: Option<qtv::Address>,
 }
 
 #[derive(Clone, Debug)]
@@ -158,6 +161,15 @@ fn parse_person(line: &[u8]) -> Option<Person> {
     Some(person)
 }
 
+/// `qtv NUMBER "NAME" "STREAM@HOST:PORT" WATCHERS`: asked for with the 32 of the question.
+fn parse_qtv(line: &[u8]) -> Option<qtv::Address> {
+    let mut parts = line.rsplit(|&c| c == b'"');
+    parts.next()?;
+    let address = std::str::from_utf8(parts.next()?).ok()?;
+    parts.next()?; // so that there was a quote before it
+    qtv::Address::parse(address).filter(qtv::Address::has_stream)
+}
+
 /// The reply to "status". `None` = it is not one, or not of a real server.
 pub fn parse_status(data: &[u8]) -> Option<Status> {
     let text = data.strip_prefix(&OUT_OF_BAND)?.strip_prefix(b"n")?;
@@ -183,10 +195,15 @@ pub fn parse_status(data: &[u8]) -> Option<Status> {
     // KTX says it
     let said = rules.get("mode").filter(|m| (1..=12).contains(&m.len()));
     let mode = said.map_or(mode, String::as_str).to_owned();
-    let mut people: Vec<Person> = lines
-        .filter(|line| !line.starts_with(b"qtv "))
-        .filter_map(parse_person)
-        .collect();
+    let mut qtv = None;
+    let mut people = Vec::new();
+    for line in lines {
+        if line.starts_with(b"qtv ") {
+            qtv = parse_qtv(line).or(qtv);
+        } else {
+            people.extend(parse_person(line));
+        }
+    }
     let players = people.iter().filter(|p| !p.spectator).count();
     if players > max_players {
         return None;
@@ -202,6 +219,7 @@ pub fn parse_status(data: &[u8]) -> Option<Status> {
         rules,
         players,
         max_players,
+        qtv,
     })
 }
 
@@ -383,6 +401,8 @@ mod tests {
             (s.players, s.max_players, s.match_status.as_str()),
             (2, 8, "Standby")
         );
+        let qtv = s.qtv.as_ref().map(ToString::to_string);
+        assert_eq!(qtv.as_deref(), Some("4@host:28000"));
         let names: Vec<_> = s.people.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["bob", "ana", "eve"]);
         assert_eq!(
@@ -395,6 +415,16 @@ mod tests {
         );
         for end in 0..data.len() {
             _ = parse_status(&data[..end]);
+        }
+        for bad in [
+            "",
+            "x",
+            "\"host\"",
+            "\"@host\"",
+            "4@host\"",
+            "\"\" \"1@h;quit\" 2",
+        ] {
+            assert_eq!(parse_qtv(format!("qtv 1 {bad}").as_bytes()), None, "{bad}");
         }
         assert_eq!(parse_status(b"\xff\xff\xff\xffnhello"), None);
         assert_eq!(

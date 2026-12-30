@@ -39,8 +39,10 @@ pub enum Act {
     Screenshot,
     /// `demo_...`, `playdemo`, `record`, `stop`, `pause`: the words.
     Demo(Vec<String>),
-    /// `track`: the words after it.
+    /// `track`, `autotrack`, `viewer_cam`...: the words.
     Track(Vec<String>),
+    /// `qtvplay`, `qtvreconnect`, `qtvusers`, `broadcast`: the words.
+    Qtv(Vec<String>),
     /// A map of this computer.
     Map(String),
     /// Keep the settings under a name; empty: where they came from.
@@ -122,6 +124,8 @@ pub struct State {
     pub stats: Stats,
     /// In a game of a server.
     pub connected: bool,
+    /// Of a QTV: what we say goes to who watches.
+    pub qtv: bool,
     pub spectator: bool,
     /// The body is under the water to the waist.
     pub in_water: bool,
@@ -160,11 +164,12 @@ fn is_foreign(name: &str) -> bool {
     STARTS.iter().any(|s| name.starts_with(s))
 }
 
-const COMMANDS: [&str; 74] = [
+const COMMANDS: [&str; 87] = [
     "alias",
     "autotrack",
     "bind",
     "bindlist",
+    "broadcast",
     "centerview",
     "cfg_load",
     "cfg_save",
@@ -173,6 +178,10 @@ const COMMANDS: [&str; 74] = [
     "color",
     "connect",
     "demo_jump",
+    "demo_jump_end",
+    "demo_jump_kill",
+    "demo_jump_mark",
+    "demo_jump_moment",
     "demo_setspeed",
     "disconnect",
     "echo",
@@ -192,16 +201,21 @@ const COMMANDS: [&str; 74] = [
     "menu_slist",
     "messagemode",
     "messagemode2",
+    "messagemodeqtvtogame",
     "mutesound",
     "observe",
     "pause",
     "play",
     "playdemo",
     "playvol",
+    "qtvplay",
+    "qtvreconnect",
+    "qtvusers",
     "quit",
     "reconnect",
     "record",
     "say",
+    "say_game",
     "say_team",
     "screenshot",
     "serverinfo",
@@ -230,9 +244,12 @@ const COMMANDS: [&str; 74] = [
     "tp_msgtook",
     "tp_msgutake",
     "track",
+    "trackkiller",
+    "trackteam",
     "unalias",
     "unbind",
     "users",
+    "viewer_cam",
     "wait",
     "weapon",
 ];
@@ -590,6 +607,11 @@ impl Shell {
                     None => self.print(format!("exec: there is no {rest}")),
                 };
             }
+            "say_team" if self.state.qtv => {
+                let how = "say (who watches) or say_game (who plays too)";
+                return self.print(format!("There is no team on a QTV: {how}"));
+            }
+            "say_game" if self.state.qtv => return self.say(name, &rest),
             "say" | "say_team" if self.state.connected => return self.say(name, &rest),
             "say" | "say_team" => return self.print("not in a game"),
             "cmd" if !rest.is_empty() => Act::Forward(rest),
@@ -639,10 +661,15 @@ impl Shell {
             "menu_slist" | "servers" => Act::Menu("servers"),
             "menu_demos" => Act::Menu("demos"),
             "menu_options" => Act::Menu("settings"),
+            "demo_viewer" => Act::Menu("demos"),
+            "broadcast_viewer" => Act::Menu("broadcast"),
+            "broadcast" if rest.is_empty() => Act::Menu("broadcast"),
+            "broadcast" | "qtvplay" | "qtvreconnect" | "qtvusers" => Act::Qtv(words.to_vec()),
             "toggleconsole" => Act::ToggleConsole,
-            "messagemode" | "messagemode2" => {
+            "messagemode" | "messagemode2" | "messagemodeqtvtogame" => {
                 self.console.write(match name {
                     "messagemode" => "say ",
+                    "messagemodeqtvtogame" => "say_game ",
                     _ => "say_team ",
                 });
                 Act::ToggleConsole
@@ -659,7 +686,9 @@ impl Shell {
             "mutesound" => Act::Mute,
             "screenshot" => Act::Screenshot,
             "centerview" => Act::CenterView,
-            "track" | "autotrack" | "trackkiller" | "trackteam" => Act::Track(words.to_vec()),
+            "track" | "autotrack" | "trackkiller" | "trackteam" | "viewer_cam" => {
+                Act::Track(words.to_vec())
+            }
             "map" if !rest.is_empty() => Act::Map(word(1).to_owned()),
             "cfg_save" => Act::SaveConfig(word(1).to_owned()),
             "cfg_load" => Act::LoadConfig(word(1).to_owned()),
