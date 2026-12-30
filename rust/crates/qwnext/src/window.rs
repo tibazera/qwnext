@@ -57,6 +57,7 @@ impl App {
         let line = format!("drawing with {}", renderer.gpu());
         client.shell.console.print(&line);
         client.shell.add(&self.commands);
+        client.ask_news(false);
         if let Some((server, watch)) = self.server.take() {
             client.join(&server, watch);
         }

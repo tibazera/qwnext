@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
 use qwcore::client::config::Config;
+use qwcore::client::import;
 use qwcore::client::shell::Shell;
 use qwcore::fs::Vfs;
 use qwcore::net::browser::{Browser, MASTERS, Server};
@@ -18,6 +19,8 @@ use crate::ui::{
     SOFT, TEXT, Ui, WARN, WHITE, faded, inset, opaque, style,
 };
 
+/// How many settings of other clients are offered.
+const OTHERS: usize = 3;
 /// Colours to choose from, with "none" before them.
 const DYES: [[u8; 3]; 12] = [
     [255, 255, 255],
@@ -106,6 +109,14 @@ pub struct Menu {
     demos: Vec<DemoFile>,
     /// The search for them, in a thread of its own.
     finds: Option<JoinHandle<Vec<DemoFile>>>,
+    /// The settings of ezQuake that are on this computer, and the search for them.
+    others: Vec<PathBuf>,
+    seeks: Option<JoinHandle<Vec<PathBuf>>>,
+    sought: bool,
+    /// How the last import went.
+    pub note: String,
+    /// A version that is newer than this one.
+    pub newer: String,
 }
 
 fn address(s: &Server) -> String {
@@ -166,6 +177,11 @@ impl Menu {
             files: Vec::new(),
             demos: Vec::new(),
             finds: None,
+            others: Vec::new(),
+            seeks: None,
+            sought: false,
+            note: String::new(),
+            newer: String::new(),
         }
     }
 
@@ -379,6 +395,10 @@ impl Menu {
         }
         let version = format!("QWNext {}  ·  Rust", qwcore::VERSION);
         ui.text_right(s, [w - 40.0, h - 17.0], &version);
+        if !self.newer.is_empty() && (place.error.is_empty() || place.game.is_some()) {
+            let text = format!("{}: {}", ui.t("There is a newer version"), self.newer);
+            ui.text_center(style(Face::Text, 15.0, ACCENT), [w / 2.0, h - 17.0], &text);
+        }
         if !place.error.is_empty() && place.game.is_none() {
             let s = style(Face::Text, 15.0, WARN);
             ui.text_center(s, [w / 2.0, h - 17.0], place.error);
@@ -918,6 +938,14 @@ impl Menu {
             self.files = names.collect();
             self.files.sort();
         }
+        if !std::mem::replace(&mut self.sought, true) {
+            let base = self.base.clone();
+            // a drive may sleep
+            self.seeks = Some(std::thread::spawn(move || import::find(&base)));
+        }
+        if let Some(seeks) = self.seeks.take_if(|s| s.is_finished()) {
+            self.others = seeks.join().unwrap_or_default();
+        }
         let own = place
             .config
             .file_name()
@@ -941,7 +969,8 @@ impl Menu {
             ui.text_fitted(s, [x + 330.0, pen], &value, w - 340.0);
             pen += 32.0;
         }
-        let list = [x, pen + 6.0, w, area[3] - 90.0];
+        pen = self.offer_import(ui, shell, [x, pen, w, 0.0]);
+        let list = [x, pen + 6.0, w, area[1] + area[3] - pen - 6.0];
         let mut pen = ui.list("files", list, self.files.len() as f32 * 46.0);
         for file in &self.files {
             let row = [x, pen, w - 14.0, 40.0];
@@ -960,6 +989,45 @@ impl Menu {
             }
         }
         ui.unclip();
+    }
+
+    /// The settings of ezQuake that were found. Returns where what is under them goes.
+    fn offer_import(&mut self, ui: &mut Ui, shell: &mut Shell, [x, y, w, _]: Rect) -> f32 {
+        if self.others.is_empty() {
+            return y;
+        }
+        ui.section([x + 4.0, y + 16.0], "Settings of ezQuake on this computer");
+        let mut pen = y + 36.0;
+        for file in self.others.iter().take(OTHERS) {
+            let row = [x, pen, w - 14.0, 40.0];
+            pen += 46.0;
+            ui.panel(row, 8.0, PANEL, LINE);
+            let path = file.display().to_string();
+            let s = style(Face::Text, 16.0, TEXT);
+            ui.text_fitted(s, [x + 16.0, row[1] + 20.0], &path, w - 350.0);
+            let right = x + w - 24.0;
+            let fits = !path.contains(['"', '$']);
+            if ui.button([right - 126.0, row[1] + 5.0, 126.0, 30.0], "Import", true) && fits {
+                shell.add(&format!("importcfg \"{path}\" apply"));
+            }
+            if ui.button(
+                [right - 292.0, row[1] + 5.0, 156.0, 30.0],
+                "What it has",
+                false,
+            ) && fits
+            {
+                shell.add(&format!("importcfg \"{path}\"; toggleconsole"));
+            }
+        }
+        let text = if self.note.is_empty() {
+            "Their file stays as it is, and a copy of your settings is kept"
+        } else {
+            &self.note
+        };
+        let text = ui.t(text).to_owned();
+        let s = style(Face::Text, 14.0, SOFT);
+        ui.text_fitted(s, [x + 10.0, pen + 10.0], &text, w - 20.0);
+        pen + 34.0
     }
 
     fn rows(

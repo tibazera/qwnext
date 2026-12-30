@@ -127,7 +127,7 @@ impl Drop for MapFetch {
     }
 }
 
-fn agent(address: &str) -> Agent {
+pub(super) fn agent(address: &str) -> Agent {
     // the certificates of the system on Windows, and Mozilla's elsewhere
     let (provider, roots) = if cfg!(windows) {
         (TlsProvider::NativeTls, RootCerts::PlatformVerifier)

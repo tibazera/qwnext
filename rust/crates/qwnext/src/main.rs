@@ -5,6 +5,7 @@ mod assets;
 mod client;
 mod demos;
 mod dress;
+mod extras;
 mod game;
 mod headless;
 mod hud;

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use qwcore::client::art::read_frags;
 use qwcore::client::config::Config;
 use qwcore::client::defaults::{SETTINGS, VARIABLES};
 use qwcore::client::live::{Options, Session};
@@ -14,6 +15,7 @@ use qwcore::client::shell::{Act, Shell};
 use qwcore::client::sound::Settings as SoundSettings;
 use qwcore::demo::DemoPlayer;
 use qwcore::fs::{Vfs, is_safe};
+use qwcore::net::release::{self, RELEASES, Release};
 use qwcore::world::texture::Palette;
 use qwrender::Renderer;
 use qwsound::Sound;
@@ -21,6 +23,7 @@ use qwsound::Sound;
 use crate::Failure;
 use crate::assets::palette;
 use crate::demos;
+use crate::extras::{self, Answer};
 use crate::game::{Game, Input, Source, Tools};
 use crate::hud::{Hud, runs};
 use crate::menu::{Menu, Page, Place};
@@ -81,6 +84,8 @@ pub struct Client {
     looked: u64,
     game: Option<Game>,
     joining: Option<Joining>,
+    /// The question for a newer version, and whether the player asked it.
+    news: Option<(JoinHandle<Result<Release, release::Error>>, bool)>,
     /// The last server, for `reconnect`, and whether only to watch it.
     last: Option<(String, bool)>,
     /// Why the last game ended.
@@ -145,6 +150,7 @@ impl Client {
             sound,
             game: None,
             joining: None,
+            news: None,
             last: None,
             error: String::new(),
             writes: None,
@@ -481,11 +487,78 @@ impl Client {
                     self.shell.console.print(&format!("{}: {why}", words[0]));
                 }
             }
+            Act::Art(words) => {
+                let map = self.game.as_ref().map(Game::map_name).unwrap_or_default();
+                let answer = extras::art(&self.vfs, &self.look.art, &words, &map);
+                self.answer(&answer);
+            }
+            Act::Import { file, apply } => self.import(&file, apply),
+            Act::Update => self.ask_news(true),
             Act::Map(name) => {
                 let line = format!("map {name}: local games are not in this version yet");
                 self.shell.console.print(&line);
             }
         }
+    }
+
+    fn answer(&mut self, answer: &Answer) {
+        for line in &answer.says {
+            self.shell.console.print(line);
+        }
+        for line in &answer.runs {
+            self.shell.add(line);
+        }
+    }
+
+    fn import(&mut self, file: &str, apply: bool) {
+        let from = Path::new(file);
+        let copy = self.setup.config.with_extension("cfg.before-import");
+        let done = extras::import(from, apply, &self.shell.config).and_then(|answer| {
+            if apply {
+                write_whole(&copy, &self.shell.config.serialize()).map_err(|e| {
+                    format!("could not keep a copy of your settings, so nothing was imported: {e}")
+                })?;
+            }
+            Ok(answer)
+        });
+        match done {
+            Ok(answer) => {
+                self.answer(&answer);
+                if apply {
+                    let line = format!("the settings from before are in {}", copy.display());
+                    self.shell.console.print(&line);
+                    self.menu.note = "Imported. The console tells what was left out".to_owned();
+                }
+            }
+            Err(why) => {
+                self.shell.console.print(&format!("importcfg: {why}"));
+                self.menu.note = why;
+            }
+        }
+    }
+
+    /// Whether there is a newer version. Not asked by the player, it says only that there is one.
+    pub fn ask_news(&mut self, asked: bool) {
+        if self.news.is_none() && (asked || self.shell.config.is_on("cl_update")) {
+            self.news = Some((release::ask(RELEASES.to_owned()), asked));
+        }
+    }
+
+    fn hear_news(&mut self) {
+        let Some((work, asked)) = self.news.take_if(|(work, _)| work.is_finished()) else {
+            return;
+        };
+        let Ok(answer) = work.join() else { return };
+        let line = match answer {
+            Ok(r) if r.is_newer(qwcore::VERSION) => {
+                self.menu.newer = r.version.clone();
+                format!("there is a newer version: {}  {}", r.version, r.notes)
+            }
+            Ok(_) if asked => format!("{} is the newest version", qwcore::VERSION),
+            Err(why) if asked => why.to_string(),
+            _ => return,
+        };
+        self.shell.console.print(&line);
     }
 
     fn play_demo(&mut self, file: PathBuf) {
@@ -708,6 +781,7 @@ impl Client {
         for act in self.shell.take_acts() {
             self.act(act);
         }
+        self.hear_news();
         self.settle_look();
         self.settle_sound();
         self.arrive();
@@ -762,6 +836,12 @@ impl Client {
         for (name, _) in SETTINGS.iter().chain(VARIABLES) {
             look.set(name, c.text(name));
         }
+        let own = c.variables().filter(|v| v.0.starts_with("r_texturepack_"));
+        for (name, value) in own.chain(c.art_lines()) {
+            look.set(name, value);
+        }
+        let frags = std::fs::read_to_string(self.folder().join("arsenal.txt"));
+        look.art.frags = read_frags(&frags.unwrap_or_default());
         if let Some(game) = &mut self.game {
             game.look = look.clone();
         }

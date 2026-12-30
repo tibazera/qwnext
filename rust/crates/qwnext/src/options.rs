@@ -43,6 +43,7 @@ pub const TABS: [(&str, &str); 11] = [
 pub const FILES: usize = 10;
 
 const ON: &[(&str, &str)] = &[("On", "1"), ("Off", "0")];
+const LOOKS: &[(&str, &str)] = &[("Quake", "0"), ("Remastered", "1"), ("New", "2")];
 const HIDDEN: &[(&str, &str)] = &[("Hidden", "1"), ("Shown", "0")];
 const TRAILS: &[(&str, &str)] = &[
     ("Off", "0"),
@@ -150,6 +151,12 @@ pub const ROWS: &[Row] = &[
     row(4, "Sharpness", "Smooth edges (MSAA)", Pick("r_msaa", &[("Off", "0"), ("2x", "2"), ("4x", "4"), ("8x", "8")])),
     row(4, "Sharpness", "Sharp textures far away", Pick("r_anisotropy", &[("Off", "1"), ("4x", "4"), ("8x", "8"), ("16x", "16")])),
 
+    row(5, "Art", "Map textures", Pick("r_newart_world", LOOKS)),
+    row(5, "Art", "Weapons", Pick("r_newart_weapons", LOOKS)),
+    row(5, "Art", "Items", Pick("r_newart_items", LOOKS)),
+    row(5, "Art", "Texture size", Pick("gl_max_size", &[("256", "256"), ("512", "512"), ("1024", "1024"), ("Full", "2048")])),
+    row(5, "Art", "Glowing parts", Pick("gl_lumatextures", ON)),
+    row(5, "Art", "Skin detail", Pick("gl_playermip", &[("Full", "0"), ("Less", "2"), ("Little", "3"), ("Plain blocks", "5")])),
     row(5, "Walls and floor", "Without textures", Pick("r_drawflat", &[("Off", "0"), ("Walls and floor", "1"), ("Walls", "2"), ("Floor", "3")])),
     row(5, "Walls and floor", "Color of the walls", Dye("r_wallcolor")),
     row(5, "Walls and floor", "Color of the floor", Dye("r_floorcolor")),
@@ -203,6 +210,8 @@ pub const ROWS: &[Row] = &[
     row(8, "", "Console size", Slide("scr_consize", 0.2, 1.0, 0.05)),
     row(8, "", "Console opacity", Slide("scr_conalpha", 0.3, 1.0, 0.05)),
     row(8, "", "Language", Pick("language", &[("Português", "pt-BR"), ("English", "en")])),
+
+    row(8, "", "Looks for new versions", Pick("cl_update", ON)),
 
     row(9, "", "Volume", Slide("volume", 0.0, 1.0, 0.05)),
     row(9, "", "Ambient sounds", Pick("cl_staticsounds", ON)),
