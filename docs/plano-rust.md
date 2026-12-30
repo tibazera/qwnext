@@ -29,7 +29,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 03 | Leitura binária e protocolo | 01, 02 | Concluída | @tibazera | `a6786de` — [contratos e validação](modulos/rust.md); 26 testes, build Windows/Linux e 1.685 pacotes/prefixos C++ × Rust |
 | 04 | Arquivos e formatos de assets | 01, 02 | Concluída | @tibazera | `rust-etapa-04-tiago` — 44 testes, clippy/fmt/release e 24 checks diferenciais C++ × Rust |
 | 05 | Configurações, console e importação | 01, 02 | Concluída | @tibazera | `rust-etapa-05-tiago` — 53 testes, clippy/fmt/release e 18 checks diferenciais C++ × Rust |
-| 06 | UDP, netchan, browser e QTV | 03 | Livre | — | — |
+| 06 | UDP, netchan, browser e QTV | 03 | Em andamento | @tibazera | `rust-etapa-06-tiago` |
 | 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Livre | — | — |
 | 08 | Colisão e movimento | 03, 04 | Livre | — | — |
 | 09 | VM QuakeC e validação | 03, 04 | Livre | — | — |
