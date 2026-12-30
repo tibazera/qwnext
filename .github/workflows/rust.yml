@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/msg.h", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/msg.h", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,11 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Tests
         run: cargo test --workspace --locked
+      - name: C++ and Rust wire compatibility
+        if: runner.os == 'Linux'
+        run: |
+          cargo build -p qwcore --example wire --locked
+          python3 ../tools/compat/check.py --scenario wire --candidate target/debug/examples/wire
       - name: Release build
         run: |
           cargo build --workspace --release --locked

@@ -1,6 +1,9 @@
 //! QuakeWorld wire primitives. Strings stay bytes: Quake text is not UTF-8.
 use std::{error::Error, fmt};
 
+pub mod protocol;
+pub mod svc;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadError {
     PastEnd,
