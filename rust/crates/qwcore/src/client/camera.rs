@@ -6,8 +6,8 @@ use crate::world::Vec3;
 /// By columns, as GLSL has it.
 pub type Mat4 = [f32; 16];
 
-const NEAR: f32 = 4.0;
-const FAR: f32 = 16384.0;
+pub const NEAR: f32 = 4.0;
+pub const FAR: f32 = 16384.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {

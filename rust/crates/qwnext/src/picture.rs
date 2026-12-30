@@ -8,11 +8,13 @@ use qwcore::client::look::Look;
 use qwcore::client::particles::Particles;
 use qwcore::client::scene::{Entity, Scene, Who};
 use qwcore::fs::Vfs;
+use qwcore::proto::svc::Parser;
 use qwrender::{Frame, Overlay, Renderer};
 
-use crate::Failure;
 use crate::assets::{Stage, load};
 use crate::client::{Client, Setup};
+use crate::sky::Sky;
+use crate::{Failure, effects};
 
 /// How long the map may take to come.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -30,6 +32,9 @@ pub struct Shot {
     pub time: f64,
     pub models: Vec<Entity>,
     pub look: Look,
+    /// `--te`: the number of a [`TempEvent`] in front of the camera, or 100 a rocket, 101 a grenade, 102 lightning; and for how
+    /// long it has been there.
+    pub effect: Option<[f32; 2]>,
 }
 
 pub fn write_ppm(file: &Path, [w, h]: [u32; 2], rgba: &[u8]) -> std::io::Result<()> {
@@ -40,11 +45,11 @@ pub fn write_ppm(file: &Path, [w, h]: [u32; 2], rgba: &[u8]) -> std::io::Result<
 }
 
 pub fn take(shot: Shot) -> Result<(), Failure> {
-    let map = format!("maps/{}.bsp", shot.map);
+    let map_file = format!("maps/{}.bsp", shot.map);
     let names: Vec<_> = shot.models.iter().map(|e| e.model.clone()).collect();
     let loaded = load(
         Vfs::new(&shot.base, b""),
-        map.as_bytes(),
+        map_file.as_bytes(),
         &names,
         &[],
         &shot.look,
@@ -65,9 +70,28 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
             shot.look.wear(e, true, String::new(), 0);
         }
     }
+    scene.eye = origin;
+    let (look, now) = (&shot.look, shot.time);
     let mut particles = Particles::default();
-    stage.light(&[const { Vec::new() }; 64], shot.time, &shot.look, &mut r);
-    let draws = stage.resolve(&mut scene, shot.time, &shot.look, &mut particles, &mut r)?;
+    stage.light(&[const { Vec::new() }; 64], now, look, &mut r);
+    let mut p = Parser::new();
+    if let Some([kind, age]) = shot.effect {
+        let then = now - f64::from(age);
+        let spot = effects::spot(&stage.hulls, (origin, angles), kind as i32);
+        effects::put(&mut particles, &mut p, look, &stage.hulls, spot, then);
+        for i in 1..=(age * 50.0) as i32 {
+            particles.frame(&p, then + f64::from(i) * 0.02, look);
+        }
+    }
+    particles.frame(&p, now, look);
+    effects::begin(&mut particles, &p, now, &mut scene, look, &stage.hulls);
+    let draws = stage.resolve(&mut scene, now, look, &mut particles, &mut r)?;
+    let (extras, of_map) = stage.extras();
+    let around = (&stage.hulls, extras);
+    effects::send(&mut particles, now, &scene, look, around, &mut r)?;
+    Sky::default().wait(look, of_map, (&shot.base, b""), &mut r)?;
+    let live = particles.live().iter();
+    let live: Vec<_> = live.map(|p| (p.at, p.color)).collect();
     r.draw(&Frame {
         camera: Some(Camera {
             origin,
@@ -76,14 +100,14 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
             time: shot.time,
         }),
         draws: &draws,
-        lights: &[],
-        particles: &[],
+        lights: &scene.lights,
+        particles: &live,
         overlay: &Overlay::default(),
         gamma: shot.look.gamma,
         contrast: shot.look.contrast,
     })?;
     write_ppm(&shot.out, shot.size, &r.pixels())?;
-    println!("{} drew {map} into {}", r.gpu(), shot.out.display());
+    println!("{} drew {map_file} into {}", r.gpu(), shot.out.display());
     Ok(())
 }
 

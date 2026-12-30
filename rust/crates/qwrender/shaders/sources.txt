@@ -2,3 +2,11 @@ world.vert 551d2193
 world.frag b87f06ce
 ui.vert 2cd5a799
 ui.frag 890d3dcf
+fx.vert ecd933b2
+fx.frag 60eb9279
+post.vert fe398fd8
+post.frag 57f7f98e
+fxaa.frag 6db26bec
+fsr.frag 03b25e3c
+sky.frag 0edc9093
+skybox.frag e4b2dc25

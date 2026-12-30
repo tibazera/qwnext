@@ -30,7 +30,9 @@ use qwsound::{Ears, Sound};
 
 use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
+use crate::effects;
 use crate::hud::{Hud, View};
+use crate::sky::Sky;
 use crate::ui::Ui;
 
 /// Packets read for one frame: more are left for the next.
@@ -129,6 +131,7 @@ pub struct Game {
     motion: Motion,
     own: OwnView,
     particles: Particles,
+    sky: Sky,
     /// Where we look.
     angles: [f32; 3],
     turns: u64,
@@ -177,6 +180,7 @@ impl Game {
             motion: Motion::default(),
             own: OwnView::default(),
             particles: Particles::default(),
+            sky: Sky::default(),
             angles: [0.0; 3],
             turns: 0,
             buttons: 0,
@@ -638,8 +642,19 @@ impl Game {
         };
         tools.sound.frame(p, Some(&stage.hulls), &ears, now);
         stage.light(&p.lightstyles, now, &look, r);
+        // of a camera that flies the scene knows nothing
+        scene.eye = self.eye;
+        look.finish.limit_xray(&mut scene);
         self.particles.frame(p, now, &look);
+        effects::begin(&mut self.particles, p, now, &mut scene, &look, &stage.hulls);
         let draws = stage.resolve(&mut scene, now, &look, &mut self.particles, r)?;
+        let (extras, of_map) = stage.extras();
+        let around = (&stage.hulls, extras);
+        effects::send(&mut self.particles, now, &scene, &look, around, r)?;
+        if let Some(name) = self.sky.frame(&look, of_map, (&self.base, &p.gamedir), r)? {
+            let line = format!("r_skyname: no sky called {name} (six pictures in env or gfx/env)");
+            tools.shell.console.print(&line);
+        }
         let watched = scene.tracked.filter(|_| !playing);
         let shell = &mut *tools.shell;
         shell.state.in_water = playing && self.own.waterlevel >= 2;

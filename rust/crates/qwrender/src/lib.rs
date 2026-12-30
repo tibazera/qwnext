@@ -1,18 +1,23 @@
 //! Draws the world with Vulkan: the map, its models, particles and what lies flat over them. It knows nothing of servers or
 //! files; [`Renderer`] is given all that it shows. All the `unsafe` of the client is in this crate.
 
+mod fx;
 mod gpu;
 mod pipeline;
+mod post;
 mod renderer;
+mod skies;
 mod target;
 
 use std::fmt;
 
 use ash::vk;
 use qwcore::client::camera::Camera;
-use qwcore::client::scene::Light;
+use qwcore::client::finish::Fog;
+use qwcore::client::scene::{Light, Line};
 
 pub use renderer::Renderer;
+pub use skies::Box6;
 
 const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 
@@ -81,8 +86,12 @@ pub enum What {
         alpha: f32,
         /// Stretches it along its own x.
         length: f32,
-        /// A bright line around it.
-        shell: Option<[u8; 3]>,
+        /// Around it.
+        line: Option<Line>,
+        /// Shows in this colour where a wall hides it.
+        xray: Option<[u8; 3]>,
+        /// How much its own shining parts add, with the bloom: 1 is as they are.
+        glow: f32,
     },
 }
 
@@ -97,6 +106,16 @@ pub struct Draw {
     pub what: What,
     pub origin: [f32; 3],
     pub angles: [f32; 3],
+}
+
+/// What the place and the moment add to a [`Frame`], until it is said again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Mood {
+    pub fog: Option<Fog>,
+    /// Where each shadow falls from, and how wide it is.
+    pub shadows: Vec<[f32; 4]>,
+    /// The eye is under water.
+    pub wet: bool,
 }
 
 /// A corner of the triangles of the overlay, in pixels from the top left.

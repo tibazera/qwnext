@@ -5,6 +5,7 @@ use std::io::Cursor;
 use std::mem::{offset_of, size_of};
 
 use ash::vk;
+use qwcore::client::effects::Piece;
 use qwcore::world::bsp::Vertex;
 
 use crate::gpu::{During, Gpu};
@@ -14,6 +15,17 @@ const WORLD_VERT: &[u8] = include_bytes!("../shaders/world.vert.spv");
 const WORLD_FRAG: &[u8] = include_bytes!("../shaders/world.frag.spv");
 const UI_VERT: &[u8] = include_bytes!("../shaders/ui.vert.spv");
 const UI_FRAG: &[u8] = include_bytes!("../shaders/ui.frag.spv");
+const FX_VERT: &[u8] = include_bytes!("../shaders/fx.vert.spv");
+const FX_FRAG: &[u8] = include_bytes!("../shaders/fx.frag.spv");
+const POST_VERT: &[u8] = include_bytes!("../shaders/post.vert.spv");
+const POST_FRAG: &[u8] = include_bytes!("../shaders/post.frag.spv");
+const FXAA_FRAG: &[u8] = include_bytes!("../shaders/fxaa.frag.spv");
+const FSR_FRAG: &[u8] = include_bytes!("../shaders/fsr.frag.spv");
+const SKY_FRAG: &[u8] = include_bytes!("../shaders/sky.frag.spv");
+const SKYBOX_FRAG: &[u8] = include_bytes!("../shaders/skybox.frag.spv");
+
+/// Of a picture that keeps the light above 1, for the bloom.
+pub(crate) const HOT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 
 /// `PC` of `world.vert` and `world.frag`.
 #[repr(C)]
@@ -34,6 +46,7 @@ pub(crate) struct Push {
 
 const _: () = assert!(size_of::<Push>() == 128 && offset_of!(Push, tint) == 112);
 const _: () = assert!(size_of::<Vertex>() == 28 && size_of::<Corner>() == 24);
+const _: () = assert!(size_of::<Piece>() == 64 && offset_of!(Piece, shape) == 56);
 
 impl Push {
     pub fn bytes(&self) -> &[u8] {
@@ -44,6 +57,11 @@ impl Push {
 
 pub(crate) fn vertex_bytes(v: &[Vertex]) -> &[u8] {
     // SAFETY: `Vertex` is `repr(C)` and seven f32, without padding, as the size above says.
+    unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), size_of_val(v)) }
+}
+
+pub(crate) fn piece_bytes(v: &[Piece]) -> &[u8] {
+    // SAFETY: `Piece` is `repr(C)`, f32 and bytes that fill four each, without padding, as the size above says.
     unsafe { std::slice::from_raw_parts(v.as_ptr().cast(), size_of_val(v)) }
 }
 
@@ -66,6 +84,10 @@ pub(crate) struct Pipelines {
     pub walls: vk::Sampler,
     pub light: vk::Sampler,
     pub exact: vk::Sampler,
+    /// Those that only some options need, made when they do.
+    more: Vec<(Kind, vk::Pipeline)>,
+    color: vk::Format,
+    style: Style,
 }
 
 impl Pipelines {
@@ -80,15 +102,19 @@ impl Pipelines {
             walls: vk::Sampler::null(),
             light: vk::Sampler::null(),
             exact: vk::Sampler::null(),
+            more: Vec::new(),
+            color,
+            style,
         };
-        let made = p.make(gpu, color, style);
+        let made = p.make(gpu);
         if made.is_err() {
             p.destroy(gpu);
         }
         made.map(|()| p)
     }
 
-    fn make(&mut self, gpu: &Gpu, color: vk::Format, style: Style) -> Result<(), Error> {
+    fn make(&mut self, gpu: &Gpu) -> Result<(), Error> {
+        let style = self.style;
         let sets = [gpu.picture_layout, gpu.picture_layout, gpu.uniform_layout];
         let push = [vk::PushConstantRange {
             stage_flags: STAGES,
@@ -101,34 +127,58 @@ impl Pipelines {
         // SAFETY: the set layouts are alive; `info` lives through the call.
         self.layout = unsafe { gpu.device.create_pipeline_layout(&info, None) }
             .during("the pipeline layout")?;
-        self.world = self.pipeline(gpu, color, Kind::World, style.samples)?;
-        self.plain = self.pipeline(gpu, color, Kind::Plain, style.samples)?;
-        self.glass = self.pipeline(gpu, color, Kind::Glass, style.samples)?;
-        self.overlay = self.pipeline(gpu, color, Kind::Overlay, vk::SampleCountFlags::TYPE_1)?;
+        self.world = self.pipeline(gpu, Kind::World)?;
+        self.plain = self.pipeline(gpu, Kind::Plain)?;
+        self.glass = self.pipeline(gpu, Kind::Glass)?;
+        self.overlay = self.pipeline(gpu, Kind::Overlay)?;
 
         let smooth = vk::Filter::LINEAR;
         let repeat = vk::SamplerAddressMode::REPEAT;
         let clamp = vk::SamplerAddressMode::CLAMP_TO_EDGE;
         let anisotropy = gpu.anisotropy.min(style.anisotropy as f32);
-        self.repeat = sampler(gpu, smooth, repeat, anisotropy, 0.0)?;
-        self.walls = sampler(gpu, smooth, repeat, anisotropy, style.level as f32)?;
-        self.light = sampler(gpu, smooth, clamp, 1.0, 0.0)?;
-        self.exact = sampler(gpu, vk::Filter::NEAREST, clamp, 1.0, 0.0)?;
+        let exact = vk::Filter::NEAREST;
+        // only near ones: far away, squares would shimmer
+        let near = if style.squares { exact } else { smooth };
+        self.repeat = sampler(gpu, [near, smooth], repeat, anisotropy, 0.0)?;
+        self.walls = sampler(gpu, [near, smooth], repeat, anisotropy, style.level as f32)?;
+        self.light = sampler(gpu, [smooth; 2], clamp, 1.0, 0.0)?;
+        self.exact = sampler(gpu, [exact; 2], clamp, 1.0, 0.0)?;
         Ok(())
     }
 
-    fn pipeline(
-        &self,
-        gpu: &Gpu,
-        color: vk::Format,
-        kind: Kind,
-        samples: vk::SampleCountFlags,
-    ) -> Result<vk::Pipeline, Error> {
-        let overlay = kind == Kind::Overlay;
-        let (vert, frag) = if overlay {
-            (UI_VERT, UI_FRAG)
+    /// Makes one of those that are not always there.
+    pub fn need(&mut self, gpu: &Gpu, kind: Kind) -> Result<(), Error> {
+        if self.more.iter().all(|m| m.0 != kind) {
+            let made = self.pipeline(gpu, kind)?;
+            self.more.push((kind, made));
+        }
+        Ok(())
+    }
+
+    /// `None`: nobody needed it.
+    pub fn get(&self, kind: Kind) -> Option<vk::Pipeline> {
+        self.more.iter().find(|m| m.0 == kind).map(|m| m.1)
+    }
+
+    fn pipeline(&self, gpu: &Gpu, kind: Kind) -> Result<vk::Pipeline, Error> {
+        let scene = if self.style.hot { HOT } else { self.color };
+        let (vert, frag, color) = match kind {
+            Kind::World | Kind::Plain | Kind::Glass | Kind::Behind => {
+                (WORLD_VERT, WORLD_FRAG, scene)
+            }
+            Kind::Clouds => (WORLD_VERT, SKY_FRAG, scene),
+            Kind::Boxed => (WORLD_VERT, SKYBOX_FRAG, scene),
+            Kind::Effects => (FX_VERT, FX_FRAG, scene),
+            Kind::Overlay => (UI_VERT, UI_FRAG, self.color),
+            Kind::Shrink | Kind::Spread => (POST_VERT, POST_FRAG, HOT),
+            Kind::Composite => (POST_VERT, POST_FRAG, self.color),
+            Kind::Smooth => (POST_VERT, FXAA_FRAG, self.color),
+            Kind::Enlarge => (POST_VERT, FSR_FRAG, self.color),
+        };
+        let samples = if kind.is_world() {
+            self.style.samples
         } else {
-            (WORLD_VERT, WORLD_FRAG)
+            vk::SampleCountFlags::TYPE_1
         };
         let vert = module(gpu, vert)?;
         let frag = module(gpu, frag).inspect_err(|_| {
@@ -151,44 +201,68 @@ impl Pipelines {
                 .name(c"main")
         };
         let mut frag_stage = stage(frag, vk::ShaderStageFlags::FRAGMENT);
-        if !overlay {
+        if frag_is_world(kind) {
             frag_stage = frag_stage.specialization_info(&plain);
         }
         let stages = [stage(vert, vk::ShaderStageFlags::VERTEX), frag_stage];
 
         use vk::Format as F;
-        let (stride, attributes) = if overlay {
-            let list = [
-                (0, 0, F::R32G32_SFLOAT, offset_of!(Corner, at)),
-                (1, 0, F::R8G8B8A8_UNORM, offset_of!(Corner, color)),
-                (2, 0, F::R32G32_SFLOAT, offset_of!(Corner, texel)),
-                (3, 0, F::R32_SFLOAT, offset_of!(Corner, depth)),
-            ];
-            (size_of::<Corner>(), list)
-        } else {
-            // the second buffer is another pose of a model
-            let list = [
-                (0, 0, F::R32G32B32_SFLOAT, offset_of!(Vertex, at)),
-                (1, 0, F::R32G32_SFLOAT, offset_of!(Vertex, texel)),
-                (2, 0, F::R32G32_SFLOAT, offset_of!(Vertex, luxel)),
-                (3, 1, F::R32G32B32_SFLOAT, offset_of!(Vertex, at)),
-            ];
-            (size_of::<Vertex>(), list)
-        };
-        let attributes = attributes.map(|(location, binding, format, offset)| {
-            vk::VertexInputAttributeDescription {
-                location,
-                binding,
-                format,
-                offset: offset as u32,
+        // how many buffers, how long each corner is, and what is in it
+        let (buffers, stride, attributes) = match kind {
+            Kind::Overlay => {
+                let list = vec![
+                    (0, 0, F::R32G32_SFLOAT, offset_of!(Corner, at)),
+                    (1, 0, F::R8G8B8A8_UNORM, offset_of!(Corner, color)),
+                    (2, 0, F::R32G32_SFLOAT, offset_of!(Corner, texel)),
+                    (3, 0, F::R32_SFLOAT, offset_of!(Corner, depth)),
+                ];
+                (1, size_of::<Corner>(), list)
             }
-        });
+            Kind::Effects => {
+                let list = vec![
+                    (0, 0, F::R32G32B32A32_SFLOAT, offset_of!(Piece, at)),
+                    (1, 0, F::R32G32B32A32_SFLOAT, offset_of!(Piece, velocity)),
+                    (2, 0, F::R32G32B32A32_SFLOAT, offset_of!(Piece, drag)),
+                    (3, 0, F::R8G8B8A8_UNORM, offset_of!(Piece, colors)),
+                    (4, 0, F::R8G8B8A8_UNORM, offset_of!(Piece, colors) + 4),
+                    (5, 0, F::R32G32_SFLOAT, offset_of!(Piece, shape)),
+                ];
+                (1, size_of::<Piece>(), list)
+            }
+            _ if kind.is_world() => {
+                // the second buffer is another pose of a model
+                let list = vec![
+                    (0, 0, F::R32G32B32_SFLOAT, offset_of!(Vertex, at)),
+                    (1, 0, F::R32G32_SFLOAT, offset_of!(Vertex, texel)),
+                    (2, 0, F::R32G32_SFLOAT, offset_of!(Vertex, luxel)),
+                    (3, 1, F::R32G32B32_SFLOAT, offset_of!(Vertex, at)),
+                ];
+                (2, size_of::<Vertex>(), list)
+            }
+            _ => (0, 0, Vec::new()),
+        };
+        let attributes = attributes.into_iter();
+        let attributes: Vec<_> = attributes
+            .map(
+                |(location, binding, format, offset)| vk::VertexInputAttributeDescription {
+                    location,
+                    binding,
+                    format,
+                    offset: offset as u32,
+                },
+            )
+            .collect();
         let bindings = [0, 1].map(|binding| vk::VertexInputBindingDescription {
             binding,
             stride: stride as u32,
-            input_rate: vk::VertexInputRate::VERTEX,
+            // a piece of an effect is an instance of six corners, which the shader knows
+            input_rate: if kind == Kind::Effects {
+                vk::VertexInputRate::INSTANCE
+            } else {
+                vk::VertexInputRate::VERTEX
+            },
         });
-        let bindings = &bindings[..if overlay { 1 } else { 2 }];
+        let bindings = &bindings[..buffers];
         let input = vk::PipelineVertexInputStateCreateInfo::default()
             .vertex_attribute_descriptions(&attributes)
             .vertex_binding_descriptions(bindings);
@@ -201,20 +275,35 @@ impl Pipelines {
         let raster = vk::PipelineRasterizationStateCreateInfo::default()
             .front_face(vk::FrontFace::CLOCKWISE)
             .line_width(1.0);
+        let few = samples.as_raw() <= vk::SampleCountFlags::TYPE_4.as_raw();
+        let has_depth = kind.is_world() || kind == Kind::Effects;
         let samples =
             vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(samples);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
-            .depth_test_enable(!overlay)
-            .depth_write_enable(!overlay && kind != Kind::Glass)
-            .depth_compare_op(vk::CompareOp::LESS);
-        // these colours come multiplied by their opacity
+            .depth_test_enable(has_depth)
+            .depth_write_enable(kind.is_world() && !matches!(kind, Kind::Glass | Kind::Behind))
+            .depth_compare_op(if kind == Kind::Behind {
+                vk::CompareOp::GREATER
+            } else {
+                vk::CompareOp::LESS
+            });
+        // these colours come multiplied by their opacity; those of the bloom are only added
+        let rest = if kind == Kind::Spread {
+            vk::BlendFactor::ONE
+        } else {
+            vk::BlendFactor::ONE_MINUS_SRC_ALPHA
+        };
+        let blends = matches!(
+            kind,
+            Kind::Overlay | Kind::Glass | Kind::Behind | Kind::Effects | Kind::Spread
+        );
         let blend = [vk::PipelineColorBlendAttachmentState::default()
             .color_write_mask(vk::ColorComponentFlags::RGBA)
-            .blend_enable(overlay || kind == Kind::Glass)
+            .blend_enable(blends)
             .src_color_blend_factor(vk::BlendFactor::ONE)
-            .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+            .dst_color_blend_factor(rest)
             .src_alpha_blend_factor(vk::BlendFactor::ONE)
-            .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)];
+            .dst_alpha_blend_factor(rest)];
         let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blend);
         let dynamic = [
             vk::DynamicState::VIEWPORT,
@@ -225,12 +314,19 @@ impl Pipelines {
         let colors = [color];
         let mut target = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&colors)
-            .depth_attachment_format(if overlay {
-                vk::Format::UNDEFINED
-            } else {
+            .depth_attachment_format(if has_depth {
                 DEPTH
+            } else {
+                vk::Format::UNDEFINED
             });
-        let info = [vk::GraphicsPipelineCreateInfo::default()
+        let keep = vk::FragmentShadingRateCombinerOpKHR::KEEP;
+        let mut coarse = vk::PipelineFragmentShadingRateStateCreateInfoKHR::default()
+            .fragment_size(vk::Extent2D {
+                width: 2,
+                height: 2,
+            })
+            .combiner_ops([keep; 2]);
+        let mut info = [vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
             .vertex_input_state(&input)
             .input_assembly_state(&assembly)
@@ -242,6 +338,9 @@ impl Pipelines {
             .dynamic_state(&dynamic)
             .layout(self.layout)
             .push_next(&mut target)];
+        if kind == Kind::Clouds && gpu.coarse && few {
+            info[0] = info[0].push_next(&mut coarse);
+        }
         // SAFETY: all that `info` points to lives through the call; the modules may go once the pipeline is made.
         let made = unsafe {
             let none = vk::PipelineCache::null();
@@ -261,7 +360,8 @@ impl Pipelines {
             for s in [self.repeat, self.walls, self.light, self.exact] {
                 gpu.device.destroy_sampler(s, None);
             }
-            for p in [self.world, self.plain, self.glass, self.overlay] {
+            let more = self.more.drain(..).map(|m| m.1);
+            for p in more.chain([self.world, self.plain, self.glass, self.overlay]) {
                 gpu.device.destroy_pipeline(p, None);
             }
             gpu.device.destroy_pipeline_layout(self.layout, None);
@@ -269,12 +369,39 @@ impl Pipelines {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Kind {
     World,
     Plain,
     Glass,
     Overlay,
+    /// Only where the world hides it.
+    Behind,
+    /// The two skies: clouds with volume, and six pictures.
+    Clouds,
+    Boxed,
+    Effects,
+    /// The bloom: each level from the one above, back into it, and over the picture.
+    Shrink,
+    Spread,
+    Composite,
+    /// FXAA.
+    Smooth,
+    /// FSR 1, and its sharpening.
+    Enlarge,
+}
+
+impl Kind {
+    /// Of the corners of the world, with its samples and its depth.
+    fn is_world(self) -> bool {
+        use Kind::*;
+        matches!(self, World | Plain | Glass | Behind | Clouds | Boxed)
+    }
+}
+
+/// `world.frag` alone has what `Plain` sets.
+fn frag_is_world(kind: Kind) -> bool {
+    kind.is_world() && !matches!(kind, Kind::Clouds | Kind::Boxed)
 }
 
 /// What the pipelines and samplers are made for: another one needs others.
@@ -284,6 +411,10 @@ pub(crate) struct Style {
     pub anisotropy: u32,
     /// The first level of the textures of the walls that is shown.
     pub level: u32,
+    /// The picture of the world keeps the light above 1.
+    pub hot: bool,
+    /// The texels of near walls stay squares.
+    pub squares: bool,
 }
 
 pub(crate) const STAGES: vk::ShaderStageFlags = vk::ShaderStageFlags::from_raw(
@@ -300,14 +431,14 @@ fn module(gpu: &Gpu, code: &[u8]) -> Result<vk::ShaderModule, Error> {
 
 fn sampler(
     gpu: &Gpu,
-    filter: vk::Filter,
+    [near, far]: [vk::Filter; 2],
     edge: vk::SamplerAddressMode,
     anisotropy: f32,
     level: f32,
 ) -> Result<vk::Sampler, Error> {
     let info = vk::SamplerCreateInfo::default()
-        .mag_filter(filter)
-        .min_filter(filter)
+        .mag_filter(near)
+        .min_filter(far)
         .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
         .address_mode_u(edge)
         .address_mode_v(edge)
@@ -333,7 +464,21 @@ mod tests {
             let text: Vec<u8> = text.into_iter().filter(|&c| c != b'\r').collect();
             format!("{name} {:08x}\n", block_checksum(&text))
         };
-        let now = ["world.vert", "world.frag", "ui.vert", "ui.frag"].map(source);
+        let now = [
+            "world.vert",
+            "world.frag",
+            "ui.vert",
+            "ui.frag",
+            "fx.vert",
+            "fx.frag",
+            "post.vert",
+            "post.frag",
+            "fxaa.frag",
+            "fsr.frag",
+            "sky.frag",
+            "skybox.frag",
+        ];
+        let now = now.map(source);
         let now = now.concat();
         let list = concat!(env!("CARGO_MANIFEST_DIR"), "/shaders/sources.txt");
         if std::env::var_os("QWRENDER_WRITE_SOURCES").is_some() {

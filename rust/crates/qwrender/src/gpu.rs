@@ -38,6 +38,8 @@ pub(crate) struct Gpu {
     pub commands: vk::CommandPool,
     pub name: String,
     pub anisotropy: f32,
+    /// The shader of one pipeline may run once for 2x2 pixels, where the picture is soft anyway.
+    pub coarse: bool,
     /// How many samples a pixel can have, as flags.
     samples: vk::SampleCountFlags,
     /// The longest side of an image.
@@ -56,6 +58,7 @@ struct Choice {
     name: String,
     limits: vk::PhysicalDeviceLimits,
     anisotropy: bool,
+    coarse: bool,
 }
 
 impl Gpu {
@@ -105,17 +108,25 @@ impl Gpu {
             .dynamic_rendering(true)
             .synchronization2(true);
         let features = vk::PhysicalDeviceFeatures::default().sampler_anisotropy(choice.anisotropy);
-        let extensions = [khr::swapchain::NAME.as_ptr()];
-        let extensions = if window.is_some() {
-            &extensions[..]
-        } else {
-            &[]
-        };
+        let mut extensions = Vec::new();
+        if window.is_some() {
+            extensions.push(khr::swapchain::NAME.as_ptr());
+        }
+        let mut rate = vk::PhysicalDeviceFragmentShadingRateFeaturesKHR::default()
+            .pipeline_fragment_shading_rate(true);
+        if choice.coarse {
+            extensions.push(khr::fragment_shading_rate::NAME.as_ptr());
+        }
         let info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
-            .enabled_extension_names(extensions)
+            .enabled_extension_names(&extensions)
             .enabled_features(&features)
             .push_next(&mut newer);
+        let info = if choice.coarse {
+            info.push_next(&mut rate)
+        } else {
+            info
+        };
         // SAFETY: `choose` saw that the device has the version, the queue and the extension; `info` lives through the call.
         let device = unsafe { instance.create_device(choice.physical, &info, None) };
         let device = device.during("the device")?;
@@ -143,6 +154,7 @@ impl Gpu {
             } else {
                 1.0
             },
+            coarse: choice.coarse,
             samples: limits.framebuffer_color_sample_counts
                 & limits.framebuffer_depth_sample_counts,
             longest: limits.max_image_dimension2_d,
@@ -218,11 +230,12 @@ impl Gpu {
         format: vk::Format,
         aspect: vk::ImageAspectFlags,
         mips: u32,
+        kind: vk::ImageViewType,
     ) -> Result<vk::ImageView, Error> {
         let range = vk::ImageSubresourceRange::default()
             .aspect_mask(aspect)
             .level_count(mips)
-            .layer_count(1);
+            .layer_count(vk::REMAINING_ARRAY_LAYERS);
         let mut channels = vk::ComponentMapping::default();
         if format == vk::Format::R8_UNORM {
             let one = vk::ComponentSwizzle::R; // a single value is a grey
@@ -236,7 +249,7 @@ impl Gpu {
         let info = vk::ImageViewCreateInfo::default()
             .components(channels)
             .image(image)
-            .view_type(vk::ImageViewType::TYPE_2D)
+            .view_type(kind)
             .format(format)
             .subresource_range(range);
         // SAFETY: the image is alive and was made with this format and these levels.
@@ -335,12 +348,16 @@ impl Unfinished {
                 f.queue_flags.contains(vk::QueueFlags::GRAPHICS)
                     && (self.surface == vk::SurfaceKHR::null() || shows().unwrap_or(false))
             })?;
-            if self.surface != vk::SurfaceKHR::null() {
-                let has = instance
-                    .enumerate_device_extension_properties(physical)
-                    .ok()?;
-                has.iter()
-                    .find(|e| e.extension_name_as_c_str() == Ok(khr::swapchain::NAME))?;
+            let known = instance.enumerate_device_extension_properties(physical);
+            let known = known.unwrap_or_default();
+            let has = |name: &CStr| (known.iter()).any(|e| e.extension_name_as_c_str() == Ok(name));
+            if self.surface != vk::SurfaceKHR::null() && !has(khr::swapchain::NAME) {
+                return None;
+            }
+            let mut rate = vk::PhysicalDeviceFragmentShadingRateFeaturesKHR::default();
+            if has(khr::fragment_shading_rate::NAME) {
+                let mut all = vk::PhysicalDeviceFeatures2::default().push_next(&mut rate);
+                instance.get_physical_device_features2(physical, &mut all);
             }
             Some(Choice {
                 physical,
@@ -358,6 +375,7 @@ impl Unfinished {
                     .into_owned(),
                 limits: about.limits,
                 anisotropy: features.sampler_anisotropy == vk::TRUE,
+                coarse: rate.pipeline_fragment_shading_rate == vk::TRUE,
             })
         }
     }
@@ -549,14 +567,61 @@ impl Store {
             .array_layers(1)
             .samples(samples)
             .usage(usage);
-        let aspect = if usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT) {
+        self.any_image(gpu, &info, vk::ImageViewType::TYPE_2D)
+    }
+
+    /// Of the six sides of a cube, each square.
+    pub fn cube(&mut self, gpu: &Gpu, side: u32, mips: u32) -> Result<Image, Error> {
+        let info = vk::ImageCreateInfo::default()
+            .flags(vk::ImageCreateFlags::CUBE_COMPATIBLE)
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(vk::Format::R8G8B8A8_UNORM)
+            .extent(vk::Extent3D {
+                width: side,
+                height: side,
+                depth: 1,
+            })
+            .mip_levels(mips)
+            .array_layers(6)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST);
+        self.any_image(gpu, &info, vk::ImageViewType::CUBE)
+    }
+
+    /// Two values in each point of a block.
+    pub fn solid(&mut self, gpu: &Gpu, side: u32) -> Result<Image, Error> {
+        let info = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_3D)
+            .format(vk::Format::R8G8_UNORM)
+            .extent(vk::Extent3D {
+                width: side,
+                height: side,
+                depth: side,
+            })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST);
+        self.any_image(gpu, &info, vk::ImageViewType::TYPE_3D)
+    }
+
+    fn any_image(
+        &mut self,
+        gpu: &Gpu,
+        info: &vk::ImageCreateInfo<'_>,
+        kind: vk::ImageViewType,
+    ) -> Result<Image, Error> {
+        let aspect = if info
+            .usage
+            .contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)
+        {
             vk::ImageAspectFlags::DEPTH
         } else {
             vk::ImageAspectFlags::COLOR
         };
         // SAFETY: the image is bound once, to a place of its own that has room for it.
         let image = unsafe {
-            let image = gpu.device.create_image(&info, None).during("an image")?;
+            let image = gpu.device.create_image(info, None).during("an image")?;
             self.images.push(Image {
                 image,
                 view: vk::ImageView::null(),
@@ -567,7 +632,7 @@ impl Store {
             bound.during("binding an image")?;
             image
         };
-        let view = gpu.view(image, format, aspect, mips)?;
+        let view = gpu.view(image, info.format, aspect, info.mip_levels, kind)?;
         if let Some(last) = self.images.last_mut() {
             last.view = view;
         }
@@ -668,10 +733,22 @@ pub(crate) fn write_picture(
     view: vk::ImageView,
     sampler: vk::Sampler,
 ) {
+    let read = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
+    write_picture_in(gpu, set, view, sampler, read);
+}
+
+/// The same of an image that is read in another layout.
+pub(crate) fn write_picture_in(
+    gpu: &Gpu,
+    set: vk::DescriptorSet,
+    view: vk::ImageView,
+    sampler: vk::Sampler,
+    layout: vk::ImageLayout,
+) {
     let what = [vk::DescriptorImageInfo::default()
         .image_view(view)
         .sampler(sampler)
-        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+        .image_layout(layout)];
     let write = vk::WriteDescriptorSet::default()
         .dst_set(set)
         .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
@@ -704,7 +781,7 @@ pub(crate) fn turn(
             vk::ImageSubresourceRange::default()
                 .aspect_mask(aspect)
                 .level_count(vk::REMAINING_MIP_LEVELS)
-                .layer_count(1),
+                .layer_count(vk::REMAINING_ARRAY_LAYERS),
         )];
     let info = vk::DependencyInfo::default().image_memory_barriers(&barrier);
     // SAFETY: `cmd` is being recorded, outside of rendering; the image is alive.
@@ -759,6 +836,26 @@ impl Uploads {
         });
         let copies = copies.collect();
         self.images.push((to.image, copies));
+    }
+
+    /// All the levels of the six sides of a cube.
+    pub fn cube(&mut self, to: Image, side: u32, faces: &[Vec<Vec<u8>>]) {
+        let mut copies = Vec::new();
+        for (face, levels) in (0..6).zip(faces) {
+            for (level, bytes) in (0..).zip(levels) {
+                let at = self.stage(bytes);
+                let mut copy = image_copy(at, [side >> level; 2], level, 0);
+                copy.image_subresource.base_array_layer = face;
+                copies.push(copy);
+            }
+        }
+        self.images.push((to.image, copies));
+    }
+
+    pub fn solid(&mut self, to: Image, side: u32, bytes: &[u8]) {
+        let mut copy = image_copy(self.stage(bytes), [side; 2], 0, 0);
+        copy.image_extent.depth = side;
+        self.images.push((to.image, vec![copy]));
     }
 
     pub fn flush(&mut self, gpu: &Gpu) -> Result<(), Error> {

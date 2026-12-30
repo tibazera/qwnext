@@ -7,21 +7,27 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ash::vk;
-use qwcore::client::camera::{Camera, Mat4, axes, mul, placed};
+use qwcore::client::camera::{Camera, FAR, Mat4, NEAR, axes, mul, placed};
+use qwcore::client::effects::Piece;
+use qwcore::client::finish::MOST_SHADOWS;
 use qwcore::client::look::{Dyed, Look};
-use qwcore::client::scene::Light;
+use qwcore::client::scene::{Light, Line};
 use qwcore::world::bsp::{Vertex, World};
 use qwcore::world::lightmap::Atlas;
 use qwcore::world::mdl;
+use qwcore::world::sky::{Tones, dyed, tones};
 use qwcore::world::texture::{Animation, Palette, Surface, animations, picture, rgba, surface};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
+use crate::fx::{Ring, Seen};
 use crate::gpu::{
     Buffer, During, Gpu, Image, Store, Uploads, image_copy, part_copy, settle, turn, write_picture,
 };
-use crate::pipeline::{Pipelines, Push, STAGES, Style, corner_bytes, vertex_bytes};
-use crate::target::{Canvas, FRAMES, Next, Target};
-use crate::{Draw, Error, Frame, ModelId, PictureId, Skin, SkinId, What};
+use crate::pipeline::{Kind, Pipelines, Push, STAGES, Style, corner_bytes, vertex_bytes};
+use crate::post::Wanted;
+use crate::skies::{Box6, Skies};
+use crate::target::{Canvas, FRAMES, Next, Shape, Target};
+use crate::{Draw, Error, Frame, ModelId, Mood, PictureId, Skin, SkinId, What};
 
 /// `Lights` of `world.frag`: four vectors, then three lists.
 const MAX_LIGHTS: usize = 32;
@@ -47,6 +53,15 @@ struct Texture {
     size: [f32; 2],
     kind: f32,
     dyed: Option<Dyed>,
+    /// Of a sky: what its clouds with volume are coloured by.
+    tones: Option<Tones>,
+}
+
+/// The edges of the map as lines: both ends of each at its four corners, and those of each model in the indices.
+struct Edges {
+    ends: [Buffer; 2],
+    indices: Buffer,
+    models: Vec<Range<u32>>,
 }
 
 /// How a picture of the map is read: the sampler changes with the options.
@@ -100,6 +115,7 @@ struct Loaded {
     atlas: [u32; 2],
     /// A place for each frame to send the light that changes.
     light_staging: Buffer,
+    edges: Option<Edges>,
 }
 
 /// What a frame needs for itself while it is on its way.
@@ -145,7 +161,10 @@ pub struct Renderer {
     /// What `pipelines` are made for.
     style: Style,
     /// What `canvas` is made for.
-    scale: u32,
+    shape: Option<Shape>,
+    mood: Mood,
+    ring: Ring,
+    skies: Skies,
     count: usize,
     gpu: Gpu,
     /// The surface of the GPU is of it.
@@ -182,7 +201,73 @@ fn style(gpu: &Gpu, look: &Look) -> Style {
         samples: gpu.samples(look.msaa),
         anisotropy: look.anisotropy.max(1),
         level: look.texture_level,
+        hot: look.finish.after.bloom,
+        squares: look.finish.squares,
     }
+}
+
+fn shape(look: &Look, style: Style) -> Shape {
+    let after = look.finish.after;
+    Shape {
+        scale: look.render_scale,
+        samples: style.samples,
+        effects: look.particles == 2,
+        after: Wanted {
+            bloom: after.bloom,
+            fxaa: after.fxaa,
+            fsr: after.fsr > 0 && look.render_scale < 100,
+        },
+    }
+}
+
+/// `r_bloom_scale` as the shaders take it.
+fn bloom(look: &Look) -> f32 {
+    let after = look.finish.after;
+    if after.bloom {
+        0.55 * after.bloom_scale
+    } else {
+        0.0
+    }
+}
+
+/// Each line as a strip of its own, that the shader makes wide.
+fn edges(
+    gpu: &Gpu,
+    store: &mut Store,
+    uploads: &mut Uploads,
+    creases: &[Vec<[[f32; 3]; 2]>],
+) -> Result<Option<Edges>, Error> {
+    let (mut near, mut far, mut indices, mut models) = (vec![], vec![], vec![], vec![]);
+    for lines in creases {
+        let start = indices.len() as u32;
+        for &[a, b] in lines {
+            let first = near.len() as u32;
+            for (at, other, side) in [(a, b, 1.0), (a, b, -1.0), (b, a, -1.0), (b, a, 1.0)] {
+                let end = |at| Vertex {
+                    at,
+                    texel: [side, 0.0],
+                    ..Default::default()
+                };
+                near.push(end(at));
+                far.push(end(other));
+            }
+            indices.extend([0, 1, 2, 2, 1, 3].map(|i| first + i));
+        }
+        models.push(start..indices.len() as u32);
+    }
+    if indices.is_empty() {
+        return Ok(None);
+    }
+    let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
+    let index = vk::BufferUsageFlags::INDEX_BUFFER;
+    Ok(Some(Edges {
+        ends: [
+            upload_buffer(gpu, store, uploads, vertex_bytes(&near), vertex)?,
+            upload_buffer(gpu, store, uploads, vertex_bytes(&far), vertex)?,
+        ],
+        indices: upload_buffer(gpu, store, uploads, &index_bytes(&indices), index)?,
+        models,
+    }))
 }
 
 fn upload_picture(
@@ -303,7 +388,10 @@ impl Renderer {
             stale: false,
             look,
             style,
-            scale: 0,
+            shape: None,
+            mood: Mood::default(),
+            ring: Ring::default(),
+            skies: Skies::default(),
             count: 0,
             gpu,
             _window: None,
@@ -380,6 +468,7 @@ impl Renderer {
     /// Other pipelines, samplers and pictures to draw on, when the look asks for them.
     fn restyle(&mut self) -> Result<(), Error> {
         let style = style(&self.gpu, &self.look);
+        let shape = shape(&self.look, style);
         let Some(target) = &self.target else {
             return Ok(());
         };
@@ -388,7 +477,8 @@ impl Renderer {
             let made = Pipelines::new(&self.gpu, target.format, style)?;
             std::mem::replace(&mut self.pipelines, made).destroy(&self.gpu);
             self.style = style;
-            self.scale = 0;
+            self.shape = None;
+            self.skies.restyle(&self.gpu, &self.pipelines);
             for &(set, view, read) in &self.sampled {
                 write_picture(&self.gpu, set, view, read.of(&self.pipelines));
             }
@@ -396,16 +486,46 @@ impl Renderer {
                 write_picture(&self.gpu, p.set, p.image.view, self.pipelines.exact);
             }
         }
-        if self.scale != self.look.render_scale || self.canvas.is_none() {
+        for (wanted, kind) in [
+            (shape.effects, Kind::Effects),
+            (shape.after.bloom, Kind::Shrink),
+            (shape.after.bloom, Kind::Spread),
+            (shape.after.bloom, Kind::Composite),
+            (shape.after.fxaa, Kind::Smooth),
+            (shape.after.fsr, Kind::Enlarge),
+            (self.look.finish.xray, Kind::Behind),
+            (self.skies.boxed().is_some(), Kind::Boxed),
+            (self.skies.clouds().is_some(), Kind::Clouds),
+        ] {
+            if wanted {
+                self.pipelines.need(&self.gpu, kind)?;
+            }
+        }
+        if self.shape != Some(shape) || self.canvas.is_none() {
             self.gpu.wait();
             if let Some(mut old) = self.canvas.take() {
                 old.destroy(&self.gpu);
             }
-            self.scale = self.look.render_scale;
-            let made = Canvas::new(&self.gpu, target, self.scale, style.samples)?;
-            self.canvas = Some(made);
+            let made = Canvas::new(&self.gpu, target, shape, &self.pipelines)?;
+            (self.canvas, self.shape) = (Some(made), Some(shape));
         }
         Ok(())
+    }
+
+    /// The pieces of effects that begin now, on their clock. `clear`: those that are there go first.
+    pub fn add_effects(&mut self, new: &[Piece], clock: f32, clear: bool) -> Result<(), Error> {
+        self.ring.add(&self.gpu, &mut self.own, new, clock, clear)
+    }
+
+    /// From the next frame on.
+    pub fn set_mood(&mut self, mood: Mood) {
+        self.mood = mood;
+    }
+
+    /// Six pictures in place of the sky of the map, or that again.
+    pub fn set_sky(&mut self, sky: Option<Box6>) -> Result<(), Error> {
+        let (gpu, p, uploads) = (&self.gpu, &self.pipelines, &mut self.uploads);
+        self.skies.set_box(gpu, p, uploads, sky, levels)
     }
 
     /// For the overlay: red, green, blue (already multiplied) and opacity.
@@ -505,6 +625,7 @@ impl Renderer {
             textures.push(Texture {
                 set: self.map_picture(size, base, read)?,
                 dyed: Dyed::of(&t.name),
+                tones: (kind == Surface::Sky).then(|| tones(t, palette)).flatten(),
                 size: [t.width, t.height].map(|n| if n == 0 { 64.0 } else { n as f32 }),
                 kind: match kind {
                     Surface::Wall => 0.0,
@@ -525,6 +646,7 @@ impl Renderer {
                 size: count,
                 kind: 0.0,
                 dyed: None,
+                tones: None,
             });
         }
         let last = textures.len() - 1;
@@ -584,6 +706,7 @@ impl Renderer {
             light_set,
             atlas: [atlas.size, atlas.channels as u32],
             light_staging: store.buffer(gpu, all, vk::BufferUsageFlags::TRANSFER_SRC, true)?,
+            edges: edges(gpu, store, uploads, &world.extras.creases)?,
         });
         Ok(())
     }
@@ -688,6 +811,12 @@ impl Renderer {
 
     /// Draws and shows a frame. A window without a size shows nothing.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Result<(), Error> {
+        if self.look.finish.clouds && !self.look.fast_sky {
+            // a picture for a file cannot come out without them
+            let wait = self.target.as_ref().is_some_and(|t| t.copy.is_some());
+            let (gpu, p) = (&self.gpu, &self.pipelines);
+            self.skies.need_clouds(gpu, p, &mut self.uploads, wait)?;
+        }
         self.uploads.flush(&self.gpu)?;
         self.patch_many()?;
         if self.stale || self.target.is_none() {
@@ -695,6 +824,7 @@ impl Renderer {
         }
         self.restyle()?;
         let which = self.count % FRAMES;
+        self.ring.hold(which);
         let flight = &self.flights[which];
         let (over, ready, cmd) = (flight.over, flight.ready, flight.commands);
         // SAFETY: the fence is of the last frame that used these, which was submitted (or it was made signalled).
@@ -842,8 +972,10 @@ impl Renderer {
                 vk::ImageAspectFlags::DEPTH,
                 Layout::DEPTH_ATTACHMENT_OPTIMAL,
             );
-            let depth = canvas.depth.image;
-            turn(gpu, cmd, depth, aspect, Layout::UNDEFINED, deep);
+            let flat = canvas.flat.filter(|_| canvas.many.is_some());
+            for image in [Some(canvas.depth), flat].into_iter().flatten() {
+                turn(gpu, cmd, image.image, aspect, Layout::UNDEFINED, deep);
+            }
             self.begin(cmd, canvas.size, to.view, Some(canvas), true);
             let pen = Pen {
                 r: self,
@@ -855,9 +987,18 @@ impl Renderer {
             pen.world(l, camera, frame);
             // SAFETY: it began above.
             unsafe { gpu.device.cmd_end_rendering(cmd) };
-            if let Some(own) = canvas.own {
+            if let Some(flat) = canvas.flat.filter(|_| !self.ring.is_empty()) {
+                let read = Layout::DEPTH_READ_ONLY_OPTIMAL;
+                turn(gpu, cmd, flat.image, aspect, deep, read);
+                turn(gpu, cmd, to.image, color, drawn, drawn);
+                self.effects(cmd, which, canvas, to, camera);
+            }
+            let done = self.after(cmd, which, canvas, whole);
+            if canvas.own.is_none() || done.is_none() {
+                turn(gpu, cmd, image, color, drawn, drawn);
+            } else if let Some((own, was)) = done {
                 let (read, write) = (Layout::TRANSFER_SRC_OPTIMAL, Layout::TRANSFER_DST_OPTIMAL);
-                turn(gpu, cmd, own.image, color, drawn, read);
+                turn(gpu, cmd, own.image, color, was, read);
                 turn(gpu, cmd, image, color, Layout::UNDEFINED, write);
                 let layers = vk::ImageSubresourceLayers::default()
                     .aspect_mask(color)
@@ -871,15 +1012,18 @@ impl Renderer {
                     .src_offsets(corners(canvas.size))
                     .dst_subresource(layers)
                     .dst_offsets(corners(target.size))];
-                let filter = vk::Filter::LINEAR;
+                // a smaller picture shows its pixels, a larger one is made smooth
+                let filter = if canvas.size[0] > target.size[0] {
+                    vk::Filter::LINEAR
+                } else {
+                    vk::Filter::NEAREST
+                };
                 // SAFETY: both images are whole, in these layouts, and were made for being copied.
                 unsafe {
                     gpu.device
                         .cmd_blit_image(cmd, own.image, read, image, write, &part, filter);
                 }
                 turn(gpu, cmd, image, color, write, drawn);
-            } else {
-                turn(gpu, cmd, image, color, drawn, drawn);
             }
         }
         if first {
@@ -917,20 +1061,175 @@ impl Renderer {
         }
     }
 
+    /// The pieces of the effects, over the world and hidden by it, with one sample for each pixel.
+    fn effects(
+        &self,
+        cmd: vk::CommandBuffer,
+        which: usize,
+        canvas: &Canvas,
+        to: Image,
+        camera: &Camera,
+    ) {
+        let (Some(flat), Some(pieces)) = (canvas.flat, self.ring.buffer()) else {
+            return;
+        };
+        let Some(pipeline) = self.pipelines.get(Kind::Effects) else {
+            return;
+        };
+        let color = [vk::RenderingAttachmentInfo::default()
+            .image_view(to.view)
+            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::LOAD)
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let depth = vk::RenderingAttachmentInfo::default()
+            .image_view(flat.view)
+            .image_layout(vk::ImageLayout::DEPTH_READ_ONLY_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::LOAD)
+            .store_op(vk::AttachmentStoreOp::NONE);
+        self.render(cmd, canvas.size, &color, Some(&depth));
+        let pen = Pen {
+            r: self,
+            cmd,
+            size: canvas.size.map(|n| n as f32),
+            which,
+        };
+        pen.depth_up_to(1.0);
+        pen.pipeline(pipeline);
+        pen.cull(vk::CullModeFlags::NONE);
+        pen.set(0, canvas.flat_set);
+        let [_, right, up] = axes(camera.angles);
+        let water = self.look.water_alpha;
+        let matrix = camera.matrix(pen.size[0] / pen.size[1]);
+        // the numbers of `Camera::matrix`: the depth of a point is the first plus the second by its distance
+        let (near, far) = (NEAR, FAR);
+        let seen = Seen {
+            right,
+            clock: self.ring.clock(),
+            up,
+            wet: f32::from(u8::from(self.mood.wet)),
+            eye: camera.origin,
+            depth: [far / (far - near), -near * far / (far - near)],
+            boost: 1.0 + 0.7 * (bloom(&self.look) / 0.55).min(1.0),
+            pixel: (camera.fov / 2.0).to_radians().tan() / pen.size[0],
+            through: if water < 1.0 && !self.look.fast_turb {
+                1.0 - water
+            } else {
+                1.0
+            },
+        };
+        pen.push(&seen.bytes(&matrix));
+        // SAFETY: the parts are within the buffer, which has a piece for each instance; the pass began above.
+        unsafe {
+            let device = &self.gpu.device;
+            device.cmd_bind_vertex_buffers(cmd, 0, &[pieces.buffer], &[0]);
+            for (first, count) in self.ring.parts() {
+                if count > 0 {
+                    device.cmd_draw(cmd, 6, count, 0, first);
+                }
+            }
+            device.cmd_end_rendering(cmd);
+        }
+    }
+
+    /// The steps from the picture of the world to the target. Returns the picture that is still to be copied there, and its
+    /// layout.
+    fn after(
+        &self,
+        cmd: vk::CommandBuffer,
+        which: usize,
+        canvas: &Canvas,
+        target: Image,
+    ) -> Option<(Image, vk::ImageLayout)> {
+        let (gpu, color) = (&self.gpu, vk::ImageAspectFlags::COLOR);
+        let drawn = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
+        let read = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
+        let own = canvas.own?;
+        if canvas.after.steps.is_empty() {
+            return Some((own, drawn));
+        }
+        turn(gpu, cmd, own.image, color, drawn, read);
+        for step in &canvas.after.steps {
+            let to = step.to.unwrap_or(target);
+            let from = if step.over {
+                read
+            } else {
+                vk::ImageLayout::UNDEFINED
+            };
+            turn(gpu, cmd, to.image, color, from, drawn);
+            let color_to = [vk::RenderingAttachmentInfo::default()
+                .image_view(to.view)
+                .image_layout(drawn)
+                .load_op(if step.over {
+                    vk::AttachmentLoadOp::LOAD
+                } else {
+                    vk::AttachmentLoadOp::DONT_CARE
+                })
+                .store_op(vk::AttachmentStoreOp::STORE)];
+            self.render(cmd, step.size, &color_to, None);
+            let pen = Pen {
+                r: self,
+                cmd,
+                size: step.size.map(|n| n as f32),
+                which,
+            };
+            if let Some(pipeline) = self.pipelines.get(step.kind) {
+                let mut push = step.push;
+                if step.kind == Kind::Composite {
+                    // the rest is the weight of the half-size level, which is not there
+                    push.strength = bloom(&self.look) * 1.14;
+                }
+                pen.depth_up_to(1.0);
+                pen.pipeline(pipeline);
+                pen.cull(vk::CullModeFlags::NONE);
+                pen.set(0, step.sets[0]);
+                pen.set(1, step.sets[1]);
+                pen.push(&push.bytes());
+                pen.corners(0..3);
+            }
+            // SAFETY: it began above.
+            unsafe { gpu.device.cmd_end_rendering(cmd) };
+            if step.to.is_some() {
+                turn(gpu, cmd, to.image, color, drawn, read);
+            }
+        }
+        canvas.after.left.map(|left| (left, read))
+    }
+
+    fn render(
+        &self,
+        cmd: vk::CommandBuffer,
+        [width, height]: [u32; 2],
+        color: &[vk::RenderingAttachmentInfo<'_>],
+        depth: Option<&vk::RenderingAttachmentInfo<'_>>,
+    ) {
+        let area = vk::Rect2D {
+            offset: vk::Offset2D::default(),
+            extent: vk::Extent2D { width, height },
+        };
+        let mut info = vk::RenderingInfo::default()
+            .render_area(area)
+            .layer_count(1)
+            .color_attachments(color);
+        if let Some(depth) = depth {
+            info = info.depth_attachment(depth);
+        }
+        // SAFETY: the images are in the layouts that the attachments say, and alive until the frame is over.
+        unsafe {
+            self.gpu.device.cmd_begin_rendering(cmd, &info);
+            self.gpu.device.cmd_set_scissor(cmd, 0, &[area]);
+        }
+    }
+
     /// Begins to draw into `to`: the world on a canvas, or what lies over it.
     fn begin(
         &self,
         cmd: vk::CommandBuffer,
-        [width, height]: [u32; 2],
+        size: [u32; 2],
         to: vk::ImageView,
         canvas: Option<&Canvas>,
         clear: bool,
     ) {
         let drawn = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
-        let area = vk::Rect2D {
-            offset: vk::Offset2D::default(),
-            extent: vk::Extent2D { width, height },
-        };
         let black = vk::ClearValue {
             color: vk::ClearColorValue {
                 float32: [0.0, 0.0, 0.0, 1.0],
@@ -962,33 +1261,53 @@ impl Renderer {
                 .resolve_image_layout(drawn);
         }
         let colors = [color];
-        let mut info = vk::RenderingInfo::default()
-            .render_area(area)
-            .layer_count(1)
-            .color_attachments(&colors);
-        let depth;
-        if let Some(canvas) = canvas {
-            depth = vk::RenderingAttachmentInfo::default()
+        let depth = canvas.map(|canvas| {
+            let deep = vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL;
+            let depth = vk::RenderingAttachmentInfo::default()
                 .image_view(canvas.depth.view)
-                .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+                .image_layout(deep)
                 .load_op(vk::AttachmentLoadOp::CLEAR)
                 .store_op(vk::AttachmentStoreOp::DONT_CARE)
                 .clear_value(far);
-            info = info.depth_attachment(&depth);
-        }
-        // SAFETY: the images are in these layouts, and alive until the frame is over.
-        unsafe {
-            self.gpu.device.cmd_begin_rendering(cmd, &info);
-            self.gpu.device.cmd_set_scissor(cmd, 0, &[area]);
-        }
+            match (canvas.flat, canvas.many) {
+                (Some(flat), Some(_)) => depth
+                    .resolve_mode(vk::ResolveModeFlags::SAMPLE_ZERO)
+                    .resolve_image_view(flat.view)
+                    .resolve_image_layout(deep),
+                (Some(_), None) => depth.store_op(vk::AttachmentStoreOp::STORE),
+                (None, _) => depth,
+            }
+        });
+        self.render(cmd, size, &colors, depth.as_ref());
     }
 
     /// `Lights` of `world.frag`. Returns how many there are.
     fn write_lights(&self, which: usize, frame: &Frame<'_>) -> usize {
         let count = frame.lights.len().min(MAX_LIGHTS);
         let mut all = [[0.0f32; 4]; LIGHTS_SIZE / 16];
-        all[0] = [count as f32, frame.gamma, 0.0, 0.0];
-        all[1] = [frame.contrast, 1.0, 0.0, 0.0];
+        let (look, mood) = (&self.look, &self.mood);
+        let finish = &look.finish;
+        let hot = bloom(look);
+        // with the bloom what shines goes above 1, and a wall takes no more light than this
+        let shine = 0.8 * (hot / 0.55).min(1.0);
+        let most = if hot > 0.0 { 1.6 } else { 0.0 };
+        all[0] = [count as f32, frame.gamma, shine, most];
+        all[1] = [frame.contrast, finish.map_light, 0.0, 0.0];
+        if let Some(fog) = mood.fog {
+            let (first, last) = match fog.model {
+                0 => (fog.start, fog.end.max(1.0)),
+                1 => (fog.density, -1.0),
+                _ => (fog.density, -2.0),
+            };
+            (all[1][2], all[1][3]) = (first, last);
+            let [r, g, b] = fog.color.map(|v| (f32::from(v) / 255.0).powf(frame.gamma));
+            all[2] = [r, g, b, fog.sky];
+        }
+        let shadows = &mood.shadows[..mood.shadows.len().min(MOST_SHADOWS)];
+        let caustics = if look.fast_turb { 0.0 } else { finish.caustics };
+        all[3] = [shadows.len() as f32, caustics, 0.0, finish.shadow_dark];
+        let first = 4 + 2 * MAX_LIGHTS;
+        all[first..first + shadows.len()].copy_from_slice(shadows);
         for (i, light) in frame.lights.iter().take(count).enumerate() {
             let [x, y, z] = light.origin;
             all[4 + i] = [x, y, z, light.radius];
@@ -1019,9 +1338,16 @@ impl Drop for Renderer {
             t.destroy(&self.gpu);
         }
         self.pipelines.destroy(&self.gpu);
+        self.skies.destroy(&self.gpu);
         self.store.destroy(&self.gpu);
         self.own.destroy(&self.gpu);
     }
+}
+
+/// A colour of 8 bits as `tint` of `world.frag`.
+fn paint(color: [u8; 3], gamma: f32) -> [f32; 4] {
+    let [r, g, b] = color.map(|v| (f32::from(v) / 255.0).powf(gamma));
+    [r, g, b, 0.0]
 }
 
 /// Records what is inside of the picture.
@@ -1145,21 +1471,18 @@ impl Pen<'_> {
         self.vertices(l.vertices, [0; 2]);
         self.indices(l.indices);
         let solid = |clear: bool| {
-            self.brush(l, (0, false), &view, push, (camera.time, clear));
-            for d in frame.draws {
-                if let What::Brush { model, pressed } = d.what
-                    && model > 0
-                {
-                    let matrix = mul(&view, &placed(d.origin, d.angles));
-                    self.brush(l, (model, pressed), &matrix, push, (camera.time, clear));
-                }
-            }
+            self.each_brush(frame, &view, |model, matrix, pressed| {
+                self.brush(l, (model, pressed), matrix, push, (camera.time, clear));
+            });
         };
         solid(false);
+        self.edges(l, frame, &view, push);
+        self.behind(frame, &view, push);
         let clear = |d: &&Draw| matches!(d.what, What::Model { alpha, .. } if alpha < 1.0);
         for d in frame.draws.iter().filter(|d| !clear(d)) {
             self.model(d, &frame.lights[..count], camera, &view, push, frame.gamma);
         }
+        self.sky(l, frame, &view, push);
         if self.sees_through_water() {
             self.vertices(l.vertices, [0; 2]);
             self.indices(l.indices);
@@ -1202,6 +1525,158 @@ impl Pen<'_> {
         (kind, [r, g, b, 0.0])
     }
 
+    /// `r_skyname` or `r_sky3d`: what draws this sky in place of its texture, once all that hides it is there.
+    fn has_own_sky(&self, t: &Texture) -> Option<(vk::Pipeline, vk::DescriptorSet)> {
+        if t.kind != 2.0 || self.r.look.fast_sky {
+            return None;
+        }
+        let (skies, p) = (&self.r.skies, &self.r.pipelines);
+        if let Some(set) = skies.boxed() {
+            return Some((p.get(Kind::Boxed)?, set));
+        }
+        t.tones.filter(|_| self.r.look.finish.clouds)?;
+        Some((p.get(Kind::Clouds)?, skies.clouds()?))
+    }
+
+    fn sky(&self, l: &Loaded, frame: &Frame<'_>, view: &Mat4, push: Push) {
+        if l.textures.iter().all(|t| self.has_own_sky(t).is_none()) {
+            return;
+        }
+        self.vertices(l.vertices, [0; 2]);
+        self.indices(l.indices);
+        self.cull(vk::CullModeFlags::NONE);
+        self.each_brush(frame, view, |model, matrix, _| {
+            let batches = l.models.get(model).cloned().unwrap_or_default();
+            for b in &l.batches[batches] {
+                let t = &l.textures[b.texture];
+                let Some((pipeline, set)) = self.has_own_sky(t) else {
+                    continue;
+                };
+                let color = self.r.look.dyes[Dyed::Sky as usize];
+                let color = color.map_or([0.0; 3], |c| c.map(|v| f32::from(v.max(1)) / 255.0));
+                // `sky.frag` has its colours where the others have these four
+                let tones = t.tones.map_or([0; 4], |t| dyed(t, color));
+                let [a, b2, c, d] = tones.map(f32::from_bits);
+                self.pipeline(pipeline);
+                self.set(1, set);
+                let push = Push {
+                    matrix: *matrix,
+                    texture_size: [a, b2],
+                    lit: c,
+                    ambient: d,
+                    kind: 2.0,
+                    ..push
+                };
+                self.push(push.bytes());
+                self.indexed(b.indices.clone());
+            }
+        });
+        self.set(1, l.light_set);
+    }
+
+    /// The map, and each of its models that stands in the frame.
+    fn each_brush(&self, frame: &Frame<'_>, view: &Mat4, draw: impl Fn(usize, &Mat4, bool)) {
+        draw(0, view, false);
+        for d in frame.draws {
+            if let What::Brush { model, pressed } = d.what
+                && model > 0
+            {
+                draw(model, &mul(view, &placed(d.origin, d.angles)), pressed);
+            }
+        }
+    }
+
+    /// `gl_outline 2`: the edges of the map.
+    fn edges(&self, l: &Loaded, frame: &Frame<'_>, view: &Mat4, push: Push) {
+        let line = &self.r.look.finish.outline;
+        let Some(edges) = l
+            .edges
+            .as_ref()
+            .filter(|_| line.world && line.world_width > 0.0)
+        else {
+            return;
+        };
+        // SAFETY: both buffers are alive, and hold the same corners.
+        unsafe {
+            let device = &self.r.gpu.device;
+            let both = edges.ends.map(|b| b.buffer);
+            device.cmd_bind_vertex_buffers(self.cmd, 0, &both, &[0; 2]);
+        }
+        self.indices(edges.indices);
+        self.set(0, l.textures[l.palette].set);
+        self.pipeline(self.r.pipelines.world);
+        self.cull(vk::CullModeFlags::NONE);
+        self.each_brush(frame, view, |model, matrix, _| {
+            let Some(own) = edges.models.get(model).filter(|r| !r.is_empty()) else {
+                return;
+            };
+            let push = Push {
+                matrix: *matrix,
+                kind: 9.0,
+                ambient: self.line_unit() * line.world_width / 2.0,
+                texture_size: self.size.map(|n| 2.0 / n),
+                tint: paint(line.world_color, frame.gamma),
+                ..push
+            };
+            self.push(push.bytes());
+            self.indexed(own.clone());
+        });
+    }
+
+    /// A width of 1 of the lines: a pixel and a half at 1080 lines.
+    fn line_unit(&self) -> f32 {
+        self.size[1] / 720.0
+    }
+
+    /// `gl_spec_xray`: players behind walls. Before any model, so that only the world hides them and not their own arms.
+    fn behind(&self, frame: &Frame<'_>, view: &Mat4, push: Push) {
+        let Some(pipeline) = self.r.pipelines.get(Kind::Behind) else {
+            return;
+        };
+        for d in frame.draws {
+            let What::Model {
+                model,
+                poses,
+                lerp,
+                xray: Some(color),
+                ..
+            } = d.what
+            else {
+                continue;
+            };
+            let Some(m) = self.r.models.get(model.0).filter(|m| m.poses > 0) else {
+                continue;
+            };
+            let Some(&skin) = m.skins.first() else {
+                continue;
+            };
+            self.pose(m, poses);
+            self.set(0, skin);
+            self.pipeline(pipeline);
+            self.cull(vk::CullModeFlags::BACK);
+            let push = Push {
+                matrix: mul(view, &placed(d.origin, d.angles)),
+                texture_size: m.skin_size,
+                // the hull of an outline, no wider than the model
+                kind: 8.0,
+                lerp,
+                tint: paint(color, frame.gamma),
+                ..push
+            };
+            self.push(push.bytes());
+            self.indexed(0..m.index_count);
+        }
+    }
+
+    /// The corners of a model in two poses.
+    fn pose(&self, m: &Model, poses: [u32; 2]) {
+        let stride = u64::from(m.pose_size) * size_of::<Vertex>() as u64;
+        // the shader goes from the second buffer to the first
+        let offset = |pose: u32| u64::from(if pose < m.poses { pose } else { 0 }) * stride;
+        self.vertices(m.vertices, [offset(poses[1]), offset(poses[0])]);
+        self.indices(m.indices);
+    }
+
     /// `clear`: only the water that one sees through; else all but it.
     fn brush(
         &self,
@@ -1218,6 +1693,9 @@ impl Pen<'_> {
         let mut bound = None;
         for b in &l.batches[batches.clone()] {
             let t = &l.textures[b.texture];
+            if self.has_own_sky(t).is_some() {
+                continue;
+            }
             let (kind, tint) = self.surface(t);
             let water = kind == 7.0;
             if (water && through) != clear {
@@ -1278,7 +1756,9 @@ impl Pen<'_> {
             in_hand,
             alpha,
             length,
-            shell,
+            line,
+            glow,
+            ..
         } = d.what
         else {
             return;
@@ -1307,11 +1787,7 @@ impl Pen<'_> {
             (0..3).for_each(|k| level[k] += add * l.color[k]);
         }
         let level = level.map(|l| l.min(LIGHTEST));
-        let stride = u64::from(m.pose_size) * size_of::<Vertex>() as u64;
-        // the shader goes from the second buffer to the first
-        let offset = |pose: u32| u64::from(if pose < m.poses { pose } else { 0 }) * stride;
-        self.vertices(m.vertices, [offset(poses[1]), offset(poses[0])]);
-        self.indices(m.indices);
+        self.pose(m, poses);
         self.set(0, skin);
         let p = &self.r.pipelines;
         self.pipeline(match (sprite, alpha < 1.0) {
@@ -1337,6 +1813,8 @@ impl Pen<'_> {
         let push = Push {
             matrix: mul(view, &matrix),
             texture_size: m.skin_size,
+            // 0 or less: not by the lightmap
+            lit: glow.clamp(0.0, 1.0) - 1.0,
             ambient: level[0],
             kind: match (sprite, alpha < 1.0) {
                 (true, _) => 3.0,
@@ -1356,17 +1834,22 @@ impl Pen<'_> {
         if in_hand {
             self.depth_up_to(1.0);
         }
-        if let Some(color) = shell.filter(|_| alpha >= 1.0 && !sprite && !in_hand) {
-            // its far side, a little larger, in one colour: two pixels of 1080 lines
+        // a shell is two pixels wide at 1080 lines
+        let wide = |line: Line| match line.shell {
+            true => self.size[1] / 540.0,
+            false => self.line_unit() * self.r.look.finish.outline.model_width,
+        };
+        let line = line.filter(|_| alpha >= 1.0 && !sprite && !in_hand);
+        if let Some(line) = line.filter(|&l| wide(l) > 0.0) {
+            // its far side, a little larger, in one colour
             let pixel = 2.0 * (camera.fov / 2.0).to_radians().tan() / self.size[0];
-            let [r, g, b] = color.map(|v| (f32::from(v) / 255.0).powf(gamma));
             self.pipeline(p.world);
             self.cull(vk::CullModeFlags::FRONT);
             let hull = Push {
                 kind: 8.0,
                 shade: [0.0; 2],
-                ambient: self.size[1] / 540.0 * pixel,
-                tint: [r, g, b, 0.0],
+                ambient: wide(line) * pixel,
+                tint: paint(line.color, gamma),
                 ..push
             };
             self.push(hull.bytes());

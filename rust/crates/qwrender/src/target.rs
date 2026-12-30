@@ -3,7 +3,9 @@
 
 use ash::vk;
 
-use crate::gpu::{Buffer, During, Gpu, Image, Store};
+use crate::gpu::{Buffer, During, Gpu, Image, Store, write_picture_in};
+use crate::pipeline::{HOT, Pipelines};
+use crate::post::{After, Wanted};
 use crate::{DEPTH, Error};
 
 /// The frames that may be on their way at once.
@@ -27,27 +29,42 @@ pub(crate) struct Target {
     pub copy: Option<Buffer>,
 }
 
-/// Where the world is drawn, before the overlay: with samples of its own, or in another size, it has its own picture, that then
-/// goes to the target.
+/// What a canvas is made for: another one needs another.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shape {
+    /// In percent of the target.
+    pub scale: u32,
+    pub samples: vk::SampleCountFlags,
+    /// The effects read its depth.
+    pub effects: bool,
+    pub after: Wanted,
+}
+
+/// Where the world is drawn, before the overlay: with samples of its own, in another size, or when something is done to it, it
+/// has its own picture, that then goes to the target.
 pub(crate) struct Canvas {
     pub size: [u32; 2],
     pub depth: Image,
     /// With more than one sample for each pixel.
     pub many: Option<Image>,
-    /// In another size than the target.
+    /// Of the world, when it does not go straight to the target.
     pub own: Option<Image>,
+    /// The depth with one sample, for the effects.
+    pub flat: Option<Image>,
+    pub flat_set: vk::DescriptorSet,
+    pub after: After,
     store: Store,
 }
 
 impl Canvas {
-    /// `scale` in percent of the target.
     pub fn new(
         gpu: &Gpu,
         target: &Target,
-        scale: u32,
-        samples: vk::SampleCountFlags,
+        shape: Shape,
+        pipelines: &Pipelines,
     ) -> Result<Canvas, Error> {
-        let scale = if target.scales { scale } else { 100 };
+        let samples = shape.samples;
+        let scale = if target.scales { shape.scale } else { 100 };
         let size = target
             .size
             .map(|n| (n * scale / 100).clamp(1, gpu.longest.max(n)));
@@ -56,21 +73,50 @@ impl Canvas {
             use vk::ImageUsageFlags as Usage;
             let draw = Usage::COLOR_ATTACHMENT;
             let deep = Usage::DEPTH_STENCIL_ATTACHMENT;
-            let depth = store.sampled_image(gpu, size, 1, DEPTH, deep, samples)?;
-            let many = (samples != vk::SampleCountFlags::TYPE_1)
-                .then(|| store.sampled_image(gpu, size, 1, target.format, draw, samples));
-            let own = (size != target.size).then(|| {
-                let usage = draw | Usage::TRANSFER_SRC;
-                store.image(gpu, size, 1, target.format, usage)
-            });
-            Ok((depth, many.transpose()?, own.transpose()?))
+            let format = if shape.after.bloom {
+                HOT
+            } else {
+                target.format
+            };
+            let one = samples == vk::SampleCountFlags::TYPE_1;
+            let read = if shape.effects {
+                Usage::SAMPLED
+            } else {
+                Usage::empty()
+            };
+            let own_read = if one { read } else { Usage::empty() };
+            let depth = store.sampled_image(gpu, size, 1, DEPTH, deep | own_read, samples)?;
+            let many = (!one).then(|| store.sampled_image(gpu, size, 1, format, draw, samples));
+            let flat = match (shape.effects, one) {
+                (false, _) => None,
+                (true, true) => Some(depth),
+                (true, false) => Some(store.image(gpu, size, 1, DEPTH, deep | read)?),
+            };
+            let mut flat_set = vk::DescriptorSet::null();
+            if let Some(flat) = flat {
+                flat_set = store.picture_set(gpu, flat.view, pipelines.exact)?;
+                let layout = vk::ImageLayout::DEPTH_READ_ONLY_OPTIMAL;
+                write_picture_in(gpu, flat_set, flat.view, pipelines.exact, layout);
+            }
+            let (mut own, mut after) = (None, After::default());
+            if shape.after.any() || size != target.size {
+                let usage = draw | Usage::TRANSFER_SRC | Usage::SAMPLED;
+                let image = store.image(gpu, size, 1, format, usage)?;
+                let (from, to) = ((image, size), (target.format, target.size));
+                after = After::new(gpu, &mut store, pipelines, from, to, shape.after)?;
+                own = Some(image);
+            }
+            Ok((depth, many.transpose()?, own, flat, flat_set, after))
         })();
         match made {
-            Ok((depth, many, own)) => Ok(Canvas {
+            Ok((depth, many, own, flat, flat_set, after)) => Ok(Canvas {
                 size,
                 depth,
                 many,
                 own,
+                flat,
+                flat_set,
+                after,
                 store,
             }),
             Err(e) => {
@@ -183,7 +229,9 @@ impl Target {
                 .during("the images of the window")?;
             for i in 0..t.images.len() {
                 let color = vk::ImageAspectFlags::COLOR;
-                t.views.push(gpu.view(t.images[i], t.format, color, 1)?);
+                let flat = vk::ImageViewType::TYPE_2D;
+                t.views
+                    .push(gpu.view(t.images[i], t.format, color, 1, flat)?);
                 let info = vk::SemaphoreCreateInfo::default();
                 // SAFETY: a plain semaphore, destroyed with the target.
                 let done = unsafe { gpu.device.create_semaphore(&info, None) };

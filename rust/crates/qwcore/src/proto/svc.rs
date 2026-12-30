@@ -351,7 +351,7 @@ impl Parser {
         }
     }
 
-    fn add_temp_event(&mut self, event: TempEvent) {
+    pub fn add_temp_event(&mut self, event: TempEvent) {
         push_newest(&mut self.temp_events, event, MAX_EVENTS);
         self.temp_event_count += 1;
     }

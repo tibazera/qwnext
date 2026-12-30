@@ -4,6 +4,7 @@
 mod assets;
 mod client;
 mod demos;
+mod effects;
 mod game;
 mod headless;
 mod hud;
@@ -11,6 +12,7 @@ mod keys;
 mod menu;
 mod options;
 mod picture;
+mod sky;
 mod ui;
 mod window;
 
@@ -32,7 +34,7 @@ usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set 
        qwnext HOST[:PORT] --headless [--play] [--seconds N] [--say TEXT] [--basedir FOLDER] [--name NAME]
        qwnext [HOST[:PORT]] --picture FILE.ppm [--watch] [--seconds N] [--size WxH] [--do COMMANDS] [--config FILE]
        qwnext --map NAME --picture FILE.ppm [--pos X Y Z] [--angles P Y R] [--model NAME X Y Z YAW FRAME] [--time S]
-              [--size WxH] [--fov DEGREES] [--basedir FOLDER] [--set NAME VALUE ...]
+              [--te EFFECT AGE] [--size WxH] [--fov DEGREES] [--basedir FOLDER] [--set NAME VALUE ...]
 
   HOST        joins the server and plays; --watch only watches. Without it the menu opens
   --basedir   the folder with id1 and qw; the one of the program when left out
@@ -42,6 +44,7 @@ usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set 
   --headless  without a window: shows what the server says; --play joins as a player, runs and jumps by itself, and checks
               that the movement here ends where the server's does
   --picture   without a window: writes what it would show
+  --te        an effect before the camera, by its number in the protocol; 100 a rocket, 101 a grenade, 102 lightning
   --do        runs commands at the start, as in the console";
 
 #[derive(Debug)]
@@ -64,6 +67,8 @@ struct Args {
     angles: [f32; 3],
     time: f64,
     models: Vec<Entity>,
+    /// The number of an effect and its age.
+    effect: Option<[f32; 2]>,
 }
 
 impl Default for Args {
@@ -86,6 +91,7 @@ impl Default for Args {
             angles: [0.0; 3],
             time: 0.0,
             models: Vec::new(),
+            effect: None,
         }
     }
 }
@@ -154,6 +160,7 @@ fn read_args(args: Vec<String>) -> Option<Task> {
             "--headless" => a.headless = true,
             "--play" => a.play = true,
             "--time" => a.time = number(&mut args)?.into(),
+            "--te" => a.effect = Some(numbers(&mut args)?),
             "--pos" => a.pos = Some(numbers(&mut args)?),
             "--angles" => a.angles = numbers(&mut args)?,
             "--size" => {
@@ -219,6 +226,7 @@ fn run(a: Args) -> Result<(), Failure> {
             angles: a.angles,
             time: a.time,
             models: a.models,
+            effect: a.effect,
             look,
         });
     }

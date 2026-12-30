@@ -3,7 +3,7 @@
 # needs no compiler of shaders: run this after changing one of them. GLSLANG: another glslangValidator.
 set -e
 cd "$(dirname "$0")"
-for name in world.vert world.frag ui.vert ui.frag; do
+for name in world.vert world.frag ui.vert ui.frag fx.vert fx.frag post.vert post.frag fxaa.frag fsr.frag sky.frag skybox.frag; do
     "${GLSLANG:-glslangValidator}" -V --quiet "../../../../src/render/$name" -o "$name.spv"
 done
 cd ../../..

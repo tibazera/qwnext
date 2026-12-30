@@ -10,8 +10,10 @@ use qwcore::fs::Vfs;
 use qwcore::proto::text::readable;
 use qwcore::world::bsp::World;
 use qwcore::world::collision::Collision;
+use qwcore::world::extras::{Extras, mark_wet};
 use qwcore::world::image::{self, Picture};
 use qwcore::world::lightmap::{Atlas, FloorLight, Styles, style_scale};
+use qwcore::world::made;
 use qwcore::world::mdl::{self, Model};
 use qwcore::world::texture::{Palette, read_palette, rgba};
 use qwrender::{Draw, ModelId, Renderer, Skin, SkinId, What};
@@ -222,11 +224,14 @@ pub fn load(
     }
     let atlas = Atlas::build(&mut world, &[1.0; 64]);
     let atlas = atlas.ok_or(format!("{what}: too much light for one picture"))?;
+    let floor = FloorLight::new(&world);
+    world.extras = Extras::of(&world, &palette);
+    mark_wet(&mut world, &hulls);
     let names = look.skin_names();
     let pictures = names.map(|n| (n.clone(), read_skin(&vfs, n))).collect();
     Ok(Loaded {
         pictures,
-        floor: FloorLight::new(&world),
+        floor,
         vfs,
         palette,
         world,
@@ -268,6 +273,11 @@ impl Stage {
         Ok(stage)
     }
 
+    /// The lamps and the sky of the map, and the six pictures that it asks for.
+    pub fn extras(&self) -> (&Extras, &[u8]) {
+        (&self.world.extras, &self.world.sky)
+    }
+
     /// Where the camera is when there is nobody to look through: the eyes at the first place to appear.
     pub fn spawn(&self) -> ([f32; 3], [f32; 3]) {
         let Some(s) = &self.world.spawn else {
@@ -297,7 +307,23 @@ impl Stage {
         if self.models.contains_key(name) {
             return Ok(());
         }
-        match read_model(&self.vfs, name) {
+        if name == made::BOLT {
+            let (model, size, skin) = made::bolt();
+            let id = r.load_dressed(&model, size, vec![skin], false)?;
+            let (ids, models) = (vec![id], vec![model]);
+            self.models
+                .insert(name.to_vec(), Some(Known { ids, models }));
+            return Ok(());
+        }
+        let read = if name == made::TORCH {
+            read_model(&self.vfs, b"progs/flame.mdl").map(|mut all| {
+                all.iter_mut().for_each(made::without_fire);
+                all
+            })
+        } else {
+            read_model(&self.vfs, name)
+        };
+        match read {
             Ok(models) => self.add_model(name.to_vec(), models, r)?,
             Err(why) => {
                 skip(name, &why);
@@ -476,7 +502,9 @@ impl Stage {
                     in_hand: false,
                     alpha: 1.0,
                     length: 1.0,
-                    shell: None,
+                    line: None,
+                    xray: None,
+                    glow: 1.0,
                 };
                 draws.push(draw);
                 continue;
@@ -541,6 +569,7 @@ impl Stage {
                 bright |= look.bright_skins >= 1.0;
             }
             let in_hand = e.who == Who::Hand;
+            let bolt = has(b"progs/bolt");
             if in_hand {
                 let [pitch, yaw, roll] = e.angles;
                 let [forward, right, up] = axes([-pitch, yaw, roll]);
@@ -557,9 +586,15 @@ impl Stage {
                 light,
                 bright,
                 in_hand,
-                alpha: if in_hand { look.hand_alpha } else { 1.0 },
+                alpha: match in_hand {
+                    true => look.hand_alpha,
+                    false if bolt => look.finish.bolt_alpha,
+                    false => 1.0,
+                },
                 length: if in_hand { look.hand_length() } else { 1.0 },
-                shell: e.shell,
+                line: e.line,
+                xray: e.xray,
+                glow: if bolt { look.shaft_glow } else { 1.0 },
             };
             draws.push(draw);
         }
