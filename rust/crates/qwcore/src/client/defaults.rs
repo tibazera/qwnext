@@ -110,6 +110,10 @@ pub const SETTINGS: &[(&str, &str)] = &[
 pub const VARIABLES: &[(&str, &str)] = &[
     ("allow_f_system", "1"),
     ("allow_scripts", "2"),
+    ("bot_count", "3"),
+    ("bot_mode", "ffa"),
+    ("bot_ready", "1"),
+    ("bot_skill", "5"),
     ("cfg_autosave", "0"),
     ("cfg_backup", "1"),
     ("cl_autoshownick", "0"),

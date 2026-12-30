@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor, a cena, as configurações e os comandos (`qwcore::client`), as gravações (`qwcore::demo`), o desenho em Vulkan (`qwrender`), o som (`qwsound`) e a janela, com menus, console e HUD (`qwnext`). O programa entra num servidor e joga ou assiste, abre e grava demos e assiste a QTV. Ainda não há jogo local, CSQC nem os efeitos de partículas do QWNext.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor, a cena, as configurações e os comandos (`qwcore::client`), as gravações (`qwcore::demo`), o desenho em Vulkan (`qwrender`), o som (`qwsound`) e a janela, com menus, console e HUD (`qwnext`). O programa entra num servidor e joga ou assiste, abre e grava demos, assiste a QTV e abre partidas neste computador, com bots. Ainda não há CSQC nem os efeitos de partículas do QWNext.
 
 ## Arquivos
 
@@ -18,6 +18,7 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore/src/demo` | Leitura e escrita de gravações: ver [Gravações e downloads](#gravações-e-downloads) |
 | `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas e cena, configurações, comandos e mixagem do som |
 | `rust/crates/qwrender` | Desenho em Vulkan: ver [Imagem e janela](#imagem-e-janela) |
+| `rust/crates/qwserver` | O servidor das partidas deste computador: ver [Partida neste computador](#partida-neste-computador) |
 | `rust/crates/qwsound` | Saída de som: ver [Som](#som) |
 | `rust/crates/qwnext` | O programa: janela, menu, console, HUD e gravações |
 | `rust/parity` | Comparação com o C++ |
@@ -25,7 +26,7 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 
 ## Compilar e testar
 
-Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). No Linux, o `libasound2-dev` (som). Rode dentro de `rust/`:
+Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). No Linux, um compilador de C (`gcc` ou `clang`) e o `libasound2-dev` (som). O C é só o do servidor, o build não baixa os fontes dele: ver [Partida neste computador](#partida-neste-computador). Rode dentro de `rust/`:
 
 ```sh
 cargo fmt --all --check
@@ -62,6 +63,7 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 - `regex-lite`: os operadores `=~` e `!~` do comando `if` dos cfgs. Pequena e sem as tabelas de Unicode da `regex`, que aqui não servem: o texto do jogo é de um byte por letra. Só em `qwcore`.
 - `fontdue`: desenha as letras das fontes de `ui/fonts`. É Rust puro; no C++ quem faz isso é a FreeType, por baixo da RmlUi. Só em `qwnext`.
 - `zune-jpeg`: lê os `.jpg` das telas do menu. É Rust puro. Só em `qwnext`.
+- `cc`: compila os fontes em C do MVDSV no build de `qwserver`, com o compilador do sistema (MSVC, MinGW, `gcc`, `clang`). Já vinha com a `ureq`. Não entra no programa.
 - `winit`: janela, teclado e mouse sem aceleração. É Rust puro, então compila sem instalar nada; a SDL3 do C++ exigiria compilar C. Só em `qwnext`. A escolha final para janela e controle é da etapa 12.
 
 **Versão**
@@ -205,6 +207,38 @@ As regras estão em [app-spectate.md](app-spectate.md) e [demo.md](demo.md). O q
 - `QWNEXT_VALIDATION=1` liga a camada de validação do Vulkan, se estiver instalada.
 
 
+## Partida neste computador
+
+`map NOME [MODO] [BOTS] [HABILIDADE]` no console, ou a página Bots do menu (`menu_bots`), abre um servidor aqui e entra nele. O servidor é o mesmo do C++ (MVDSV com KTX; ver [app-client.md](app-client.md), "`map NOME`").
+
+**Decisão: o MVDSV é compilado dentro do programa, mas roda em outro processo.** O cliente chama a si mesmo com `--local-server` (`qwnext::local`), e esse processo só faz isso (`qwserver::run`).
+
+| Alternativa | Por que não |
+|---|---|
+| Numa thread do cliente, como no C++ | O MVDSV guarda tudo em variáveis globais e sai com `exit`: só inicia uma vez por execução, e uma falha de memória nele fecha o jogo |
+| Um `mvdsv` separado | Mais um programa no pacote, para compilar, assinar e achar |
+
+- **Reinício:** cada `map` é um processo novo, então o modo e os bots valem desde o começo e nada sobra da partida anterior.
+- **Falha:** se o servidor cair, o cliente volta à página Bots com o erro que ele escreveu, ou com o código de saída.
+- **Fim:** `disconnect`, outro `map`, entrar em outro servidor ou sair manda `quit` e espera até 1 s; depois disso o processo é encerrado. A entrada padrão dele é um cano aberto pelo cliente, e o fim dela também vale `quit`: ele não sobra nem quando o cliente é derrubado.
+- **Firewall:** o servidor escuta só em `127.0.0.1`, numa porta livre, como no C++. O Windows não pergunta por isso, e ninguém de fora entra.
+- **Sem rede no build:** os fontes estão em `rust/crates/qwserver/mvdsv`, sem mudanças, com a licença (GPLv2) e o commit ao lado (`LICENSE.md`, `COMMIT`). É o commit do `CMakeLists.txt`; um teste acusa se diferirem. `rust/crates/qwserver/update.sh CLONE` copia de novo. O que é nosso fica em `src/host.c` e `src/lib.rs`.
+- **KTX:** não é compilado pelo `cargo`. Vem de `tools/build-server.sh PASTA`, em `qwnext/server/` da pasta do Quake ou em `server/` ao lado do programa, e é copiado para `qwnext-ktx/`. Se só `qwnext-ktx/` existir, ela serve. Sem `qwprogs.dll` (`.so` no Linux), a mensagem diz qual arquivo falta.
+- **Mapas:** o MVDSV não lê `.pk3` nem `qwnext/`; um mapa que só está ali é copiado para `qwnext-ktx/maps`.
+- **Bots:** o KTX os traz sozinho até o número pedido (`k_fb_autoadd_limit`), e de novo depois de cada partida. Mudar `bot_count` ou `bot_skill` no meio do jogo vale na hora; `botcmd removebot` não adianta, porque o KTX repõe o bot.
+
+| Ajuste | Padrão | O que é |
+|---|---|---|
+| `bot_mode` | `ffa` | `ffa`, `1on1`, `2on2`, `3on3` ou `4on4` |
+| `bot_count` | 3 | Quantos bots; no máximo os que cabem no modo (15, 1, 3, 5, 7) |
+| `bot_skill` | 5 | De 0 a 20 |
+| `bot_ready` | 1 | Diz `ready` pelo jogador quando os bots entraram; 0 espera ele dizer |
+
+- **Diferença do C++:** lá, `map` abre sem bots. Aqui usa os ajustes acima; `map dm4 0` abre sem nenhum, e o que se escreve depois do nome passa a ser o ajuste.
+- **Mapa sem rotas** (sem `qwnext-ktx/bots/maps/NOME.bot`): `map NOME` abre sem bots e avisa na tela e no console; pedindo o número de bots, não abre e diz por quê. A página marca esses mapas.
+- Num modo de times, quem não tem `team` entra como `red`: o KTX não começa partida com jogador sem time.
+- Ainda não portados: Speed Jump e corridas (`speedjump`, `races`, `race_watch`).
+
 ## Som
 
 As regras estão em [client.md](client.md) ("Som") e valem para as duas versões. O que é próprio do Rust:
@@ -244,6 +278,8 @@ cargo run --release -p qwsound --example listen -- HOST:PORTA PASTA SEGUNDOS VOL
 | `rust/parity/demo.sh PASSO ARQUIVOS...` | As mesmas gravações no C++ e no Rust, comparando o estado inteiro, o relógio dos itens e os momentos a cada passo. O repositório não tem gravações: use as suas |
 | `qwcore::net::qtv` | Transmissões montadas à mão num servidor local: senha, recusa, chat, cortes e dados inválidos |
 | `qwrender` | Shaders compilados das fontes atuais; níveis de textura; um retângulo desenhado sem janela, onde houver Vulkan |
+| `qwnext`: `local` | Nomes de mapa, o que `map` aceita, a cópia do KTX. A partida em si foi conferida à mão |
+| `qwserver` | O commit do MVDSV é o do C++ |
 | `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão; sem os arquivos do Quake, diz o que falta |
 
 ## Limites
@@ -256,5 +292,5 @@ cargo run --release -p qwsound --example listen -- HOST:PORTA PASTA SEGUNDOS VOL
 - A imagem não tem comparação automática com o C++: foi conferida à mão contra o `qwnext-view` em dm3, dm4 e dm6.
 - A janela só foi testada no Windows.
 - QTV: assistir foi conferido num QTV público; o chat, a troca de mapa e a reconexão, só num QTV de teste, e a senha, só nos testes.
-- Faltam: CSQC, servidor local e bots, os efeitos de `r_particles 2`, FSR, contornos, neblina e os pacotes de arte.
+- Faltam: CSQC, os efeitos de `r_particles 2`, FSR, contornos, neblina e os pacotes de arte.
 - Não há pacote nem instalador do programa em Rust (etapa 22).

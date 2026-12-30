@@ -166,6 +166,7 @@ impl Client {
         self.watching.locked = locked.clone();
         let rest = Duration::from_secs(self.watching.tries.into());
         self.joining = Some(Joining {
+            local: false,
             server: address.to_string(),
             watch: true,
             cancel,
@@ -178,7 +179,7 @@ impl Client {
                     e.to_string()
                 })?;
                 let demo = DemoPlayer::live(stream, buffer);
-                Ok(Source::Demo(Box::new(demo)))
+                Ok((Source::Demo(Box::new(demo)), None))
             }),
         });
     }

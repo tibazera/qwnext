@@ -8,6 +8,7 @@ mod game;
 mod headless;
 mod hud;
 mod keys;
+mod local;
 mod menu;
 mod options;
 mod picture;
@@ -93,6 +94,8 @@ impl Default for Args {
 
 enum Task {
     Version,
+    /// The program is the server of a game that another one started: see `local`.
+    Serve(Vec<String>),
     Browse(Vec<String>),
     Game(Box<Args>),
 }
@@ -128,6 +131,7 @@ fn read_args(args: Vec<String>) -> Option<Task> {
     let mut args = args.into_iter().peekable();
     match args.peek().map(String::as_str) {
         Some("--version") => return (args.len() == 1).then_some(Task::Version),
+        Some(local::SERVER) => return Some(Task::Serve(args.skip(1).collect())),
         Some("--browse") => return Some(Task::Browse(args.skip(1).collect())),
         _ => {}
     }
@@ -254,6 +258,9 @@ fn main() -> ExitCode {
             println!("qwnext {}", qwcore::VERSION);
             Ok(())
         }
+        Some(Task::Serve(args)) => match qwserver::run(args) {
+            Err(e) => Err(e.into()),
+        },
         Some(Task::Browse(masters)) => headless::browse(masters),
         Some(Task::Game(args)) => run(*args),
         None => {

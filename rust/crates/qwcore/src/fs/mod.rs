@@ -262,6 +262,15 @@ impl Vfs {
         (skip == 0).then(|| self.zips.read(&want)).flatten()
     }
 
+    /// Whether it is loose or in a `.pak`: the only places where a server looks.
+    pub fn is_plain(&self, path: &str) -> bool {
+        let want = path.to_ascii_lowercase();
+        self.sources.iter().any(|source| match source {
+            Source::Folder(folder) => folder.join(path).is_file(),
+            Source::Pak(_, entries) => entries.iter().any(|e| e.name == want.as_bytes()),
+        })
+    }
+
     fn allowed(&self, folder: &Path, file: &Path) -> bool {
         is_inside(&self.base, file) || is_inside(folder, file)
     }

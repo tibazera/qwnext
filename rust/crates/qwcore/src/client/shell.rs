@@ -43,8 +43,8 @@ pub enum Act {
     Track(Vec<String>),
     /// `qtvplay`, `qtvreconnect`, `qtvusers`, `broadcast`: the words.
     Qtv(Vec<String>),
-    /// A map of this computer.
-    Map(String),
+    /// `map NAME [MODE] [BOTS] [SKILL]`: a game on this computer.
+    Map(Vec<String>),
     /// Keep the settings under a name; empty: where they came from.
     SaveConfig(String),
     LoadConfig(String),
@@ -164,7 +164,7 @@ fn is_foreign(name: &str) -> bool {
     STARTS.iter().any(|s| name.starts_with(s))
 }
 
-const COMMANDS: [&str; 87] = [
+const COMMANDS: [&str; 88] = [
     "alias",
     "autotrack",
     "bind",
@@ -194,6 +194,7 @@ const COMMANDS: [&str; 87] = [
     "inc",
     "join",
     "map",
+    "menu_bots",
     "menu_demos",
     "menu_main",
     "menu_options",
@@ -659,6 +660,7 @@ impl Shell {
             "togglemenu" => Act::Menu(""),
             "menu_main" => Act::Menu("home"),
             "menu_slist" | "servers" => Act::Menu("servers"),
+            "menu_bots" => Act::Menu("bots"),
             "menu_demos" => Act::Menu("demos"),
             "menu_options" => Act::Menu("settings"),
             "demo_viewer" => Act::Menu("demos"),
@@ -686,10 +688,8 @@ impl Shell {
             "mutesound" => Act::Mute,
             "screenshot" => Act::Screenshot,
             "centerview" => Act::CenterView,
-            "track" | "autotrack" | "trackkiller" | "trackteam" | "viewer_cam" => {
-                Act::Track(words.to_vec())
-            }
-            "map" if !rest.is_empty() => Act::Map(word(1).to_owned()),
+            "track" | "autotrack" | "trackkiller" | "trackteam" => Act::Track(words.to_vec()),
+            "map" => Act::Map(words.to_vec()),
             "cfg_save" => Act::SaveConfig(word(1).to_owned()),
             "cfg_load" => Act::LoadConfig(word(1).to_owned()),
             "users" | "serverinfo" => Act::Users,

@@ -1445,6 +1445,7 @@ dependencies = [
  "fontdue",
  "qwcore",
  "qwrender",
+ "qwserver",
  "qwsound",
  "winit",
  "zune-jpeg",
@@ -1458,6 +1459,13 @@ dependencies = [
  "ash-window",
  "qwcore",
  "raw-window-handle",
+]
+
+[[package]]
+name = "qwserver"
+version = "0.1.6"
+dependencies = [
+ "cc",
 ]
 
 [[package]]
