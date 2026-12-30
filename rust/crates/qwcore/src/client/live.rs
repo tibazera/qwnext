@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::predict::{Pending, slot};
+use super::script::to_bytes;
 use crate::fs::Vfs;
 use crate::net::netchan::Netchan;
 use crate::net::udp::{OUT_OF_BAND, Socket, resolve};
@@ -182,6 +183,8 @@ struct Link {
 
     said: String,
     prints: Vec<Print>,
+    aliases: Vec<(Vec<u8>, Vec<u8>)>,
+    events: Vec<Vec<u8>>,
     log: Vec<LogLine>,
     error: Option<Error>,
 }
@@ -191,6 +194,31 @@ fn plain_text(data: &[u8]) -> String {
     let text = data.split(|&c| c == 0).next().unwrap_or_default();
     readable(text.trim_ascii())
 }
+
+/// Of the player's own lines.
+const LONGEST_LINE: usize = 1000;
+
+/// What a server may say that happened.
+const EVENTS: [&[u8]; 18] = [
+    b"on_admin",
+    b"on_unadmin",
+    b"on_connect",
+    b"on_connect_ctf",
+    b"on_connect_ffa",
+    b"on_enter",
+    b"on_enter_ctf",
+    b"on_enter_ffa",
+    b"on_matchstart",
+    b"on_matchend",
+    b"on_observe",
+    b"on_observe_ctf",
+    b"on_observe_ffa",
+    b"on_spec_enter",
+    b"on_spec_enter_ctf",
+    b"on_spec_enter_ffa",
+    b"on_spec_matchstart",
+    b"on_spec_matchend",
+];
 
 /// Splits stuffed text into commands: by line, and by ';' outside quotes.
 fn commands(text: &[u8]) -> impl Iterator<Item = &[u8]> {
@@ -283,7 +311,8 @@ impl Link {
         let (word, rest) = first_word(line);
         let next = first_word(rest).0.to_ascii_lowercase();
         let waiting = self.reconnect.is_some();
-        match &word.to_ascii_lowercase()[..] {
+        let word = word.to_ascii_lowercase();
+        match word.as_slice() {
             b"cmd" if next == b"pext" => {
                 // it asks again for our extensions, in decimal
                 let a = self.announced;
@@ -342,7 +371,17 @@ impl Link {
             b"//qul" => _ = parser.read_qtv_user(line),
             b"//spi" => _ = parser.read_spectator_info(line),
             b"//ktx" if next == b"di" => _ = parser.read_damage_done(line),
-            b"alias" => {} // KTX has some three hundred, for a console that is not here yet
+            b"alias" => {
+                let (name, body) = first_word(rest);
+                if !name.is_empty() && self.aliases.len() < MAX_KEPT * 4 {
+                    self.aliases.push((name.to_vec(), unquoted(body).to_vec()));
+                }
+            }
+            _ if EVENTS.contains(&word.as_slice()) => {
+                if self.events.len() < MAX_KEPT {
+                    self.events.push(word.to_vec());
+                }
+            }
             _ => self.log("stuff", format!("(ignored) {}", readable(line))),
         }
     }
@@ -563,7 +602,7 @@ fn connect_packet(o: &Options, qport: u16, challenge: &[u8], announced: Extensio
     }
     let mut out = format!("connect {PROTOCOL_VERSION} {qport} ").into_bytes();
     out.extend(challenge);
-    out.extend(format!(" \"{info}\"\n").bytes());
+    out.extend(to_bytes(&format!(" \"{info}\"\n")));
     let pairs = [
         (PROTO_FTE, announced.fte),
         (PROTO_FTE2, announced.fte2),
@@ -629,6 +668,8 @@ impl Session {
             map_changes: 0,
             said: String::new(),
             prints: Vec::new(),
+            aliases: Vec::new(),
+            events: Vec::new(),
             log: Vec::new(),
             error: None,
         };
@@ -677,10 +718,21 @@ impl Session {
         std::mem::take(&mut self.link.log)
     }
 
-    /// A line for the server (say, say_team, commands of KTX). Before the game runs it is dropped.
+    /// The aliases that the server gave: name and commands.
+    pub fn take_aliases(&mut self) -> Vec<(Vec<u8>, Vec<u8>)> {
+        std::mem::take(&mut self.link.aliases)
+    }
+
+    /// What the server says that happened, for the aliases of that name: `on_enter`, `on_matchstart`...
+    pub fn take_events(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.link.events)
+    }
+
+    /// A line for the server (say, say_team, commands of KTX). Before the game runs it is dropped, and so is one too long.
     pub fn command(&mut self, line: &str) {
-        if self.is_active() {
-            self.link.send_command(line.as_bytes());
+        let line = to_bytes(line);
+        if self.is_active() && line.len() <= LONGEST_LINE {
+            self.link.send_command(&line);
         }
     }
 

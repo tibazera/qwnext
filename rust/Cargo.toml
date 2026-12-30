@@ -15,6 +15,7 @@ ash-window = "0.13"
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 qwcore = { path = "crates/qwcore" }
 qwrender = { path = "crates/qwrender" }
+regex-lite = "0.1"
 raw-window-handle = "0.6"
 winit = "0.30"
 

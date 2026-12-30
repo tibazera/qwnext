@@ -2,8 +2,14 @@
 //! what of it all the screen shows.
 
 pub mod camera;
+pub mod config;
+pub mod console;
+pub mod defaults;
 pub mod live;
 pub mod motion;
 pub mod particles;
 pub mod predict;
 pub mod scene;
+pub mod script;
+pub mod shell;
+pub mod teamplay;
