@@ -1,5 +1,7 @@
 //! The pages of the menu. What is pressed in them becomes commands, as if it were typed in the console.
 
+mod cast;
+
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -40,6 +42,7 @@ pub enum Page {
     Servers,
     Demos,
     Settings,
+    Broadcast,
 }
 
 impl Page {
@@ -49,6 +52,7 @@ impl Page {
             "servers" => Page::Servers,
             "demos" => Page::Demos,
             "settings" => Page::Settings,
+            "broadcast" => Page::Broadcast,
             _ => return None,
         })
     }
@@ -91,8 +95,8 @@ pub struct Menu {
     page: Page,
     open: bool,
     focus: Focus,
-    /// What is written in the field of each page: home, servers, demos, settings.
-    search: [String; 4],
+    /// What is written in the field of each page: home, servers, demos, settings, broadcast.
+    search: [String; 5],
     edited: String,
     tab: usize,
     browser: Option<Browser>,
@@ -260,6 +264,9 @@ impl Menu {
         if self.page == Page::Home && !written.is_empty() && !written.contains(' ') {
             self.join(shell, &written, "connect");
         }
+        if self.page == Page::Broadcast {
+            self.watch_written(shell, &written);
+        }
     }
 
     /// `connect`, or `observe` only to watch.
@@ -292,6 +299,7 @@ impl Menu {
             Page::Servers => self.servers(ui, shell, area),
             Page::Demos => self.demos(ui, shell, place, area),
             Page::Settings => self.settings(ui, shell, place, area),
+            Page::Broadcast => self.cast(ui, shell, area),
         }
         self.bars(ui, shell, place);
     }
@@ -306,12 +314,16 @@ impl Menu {
             (Page::Servers, "Servers", [1, 0]),
             (Page::Demos, "Demos", [2, 0]),
             (Page::Settings, "Settings", [3, 0]),
+            (Page::Broadcast, "Broadcast", [2, 0]),
         ];
         let s = style(Face::Label, 18.0, SOFT).gap(1.5);
         let mut x = 190.0;
         for (page, label, icon) in tabs {
             let label = ui.t(label).to_uppercase();
             let wide = ui.width(s, &label) + 64.0;
+            if page == Page::Broadcast {
+                x = w / 2.0 + 140.0; // past the large button
+            }
             let at = [x, 0.0, wide, 64.0];
             let on = self.page == page;
             let color = if on || ui.hovers(at) { WHITE } else { SOFT };
@@ -697,8 +709,13 @@ impl Menu {
         if ui.button([x + 20.0, y + 290.0, half, 46.0], "Play", true) {
             self.join(shell, &name, "connect");
         }
-        if ui.button([x + 32.0 + half, y + 290.0, half, 46.0], "Watch", false) {
-            self.join(shell, &name, "observe");
+        let watch = [x + 32.0 + half, y + 290.0, half, 46.0];
+        match &status.qtv {
+            Some(qtv) if ui.button(watch, "Watch over QTV", false) => {
+                shell.add(&format!("qtvplay \"{qtv}\""));
+            }
+            None if ui.button(watch, "Watch", false) => self.join(shell, &name, "observe"),
+            _ => {}
         }
         let label = if is_favourite(&shell.config, s) {
             "Remove from favourites"

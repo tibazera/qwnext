@@ -5,7 +5,7 @@ use std::time::SystemTime;
 
 use qwcore::demo::{DemoPlayer, Format};
 
-use crate::ui::{ACCENT, FAINT, Face, LIFTED, LINE, TEXT, Ui, WHITE, style};
+use crate::ui::{ACCENT, FAINT, Face, LIFTED, LINE, Rect, TEXT, Ui, WHITE, style};
 
 /// Of the folder of the game. The first is where new ones go.
 const FOLDERS: [&str; 5] = ["qwnext/demos", "qw/demos", "demos", "id1/demos", "qw"];
@@ -93,9 +93,14 @@ pub fn new_file(base: &Path, name: &str) -> Option<PathBuf> {
     })
 }
 
-fn clock(seconds: f64) -> String {
+pub fn clock(seconds: f64) -> String {
     let whole = seconds.max(0.0) as u64;
     format!("{}:{:02}", whole / 60, whole % 60)
+}
+
+/// The line of the time in that bar.
+pub fn track(ui: &Ui) -> Rect {
+    [ui.size[0] / 2.0 - 264.0, 77.0, 420.0, 6.0]
 }
 
 /// The bar at the bottom while a recording plays. Gives the second to go to, when one was pressed.
@@ -111,7 +116,7 @@ pub fn bar(ui: &mut Ui, demo: &mut DemoPlayer) -> Option<f64> {
     let (time, whole) = (demo.time(), demo.duration().max(0.1));
     let s = style(Face::MonoBold, 14.0, TEXT);
     ui.text_right(s, [at[0] + 180.0, middle], &clock(time));
-    let track = [at[0] + 196.0, middle - 3.0, 420.0, 6.0];
+    let track = track(ui);
     let part = (time / whole).clamp(0.0, 1.0) as f32;
     ui.round(track, 3.0, LIFTED);
     ui.round([track[0], track[1], track[2] * part, 6.0], 3.0, ACCENT);

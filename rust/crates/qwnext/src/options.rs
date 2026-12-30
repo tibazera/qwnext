@@ -195,6 +195,12 @@ pub const ROWS: &[Row] = &[
     row(7, "", "Show speed", Pick("show_speed", ON)),
     row(7, "", "Death messages stay (seconds)", Slide("r_tracker_time", 1.0, 15.0, 1.0)),
     row(7, "", "Death messages size", Slide("r_tracker_scale", 0.5, 3.0, 0.1)),
+    row(7, "Watching", "All the players at a glance", Pick("hud_broadcast", ON)),
+    row(7, "Watching", "When the items come back", Pick("hud_itemsclock_show", ON)),
+    row(7, "Watching", "Items of the next seconds", Slide("hud_itemsclock_timelimit", 5.0, 60.0, 5.0)),
+    row(7, "Watching", "Backpacks among the items", Pick("hud_itemsclock_backpacks", ON)),
+    row(7, "Watching", "After a death, go to who did it", Pick("cl_track_killer", ON)),
+    row(7, "Watching", "QTV delay", Slide("qtv_buffertime", 0.5, 10.0, 0.5)),
 
     row(8, "", "Messages stay (seconds)", Slide("con_notifytime", 1.0, 15.0, 1.0)),
     row(8, "", "Lines of messages", Slide("_con_notifylines", 1.0, 16.0, 1.0)),

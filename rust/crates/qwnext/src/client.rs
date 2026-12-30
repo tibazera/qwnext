@@ -1,5 +1,7 @@
 //! The program between the window and the game: commands, console, chat, menu, and joining a server.
 
+mod watching;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +27,7 @@ use crate::game::{Game, Input, Source, Tools};
 use crate::hud::{Hud, runs};
 use crate::menu::{Menu, Page, Place};
 use crate::ui::{ACCENT, FAINT, Face, Mouse, PANEL, SOFT, TEXT, Ui, WHITE, faded, style};
+use crate::watch::{self, Told};
 
 /// Longest side of a step of a key that turns, in seconds: a slow frame is no jump.
 const LONGEST_FRAME: f32 = 0.1;
@@ -83,6 +86,7 @@ pub struct Client {
     joining: Option<Joining>,
     /// The last server, for `reconnect`, and whether only to watch it.
     last: Option<(String, bool)>,
+    watching: watching::Watching,
     /// Why the last game ended.
     error: String,
     writes: Option<Keys>,
@@ -146,6 +150,7 @@ impl Client {
             game: None,
             joining: None,
             last: None,
+            watching: watching::Watching::default(),
             error: String::new(),
             writes: None,
             pointer: Mouse::default(),
@@ -255,7 +260,7 @@ impl Client {
                     }
                 }
             }
-            Keys::Game if key.repeat || self.demo_key(name) => {}
+            Keys::Game if key.repeat || self.demo_key(name) || self.camera_key(name) => {}
             Keys::Game => {
                 match name {
                     "f11" if self.shell.config.bind(name).is_none() => {
@@ -323,7 +328,7 @@ impl Client {
             _ => console.insert(&typed(text.unwrap_or_default())),
         }
         if chat
-            && !["say ", "say_team "]
+            && !["say ", "say_team ", "say_game "]
                 .iter()
                 .any(|s| self.shell.console.input.starts_with(s))
         {
@@ -374,6 +379,7 @@ impl Client {
         if let Some(game) = self.game.take() {
             game.leave();
         }
+        self.watching.left();
         self.hud = Hud::default();
         self.sound.stop();
         self.shell.server_aliases.clear();
@@ -391,6 +397,8 @@ impl Client {
 
     fn act(&mut self, act: Act) {
         match act {
+            Act::Forward(line) if self.tell_qtv(&line) => {}
+            Act::Qtv(words) => self.qtv(&words),
             Act::Forward(line) => match &mut self.game {
                 Some(game) => game.command(&line),
                 None => self.shell.console.print("not connected"),
@@ -448,11 +456,7 @@ impl Client {
                 self.sound.set_muted(self.muted);
             }
             Act::Screenshot => self.screenshot = true,
-            Act::Track(words) => {
-                if let Some(game) = &mut self.game {
-                    game.watch(words.get(1).map_or("", String::as_str));
-                }
-            }
+            Act::Track(words) => self.track(&words),
             Act::CenterView => {
                 if let Some(game) = &mut self.game {
                     game.center_view();
@@ -487,6 +491,7 @@ impl Client {
     fn play_demo(&mut self, file: PathBuf) {
         self.leave();
         self.error.clear();
+        self.watching.file = Some(file.clone());
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         self.joining = Some(Joining {
             server: name.into_owned(),
@@ -539,6 +544,12 @@ impl Client {
         }
         let demo = self.game.as_mut().and_then(Game::demo);
         let demo = demo.ok_or("no recording is playing")?;
+        if demo.is_live() && name != "pause" {
+            return Err("not over QTV, the game is going on".to_owned());
+        }
+        if name.starts_with("demo_jump_") {
+            return self.jump(words);
+        }
         let number = text.trim_start_matches('+').parse::<f64>();
         match (name.as_str(), number) {
             ("pause", _) => demo.pause(!demo.is_paused()),
@@ -562,8 +573,11 @@ impl Client {
             return false;
         };
         let speed = game.demo().map_or(1.0, |d| d.speed());
+        let live = game.demo().is_some_and(|d| d.is_live());
         let line = match name {
             "space" => "pause".to_owned(),
+            "leftarrow" | "downarrow" if live => "track prev".to_owned(),
+            "rightarrow" | "uparrow" if live => "track next".to_owned(),
             "leftarrow" => "demo_jump -10".to_owned(),
             "rightarrow" => "demo_jump +10".to_owned(),
             "uparrow" => format!("demo_setspeed {}", speed * 200.0),
@@ -709,6 +723,7 @@ impl Client {
         self.arrive();
 
         let input = self.input(past);
+        self.watch(input.buttons & 1 != 0);
         let mut ended = None;
         if let Some(game) = &mut self.game {
             let mut tools = Tools {
@@ -718,7 +733,9 @@ impl Client {
             };
             ended = game.advance(&input, past.into(), &mut tools, r).err();
         }
-        if let Some(why) = ended {
+        if let Some(why) = ended
+            && !self.regains(&why)
+        {
             self.failed(why.to_string());
         }
 
@@ -788,10 +805,12 @@ impl Client {
                     self.setup.base.clone(),
                     self.look.clone(),
                 ));
+                self.watching.begins();
                 self.menu.close();
                 self.writes = None;
                 self.shell.event("on_connect");
             }
+            Ok(Err(e)) if self.refused(&joining.server, &e) => {}
             Ok(Err(e)) => self.failed(format!("{}: {e}", joining.server)),
             Err(_) => self.failed(format!("{}: could not be asked", joining.server)),
         }
@@ -815,6 +834,7 @@ impl Client {
             if !game.is_shown() && !self.menu.is_open() {
                 match game.download() {
                     Some(file) => wait(ui, "Downloading the map", &file),
+                    None if game.map_name().is_empty() => wait(ui, "Waiting for the game", ""),
                     None => wait(ui, "Loading the map", &game.map_name()),
                 }
             }
@@ -822,11 +842,16 @@ impl Client {
                 at: mouse.at.map(|n| n / ui.scale),
                 ..mouse
             };
-            let plays = game.is_shown() && !self.menu.is_open() && !game.is_flying();
+            let flying = game.is_flying();
+            let plays = game.is_shown() && !self.menu.is_open() && !flying;
             if plays && let Some(demo) = game.demo() {
-                if let Some(to) = demos::bar(ui, demo) {
-                    self.shell.add(&format!("demo_jump {to:.2}"));
-                } else if ui.mouse.pressed && !ui.hovers([w / 2.0 - 460.0, 54.0, 920.0, 52.0]) {
+                let told = Told {
+                    auto: self.watching.auto,
+                    moments: self.watching.moments.as_ref(),
+                };
+                if let Some(line) = watch::bar(ui, demo, &told) {
+                    self.shell.add(&line);
+                } else if ui.mouse.pressed && !ui.hovers(watch::bars(ui, demo)) {
                     self.shell.add("track next");
                 }
             }
@@ -950,8 +975,12 @@ fn console(ui: &mut Ui, shell: &Shell) {
 }
 
 fn chat(ui: &mut Ui, shell: &Shell) {
-    let team = shell.console.input.starts_with("say_team");
-    let (name, from) = if team { ("Team", 9) } else { ("Say", 4) };
+    let starts = |with| shell.console.input.starts_with(with);
+    let (name, from) = match () {
+        () if starts("say_team") => ("Team", 9),
+        () if starts("say_game") => ("Say to the game", 9),
+        () => ("Say", 4),
+    };
     let y = ui.size[1] - 190.0;
     let at = [20.0, y, 760.0, 40.0];
     ui.panel(at, 8.0, 0x0c0c10e8, ACCENT);

@@ -12,6 +12,7 @@ mod menu;
 mod options;
 mod picture;
 mod ui;
+mod watch;
 mod window;
 
 use std::path::{Path, PathBuf};

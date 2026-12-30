@@ -32,6 +32,7 @@ use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
 use crate::hud::{Hud, View};
 use crate::ui::Ui;
+use crate::watch;
 
 /// Packets read for one frame: more are left for the next.
 const MOST_PACKETS: usize = 64;
@@ -151,13 +152,24 @@ pub struct Game {
     fetched: Vec<u8>,
 }
 
+fn plays(p: &Parser, slot: usize) -> bool {
+    let player = &p.players[slot];
+    !player.userinfo.is_empty() && !is_spectator(p, slot) && player.userid != 0
+}
+
 /// The next player after `from` that can be watched.
 fn next_player(p: &Parser, from: Option<usize>) -> Option<usize> {
     let count = p.players.len();
     let first = from.map_or(0, |f| f + 1);
-    (0..count).map(|i| (first + i) % count).find(|&i| {
-        !p.players[i].userinfo.is_empty() && !is_spectator(p, i) && p.players[i].userid != 0
-    })
+    let mut all = (0..count).map(|i| (first + i) % count);
+    all.find(|&i| plays(p, i))
+}
+
+fn previous_player(p: &Parser, from: Option<usize>) -> Option<usize> {
+    let count = p.players.len();
+    let from = from.unwrap_or(0);
+    let mut all = (1..=count).map(|back| (from + count - back) % count);
+    all.find(|&i| plays(p, i))
 }
 
 fn rule(p: &Parser, key: &[u8]) -> i32 {
@@ -205,6 +217,26 @@ impl Game {
             Source::Demo(demo) => Some(demo),
             Source::Live(_) => None,
         }
+    }
+
+    /// Whose eyes we look through, or were looking through.
+    pub fn followed(&self) -> Option<usize> {
+        self.track.filter(|_| !self.flying)
+    }
+
+    /// Whom to follow can be chosen.
+    pub fn is_watching(&self) -> bool {
+        !self.source.is_ours() && !(self.is_demo() && !self.parser().mvd)
+    }
+
+    pub fn follow(&mut self, slot: usize) {
+        if self.is_watching() {
+            (self.track, self.flying) = (Some(slot), false);
+        }
+    }
+
+    pub fn now(&self) -> f64 {
+        self.source.now()
     }
 
     pub fn is_demo(&self) -> bool {
@@ -258,14 +290,15 @@ impl Game {
         self.angles[0] = 0.0;
     }
 
-    /// A spectator watches the player of this name, number or `userid`; nothing: the next one, `off`: nobody.
+    /// A spectator watches the player of this name, number or `userid`; nothing: the next one, `prev`: the one before, `off`: nobody.
     pub fn watch(&mut self, whom: &str) {
         let p = self.source.parser();
-        if self.source.is_ours() || self.is_demo() && !p.mvd {
+        if !self.is_watching() {
             return;
         }
         let found = match whom {
             "" | "next" => next_player(p, self.track),
+            "prev" => previous_player(p, self.track),
             "off" => None,
             _ => (0..p.players.len()).find(|&i| {
                 let player = &p.players[i];
@@ -315,6 +348,7 @@ impl Game {
         let p = self.source.parser();
         shell.state.stats = p.stats;
         shell.state.connected = self.source.is_active();
+        shell.state.qtv = matches!(&self.source, Source::Demo(d) if d.is_live());
         shell.state.spectator = p.spectator;
         shell.state.deathmatch = rule(p, b"deathmatch");
         shell.facts.insert("mapname", self.map_name());
@@ -362,6 +396,11 @@ impl Game {
             place: &|at| team.place_name(config, at),
         };
         tools.hud.draw(ui, p, &view);
+        let items = match &self.source {
+            Source::Demo(demo) => Some(demo.items()),
+            Source::Live(_) => None,
+        };
+        watch::draw(ui, p, &view, items);
     }
 
     pub fn draw(&self, r: &mut Renderer, overlay: &Overlay) -> Result<(), Failure> {
@@ -430,6 +469,10 @@ impl Game {
         let now = self.source.now();
         let Tools { shell, hud, sound } = tools;
         for print in self.source.take_prints() {
+            if shell.state.qtv && print.text.starts_with("[QTV") && shell.config.is_on("ignore_qtv")
+            {
+                continue;
+            }
             shell.console.print(print.raw.trim_end_matches('\n'));
             hud.print(&print, self.source.parser(), &shell.config, now);
             if print.level == 3 {

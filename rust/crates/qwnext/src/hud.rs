@@ -17,9 +17,10 @@ use crate::ui::{
     ACCENT, BAD, DEEP, EDGE, FAINT, Face, GOOD, HOT, LINE, PANEL, RAISED, Rect, SOFT, Style, TEXT,
     Ui, WARN, WHITE, faded, opaque, style,
 };
+use crate::watch;
 
-const PLATE: u32 = 0x0c0c10d8;
-const BLUE: u32 = 0x4aa3ffff;
+pub const PLATE: u32 = 0x0c0c10d8;
+pub const BLUE: u32 = 0x4aa3ffff;
 /// Red letters of the game.
 const RED: u32 = 0xe0402aff;
 const CENTER_TIME: f64 = 2.5;
@@ -84,7 +85,7 @@ pub struct View<'a> {
     pub place: &'a dyn Fn([f32; 3]) -> String,
 }
 
-fn name_of(p: &Parser, slot: usize) -> String {
+pub fn name_of(p: &Parser, slot: usize) -> String {
     readable(info::get(&p.players[slot].userinfo, b"name"))
 }
 
@@ -93,7 +94,7 @@ fn team_of(p: &Parser, slot: usize) -> String {
 }
 
 /// Shirt and trousers.
-fn shirts(p: &Parser, slot: usize, palette: &Palette) -> [u32; 2] {
+pub fn shirts(p: &Parser, slot: usize, palette: &Palette) -> [u32; 2] {
     [b"topcolor".as_slice(), b"bottomcolor"].map(|key| {
         let c = leading(&from_bytes(info::get(&p.players[slot].userinfo, key)));
         shirt(c as i32, palette)
@@ -190,6 +191,13 @@ impl Hud {
         if !hidden {
             self.say(&print.raw, now);
         }
+    }
+
+    /// Who killed this player last, and when.
+    pub fn killer_of(&self, name: &str) -> Option<(f64, &str)> {
+        let kill = self.kills.iter().rev().find(|k| k.what.victim == name)?;
+        let killer = kill.what.killer.as_str();
+        (!killer.is_empty() && killer != name).then_some((kill.at, killer))
     }
 
     pub fn say(&mut self, raw: &str, now: f64) {
@@ -339,7 +347,7 @@ impl Hud {
             if c.is_on("hud_match") {
                 self.strip(ui, p, v, &game);
             }
-            if c.is_on("hud_team") {
+            if c.is_on("hud_team") && !watch::shows_all(p, v) {
                 mates(ui, p, v);
             }
         }
@@ -611,7 +619,7 @@ struct Team {
     players: Vec<usize>,
 }
 
-fn is_team_game(p: &Parser) -> bool {
+pub fn is_team_game(p: &Parser) -> bool {
     let rule = p.serverinfo.get(b"teamplay".as_slice());
     rule.is_some_and(|v| leading(&from_bytes(v)) != 0.0)
 }
