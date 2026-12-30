@@ -11,21 +11,21 @@ Reescrever o QWNext preservando recursos, formatos, comandos, aparência e movim
 3. Reserve antes de implementar: altere somente a linha da etapa neste arquivo, preenchendo responsável, status `Em andamento` e branch de trabalho. Faça commit e push dessa reserva em `rust`.
 4. A reserva só vale quando estiver publicada em `origin/rust`. Se o push for rejeitado, atualize a branch e confira a linha novamente. Se outra pessoa reservou primeiro, escolha outra etapa. Nunca force o push para reservar.
 5. Crie a branch de implementação a partir da reserva publicada, por exemplo `rust-etapa-03-tiago` (com hífen: o Git não aceita `rust/...` ao lado de um branch chamado `rust`). O responsável faz a etapa inteira. Ninguém altera seu escopo ou seus arquivos sem combinar com ele.
-6. Entregue código, documentação, testes relevantes e evidências em PR para `rust`. No mesmo PR, marque a etapa `Concluída` e registre o link da entrega. Ela só está concluída depois do merge.
-7. Depois do merge, atualize sua cópia e reserve a próxima disponível. Não precisa aguardar outra pessoa nem uma reunião.
+6. Entregue código, documentação, testes relevantes e evidências com commit e push direto em `rust`, sem PR nem aprovação obrigatória. Integre sua branch de trabalho após atualizar `origin/rust`, resolvendo conflitos sem sobrescrever trabalho alheio. Marque a etapa `Concluída` e registre o commit da entrega; informe checks ainda pendentes.
+7. Depois do push da entrega, atualize sua cópia e reserve a próxima disponível. Não precisa aguardar outra pessoa nem uma reunião.
 
 Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloqueada`, motivo e o que falta; a reserva continua sendo dela. Para outra pessoa assumir, registre explicitamente a transferência. Para liberar uma etapa parcialmente feita, publique o trabalho e as pendências antes de marcar `Livre`.
 
-**Markdown mostra a reserva; não bloqueia arquivos automaticamente.** A proteção contra duas reservas simultâneas é publicar commits sem force push e conferir conflitos/rejeições antes de implementar. Todos devem seguir este procedimento. Acesso de escrita à branch de integração é necessário para publicar reservas; se a proteção exigir PR, a reserva passa a valer somente após o merge do PR de reserva.
+**Markdown mostra a reserva; não bloqueia arquivos automaticamente.** A proteção contra duas reservas simultâneas é publicar commits sem force push e conferir conflitos/rejeições antes de implementar. Todos devem seguir este procedimento. Em `rust`, reservas e entregas são publicadas diretamente por quem tem acesso de escrita.
 
 ## Quadro de execução
 
-`Livre` = pode reservar após cumprir dependências. `Em andamento` = exclusiva do responsável. `Bloqueada` = continua reservada. `Concluída` = entregue e mergeada.
+`Livre` = pode reservar após cumprir dependências. `Em andamento` = exclusiva do responsável. `Bloqueada` = continua reservada. `Concluída` = entregue e publicada em `rust`.
 
 | Nº | Etapa | Depende de | Status | Responsável | Branch / PR |
 |---|---|---|---|---|---|
 | 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
-| 02 | Inventário de recursos e corpus de referência | — | Em andamento | @tibazera | `rust-etapa-02-tiago` — [inventário](rust-inventario.md) |
+| 02 | Inventário de recursos e corpus de referência | — | Concluída | @tibazera | `2a83d88` — [inventário](rust-inventario.md); corpus local passou, CI completo pendente |
 | 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
 | 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
 | 05 | Configurações, console e importação | 01, 02 | Livre | — | — |
@@ -153,4 +153,3 @@ Fechar todos os itens do inventário, comparar movimento/rede e imagens, medir m
 - Um consumidor usa a API publicada pela etapa anterior. Mudança necessária na API deve ser coordenada e registrada.
 - Se surgir trabalho grande ausente, acrescentar uma etapa com escopo e dependências antes de reservar. Não expandir silenciosamente uma etapa sobre a de outra pessoa.
 - Este Markdown é o quadro oficial. Atualizá-lo no mesmo fluxo de reserva e entrega permite acompanhar tudo pelo GitHub.
-
