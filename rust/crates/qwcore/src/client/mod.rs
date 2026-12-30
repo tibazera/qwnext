@@ -6,6 +6,7 @@ pub mod config;
 pub mod console;
 pub mod csqc_host;
 pub mod defaults;
+pub mod ezpredict;
 pub mod gameside;
 pub mod live;
 pub mod look;

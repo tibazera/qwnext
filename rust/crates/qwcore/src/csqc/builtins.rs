@@ -47,13 +47,22 @@ fn ftos(x: f32) -> String {
         let name = if x < 0.0 { "-inf" } else { "inf" };
         return if x.is_nan() { "nan" } else { name }.to_owned();
     }
-    let digits = 8 - (exponent(x) as f32 * 0.301_03) as i32;
+    let digits = 8 - (exponent(x) as f32 * std::f32::consts::LOG10_2) as i32;
     if digits <= 0 {
         return format!("{x:.0}");
     }
     let text = format!("{:.*}", digits.min(60) as usize, f64::from(x));
     let text = text.trim_end_matches('0');
     text.strip_suffix('.').unwrap_or(text).to_owned()
+}
+
+/// The whole number that comes next, up to 200.
+fn digits(rest: &mut std::iter::Peekable<impl Iterator<Item = u8>>) -> usize {
+    let mut x = 0;
+    while let Some(digit) = rest.next_if(u8::is_ascii_digit) {
+        x = (x * 10 + usize::from(digit - b'0')).min(200);
+    }
+    x
 }
 
 /// With pitch as the models have it: up is positive.
@@ -231,20 +240,9 @@ fn sprintf(vm: &mut Vm) -> Result<Vec<u8>, Fault> {
         while let Some(flag) = rest.next_if(|c| b"#0- +".contains(c)) {
             spec.flags.push(flag);
         }
-        let mut number = || {
-            let mut x = 0;
-            while let Some(digit) = rest.next_if(u8::is_ascii_digit) {
-                x = (x * 10 + usize::from(digit - b'0')).min(200);
-            }
-            x
-        };
-        spec.width = number();
+        spec.width = digits(&mut rest);
         if rest.next_if_eq(&b'.').is_some() {
-            let mut x = 0;
-            while let Some(digit) = rest.next_if(u8::is_ascii_digit) {
-                x = (x * 10 + usize::from(digit - b'0')).min(200);
-            }
-            spec.precision = Some(x);
+            spec.precision = Some(digits(&mut rest));
         }
         // h: the argument is a float; l: a whole number
         let mut float = None;

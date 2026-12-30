@@ -430,7 +430,7 @@ impl State {
             velocity: vm.ev(ent, vm.field("velocity"))?,
             onground: flags & ON_GROUND != 0,
             jump_held: whole(vm.ef(ent, vm.field("pmove_flags"))?) & JUMP_HELD != 0,
-            waterjumptime: vm.ef(ent, water)?.max(0.0).min(2.0),
+            waterjumptime: vm.ef(ent, water)?.clamp(0.0, 2.0),
             kind: if kind == FLY || kind == NOCLIP {
                 PmType::Fly
             } else {
