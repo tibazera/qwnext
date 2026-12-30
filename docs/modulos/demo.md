@@ -1,5 +1,7 @@
 # Módulo `demo`: gravação QWD e filtro de comandos
 
+**Port Rust:** `rust/crates/qwcore/src/demo/` implementa gravação, filtros, playback QWD/MVD/QTV, timers e momentos. Ver [contratos e validação Rust](rust.md#etapa-07-demos-e-reprodução-headless).
+
 **Arquivos:** `src/demo/qwd.h`, `qwd.cpp`, `stuff_filter.h`, `stuff_filter.cpp`
 
 **Referência:**

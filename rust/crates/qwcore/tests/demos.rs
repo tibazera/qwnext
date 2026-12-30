@@ -391,3 +391,98 @@ fn recording_strips_downloads_and_stuffed_packet_commands() {
     .unwrap();
     assert_eq!(parser.zext(), 128);
 }
+
+#[test]
+fn status_search_does_not_skip_submillisecond_qwd_records() {
+    let mut w = QwdWriter::new(Vec::new());
+    w.packet(0.0, &packet(&[3, 0, 100], 1)).unwrap();
+    w.packet(0.0002, &packet(&[3, 0, 50], 2)).unwrap();
+    w.packet(0.0004, &packet(&[3, 0, 100], 3)).unwrap();
+    let mut d = DemoPlayer::from_qwd(w.finish(0.001).unwrap());
+    let search = StatusSearch::parse(&["demo_jump_status".into(), "h<60".into()]).unwrap();
+    assert!(
+        d.seek_status(&search, 0.01, &AtomicBool::new(false))
+            .unwrap()
+    );
+    assert_eq!(d.parser.stats[0], 50);
+    assert!(d.time() < 0.0003);
+}
+#[test]
+fn writer_propagates_io_failure_and_invalid_watch_is_rejected() {
+    struct Broken;
+    impl std::io::Write for Broken {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    let mut writer = QwdWriter::new(Broken);
+    assert!(writer.set(0.0, 1, 1).is_err());
+    let mut d = DemoPlayer::from_mvd(Vec::new());
+    d.parser.watched = Some(32);
+    assert!(d.advance(0.0).is_err());
+}
+#[test]
+fn live_qtv_waits_for_whole_records_then_finishes_on_eof() {
+    use qwcore::net::qtv::QtvAddress;
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+        sync::mpsc,
+        thread,
+        time::{Duration, Instant},
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let (phase_tx, phase_rx) = mpsc::channel();
+    let (resume_tx, resume_rx) = mpsc::channel();
+    let (end_tx, end_rx) = mpsc::channel();
+    let worker = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        let mut head = Vec::new();
+        let mut byte = [0];
+        while !head.ends_with(b"\n\n") {
+            stream.read_exact(&mut byte).unwrap();
+            head.push(byte[0]);
+        }
+        let bytes = record(100, 6, &[3, 0, 99]);
+        stream.write_all(b"QTVSV 1\nBEGIN: synthetic\n\n").unwrap();
+        stream.write_all(&bytes[..4]).unwrap();
+        phase_tx.send(()).unwrap();
+        resume_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        stream.write_all(&bytes[4..]).unwrap();
+        end_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    });
+    let stream = QtvStream::connect(
+        QtvAddress::parse(&address.to_string()).unwrap(),
+        "test".into(),
+        String::new(),
+    )
+    .unwrap();
+    let mut d = DemoPlayer::live(stream, 0.05).unwrap();
+    phase_rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    d.advance(1.0).unwrap();
+    assert_eq!(d.time(), 0.0);
+    assert_eq!(d.parser.stats[0], 0);
+    assert!(!d.finished());
+    resume_tx.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while d.parser.stats[0] != 99 {
+        assert!(Instant::now() < deadline);
+        d.advance(0.01).unwrap();
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert!(!d.finished());
+    end_tx.send(()).unwrap();
+    while !d.finished() {
+        assert!(Instant::now() < deadline);
+        d.advance(0.01).unwrap();
+        thread::sleep(Duration::from_millis(2));
+    }
+    worker.join().unwrap();
+}

@@ -184,9 +184,9 @@ impl ItemClock {
         let Some(word) = words.next() else {
             return false;
         };
-        if word == "matchstart" {
-            self.clear();
-            return true;
+        // The reference reads this token with %7s; longer words are not timer records.
+        if word.len() > 7 {
+            return false;
         }
         let Some(entity) = words
             .next()

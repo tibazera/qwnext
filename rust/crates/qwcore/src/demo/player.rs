@@ -377,6 +377,9 @@ impl DemoPlayer {
         result
     }
     fn advance_inner(&mut self, dt: f64) -> Result<(), DemoError> {
+        if self.parser.watched.is_some_and(|slot| slot >= 32) {
+            return Err(DemoError::new("invalid watched player"));
+        }
         if !dt.is_finite() || dt < 0.0 || !(self.clock + dt).is_finite() {
             return Err(DemoError::new("invalid demo clock step"));
         }
@@ -443,7 +446,12 @@ impl DemoPlayer {
                 if let Some(server) = &self.parser.server
                     && !server.spectator
                 {
-                    self.parser.players[usize::from(server.player)].angles = self.view;
+                    let player = self
+                        .parser
+                        .players
+                        .get_mut(usize::from(server.player))
+                        .ok_or_else(|| DemoError::new("invalid demo player slot"))?;
+                    player.angles = self.view;
                 }
             }
         }
@@ -745,7 +753,17 @@ impl DemoPlayer {
                 .parser
                 .serverinfo
                 .get(b"teamplay".as_slice())
-                .is_some_and(|v| v.iter().any(|c| matches!(c, b'1'..=b'9')));
+                .is_some_and(|v| {
+                    let mut digits = v
+                        .iter()
+                        .copied()
+                        .skip_while(u8::is_ascii_whitespace)
+                        .peekable();
+                    if matches!(digits.peek(), Some(b'+' | b'-')) {
+                        digits.next();
+                    }
+                    digits.take_while(u8::is_ascii_digit).any(|c| c != b'0')
+                });
             self.damage_done.push_back(DamageDone {
                 at: self.parser.players[usize::from(to) - 1].origin,
                 damage,

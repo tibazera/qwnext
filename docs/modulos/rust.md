@@ -29,9 +29,41 @@ Dados de texto Quake são `Vec<u8>`, não UTF-8: nomes podem conter bytes arbitr
 
 ## Integração das próximas etapas
 
-### Etapa 07 em implementação
+### Etapa 07: demos e reprodução headless
 
-`demo/` acrescenta QWD tipado (reader/writer), filtro incremental de comandos, gravação filtrada, limites MVD/gzip, relógios KTX, playback QWD/MVD/QTV e agregação de momentos. `Parser::parse_one` permite aplicar eventos da demo antes de ler a próxima mensagem, preservando a ordem de `fullserverinfo`/negociação. O comando `qwnext --demo PATH` executa playback headless e imprime um resumo. Este checkpoint tem 76 testes locais, fmt/Clippy e release aprovados; a comparação diferencial e a validação remota da etapa 07 ainda estão em andamento.
+`demo/` acrescenta QWD tipado (reader/writer), filtro incremental de comandos, gravação filtrada, limites MVD/gzip, relógios KTX, playback QWD/MVD/QTV e agregação de momentos.
+
+| API | Contrato |
+|---|---|
+| `qwd::{QwdReader, QwdWriter, Record, Kind}` | Fontes/sinks genéricos `Read`/`Write`, caminhos `Path`, layout little-endian incluindo padding e viewangles; pacotes de até 65.536 bytes; erros de I/O propagados |
+| `stuff_filter::StuffFilter` | Acumula comandos fragmentados; preserva separadores/aspas/comentários; remove `packet` e nomes com `$`; overflow de 8 KiB invalida a gravação |
+| `recording::record_packet` | Decodifica uma vez, aplica filtro, remove downloads, preserva header e demais bytes; callbacks recebem parser/evento entre mensagens; caller fornece outgoing sequence/frame history |
+| `mvd::{probe, gunzip}` | Identifica somente registros completos, tipos dirigidos/máscara e dem_set; gzip usa `miniz_oxide` existente, limite de tamanho/expansão da referência |
+| `player::DemoPlayer` | Arquivo QWD/MVD, bytes em memória ou QTV; pause, clock, `next_time`, length, seek e busca por `StatusSearch` |
+| `item_clock::ItemClock` | Timers/taken/drop/bp/expire KTX, histórico limitado e ordenação de itens de volta |
+| `moments::{MomentFinder, read_obituary}` | Powerups, sequências de frags, pickups, posições e os 74 padrões de mortes da referência |
+| `player::demo_moments` | Varre a demo em passos de 0,25 s, respeita cancelamento e reúne eventos/posições para a timeline |
+
+`Parser::parse_one` aplica um comando por vez. Assim `fullserverinfo`, mudanças de mapa e timers são processados antes de ler o próximo comando do mesmo pacote. A API `parse` anterior continua consumindo o pacote inteiro.
+
+O player mantém stats por destinatário no MVD e suprime prints de outros jogadores e cópias repetidas no mesmo instante. Hidden damage, usuários QTV e estatísticas de armas ficam em `DemoPlayer::{damage_done, qtv_users, weapon_stats}`. `parser` expõe estado de mundo; `items` expõe timers. Os prints são normalizados como na referência.
+
+QTV aguarda registros completos, compensa deriva em até 5% (ou 4× com atraso acima de 5 s), espera o buffer escolhido, drena dados finais após EOF e termina no fim da partida. Compaction remove bytes já consumidos acima de 1 MiB. Arquivos MVD carregam/descomprimem em worker: `arriving()` é a consulta sem bloqueio; `advance` e `length` aguardam o carregamento se chamados antes de terminar. MVD em memória compartilha o buffer com a origem de seek, evitando duplicar a demo inteira.
+
+Seek de arquivo/bytes recria o estado e reproduz desde o começo; deve ser executado fora do render thread para demos longas. Não há seek/busca acelerada de QTV ao vivo. `seek_status` reutiliza `client::script::StatusSearch` e avança até o próximo registro sem pular estados menores que 1 ms.
+
+Validação local: 79 testes, fmt/Clippy sem avisos e release. O diferencial tem 138 checks de snapshots QWD/MVD/gzip/QTV, bytes de gravação, filtros, timers, mortes e momentos. Os testes adicionais cobrem truncamentos, falha de escrita, caminhos Unicode, pause/seek, destinatários MVD, hidden damage e QTV TCP incremental local. O CI executa os testes em Windows/Linux e o diferencial C++ no Linux.
+
+```sh
+# Dentro de rust/: executável headless, sem janela nem dados Quake
+cargo run -p qwnext --release -- --demo /caminho/arquivo.mvd
+cargo build -p qwcore --examples --locked
+# Na raiz (ajustar build e remover .exe no Linux)
+cmake --build build/win --target qwnext-demo-reference --parallel 4
+python tools/compat/check_demo.py --reference build/win/qwnext-demo-reference.exe --candidate rust/target/debug/examples/demo.exe
+```
+
+Limites explícitos: registros QWD com timestamps não finitos e clock steps inválidos retornam erro; arquivos MVD têm limite de 1 GiB. A duração MVD considera registros completos; o C++ pode contar o header de um último registro cortado. Gzip danificado volta como bytes originais, como no C++; CRC do gzip não é validado por esse helper. O filtro segue `cl_curlybraces 0`, mesma limitação da referência. O erro de arquivo/scan é um `Result`, em vez de um player inválido ou uma timeline parcial silenciosa. Não foram usadas demos comerciais/servidores públicos nem medidos FPS ou latência de jogo.
 
 ### Retomada da etapa 06
 

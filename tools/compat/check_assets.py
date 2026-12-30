@@ -10,11 +10,12 @@ def main():
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--candidate', type=Path, required=True)
     parser.add_argument('--label', default='assets')
+    parser.add_argument('--argument', action='append', default=[])
     args = parser.parse_args()
 
-    ref = subprocess.run([str(args.reference.resolve())], check=True,
+    ref = subprocess.run([str(args.reference.resolve()), *args.argument], check=True,
                          capture_output=True, text=True).stdout
-    cand = subprocess.run([str(args.candidate.resolve())], check=True,
+    cand = subprocess.run([str(args.candidate.resolve()), *args.argument], check=True,
                           capture_output=True, text=True).stdout
     if ref != cand:
         diff = ''.join(difflib.unified_diff(
