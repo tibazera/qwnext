@@ -486,3 +486,23 @@ fn live_qtv_waits_for_whole_records_then_finishes_on_eof() {
     }
     worker.join().unwrap();
 }
+
+#[test]
+fn status_search_finds_state_on_the_last_demo_timestamp() {
+    let mut writer = QwdWriter::new(Vec::new());
+    writer.packet(0.0, &packet(&[3, 0, 100], 1)).unwrap();
+    writer.packet(0.1, &packet(&[3, 0, 0], 2)).unwrap();
+    let mut d = DemoPlayer::from_qwd(writer.finish(0.1).unwrap());
+    let search = StatusSearch::parse(&["demo_jump_status".into(), "h<1".into()]).unwrap();
+    assert!(
+        d.seek_status(&search, 1.0, &AtomicBool::new(false))
+            .unwrap()
+    );
+    assert!(d.finished());
+    let mut empty = DemoPlayer::from_mvd(Vec::new());
+    assert!(
+        !empty
+            .seek_status(&search, 1.0, &AtomicBool::new(false))
+            .unwrap()
+    );
+}

@@ -346,11 +346,11 @@ impl DemoPlayer {
         self.paused = false;
         let result = (|| {
             self.advance(0.0)?;
-            while !self.finished && self.clock <= until && !cancel.load(Ordering::Relaxed) {
-                if search.holds(&self.parser.stats) {
+            while self.clock <= until && !cancel.load(Ordering::Relaxed) {
+                if self.parser.incoming_sequence != 0 && search.holds(&self.parser.stats) {
                     return Ok(true);
                 }
-                if self.clock >= until {
+                if self.finished || self.clock >= until {
                     return Ok(false);
                 }
                 let dt = (self.next_time() - self.clock)
