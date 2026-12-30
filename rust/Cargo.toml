@@ -16,6 +16,7 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 qwcore = { path = "crates/qwcore" }
 qwrender = { path = "crates/qwrender" }
 raw-window-handle = "0.6"
+ureq = { version = "3", default-features = false }
 winit = "0.30"
 
 [workspace.lints.rust]

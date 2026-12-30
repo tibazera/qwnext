@@ -12,6 +12,29 @@ pub fn readable(s: &[u8]) -> String {
         .collect()
 }
 
+/// What the server printed, as a line to show. Empty = nothing for the eyes.
+pub fn print_line(level: u8, text: &[u8]) -> String {
+    if level != 3 {
+        return readable(text);
+    }
+    if text.windows(7).any(|w| w == b"#inlay#") {
+        return String::new(); // ezQuake's table of the team, sent as chat
+    }
+    // a carriage return: what follows takes the place of the name
+    let shown = match text.iter().rposition(|&c| c == b'\r') {
+        Some(at) if text[at..].iter().any(|c| !b"\r\n".contains(c)) => &text[at + 1..],
+        _ => text,
+    };
+    let braces = |c: &u8| matches!(c, b'{' | b'}');
+    readable(
+        &shown
+            .iter()
+            .copied()
+            .filter(|c| !braces(c))
+            .collect::<Vec<_>>(),
+    )
+}
+
 /// For a charset font, which has every glyph: those that are not ASCII become U+E000 + byte.
 pub fn glyphs(s: &[u8]) -> String {
     s.iter()
@@ -26,6 +49,14 @@ pub fn glyphs(s: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chat_as_a_line() {
+        assert_eq!(print_line(2, b"{a}\r\n"), "{a}");
+        assert_eq!(print_line(3, b"(name): \rnick {x}\n"), "nick x");
+        assert_eq!(print_line(3, b"name: hi\r\n"), "name: hi");
+        assert_eq!(print_line(3, b"name: #inlay#x\n"), "");
+    }
 
     #[test]
     fn red_text_and_specials() {

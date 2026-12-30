@@ -150,20 +150,26 @@ impl Motion {
         let old_fade = fade(self.now - self.taken);
         // When the packet was due: one every step, pulled a little towards each arrival. Taken as they come, the jitter of the
         // network would look like things speeding up and slowing down.
-        let gap = f64::from((newest - self.sequence).max(1));
+        // The records of an MVD have the clock of the server on them, and our numbers.
+        let gap = if p.mvd {
+            1.0
+        } else {
+            f64::from((newest - self.sequence).max(1))
+        };
         let due = self.packet + self.step * gap;
-        self.packet = if self.packets == 0 || (p.now - due).abs() > 0.1 {
+        self.packet = if self.packets == 0 || p.mvd || (p.now - due).abs() > 0.1 {
             p.now
         } else {
             due + (p.now - due) * 0.1
         };
         if self.packets != 0 && p.now - self.arrival < 0.25 {
-            self.step += ((p.now - self.arrival) / gap - self.step) * 0.05;
+            let pull = if p.mvd { 0.3 } else { 0.05 };
+            self.step += ((p.now - self.arrival) / gap - self.step) * pull;
         }
         self.step = self.step.clamp(0.002, 0.1);
         // Entities only move when the server runs its physics, which is not once per packet; it says when that was.
         let (mut stamp, mut shift) = (self.packet, 0.0);
-        if p.ext.fte & FTE_ACCURATE_TIMINGS != 0 && p.stats[STAT_TIME] > 0 {
+        if !p.mvd && p.ext.fte & FTE_ACCURATE_TIMINGS != 0 && p.stats[STAT_TIME] > 0 {
             stamp = f64::from(p.stats[STAT_TIME]) * 0.001;
             let off = self.packet - stamp;
             self.offset = if (off - self.offset).abs() > 0.25 {
@@ -585,6 +591,26 @@ mod tests {
         assert_eq!(m.entity(40, [0.0; 3], [0.0; 3]).origin[0], 5000.0);
         // one that the packet does not have is where it is said to be
         assert_eq!(m.entity(41, [7.0; 3], [0.0; 3]).origin, [7.0; 3]);
+    }
+
+    #[test]
+    fn a_recording_of_the_server_moves_evenly_too() {
+        let mut p = Parser::new();
+        p.mvd = true;
+        let mut m = Motion::default();
+        let mut last = 0.0;
+        for i in 1..60 {
+            let start = f64::from(i) * 0.05;
+            packet(&mut p, i, start, i as f32 * 5.0);
+            for k in 0..5 {
+                m.frame(&p, start + f64::from(k) * 0.01, false, None);
+                let x = m.entity(40, [i as f32 * 5.0, 0.0, 0.0], [0.0; 3]).origin[0];
+                if i > 30 {
+                    assert!((x - last - 1.0).abs() < 0.05, "{i} {k}: {last} {x}");
+                }
+                last = x;
+            }
+        }
     }
 
     #[test]

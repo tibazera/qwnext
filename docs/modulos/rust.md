@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor e a cena (`qwcore::client`), o desenho em Vulkan (`qwrender`) e a janela (`qwnext`). O programa já entra num servidor e joga ou assiste, com um HUD provisório. Ainda não há som, menus, configurações nem download de mapas.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor e a cena (`qwcore::client`), as gravações (`qwcore::demo`), o desenho em Vulkan (`qwrender`) e a janela (`qwnext`). O programa já entra num servidor e joga ou assiste, com um HUD provisório. Ainda não há som, menus nem configurações, e a janela ainda não abre gravações.
 
 ## Arquivos
 
@@ -14,7 +14,8 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore/src/proto` | Protocolo 28 e extensões: ver [Protocolo](#protocolo) |
 | `rust/crates/qwcore/src/world` | Mapas, colisão e movimento: ver [Mapas e movimento](#mapas-e-movimento) |
 | `rust/crates/qwcore/src/fs` | Arquivos soltos, PAK e PK3: ver [Arquivos, rede e sessão](#arquivos-rede-e-sessão) |
-| `rust/crates/qwcore/src/net` | UDP, netchan e lista de servidores |
+| `rust/crates/qwcore/src/net` | UDP, netchan, lista de servidores e mapas da web |
+| `rust/crates/qwcore/src/demo` | Leitura e escrita de gravações: ver [Gravações e downloads](#gravações-e-downloads) |
 | `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas e cena |
 | `rust/crates/qwrender` | Desenho em Vulkan: ver [Imagem e janela](#imagem-e-janela) |
 | `rust/crates/qwnext` | O programa: janela, teclado, mouse e HUD provisório |
@@ -53,6 +54,7 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 **Dependências**
 - Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
 - `miniz_oxide`: descompacta os `.pk3` (deflate). É Rust puro, sem `unsafe`; no C++ quem faz isso é a `stb_image`.
+- `ureq`: baixa mapas por HTTPS, no lugar da WinHTTP e do `curl` do C++. É síncrono e pequeno. No Windows usa o TLS do sistema (`native-tls`), que não exige compilar C; nos outros, `rustls`.
 - `ash`: as funções do Vulkan 1.3 como elas são, carregadas em tempo de execução. O renderizador do C++ também chama o Vulkan direto, então o port é linha a linha, sem outra camada no meio. Só em `qwrender`.
 - `ash-window` e `raw-window-handle`: criam a superfície do Vulkan na janela de cada sistema. Só em `qwrender`.
 - `winit`: janela, teclado e mouse sem aceleração. É Rust puro, então compila sem instalar nada; a SDL3 do C++ exigiria compilar C. Só em `qwnext`. A escolha final para janela, controle e áudio é da etapa 12.
@@ -117,7 +119,27 @@ qwnext HOST:PORTA --basedir PASTA --headless --play --seconds 14  # joga sozinho
 
 `PASTA` é a que tem `id1` e `qw`. Com `--play` o programa corre e pula sozinho e compara onde a predição termina com a resposta do servidor: use num servidor local, não num público.
 
-Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação, proxies, busca de rota, CSQC, QTV e SafeStrafe.
+Ainda não portados: proxies, busca de rota, CSQC, QTV e SafeStrafe.
+
+## Gravações e downloads
+
+As regras estão em [demo.md](demo.md) e [fs.md](fs.md). O que é próprio do Rust:
+
+| C++ | Rust |
+|---|---|
+| `demo/player.h`: `DemoPlayer` | `demo::DemoPlayer`: `open`, `advance`, `seek`, `pause`, `set_speed`, `watch`, `parser`, `now` |
+| `demo/qwd.h` | `demo::qwd::{read, QwdWriter}` |
+| `record` e `stop` de `client/live.h` | `Session::{record, stop_record, is_recording}` |
+| `fs/download.h`: `Download`, `saveMap` | `fs::download::{Download, save_map}` |
+| `MapDownload` (web) | `net::mirror::MapFetch`, em outra thread, com progresso e cancelamento |
+
+- `demo::report` toca uma gravação até o fim sem janela e escreve o que há nela.
+- Um mapa que falta é pedido ao servidor; `Session::download` diz quanto já veio. Se o servidor não o der, a sessão o procura nos endereços de `Options::mirrors`; o C++ não faz isso ao entrar.
+- Só entram mapas: nome de arquivo simples, até 64 MiB e com cabeçalho de BSP. O arquivo é gravado com outro nome e só no fim recebe o seu.
+- Também tocam, ao contrário do C++: `.qwd.gz`, `.qwd` de ezQuake compilado com `ANTILAG` (comando 4 bytes maior) e `.qwd` gravados com CSQC, sem o que só a CSQC desenha.
+- Se um comando do servidor não couber no filtro da gravação, ela acaba e a partida segue; no C++ a sessão cai.
+
+Ainda não portados: relógio dos itens, momentos marcados por busca, QTV e download de skins e da CSQC.
 
 ## Imagem e janela
 
@@ -148,6 +170,8 @@ As teclas aparecem em `qwnext` sem argumentos e ainda não podem ser trocadas.
 | `qwcore::world` | Os mesmos casos de `tests/test_main.cpp` num mapa montado à mão nos três formatos; mapas cortados em cada byte e com cada byte trocado |
 | `rust/parity/world.sh [SEED] [VOLTAS] [BSP...]` | Os mesmos mapas, traços e comandos no C++ e no Rust, comparando cada número até o último bit. Sem mapas, inventa 60, sem material comercial; parte deles é danificada de propósito |
 | `qwcore::{fs, net, client}` | Arquivos e pacotes montados à mão, inclusive cortados e danificados |
+| `qwcore::demo` | Gravações montadas à mão, cortadas e danificadas; voltar e avançar termina no mesmo estado que tocar |
+| `rust/parity/demo.sh PASSO ARQUIVOS...` | As mesmas gravações no C++ e no Rust, comparando o estado inteiro a cada passo. O repositório não tem gravações: use as suas |
 | `qwrender` | Shaders compilados das fontes atuais; níveis de textura; um retângulo desenhado sem janela, onde houver Vulkan |
 | `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão; sem os arquivos do Quake, diz o que falta |
 
@@ -156,6 +180,8 @@ As teclas aparecem em `qwnext` sem argumentos e ainda não podem ser trocadas.
 - A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
 - A comparação com o C++ roda só em Linux (precisa de `g++`). Em outro sistema, seno e cosseno podem diferir no último bit, como já acontece entre builds do C++.
 - A leitura de arquivos e a sessão não têm comparação automática com o C++ no repositório: foram conferidas à mão, a leitura contra o C++ em pastas reais e a sessão contra um MVDSV com KTX.
+- Gravar, baixar em blocos e baixar do modo antigo foram conferidos à mão contra um MVDSV com KTX.
+- Gravações de servidores com mais de 2048 entidades são recusadas nas duas versões (`MAX_EDICTS`).
 - A imagem não tem comparação automática com o C++: foi conferida à mão contra o `qwnext-view` em dm3, dm4 e dm6.
 - A janela só foi testada no Windows.
 - Não há pacote nem instalador do programa em Rust (etapa 22).

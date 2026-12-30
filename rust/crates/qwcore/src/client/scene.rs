@@ -166,6 +166,9 @@ pub fn held_models(names: &[Vec<u8>], is_here: impl Fn(&[u8]) -> bool) -> Vec<Ve
     names.iter().map(known).collect()
 }
 
+/// The stat with the model at the bottom of the view.
+const SEEN_WEAPON: usize = 2;
+
 struct Builder<'a> {
     p: &'a Parser,
     m: &'a Motion,
@@ -252,6 +255,28 @@ impl Builder<'_> {
         }
     }
 
+    /// The number of the weapon in the hands. An MVD does not say it, only what the player sees.
+    fn held(&self, slot: usize) -> usize {
+        const SEEN: [&[u8]; 8] = [
+            b"progs/v_axe.mdl",
+            b"progs/v_shot.mdl",
+            b"progs/v_shot2.mdl",
+            b"progs/v_nail.mdl",
+            b"progs/v_nail2.mdl",
+            b"progs/v_rock.mdl",
+            b"progs/v_rock2.mdl",
+            b"progs/v_light.mdl",
+        ];
+        let said = usize::from(self.p.player_states[slot].weapon);
+        if !self.p.mvd {
+            return said;
+        }
+        let model = self.model(self.p.player_stats[slot][SEEN_WEAPON]);
+        SEEN.iter()
+            .position(|v| *v == model)
+            .map_or(said, |i| i + 1)
+    }
+
     fn players(&mut self) {
         let p = self.p;
         let now = self.m.now();
@@ -284,10 +309,8 @@ impl Builder<'_> {
                 skin: s.skinnum,
                 colors: own.then(|| colors_of(&p.players[j].userinfo)),
             };
-            let held = self
-                .vwep
-                .get(usize::from(s.weapon))
-                .filter(|_| s.weapon > 0);
+            let number = self.held(j);
+            let held = self.vwep.get(number).filter(|_| number > 0);
             if let Some(held) = held.filter(|h| own && !h.is_empty() && !empty_hands.is_empty()) {
                 if held != b"-" {
                     let weapon = Entity {
@@ -476,6 +499,19 @@ mod tests {
             (s.entities[0].colors, s.entities[1].colors),
             (None, Some([4, 13]))
         );
+    }
+
+    #[test]
+    fn an_mvd_tells_the_weapon_by_what_the_player_sees() {
+        let mut p = game();
+        p.mvd = true;
+        p.vwep = [&b"progs/vwplayer.mdl"[..], b"", b"", b"progs/w_shot2.mdl"]
+            .map(<[u8]>::to_vec)
+            .to_vec();
+        p.models.push(b"progs/v_shot2.mdl".to_vec());
+        p.player_stats[0][SEEN_WEAPON] = p.models.len() as i32 - 1;
+        let s = scene(&p, Some(1));
+        assert_eq!(s.entities[0].model, b"progs/w_shot2.mdl");
     }
 
     #[test]

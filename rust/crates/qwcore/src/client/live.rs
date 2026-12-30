@@ -1,18 +1,22 @@
 //! The session with a server: joins, goes through the signon of each map, sends a move every few ms and reads what comes.
-//! Not here yet: downloads, recording, proxies, the search for a better route, and client-side games.
+//! Not here yet: proxies, the search for a better route, skins from the server, and client-side games.
 
 use std::collections::VecDeque;
 use std::fmt;
 use std::net::SocketAddrV4;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use self::record::{Moment, Recorder};
 use super::predict::{Pending, slot};
 use crate::fs::Vfs;
+use crate::fs::download::{self, Download};
+use crate::net::mirror::{MIRRORS, MapFetch};
 use crate::net::netchan::Netchan;
 use crate::net::udp::{OUT_OF_BAND, Socket, resolve};
 use crate::proto::checksum::{block_sequence_crc_byte, crc_block};
+use crate::proto::consts::svc::PACKETENTITIES;
 use crate::proto::consts::*;
 use crate::proto::msg::{Reader, Writer};
 use crate::proto::svc::{self, Host, Parser};
@@ -20,12 +24,18 @@ use crate::proto::text::readable;
 use crate::scan::{Scan, is_space};
 use crate::world::{BadMap, Vec3, checksums, client_checksum};
 
+mod record;
+
 /// How long the signon of a map may take.
 const SIGNON: Duration = Duration::from_secs(20);
 /// Prints and lines of the log kept for whoever takes them.
 const MAX_KEPT: usize = 512;
 /// The packets of about the last second, for the loss and the ping.
 const TRIPS: usize = 77;
+/// Chunks of a download asked for in one packet: what ezQuake asks for.
+const CHUNKS: usize = 30;
+/// A chunk that comes outside the channel: `n`, this, the number of the download, `svc_download`, the number of the chunk.
+const CHUNK_MARK: &[u8] = b"n\\chunk";
 
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -47,6 +57,10 @@ pub struct Options {
     pub msec: u8,
     /// Without a packet, it gives up after this.
     pub patience: Duration,
+    /// Downloads in chunks, when the server has them; without, one small block for each answer.
+    pub chunked: bool,
+    /// Where a map is looked for when the server does not give it: see [`MIRRORS`]. Empty = nowhere.
+    pub mirrors: Vec<String>,
 }
 
 impl Default for Options {
@@ -63,6 +77,8 @@ impl Default for Options {
             rate: 25000,
             msec: 13,
             patience: Duration::from_secs(15),
+            chunked: true,
+            mirrors: MIRRORS.map(str::to_owned).to_vec(),
         }
     }
 }
@@ -83,7 +99,10 @@ pub enum Error {
     Silence(Duration),
     /// The signon did not end in time; with the last thing that the server said.
     Signon(String),
-    MissingMap(String),
+    /// It is not here, and could not be downloaded.
+    MissingMap(String, download::Error),
+    /// It was downloaded, and still cannot be read.
+    UnreadableMap(String),
     BadMap(String, BadMap),
     /// A list without the map.
     NoMap,
@@ -103,7 +122,8 @@ impl fmt::Display for Error {
             Error::Disconnected(why) => write!(f, "the server disconnected us: {why}"),
             Error::Silence(time) => write!(f, "nothing from the server for {} s", time.as_secs()),
             Error::Signon(said) => write!(f, "could not join in {} s: {said}", SIGNON.as_secs()),
-            Error::MissingMap(map) => write!(f, "{map} is not here, and downloads are not ready"),
+            Error::MissingMap(map, why) => write!(f, "{map} is not here: {why}"),
+            Error::UnreadableMap(map) => write!(f, "{map} was downloaded and cannot be read"),
             Error::BadMap(map, why) => write!(f, "{map}: {why}"),
             Error::NoMap => f.write_str("the server named no map"),
             Error::CommandTooLong(text) => write!(f, "too long for one packet: {text}"),
@@ -117,6 +137,7 @@ impl std::error::Error for Error {
         match self {
             Error::Socket(e) => Some(e),
             Error::BadMap(_, e) => Some(e),
+            Error::MissingMap(_, e) => Some(e),
             Error::Protocol(e) => Some(e),
             _ => None,
         }
@@ -137,6 +158,18 @@ pub struct LogLine {
 pub struct Print {
     pub level: u8,
     pub text: String,
+}
+
+/// A map on its way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    /// As `maps/dm6.bsp`.
+    pub name: String,
+    pub percent: u8,
+    /// Bytes.
+    pub received: u64,
+    /// Bytes of it all, when somebody told.
+    pub total: Option<u64>,
 }
 
 /// Of about the last second.
@@ -179,6 +212,15 @@ struct Link {
     /// The game was running when "changing" came.
     settled: bool,
     map_changes: u32,
+
+    download: Option<Download>,
+    /// As ezQuake's `chunked_download_number`: it tells the late chunks of another download.
+    download_number: i32,
+    /// The map that the server did not give, and why, from the web.
+    fetch: Option<(MapFetch, download::Error)>,
+    /// The map downloaded in this signon: never twice.
+    fetched: Option<String>,
+    recorder: Recorder,
 
     said: String,
     prints: Vec<Print>,
@@ -279,6 +321,69 @@ impl Link {
         self.stage = Stage::Asked;
     }
 
+    fn downloading(&self) -> bool {
+        self.download.is_some() || self.fetch.is_some()
+    }
+
+    fn start_download(&mut self, name: &[u8]) {
+        match Download::new(name) {
+            Ok(download) => {
+                let line = format!("download {}", download.name());
+                self.log("download", format!("{} is not here", download.name()));
+                self.download = Some(download);
+                self.send_command(line.as_bytes());
+            }
+            Err(e) => self.fail(Error::MissingMap(readable(name), e)),
+        }
+    }
+
+    /// The server does not give the map: maybe the web does.
+    fn download_failed(&mut self, name: &str, why: download::Error) {
+        self.log("download", format!("{name}: {why}"));
+        let (base, mirrors) = (self.options.base.clone(), self.options.mirrors.clone());
+        let web = matches!(why, download::Error::Folder(_) | download::Error::Save(_));
+        if !web
+            && !mirrors.is_empty()
+            && let Ok(fetch) = MapFetch::start(base, name.as_bytes(), mirrors)
+        {
+            self.log("download", format!("{name}: looking for it on the web"));
+            self.fetch = Some((fetch, why));
+        } else {
+            self.fail(Error::MissingMap(name.to_owned(), why));
+        }
+    }
+
+    /// The map is here: on with the signon, unless the game went to another map meanwhile.
+    fn downloaded(&mut self, parser: &Parser, name: String) {
+        self.log("download", format!("{name} is here"));
+        self.fetched = Some(name);
+        self.signon_start = Instant::now();
+        if self.reconnect.is_none()
+            && let Err(e) = self.enter_map(parser)
+        {
+            self.fail(e);
+        }
+    }
+
+    fn poll_fetch(&mut self, parser: &Parser) {
+        let Some((fetch, _)) = &mut self.fetch else {
+            return;
+        };
+        self.signon_start = Instant::now(); // it has limits of its own
+        let Some(end) = fetch.poll() else { return };
+        let Some((fetch, why)) = self.fetch.take() else {
+            return;
+        };
+        let name = fetch.name().to_owned();
+        match end {
+            Ok(()) => self.downloaded(parser, name),
+            Err(e) => {
+                self.log("download", format!("{name}: {e}"));
+                self.fail(Error::MissingMap(name, why));
+            }
+        }
+    }
+
     fn command_from_server(&mut self, parser: &mut Parser, line: &[u8]) {
         let (word, rest) = first_word(line);
         let next = first_word(rest).0.to_ascii_lowercase();
@@ -323,6 +428,13 @@ impl Link {
                 self.stage = Stage::Begun;
                 self.send_command(format!("begin {}", parser.servercount).as_bytes());
             }
+            // No map change in the middle of a download: "new" now would make the server queue the signon on top of the file and
+            // drop us. The old count in our "prespawn" starts the new signon.
+            b"reconnect" if self.downloading() => {
+                self.log("signon", "the map changes after the download");
+                self.reconnect = Some(Instant::now());
+            }
+            b"changing" if self.downloading() => {}
             b"reconnect" => {
                 // A command of the signon with the old count makes the server start the new one by itself, and a "new" on top
                 // would queue two. In the middle of the game there is none on its way: ask at once.
@@ -352,7 +464,13 @@ impl Link {
         let map = parser.models.get(1).ok_or(Error::NoMap)?;
         let name = readable(map);
         let file = Vfs::new(&self.options.base, &parser.gamedir).read(map);
-        let file = file.ok_or_else(|| Error::MissingMap(name.clone()))?;
+        let Some(file) = file else {
+            if self.fetched.as_ref() == Some(&name) {
+                return Err(Error::UnreadableMap(name));
+            }
+            self.start_download(map);
+            return Ok(());
+        };
         let sums = checksums(&file).map_err(|e| Error::BadMap(name.clone(), e))?;
         let sum = client_checksum(&name, sums.geometry) as i32;
         self.log("signon", format!("map {name}, checksum {sum}"));
@@ -394,6 +512,10 @@ impl Host for Link {
         }
         self.leave_game(); // a new map, even when no "changing" came first
         self.stage = Stage::Loading;
+        self.recorder.new_map();
+        self.download = None; // one belongs to one map
+        self.fetch = None;
+        self.fetched = None;
         self.new_pending = false;
         self.reconnect = None;
         self.send_command(format!("soundlist {} 0", parser.servercount).as_bytes());
@@ -410,6 +532,61 @@ impl Host for Link {
             self.send_command(more.as_bytes());
         } else if let Err(e) = self.enter_map(parser) {
             self.fail(e);
+        }
+    }
+
+    fn download(&mut self, parser: &mut Parser, message: &svc::Download<'_>) {
+        let Some(download) = &mut self.download else {
+            return; // never asked for
+        };
+        let chunked = !matches!(message, svc::Download::Classic { .. });
+        if matches!(message, svc::Download::Announced { total: 0.., .. }) && download.is_waiting() {
+            self.download_number += 1;
+        }
+        let result = download.take(message);
+        let (ask, done) = (download.is_classic(), download.is_done());
+        match result {
+            Ok(news) => {
+                if news {
+                    self.signon_start = Instant::now(); // only what really comes keeps the signon waiting
+                }
+                if ask {
+                    self.send_command(b"nextdl");
+                }
+                if !done {
+                    return;
+                }
+            }
+            Err(why) => {
+                if chunked {
+                    self.send_command(b"stopdownload"); // it may still be sending
+                }
+                if let Some(download) = self.download.take() {
+                    self.download_failed(download.name(), why);
+                }
+                return;
+            }
+        }
+        let Some(download) = self.download.take() else {
+            return;
+        };
+        if chunked {
+            // For MVDSV "stopdownload" would also empty the queue of the demos that we asked for.
+            let version = parser.serverinfo.get(&b"*version"[..]);
+            let version = version.map_or(&b""[..], Vec::as_slice);
+            let ours =
+                version.windows(5).any(|w| w == b"MVDSV") || version.starts_with(b"EZQUAKE ");
+            let end = if ours {
+                format!("nextdl -1 100 {}", self.download_number)
+            } else {
+                "stopdownload".to_owned()
+            };
+            self.send_command(end.as_bytes());
+        }
+        let name = download.name().to_owned();
+        match download.save(&self.options.base, &parser.gamedir) {
+            Ok(()) => self.downloaded(parser, name),
+            Err(why) => self.download_failed(&name, why),
         }
     }
 
@@ -492,8 +669,12 @@ fn join(
             let mut announced = Extensions::default();
             while let (Ok(id), Ok(offered)) = (r.u32(), r.u32()) {
                 match id {
-                    // no chunked downloads until there are downloads
-                    PROTO_FTE => announced.fte = offered & SUPPORTED.fte & !FTE_CHUNKED_DOWNLOADS,
+                    PROTO_FTE => {
+                        announced.fte = offered & SUPPORTED.fte;
+                        if !options.chunked {
+                            announced.fte &= !FTE_CHUNKED_DOWNLOADS;
+                        }
+                    }
                     PROTO_FTE2 => announced.fte2 = offered & SUPPORTED.fte2,
                     PROTO_MVD1 => announced.mvd1 = offered & SUPPORTED.mvd1,
                     _ => {}
@@ -627,6 +808,11 @@ impl Session {
             reconnect: None,
             settled: false,
             map_changes: 0,
+            download: None,
+            download_number: 0,
+            fetch: None,
+            fetched: None,
+            recorder: Recorder::default(),
             said: String::new(),
             prints: Vec::new(),
             log: Vec::new(),
@@ -675,6 +861,47 @@ impl Session {
 
     pub fn take_log(&mut self) -> Vec<LogLine> {
         std::mem::take(&mut self.link.log)
+    }
+
+    /// The map being downloaded, for the screen.
+    pub fn download(&self) -> Option<Progress> {
+        if let Some(d) = &self.link.download {
+            return Some(Progress {
+                name: d.name().to_owned(),
+                percent: d.percent(),
+                received: d.received() as u64,
+                total: d.total().map(|t| t as u64),
+            });
+        }
+        let (fetch, _) = self.link.fetch.as_ref()?;
+        let (received, total) = (fetch.received(), fetch.total());
+        let percent = total.map_or(0, |t| (received.min(t) * 100 / t) as u8);
+        Some(Progress {
+            name: fetch.name().to_owned(),
+            percent,
+            received,
+            total,
+        })
+    }
+
+    /// Records the game into a new `.qwd` from now on, maps after this one too, until [`Session::stop_record`] or the end of
+    /// the session. In the middle of a map it begins with the next whole frame.
+    pub fn record(&mut self, path: &Path) -> std::io::Result<()> {
+        let loading = matches!(self.link.stage, Stage::Loading | Stage::Begun);
+        let time = self.now() as f32;
+        self.link.recorder.begin(path, time, loading)?;
+        self.link
+            .log("demo", format!("recording {}", path.display()));
+        Ok(())
+    }
+
+    /// Ends the recording, and tells whether all of it was written.
+    pub fn stop_record(&mut self) -> std::io::Result<()> {
+        self.link.recorder.end()
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.link.recorder.is_on()
     }
 
     /// A line for the server (say, say_team, commands of KTX). Before the game runs it is dropped.
@@ -793,11 +1020,23 @@ impl Session {
             parser.valid_sequence = 0;
         }
         let base = parser.valid_sequence;
-        let delta = active && base != 0;
+        // while recording every frame comes whole, as ezQuake does it
+        let delta = active && base != 0 && !self.link.recorder.is_on();
         parser.frames[slot(sequence)].delta_sequence = if delta { base } else { -1 };
         if delta {
             w.u8(clc::DELTA);
             w.u8(base as u8);
+        }
+        let time = self.link.start.elapsed().as_secs_f32();
+        let command = &self.sent[slot(sequence)];
+        self.link.recorder.command(time, msec, command);
+        let number = self.link.download_number;
+        if let Some(download) = &mut self.link.download {
+            let percent = download.percent();
+            for chunk in download.due(CHUNKS, Instant::now()) {
+                w.u8(clc::STRINGCMD);
+                w.str(format!("nextdl {chunk} {percent} {number}"));
+            }
         }
         let packet = self.link.chan.transmit(&w.buf);
         self.link.socket.send(self.link.server, &packet);
@@ -806,6 +1045,7 @@ impl Session {
     /// Sends what is due and reads one packet, waiting for it up to `wait`. False: none came. An error is
     /// the end of the session.
     pub fn step(&mut self, wait: Duration) -> Result<bool, Error> {
+        self.link.poll_fetch(&self.parser);
         let now = Instant::now();
         let active = self.is_active();
         if now >= self.next_send {
@@ -822,11 +1062,14 @@ impl Session {
         if !active && now - self.link.signon_start > SIGNON {
             return Err(Error::Signon(self.link.said.clone()));
         }
-        if self.link.reconnect.is_some_and(|due| now >= due) {
+        if !self.link.downloading() && self.link.reconnect.is_some_and(|due| now >= due) {
             self.link.reconnect = None;
             self.link.request_new();
         }
         let wait = wait.min(self.next_send.saturating_duration_since(now));
+        if let Some(why) = self.link.error.take() {
+            return Err(why); // of the download from the web
+        }
         let Some((from, data)) = self.link.socket.receive(wait) else {
             let patience = self.link.options.patience;
             if self.last_received.elapsed() > patience {
@@ -840,6 +1083,9 @@ impl Session {
         let data = data.to_vec();
         self.last_received = Instant::now();
         match data.strip_prefix(&OUT_OF_BAND) {
+            Some(rest) if rest.starts_with(CHUNK_MARK) => {
+                self.read_chunk(&rest[CHUNK_MARK.len()..])
+            }
             Some([b'n', text @ ..]) => {
                 self.link.said = plain_text(text);
                 for line in text.split(|&c| c == b'\n') {
@@ -850,6 +1096,24 @@ impl Session {
             None => self.read_packet(&data)?,
         }
         self.link.error.take().map_or(Ok(true), Err)
+    }
+
+    /// `number`, `svc_download`, one chunk. What is late or cut is dropped: it is asked for again.
+    fn read_chunk(&mut self, data: &[u8]) {
+        let current = self.link.download.as_ref();
+        if current.is_none_or(Download::is_waiting)
+            || self.parser.ext.fte & FTE_CHUNKED_DOWNLOADS == 0
+            || data.len() != 4 + 1 + 4 + svc::CHUNK_SIZE
+        {
+            return;
+        }
+        let mut r = Reader::new(data);
+        let ours = r.i32() == Ok(self.link.download_number)
+            && r.u8() == Ok(crate::proto::consts::svc::DOWNLOAD);
+        // never an announcement: those come in the channel
+        if ours && r.clone().i32().is_ok_and(|chunk| chunk >= 0) {
+            _ = self.parser.read_download(&mut r, &mut self.link);
+        }
     }
 
     fn read_packet(&mut self, data: &[u8]) -> Result<(), Error> {
@@ -863,6 +1127,8 @@ impl Session {
         }
         let parser = &mut self.parser;
         let (valid, choked, turns) = (parser.valid_sequence, parser.choked, parser.set_angle_count);
+        let whole = |p: &Parser| p.rd_resets + p.counts[usize::from(PACKETENTITIES)];
+        let frames = whole(parser);
         parser.now = self.link.start.elapsed().as_secs_f64();
         parser.turn_kind = 0;
         parser
@@ -876,6 +1142,24 @@ impl Session {
         let turned = parser.turn_kind != 0 && parser.set_angle_count != turns;
         let choked = (parser.choked - choked) as i32;
         let new_frame = parser.valid_sequence != 0 && parser.valid_sequence != valid;
+        let moment = Moment {
+            time: self.link.start.elapsed().as_secs_f32(),
+            outgoing,
+            acknowledged,
+        };
+        let (loading, active) = match self.link.stage {
+            Stage::Loading | Stage::Begun => (true, false),
+            Stage::Asked => (false, false),
+            Stage::Active => (false, true),
+        };
+        let whole = active && whole(&self.parser) != frames;
+        let (header, link) = (data.len() - message.len(), &mut self.link);
+        let kept = link
+            .recorder
+            .packet(data, header, &self.parser, &moment, loading, whole);
+        if let Err(e) = kept {
+            link.log("demo", format!("the recording ended: {e}"));
+        }
         if turned {
             self.turn_sent();
         }
