@@ -39,7 +39,9 @@ O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, ma
 
 `probe::best_ports` e `find_proxy_route` são chamadas de worker, não do render thread. São canceláveis e drenam respostas entre envios para não incluir atraso artificial de fila na medição. `best_ports` preserva o socket inicial salvo ganho mínimo de 1 ms; limita a chamada a 64 portas/16 rodadas. Descoberta usa até 1.024 candidatos e 128 proxies, valida remetentes e escolhe até dois hops com penalidade de 3 ms por hop.
 
-Validação local da retomada: 64 testes, Clippy/fmt e release passaram; 145 snapshots diferenciais C++ × Rust cobrem netchan, QTV, browser e rotas. Os testes TCP/UDP usam apenas loopback: header fragmentado, payload binário, desafio/resposta sintético, comandos, favoritos, remetente falso, timeout de refresh, probes e cancelamento. Isso não mede latência real nem valida servidores públicos; a integração de uma sessão jogável fica para as próximas etapas.
+Validação local da retomada: 65 testes, Clippy/fmt e release passaram; 145 snapshots diferenciais C++ × Rust cobrem netchan, QTV, browser e rotas. Os testes TCP/UDP usam apenas loopback: header fragmentado, payload binário, desafio/resposta sintético, comandos, favoritos, remetente falso, timeout de refresh, probes e cancelamento. Isso não mede latência real nem valida servidores públicos; a integração de uma sessão jogável fica para as próximas etapas.
+
+Etapa 06 concluída na revisão `7c60c4d`, com [CI Rust Windows/Linux aprovado](https://github.com/tibazera/qwnext/actions/runs/52853777478). O trabalho local interrompido foi preservado e integrado a `rust` em `8337004`; a validação diferencial entrou em `bd81fc7`. `UdpSocket::new` já faz bind efêmero; `bind_port` constrói um socket com porta explícita, diferença de API em relação ao C++ que deve ser respeitada pelos consumidores.
 
 Comparação de rede, após compilar os examples Cargo e o alvo CMake:
 

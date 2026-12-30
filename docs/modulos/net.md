@@ -4,6 +4,8 @@
 
 **Referência:** `net_chan.c` do Quake/ezQuake (`Netchan_Transmit`, `Netchan_Process`).
 
+**Port Rust:** `rust/crates/qwcore/src/net/`; contratos de UDP/netchan, QTV, browser e probes, comandos de comparação e limites estão em [rust.md](rust.md#retomada-da-etapa-06). O cliente C++ segue como referência jogável.
+
 ## 1. `udp`: socket IPv4
 
 | API | Comportamento |
