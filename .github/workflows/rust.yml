@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "src/proto/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "src/proto/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -42,3 +42,8 @@ jobs:
         run: |
           parity/proto.sh 1 300
           parity/proto.sh ${{ github.run_number }}00 300
+      - name: Same as the C++ maps and movement
+        if: runner.os == 'Linux'
+        run: |
+          parity/world.sh 1 20
+          parity/world.sh ${{ github.run_number }}00 20

@@ -5,7 +5,7 @@ use super::replacement::check_edict;
 use super::*;
 use crate::proto::consts::*;
 use crate::proto::info;
-use crate::proto::scan::is_space;
+use crate::scan::is_space;
 
 /// The only sounds a server may play by command, the cues of KTX. Never run a command of a server or a recording.
 const CUES: [&str; 3] = [

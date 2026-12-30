@@ -7,6 +7,5 @@ mod chktbl;
 pub mod consts;
 pub mod info;
 pub mod msg;
-mod scan;
 pub mod svc;
 pub mod text;

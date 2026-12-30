@@ -2,6 +2,8 @@
 //! Each migration stage adds its own module here. The rules they share are in `docs/modulos/rust.md`.
 
 pub mod proto;
+mod scan;
+pub mod world;
 
 /// The version of the client, as `project()` in `CMakeLists.txt`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

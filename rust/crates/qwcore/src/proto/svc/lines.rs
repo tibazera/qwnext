@@ -4,7 +4,7 @@
 use super::{DamageDone, Parser, TeamInfo, WeaponStat};
 use crate::proto::consts::{CLIENT_Z_EXT, MAX_CLIENTS};
 use crate::proto::info;
-use crate::proto::scan::{Scan, atoi, is_space};
+use crate::scan::{Scan, atoi, is_space};
 
 fn slot(number: i32) -> Option<usize> {
     usize::try_from(number).ok().filter(|&n| n < MAX_CLIENTS)

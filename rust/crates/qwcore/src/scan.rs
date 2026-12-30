@@ -1,10 +1,10 @@
 //! Reads the numbers and words of a line, as the `sscanf` calls of the C++ client do.
 //! Numbers are decimal; one that does not fit stays at the limit of its type.
 
-pub(super) struct Scan<'a>(pub &'a [u8]);
+pub(crate) struct Scan<'a>(pub &'a [u8]);
 
 /// C's `isspace`; Rust's own test leaves the vertical tab out.
-pub(super) fn is_space(c: u8) -> bool {
+pub(crate) fn is_space(c: u8) -> bool {
     matches!(c, b' ' | b'\t'..=b'\r')
 }
 
@@ -52,7 +52,14 @@ impl<'a> Scan<'a> {
         i32::try_from(value.clamp(i32::MIN.into(), i32::MAX.into())).ok()
     }
 
+    /// As `%f`: an exponent without a number, as in `1e`, is no match.
     pub fn float(&mut self) -> Option<f32> {
+        let value = self.leading_float()?;
+        (!matches!(self.0, [b'e' | b'E', ..])).then_some(value)
+    }
+
+    /// As `strtof`: reads as much as makes a number.
+    pub fn leading_float(&mut self) -> Option<f32> {
         self.spaces();
         let start = self.sign(0);
         let whole = self.digits(start);
@@ -80,7 +87,7 @@ impl<'a> Scan<'a> {
 }
 
 /// `atoi`: 0 when there is no number.
-pub(super) fn atoi(text: &[u8]) -> i32 {
+pub(crate) fn atoi(text: &[u8]) -> i32 {
     Scan(text).int().unwrap_or(0)
 }
 
@@ -94,6 +101,8 @@ mod tests {
         assert_eq!(s.int(), Some(-12));
         assert_eq!(s.float(), Some(35.0));
         assert_eq!(s.literal(b"x"), Some(()));
+        assert_eq!(Scan(b"1e+").float(), None);
+        assert_eq!(Scan(b"1e+").leading_float(), Some(1.0));
         assert_eq!(s.float(), Some(0.5));
         assert_eq!(s.word(4), Some(&b"rock"[..]));
         assert_eq!(s.word(9), Some(&b"et"[..]));
