@@ -9,7 +9,7 @@ fn main() {
         println!(" {} {}", sha1_hex(&bytes), sha3_hex(&bytes));
     }
     println!(
-        "{}",
+        "{}<end>",
         String::from_utf8_lossy(&rcon_line(b"synthetic", b"  status  \"now\"\n", 123456))
     );
 }

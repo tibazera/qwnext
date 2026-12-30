@@ -9,5 +9,5 @@ int main() {
         for (int sequence : {-1, 0, 7, 1020, 65537}) std::cout << ' ' << unsigned(qw::blockSequenceCrcByte(bytes.data(), bytes.size(), sequence));
         std::cout << ' ' << qw::sha1Hex(text) << ' ' << qw::sha3Hex(text) << '\n';
     }
-    std::cout << qw::rconLine("synthetic", "  status  \"now\"\n", 123456) << '\n';
+    std::cout << qw::rconLine("synthetic", "  status  \"now\"\n", 123456) << "<end>\n";
 }
