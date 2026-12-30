@@ -2361,7 +2361,7 @@ int main(int argc, char** argv) {
             if (!blank(v)) {
                 std::string t;
                 if (qw::Settings::parseTheme(v, t) && screens->setTheme(t)) { settings.menuTheme = t; saveSettings(); }
-                else console.print("menu_theme: no such theme (cinematica, esports, industrial, classico)");
+                else console.print("menu_theme: no such theme (cinematica, esports, industrial, qwleague, classico)");
             }
             console.print("menu_theme " + settings.menuTheme);
             return;
@@ -2976,8 +2976,8 @@ int main(int argc, char** argv) {
             settings.showHud = true;
             saveSettings();
         } else if (c == "hud_style") {
-            if (const std::string v = rest(); v == "placas" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas (plates), simples (simple), original or ezquake");
+            if (const std::string v = rest(); v == "placas" || v == "league" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
+            else if (!blank(v)) console.print("hud_style: placas (plates), league (flat panels), simples (simple), original or ezquake");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();

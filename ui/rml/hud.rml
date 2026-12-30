@@ -3,6 +3,7 @@
 <title>hud</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
 <link type="text/template" href="broadcast.rml"/>
+<link type="text/rcss" href="../themes/qwleague/hud.rcss"/>
 <style>
 /* In-game HUD: top line (paused or connecting, the clock of a demo), the player's status bar (health, armour, ammo, weapons,
    powerups) when there is one, the scoreboard while Tab is held, and the frame counter. */
@@ -96,6 +97,26 @@ slot.active .k { color: #ffc894; }
 #ppoder pw { display: flex; align-items: center; height: 60dp; padding: 0 16dp 0 8dp; margin-right: 8dp; decorator: ninepatch(painel, painel-m); }
 #ppoder img { height: 46dp; width: auto; }
 #ppoder span { display: block; margin-left: 8dp; font-family: Oxanium; font-weight: bold; font-size: 18dp; color: #f4f6fa; }
+/* hud_style league: the same pieces as the steel plates, as flat dark panels with thin borders (the look of the "qwleague" menu theme). */
+.flat .plate { decorator: none; background-color: #0c0c10d8; border: 1dp #2a2a33; border-radius: 12dp; }
+.flat .plate .val { font-family: "Saira Condensed"; font-weight: 900; font-size: 44dp; line-height: 50dp; color: #ededee; }
+.flat #pvida .sep { background-color: #2a2a33; }
+.flat #pvida .val.low, .flat #pmun .val.low { color: #ff3050; }
+.flat #pvida .val.over { color: #4aa3ff; }
+.flat #pvida .val.green { color: #34d977; }
+.flat #pvida .val.yellow { color: #f5b400; }
+.flat #pvida .val.red { color: #ff5a3c; }
+.flat #pvida .val.none { color: #5c5c66; }
+.flat slot { box-sizing: border-box; decorator: none; background-color: #14141a; border: 1dp #2a2a33; border-radius: 8dp; }
+.flat slot.owned { decorator: none; background-color: #1d1d24; border-color: #3a3a45; }
+.flat slot.active { decorator: none; background-color: #ff3b1f30; border-color: #ff3b1f; }
+.flat slot .k { font-family: JetBrainsMono; font-size: 10dp; color: #5c5c66; }
+.flat slot .q { font-family: JetBrainsMono; font-size: 12dp; color: #5c5c66; }
+.flat slot.owned .k { color: #858590; }
+.flat slot.owned .q { color: #ededee; }
+.flat slot.active .k { color: #ff5a3c; }
+.flat #ppoder pw { decorator: none; background-color: #0c0c10d8; border: 1dp #2a2a33; border-left: 3dp #ff3b1f; border-radius: 8dp; }
+.flat #ppoder span { font-family: "Saira Condensed"; font-size: 19dp; letter-spacing: 1.5dp; text-transform: uppercase; color: #ededee; }
 
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; max-height: 74%; overflow: hidden; transform-origin: 50% 0;
           background-color: #0c0b0bf2; border: 1dp #5a4434; border-top: 3dp #ff8c1a; }
@@ -208,7 +229,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <span id="player" data-if="player != ''">{{ player }}</span>
   <span id="clock" data-if="clock != ''">{{ clock }}</span>
 </div>
-<div data-if="bar &amp;&amp; art &amp;&amp; health > -1">
+<div data-if="bar &amp;&amp; art &amp;&amp; health > -1" data-class-flat="flat">
   <div id="ppoder"><pw data-for="p : powers"><img data-attr-src="p.icon"/><span>{{ p.name }}</span></pw></div>
   <div id="pvida" class="plate">
     <span class="pic"><img data-attr-src="health_icon"/></span>

@@ -1340,3 +1340,5 @@ Recorded matches: yours, and those of the QuakeWorld hub. A click plays one. = P
 Run a course against the clock. Your tries stay here, to watch again and to race against. = Corra um percurso contra o relógio. Suas corridas ficam aqui para rever e tentar bater.
 Watch live matches with score, map and cameras, as on TV. To play, go to Servers. = Assista a partidas ao vivo com placar, mapa e câmeras, como na TV. Para jogar, vá em Servidores.
 From another Quake, or from the start = Trazer de outro Quake, ou recomeçar
+Local game = Jogo local
+Select a map = Escolha um mapa

@@ -2,6 +2,7 @@
 <head>
 <title>console</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
+<link type="text/rcss" href="../themes/qwleague/hud.rcss"/>
 <style>
 /* Drop-down console (` key). Newest line at the bottom, input line under it. */
 #con { position: absolute; left: 0; right: 0; top: 0; height: 45%; background-color: #070a0ef2;
