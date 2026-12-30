@@ -7,9 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+fontdue.workspace = true
 qwcore.workspace = true
 qwrender.workspace = true
 winit.workspace = true
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

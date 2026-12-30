@@ -6,6 +6,7 @@ mod game;
 mod headless;
 mod hud;
 mod picture;
+mod ui;
 mod window;
 
 use std::path::{Path, PathBuf};
