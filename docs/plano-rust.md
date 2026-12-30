@@ -24,7 +24,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 
 | Nº | Etapa | Depende de | Status | Responsável | Branch / PR |
 |---|---|---|---|---|---|
-| 01 | Fundação Cargo e CI Windows/Linux | — | Em andamento | @felipemarkkes | `rust-etapa-01-felipe` |
+| 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
 | 02 | Inventário de recursos e corpus de referência | — | Livre | — | — |
 | 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
 | 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
