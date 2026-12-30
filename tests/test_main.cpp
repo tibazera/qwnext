@@ -1760,7 +1760,8 @@ static void testVisualCvars() {
         assert(importEzCfg(colors).commands.empty());
         assert(importEzCfg(colors + "r_fastturb 1\n").commands == (std::vector<std::string>{"r_fastturb 1", "r_watercolor 20 50 120", "r_lavacolor 80 0 0"}));
         assert(importEzCfg("r_fastsky 1\n" + colors).commands == (std::vector<std::string>{"r_fastsky 1", "r_skycolor 0 0 0"}));
-        assert(importEzCfg("con_notifylines 5\ncl_predict_buffer 0\ncl_chasecam 1\n").commands == (std::vector<std::string>{"_con_notifylines 5", "cl_predict_buffer 0", "cl_chasecam 1"}));
+        assert(importEzCfg("con_notifylines 5\ncl_predict_buffer 0\ncl_chasecam 1\n").commands == (std::vector<std::string>{"_con_notifylines 5", "cl_predict_buffer 0", "cl_chasecam 0"}));
+        assert(importEzCfg("cl_chasecam 0\n").commands == std::vector<std::string>{"cl_chasecam 1"});  // ezQuake: 1 is first person, 0 behind the player
     }
     assert(importEzCfg("gl_gamma \"0.5\"\ncl_model_bobbing 0\n", {}).commands == (std::vector<std::string>{"gamma 0.50", "set cl_model_bobbing \"0\""}));
     const auto im = importEzCfg("crosshairsize 1\ncrosshair 4\ncrosshaircolor \"255 20 20\"\ncrosshairimage 7\ncl_gibfilter 1\n", {}).commands;

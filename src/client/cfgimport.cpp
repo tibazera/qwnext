@@ -20,7 +20,7 @@ static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 // Settings with the name and the values they have in ezQuake.
 static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
-                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch", "cl_chasecam",
+                                    "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch",
                                     "cl_nopred_weapon", "cl_predict_weaponsound", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_buffer", "cl_predict_smoothview"};
 
 // ezQuake paints with these only where r_fastturb or r_fastsky is on: without it they are a file's untouched defaults.
@@ -107,6 +107,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "gl_colorlights" && w.size() == 2) r.commands.push_back(std::string("r_colorlights ") + (on ? "1" : "0"));
             else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (std::atof(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
             else if (key == "ruleset" && w.size() == 2 && std::count(rulesetNames().begin(), rulesetNames().end(), lowerName(v))) r.commands.push_back("ruleset " + lowerName(v));
+            else if (key == "cl_chasecam" && w.size() == 2) r.commands.push_back(std::string("cl_chasecam ") + (on ? "0" : "1"));  // the other way round there: 1 is through the eyes
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + v);
             else if (key == "crosshaircolor" && Settings::crossColorOf(v) >= Settings::kOwnColor) r.commands.push_back("crosshaircolor " + v);
             else if (key == "msg_trigger" && (w.size() == 3 || w.size() == 5)) r.commands.push_back("msg_trigger " + w[1] + " " + quote(w[2]) + (w.size() == 5 ? " " + w[3] + " " + w[4] : ""));
