@@ -90,6 +90,7 @@ pub fn of_game(
 ) -> Result<(), Failure> {
     let mut r = Renderer::offscreen(size)?;
     let mut game = Game::new(session, base, fov, 1.0, &mut r)?;
+    game.sound.set_muted(true);
     let start = Instant::now();
     let mut frames = 0;
     while start.elapsed() < time || !game.is_shown() {

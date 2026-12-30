@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwnext", "crates/qwrender"]
+members = ["crates/qwcore", "crates/qwnext", "crates/qwrender", "crates/qwsound"]
 
 [workspace.package]
 version = "0.1.6"  # the same as project() in CMakeLists.txt; a test compares them
@@ -12,9 +12,11 @@ publish = false
 [workspace.dependencies]
 ash = "0.38"
 ash-window = "0.13"
+cpal = "0.18"
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 qwcore = { path = "crates/qwcore" }
 qwrender = { path = "crates/qwrender" }
+qwsound = { path = "crates/qwsound" }
 raw-window-handle = "0.6"
 winit = "0.30"
 

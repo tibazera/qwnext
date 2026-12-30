@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "src/client/sound.*", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "src/world/**", "src/fs/**", "src/client/sound.*", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -27,6 +27,9 @@ jobs:
         run: |
           rustup toolchain install
           rustc -Vv
+      - name: Headers of ALSA
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
@@ -47,3 +50,8 @@ jobs:
         run: |
           parity/world.sh 1 20
           parity/world.sh ${{ github.run_number }}00 20
+      - name: Same as the C++ sounds
+        if: runner.os == 'Linux'
+        run: |
+          parity/sound.sh 1 20
+          parity/sound.sh ${{ github.run_number }}00 20

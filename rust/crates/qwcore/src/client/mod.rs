@@ -7,3 +7,4 @@ pub mod motion;
 pub mod particles;
 pub mod predict;
 pub mod scene;
+pub mod sound;

@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 qwcore.workspace = true
 qwrender.workspace = true
+qwsound.workspace = true
 winit.workspace = true
 
 [lints]
