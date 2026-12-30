@@ -4,7 +4,9 @@
 pub mod camera;
 pub mod config;
 pub mod console;
+pub mod csqc_host;
 pub mod defaults;
+pub mod gameside;
 pub mod live;
 pub mod look;
 pub mod motion;

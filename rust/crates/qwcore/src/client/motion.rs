@@ -371,7 +371,7 @@ impl Motion {
     }
 
     /// The other players stop a player too, where they are drawn (`CL_SetSolidPlayers`).
-    fn add_players(&self, p: &Parser, to: &mut Solids) {
+    pub(super) fn add_players(&self, p: &Parser, to: &mut Solids) {
         for (j, s) in p.player_states.iter().enumerate() {
             let solid = if p.zext() & Z_EXT_PF_SOLID != 0 {
                 s.flags & PF_SOLID != 0
@@ -392,15 +392,19 @@ impl Motion {
 
 /// Stairs: the eye climbs after the feet, faster the farther behind it is.
 #[derive(Clone, Copy, Debug, Default)]
-struct Stairs {
+pub(super) struct Stairs {
     /// How high the eye has climbed.
-    z: f32,
+    pub z: f32,
     /// How far below its place that leaves it.
     crouch: f32,
 }
 
 impl Stairs {
-    fn step(&mut self, feet: f32, onground: bool, dt: f32) -> f32 {
+    pub fn at(z: f32) -> Stairs {
+        Stairs { z, crouch: 0.0 }
+    }
+
+    pub fn step(&mut self, feet: f32, onground: bool, dt: f32) -> f32 {
         if onground && feet > self.z {
             self.z = (self.z + dt * (20.0 * (feet - self.z)).max(100.0)).min(feet);
             self.z = self.z.max(feet - 20.0);
