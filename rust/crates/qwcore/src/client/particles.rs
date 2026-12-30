@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::look::Look;
 use crate::proto::svc::{Parser, TempEvent};
 use crate::world::{Vec3, mdl};
 
@@ -42,6 +43,23 @@ struct Trail {
     at: Vec3,
     /// How far it still is to the next particle.
     left: f32,
+}
+
+/// `r_explosiontype`: another effect in place of an explosion, or none.
+fn as_wanted(e: &TempEvent, kind: u8) -> Option<TempEvent> {
+    let mut e = *e;
+    if e.kind == Some(3) {
+        (e.kind, e.count) = match kind {
+            1 | 10 => return None,
+            2 => (Some(11), 0),
+            3 => (Some(13), 0),
+            4 => (Some(12), 32),
+            5 => (Some(2), 14),
+            6 => (Some(4), 0),
+            _ => (e.kind, e.count),
+        };
+    }
+    Some(e)
 }
 
 #[derive(Default)]
@@ -166,14 +184,19 @@ impl Particles {
     }
 
     /// The effects that came since the last time, and the movement of all of them until `now`. Once per frame.
-    pub fn frame(&mut self, p: &Parser, now: f64) {
+    pub fn frame(&mut self, p: &Parser, now: f64, look: &Look) {
         if self.seen > p.temp_event_count {
             self.seen = 0;
         }
         let fresh = (p.temp_event_count - self.seen).min(p.temp_events.len() as u64) as usize;
         self.seen = p.temp_event_count;
         for e in p.temp_events.range(p.temp_events.len() - fresh..) {
-            self.effect(e);
+            if let Some(e) = as_wanted(e, look.explosion_type) {
+                self.effect(&e);
+            }
+        }
+        if look.particles == 0 {
+            self.live.clear();
         }
         self.run(now);
     }
@@ -281,21 +304,29 @@ mod tests {
     fn an_explosion_is_seen_once_and_ends() {
         let mut p = Parser::new();
         p.add_effect(3, [0.0; 3], 1.0);
+        let mut look = Look::default();
         let mut all = Particles::default();
-        all.frame(&p, 1.0);
+        all.frame(&p, 1.0, &look);
         assert_eq!(all.live().len(), 1024);
-        all.frame(&p, 1.1);
+        all.frame(&p, 1.1, &look);
         assert_eq!(all.live().len(), 1024);
         assert!(all.live().iter().any(|p| p.at[0].abs() > 20.0));
         for i in 0..20 {
-            all.frame(&p, 1.1 + 0.1 * f64::from(i));
+            all.frame(&p, 1.1 + 0.1 * f64::from(i), &look);
         }
         assert!(all.live().is_empty());
         p.add_effect(3, [0.0; 3], 3.1);
-        all.frame(&p, 3.1);
+        all.frame(&p, 3.1, &look);
         assert_eq!(all.live().len(), 1024);
-        all.frame(&p, 0.5);
+        all.frame(&p, 0.5, &look);
         assert!(all.live().is_empty(), "the clock went back");
+        look.set("r_explosiontype", "4");
+        p.add_effect(3, [0.0; 3], 4.0);
+        all.frame(&p, 4.0, &look);
+        assert_eq!(all.live().len(), 640);
+        look.set("r_particles", "0");
+        all.frame(&p, 4.0, &look);
+        assert!(all.live().is_empty());
     }
 
     #[test]

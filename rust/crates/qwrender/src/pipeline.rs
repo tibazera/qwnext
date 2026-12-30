@@ -58,32 +58,37 @@ pub(crate) struct Pipelines {
     pub world: vk::Pipeline,
     /// Only plain walls and models: shorter, and the depth test comes first.
     pub plain: vk::Pipeline,
+    /// What one sees through: over what is there, and without hiding what comes after it.
+    pub glass: vk::Pipeline,
     pub overlay: vk::Pipeline,
-    /// The textures repeat; the lightmap does not; the overlay shows its texels.
+    /// The textures repeat, those of the walls with less detail if so asked; the lightmap does not; the overlay shows its texels.
     pub repeat: vk::Sampler,
+    pub walls: vk::Sampler,
     pub light: vk::Sampler,
     pub exact: vk::Sampler,
 }
 
 impl Pipelines {
-    pub fn new(gpu: &Gpu, color: vk::Format) -> Result<Pipelines, Error> {
+    pub fn new(gpu: &Gpu, color: vk::Format, style: Style) -> Result<Pipelines, Error> {
         let mut p = Pipelines {
             layout: vk::PipelineLayout::null(),
             world: vk::Pipeline::null(),
             plain: vk::Pipeline::null(),
+            glass: vk::Pipeline::null(),
             overlay: vk::Pipeline::null(),
             repeat: vk::Sampler::null(),
+            walls: vk::Sampler::null(),
             light: vk::Sampler::null(),
             exact: vk::Sampler::null(),
         };
-        let made = p.make(gpu, color);
+        let made = p.make(gpu, color, style);
         if made.is_err() {
             p.destroy(gpu);
         }
         made.map(|()| p)
     }
 
-    fn make(&mut self, gpu: &Gpu, color: vk::Format) -> Result<(), Error> {
+    fn make(&mut self, gpu: &Gpu, color: vk::Format, style: Style) -> Result<(), Error> {
         let sets = [gpu.picture_layout, gpu.picture_layout, gpu.uniform_layout];
         let push = [vk::PushConstantRange {
             stage_flags: STAGES,
@@ -96,20 +101,29 @@ impl Pipelines {
         // SAFETY: the set layouts are alive; `info` lives through the call.
         self.layout = unsafe { gpu.device.create_pipeline_layout(&info, None) }
             .during("the pipeline layout")?;
-        self.world = self.pipeline(gpu, color, Kind::World)?;
-        self.plain = self.pipeline(gpu, color, Kind::Plain)?;
-        self.overlay = self.pipeline(gpu, color, Kind::Overlay)?;
+        self.world = self.pipeline(gpu, color, Kind::World, style.samples)?;
+        self.plain = self.pipeline(gpu, color, Kind::Plain, style.samples)?;
+        self.glass = self.pipeline(gpu, color, Kind::Glass, style.samples)?;
+        self.overlay = self.pipeline(gpu, color, Kind::Overlay, vk::SampleCountFlags::TYPE_1)?;
 
         let smooth = vk::Filter::LINEAR;
         let repeat = vk::SamplerAddressMode::REPEAT;
         let clamp = vk::SamplerAddressMode::CLAMP_TO_EDGE;
-        self.repeat = sampler(gpu, smooth, repeat, gpu.anisotropy.min(8.0))?;
-        self.light = sampler(gpu, smooth, clamp, 1.0)?;
-        self.exact = sampler(gpu, vk::Filter::NEAREST, clamp, 1.0)?;
+        let anisotropy = gpu.anisotropy.min(style.anisotropy as f32);
+        self.repeat = sampler(gpu, smooth, repeat, anisotropy, 0.0)?;
+        self.walls = sampler(gpu, smooth, repeat, anisotropy, style.level as f32)?;
+        self.light = sampler(gpu, smooth, clamp, 1.0, 0.0)?;
+        self.exact = sampler(gpu, vk::Filter::NEAREST, clamp, 1.0, 0.0)?;
         Ok(())
     }
 
-    fn pipeline(&self, gpu: &Gpu, color: vk::Format, kind: Kind) -> Result<vk::Pipeline, Error> {
+    fn pipeline(
+        &self,
+        gpu: &Gpu,
+        color: vk::Format,
+        kind: Kind,
+        samples: vk::SampleCountFlags,
+    ) -> Result<vk::Pipeline, Error> {
         let overlay = kind == Kind::Overlay;
         let (vert, frag) = if overlay {
             (UI_VERT, UI_FRAG)
@@ -187,16 +201,16 @@ impl Pipelines {
         let raster = vk::PipelineRasterizationStateCreateInfo::default()
             .front_face(vk::FrontFace::CLOCKWISE)
             .line_width(1.0);
-        let samples = vk::PipelineMultisampleStateCreateInfo::default()
-            .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+        let samples =
+            vk::PipelineMultisampleStateCreateInfo::default().rasterization_samples(samples);
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
             .depth_test_enable(!overlay)
-            .depth_write_enable(!overlay)
+            .depth_write_enable(!overlay && kind != Kind::Glass)
             .depth_compare_op(vk::CompareOp::LESS);
-        // the colours of the overlay come multiplied by their opacity
+        // these colours come multiplied by their opacity
         let blend = [vk::PipelineColorBlendAttachmentState::default()
             .color_write_mask(vk::ColorComponentFlags::RGBA)
-            .blend_enable(overlay)
+            .blend_enable(overlay || kind == Kind::Glass)
             .src_color_blend_factor(vk::BlendFactor::ONE)
             .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
             .src_alpha_blend_factor(vk::BlendFactor::ONE)
@@ -211,7 +225,11 @@ impl Pipelines {
         let colors = [color];
         let mut target = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(&colors)
-            .depth_attachment_format(DEPTH);
+            .depth_attachment_format(if overlay {
+                vk::Format::UNDEFINED
+            } else {
+                DEPTH
+            });
         let info = [vk::GraphicsPipelineCreateInfo::default()
             .stages(&stages)
             .vertex_input_state(&input)
@@ -240,10 +258,10 @@ impl Pipelines {
     pub fn destroy(&mut self, gpu: &Gpu) {
         // SAFETY: the caller waited for the device; a null handle is let pass.
         unsafe {
-            for s in [self.repeat, self.light, self.exact] {
+            for s in [self.repeat, self.walls, self.light, self.exact] {
                 gpu.device.destroy_sampler(s, None);
             }
-            for p in [self.world, self.plain, self.overlay] {
+            for p in [self.world, self.plain, self.glass, self.overlay] {
                 gpu.device.destroy_pipeline(p, None);
             }
             gpu.device.destroy_pipeline_layout(self.layout, None);
@@ -255,7 +273,17 @@ impl Pipelines {
 enum Kind {
     World,
     Plain,
+    Glass,
     Overlay,
+}
+
+/// What the pipelines and samplers are made for: another one needs others.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Style {
+    pub samples: vk::SampleCountFlags,
+    pub anisotropy: u32,
+    /// The first level of the textures of the walls that is shown.
+    pub level: u32,
 }
 
 pub(crate) const STAGES: vk::ShaderStageFlags = vk::ShaderStageFlags::from_raw(
@@ -275,6 +303,7 @@ fn sampler(
     filter: vk::Filter,
     edge: vk::SamplerAddressMode,
     anisotropy: f32,
+    level: f32,
 ) -> Result<vk::Sampler, Error> {
     let info = vk::SamplerCreateInfo::default()
         .mag_filter(filter)
@@ -283,6 +312,7 @@ fn sampler(
         .address_mode_u(edge)
         .address_mode_v(edge)
         .address_mode_w(edge)
+        .min_lod(level)
         .max_lod(vk::LOD_CLAMP_NONE)
         .anisotropy_enable(anisotropy > 1.0)
         .max_anisotropy(anisotropy);

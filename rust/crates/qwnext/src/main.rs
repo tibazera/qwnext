@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use qwcore::client::look::Look;
 use qwcore::client::scene::Entity;
 
 /// Why the program ends; only for being read.
@@ -29,7 +30,7 @@ usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set 
        qwnext HOST[:PORT] --headless [--play] [--seconds N] [--say TEXT] [--basedir FOLDER] [--name NAME]
        qwnext [HOST[:PORT]] --picture FILE.ppm [--watch] [--seconds N] [--size WxH] [--do COMMANDS] [--config FILE]
        qwnext --map NAME --picture FILE.ppm [--pos X Y Z] [--angles P Y R] [--model NAME X Y Z YAW FRAME] [--time S]
-              [--size WxH] [--fov DEGREES] [--basedir FOLDER]
+              [--size WxH] [--fov DEGREES] [--basedir FOLDER] [--set NAME VALUE ...]
 
   HOST        joins the server and plays; --watch only watches. Without it the menu opens
   --basedir   the folder with id1 and qw; the one of the program when left out
@@ -200,6 +201,10 @@ fn run(a: Args) -> Result<(), Failure> {
     let base = a.base.unwrap_or_else(default_base);
     let time = Duration::from_secs(a.seconds);
     if let (Some(map), Some(out)) = (a.map, &a.picture) {
+        let mut look = Look::default();
+        for (name, value) in &a.over {
+            look.set(name, value);
+        }
         return picture::take(picture::Shot {
             out: out.clone(),
             map,
@@ -210,6 +215,7 @@ fn run(a: Args) -> Result<(), Failure> {
             angles: a.angles,
             time: a.time,
             models: a.models,
+            look,
         });
     }
     if let (true, Some(server)) = (a.headless, &a.server) {

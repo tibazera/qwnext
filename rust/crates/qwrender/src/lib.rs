@@ -77,6 +77,12 @@ pub enum What {
         bright: bool,
         /// Drawn in front of the walls that it reaches into.
         in_hand: bool,
+        /// Below 1 it is see-through; at 0 it is not there.
+        alpha: f32,
+        /// Stretches it along its own x.
+        length: f32,
+        /// A bright line around it.
+        shell: Option<[u8; 3]>,
     },
 }
 

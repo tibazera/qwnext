@@ -6,6 +6,7 @@ pub mod config;
 pub mod console;
 pub mod defaults;
 pub mod live;
+pub mod look;
 pub mod motion;
 pub mod obituary;
 pub mod particles;

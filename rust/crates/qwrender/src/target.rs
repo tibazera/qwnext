@@ -3,7 +3,7 @@
 
 use ash::vk;
 
-use crate::gpu::{Buffer, During, Gpu, Store};
+use crate::gpu::{Buffer, During, Gpu, Image, Store};
 use crate::{DEPTH, Error};
 
 /// The frames that may be on their way at once.
@@ -13,16 +13,75 @@ const OFFSCREEN: vk::Format = vk::Format::R8G8B8A8_UNORM;
 pub(crate) struct Target {
     pub size: [u32; 2],
     pub format: vk::Format,
+    /// Another image can be copied to these, larger or smaller.
+    pub scales: bool,
     swapchain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
     pub views: Vec<vk::ImageView>,
-    pub depth: vk::ImageView,
-    pub depth_image: vk::Image,
     /// One per image: the screen may still wait for it when the next frame is drawn.
     done: Vec<vk::Semaphore>,
     store: Store,
     /// Without a window: where the picture is copied to.
     pub copy: Option<Buffer>,
+}
+
+/// Where the world is drawn, before the overlay: with samples of its own, or in another size, it has its own picture, that then
+/// goes to the target.
+pub(crate) struct Canvas {
+    pub size: [u32; 2],
+    pub depth: Image,
+    /// With more than one sample for each pixel.
+    pub many: Option<Image>,
+    /// In another size than the target.
+    pub own: Option<Image>,
+    store: Store,
+}
+
+impl Canvas {
+    /// `scale` in percent of the target.
+    pub fn new(
+        gpu: &Gpu,
+        target: &Target,
+        scale: u32,
+        samples: vk::SampleCountFlags,
+    ) -> Result<Canvas, Error> {
+        let scale = if target.scales { scale } else { 100 };
+        let size = target
+            .size
+            .map(|n| (n * scale / 100).clamp(1, gpu.longest.max(n)));
+        let mut store = Store::default();
+        let made = (|| {
+            use vk::ImageUsageFlags as Usage;
+            let draw = Usage::COLOR_ATTACHMENT;
+            let deep = Usage::DEPTH_STENCIL_ATTACHMENT;
+            let depth = store.sampled_image(gpu, size, 1, DEPTH, deep, samples)?;
+            let many = (samples != vk::SampleCountFlags::TYPE_1)
+                .then(|| store.sampled_image(gpu, size, 1, target.format, draw, samples));
+            let own = (size != target.size).then(|| {
+                let usage = draw | Usage::TRANSFER_SRC;
+                store.image(gpu, size, 1, target.format, usage)
+            });
+            Ok((depth, many.transpose()?, own.transpose()?))
+        })();
+        match made {
+            Ok((depth, many, own)) => Ok(Canvas {
+                size,
+                depth,
+                many,
+                own,
+                store,
+            }),
+            Err(e) => {
+                store.destroy(gpu);
+                Err(e)
+            }
+        }
+    }
+
+    /// The GPU must be done with it.
+    pub fn destroy(&mut self, gpu: &Gpu) {
+        self.store.destroy(gpu);
+    }
 }
 
 pub(crate) enum Next {
@@ -52,14 +111,16 @@ impl Target {
     pub fn offscreen(gpu: &Gpu, size: [u32; 2]) -> Result<Target, Error> {
         let mut t = Target::empty(size, OFFSCREEN);
         let made = (|| {
-            let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+            let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT
+                | vk::ImageUsageFlags::TRANSFER_SRC
+                | vk::ImageUsageFlags::TRANSFER_DST;
             let color = t.store.image(gpu, size, 1, OFFSCREEN, usage)?;
             t.images.push(color.image);
             t.views.push(color.view);
             let bytes = u64::from(size[0]) * u64::from(size[1]) * 4;
             let usage = vk::BufferUsageFlags::TRANSFER_DST;
             t.copy = Some(t.store.buffer(gpu, bytes, usage, true)?);
-            t.add_depth(gpu)
+            Ok(())
         })();
         t.or_nothing(gpu, made)
     }
@@ -92,6 +153,8 @@ impl Target {
         } else {
             able.max_image_count
         };
+        // nearly all windows can take a copy; in one that cannot, the world has the size of the window
+        let scaled = able.supported_usage_flags & vk::ImageUsageFlags::TRANSFER_DST;
         let info = vk::SwapchainCreateInfoKHR::default()
             .surface(gpu.surface)
             .min_image_count((able.min_image_count + 1).min(most))
@@ -99,13 +162,14 @@ impl Target {
             .image_color_space(format.color_space)
             .image_extent(extent)
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | scaled)
             .pre_transform(able.current_transform)
             .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
             .present_mode(present_mode(&modes, vsync))
             .clipped(true)
             .old_swapchain(old.map_or(vk::SwapchainKHR::null(), |o| o.swapchain));
         let mut t = Target::empty([extent.width, extent.height], format.format);
+        t.scales = !scaled.is_empty();
         let made = (|| {
             // SAFETY: the surface is alive, and the old swapchain is destroyed only after this.
             t.swapchain =
@@ -121,7 +185,7 @@ impl Target {
                 let done = unsafe { gpu.device.create_semaphore(&info, None) };
                 t.done.push(done.during("a semaphore")?);
             }
-            t.add_depth(gpu)
+            Ok(())
         })();
         t.or_nothing(gpu, made).map(Some)
     }
@@ -130,11 +194,10 @@ impl Target {
         Target {
             size,
             format,
+            scales: true,
             swapchain: vk::SwapchainKHR::null(),
             images: Vec::new(),
             views: Vec::new(),
-            depth: vk::ImageView::null(),
-            depth_image: vk::Image::null(),
             done: Vec::new(),
             store: Store::default(),
             copy: None,
@@ -146,13 +209,6 @@ impl Target {
             self.destroy(gpu);
         }
         made.map(|()| self)
-    }
-
-    fn add_depth(&mut self, gpu: &Gpu) -> Result<(), Error> {
-        let usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-        let depth = self.store.image(gpu, self.size, 1, DEPTH, usage)?;
-        (self.depth, self.depth_image) = (depth.view, depth.image);
-        Ok(())
     }
 
     pub fn image(&self, index: usize) -> vk::Image {

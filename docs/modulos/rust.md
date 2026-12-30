@@ -94,6 +94,8 @@ As regras estão em [client.md](client.md) ("Predição") e valem para as duas v
 | `textureAnims`, `appendBspModel` | `world::texture::animations`, `World::append` |
 | `world/lightmap.h` | `world::lightmap::{Atlas, FloorLight, style_scale}` |
 | `world/mdl.h`, sprites e skins PCX | `world::mdl::{Model, load_sprite, load_pcx}` |
+| `client/textures.*`: imagens | `world::image::load` (PNG e TGA) |
+| `client/settings.*`: opções gráficas | `client::look::Look` |
 
 O movimento tem de terminar onde o do servidor termina, até o último bit. Por isso a ordem das contas é a do C++, e `least` e `most` repetem `std::min` e `std::max`, que diferem de `f32::min` com `NaN` e com os dois zeros. Seno, cosseno e `hypot` são os da biblioteca C do sistema nas duas versões.
 
@@ -134,7 +136,10 @@ Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação
 
 - Todo o `unsafe` do cliente está em `qwrender`.
 - Os shaders são os do C++ (`src/render/*.vert` e `*.frag`), compilados em `rust/crates/qwrender/shaders/*.spv`, que ficam no repositório para o build não precisar de compilador de shaders. Quem muda um deles roda `rust/crates/qwrender/shaders/compile.sh`; um teste acusa quando esquece.
-- O visual é o clássico: sem os pacotes de arte, efeitos novos, céu em 3D, bloom, água transparente, sombras ou anti-aliasing.
+- O visual é o clássico: sem os modelos e texturas dos pacotes de arte, efeitos novos, céu em 3D, bloom, FSR ou sombras.
+- As opções gráficas ficam em `qwcore::client::look::Look`: `set(nome, valor)` aceita os nomes do cliente em C++ (`r_fastsky`, `teamskin`...) e `allowed(parser)` tira o que o servidor não deixa um jogador usar. O padrão é o do Quake, não o do C++ (que tem, por exemplo, `r_anisotropy 16` e `r_wateralpha 0.6`). `Renderer::set_look` recebe o que é do desenho; `scene::build`, `Particles::frame` e `Stage` recebem o resto. Vale no próximo quadro, menos `gl_loadlitfiles`, que vale no próximo mapa.
+- Skins em imagem (`qw/skins/NOME.png` ou `.tga`) entram como são; as `.pcx` recebem as cores do jogador. JPG e PNG entrelaçado não são lidos.
+- `--set NOME VALOR`, quantas vezes for preciso, muda uma opção na linha de comando, também com `--picture`.
 - Sem limite de quadros e sem esperar a tela, salvo com `--vsync`.
 - `QWNEXT_VALIDATION=1` liga a camada de validação do Vulkan, se estiver instalada.
 

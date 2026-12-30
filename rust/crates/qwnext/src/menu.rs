@@ -746,6 +746,7 @@ impl Menu {
         let mut group = "";
         for (i, (of, tab)) in TABS.iter().enumerate() {
             if *of != group {
+                pen += if group.is_empty() { 0.0 } else { 14.0 };
                 group = of;
                 let label = ui.t(of).to_uppercase();
                 ui.text(

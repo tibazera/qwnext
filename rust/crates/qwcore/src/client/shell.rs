@@ -133,6 +133,8 @@ pub struct Shell {
     pub config: Config,
     /// The settings changed since they were read or written.
     pub changed: bool,
+    /// Goes up with every change of a variable.
+    pub changes: u64,
     pub console: Console,
     pub play: Play,
     pub team: Teamplay,
@@ -356,6 +358,7 @@ impl Shell {
             return;
         }
         self.changed = true;
+        self.changes += 1;
         let info = match name.as_str() {
             "name" | "team" | "skin" | "rate" => vec![(name.clone(), value.to_owned())],
             "color" => {

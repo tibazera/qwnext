@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use qwcore::client::camera::Camera;
 use qwcore::client::live::Session;
+use qwcore::client::look::Look;
 use qwcore::client::motion::{Motion, OwnView, Pose};
 use qwcore::client::particles::Particles;
 use qwcore::client::predict::movevars;
@@ -55,6 +56,8 @@ pub struct Tools<'a> {
 /// What was made of the last frame, to be drawn.
 #[derive(Default)]
 struct Shown {
+    /// Gamma and contrast.
+    light: [f32; 2],
     camera: Option<Camera>,
     draws: Vec<Draw>,
     lights: Vec<Light>,
@@ -67,6 +70,8 @@ struct Shown {
 pub struct Game {
     session: Session,
     base: PathBuf,
+    /// Takes effect on the next frame.
+    pub look: Look,
     stage: Option<Stage>,
     coming: Option<JoinHandle<Result<Loaded, String>>>,
     /// The map that `stage` or `coming` is of, by the count of the server.
@@ -106,10 +111,11 @@ fn rule(p: &Parser, key: &[u8]) -> i32 {
 }
 
 impl Game {
-    pub fn new(session: Session, base: PathBuf) -> Game {
+    pub fn new(session: Session, base: PathBuf, look: Look) -> Game {
         Game {
             session,
             base,
+            look,
             stage: None,
             coming: None,
             map: None,
@@ -251,13 +257,9 @@ impl Game {
         tools.hud.draw(ui, p, &view);
     }
 
-    pub fn draw(
-        &self,
-        r: &mut Renderer,
-        overlay: &Overlay,
-        light: [f32; 2],
-    ) -> Result<(), Failure> {
+    pub fn draw(&self, r: &mut Renderer, overlay: &Overlay) -> Result<(), Failure> {
         let Shown {
+            light,
             draws,
             lights,
             particles,
@@ -341,10 +343,11 @@ impl Game {
             let file = format!("locs/{}.loc", self.map_name());
             let places = Vfs::new(&self.base, &game).read(file);
             tools.shell.team.places = places.map(|f| read_places(&f)).unwrap_or_default();
+            let look = self.look.clone();
             let work = move || {
                 let vfs = Vfs::new(base, &game);
                 sounds.read(&vfs);
-                load(vfs, &map, &names, &vwep, true)
+                load(vfs, &map, &names, &vwep, &look)
             };
             self.coming = Some(std::thread::spawn(work));
         }
@@ -413,6 +416,8 @@ impl Game {
             return Ok(());
         };
         let p = self.session.parser();
+        let look = self.look.allowed(p);
+        r.set_look(&look);
         let playing = !p.spectator;
         self.motion.frame(p, now, playing, Some(&stage.hulls));
         let me = p.playernum;
@@ -429,7 +434,8 @@ impl Game {
             self.motion.place(me, at);
             track = Some(me);
         }
-        let mut scene = build(p, &self.motion, track, Some(&stage.hulls), &stage.vwep);
+        let hulls = Some(&stage.hulls);
+        let mut scene = build(p, &self.motion, track, hulls, &stage.vwep, &look);
         let mut angles = self.angles;
         if p.intermission {
             (self.eye, angles) = (p.intermission_origin, p.intermission_angles);
@@ -477,9 +483,9 @@ impl Game {
             own: scene.tracked,
         };
         tools.sound.frame(p, Some(&stage.hulls), &ears, now);
-        stage.light(&p.lightstyles, now, r);
-        self.particles.frame(p, now);
-        let draws = stage.resolve(&mut scene, now, Some(p), &mut self.particles, r)?;
+        stage.light(&p.lightstyles, now, &look, r);
+        self.particles.frame(p, now, &look);
+        let draws = stage.resolve(&mut scene, now, &look, &mut self.particles, r)?;
         let watched = scene.tracked.filter(|_| !playing);
         let shell = &mut *tools.shell;
         shell.state.in_water = playing && self.own.waterlevel >= 2;
@@ -527,6 +533,7 @@ impl Game {
                 fov: shell.fov(),
                 time: now,
             }),
+            light: [look.gamma, look.contrast],
             draws,
             lights: scene.lights,
             watched,

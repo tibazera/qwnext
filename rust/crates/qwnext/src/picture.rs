@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use qwcore::client::camera::Camera;
+use qwcore::client::look::Look;
 use qwcore::client::particles::Particles;
 use qwcore::client::scene::{Entity, Scene, Who};
 use qwcore::fs::Vfs;
@@ -28,6 +29,7 @@ pub struct Shot {
     pub angles: [f32; 3],
     pub time: f64,
     pub models: Vec<Entity>,
+    pub look: Look,
 }
 
 pub fn write_ppm(file: &Path, [w, h]: [u32; 2], rgba: &[u8]) -> std::io::Result<()> {
@@ -45,9 +47,10 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
         map.as_bytes(),
         &names,
         &[],
-        false,
+        &shot.look,
     )?;
     let mut r = Renderer::offscreen(shot.size)?;
+    r.set_look(&shot.look);
     let mut stage = Stage::new(loaded, &mut r)?;
     let (origin, angles) = shot.from.map_or(stage.spawn(), |at| (at, shot.angles));
     let mut scene = Scene {
@@ -56,9 +59,15 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
     };
     for (i, e) in scene.entities.iter_mut().enumerate() {
         e.who = Who::Entity(900 + i);
+        if e.is_body() {
+            // a player of our team, in the colours of the model when there are no others
+            e.colors = Some([1, 6]);
+            shot.look.wear(e, true, String::new(), 0);
+        }
     }
     let mut particles = Particles::default();
-    let draws = stage.resolve(&mut scene, shot.time, None, &mut particles, &mut r)?;
+    stage.light(&[const { Vec::new() }; 64], shot.time, &shot.look, &mut r);
+    let draws = stage.resolve(&mut scene, shot.time, &shot.look, &mut particles, &mut r)?;
     r.draw(&Frame {
         camera: Some(Camera {
             origin,
@@ -70,8 +79,8 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
         lights: &[],
         particles: &[],
         overlay: &Overlay::default(),
-        gamma: 1.0,
-        contrast: 1.0,
+        gamma: shot.look.gamma,
+        contrast: shot.look.contrast,
     })?;
     write_ppm(&shot.out, shot.size, &r.pixels())?;
     println!("{} drew {map} into {}", r.gpu(), shot.out.display());

@@ -7,7 +7,9 @@ use std::thread::JoinHandle;
 use std::time::Instant;
 
 use qwcore::client::config::Config;
+use qwcore::client::defaults::{SETTINGS, VARIABLES};
 use qwcore::client::live::{Error, Options, Session};
+use qwcore::client::look::Look;
 use qwcore::client::shell::{Act, Shell};
 use qwcore::client::sound::Settings as SoundSettings;
 use qwcore::fs::{Vfs, is_safe};
@@ -72,6 +74,9 @@ pub struct Client {
     hud: Hud,
     pub sound: Sound,
     menu: Menu,
+    look: Look,
+    /// The settings that `look` was made of, by the count of the shell.
+    looked: u64,
     game: Option<Game>,
     joining: Option<Joining>,
     /// The last server, for `reconnect`, and whether only to watch it.
@@ -128,6 +133,8 @@ impl Client {
         Ok(Client {
             shell,
             menu: Menu::new(&setup.base),
+            look: Look::default(),
+            looked: u64::MAX,
             setup,
             vfs,
             palette,
@@ -451,6 +458,7 @@ impl Client {
                 Some(file) => {
                     self.shell.config = Config::parse(&file);
                     self.shell.changed = !name.is_empty();
+                    self.shell.changes += 1;
                     self.shell.console.print("settings read");
                 }
                 None => self
@@ -592,6 +600,7 @@ impl Client {
         for act in self.shell.take_acts() {
             self.act(act);
         }
+        self.settle_look();
         self.settle_sound();
         self.arrive();
 
@@ -620,13 +629,8 @@ impl Client {
         self.ui.begin(r.size(), mouse, &language);
         self.over(mouse);
         self.ui.end(r)?;
-        let c = &self.shell.config;
-        let light = [
-            c.number("gamma").clamp(0.3, 3.0),
-            c.number("v_contrast").clamp(1.0, 5.0),
-        ];
         match &self.game {
-            Some(game) => game.draw(r, &self.ui.out, light),
+            Some(game) => game.draw(r, &self.ui.out),
             None => Ok(r.draw(&qwrender::Frame {
                 camera: None,
                 draws: &[],
@@ -637,6 +641,23 @@ impl Client {
                 contrast: 1.0,
             })?),
         }
+    }
+
+    fn settle_look(&mut self) {
+        if self.looked == self.shell.changes {
+            return;
+        }
+        self.looked = self.shell.changes;
+        let c = &self.shell.config;
+        let mut look = Look::default();
+        // those that the file leaves out too: the usual ones here are not all Quake's
+        for (name, _) in SETTINGS.iter().chain(VARIABLES) {
+            look.set(name, c.text(name));
+        }
+        if let Some(game) = &mut self.game {
+            game.look = look.clone();
+        }
+        self.look = look;
     }
 
     fn settle_sound(&mut self) {
@@ -658,7 +679,11 @@ impl Client {
         };
         match joining.work.join() {
             Ok(Ok(session)) => {
-                self.game = Some(Game::new(session, self.setup.base.clone()));
+                self.game = Some(Game::new(
+                    session,
+                    self.setup.base.clone(),
+                    self.look.clone(),
+                ));
                 self.menu.close();
                 self.writes = None;
                 self.shell.event("on_connect");

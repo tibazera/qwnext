@@ -183,7 +183,7 @@ pub struct Ui {
 fn decode(vfs: &Vfs, name: &str) -> Option<image::Picture> {
     // the logo and the icons are in the program
     let own: Option<&[u8]> = match name {
-        "logo" => Some(include_bytes!("../../../../ui/logo-next.png")),
+        "logo" => Some(include_bytes!("../../../../ui/logo.png")),
         "icons" => Some(include_bytes!("../../../../ui/icons.png")),
         _ => None,
     };
