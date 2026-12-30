@@ -36,8 +36,15 @@ jobs:
       - name: C++ and Rust wire compatibility
         if: runner.os == 'Linux'
         run: |
-          cargo build -p qwcore --example wire --locked
+          cargo build -p qwcore --examples --locked
           python3 ../tools/compat/check.py --scenario wire --candidate target/debug/examples/wire
+          python3 ../tools/compat/check.py --scenario checksum --candidate target/debug/examples/checksum
+      - name: C++ and Rust server parser compatibility
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
+          cmake --build ../build/compat --target qwnext-proto-reference --parallel 2
+          python3 ../tools/compat/check_svc.py --reference ../build/compat/qwnext-proto-reference --candidate target/debug/examples/svc
       - name: Release build
         run: |
           cargo build --workspace --release --locked

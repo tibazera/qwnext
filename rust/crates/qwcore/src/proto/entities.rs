@@ -10,10 +10,10 @@ pub struct Entity {
     pub number: usize,
     pub flags: u16,
     pub model: i32,
-    pub frame: u8,
+    pub frame: u16,
     pub colormap: u8,
-    pub skin: u8,
-    pub effects: u8,
+    pub skin: i16,
+    pub effects: u32,
     pub origin: [f32; 3],
     pub angles: [f32; 3],
     pub alpha: u8,
@@ -40,9 +40,9 @@ impl Entity {
     pub fn baseline(r: &mut Reader<'_>, ext: Extensions) -> Result<Self, ProtocolError> {
         let mut e = Self {
             model: i32::from(r.u8()?),
-            frame: r.u8()?,
+            frame: u16::from(r.u8()?),
             colormap: r.u8()?,
-            skin: r.u8()?,
+            skin: i16::from(r.u8()?),
             ..Self::default()
         };
         for i in 0..3 {
@@ -77,16 +77,16 @@ impl Entity {
             e.model = i32::from(r.s16()?);
         }
         if bits & (1 << 13) != 0 {
-            e.frame = r.u8()?;
+            e.frame = u16::from(r.u8()?);
         }
         if bits & 8 != 0 {
             e.colormap = r.u8()?;
         }
         if bits & 16 != 0 {
-            e.skin = r.u8()?;
+            e.skin = i16::from(r.u8()?);
         }
         if bits & 32 != 0 {
-            e.effects = r.u8()?;
+            e.effects = u32::from(r.u8()?);
         }
         for (i, angle_bit) in [1, 1 << 12, 2].into_iter().enumerate() {
             if bits & (1 << (9 + i)) != 0 {

@@ -150,3 +150,58 @@ fn sound_and_temporary_packets_validate_all_prefixes() {
     }
     assert!(run(&mut p, &[23, 255]).is_err());
 }
+
+#[test]
+fn userinfo_role_and_mvd_stats_are_kept_separate() {
+    let mut p = Parser::default();
+    extensions(&mut p, 0);
+    run(
+        &mut p,
+        b"\x28\x00\x01\x00\x00\x00\\name\\test\\*spectator\\1\0",
+    )
+    .unwrap();
+    assert!(p.server.as_ref().unwrap().spectator);
+    run(&mut p, b"\x33\x00*spectator\x001\x00").unwrap();
+    assert!(p.server.as_ref().unwrap().spectator);
+    run(&mut p, b"\x33\x00*spectator\x00\x00").unwrap();
+    assert!(!p.server.as_ref().unwrap().spectator);
+    p.mvd = true;
+    p.stats_of = Some(1);
+    p.watch(Some(0)).unwrap();
+    run(&mut p, &[3, 0, 99]).unwrap();
+    assert_eq!(p.stats[0], 0);
+    assert_eq!(p.player_stats[1][0], 99);
+    p.watch(Some(1)).unwrap();
+    assert_eq!(p.stats[0], 99);
+    assert!(p.watch(Some(32)).is_err());
+    p.stats_of = Some(32);
+    assert!(run(&mut p, &[3, 0, 99]).is_err());
+}
+
+#[test]
+fn sized_csqc_handler_cannot_read_into_next_message() {
+    use qwcore::proto::svc::GameStream;
+    struct Overreader;
+    impl GameStream for Overreader {
+        fn update_entity(&mut self, _: u16, r: &mut Reader<'_>) -> Result<bool, ProtocolError> {
+            r.s32()?;
+            Ok(true)
+        }
+        fn remove_entity(&mut self, _: u16) {}
+        fn event(&mut self, r: &mut Reader<'_>) -> Result<bool, ProtocolError> {
+            r.s32()?;
+            Ok(true)
+        }
+    }
+    let mut p = Parser {
+        game: Some(Box::new(Overreader)),
+        ..Parser::default()
+    };
+    extensions(&mut p, 0x40000000);
+    assert!(run(&mut p, &[90, 1, 0, 42, 1, 1, 1, 1]).is_err());
+    assert!(run(&mut p, &[92, 1, 0, 1, 0, 42, 0, 0]).is_err());
+    p.game = None;
+    run(&mut p, &[90, 1, 0, 42, 24, 1]).unwrap();
+    assert!(p.paused);
+    assert!(run(&mut p, &[92, 0, 128]).is_err());
+}

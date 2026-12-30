@@ -206,6 +206,8 @@ else()
 endif()
 
 enable_testing()
+add_executable(qwnext-proto-reference EXCLUDE_FROM_ALL tools/compat/svc.cpp)
+target_link_libraries(qwnext-proto-reference PRIVATE qwcore)
 if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_executable(qwnext-tests tests/test_main.cpp)
   target_link_libraries(qwnext-tests PRIVATE qwcore)

@@ -1,87 +1,81 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existe só a base: o programa em Rust diz a versão e mais nada.
+A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/C++ continua sendo o cliente jogável e a referência. Rust tem fundação Cargo e a camada de protocolo headless; ainda não tem sessão de rede, janela ou gameplay integrado.
 
-## Arquivos
+## Estrutura e contratos
 
-| Caminho | O que é |
+| Caminho | Responsabilidade |
 |---|---|
-| `rust/Cargo.toml` | Workspace: versão, edição, lints e perfis, herdados por todos os crates |
-| `rust/rust-toolchain.toml` | Versão exata do compilador; o `rustup` a instala sozinho |
-| `rust/clippy.toml` | Exceções do clippy dentro de testes |
-| `rust/Cargo.lock` | Versões exatas das dependências, no repositório |
-| `rust/crates/qwcore` | Biblioteca sem janela nem Vulkan, como o `qwcore` do C++ |
-| `rust/crates/qwnext` | O programa |
-| `.github/workflows/rust.yml` | CI de Windows e Linux |
+| `rust/Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Workspace, dependências e compilador fixados |
+| `rust/crates/qwcore` | Biblioteca sem janela/Vulkan |
+| `rust/crates/qwnext` | CLI inicial, por enquanto apenas `--version` |
+| `qwcore::proto::{Reader, Writer, ReadError}` | Leitura/escrita little-endian, strings Quake, coordenadas e ângulos |
+| `proto::protocol` | Versão 28, opcodes SVC/CLC, masks de extensões e `Usercmd` |
+| `proto::svc::{Parser, ServerData, Event, ProtocolError}` | Decodificação de mensagens e estado de sessão independente de transporte |
+| `proto::entities` | Baselines, deltas clássicos, frames e playerinfo live/MVD |
+| `proto::replacement` | Replacement deltas FTE, reset e conversão para jogadores |
+| `proto::effects` | Payloads de sons e eventos temporários, sem backend gráfico/áudio |
+| `proto::info` | Info strings com nomes/valores em bytes e limites compatíveis |
+| `proto::checksum` | Checksums e formatação RCON existentes, usando RustCrypto para hashes |
+| `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
+| `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
-## Compilar e testar
+Dados de texto Quake são `Vec<u8>`, não UTF-8: nomes podem conter bytes arbitrários. O leitor empresta o buffer; leituras fixas inválidas não avançam, strings sem NUL consomem o restante e falham. `take`/`seek` validam limites; floats preservam os bits.
 
-Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). Rode dentro de `rust/`:
+`Parser::parse` recebe payload sem cabeçalho netchan e emite eventos em ordem. Erros são explícitos; estado/eventos de mensagens anteriores já decodificadas podem ter sido publicados. O consumidor deve descartar o pacote que falhou. Não executar `Stufftext` arbitrário: só cues locais permitidos são traduzidos em eventos próprios.
+
+## Integração das próximas etapas
+
+- A sessão da etapa 06 fornece `incoming_sequence`, `outgoing_sequence` e `frames[incoming & 63].delta_sequence` antes de decodificar a resposta.
+- `offered` começa zerado. O consumidor define exatamente as extensões oferecidas; `SUPPORTED` descreve as masks da referência C++. O servidor não pode ativar bits fora de `offered`.
+- Demos configuram `mvd`, `stats_of`, `for_others`, relógio `now` e `watch`. Os índices são validados. `player_stats` preserva stats de todos; `stats` acompanha quem está sendo observado.
+- Downloads são eventos com bytes próprios; o protocolo não grava no disco. A etapa 21 implementa contenção de caminhos e instalação.
+- `GameStream` é a fronteira para CSQC/preditor. Sized blocks usam subleitores limitados ao payload; unsized blocks precisam de handler ou descartam o restante do pacote. Hooks incluem entidades, eventos, temporárias, rotação, beams, explosões e setup.
+- Sons/temporárias saem como dados; as etapas de áudio/render mantêm filas, clocks, lifetimes e limites de apresentação. KTX/teamplay/diretor consomem os eventos e textos na etapa 18. O protocolo não implementa essas regras de produto.
+- Stats numéricas/textuais, playerinfo, userinfo/role, listas, modelos, estáticas e frames ficam no parser. Os helpers de apresentação da referência não obrigam a reproduzir sua arquitetura interna.
+
+## Compilar e validar
+
+Requer rustup e, no Windows, ferramentas C++ do Visual Studio para o alvo MSVC. Dentro de `rust/`:
 
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo build --workspace --release --locked
-./target/release/qwnext --version
+cargo build -p qwcore --examples --locked
 ```
 
-A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMakeLists.txt` ou no próprio workflow. A CI do C/C++ (`ci.yml`) não mudou.
+A versão Cargo acompanha `project()` no CMake; um teste recusa divergência. Atualizar ambas e regenerar `Cargo.lock` quando mudar versão.
 
-## Convenções
-
-**Módulos**
-- Cada pasta de `src/` vira um módulo de `qwcore` com o mesmo nome (`src/proto/` → `qwcore::proto`), criado pela etapa que o porta.
-- Um crate novo só quando traz dependência que os outros não devem ter (Vulkan, janela, áudio).
-- O que é público é o contrato da etapa; o resto fica `pub(crate)` ou privado.
-
-**Erros**
-- Dado de rede ou de arquivo nunca encerra o programa: a função devolve `Result`. O clippy recusa `unwrap`, `expect` e `panic!` fora de testes. Índice fora do limite ele não acusa: em leitura de dados externos, use `get`.
-- Cada módulo tem o seu `enum` de erro, com `Display` e `std::error::Error`, e diz o que estava errado (o que se esperava, o que veio). Sem um tipo de erro global.
-- Conta com número vindo de fora usa `checked_*`, `saturating_*` ou `wrapping_*`, conforme o que o C++ faz. O build de release também para em estouro (`overflow-checks`), para a diferença aparecer; a etapa 23 mede o custo e decide se fica.
-
-**`unsafe`**
-- Proibido no workspace. O módulo que precisar (Vulkan, sistema) usa `#[allow(unsafe_code)]` nele mesmo, e cada bloco leva um comentário `// SAFETY:` com o que precisa ser verdade.
-
-**Dependências**
-- Nenhuma por enquanto. Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
-
-**Versão**
-- É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
-
-## Testes
-
-O inventário de paridade, dependências e corpus está em [rust-inventario.md](../rust-inventario.md). Execute `python tools/compat/check.py` na raiz para comparar a referência C++ com os cinco cenários sintéticos. O CI C++ executa essa comparação; um adapter Rust futuro pode ser passado com `--candidate`.
-
-| Teste | Cobre |
-|---|---|
-| `qwcore`: `version_is_the_one_of_the_cpp_client` | Versão igual à do `CMakeLists.txt` |
-| `qwnext`: `tests/cli.rs` | `--version`; qualquer outro argumento sai com código 2 e nada na saída padrão |
-
-## Limites
-
-### Etapa 03: primitivas binárias
-
-Avanço em andamento: listas de modelos/sons, downloads clássico/chunked, baseline/delta clássico, histórico de frames, playerinfo live/MVD, sons e temporárias, replacement deltas e conversão de RD para jogadores. `incoming_sequence`, `outgoing_sequence` e `frames[slot].delta_sequence` são preenchidos pela sessão; downloads saem como eventos com bytes próprios, sem gravar arquivos. O decoder de efeitos emite dados para consumidores futuros, sem depender de áudio/Vulkan. As extensões continuam desabilitadas por padrão até a etapa fechar. Integração completa de CSQC, mensagens auxiliares e paridade diferencial de todo o parser ainda estão pendentes; a lista abaixo descreve o incremento inicial, não o limite atual de opcodes.
-
-O incremento seguinte adiciona `proto::protocol` (identificadores, masks e `Usercmd`) e `proto::svc::{Parser, ServerData, Event, ProtocolError}`. São tratados `serverdata` live/MVD, negociação, nop, disconnect, time, print, stufftext como evento (nunca executado), lightstyle, frags, ping, perda, stats, pausa e centerprint. Extensões oferecidas são zero por padrão; masks declaradas não significam suporte completo. Falhas preservam mensagens anteriores já aplicadas; mensagens desconhecidas falham explicitamente.
-
-Ainda faltam deltas de entidades, playerinfo, listas, downloads, sons, efeitos, CSQC e demais mensagens do parser C++. O parser incremental ainda não é utilizável para uma partida. `ServerData` é publicado somente após leitura completa; essa atomicidade é uma diferença deliberada de falha em relação à mutação parcial do C++.
-
-Comparação real de primitivas C++ × Rust:
+Na raiz, com Python 3 e GCC C++20:
 
 ```sh
-cd rust
-cargo build -p qwcore --example wire --locked
-cd ..
+python tools/compat/check.py
 python tools/compat/check.py --scenario wire --candidate rust/target/debug/examples/wire.exe
+python tools/compat/check.py --scenario checksum --candidate rust/target/debug/examples/checksum.exe
+cmake --build build/win --target qwnext-proto-reference --parallel 4
+python tools/compat/check_svc.py --reference build/win/qwnext-proto-reference.exe --candidate rust/target/debug/examples/svc.exe
 ```
 
-No Linux use `wire` sem `.exe`. O CI Rust executa esta comparação no Linux. Localmente Windows/MSVC: onze testes passaram, Clippy sem avisos e ambos os adapters produziram os mesmos resultados do golden (inteiros, float, bytes não UTF-8, descarte de 0xff, cursor e erro de fim). Isso não demonstra paridade das mensagens de servidor completas.
+No Linux remover `.exe` e usar o diretório de build CMake correspondente. O alvo de referência é `EXCLUDE_FROM_ALL`; compila o `SvcParser` real, não uma cópia. A suíte diferencial cobre cenários válidos e todos os prefixos truncados desses cenários; compara aceitação/rejeição e snapshots de campos selecionados. Isso não prova equivalência de todos os estados possíveis. O corpus não contém dados comerciais nem conecta a servidores.
 
-`qwcore::proto::{Reader, Writer, ReadError}` implementa a base de `src/proto/msg.h`: inteiros little-endian, floats com bits preservados, strings terminadas em NUL (descartando 0xff), coordenadas e ângulos assinados. `Reader` empresta o buffer e valida os limites antes de avançar em leituras fixas; strings sem terminador consomem o restante e retornam erro, como a referência C++. Strings são bytes, não UTF-8. O formato normal/estendido é explícito em `coord`/`angle`; o futuro parser fará a negociação.
+Evidência local Windows: 24 testes passaram, Clippy sem avisos, build release e comparações wire/checksum; 1.685 pacotes/prefixos do corpus SVC coincidiram. O CI verifica as mesmas regras de compilação em Windows/Linux e a comparação SVC no Linux.
 
-Validação local Windows/MSVC: fmt, Clippy sem avisos e sete testes passaram, incluindo quatro novos testes de wire/bounds/string/float. O parser `SvcParser`, constantes/extensões e comparação diferencial de mensagens ainda não foram portados: a etapa 03 permanece em andamento. Não usar estas primitivas como evidência de paridade do protocolo completo.
+## Convenções e dependências
 
-- A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
-- Não há pacote nem instalador do programa em Rust (etapa 22).
+- Módulos por domínio em `qwcore`; criar crates separados quando houver dependência que não pertença ao core.
+- APIs públicas pequenas; erros próprios por módulo. Entradas externas retornam `Result`; não usar `unwrap`, `expect` ou `panic!` em produção. Clippy aplica essa regra; bounds usam slices validados.
+- `unsafe_code` negado por padrão. Uma fronteira nativa futura exige permissão local e comentário `SAFETY` com invariantes. Dependências transitivas não ficam automaticamente sob o mesmo lint.
+- `overflow-checks` também em release. Inteiros com semântica de bits/conversão usam operações explícitas; a etapa 23 mede custos.
+- RustCrypto `md4` 0.11, `sha1` 0.11 e `sha3` 0.12 (MIT/Apache-2.0; versões exatas no lockfile) preservam interoperabilidade dos hashes já existentes. Evitam reimplementar primitivas criptográficas. Não são uma mudança do esquema de segurança do jogo.
+- Tabela `chktbl` vem de QuakeWorld/id Software, GPLv2+, mesma fonte e bytes do C++ em `src/proto/chktbl.h`.
+
+## Diferenças deliberadas e limites
+
+- `ServerData` só é publicado depois da leitura completa; o C++ pode alterar parte do estado antes de uma falha.
+- Sized CSQC/temporárias não podem ler além do bloco; o C++ permite ao handler acessar o leitor do pacote inteiro e depois reposiciona. Rust rejeita sobreleitura, testada com handler adversarial.
+- Pacotes clássicos inválidos podem retornar erro explícito onde o C++ faz flush silencioso. O chamador deve descartar o pacote, nunca tratar uma falha como frame válido.
+- O C++ mantém alguns efeitos em filas; Rust emite eventos para que os futuros consumidores controlem essas filas. O snapshot diferencial cobre contagem em cenários selecionados, não o renderer.
+- Módulos CSQC reais, servidores externos, demos comerciais, perda real de rede, áudio e gráficos ainda não foram validados nesta entrega. Integração e corpus dessas áreas ficam nas etapas correspondentes.
+- Não há pacote/instalador Rust, cliente jogável ou benchmark de performance comparativo. O ranking C++ × Rust está previsto na etapa 23.

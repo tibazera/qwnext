@@ -1,8 +1,10 @@
 //! Incremental server-message decoder. Unimplemented opcodes fail explicitly.
 use super::effects::{self, Sound, Temporary};
 use super::entities::{Entity, Frame, Player, packet_entities};
+use super::info::{self, PlayerInfo};
 use super::protocol::{self, Extensions, MAX_CLIENTS};
 use super::{ReadError, Reader};
+use std::collections::BTreeMap;
 use std::{error::Error, fmt};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +104,33 @@ pub enum Event {
     Sound(Sound),
     StaticSound(Sound),
     Temporary(Temporary),
+    MuzzleFlash(i32),
+    Kick(bool),
+    Bonus,
+    LocalSound(&'static [u8]),
+}
+
+/// A CSQC host or predictor consumes its own bytecode-defined messages.
+/// Unsized messages require a handler; without one the rest of the packet is discarded.
+pub trait GameStream {
+    fn update_entity(&mut self, number: u16, r: &mut Reader<'_>) -> Result<bool, ProtocolError>;
+    fn remove_entity(&mut self, number: u16);
+    fn event(&mut self, r: &mut Reader<'_>) -> Result<bool, ProtocolError>;
+    fn temporary(&mut self, _r: &mut Reader<'_>) -> Result<bool, ProtocolError> {
+        Ok(false)
+    }
+    fn turned(&mut self, _angles: [f32; 3]) -> bool {
+        false
+    }
+    fn own_beam(&mut self, _beam: &Temporary) -> bool {
+        false
+    }
+    fn exploded(&mut self, _position: [f32; 3]) -> bool {
+        false
+    }
+    fn setup(&mut self, _r: &mut Reader<'_>) -> Result<(), ProtocolError> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -123,6 +152,21 @@ pub enum Download {
 }
 
 pub struct Parser {
+    pub stats_of: Option<usize>,
+    pub watched: Option<usize>,
+    pub player_stats: [[i32; 32]; MAX_CLIENTS],
+    pub game: Option<Box<dyn GameStream>>,
+    pub userinfo: [PlayerInfo; MAX_CLIENTS],
+    pub serverinfo: BTreeMap<Vec<u8>, Vec<u8>>,
+    pub stat_texts: BTreeMap<u8, Vec<u8>>,
+    pub now: f64,
+    pub choked: u64,
+    pub set_angles: [f32; 3],
+    pub turn_kind: u8,
+    pub set_angle_count: u64,
+    pub damage: (u8, u8, [f32; 3]),
+    pub damage_count: u64,
+    pub intermission: Option<([f32; 3], [f32; 3])>,
     pub replacement: super::replacement::Frames,
     pub frames: [Frame; 64],
     pub valid_sequence: i32,
@@ -153,6 +197,21 @@ pub struct Parser {
 impl Default for Parser {
     fn default() -> Self {
         Self {
+            stats_of: None,
+            watched: None,
+            player_stats: [[0; 32]; MAX_CLIENTS],
+            game: None,
+            userinfo: std::array::from_fn(|_| PlayerInfo::default()),
+            serverinfo: BTreeMap::new(),
+            stat_texts: BTreeMap::new(),
+            now: 0.0,
+            choked: 0,
+            set_angles: [0.0; 3],
+            turn_kind: 0,
+            set_angle_count: 0,
+            damage: (0, 0, [0.0; 3]),
+            damage_count: 0,
+            intermission: None,
             replacement: super::replacement::Frames::default(),
             frames: std::array::from_fn(|_| Frame {
                 delta_sequence: -1,
@@ -185,6 +244,103 @@ impl Default for Parser {
     }
 }
 impl Parser {
+    fn emit_temporary(&mut self, value: Temporary, emit: &mut impl FnMut(Event)) {
+        if let Some(game) = &mut self.game {
+            match &value {
+                Temporary::Beam { .. } if game.own_beam(&value) => return,
+                Temporary::Particle {
+                    kind: 3, position, ..
+                } if game.exploded(*position) => return,
+                _ => {}
+            }
+        }
+        emit(Event::Temporary(value));
+    }
+    pub fn watch(&mut self, slot: Option<usize>) -> Result<(), ProtocolError> {
+        if slot.is_some_and(|i| i >= MAX_CLIENTS) {
+            return Err(ProtocolError::Invalid("watched player"));
+        }
+        self.watched = slot;
+        if self.mvd
+            && let Some(i) = slot
+        {
+            self.stats = self.player_stats[i];
+        }
+        Ok(())
+    }
+    fn set_stat(&mut self, index: usize, number: f32, whole: i32) -> Result<(), ProtocolError> {
+        if let Some(slot) = self.stats_of {
+            let stats = self
+                .player_stats
+                .get_mut(slot)
+                .ok_or(ProtocolError::Invalid("stats owner"))?;
+            if let Some(stat) = stats.get_mut(index) {
+                *stat = whole;
+            }
+            if self.watched != Some(slot) {
+                return Ok(());
+            }
+        }
+        self.stat_numbers[index] = number;
+        if let Some(stat) = self.stats.get_mut(index) {
+            *stat = whole;
+        }
+        Ok(())
+    }
+    fn csqc_entities(&mut self, r: &mut Reader<'_>, sized: bool) -> Result<(), ProtocolError> {
+        if self.extensions().fte & 0x40000000 == 0 {
+            return Err(ProtocolError::Invalid("CSQC not negotiated"));
+        }
+        loop {
+            let word = r.u16()?;
+            if word == 0 {
+                return Ok(());
+            }
+            let number = word & 0x7fff;
+            if word & 0x8000 != 0 {
+                if number == 0 {
+                    return Err(ProtocolError::Invalid("CSQC remove world"));
+                }
+                if let Some(game) = &mut self.game {
+                    game.remove_entity(number);
+                }
+            } else if sized {
+                let length = usize::from(r.u16()?);
+                let mut payload = Reader::new(r.take(length)?);
+                if let Some(game) = &mut self.game {
+                    game.update_entity(number, &mut payload)?;
+                }
+            } else {
+                let read = if let Some(game) = &mut self.game {
+                    game.update_entity(number, r)?
+                } else {
+                    false
+                };
+                if !read {
+                    while !r.eof() {
+                        r.u8()?;
+                    }
+                    return Ok(());
+                }
+            }
+        }
+    }
+    fn own_role(&mut self, slot: u8) {
+        if self.mvd {
+            return;
+        }
+        if let Some(server) = &mut self.server {
+            if server.player != slot {
+                return;
+            }
+            let fields = info::pairs(&self.userinfo[usize::from(slot)].info);
+            if fields.contains_key(b"name".as_slice()) {
+                server.spectator = fields
+                    .get(b"*spectator".as_slice())
+                    .is_some_and(|v| v == b"1");
+            }
+        }
+    }
     fn entity_packet(&mut self, r: &mut Reader<'_>, delta: bool) -> Result<(), ProtocolError> {
         let slot = (self.incoming_sequence & 63) as usize;
         let mut old = Vec::new();
@@ -355,6 +511,26 @@ impl Parser {
                 }
                 9 => {
                     let text = r.string()?;
+                    if !self.for_others {
+                        if text == b"bf" || text == b"bf\n" {
+                            emit(Event::Bonus);
+                        }
+                        if text.starts_with(b"play ") {
+                            let words: Vec<_> = text[5..]
+                                .split(|c| c.is_ascii_whitespace())
+                                .filter(|s| !s.is_empty())
+                                .collect();
+                            for cue in [
+                                b"items/protect2.wav".as_slice(),
+                                b"buttons/switch04.wav",
+                                b"ca/sffight.wav",
+                            ] {
+                                if words.as_slice() == [cue] {
+                                    emit(Event::LocalSound(cue));
+                                }
+                            }
+                        }
+                    }
                     emit(Event::Stufftext {
                         start,
                         end: r.position(),
@@ -364,6 +540,7 @@ impl Parser {
                 11 => {
                     let data = ServerData::read(r, self.offered, self.mvd)?;
                     self.stats.fill(0);
+                    self.player_stats.fill([0; 32]);
                     self.stat_numbers.fill(0.0);
                     self.frags.fill(0);
                     self.pings.fill(0);
@@ -379,6 +556,10 @@ impl Parser {
                     });
                     self.valid_sequence = 0;
                     self.players = std::array::from_fn(|_| Player::default());
+                    self.userinfo = std::array::from_fn(|_| PlayerInfo::default());
+                    self.serverinfo.clear();
+                    self.stat_texts.clear();
+                    self.intermission = None;
                     self.models = vec![Vec::new()];
                     self.sounds = vec![Vec::new()];
                     self.player_model = 0;
@@ -411,12 +592,178 @@ impl Parser {
                     } else {
                         r.s32()?
                     };
-                    self.stat_numbers[index] = value as f32;
-                    if let Some(stat) = self.stats.get_mut(index) {
-                        *stat = value;
-                    }
+                    self.set_stat(index, value as f32, value)?;
                 }
                 24 => self.paused = r.u8()? != 0,
+                op @ (34 | 35) => {
+                    if !self.for_others {
+                        emit(Event::Kick(op == 35));
+                    }
+                }
+                39 => emit(Event::MuzzleFlash(effects::entity_ref(
+                    r,
+                    self.extensions(),
+                )?)),
+                op @ (74 | 75) => {
+                    effects::position(r, self.extensions())?;
+                    r.take(if op == 74 { 4 } else { 6 })?;
+                }
+                77 => {
+                    if self.extensions().mvd1 & 1024 == 0 {
+                        r.u16()?;
+                        r.string()?;
+                    } else if let Some(game) = &mut self.game {
+                        game.setup(r)?;
+                    } else {
+                        while !r.eof() {
+                            r.u8()?;
+                        }
+                    }
+                }
+                80 => {
+                    effects::entity_ref(r, self.extensions())?;
+                    r.u16()?;
+                    effects::position(r, self.extensions())?;
+                    effects::position(r, self.extensions())?;
+                }
+                81 => {
+                    r.u16()?;
+                    effects::position(r, self.extensions())?;
+                    effects::position(r, self.extensions())?;
+                    r.u16()?;
+                }
+                82 => {
+                    r.u16()?;
+                    effects::position(r, self.extensions())?;
+                }
+                84 => {
+                    r.take(3)?;
+                    let length = usize::from(r.u16()?);
+                    r.take(length)?;
+                }
+                76 => self.csqc_entities(r, false)?,
+                92 => self.csqc_entities(r, true)?,
+                83 => {
+                    if self.extensions().fte & 0x40000000 == 0 {
+                        return Err(ProtocolError::Invalid("game packet without CSQC"));
+                    }
+                    let read = if let Some(game) = &mut self.game {
+                        game.event(r)?
+                    } else {
+                        false
+                    };
+                    if !read {
+                        while !r.eof() {
+                            r.u8()?;
+                        }
+                    }
+                }
+                90 => {
+                    let length = usize::from(r.u16()?);
+                    let mut payload = Reader::new(r.take(length)?);
+                    if let Some(game) = &mut self.game {
+                        game.event(&mut payload)?;
+                    }
+                }
+                10 => {
+                    let kind = if self.mvd || self.extensions().mvd1 & 2 != 0 {
+                        r.u8()?
+                    } else {
+                        0
+                    };
+                    let mut angles = [0.0; 3];
+                    for angle in &mut angles {
+                        *angle = r.angle(self.extensions().fte & 0x8000 != 0)?;
+                    }
+                    if !self.mvd && self.game.as_mut().is_some_and(|game| game.turned(angles)) {
+                        continue;
+                    }
+                    self.set_angles = angles;
+                    self.turn_kind = if self.mvd { 0 } else { kind };
+                    self.set_angle_count += 1;
+                }
+                19 => {
+                    let armor = r.u8()?;
+                    let blood = r.u8()?;
+                    let at = effects::position(r, self.extensions())?;
+                    if !self.for_others {
+                        self.damage = (armor, blood, at);
+                        self.damage_count += 1;
+                    }
+                }
+                30 => {
+                    let at = effects::position(r, self.extensions())?;
+                    let mut angles = [0.0; 3];
+                    for angle in &mut angles {
+                        *angle = r.angle(self.extensions().fte & 0x8000 != 0)?;
+                    }
+                    self.intermission = Some((at, angles));
+                }
+                31 => {
+                    r.string()?;
+                }
+                32 => {
+                    r.u8()?;
+                }
+                27 | 28 | 33 => {}
+                37 => {
+                    let slot = r.u8()?;
+                    let player = self
+                        .userinfo
+                        .get_mut(usize::from(slot))
+                        .ok_or(ProtocolError::Player(slot))?;
+                    player.entered = self.now - f64::from(r.f32()?);
+                }
+                40 => {
+                    let slot = r.u8()?;
+                    let player = self
+                        .userinfo
+                        .get_mut(usize::from(slot))
+                        .ok_or(ProtocolError::Player(slot))?;
+                    player.id = r.s32()?;
+                    player.info = r.string()?;
+                    self.own_role(slot);
+                }
+                51 => {
+                    let slot = r.u8()?;
+                    let player = self
+                        .userinfo
+                        .get_mut(usize::from(slot))
+                        .ok_or(ProtocolError::Player(slot))?;
+                    let key = r.string()?;
+                    let value = r.string()?;
+                    info::set_key(&mut player.info, &key, &value);
+                    self.own_role(slot);
+                }
+                52 => {
+                    let key = r.string()?;
+                    self.serverinfo.insert(key, r.string()?);
+                }
+                43 => {
+                    let count = usize::from(r.u8()?);
+                    r.take(count * 6)?;
+                }
+                44 => self.choked += u64::from(r.u8()?),
+                op @ (49 | 50) => {
+                    let value = r.f32()?;
+                    if let Some(server) = &mut self.server {
+                        server.movevars[if op == 49 { 2 } else { 9 }] = value;
+                    }
+                }
+                78 => {
+                    let index = r.u8()?;
+                    self.stat_texts.insert(index, r.string()?);
+                }
+                79 => {
+                    let index = usize::from(r.u8()?);
+                    let value = r.f32()?;
+                    let whole = if value > -2e9 && value < 2e9 {
+                        value as i32
+                    } else {
+                        0
+                    };
+                    self.set_stat(index, value, whole)?;
+                }
                 86 => {
                     if self.extensions().fte2 & 8 == 0 {
                         return Err(ProtocolError::Invalid("RD not negotiated"));
@@ -439,15 +786,29 @@ impl Parser {
                         ..Sound::default()
                     }));
                 }
-                23 => emit(Event::Temporary(effects::temporary(r, self.extensions())?)),
+                23 => {
+                    let taken = if let Some(game) = &mut self.game {
+                        game.temporary(r)?
+                    } else {
+                        false
+                    };
+                    if !taken {
+                        let value = effects::temporary(r, self.extensions())?;
+                        self.emit_temporary(value, &mut emit);
+                    }
+                }
                 91 => {
                     let len = usize::from(r.u16()?);
-                    let end = r
-                        .position()
-                        .checked_add(len)
-                        .ok_or(ProtocolError::Invalid("temp length"))?;
-                    emit(Event::Temporary(effects::temporary(r, self.extensions())?));
-                    r.seek(end)?;
+                    let mut payload = Reader::new(r.take(len)?);
+                    let taken = if let Some(game) = &mut self.game {
+                        game.temporary(&mut payload)?
+                    } else {
+                        false
+                    };
+                    if !taken {
+                        let value = effects::temporary(&mut payload, self.extensions())?;
+                        self.emit_temporary(value, &mut emit);
+                    }
                 }
                 op @ (29 | 94) => {
                     let flags = if op == 94 { r.u8()? } else { 0 };
@@ -505,8 +866,68 @@ impl Parser {
                     let entity = Entity::baseline(r, self.extensions())?;
                     self.statics.push(entity);
                 }
+                op @ (21 | 66) => {
+                    let ext = self.extensions();
+                    if ext.fte2 & 8 != 0 {
+                        let number = if op == 66 {
+                            let n = effects::entity_ref(r, ext)?;
+                            if !(1..32768).contains(&n) {
+                                return Err(ProtocolError::Invalid("RD baseline number"));
+                            }
+                            usize::try_from(n)
+                                .map_err(|_| ProtocolError::Invalid("RD baseline number"))?
+                        } else {
+                            0
+                        };
+                        let state = super::replacement::State::read(r, ext, None, None, number)?;
+                        if op == 66 {
+                            if self.replacement.baselines.is_empty() {
+                                self.replacement
+                                    .baselines
+                                    .resize_with(32768, super::replacement::State::default);
+                            }
+                            self.replacement.baselines[number] = state;
+                        } else {
+                            if self.statics.len() >= 4096 {
+                                return Err(ProtocolError::Invalid("static entity limit"));
+                            }
+                            self.statics.push(Entity {
+                                model: i32::from(state.model),
+                                frame: state.frame,
+                                colormap: state.colormap,
+                                skin: state.skin,
+                                effects: state.effects,
+                                origin: state.origin,
+                                angles: state.angles,
+                                ..Entity::default()
+                            });
+                        }
+                    } else {
+                        if ext.fte & 0x400000 == 0 {
+                            return Err(ProtocolError::Invalid("SPAWNSTATIC2 not negotiated"));
+                        }
+                        let word = r.u16()?;
+                        let entity = Entity::default().delta(r, word, ext)?;
+                        if op == 66 {
+                            let number = entity.number;
+                            self.baselines[number] = entity;
+                        } else {
+                            if self.statics.len() >= 4096 {
+                                return Err(ProtocolError::Invalid("static entity limit"));
+                            }
+                            self.statics.push(entity);
+                        }
+                    }
+                }
                 41 => emit(Event::Download(self.download(r)?)),
                 op @ (45 | 46 | 56 | 60) => {
+                    let ext = self.extensions();
+                    if op == 56 && ext.fte & protocol::FTE_SOUND_DBL == 0 && ext.fte2 & 8 == 0 {
+                        return Err(ProtocolError::Invalid("SOUNDDBL not negotiated"));
+                    }
+                    if op == 60 && ext.fte & protocol::FTE_MODEL_DBL == 0 && ext.fte2 & 8 == 0 {
+                        return Err(ProtocolError::Invalid("MODELDBL not negotiated"));
+                    }
                     emit(self.list(r, op == 45 || op == 60, op == 56 || op == 60)?)
                 }
                 26 => {

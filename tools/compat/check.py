@@ -23,7 +23,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--candidate', type=Path)
     parser.add_argument('--cxx', default='g++')
-    parser.add_argument('--scenario', choices=['fchecks', 'wire'], default='fchecks')
+    parser.add_argument('--scenario', choices=['fchecks', 'wire', 'checksum'], default='fchecks')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     expected = (root / f'tools/compat/{args.scenario}.tsv').read_text(encoding='utf-8')
@@ -32,6 +32,8 @@ def main():
         sources = [str(root / f'tools/compat/{args.scenario}.cpp')]
         if args.scenario == 'fchecks':
             sources.append(str(root / 'src/client/fchecks.cpp'))
+        elif args.scenario == 'checksum':
+            sources.append(str(root / 'src/proto/checksum.cpp'))
         subprocess.run([args.cxx, '-std=c++20', '-I', str(root / 'src'),
                         *sources, '-o', str(executable)], check=True)
         reference = subprocess.run([str(executable)], check=True,

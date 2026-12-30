@@ -1,8 +1,10 @@
 //! QuakeWorld wire primitives. Strings stay bytes: Quake text is not UTF-8.
 use std::{error::Error, fmt};
 
+pub mod checksum;
 pub mod effects;
 pub mod entities;
+pub mod info;
 pub mod protocol;
 pub mod replacement;
 pub mod svc;
