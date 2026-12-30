@@ -109,7 +109,12 @@ impl State {
                     } else {
                         -1.0
                     };
-                e.view[i] = angle - 360.0 * (angle / 360.0).round_ties_even();
+                let remainder = angle - 360.0 * (angle / 360.0).round_ties_even();
+                e.view[i] = if remainder == 0.0 {
+                    0.0_f32.copysign(angle)
+                } else {
+                    remainder
+                };
             }
         }
         if bits & (1 << 10) != 0 {
@@ -343,6 +348,24 @@ mod tests {
         w.f32(f32::NAN);
         w.s16(0);
         assert!(frames.read(&mut Reader::new(&w.bytes), ext).is_err());
+    }
+    #[test]
+    fn predicted_angles_preserve_remainder_sign_and_half_turns() {
+        let ext = Extensions::default();
+        let mut w = Writer::default();
+        w.u8(8 | 64);
+        w.s16(0);
+        w.s16(0);
+        w.u8(0);
+        let state = State::read(&mut Reader::new(&w.bytes), ext, None, None, 1).unwrap();
+        assert_eq!(state.view[0].to_bits(), (-0.0_f32).to_bits());
+        let mut w = Writer::default();
+        w.u8(8 | 64);
+        w.s16(i16::MIN);
+        w.s16(0);
+        w.u8(0);
+        let state = State::read(&mut Reader::new(&w.bytes), ext, None, None, 1).unwrap();
+        assert_eq!(state.view[0], -180.0);
     }
     #[test]
     fn invalid_model_and_nan_coordinates_rejected() {
