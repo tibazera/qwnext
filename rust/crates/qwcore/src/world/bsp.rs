@@ -15,6 +15,8 @@ const MAX_LUXELS: i64 = 1024;
 /// `texinfo` flag: sky or water, without a lightmap.
 const SPECIAL: u32 = 1;
 
+/// Sent to the GPU as it is.
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Vertex {
     pub at: Vec3,
@@ -46,6 +48,8 @@ pub struct Texture {
     pub height: u32,
     /// Palette numbers of the full size; empty when the map does not have them.
     pub pixels: Vec<u8>,
+    /// The model of [`World::append`] that it came with; 0 = the map's own.
+    pub item: u32,
 }
 
 /// Where a player appears, and which way they look.
@@ -150,6 +154,40 @@ impl World {
         }
         self.colors = colors.to_vec();
         true
+    }
+
+    /// Adds the first model of `other`, a box of ammo or health in a map of its own, as one more model of this one. Before the
+    /// lightmaps are put together. Returns its number.
+    pub fn append(&mut self, other: &World) -> usize {
+        let model = self.models.len();
+        let (vertices, indices) = (self.vertices.len() as u32, self.indices.len() as u32);
+        let (textures, light) = (self.textures.len(), self.lighting.len());
+        self.vertices.extend(&other.vertices);
+        self.indices
+            .extend(other.indices.iter().map(|i| i + vertices));
+        self.textures.extend(other.textures.iter().map(|t| Texture {
+            item: model as u32,
+            ..t.clone()
+        }));
+        if !self.colors.is_empty() {
+            if other.colors.is_empty() {
+                let grey = other.lighting.iter().flat_map(|&l| [l; 3]);
+                self.colors.extend(grey);
+            } else {
+                self.colors.extend(&other.colors);
+            }
+        }
+        self.lighting.extend(&other.lighting);
+        let first = self.faces.len();
+        let wanted = other.models.first().cloned().unwrap_or(0..0);
+        self.faces.extend(other.faces[wanted].iter().map(|f| Face {
+            indices: f.indices.start + indices..f.indices.end + indices,
+            texture: f.texture.map(|t| t + textures),
+            light: f.light.map(|l| l + light),
+            ..f.clone()
+        }));
+        self.models.push(first..self.faces.len());
+        model
     }
 
     fn add_face(&mut self, parts: &Parts<'_>, index: usize) -> Result<(), BadMap> {
@@ -358,6 +396,7 @@ fn read_texture(data: &[u8]) -> Result<Texture, BadMap> {
         width,
         height,
         pixels: pixels.unwrap_or_default().to_vec(),
+        item: 0,
     })
 }
 

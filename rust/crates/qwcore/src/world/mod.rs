@@ -2,8 +2,11 @@
 
 pub mod bsp;
 pub mod collision;
+pub mod lightmap;
 mod lumps;
+pub mod mdl;
 pub mod pmove;
+pub mod texture;
 
 pub use lumps::{BadMap, Checksums, checksums, client_checksum, is_valid};
 

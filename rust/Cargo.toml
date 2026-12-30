@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwnext"]
+members = ["crates/qwcore", "crates/qwnext", "crates/qwrender"]
 
 [workspace.package]
 version = "0.1.6"  # the same as project() in CMakeLists.txt; a test compares them
@@ -10,8 +10,13 @@ license = "GPL-2.0-or-later"
 publish = false
 
 [workspace.dependencies]
+ash = "0.38"
+ash-window = "0.13"
 miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 qwcore = { path = "crates/qwcore" }
+qwrender = { path = "crates/qwrender" }
+raw-window-handle = "0.6"
+winit = "0.30"
 
 [workspace.lints.rust]
 unsafe_code = "deny"  # a module that needs it allows it by name and says what must hold

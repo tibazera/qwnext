@@ -1,4 +1,9 @@
-//! What the client does with a server: joins its game, sends the player's commands and knows ahead where they lead.
+//! What the client does with a server: joins its game, sends the player's commands and knows ahead where they lead, and
+//! what of it all the screen shows.
 
+pub mod camera;
 pub mod live;
+pub mod motion;
+pub mod particles;
 pub mod predict;
+pub mod scene;

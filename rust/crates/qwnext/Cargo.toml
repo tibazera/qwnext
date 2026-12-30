@@ -8,6 +8,8 @@ publish.workspace = true
 
 [dependencies]
 qwcore.workspace = true
+qwrender.workspace = true
+winit.workspace = true
 
 [lints]
 workspace = true

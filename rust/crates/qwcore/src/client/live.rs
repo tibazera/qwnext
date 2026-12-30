@@ -18,7 +18,7 @@ use crate::proto::msg::{Reader, Writer};
 use crate::proto::svc::{self, Host, Parser};
 use crate::proto::text::readable;
 use crate::scan::{Scan, is_space};
-use crate::world::{BadMap, checksums, client_checksum};
+use crate::world::{BadMap, Vec3, checksums, client_checksum};
 
 /// How long the signon of a map may take.
 const SIGNON: Duration = Duration::from_secs(20);
@@ -594,6 +594,8 @@ pub struct Session {
     sent_at: [Instant; UPDATE_BACKUP],
     /// How long each packet took to be answered; `None` = lost on its way here.
     trips: VecDeque<Option<Duration>>,
+    /// Where a spectator is.
+    place: Option<Vec3>,
 }
 
 impl Session {
@@ -645,6 +647,7 @@ impl Session {
             sent: [Usercmd::default(); UPDATE_BACKUP],
             sent_at: [now; UPDATE_BACKUP],
             trips: VecDeque::new(),
+            place: None,
         })
     }
 
@@ -679,6 +682,21 @@ impl Session {
         if self.is_active() {
             self.link.send_command(line.as_bytes());
         }
+    }
+
+    /// The clock of [`Parser::now`] at this moment.
+    pub fn now(&self) -> f64 {
+        self.link.start.elapsed().as_secs_f64()
+    }
+
+    /// How long ago the last move left.
+    pub fn since_move(&self) -> Duration {
+        self.sent_at[slot(self.link.chan.outgoing() - 1)].elapsed()
+    }
+
+    /// Where a spectator is: from there the server chooses what they see and hear. `None` = where the server has them.
+    pub fn stand(&mut self, place: Option<Vec3>) {
+        self.place = place;
     }
 
     /// What every move carries from now on. An impulse goes out once, and so does a button pressed and let go between two
@@ -753,6 +771,20 @@ impl Session {
         }
         w.buf[1] = block_sequence_crc_byte(&w.buf[2..], sequence);
 
+        if active
+            && self.parser.spectator
+            && let Some(place) = self.place
+        {
+            w.u8(clc::TMOVE); // Cam_Track
+            for v in place {
+                if self.parser.ext.fte & FTE_FLOAT_COORDS != 0 {
+                    w.f32(v);
+                } else {
+                    w.i16((v * 8.0) as i16);
+                }
+            }
+        }
+
         // A base older than the ring of frames is gone on both sides. Replacement deltas have none: the server repeats what we
         // did not acknowledge.
         let parser = &mut self.parser;
@@ -771,8 +803,9 @@ impl Session {
         self.link.socket.send(self.link.server, &packet);
     }
 
-    /// Sends what is due and reads one packet, waiting for it up to `wait`. An error is the end of the session.
-    pub fn step(&mut self, wait: Duration) -> Result<(), Error> {
+    /// Sends what is due and reads one packet, waiting for it up to `wait`. False: none came. An error is
+    /// the end of the session.
+    pub fn step(&mut self, wait: Duration) -> Result<bool, Error> {
         let now = Instant::now();
         let active = self.is_active();
         if now >= self.next_send {
@@ -799,10 +832,10 @@ impl Session {
             if self.last_received.elapsed() > patience {
                 return Err(Error::Silence(patience));
             }
-            return Ok(());
+            return Ok(false);
         };
         if from != self.link.server || data.len() < 4 {
-            return Ok(());
+            return Ok(true);
         }
         let data = data.to_vec();
         self.last_received = Instant::now();
@@ -816,7 +849,7 @@ impl Session {
             Some(_) => {}
             None => self.read_packet(&data)?,
         }
-        self.link.error.take().map_or(Ok(()), Err)
+        self.link.error.take().map_or(Ok(true), Err)
     }
 
     fn read_packet(&mut self, data: &[u8]) -> Result<(), Error> {

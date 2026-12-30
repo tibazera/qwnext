@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`) e a sessão com o servidor (`qwcore::client`). O programa em Rust ainda não tem janela: lista os servidores e entra em um deles pelo terminal.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor e a cena (`qwcore::client`), o desenho em Vulkan (`qwrender`) e a janela (`qwnext`). O programa já entra num servidor e joga ou assiste, com um HUD provisório. Ainda não há som, menus, configurações nem download de mapas.
 
 ## Arquivos
 
@@ -15,8 +15,9 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore/src/world` | Mapas, colisão e movimento: ver [Mapas e movimento](#mapas-e-movimento) |
 | `rust/crates/qwcore/src/fs` | Arquivos soltos, PAK e PK3: ver [Arquivos, rede e sessão](#arquivos-rede-e-sessão) |
 | `rust/crates/qwcore/src/net` | UDP, netchan e lista de servidores |
-| `rust/crates/qwcore/src/client` | Sessão com o servidor e predição |
-| `rust/crates/qwnext` | O programa |
+| `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas e cena |
+| `rust/crates/qwrender` | Desenho em Vulkan: ver [Imagem e janela](#imagem-e-janela) |
+| `rust/crates/qwnext` | O programa: janela, teclado, mouse e HUD provisório |
 | `rust/parity` | Comparação com o C++ |
 | `.github/workflows/rust.yml` | CI de Windows e Linux |
 
@@ -52,6 +53,9 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 **Dependências**
 - Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
 - `miniz_oxide`: descompacta os `.pk3` (deflate). É Rust puro, sem `unsafe`; no C++ quem faz isso é a `stb_image`.
+- `ash`: as funções do Vulkan 1.3 como elas são, carregadas em tempo de execução. O renderizador do C++ também chama o Vulkan direto, então o port é linha a linha, sem outra camada no meio. Só em `qwrender`.
+- `ash-window` e `raw-window-handle`: criam a superfície do Vulkan na janela de cada sistema. Só em `qwrender`.
+- `winit`: janela, teclado e mouse sem aceleração. É Rust puro, então compila sem instalar nada; a SDL3 do C++ exigiria compilar C. Só em `qwnext`. A escolha final para janela, controle e áudio é da etapa 12.
 
 **Versão**
 - É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
@@ -85,10 +89,13 @@ As regras estão em [client.md](client.md) ("Predição") e valem para as duas v
 | `world/pmove.h`: `playerMove`, `spectatorMove` | `world::pmove::{player_move, spectator_move}` |
 | `world/bsp.h`: `loadBspWorld`, `readLit`, `findSpawn` | `world::bsp::{World::load, World::read_lit, find_spawn}` |
 | `fs/vfs.h`: `mapChecksums`, `clientMapChecksum`, `validBsp` | `world::{checksums, client_checksum, is_valid}` |
+| `textureAnims`, `appendBspModel` | `world::texture::animations`, `World::append` |
+| `world/lightmap.h` | `world::lightmap::{Atlas, FloorLight, style_scale}` |
+| `world/mdl.h`, sprites e skins PCX | `world::mdl::{Model, load_sprite, load_pcx}` |
 
 O movimento tem de terminar onde o do servidor termina, até o último bit. Por isso a ordem das contas é a do C++, e `least` e `most` repetem `std::min` e `std::max`, que diferem de `f32::min` com `NaN` e com os dois zeros. Seno, cosseno e `hypot` são os da biblioteca C do sistema nas duas versões.
 
-Ainda não portados, porque só o renderizador os usa: `textureAnims`, `appendBspModel`, `worldCreases`, `skyTriangles`, `lamps`, lightmaps e modelos MDL.
+Ainda não portados: `worldCreases`, `skyTriangles`, `lamps` e `fillBlankTextures`.
 
 ## Arquivos, rede e sessão
 
@@ -103,13 +110,33 @@ Para experimentar, dentro de `rust/`:
 
 ```sh
 qwnext --browse                                        # servidores que respondem
-qwnext HOST:PORTA --basedir PASTA                      # entra como espectador por 20 s
-qwnext HOST:PORTA --basedir PASTA --play --seconds 14  # joga sozinho e confere a predição
+qwnext HOST:PORTA --basedir PASTA                      # abre a janela e joga; --watch assiste
+qwnext HOST:PORTA --basedir PASTA --headless           # espectador por 20 s, sem janela
+qwnext HOST:PORTA --basedir PASTA --headless --play --seconds 14  # joga sozinho e confere a predição
 ```
 
 `PASTA` é a que tem `id1` e `qw`. Com `--play` o programa corre e pula sozinho e compara onde a predição termina com a resposta do servidor: use num servidor local, não num público.
 
-Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação, proxies, busca de rota, CSQC, QTV, skins e SafeStrafe.
+Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação, proxies, busca de rota, CSQC, QTV e SafeStrafe.
+
+## Imagem e janela
+
+| C++ | Rust |
+|---|---|
+| `render/renderer.h`: `Renderer` | `qwrender::Renderer`: `new` (janela), `offscreen`, `load_world`, `load_model`, `add_skin`, `draw`, `pixels` |
+| `viewProjection`, `angleVectors` | `client::camera` |
+| `client/motion.h`, `client/particles.h`, `client/scene.h` | `client::{motion, particles, scene}` |
+| `client/assets.h`: `Assets` | `qwnext`: `assets::{load, Stage}`. `load` não usa a GPU e roda em outra thread |
+| `app/client.cpp` | `qwnext`: `game` (um quadro da partida), `window` (janela e teclas), `hud` (provisório) |
+| `app/view.cpp`: `qwnext-view` | `qwnext --map NOME --picture ARQUIVO.ppm`, com as mesmas opções `--pos`, `--angles`, `--fov`, `--size` e `--model` |
+
+- Todo o `unsafe` do cliente está em `qwrender`.
+- Os shaders são os do C++ (`src/render/*.vert` e `*.frag`), compilados em `rust/crates/qwrender/shaders/*.spv`, que ficam no repositório para o build não precisar de compilador de shaders. Quem muda um deles roda `rust/crates/qwrender/shaders/compile.sh`; um teste acusa quando esquece.
+- O visual é o clássico: sem os pacotes de arte, efeitos novos, céu em 3D, bloom, água transparente, sombras ou anti-aliasing.
+- Sem limite de quadros e sem esperar a tela, salvo com `--vsync`.
+- `QWNEXT_VALIDATION=1` liga a camada de validação do Vulkan, se estiver instalada.
+
+As teclas aparecem em `qwnext` sem argumentos e ainda não podem ser trocadas.
 
 ## Testes
 
@@ -121,11 +148,14 @@ Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação
 | `qwcore::world` | Os mesmos casos de `tests/test_main.cpp` num mapa montado à mão nos três formatos; mapas cortados em cada byte e com cada byte trocado |
 | `rust/parity/world.sh [SEED] [VOLTAS] [BSP...]` | Os mesmos mapas, traços e comandos no C++ e no Rust, comparando cada número até o último bit. Sem mapas, inventa 60, sem material comercial; parte deles é danificada de propósito |
 | `qwcore::{fs, net, client}` | Arquivos e pacotes montados à mão, inclusive cortados e danificados |
-| `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão |
+| `qwrender` | Shaders compilados das fontes atuais; níveis de textura; um retângulo desenhado sem janela, onde houver Vulkan |
+| `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão; sem os arquivos do Quake, diz o que falta |
 
 ## Limites
 
 - A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
 - A comparação com o C++ roda só em Linux (precisa de `g++`). Em outro sistema, seno e cosseno podem diferir no último bit, como já acontece entre builds do C++.
 - A leitura de arquivos e a sessão não têm comparação automática com o C++ no repositório: foram conferidas à mão, a leitura contra o C++ em pastas reais e a sessão contra um MVDSV com KTX.
+- A imagem não tem comparação automática com o C++: foi conferida à mão contra o `qwnext-view` em dm3, dm4 e dm6.
+- A janela só foi testada no Windows.
 - Não há pacote nem instalador do programa em Rust (etapa 22).

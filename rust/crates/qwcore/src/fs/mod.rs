@@ -1,5 +1,6 @@
 //! The files of the game: loose ones, `.pak` and `.pk3` archives under BASE/GAMEDIR, BASE/qwnext, BASE/qw and BASE/id1.
 
+pub mod wad;
 mod zip;
 
 use std::collections::BTreeSet;

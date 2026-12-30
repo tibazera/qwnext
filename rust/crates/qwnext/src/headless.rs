@@ -1,7 +1,6 @@
 //! What the program does without a window.
 
 use std::collections::BTreeMap;
-use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, Instant};
@@ -15,7 +14,7 @@ use qwcore::proto::text::readable;
 use qwcore::proto::{info, svc::Parser};
 use qwcore::world::collision::Collision;
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+type Result<T> = std::result::Result<T, crate::Failure>;
 
 pub fn browse(masters: Vec<String>) -> Result<()> {
     let masters = if masters.is_empty() {
@@ -63,27 +62,15 @@ pub struct Visit {
     pub server: String,
     pub play: bool,
     pub time: Duration,
-    /// `None` = where the program is, or here.
-    pub base: Option<PathBuf>,
+    pub base: PathBuf,
     pub name: String,
     pub say: Option<String>,
-}
-
-/// The folder of the program when the game is there.
-fn default_base() -> PathBuf {
-    let program = std::env::current_exe().unwrap_or_default();
-    let folder = program.parent().unwrap_or(Path::new("."));
-    if folder.join("id1").is_dir() {
-        folder.to_owned()
-    } else {
-        PathBuf::from(".")
-    }
 }
 
 pub fn visit(v: Visit) -> Result<()> {
     let options = Options {
         server: v.server,
-        base: v.base.unwrap_or_else(default_base),
+        base: v.base,
         name: v.name,
         spectator: !v.play,
         ..Default::default()
