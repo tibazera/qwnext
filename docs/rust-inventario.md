@@ -12,7 +12,7 @@ Os nomes `test...` abaixo são funções de `tests/test_main.cpp`, não testes s
 
 | ID | Recurso e fonte C++ | Referência existente / cenário a preservar | Etapa | Estado Rust |
 |---|---|---|---|---|
-| P01 | Mensagens e extensões: `src/proto/` | `testMsgRoundTrip`, `testSvcBasics`, `testFloatCoords`, `testReplacementDeltas`, `testLimits`; mesmas mensagens/estados e rejeição de truncados | 03 | Pendente |
+| P01 | Mensagens e extensões: `src/proto/` | `testMsgRoundTrip`, `testSvcBasics`, `testFloatCoords`, `testReplacementDeltas`, `testLimits`; mesmas mensagens/estados e rejeição de truncados | 03 | Validado no corpus sintético da etapa 03; integração com rede/demos ainda pendente |
 | P02 | VFS, prioridades, PAK/PK3: `src/fs/vfs.cpp` | `testSafePath`, `testLinkedFolders`, `testGunzip`; busca equivalente e contenção de caminhos | 04 | Pendente |
 | P03 | BSP/BSP2, modelos, imagens: `src/world/`, `client/textures.cpp` | `testBspWorld`, `testMdl`, `testSprite`, `testPcxSkin`, `testCollisionRejects`; geometria/dados iguais | 04 | Pendente |
 | P04 | UDP/netchan/reliable: `src/net/` | `testNetchanReliable`; handshake, perda, duplicação, reordenação e timeout em integração | 06 | Pendente |
@@ -95,4 +95,4 @@ Os valores fixos não detectam hardware nem dependem da versão do executável c
 
 ## Evidência e limites desta entrega
 
-A comparação inicial demonstra comportamento determinístico da referência C++ contra golden. Ainda não há implementação Rust desses recursos nem comparação de gameplay aprovada. Todos os estados da matriz ficam pendentes até suas entregas. Testes existentes indicam cobertura disponível; não garantem cobertura completa de cada cenário manual listado.
+A comparação inicial de fchecks demonstra comportamento determinístico da referência C++ contra golden. A etapa 03 acrescentou implementação Rust do protocolo, corpus de primitivas/checksums e comparação de snapshots do parser C++ real com Rust em 1.685 pacotes/prefixos sintéticos. Ver [contratos, comandos e limites](modulos/rust.md). O CI dessa entrega valida Windows/Linux. Isso não é comparação de gameplay, render ou performance; as demais linhas continuam pendentes. Testes existentes indicam cobertura disponível, não cobertura completa de cada cenário manual listado.

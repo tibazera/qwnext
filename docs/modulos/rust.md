@@ -62,6 +62,8 @@ No Linux remover `.exe` e usar o diretório de build CMake correspondente. O alv
 
 Evidência local Windows: 26 testes passaram, Clippy sem avisos, build release e comparações wire/checksum; 1.685 pacotes/prefixos do corpus SVC coincidiram. O CI verifica as mesmas regras de compilação em Windows/Linux e a comparação SVC no Linux.
 
+Etapa 03 concluída na revisão `a6786de`: [CI Rust Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/52795675658) e [CI C++ com testes, render, fuzz e pacote Linux](https://github.com/tibazera/qwnext/actions/runs/52795675670) passaram. O corpus SVC contém 61 cenários independentes; incluindo seus prefixos truncados, são 1.685 entradas. As diferenças deliberadas abaixo permanecem parte do contrato e precisam ser respeitadas pelos consumidores.
+
 ## Convenções e dependências
 
 - Módulos por domínio em `qwcore`; criar crates separados quando houver dependência que não pertença ao core.
