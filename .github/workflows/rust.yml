@@ -43,8 +43,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
-          cmake --build ../build/compat --target qwnext-proto-reference --parallel 2
+          cmake --build ../build/compat --target qwnext-proto-reference qwnext-assets-reference --parallel 2
           python3 ../tools/compat/check_svc.py --reference ../build/compat/qwnext-proto-reference --candidate target/debug/examples/svc
+          python3 ../tools/compat/check_assets.py --reference ../build/compat/qwnext-assets-reference --candidate target/debug/examples/assets
       - name: Release build
         run: |
           cargo build --workspace --release --locked

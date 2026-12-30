@@ -681,6 +681,323 @@ pub fn sky_triangles(w: &BspWorld) -> Vec<SkyTriangle> {
     out
 }
 
+/// Edges where two faces of `m` meet at an angle, as `[from_x, from_y, from_z, to_x, to_y, to_z]`.
+/// Liquids (`*...`) and sky faces are skipped.
+pub fn world_creases(w: &BspWorld, m: &BspModel) -> Vec<[f32; 6]> {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    struct Part {
+        from: f64,
+        to: f64,
+        normal: [f64; 3],
+    }
+    struct Line {
+        dir: [f64; 3],
+        base: [f64; 3],
+        parts: Vec<Part>,
+    }
+    let mut lines: BTreeMap<[i64; 6], Line> = BTreeMap::new();
+    let end_face = (m.first_face + m.num_faces).min(w.faces.len() as u32);
+    for fi in m.first_face..end_face {
+        let f = &w.faces[fi as usize];
+        if f.index_count < 3 {
+            continue;
+        }
+        if f.texture >= 0 && (f.texture as usize) < w.textures.len() {
+            let t = &w.textures[f.texture as usize].name;
+            if t.is_empty() || t.starts_with('*') || t.starts_with("sky") || t.starts_with("SKY") {
+                continue;
+            }
+        }
+        let first = w.indices[f.first_index as usize] as usize;
+        let count = (f.index_count / 3 + 2) as usize;
+        let at = |i: usize| -> [f64; 3] {
+            let p = w.vertices[first + i % count].pos;
+            [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]
+        };
+        let mut n = [0.0f64; 3];
+        for i in 0..count {
+            let a = at(i);
+            let b = at(i + 1);
+            for (k, slot) in n.iter_mut().enumerate() {
+                let i1 = (k + 1) % 3;
+                let i2 = (k + 2) % 3;
+                *slot += (a[i1] - b[i1]) * (a[i2] + b[i2]);
+            }
+        }
+        let nl = dot(n, n).sqrt();
+        if !nl.is_finite() || nl <= 0.0 {
+            continue;
+        }
+        for slot in &mut n {
+            *slot /= nl;
+        }
+        for i in 0..count {
+            let a = at(i);
+            let b = at(i + 1);
+            let mut d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let len = dot(d, d).sqrt();
+            if !len.is_finite() || len <= 0.1 {
+                continue;
+            }
+            let big = if d[0].abs() > 0.01 * len {
+                d[0]
+            } else if d[1].abs() > 0.01 * len {
+                d[1]
+            } else {
+                d[2]
+            };
+            let denom = if big < 0.0 { -len } else { len };
+            for slot in &mut d {
+                *slot /= denom;
+            }
+            let along = dot(a, d);
+            let base = [
+                a[0] - d[0] * along,
+                a[1] - d[1] * along,
+                a[2] - d[2] * along,
+            ];
+            let key = [
+                (d[0] * 512.0).round() as i64,
+                (d[1] * 512.0).round() as i64,
+                (d[2] * 512.0).round() as i64,
+                (base[0] * 2.0).round() as i64,
+                (base[1] * 2.0).round() as i64,
+                (base[2] * 2.0).round() as i64,
+            ];
+            let line = lines.entry(key).or_insert_with(|| Line {
+                dir: d,
+                base,
+                parts: Vec::new(),
+            });
+            let end = dot(b, d);
+            line.parts.push(Part {
+                from: along.min(end),
+                to: along.max(end),
+                normal: n,
+            });
+        }
+    }
+
+    let mut out = Vec::new();
+    for line in lines.values() {
+        let mut stops = Vec::with_capacity(line.parts.len() * 2);
+        for p in &line.parts {
+            stops.push(p.from);
+            stops.push(p.to);
+        }
+        stops.sort_by(f64::total_cmp);
+        let mut from = 0.0f64;
+        let mut to = -1.0f64;
+        let mut put = |from: f64, to: f64| {
+            if to - from < 0.5 {
+                return;
+            }
+            let mut e = [0.0f32; 6];
+            for k in 0..3 {
+                e[k] = (line.base[k] + line.dir[k] * from) as f32;
+                e[k + 3] = (line.base[k] + line.dir[k] * to) as f32;
+            }
+            out.push(e);
+        };
+        for pair in stops.windows(2) {
+            let s0 = pair[0];
+            let s1 = pair[1];
+            if s1 - s0 < 0.05 {
+                continue;
+            }
+            let middle = (s0 + s1) / 2.0;
+            let mut one: Option<&Part> = None;
+            let mut sharp = false;
+            for p in &line.parts {
+                if p.from < middle && p.to > middle {
+                    if let Some(prev) = one {
+                        sharp |= dot(prev.normal, p.normal) < 0.99;
+                    } else {
+                        one = Some(p);
+                    }
+                }
+            }
+            if !sharp {
+                continue;
+            }
+            if s0 - to > 0.1 {
+                put(from, to);
+                from = s0;
+            }
+            to = s1;
+        }
+        put(from, to);
+    }
+    out
+}
+
+fn bright_color(t: &WorldTexture, palette: &[u8], from: f32, to: f32) -> u32 {
+    let own = !t.picture.rgba.is_empty();
+    let wide = if own {
+        t.picture.w as usize
+    } else {
+        t.width as usize
+    };
+    let high = if own {
+        t.picture.h as usize
+    } else {
+        t.height as usize
+    };
+    let all = if own {
+        t.picture.rgba.len() / 4
+    } else {
+        t.pixels.len()
+    };
+    let end = all.min((to * high as f32) as usize * wide);
+    let step = (wide * high / 16384).max(1) | 1;
+    let mut sum = [0.0f32; 3];
+    let mut seen = 0usize;
+    let mut lit = 0usize;
+    let mut i = (from * high as f32) as usize * wide;
+    while i < end {
+        let (r, g, b, shine) = if own {
+            let off = i * 4;
+            (
+                t.picture.rgba[off],
+                t.picture.rgba[off + 1],
+                t.picture.rgba[off + 2],
+                f32::from(t.picture.rgba[off + 3]) / 255.0,
+            )
+        } else {
+            let idx = t.pixels[i];
+            let p_off = usize::from(idx) * 3;
+            let (r, g, b) = if p_off + 2 < palette.len() {
+                (palette[p_off], palette[p_off + 1], palette[p_off + 2])
+            } else {
+                (0, 0, 0)
+            };
+            let s = if idx >= 224 && idx != 255 { 1.0 } else { 0.0 };
+            (r, g, b, s)
+        };
+        let bright = (f32::from(r) + f32::from(g) + f32::from(b)) / 765.0;
+        let weight = bright * bright * shine;
+        seen += 1;
+        if shine > 0.3 {
+            lit += 1;
+        }
+        sum[0] += weight * f32::from(r);
+        sum[1] += weight * f32::from(g);
+        sum[2] += weight * f32::from(b);
+        i += step;
+    }
+    let most = sum[0].max(sum[1]).max(sum[2]);
+    if lit * 100 < seen || !most.is_finite() || most <= 0.0 {
+        return 0;
+    }
+    let mut rgb = 0u32;
+    for k in sum {
+        rgb = (rgb << 8) | ((k / most * 255.0) as u32);
+    }
+    rgb
+}
+
+/// Extracts glowing lamp coronas from `light` wall textures of model 0 (`palette`: 768 RGB bytes).
+pub fn lamps(w: &BspWorld, palette: &[u8]) -> Vec<Lamp> {
+    let mut out: Vec<Lamp> = Vec::new();
+    let Some(m0) = w.models.first() else {
+        return out;
+    };
+    for fi in m0.first_face..m0.first_face + m0.num_faces {
+        let f = &w.faces[fi as usize];
+        if f.texture < 0 || f.index_count < 3 {
+            continue;
+        }
+        let t = &w.textures[f.texture as usize];
+        let name = t.name.to_ascii_lowercase();
+        if !name.contains("light")
+            || t.width == 0
+            || t.height == 0
+            || name.starts_with("sky")
+            || name.starts_with('*')
+        {
+            continue;
+        }
+        let tw = t.width as f32;
+        let th = t.height as f32;
+        let two = t.height >= t.width * 4;
+        let part = if two { th / 2.0 } else { th };
+        let color = [
+            bright_color(t, palette, 0.0, if two { 0.5 } else { 1.0 }),
+            bright_color(t, palette, if two { 0.5 } else { 0.0 }, 1.0),
+        ];
+        let mut i = 0u32;
+        while i + 2 < f.index_count {
+            let a = &w.vertices[w.indices[(f.first_index + i) as usize] as usize];
+            let b = &w.vertices[w.indices[(f.first_index + i + 1) as usize] as usize];
+            let c = &w.vertices[w.indices[(f.first_index + i + 2) as usize] as usize];
+            let us = b.st[0] - a.st[0];
+            let ut = b.st[1] - a.st[1];
+            let vs = c.st[0] - a.st[0];
+            let vt = c.st[1] - a.st[1];
+            let area = us * vt - ut * vs;
+            if area.abs() < 0.01 {
+                i += 3;
+                continue;
+            }
+            let mut n = [0.0f32; 3];
+            let mut len_sq = 0.0f32;
+            for (k, slot) in n.iter_mut().enumerate() {
+                let p = (k + 1) % 3;
+                let q = (k + 2) % 3;
+                *slot = (b.pos[p] - a.pos[p]) * (c.pos[q] - a.pos[q])
+                    - (b.pos[q] - a.pos[q]) * (c.pos[p] - a.pos[p]);
+                len_sq += *slot * *slot;
+            }
+            let len = len_sq.sqrt();
+            let s0 = a.st[0].min(b.st[0]).min(c.st[0]);
+            let s1 = a.st[0].max(b.st[0]).max(c.st[0]);
+            let t0 = a.st[1].min(b.st[1]).min(c.st[1]);
+            let t1 = a.st[1].max(b.st[1]).max(c.st[1]);
+            let mut s = ((s0 / tw).floor() + 0.5) * tw;
+            while s < s1 {
+                let mut v = ((t0 / part).floor() + 0.5) * part;
+                while v < t1 {
+                    let x = s - a.st[0];
+                    let y = v - a.st[1];
+                    let g = (x * vt - y * vs) / area;
+                    let h = (us * y - ut * x) / area;
+                    if g >= 0.0 && h >= 0.0 && g + h <= 1.0 && len.is_finite() && len > 0.0 {
+                        let pos = [
+                            a.pos[0] + g * (b.pos[0] - a.pos[0]) + h * (c.pos[0] - a.pos[0]),
+                            a.pos[1] + g * (b.pos[1] - a.pos[1]) + h * (c.pos[1] - a.pos[1]),
+                            a.pos[2] + g * (b.pos[2] - a.pos[2]) + h * (c.pos[2] - a.pos[2]),
+                        ];
+                        let twice = out.iter().any(|o| {
+                            (o.pos[0] - pos[0]).abs()
+                                + (o.pos[1] - pos[1]).abs()
+                                + (o.pos[2] - pos[2]).abs()
+                                < 4.0
+                        });
+                        if !twice {
+                            let rgb = color[((v / part).floor().abs() as usize) % 2];
+                            if rgb != 0 {
+                                out.push(Lamp {
+                                    pos,
+                                    normal: [n[0] / len, n[1] / len, n[2] / len],
+                                    size: (tw * part).sqrt().mul_add(0.75, 0.0).clamp(20.0, 48.0),
+                                    rgb,
+                                });
+                                if out.len() >= 1024 {
+                                    return out;
+                                }
+                            }
+                        }
+                    }
+                    v += part;
+                }
+                s += tw;
+            }
+            i += 3;
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
