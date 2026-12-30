@@ -2,6 +2,20 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.6
+
+**New**
+- Save, load, import, undo and reset client configurations from Settings.
+- Viewers can show a minimap with players, deaths and items in the broadcast HUD.
+- New QWLeague menu theme and league HUD style.
+- Downloads work on exFAT and FAT32 drives.
+- Imported `cl_chasecam` values now match ezQuake's setting.
+- Quick re-jumps are no longer lost when jump is briefly released.
+- Updated graphics presets and player model colors; client packages include charset images.
+
+**Fixed**
+- Quad and pentagram outlines are thinner and stay clear of the bloom.
+
 ## 0.1.5
 
 **New**
