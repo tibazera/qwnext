@@ -146,6 +146,7 @@ Fechar todos os itens do inventário, comparar movimento/rede e imagens, medir m
 
 ## Regras de integração
 
+- Em `rust`, quem tem acesso de escrita pode fazer merge sem aprovação de outra pessoa, incluindo Felipe. Respeitar as reservas exclusivas e verificar os checks da entrega antes do merge. A `main` continua com aprovação obrigatória e revisão de CODEOWNER; esta liberdade vale somente para `rust`.
 - Cada entrega inclui contrato público, comportamento de erro, documentação e testes relevantes; não basta compilar.
 - Não remover validação ou tratamento de erro durante a tradução.
 - Novas dependências precisam de justificativa; evitar async/ECS/threads por padrão.
