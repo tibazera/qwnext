@@ -144,6 +144,8 @@ Integrar instaladores/pacotes Windows/Linux, instalação a partir dos PAKs do u
 
 Fechar todos os itens do inventário, comparar movimento/rede e imagens, medir memória e frame times em condições iguais. Listar dependências nativas e exceções `unsafe`. Publicar release somente após evidência de paridade e revisão das diferenças aceitas. Ganho de FPS não é presumido. Drivers/OS continuam fora das garantias de Rust.
 
+**Comparativo e ranking C++ × Rust solicitado:** executar ambas as versões no mesmo hardware/OS/driver, mesmas demos/mapas/assets, resolução, presets e carga. Registrar revisões, compiladores e flags de builds otimizados equivalentes. Aquecer antes da medição, alternar a ordem C++/Rust e repetir execuções para mostrar dispersão. Comparar FPS, frame times p50/p95/p99 e travamentos, latência de input (medida com método declarado), memória de pico, carregamento, estabilidade e compatibilidade. Separar cenários CPU/GPU e partidas online/local, demos e multiview. Publicar dados brutos, comandos e relatório reproduzível. Ranquear por critério; se houver nota geral, definir pesos antes das medições e divulgar empates/incerteza. Uma regressão de compatibilidade ou movimento não pode ser escondida pela média de FPS. Nenhum vencedor é presumido.
+
 ## Regras de integração
 
 - Em `rust`, quem tem acesso de escrita pode fazer merge sem aprovação de outra pessoa, incluindo Felipe. Respeitar as reservas exclusivas e verificar os checks da entrega antes do merge. A `main` continua com aprovação obrigatória e revisão de CODEOWNER; esta liberdade vale somente para `rust`.
