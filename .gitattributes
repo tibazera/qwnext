@@ -1,1 +1,2 @@
 *.sh text eol=lf
+rust/crates/qwserver/mvdsv/** -text linguist-vendored

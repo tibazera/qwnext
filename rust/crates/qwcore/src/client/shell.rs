@@ -41,8 +41,8 @@ pub enum Act {
     Demo(Vec<String>),
     /// `track`: the words after it.
     Track(Vec<String>),
-    /// A map of this computer.
-    Map(String),
+    /// `map NAME [MODE] [BOTS] [SKILL]`: a game on this computer.
+    Map(Vec<String>),
     /// Keep the settings under a name; empty: where they came from.
     SaveConfig(String),
     LoadConfig(String),
@@ -160,7 +160,7 @@ fn is_foreign(name: &str) -> bool {
     STARTS.iter().any(|s| name.starts_with(s))
 }
 
-const COMMANDS: [&str; 74] = [
+const COMMANDS: [&str; 75] = [
     "alias",
     "autotrack",
     "bind",
@@ -185,6 +185,7 @@ const COMMANDS: [&str; 74] = [
     "inc",
     "join",
     "map",
+    "menu_bots",
     "menu_demos",
     "menu_main",
     "menu_options",
@@ -637,6 +638,7 @@ impl Shell {
             "togglemenu" => Act::Menu(""),
             "menu_main" => Act::Menu("home"),
             "menu_slist" | "servers" => Act::Menu("servers"),
+            "menu_bots" => Act::Menu("bots"),
             "menu_demos" => Act::Menu("demos"),
             "menu_options" => Act::Menu("settings"),
             "toggleconsole" => Act::ToggleConsole,
@@ -660,7 +662,7 @@ impl Shell {
             "screenshot" => Act::Screenshot,
             "centerview" => Act::CenterView,
             "track" | "autotrack" | "trackkiller" | "trackteam" => Act::Track(words.to_vec()),
-            "map" if !rest.is_empty() => Act::Map(word(1).to_owned()),
+            "map" => Act::Map(words.to_vec()),
             "cfg_save" => Act::SaveConfig(word(1).to_owned()),
             "cfg_load" => Act::LoadConfig(word(1).to_owned()),
             "users" | "serverinfo" => Act::Users,

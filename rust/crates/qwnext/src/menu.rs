@@ -1,5 +1,7 @@
 //! The pages of the menu. What is pressed in them becomes commands, as if it were typed in the console.
 
+mod bots;
+
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
@@ -40,6 +42,7 @@ pub enum Page {
     Servers,
     Demos,
     Settings,
+    Bots,
 }
 
 impl Page {
@@ -49,6 +52,7 @@ impl Page {
             "servers" => Page::Servers,
             "demos" => Page::Demos,
             "settings" => Page::Settings,
+            "bots" => Page::Bots,
             _ => return None,
         })
     }
@@ -91,8 +95,8 @@ pub struct Menu {
     page: Page,
     open: bool,
     focus: Focus,
-    /// What is written in the field of each page: home, servers, demos, settings.
-    search: [String; 4],
+    /// What is written in the field of each page: home, servers, demos, settings, bots.
+    search: [String; 5],
     edited: String,
     tab: usize,
     browser: Option<Browser>,
@@ -106,6 +110,7 @@ pub struct Menu {
     demos: Vec<DemoFile>,
     /// The search for them, in a thread of its own.
     finds: Option<JoinHandle<Vec<DemoFile>>>,
+    maps: bots::Maps,
 }
 
 fn address(s: &Server) -> String {
@@ -166,6 +171,7 @@ impl Menu {
             files: Vec::new(),
             demos: Vec::new(),
             finds: None,
+            maps: Default::default(),
         }
     }
 
@@ -178,6 +184,9 @@ impl Menu {
         if page == Page::Demos && self.finds.is_none() {
             let base = self.base.clone();
             self.finds = Some(std::thread::spawn(move || find_all(&base)));
+        }
+        if page == Page::Bots {
+            self.find_maps();
         }
     }
 
@@ -256,6 +265,9 @@ impl Menu {
             self.focus = Focus::Search;
             return;
         }
+        if self.page == Page::Bots {
+            return self.play_bots(shell);
+        }
         let written = self.written().trim().to_owned();
         if self.page == Page::Home && !written.is_empty() && !written.contains(' ') {
             self.join(shell, &written, "connect");
@@ -292,6 +304,7 @@ impl Menu {
             Page::Servers => self.servers(ui, shell, area),
             Page::Demos => self.demos(ui, shell, place, area),
             Page::Settings => self.settings(ui, shell, place, area),
+            Page::Bots => self.bots(ui, shell, area),
         }
         self.bars(ui, shell, place);
     }
@@ -304,6 +317,7 @@ impl Menu {
         let tabs = [
             (Page::Home, "Home", [1, 1]),
             (Page::Servers, "Servers", [1, 0]),
+            (Page::Bots, "Bots", [1, 1]),
             (Page::Demos, "Demos", [2, 0]),
             (Page::Settings, "Settings", [3, 0]),
         ];

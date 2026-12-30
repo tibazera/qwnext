@@ -23,6 +23,7 @@ use crate::assets::palette;
 use crate::demos;
 use crate::game::{Game, Input, Source, Tools};
 use crate::hud::{Hud, runs};
+use crate::local::{Plan, Server};
 use crate::menu::{Menu, Page, Place};
 use crate::ui::{ACCENT, FAINT, Face, Mouse, PANEL, SOFT, TEXT, Ui, WHITE, faded, style};
 
@@ -41,9 +42,14 @@ pub struct Setup {
 struct Joining {
     server: String,
     watch: bool,
+    /// It is the map of a game on this computer, and not a server.
+    local: bool,
     cancel: Arc<AtomicBool>,
-    work: JoinHandle<Result<Source, String>>,
+    work: JoinHandle<Result<Joined, String>>,
 }
+
+/// A game, and the server of this computer that it is on.
+type Joined = (Source, Option<Server>);
 
 /// What a key does goes to one of them.
 #[derive(Clone, Copy, PartialEq)]
@@ -81,6 +87,8 @@ pub struct Client {
     looked: u64,
     game: Option<Game>,
     joining: Option<Joining>,
+    /// The one of this computer, while its game goes on.
+    server: Option<Server>,
     /// The last server, for `reconnect`, and whether only to watch it.
     last: Option<(String, bool)>,
     /// Why the last game ended.
@@ -145,6 +153,7 @@ impl Client {
             sound,
             game: None,
             joining: None,
+            server: None,
             last: None,
             error: String::new(),
             writes: None,
@@ -334,11 +343,35 @@ impl Client {
     }
 
     pub fn join(&mut self, server: &str, watch: bool) {
+        let here = self.server.take_if(|s| s.address() == server);
         self.leave();
+        self.server = here;
+        self.connect(server, watch, None);
+    }
+
+    /// `map NAME [MODE] [BOTS] [SKILL]`: starts a server here, and joins it.
+    fn play_here(&mut self, words: &[String]) {
+        if words.len() < 2 {
+            let line = "usage: map NAME [ffa|1on1|2on2|3on3|4on4] [BOTS] [SKILL]";
+            return self.shell.console.print(line);
+        }
+        let read = Plan::read(words, &mut self.shell.config);
+        self.shell.changes += 1;
+        match read {
+            Ok(plan) => {
+                self.leave();
+                self.connect(&plan.map.clone(), false, Some(plan));
+            }
+            Err(why) => self.shell.console.print(&format!("map: {why}")),
+        }
+    }
+
+    /// Of a `plan`, `server` is only the name of the map.
+    fn connect(&mut self, server: &str, watch: bool, plan: Option<Plan>) {
         self.error.clear();
         let config = &self.shell.config;
         let info = config.info.iter().map(|(k, v)| (k.clone(), v.clone()));
-        let options = Options {
+        let mut options = Options {
             server: server.to_owned(),
             base: self.setup.base.clone(),
             name: config.text("name").to_owned(),
@@ -350,18 +383,31 @@ impl Client {
             rate: config.int("rate").clamp(2500, 100_000) as u32,
             ..Default::default()
         };
-        self.last = Some((server.to_owned(), watch));
+        if let Some(plan) = &plan {
+            if options.team.is_empty() {
+                options.team = plan.team().to_owned();
+            }
+        } else {
+            self.last = Some((server.to_owned(), watch));
+        }
         let cancel = Arc::new(AtomicBool::new(false));
         let stop = cancel.clone();
-        self.shell.console.print(&format!("connecting to {server}"));
+        let how = plan.as_ref().map_or("connecting to", |_| "starting");
+        self.shell.console.print(&format!("{how} {server}"));
         self.shell.facts.insert("serverip", server.to_owned());
         self.joining = Some(Joining {
             server: server.to_owned(),
             watch,
+            local: plan.is_some(),
             cancel,
             work: std::thread::spawn(move || {
+                let here = plan.map(|p| Server::start(&p, &options.base, &stop));
+                let here = here.transpose().map_err(|e| e.to_string())?;
+                if let Some(here) = &here {
+                    options.server = here.address().to_owned();
+                }
                 let session = Session::connect(options, &stop).map_err(|e| e.to_string())?;
-                Ok(Source::Live(Box::new(session)))
+                Ok((Source::Live(Box::new(session)), here))
             }),
         });
     }
@@ -374,6 +420,10 @@ impl Client {
         if let Some(game) = self.game.take() {
             game.leave();
         }
+        if let Some(server) = self.server.take() {
+            // it ends here, and the next one has another address
+            self.last.take_if(|(last, _)| last == server.address());
+        }
         self.hud = Hud::default();
         self.sound.stop();
         self.shell.server_aliases.clear();
@@ -382,11 +432,18 @@ impl Client {
     }
 
     fn failed(&mut self, why: String) {
+        let local = self.server.is_some();
+        self.failed_to(local, why);
+    }
+
+    /// `local`: what did not come was a game on this computer.
+    fn failed_to(&mut self, local: bool, why: String) {
         self.leave();
         self.shell.console.print(&why);
         self.error = why;
         self.writes = None;
-        self.menu.open(Page::Servers);
+        self.menu
+            .open(if local { Page::Bots } else { Page::Servers });
     }
 
     fn act(&mut self, act: Act) {
@@ -477,10 +534,7 @@ impl Client {
                     self.shell.console.print(&format!("{}: {why}", words[0]));
                 }
             }
-            Act::Map(name) => {
-                let line = format!("map {name}: local games are not in this version yet");
-                self.shell.console.print(&line);
-            }
+            Act::Map(words) => self.play_here(&words),
         }
     }
 
@@ -491,10 +545,11 @@ impl Client {
         self.joining = Some(Joining {
             server: name.into_owned(),
             watch: true,
+            local: false,
             cancel: Arc::default(),
             work: std::thread::spawn(move || {
                 let demo = DemoPlayer::open_file(&file).map_err(|e| e.to_string())?;
-                Ok(Source::Demo(Box::new(demo)))
+                Ok((Source::Demo(Box::new(demo)), None))
             }),
         });
     }
@@ -717,6 +772,12 @@ impl Client {
                 sound: &mut self.sound,
             };
             ended = game.advance(&input, past.into(), &mut tools, r).err();
+            if let Some(server) = &mut self.server {
+                if let Some(line) = server.frame(game, &self.shell.config) {
+                    self.shell.add(line);
+                }
+                ended = server.ended().map(Failure::from).or(ended);
+            }
         }
         if let Some(why) = ended {
             self.failed(why.to_string());
@@ -781,8 +842,16 @@ impl Client {
         let Some(joining) = self.joining.take_if(|j| j.work.is_finished()) else {
             return;
         };
+        let (name, local) = (joining.server, joining.local);
         match joining.work.join() {
-            Ok(Ok(source)) => {
+            Ok(Ok((source, here))) => {
+                if let Some(here) = here {
+                    self.last = Some((here.address().to_owned(), false));
+                    if !here.note.is_empty() {
+                        self.shell.console.print(&here.note);
+                    }
+                    self.server = Some(here);
+                }
                 self.game = Some(Game::new(
                     source,
                     self.setup.base.clone(),
@@ -792,8 +861,9 @@ impl Client {
                 self.writes = None;
                 self.shell.event("on_connect");
             }
-            Ok(Err(e)) => self.failed(format!("{}: {e}", joining.server)),
-            Err(_) => self.failed(format!("{}: could not be asked", joining.server)),
+            Ok(Err(e)) if local => self.failed_to(true, e), // it names the map where that matters
+            Ok(Err(e)) => self.failed_to(local, format!("{name}: {e}")),
+            Err(_) => self.failed_to(local, format!("{name}: could not be asked")),
         }
     }
 
@@ -831,7 +901,9 @@ impl Client {
                 }
             }
         } else if let Some(joining) = &self.joining {
-            let what = if joining.watch {
+            let what = if joining.local {
+                "Starting the game"
+            } else if joining.watch {
                 "Going to watch"
             } else {
                 "Connecting"
