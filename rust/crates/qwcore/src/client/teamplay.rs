@@ -244,6 +244,21 @@ fn item_list(text: &str, pointing: bool) -> (u32, [usize; 26]) {
     (flags, rank)
 }
 
+/// The names of the things in a list, for the console.
+pub fn item_names(text: &str, pointing: bool) -> String {
+    let (flags, _) = item_list(text, pointing);
+    let names = NAMES.iter().enumerate();
+    let names: Vec<_> = names
+        .filter(|(i, _)| flags >> i & 1 != 0)
+        .map(|(_, n)| *n)
+        .collect();
+    if names.is_empty() {
+        "none".to_owned()
+    } else {
+        names.join(" ")
+    }
+}
+
 /// The best place of the bits of `flag`; `None` = not in the list.
 fn rank_of(rank: &[usize; 26], flag: u32) -> Option<usize> {
     let own = rank.iter().enumerate().filter(|(i, _)| flag >> i & 1 != 0);

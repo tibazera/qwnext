@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::chatfilter::{ChatFilter, FloodGuard, without_colors};
+use super::commands;
 use super::config::{Config, is_name, is_text, key_name};
 use super::console::Console;
 use super::defaults::{SETTINGS, VARIABLES};
@@ -48,6 +50,8 @@ pub enum Act {
     LoadConfig(String),
     Users,
     CenterView,
+    /// One that only the program can do, whole: see [`super::commands::PROGRAM`].
+    Do(Vec<String>),
 }
 
 /// What is held down, by the name after the `+`.
@@ -126,6 +130,8 @@ pub struct State {
     /// The body is under the water to the waist.
     pub in_water: bool,
     pub deathmatch: i32,
+    /// The match did not begin yet.
+    pub standby: bool,
 }
 
 #[derive(Default)]
@@ -143,12 +149,19 @@ pub struct Shell {
     pub facts: BTreeMap<&'static str, String>,
     /// Those that the server gave.
     pub server_aliases: BTreeMap<String, String>,
-    temporary: BTreeMap<String, String>,
+    pub(super) temporary: BTreeMap<String, String>,
+    /// For the next connection, until the program closes.
+    pub password: String,
+    /// Who is not heard.
+    pub chat: ChatFilter,
     queue: VecDeque<String>,
+    /// Seconds, on the clock of the program.
+    pub now: f64,
+    flood: FloodGuard,
     /// Until the next frame.
     waits: bool,
     order: Vec<u8>,
-    acts: Vec<Act>,
+    pub(super) acts: Vec<Act>,
 }
 
 /// Names that only the settings of ezQuake have: never a command for a server, where a handful at once is a flood.
@@ -259,7 +272,7 @@ impl Shell {
         }
     }
 
-    fn print(&mut self, text: impl AsRef<str>) {
+    pub(super) fn print(&mut self, text: impl AsRef<str>) {
         self.console.print(text.as_ref());
     }
 
@@ -327,7 +340,7 @@ impl Shell {
         }
     }
 
-    fn filled(&mut self, line: &str) -> String {
+    pub(super) fn filled(&mut self, line: &str) -> String {
         if !line.contains('$') {
             return line.to_owned();
         }
@@ -348,9 +361,9 @@ impl Shell {
         })
     }
 
-    fn set(&mut self, name: &str, value: &str) {
+    pub(super) fn set(&mut self, name: &str, value: &str) {
         let name = name.to_ascii_lowercase();
-        if self.config.get(&name) == Some(value) {
+        if self.config.get(&name) == Some(value) || !commands::may_set(self, &name, value) {
             return;
         }
         if !self.config.set(&name, value) {
@@ -439,7 +452,19 @@ impl Shell {
             let suffix = self.config.text("cl_fakename_suffix");
             text = format!("$\\{fake}{suffix}{text}");
         }
-        let text = fun_chars(&self.team.letters(&self.config, &text), true);
+        let mut text = fun_chars(&self.team.letters(&self.config, &text), true);
+        if self.config.is_on("cl_sayfilter_coloredtext") {
+            text = without_colors(&text);
+        }
+        if self.config.is_on("cl_floodprot") {
+            let most = self.config.int("cl_fp_messages").clamp(0, 30) as usize;
+            let span = f64::from(self.config.number("cl_fp_persecond"));
+            let wait = self.flood.wait(self.now, most, span);
+            if wait > 0.0 {
+                return self.print(format!("cl_floodprot: wait {wait:.1} s to speak again"));
+            }
+            self.flood.sent(self.now);
+        }
         self.acts.push(Act::Forward(if text.trim().is_empty() {
             command.to_owned()
         } else {
@@ -447,7 +472,7 @@ impl Shell {
         }));
     }
 
-    fn listed(&mut self, what: &str, all: Vec<String>) {
+    pub(super) fn listed(&mut self, what: &str, all: Vec<String>) {
         let count = all.len();
         for line in all {
             self.print(line);
@@ -458,6 +483,9 @@ impl Shell {
     fn command(&mut self, name: &str, words: &[String], read: &dyn Fn(&str) -> Option<Vec<u8>>) {
         let word = |at: usize| words.get(at).map_or("", String::as_str);
         let rest = words[1..].join(" ");
+        if commands::run(self, name, words) {
+            return;
+        }
         let held = name.strip_prefix(['+', '-']);
         let held = held.and_then(|n| HELD.iter().position(|h| *h == n));
         if let Some(at) = held {
@@ -541,7 +569,7 @@ impl Shell {
                     None => self.print(format!("{name}: invalid sum")),
                 };
             }
-            "unset" | "cvar_reset" => {
+            "unset" => {
                 self.config.unset(&word(1).to_ascii_lowercase());
                 self.changed = true;
                 return;
@@ -668,9 +696,6 @@ impl Shell {
             _ if name.starts_with("demo_jump") || name == "demo_setspeed" => {
                 Act::Demo(words.to_vec())
             }
-            "tp_took" | "tp_pickup" | "tp_point" if words.len() > 1 => {
-                return self.set(name, &rest);
-            }
             _ if name.starts_with("tp_msg") => {
                 match self.team.message(&self.config, name) {
                     Some(text) if text.is_empty() => {}
@@ -689,8 +714,10 @@ impl Shell {
                 }
                 return;
             }
-            "help" | "cmdlist" => {
-                let all = COMMANDS.join("  ");
+            "help" => {
+                let mut all: Vec<_> = COMMANDS.iter().chain(commands::MORE).copied().collect();
+                all.sort_unstable();
+                let all = all.join("  ");
                 return self.print(all);
             }
             _ => return self.other(name, words, &rest),
@@ -698,7 +725,7 @@ impl Shell {
         self.acts.push(act);
     }
 
-    fn alias(&self, name: &str) -> Option<(&String, bool)> {
+    pub(super) fn alias(&self, name: &str) -> Option<(&String, bool)> {
         let own = self.temporary.get(name);
         let own = own.or_else(|| self.config.aliases.get(name));
         let own = own.map(|body| (body, true));
@@ -783,10 +810,17 @@ impl Shell {
         self.changed = true;
     }
 
+    pub(super) fn commands(&self) -> impl Iterator<Item = &'static str> {
+        COMMANDS.iter().chain(commands::MORE).copied()
+    }
+
     /// All that Tab can complete.
     pub fn names(&self) -> Vec<String> {
         let known = SETTINGS.iter().chain(VARIABLES).map(|(n, _)| *n);
-        let known = known.chain(COMMANDS).map(str::to_owned);
+        let known = known
+            .chain(COMMANDS)
+            .chain(commands::MORE.iter().copied())
+            .map(str::to_owned);
         let own = self.config.aliases.keys().chain(self.server_aliases.keys());
         let macros = MACROS.iter().map(|m| format!("${m}"));
         known.chain(own.cloned()).chain(macros).collect()

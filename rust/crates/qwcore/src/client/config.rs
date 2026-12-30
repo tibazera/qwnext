@@ -2,8 +2,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::chatfilter::Trigger;
 use super::defaults::{SETTINGS, VARIABLES};
-use super::script::{from_bytes, leading, to_bytes};
+use super::script::{from_bytes, leading, split, to_bytes};
 
 /// More than any config has; a file cannot fill the memory.
 const MOST: usize = 4096;
@@ -111,7 +112,8 @@ pub fn is_text(text: &str) -> bool {
     text.len() <= LONGEST && !text.contains(['"', '\r', '\n'])
 }
 
-fn default(name: &str) -> Option<&'static str> {
+/// What it is until somebody changes it; `None`: nobody knows it.
+pub fn default(name: &str) -> Option<&'static str> {
     let known = VARIABLES.binary_search_by_key(&name, |(n, _)| n);
     let known = known.ok().map(|at| VARIABLES[at].1);
     known.or_else(|| Some(SETTINGS.iter().find(|(n, _)| *n == name)?.1))
@@ -131,6 +133,8 @@ pub struct Config {
     /// More pairs of the userinfo.
     pub info: BTreeMap<String, String>,
     pub favourites: BTreeSet<String>,
+    /// `msg_trigger`.
+    pub triggers: Vec<Trigger>,
     /// Lines for what this client does not have yet: they go back to the file as they came.
     kept: Vec<String>,
 }
@@ -176,7 +180,11 @@ impl Config {
             "fav_server" if self.favourites.len() < 128 && is_name(value) => {
                 self.favourites.insert(value.to_owned());
             }
-            "model_art" | "weapon_skin" | "msg_trigger" if self.kept.len() < MOST => {
+            "msg_trigger" if self.triggers.len() < 1024 => {
+                let words = split(value);
+                self.triggers.extend(Trigger::read(&words));
+            }
+            "model_art" | "weapon_skin" if self.kept.len() < MOST => {
                 self.kept.push(line.to_owned());
             }
             _ if default(key).is_some() => {
@@ -292,6 +300,9 @@ impl Config {
         }
         for kept in &self.kept {
             line(kept.clone());
+        }
+        for trigger in &self.triggers {
+            line(trigger.line());
         }
         let maps = [("alias", &self.aliases), ("setinfo", &self.info)];
         for (what, map) in maps {
