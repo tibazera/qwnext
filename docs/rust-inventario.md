@@ -96,4 +96,3 @@ Os valores fixos não detectam hardware nem dependem da versão do executável c
 ## Evidência e limites desta entrega
 
 A comparação inicial demonstra comportamento determinístico da referência C++ contra golden. Ainda não há implementação Rust desses recursos nem comparação de gameplay aprovada. Todos os estados da matriz ficam pendentes até suas entregas. Testes existentes indicam cobertura disponível; não garantem cobertura completa de cada cenário manual listado.
-
