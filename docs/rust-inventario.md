@@ -13,8 +13,8 @@ Os nomes `test...` abaixo são funções de `tests/test_main.cpp`, não testes s
 | ID | Recurso e fonte C++ | Referência existente / cenário a preservar | Etapa | Estado Rust |
 |---|---|---|---|---|
 | P01 | Mensagens e extensões: `src/proto/` | `testMsgRoundTrip`, `testSvcBasics`, `testFloatCoords`, `testReplacementDeltas`, `testLimits`; mesmas mensagens/estados e rejeição de truncados | 03 | Validado no corpus sintético da etapa 03; integração com rede/demos ainda pendente |
-| P02 | VFS, prioridades, PAK/PK3: `src/fs/vfs.cpp` | `testSafePath`, `testLinkedFolders`, `testGunzip`; busca equivalente e contenção de caminhos | 04 | Pendente |
-| P03 | BSP/BSP2, modelos, imagens: `src/world/`, `client/textures.cpp` | `testBspWorld`, `testMdl`, `testSprite`, `testPcxSkin`, `testCollisionRejects`; geometria/dados iguais | 04 | Pendente |
+| P02 | VFS, prioridades, PAK/PK3: `src/fs/vfs.cpp` | `testSafePath`, `testLinkedFolders`, `testGunzip`; busca equivalente e contenção de caminhos | 04 | Em validação (núcleo portado em `qwcore::fs`, faltando corpus diferencial C++ × Rust) |
+| P03 | BSP/BSP2, modelos, imagens: `src/world/`, `client/textures.cpp` | `testBspWorld`, `testMdl`, `testSprite`, `testPcxSkin`, `testCollisionRejects`; geometria/dados iguais | 04 | Em validação (BSP/MDL/MD3/SPR/PCX/lightmap portados; faltam `textures.cpp`, `worldCreases`, `lamps`, `FloorLight` e corpus diferencial) |
 | P04 | UDP/netchan/reliable: `src/net/` | `testNetchanReliable`; handshake, perda, duplicação, reordenação e timeout em integração | 06 | Pendente |
 | P05 | Browser, busca e rotas: `net/browser.*`, `route.*` | `testBrowserParse`, `testStatusSearch`, `testRoutes`, `testProxyRoute`; mesmos servidores/rotas | 06 | Pendente |
 | P06 | QTV e sessão espectador: `net/qtv.*`, `client/live.*` | `testQtv`; conectar, trocar mapa e encerrar ao fim da partida | 06 | Pendente |

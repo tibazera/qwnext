@@ -17,6 +17,8 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 | `proto::effects` | Payloads de sons e eventos temporários, sem backend gráfico/áudio |
 | `proto::info` | Info strings com nomes/valores em bytes e limites compatíveis |
 | `proto::checksum` | Checksums e formatação RCON existentes, usando RustCrypto para hashes |
+| `qwcore::fs` | VFS read-only (soltos, `.pak`, `.pk3` deflate via `miniz_oxide`), contenção de caminhos e checksums de mapas BSP |
+| `qwcore::world::{bsp, mdl, lightmap, picture}` | Loaders sem GPU para BSP29/BSP2/2PSB, `QLIT`/`BSPX`, MDL, MD3, SPR, PCX skin e atlas de lightmap |
 | `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
 | `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
@@ -71,6 +73,7 @@ Etapa 03 concluída na revisão `a6786de`: [CI Rust Windows/Linux](https://githu
 - `unsafe_code` negado por padrão. Uma fronteira nativa futura exige permissão local e comentário `SAFETY` com invariantes. Dependências transitivas não ficam automaticamente sob o mesmo lint.
 - `overflow-checks` também em release. Inteiros com semântica de bits/conversão usam operações explícitas; a etapa 23 mede custos.
 - RustCrypto `md4` 0.11, `sha1` 0.11 e `sha3` 0.12 (MIT/Apache-2.0; versões exatas no lockfile) preservam interoperabilidade dos hashes já existentes. Evitam reimplementar primitivas criptográficas. Não são uma mudança do esquema de segurança do jogo.
+- `miniz_oxide` 0.8 (MIT/Apache-2.0/Zlib; Rust puro sem `unsafe`) descomprime entradas `.pk3` deflate com limite explícito de tamanho.
 - Tabela `chktbl` vem de QuakeWorld/id Software, GPLv2+, mesma fonte e bytes do C++ em `src/proto/chktbl.h`.
 
 ## Diferenças deliberadas e limites
