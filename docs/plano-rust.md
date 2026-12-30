@@ -30,7 +30,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 04 | Arquivos e formatos de assets | 01, 02 | Concluída | @tibazera | `rust-etapa-04-tiago` — 44 testes, clippy/fmt/release e 24 checks diferenciais C++ × Rust |
 | 05 | Configurações, console e importação | 01, 02 | Concluída | @tibazera | `rust-etapa-05-tiago` — 53 testes, clippy/fmt/release e 18 checks diferenciais C++ × Rust |
 | 06 | UDP, netchan, browser e QTV | 03 | Concluída | @tibazera | `7c60c4d` — 65 testes, CI Windows/Linux, TCP/UDP loopback e 145 checks C++ × Rust |
-| 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Livre | — | — |
+| 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Em andamento | @tibazera | Implementação direta em `rust` |
 | 08 | Colisão e movimento | 03, 04 | Livre | — | — |
 | 09 | VM QuakeC e validação | 03, 04 | Livre | — | — |
 | 10 | Predição, usercmd e reconciliação | 06, 08 | Livre | — | — |
