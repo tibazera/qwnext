@@ -139,6 +139,8 @@ O ntdll é ligado no WIN32. `mapDownloadName` recusa nomes de dispositivo e stem
 
 Teste portátil: `tests/download_check.cpp` (`qwnext-dlcheck`).
 
+**exFAT e FAT32:** não têm reparse point e recusam `FileAttributeTagInfo` (erro 87), então `plainDirectory` lê os atributos por `GetFileInformationByHandle`. Antes, todo download falhava com `cannot open a contained directory`. Nesses discos o `qwnext-dlcheck` acusa 4 falhas nos casos de junction, que ali não podem existir.
+
 ### Diretórios travados durante o download (segunda revisão do Codex)
 
 - **Compartilhamento:** os handles de diretório não compartilham deleção, então nenhum nível pode ser renomeado ou substituído. Os níveis acima do destino compartilham só leitura, então ninguém consegue abri-los para escrita (o `FSCTL_SET_REPARSE_POINT` exige isso).

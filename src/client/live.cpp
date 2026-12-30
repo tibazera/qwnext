@@ -197,7 +197,8 @@ public:
     void setCmd(const Usercmd& c) {
         const uint8_t imp = cmd_.impulse ? cmd_.impulse : c.impulse;  // a pending impulse survives until sent
         if (cmd_.impulse && c.impulse) nextImpulse_ = c.impulse;  // and the newest one behind it: shoot, then hide the weapon
-        tapped_ |= c.buttons;  // and so does a button pressed and released between two sends
+        tapped_ |= c.buttons & ~down_;  // and so does a button pressed between two sends, even if let go; one only held till now is not sent once more,
+        down_ = c.buttons;               // or a short release between two jumps would never reach the server (ezQuake: in_jump.state & 3)
         cmd_ = c;
         cmd_.impulse = imp;
         cmd_.buttons |= tapped_;
@@ -270,7 +271,7 @@ private:
     float follow_[3] = {0, 0, 0};
     bool following_ = false;
     Usercmd cmd_;                                // what the next move carries
-    uint8_t tapped_ = 0;                         // buttons down at any time since the last move
+    uint8_t tapped_ = 0, down_ = 0;              // buttons pressed since the last move; those down in the last frame
     std::array<double, kUpdateBackup> sentAt_{};   // when each of them left
     std::array<float, 77> trips_{};                // the last second: ms until each packet was answered, -1 = lost on its way here
     size_t tripCount_ = 0;

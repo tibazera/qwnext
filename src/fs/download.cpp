@@ -99,9 +99,10 @@ NTSTATUS openAt(HANDLE root, const std::wstring& name, ACCESS_MASK access, ULONG
 }
 // The handle itself (not a name) is a plain directory: not a symlink, junction or other reparse point.
 bool plainDirectory(HANDLE h) {
-    FILE_ATTRIBUTE_TAG_INFO t{};
-    return GetFileInformationByHandleEx(h, FileAttributeTagInfo, &t, sizeof t) && (t.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
-           !(t.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
+    // Not FileAttributeTagInfo: exFAT and FAT32 have no reparse tags and answer it with ERROR_INVALID_PARAMETER.
+    BY_HANDLE_FILE_INFORMATION t{};
+    return GetFileInformationByHandle(h, &t) && (t.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+           !(t.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT);
 }
 constexpr ULONG kFileOpenIf = 3, kFileCreate = 2;          // FILE_OPEN_IF, FILE_CREATE
 constexpr ULONG kDirectoryFile = 0x1, kNonDirectoryFile = 0x40;
