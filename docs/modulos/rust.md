@@ -31,7 +31,22 @@ Dados de texto Quake são `Vec<u8>`, não UTF-8: nomes podem conter bytes arbitr
 
 ### Retomada da etapa 06
 
-O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis. Os testes de integração usam apenas servidores locais e buffers sintéticos; validação de CI/diferencial desta etapa ainda em andamento.
+O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser, ping inicial/espectadores e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis.
+
+`QtvStream::connect` inicia um worker: o loop do cliente usa `take`, `tell`, `over` e `error`. O drop sinaliza cancelamento sem aguardar DNS; conexão tem timeout de 8 s, I/O espera no máximo 50 ms, silêncio após BEGIN expira em 30 s. Limites da referência: cabeçalho 16 KiB, dados esperando consumo 64 MiB, comandos de até 1.000 bytes. Só hashes dos desafios são enviados quando há senha.
+
+`ServerBrowser::refresh` resolve DNS fora do frame; `poll(now_ms)` usa relógio monotônico em milissegundos. Consultas usam socket novo por refresh, favoritos explícitos podem ser locais e listas de masters aceitam apenas IPv4 público unicast. Cada poll recebe até 256 datagramas/4 respostas de master e envia até 16 consultas; mantém no máximo 1.024 servidores. Respostas de status só são aceitas dos endereços consultados. Rust usa `Option` para timestamps, permitindo iniciar o relógio em zero.
+
+`probe::best_ports` e `find_proxy_route` são chamadas de worker, não do render thread. São canceláveis e drenam respostas entre envios para não incluir atraso artificial de fila na medição. `best_ports` preserva o socket inicial salvo ganho mínimo de 1 ms; limita a chamada a 64 portas/16 rodadas. Descoberta usa até 1.024 candidatos e 128 proxies, valida remetentes e escolhe até dois hops com penalidade de 3 ms por hop.
+
+Validação local da retomada: 64 testes, Clippy/fmt e release passaram; 145 snapshots diferenciais C++ × Rust cobrem netchan, QTV, browser e rotas. Os testes TCP/UDP usam apenas loopback: header fragmentado, payload binário, desafio/resposta sintético, comandos, favoritos, remetente falso, timeout de refresh, probes e cancelamento. Isso não mede latência real nem valida servidores públicos; a integração de uma sessão jogável fica para as próximas etapas.
+
+Comparação de rede, após compilar os examples Cargo e o alvo CMake:
+
+```sh
+cmake --build build/win --target qwnext-net-reference --parallel 4
+python tools/compat/check_assets.py --label network --reference build/win/qwnext-net-reference.exe --candidate rust/target/debug/examples/net.exe
+```
 
 - A sessão da etapa 06 fornece `incoming_sequence`, `outgoing_sequence` e `frames[incoming & 63].delta_sequence` antes de decodificar a resposta.
 - `offered` começa zerado. O consumidor define exatamente as extensões oferecidas; `SUPPORTED` descreve as masks da referência C++. O servidor não pode ativar bits fora de `offered`.

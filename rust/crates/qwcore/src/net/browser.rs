@@ -23,7 +23,7 @@ pub struct Person {
     pub spectator: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ServerInfo {
     pub addr: Addr,
     pub name: String,
@@ -38,6 +38,25 @@ pub struct ServerInfo {
     pub qtv: String,
     pub named: String,
     pub ping_ms: i32,
+}
+impl Default for ServerInfo {
+    fn default() -> Self {
+        Self {
+            addr: Addr::default(),
+            name: String::new(),
+            map: String::new(),
+            mode: String::new(),
+            match_status: String::new(),
+            people: Vec::new(),
+            rules: BTreeMap::new(),
+            roster: String::new(),
+            players: 0,
+            max_players: 0,
+            qtv: String::new(),
+            named: String::new(),
+            ping_ms: -1,
+        }
+    }
 }
 
 fn has_header(d: &[u8], kind: u8) -> bool {
@@ -99,6 +118,9 @@ fn info_pairs(info: &str) -> BTreeMap<String, String> {
 }
 
 fn bounded_int(s: &str, lo: i32, hi: i32) -> i32 {
+    if s.starts_with('+') {
+        return 0;
+    }
     s.parse::<i32>()
         .ok()
         .filter(|v| (lo..=hi).contains(v))
@@ -240,22 +262,21 @@ pub fn parse_status_reply(data: &[u8], out: &mut ServerInfo) -> bool {
             }
             cursor = line[b + 1..].find('"').map(|r| b + 1 + r);
         }
-        let head_nums: Vec<i32> = line[..q]
-            .split_whitespace()
-            .filter_map(|t| t.parse::<i32>().ok())
-            .collect();
-        let frags = line[..q]
-            .split_whitespace()
-            .nth(1)
-            .and_then(|t| t.parse::<i32>().ok())
-            .unwrap_or(0);
-        let ping = line[..q]
-            .split_whitespace()
-            .nth(3)
-            .and_then(|t| t.parse::<i32>().ok())
-            .unwrap_or(0);
-        let _ = head_nums;
-
+        let mut fields = line[..q].split_whitespace();
+        let id = fields.next().and_then(|v| v.parse::<i32>().ok());
+        let parsed_frags = fields.next().and_then(|v| v.parse::<i32>().ok());
+        let elapsed = fields.next().and_then(|v| v.parse::<i32>().ok());
+        let parsed_ping = fields.next().and_then(|v| v.parse::<i32>().ok());
+        let frags = if id.is_some() {
+            parsed_frags.unwrap_or(0)
+        } else {
+            0
+        };
+        let ping = if id.is_some() && parsed_frags.is_some() && elapsed.is_some() {
+            parsed_ping.unwrap_or(0)
+        } else {
+            0
+        };
         if q != 0 && !quoted.is_empty() && out.people.len() < 64 {
             let spec = quoted[0].starts_with("\\s\\");
             let raw_name = if spec { &quoted[0][3..] } else { quoted[0] };

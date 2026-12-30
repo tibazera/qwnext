@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "tools/compat/**", "src/proto/msg.h", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "tools/compat/**", "src/proto/msg.h", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -43,10 +43,11 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
-          cmake --build ../build/compat --target qwnext-proto-reference qwnext-assets-reference qwnext-cfg-reference --parallel 2
+          cmake --build ../build/compat --target qwnext-proto-reference qwnext-assets-reference qwnext-cfg-reference qwnext-net-reference --parallel 2
           python3 ../tools/compat/check_svc.py --reference ../build/compat/qwnext-proto-reference --candidate target/debug/examples/svc
           python3 ../tools/compat/check_assets.py --reference ../build/compat/qwnext-assets-reference --candidate target/debug/examples/assets
           python3 ../tools/compat/check_assets.py --reference ../build/compat/qwnext-cfg-reference --candidate target/debug/examples/cfg
+          python3 ../tools/compat/check_assets.py --label network --reference ../build/compat/qwnext-net-reference --candidate target/debug/examples/net
       - name: Release build
         run: |
           cargo build --workspace --release --locked

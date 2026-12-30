@@ -9,6 +9,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--reference', type=Path, required=True)
     parser.add_argument('--candidate', type=Path, required=True)
+    parser.add_argument('--label', default='assets')
     args = parser.parse_args()
 
     ref = subprocess.run([str(args.reference.resolve())], check=True,
@@ -19,8 +20,8 @@ def main():
         diff = ''.join(difflib.unified_diff(
             ref.splitlines(True), cand.splitlines(True),
             fromfile='C++ reference', tofile='Rust candidate'))
-        raise SystemExit(f'assets differential check failed:\n{diff}')
-    print(f'assets: {len(ref.splitlines())} checks match')
+        raise SystemExit(f'{args.label} differential check failed:\n{diff}')
+    print(f'{args.label}: {len(ref.splitlines())} checks match')
 
 
 if __name__ == '__main__':

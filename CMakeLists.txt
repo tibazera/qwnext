@@ -212,6 +212,8 @@ add_executable(qwnext-assets-reference EXCLUDE_FROM_ALL tools/compat/assets.cpp)
 target_link_libraries(qwnext-assets-reference PRIVATE qwcore)
 add_executable(qwnext-cfg-reference EXCLUDE_FROM_ALL tools/compat/cfg.cpp)
 target_link_libraries(qwnext-cfg-reference PRIVATE qwcore)
+add_executable(qwnext-net-reference EXCLUDE_FROM_ALL tools/compat/net.cpp)
+target_link_libraries(qwnext-net-reference PRIVATE qwcore)
 if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_executable(qwnext-tests tests/test_main.cpp)
   target_link_libraries(qwnext-tests PRIVATE qwcore)
