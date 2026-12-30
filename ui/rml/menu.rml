@@ -5,7 +5,9 @@
 <link type="text/template" href="servers.rml"/>
 <link type="text/template" href="settings.rml"/>
 <link type="text/template" href="home.rml"/>
+<link type="text/template" href="update.rml"/>
 <link type="text/template" href="demos.rml"/>
+<link type="text/template" href="jump.rml"/>
 <link type="text/template" href="watch.rml"/>
 <link type="text/template" href="cast.rml"/>
 <style>
@@ -13,7 +15,8 @@
 body { background-color: #000000a0; }
 #topbar { position: absolute; left: 0; right: 0; top: 0; height: 52dp; padding: 0 20dp; display: flex; align-items: center;
           background-color: #0a0e14f0; border-bottom: 1dp #28aae6; }
-#logo { display: inline-block; width: 180dp; height: 30dp; margin-right: 18dp; decorator: image(../logo.png contain); }
+#logo { display: inline-block; width: 120dp; height: 46dp; margin-right: 18dp; decorator: image(../logo.png contain); }
+#logo.model { decorator: image(../logo-next.png contain); }
 #topbar gap { flex: 1; }
 nav { display: flex; }
 tab { display: block; font-family: Oxanium; font-size: 19dp; padding: 0 14dp; height: 52dp; line-height: 52dp; color: #c8d0d8; }
@@ -30,8 +33,11 @@ button { display: block; flex: 1; padding: 10dp; text-align: center; background-
 button:hover { background-color: #2a3442; }
 button.primary { background-color: #28aae6; color: #0a0e14; }
 button.primary:hover { background-color: #48c0f4; }
-button.danger:hover { background-color: #c0402f; }
-#page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
+button.danger:hover { background-color: #c0402f; }
+#page.full { left: 2.5%; right: 2.5%; width: auto; margin-left: 0; padding: 0; bottom: 28dp; background-color: #00000000; }
+#page .sv-keys { background-color: #0a0e14f0; }  /* the game and its HUD show through this menu: not under the words */
+#cfg seg.on { background-color: #28aae6; }
+#cfg seg.none.on { background-color: #ffffff60; }
 scrollbarvertical { width: 8dp; }
 scrollbarvertical slidertrack { background-color: #0e1218; }
 scrollbarvertical sliderbar { background-color: #2a3442; border-radius: 4dp; }
@@ -43,7 +49,7 @@ card { display: block; float: left; width: 252dp; height: 92dp; margin: 0 8dp 8d
 card:hover { background-color: #1f2a38; border-left: 3dp #28aae6; }
 card.live { border-left: 3dp #3cc864; }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #28aae638; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #28aae6; }
 #sv card.live .c-state { color: #28aae6; }
@@ -62,12 +68,13 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
 </head>
 <body data-model="menu">
 <div id="topbar">
-  <span id="logo" aria-label="QWNEXT"></span>
+  <span id="logo" data-class-model="logo_model" aria-label="QWNEXT"></span>
   <gap></gap>
   <nav>
     <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
     <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Servers</tab>
     <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
+    <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">Speed Jump</tab>
     <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
     <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
     <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
@@ -77,8 +84,10 @@ sec.on { background-color: #28aae6; color: #0a0e14; }
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="jppage" data-if="page == 'jump'"><template src="jump"/></div>
   <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
+<div id="up"><template src="update"/></div>
 </body>
 </rml>

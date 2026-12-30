@@ -4,6 +4,7 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 
 `qwnext --basedir DIR [--game qw] --demo FILE.qwd [--track SLOT] [--size WxH] [--validation] [--selftest S [--selftest-eof]] [--timedemo]`
 
+- **`+COMANDO`:** como no Quake, `+map dm3 +fov 110` roda as linhas depois da config e do `autoexec.cfg` (`Options::startLines`).
 - **Janela:** SDL3 (`SDL_WINDOW_VULKAN`, redimensionável). As extensões de instância vêm de `SDL_Vulkan_GetInstanceExtensions`, a superfície de `SDL_Vulkan_CreateSurface` na `VkInstance` do renderizador. `Renderer::attachSurface` assume a superfície e a destrói no final.
 - **Desenho:** `Renderer::present` desenha exatamente como as capturas e copia a imagem para a swapchain com `vkCmdBlitImage`. Assim a janela e o `qwnext-view` usam o mesmo caminho (critério A6).
   - Swapchain FIFO em UNORM, para não reaplicar sRGB nas cores da paleta.
@@ -13,9 +14,10 @@ Primeira versão do cliente do M2: toca um QWD numa janela. O espectador ao vivo
 - **Demo:** `DemoPlayer` avança no tempo real.
   - A cada `svc_serverdata` (primeiro mapa ou troca), `Assets::loadMap` recarrega o mundo e esquece os modelos.
   - `buildScene` dá a câmera; sem jogador atual, a câmera fica onde estava (fallback da M2-D4).
-- **Teclas:** Espaço pausa e retoma, Tab passa para o próximo jogador atual, Esc sai.
+- **Teclas:** Espaço pausa e retoma uma demo gravada; no QTV passa para o próximo jogador, como o `+jump` de quem assiste; Tab passa para o próximo jogador atual, Esc sai.
 - **HUD provisório:** o título da janela mostra mapa, origem (demo), estado (playing, paused ou end), tempo da demo e nome do jogador acompanhado. O HUD em RmlUi (M2-D3) substitui isso.
 - **`--selftest S`:** toca a demo em 4x durante S segundos de relógio:
+  - `QWNEXT_TEST_AT=X,Y` (variável de ambiente) põe a janela do teste nesse ponto da área de trabalho, sem nunca tomar o foco; vale também para `--selftest-page` e `--timedemo`.
   - pausa aos 25% e confere que o relógio da demo não anda até os 35%;
   - retoma aos 35% e confere aos 40% que o relógio voltou a andar;
   - aos 50%, redimensiona a janela para 3/4;
@@ -166,6 +168,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - **Arquivos do jogo (KTX):** ficam em `qwnext/server/` na pasta do Quake (pacote) ou em `server/`, ao lado do programa, gerados por `tools/build-server.sh PASTA` a partir dos fontes do QW-Group (GPLv2; versão e licença vão junto, em `SOURCE.txt` e `LICENSE-ktx.md`). O binário não entra no repositório. Sem a pasta, o console diz que falta o jogo do servidor.
 - **Pasta do Quake:** o MVDSV só lê o mod de dentro dela, então o cliente copia o nosso para `qwnext-ktx/`. Um `ktx/` que o usuário já tenha não é tocado.
 - **Configuração:** `tools/server.cfg`, sobre a do KTX: modo ffa, 16 vagas, bots liberados (`addbot`). `k_defmap` recebe o mapa pedido; sem isso o KTX volta ao dm3 enquanto está vazio.
+- **Observar os bots:** `observe` no próprio mapa. O KTX recarregaria o mapa dez segundos depois que a última pessoa deixa de jogar, sem os bots; `host.c` liga `k_lockmap` enquanto alguém assiste.
 - **Fim:** outro `map`, `disconnect`, abrir outra origem ou sair põe o servidor para descansar.
 - **Validação:** o nome só aceita os caracteres usados em mapas, sem `..`, e o mapa precisa existir em `maps/`.
 - **Teste:** no Windows, com um basedir novo e `--selftest-do`: museu; dm3, `disconnect`, dm6 e dm4 na mesma execução; mapa inexistente e `../../x` recusados; `quit` com o servidor aberto; nenhum `mvdsv.exe` na lista de processos.
@@ -185,7 +188,7 @@ O cliente não cria mais o `qw::Font` antigo: a interface toda é RmlUi, então 
 - As câmeras são o mesmo modelo nas duas (`watch.rml`): jogadores por time com frags, vida, armadura, RL/LG e poderes; clique segue; botões Automática, Livre, Anterior e Próxima. `Screens::setWatch` recebe o estado a cada quadro em que uma das páginas está aberta.
 - Comandos novos: `autotrack`, `pause` (na demo, ou pedida ao servidor), `track next`, `track prev`.
 - `DemoPlayer::length()` lê os registros do arquivo uma vez para saber a duração.
-- O HUD de transmissão do PR 54 do unezQuake está em `ui.md` (`hud_broadcast`). Falta, dele: lista de mortes navegável, minimapa, mapa de calor, tela dividida e ligar cada peça por comando (`viewer_hud`).
+- O HUD de transmissão do PR 54 do unezQuake está em `ui.md` (`hud_broadcast`). O minimapa (`viewer_map`) e a tela dividida (`cl_multiview`) também estão lá. A lista de mortes navegável é a da página Demos (`demo.md`). Falta, dele: mapa de calor e ligar cada peça por comando (`viewer_hud`).
 
 ## Idioma
 
@@ -193,3 +196,7 @@ Inglês é o idioma do código, do console e dos documentos RML (`language en`, 
 
 ## Instalar numa pasta do Quake
 `sh tools/install-win.sh /c/qwnext` põe o programa, o menu e o servidor local numa pasta que já tenha `id1`, e serve também para atualizar. Não mexe em ajustes, arte, mapas nem demos. Um cliente aberto não atrapalha: o programa antigo vira `qwnext-old.exe`.
+
+## O que vem antes da janela (`src/app/startup.*`)
+
+`Options` guarda as opções da linha de comando, e `Options::parse` as lê e recusa o que não entende ou o que se contradiz. No mesmo arquivo ficam a busca da pasta do Quake (`findBasedir`), o arquivo de configurações (`settingsFile`) e a lista de demos (`listDemos`, `demoBeside`). `main()` só recebe o resultado.

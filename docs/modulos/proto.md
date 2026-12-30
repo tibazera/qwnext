@@ -47,6 +47,7 @@ Só esses bits são anunciados. O servidor nunca pode ativar mais do que isso (s
 | FTE2 | 0x8 | `kFte2ReplacementDeltas` | Entidades por replacement deltas (seção 5) e as mensagens que vêm junto |
 | FTEX | 0x20000000 | `kFteChunkedDownloads` | Formato chunked de `svc_download` e blocos OOB (seção 6). Desligável com `--no-chunked` para testar o modo clássico |
 | MVD1 | 0x1 | `kMvdFloatCoords` | Coordenadas `float` nos deltas de entidades, nas baselines e estáticas que usam deltas ou RD, e em `playerinfo`. `svc_spawnbaseline` conserva os tamanhos padrão, definidos pelo FTEX |
+| MVD1 | 0x2 | `kMvdLagTeleport` | `svc_setangle` traz antes o motivo (1 teleporte, 2 renascimento), em `turnKind` |
 
 Ainda fora: `FTE_PEXT_CSQC`, desligado no M1 por decisão aprovada, e `MVD1 HIDDEN_MESSAGES`. Os blocos ocultos só existem dentro de MVD/QTV (`dem_multiple(0)`); numa conexão ao vivo o servidor pode oferecer o bit, mas nunca manda o conteúdo. Entram com o player MVD/QTV.
 

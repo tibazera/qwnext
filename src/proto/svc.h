@@ -24,6 +24,7 @@ public:
     virtual void removeEntity(int number) = 0;
     virtual bool event(MsgReader& r) = 0;
     virtual bool tempEntity(MsgReader& r) = 0;  // true: taken; false: nothing was read
+    virtual bool turned(const float /*angles*/[3]) { return false; }  // svc_setangle; true: the view is not to be turned
     virtual void setup(MsgReader&) {}           // svc_ezcsqc_setup
     virtual bool ownBeam(const Beam&) { return false; }         // true: shown already
     virtual bool exploded(const float /*pos*/[3]) { return false; }
@@ -186,6 +187,10 @@ public:
         std::string nick;             // "" = the player's name
     };
     std::array<TeamInfo, kMaxClients> teamInfo{};
+    // KTX's "//wps CLIENT WEAPON ATTACKS HITS", for who has "wpsx" in the userinfo: axe sg ssg ng sng gl rl lg.
+    struct WeaponStat { int attacks = 0, hits = 0; bool operator==(const WeaponStat&) const = default; };
+    std::array<std::array<WeaponStat, 8>, kMaxClients> weaponStats{};
+    bool readWeaponStats(const std::string& line);
     bool readQtvUser(const std::string& line);  // "//qul ACTION ID "NAME"": who watches this game over QTV
     std::map<int, std::string> qtvUsers;
     bool readTeamInfo(const std::string& line);  // "//tinfo CLIENT X Y Z HEALTH ARMOR ITEMS "NICK" SHELLS NAILS ROCKETS CELLS"
@@ -206,6 +211,7 @@ public:
     GameStream* csqc = nullptr;  // the running module or our own predictor, owned by the session
     std::array<float, 10> movevars{800, 100, 320, 500, 10, 0.7f, 10, 4, 4, 1};  // svc_serverdata: gravity .. entgravity
     float setAngles[3] = {0, 0, 0};  // the last svc_setangle (spawn, teleport): a player's own view snaps to it
+    int turnKind = 0;                // with kMvdLagTeleport, why the last one came: 1 a teleporter, 2 a respawn
     uint64_t setAngleCount = 0;      // svc_setangle messages seen
     bool paused = false;             // svc_setpause: nothing moves until it ends
     bool intermission = false;       // svc_intermission: the match is over, the view is here until the next map
@@ -234,6 +240,7 @@ public:
         int entity = 0, channel = 0;
         int sound = 0;  // index into sounds; -1 = svc_stopsound for entity/channel
         float volume = 1, attenuation = 1, pos[3] = {0, 0, 0};
+        const char* local = nullptr;  // KTX countdown, sent as a play command outside the precache
     };
     struct StaticSound { int sound = 0; float volume = 1, attenuation = 1, pos[3] = {0, 0, 0}; };
     std::deque<SoundEvent> soundEvents;

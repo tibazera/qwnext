@@ -31,7 +31,36 @@ std::string figureWeapon(const std::string& word) {
     return it == kHeld.end() ? "w_rock2" : it->second;
 }
 
+namespace {
+std::optional<FigureBody> loadLogo(const Vfs& vfs, const std::string& name) {
+    std::string skin;
+    const auto bytes = vfs.read("progs/" + name + ".md3");
+    auto m = bytes ? loadMd3(*bytes, skin) : std::nullopt;
+    auto picture = loadPicture(vfs, {"textures/models/" + name + "_0", "progs/" + name + "_0"}, true);
+    if (!m || !picture || !m->vertsPerPose || m->poses.size() < m->vertsPerPose) return std::nullopt;
+    m->poses.resize(m->vertsPerPose);
+    m->frameFirstPose.assign(1, 0);
+    m->frameNumPoses.assign(1, 1);
+    m->frameTimes.clear();
+    weld(*m);
+    while (picture->w > 256 && picture->h > 256) halve(*picture);  // drawn small, and the overlay has no smaller copies to pick from
+    for (size_t i = 0; i + 3 < picture->rgba.size(); i += 4) {  // no bloom here: what shines is made lighter, and the rest a little
+        uint8_t* c = &picture->rgba[i];
+        for (int k = 0; k < 3; k++) c[k] = static_cast<uint8_t>(std::min(255.0f, 255 * std::pow(static_cast<float>(c[k]) / 255, 0.7f) + 0.35f * static_cast<float>(c[3])));
+        c[3] = 255;
+    }
+    FigureBody b;
+    b.dark = 0.72f;
+    b.low = b.high = m->poses[0].pos[2];
+    b.reach = 0;
+    for (const MdlVertex& v : m->poses) b.low = std::min(b.low, v.pos[2]), b.high = std::max(b.high, v.pos[2]), b.reach = std::max(b.reach, std::hypot(v.pos[0], v.pos[1]));
+    b.parts.push_back({std::move(*m), std::move(*picture)});
+    return b;
+}
+}  // namespace
+
 std::optional<FigureBody> loadFigure(const Vfs& vfs, Renderer& r, const FigureLook& look) {
+    if (!look.model.empty()) return loadLogo(vfs, look.model);
     const auto pal = vfs.read("gfx/palette.lmp");
     if (!pal || pal->size() < 768) return std::nullopt;
     std::array<uint8_t, 768> palette;
@@ -113,7 +142,7 @@ void drawFigure(Overlay& out, const FigureBody& b, const std::vector<int>& textu
             const float nx = k[0] * c - k[1] * s, ny = k[0] * s + k[1] * c, nz = k[2];
             // A warm lamp in front, above and to the left; a cold one behind, for the edge; a little from everywhere.
             const float warm = std::max(0.0f, nx * 0.62f - ny * 0.45f + nz * 0.64f), cold = std::max(0.0f, -nx * 0.55f + ny * 0.75f + nz * 0.35f);
-            const float light[3] = {0.30f + 0.95f * warm + 0.16f * cold, 0.30f + 0.88f * warm + 0.24f * cold, 0.33f + 0.76f * warm + 0.40f * cold};
+            const float light[3] = {b.dark + 0.95f * warm + 0.16f * cold, b.dark + 0.88f * warm + 0.24f * cold, b.dark + 0.03f + 0.76f * warm + 0.40f * cold};
             OverlayVertex v{};
             v.pos[0] = x + w / 2 + side * size;
             v.pos[1] = y + h / 2 - (pz - mid) * size;
@@ -162,9 +191,10 @@ void Figure::draw(Overlay& out, const Vfs& vfs, Renderer& r, const FigureLook& l
         look_ = look;
         coming_ = std::async(std::launch::async, [vfs, &r, look] { return loadFigure(vfs, r, look); });  // a copy: the game's folder may change
     }
-    angle_ = turning ? std::fmod(angle_ + std::clamp(time - last_, 0.0, 0.1) * 24, 360.0) : 25;
+    const bool logo = !look.model.empty();
+    angle_ = turning ? std::fmod(angle_ + std::clamp(time - last_, 0.0, 0.1) * (logo ? 45 : 24), 360.0) : logo ? 0 : 25;
     last_ = time;
-    if (body_) drawFigure(out, *body_, textures_, x, y, w, h, static_cast<float>(angle_), time);
+    if (body_) drawFigure(out, *body_, textures_, x, y, w, h, logo ? logoTurn(static_cast<float>(angle_)) : static_cast<float>(angle_), time);
 }
 
 }  // namespace qw

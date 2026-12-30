@@ -1,26 +1,25 @@
 # QWNext
 
-QWNext is an experimental QuakeWorld client for Windows and Linux. It combines a Vulkan 1.3 renderer built for this project with a redesigned interface and tools for playing, watching, and reviewing QuakeWorld.
+QWNext is an experimental QuakeWorld client for Windows and Linux. It combines a Vulkan 1.3 renderer with tools for playing, watching, and reviewing QuakeWorld.
 
 ## Highlights
 
-- Custom Vulkan renderer and a responsive frame loop, with optional low-latency support where the hardware provides it.
-- A redesigned menu for local games, online servers, demos, and settings.
-- Live match and QTV viewing with a broadcast-focused HUD, plus MVD multiview and demo capture tools.
+- Redesigned menus for local games, online servers, demos, and settings, including saved configurations and import.
+- Live match and QTV viewing with a broadcast HUD and optional viewer minimap, plus MVD multiview and demo capture.
 - Speed Jump tools for recording runs and following route guides.
 - Built-in client updates and optional downloadable art packs.
 
-QWNext is experimental and is not yet a drop-in replacement for established clients in serious competitive play. Performance and input feel depend on the system and should be compared on the same hardware. Feedback and bug reports are welcome.
+QWNext is not yet a drop-in replacement for established clients in serious competitive play. Performance and input feel depend on the system. Feedback and bug reports are welcome.
 
 ## Install
 
-You need your own Quake data files and a Vulkan 1.3 capable GPU with a current driver. Quake's `pak0.pak` is required; `pak1.pak` is copied when present. The game data files are not included.
+You need your own Quake data files and a Vulkan 1.3 capable GPU with a current driver. Quake's `pak0.pak` is required; `pak1.pak` is copied when present. Game data files are not included.
 
 ### Windows
 
-Download and run [QWNext-Setup.exe](https://github.com/tibazera/qwnext/releases/latest/download/QWNext-Setup.exe). Choose your existing Quake folder as the source and a new, empty folder as the destination. The installer copies only the required PAK files and includes QWNext's essential art. The client downloads the larger map texture pack on first launch; the download can be paused and resumed.
+Download [QWNext-Setup.exe](https://github.com/tibazera/qwnext/releases/latest/download/QWNext-Setup.exe). Choose your Quake folder as the source and a new, empty folder as the destination. The installer copies the required PAK files and includes QWNext's essential art. The client downloads larger map textures on first launch; the download can be paused and resumed.
 
-For a manual install, download and extract [qwnext-win64.zip](https://github.com/tibazera/qwnext/releases/latest/download/qwnext-win64.zip) into your Quake folder, then run `qwnext.exe` there. The client can download both optional art packs from the menu.
+For a manual install, extract [qwnext-win64.zip](https://github.com/tibazera/qwnext/releases/latest/download/qwnext-win64.zip) into your Quake folder and run `qwnext.exe` there. The client can download both optional art packs from the menu.
 
 ### Linux
 
@@ -32,17 +31,17 @@ cd /path/to/new-qwnext
 ./qwnext.x86_64
 ```
 
-The installer script copies only the Quake PAK files into the new destination. The package includes essential art; the client downloads map textures on first launch.
+The script copies only the Quake PAK files. The package includes essential art; the client downloads map textures on first launch.
 
 ## Play
 
-Press **Esc** to open the menu. Use **Home** for local maps, **Play** to find or join online servers, and **Demos** to browse recordings. Settings cover controls, video, audio, HUD, and player models.
+Press **Esc** to open the menu. Use **Home** for local maps, **Play** to find or join servers, and **Demos** to browse recordings. Settings cover controls, video, audio, HUD, and player models.
 
 Console examples: `map dm3`, `connect HOST:PORT`, `observe HOST:PORT`, `qtvplay STREAM@HOST:PORT`, and `playdemo FILE.mvd`.
 
 ## Build from source
 
-Requirements: a C++20 compiler, CMake 3.20+, Git, the Vulkan SDK with `glslangValidator`, and FreeType. Linux also needs SDL3 development files; CMake fetches other dependencies.
+Requirements: a C++20 compiler, CMake 3.20 or newer, Git, Vulkan SDK with `glslangValidator`, and FreeType. Linux also needs SDL3 development files; CMake fetches other dependencies.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

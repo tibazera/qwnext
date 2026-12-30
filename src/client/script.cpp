@@ -326,6 +326,25 @@ std::optional<std::string> spliced(std::string text, const std::string& piece, i
     return text;
 }
 
+std::string translatedParts(const std::string& s, const std::function<std::string(const std::string&)>& t) {
+    if (const std::string whole = t(s); whole != s) return whole;
+    std::string out;
+    for (size_t at = 0; at < s.size();) {
+        size_t end = std::min(s.find(": ", at), s.find(". ", at));
+        if (end == std::string::npos) end = s.size();
+        const std::string part = s.substr(at, end - at);
+        std::string said = t(part);
+        for (size_t cut = part.rfind(' '); said == part && cut != std::string::npos && cut; cut = part.rfind(' ', cut - 1)) {
+            const std::string words = part.substr(0, cut);
+            if (std::count(words.begin(), words.end(), ' ') < 2) break;  // one or two words may be the label of something else
+            if (const std::string known = t(words); known != words) said = known + part.substr(cut);
+        }
+        out += said + s.substr(end, 2);
+        at = end + 2;
+    }
+    return out;
+}
+
 std::string plainText(const std::string& s) {
     std::string out;
     for (const TextRun& r : colorRuns(s, "")) out += r.text;
@@ -333,12 +352,30 @@ std::string plainText(const std::string& s) {
     return out;
 }
 
+std::string linkCommand(const std::string& url) {
+    if (url.size() > 200 || lowerName(url.substr(0, 5)) != "qw://") return {};
+    const size_t slash = url.find('/', 5);
+    const std::string to = url.substr(5, slash == std::string::npos ? slash : slash - 5);
+    std::string what = slash == std::string::npos ? "" : url.substr(slash + 1), word;
+    const auto plain = [](const std::string& s, const char* also) {
+        return std::all_of(s.begin(), s.end(), [&](unsigned char c) { return c < 128 && (std::isalnum(c) || std::strchr(also, c)) && c; });
+    };
+    if (const size_t end = what.find('/'); end != std::string::npos) word = what.substr(end + 1), what.resize(end);
+    if (!word.empty() && word.back() == '/') word.pop_back();
+    what = lowerName(what.substr(0, what.find('?')));
+    if (to.empty() || to[0] == '-' || !plain(to, ".:-_@") || !plain(word, ".-_")) return {};
+    if (what == "qtv" || what == "qtvplay") return "qtvplay " + to + (word.empty() ? "" : " " + word);
+    if (to.find('@') != std::string::npos) return what.empty() ? "qtvplay " + to : "";
+    if (what.empty() || what == "join" || what == "connect" || what == "challenge") return "join " + to;
+    return what == "observe" || what == "spectate" ? "observe " + to : "";
+}
+
 std::string aliasArguments(const std::string& body, const std::vector<std::string>& w) {
     std::string out;
     for (size_t i = 0; i < body.size(); ++i) {
         const char n = body[i] == '%' && i + 1 < body.size() ? body[i + 1] : '\0';
-        if (n >= '0' && n <= '9') { if (static_cast<size_t>(n - '0') < w.size()) out += w[static_cast<size_t>(n - '0')]; }
-        else if (n == '*') for (size_t k = 1; k < w.size(); ++k) out += (k > 1 ? " " : "") + w[k];
+        if (n >= '1' && n <= '9') { if (static_cast<size_t>(n - '0') < w.size()) out += w[static_cast<size_t>(n - '0')]; }
+        else if (n == '*' || n == '0') for (size_t k = 1; k < w.size(); ++k) out += (k > 1 ? " " : "") + w[k];
         else { out += body[i]; continue; }
         ++i;
     }
@@ -376,7 +413,7 @@ std::array<float, 4> screenTint(int items, double damage, bool armour, double bo
 }
 
 bool graphicsName(const std::string& name) {
-    for (const char* p : {"gl_", "vid_", "r_", "scr_", "hud_", "con_", "sys_", "cl_"})
+    for (const char* p : {"gl_", "vid_", "r_", "scr_", "hud_", "con_", "sys_", "cl_", "fs_", "sb_", "qtv_", "demo_", "match_", "in_", "v_", "m_", "s_", "tp_"})
         if (name.rfind(p, 0) == 0) return true;
     return false;
 }
@@ -388,17 +425,17 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"match_format_solo", "solo/%n - [%M]"}, {"match_format_coop", "coop/%n - [%C_player_coop] - [%M]"}, {"match_format_duel", "duel/%n - %p%v%e - [dmm%D] - [%M]"}, {"match_format_ffa", "ffa/%n - [%C_player_ffa] - [%M]"},
         {"match_format_2on2", "2on2/%n - [%k%v%l] - [%M]"}, {"match_format_3on3", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_4on4", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_tdm", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"},
         {"match_format_multiteam", "tdm/%n - [%a_%b] - [%M]"}, {"match_format_arena", "arena/%n - %p%v%e - [%F_frags] - [%M]"}, {"match_name_and", "_&_"}, {"match_name_versus", "_vs_"}, {"match_name_on", "on"}, {"match_name_nick", ""}, {"match_name_spec", "(SPEC)"},
-        {"scr_coloredtext", "1"}, {"menu_serverview", "cards"}, {"menu_serverfilter", "all"}, {"menu_serversort", "players-"}, {"ignore_mode", "0"}, {"ignore_spec", "0"}, {"ignore_opponents", "0"}, {"ignore_flood", "0"}, {"ignore_flood_duration", "4"}, {"tp_msgtriggers", "1"}, {"allow_f_system", "1"}, {"r_blood", "1"}, {"cl_rollangle", "0"}, {"cl_rollspeed", "200"}, {"cl_rollalpha", "20"}, {"v_kicktime", "0"}, {"v_kickroll", "0"}, {"v_kickpitch", "0"}, {"v_gunkick", "0"}, {"v_viewheight", "0"}, {"cl_restrictions", "0"}, {"cl_novweps", "0"}, {"r_drawvweps", "1"}, {"m_filter", "0"}, {"m_accel", "0"}, {"m_accel_offset", "0"}, {"m_accel_power", "2"}, {"m_accel_senscap", "0"}, {"m_accel_type", "0"}, {"m_accel_legacy", "0"},
+        {"scr_coloredtext", "1"}, {"menu_serverview", "cards"}, {"menu_serverfilter", "all"}, {"menu_serversort", "players-"}, {"ignore_mode", "0"}, {"ignore_spec", "0"}, {"ignore_qtv", "0"}, {"cl_warnexec", "1"}, {"ignore_opponents", "0"}, {"ignore_flood", "0"}, {"ignore_flood_duration", "4"}, {"tp_msgtriggers", "1"}, {"allow_f_system", "1"}, {"r_blood", "1"}, {"cl_rollangle", "0"}, {"cl_rollspeed", "200"}, {"cl_rollalpha", "20"}, {"v_kicktime", "0"}, {"v_kickroll", "0"}, {"v_kickpitch", "0"}, {"v_gunkick", "0"}, {"v_viewheight", "0"}, {"cl_restrictions", "0"}, {"cl_novweps", "0"}, {"r_drawvweps", "1"}, {"m_filter", "0"}, {"m_accel", "0"}, {"m_accel_offset", "0"}, {"m_accel_power", "2"}, {"m_accel_senscap", "0"}, {"m_accel_type", "0"}, {"m_accel_legacy", "0"},
         {"m_accel_classic_offset", "0"}, {"m_accel_classic_accel", "0"}, {"m_accel_classic_exponent", "2.0"}, {"m_accel_classic_cap", "0"}, {"m_accel_linear_offset", "0"}, {"m_accel_linear_accel", "0"}, {"m_accel_linear_cap", "0"},
         {"m_accel_natural_offset", "0"}, {"m_accel_natural_accel", "0"}, {"m_accel_natural_limit", "2.0"}, {"m_accel_jump_input", "0"}, {"m_accel_jump_output", "2.0"}, {"m_accel_jump_smooth", "0.5"},
         {"m_accel_sync_speed", "6.0"}, {"m_accel_sync_motivity", "1.5"}, {"m_accel_sync_smooth", "0.5"}, {"m_accel_sync_gamma", "1.0"}, {"m_accel_sync_min", "0.1"}, {"m_accel_sync_max", "5.0"},
         {"m_accel_power_scale", "1.0"}, {"m_accel_power_exponent", "0.05"}, {"m_accel_power_offset", "0"}, {"m_accel_power_cap", "0"}, {"m_accel_custom_points", ""}, {"m_accel_smooth", "0"}, {"m_accel_smooth_halflife", "0"},
         {"m_accel_cap_type", "0"}, {"m_accel_distance_mode", "0"},
-        {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_hidenails", "0"}, {"cl_hiderockets", "0"}, {"gl_custom_lg_color", ""}, {"gl_custom_lg_fullbright", "1"}, {"gl_custom_rocket_color", ""}, {"gl_custom_rocket_fullbright", "1"}, {"gl_custom_grenade_color", ""}, {"gl_custom_grenade_fullbright", "1"}, {"gl_custom_spike_color", ""}, {"gl_custom_spike_fullbright", "1"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"},
-        {"r_drawflat", "0"}, {"r_floorcolor", ""}, {"r_wallcolor", ""}, {"s_chat_custom", "1"}, {"s_mm1_file", "misc/talk.wav"}, {"s_mm1_volume", "1"}, {"s_mm2_file", "misc/talk.wav"}, {"s_mm2_volume", "1"}, {"s_spec_file", "misc/talk.wav"}, {"s_spec_volume", "1"},
+        {"gl_simpleitems_ours", "1"}, {"cl_deadbodyfilter", "0"}, {"cl_gibfilter", "0"}, {"cl_backpackfilter", "0"}, {"cl_hidenails", "0"}, {"cl_hiderockets", "0"}, {"gl_custom_lg_color", ""}, {"gl_custom_lg_fullbright", "1"}, {"gl_custom_rocket_color", ""}, {"gl_custom_rocket_fullbright", "1"}, {"gl_custom_grenade_color", ""}, {"gl_custom_grenade_fullbright", "1"}, {"gl_custom_spike_color", ""}, {"gl_custom_spike_fullbright", "1"}, {"cl_muzzleflash", "1"}, {"cl_staticsounds", "1"}, {"s_ambientlevel", "0"}, {"s_ambientfade", "100"},
+        {"r_drawflat", "0"}, {"r_drawflat_mode", "0"}, {"cl_safestrafe", "0"}, {"r_floorcolor", ""}, {"r_wallcolor", ""}, {"s_silent_racing", "0"}, {"s_chat_custom", "1"}, {"s_mm1_file", "misc/talk.wav"}, {"s_mm1_volume", "1"}, {"s_mm2_file", "misc/talk.wav"}, {"s_mm2_volume", "1"}, {"s_spec_file", "misc/talk.wav"}, {"s_spec_volume", "1"},
         {"s_otherchat_file", "misc/talk.wav"}, {"s_otherchat_volume", "1"}, {"con_timestamps", "0"},
-        {"hud_ready", ""}, {"r_playermodel", ""}, {"hud_team", "1"}, {"hud_broadcast", "1"}, {"cl_track_killer", "0"}, {"cl_bestroute", "0"}, {"cl_proxyaddr", ""}, {"r_netgraph", "0"}, {"r_netgraph_corner", "0"}, {"r_netgraph_scale", "1"}, {"scr_coloredfrags", "0"}, {"scr_coloredfrags_team", ""}, {"scr_coloredfrags_enemy", ""}, {"ignore_no_weapon", "0"}, {"ignore_not_enough_ammo", "0"}, {"cl_steadysend", "1"}, {"vid_usedesktopres", "1"}, {"vid_width", "0"}, {"vid_height", "0"}, {"vid_displayfrequency", "0"}, {"vid_tearfree", "0"}, {"cl_portpingprobe_enable", "0"}, {"gl_texturemode", "gl_linear_mipmap_linear"}, {"gl_miptexlevel", "0"}, {"v_contrast", "1"}, {"r_shadows", "0"}, {"gl_caustics", "0"}, {"vid_framebuffer_fxaa", "0"}, {"gl_powerupshells", "0"}, {"gl_modulate", "1"}, {"r_fx_fog", "0"}, {"r_fx_fog_model", "2"}, {"r_fx_fog_density", "0.125"}, {"r_fx_fog_start", "50"}, {"r_fx_fog_end", "800"}, {"r_fx_fog_sky", "0.3"}, {"r_fx_fog_color_air", "153 128 103"}, {"r_fx_fog_color_water", "32 64 128"}, {"r_fx_fog_color_slime", "128 255 0"}, {"r_fx_fog_color_lava", "255 64 0"}, {"sshot_format", "png"}, {"image_jpeg_quality_level", "90"}, {"vid_displaynumber", "-1"}, {"vid_win_borderless", "0"}, {"vid_win_save_pos", "1"}, {"vid_win_save_size", "1"}, {"vid_win_width", ""}, {"vid_win_height", ""}, {"vid_xpos", ""}, {"vid_ypos", ""}, {"vid_flashonactivity", "1"}, {"cl_confirmquit", "2"}, {"fx_explosions", "1"}, {"fx_trails", "1"}, {"fx_impacts", "1"}, {"fx_blood", "1"}, {"fx_teleports", "1"}, {"fx_lightning", "1"}, {"fx_marks", "1"}, {"gl_weather_rain", "0"}, {"gl_coronas", "0"}, {"fx_amount", "1"}, {"fx_size", "1"}, {"fx_time", "1"}, {"fx_explosion_color", ""}, {"fx_trail_color", ""}, {"fx_blood_color", ""}, {"cl_bobcycle", "0.6"}, {"cl_bobup", "0.5"},
-        {"cfg_autosave", "0"}, {"cl_update", "1"}, {"cl_floodprot", "0"}, {"scr_clock_place", "fps"}, {"cl_chatstatus", "1"}, {"menu_player", "1"}, {"r_shaftlook", "1"}, {"menu_player_weapon", "rl"}, {"demo_autoplay", "0"}, {"cl_sayfilter_coloredtext", "0"}, {"cl_window_caption", "1"}, {"cfg_backup", "1"}, {"cl_fp_messages", "4"}, {"cl_fp_persecond", "4"}, {"r_drawflame", "1"}, {"r_skyname", ""}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"}, {"r_explosiontype", "0"},
+        {"hud_ready", ""}, {"r_playermodel", "ranger"}, {"hud_team", "1"}, {"hud_broadcast", "1"}, {"viewer_map", "2"}, {"viewer_panel", "1"}, {"viewer_heat", "0"}, {"viewer_follow", "1"}, {"demo_getmaps", "1"}, {"demo_capture_fps", "60"}, {"demo_capture_dir", "qwnext/capture"}, {"demo_capture_quality", "90"}, {"gl_spec_xray", "0"}, {"gl_spec_xray_distance", "1500"}, {"viewer_hud_off", ""}, {"cl_multiview", "0"}, {"cl_track_killer", "0"}, {"cl_bestroute", "0"}, {"cl_proxyaddr", ""}, {"r_netgraph", "0"}, {"r_netgraph_corner", "0"}, {"r_netgraph_scale", "1"}, {"scr_coloredfrags", "0"}, {"scr_coloredfrags_team", ""}, {"scr_coloredfrags_enemy", ""}, {"ignore_no_weapon", "0"}, {"ignore_not_enough_ammo", "0"}, {"cl_steadysend", "1"}, {"vid_usedesktopres", "1"}, {"vid_width", "0"}, {"vid_height", "0"}, {"vid_displayfrequency", "0"}, {"vid_tearfree", "0"}, {"cl_portpingprobe_enable", "0"}, {"gl_texturemode", "gl_linear_mipmap_linear"}, {"gl_miptexlevel", "0"}, {"gl_loadlitfiles", "1"}, {"gl_lumatextures", "1"}, {"gl_smoothmodels", "1"}, {"gl_playermip", "0"}, {"v_contrast", "1"}, {"r_shadows", "0"}, {"gl_caustics", "0"}, {"r_refraction", "0"}, {"vid_framebuffer_fxaa", "0"}, {"gl_powerupshells", "0"}, {"gl_modulate", "1"}, {"r_fx_fog", "0"}, {"r_fx_fog_model", "2"}, {"r_fx_fog_density", "0.125"}, {"r_fx_fog_start", "50"}, {"r_fx_fog_end", "800"}, {"r_fx_fog_sky", "0.3"}, {"r_fx_fog_color_air", "153 128 103"}, {"r_fx_fog_color_water", "32 64 128"}, {"r_fx_fog_color_slime", "128 255 0"}, {"r_fx_fog_color_lava", "255 64 0"}, {"sshot_format", "png"}, {"image_jpeg_quality_level", "90"}, {"vid_displaynumber", "-1"}, {"vid_win_borderless", "0"}, {"vid_win_save_pos", "1"}, {"vid_win_save_size", "1"}, {"vid_win_width", ""}, {"vid_win_height", ""}, {"vid_xpos", ""}, {"vid_ypos", ""}, {"vid_flashonactivity", "1"}, {"cl_confirmquit", "2"}, {"fx_explosions", "1"}, {"fx_trails", "1"}, {"fx_impacts", "1"}, {"fx_blood", "1"}, {"fx_teleports", "1"}, {"fx_lightning", "1"}, {"fx_marks", "1"}, {"gl_weather_rain", "0"}, {"gl_coronas", "0"}, {"fx_amount", "1"}, {"fx_size", "1"}, {"fx_time", "1"}, {"fx_explosion_color", ""}, {"fx_trail_color", ""}, {"fx_blood_color", ""}, {"cl_bobcycle", "0.6"}, {"cl_bobup", "0.5"},
+        {"cfg_autosave", "0"}, {"cl_savehistory", "1"}, {"race_save", "1"}, {"vid_vulkan_device", "-1"}, {"m_side", "0.8"}, {"cl_net_clientport", "0"}, {"race_speeds", "1"}, {"race_guide", "1"}, {"menu_logo", "1"}, {"scr_netwarning", "1"}, {"sys_disable_alt_enter", "0"}, {"r_dynamic_scale", "1"}, {"r_bloom_scale", "0.5"}, {"r_powerupglow_scale", "1"}, {"cl_muzzleflash_scale", "1"}, {"r_shadows_scale", "1"}, {"fx_alpha", "1"}, {"fx_explosions_alpha", "1"}, {"qtv_buffertime", "1"}, {"cl_update", "1"}, {"cl_floodprot", "0"}, {"scr_clock_place", "fps"}, {"cl_chatstatus", "1"}, {"menu_player", "1"}, {"r_shaftlook", "1"}, {"menu_player_weapon", "rl"}, {"demo_autoplay", "0"}, {"cl_sayfilter_coloredtext", "0"}, {"cl_window_caption", "1"}, {"cfg_backup", "1"}, {"cl_fp_messages", "4"}, {"cl_fp_persecond", "4"}, {"r_drawflame", "1"}, {"r_skyname", ""}, {"r_powerupglow", "1"}, {"r_explosionlight", "1"}, {"r_rocketlight", "1"}, {"r_rockettrail", "1"}, {"r_grenadetrail", "1"}, {"r_telesplash", "1"}, {"r_explosiontype", "0"},
         {"scr_scoreboard_showfrags", "1"}, {"scr_scoreboard_teamsort", "1"}, {"scr_scoreboard_highlightself", "1"}, {"scr_scoreboard_fillcolored", "0"}, {"scr_scoreboard_fillalpha", "0.94"}, {"scr_scoreboard_afk", "1"}, {"scr_scoreboard_afk_style", "1"}, {"scr_scoreboard_forcecolors", "1"}, {"scr_scoreboard_drawtitle", "1"}, {"scr_scoreboard_centered", "1"}, {"scr_scoreboard_posx", "0"},
         {"scr_scoreboard_posy", "0"}, {"scr_scoreboard_scale", "1"}, {"scr_scoreboard_fadescreen", "0"}, {"scr_scoreboard_borderless", "0"}, {"scr_scoreboard_showclock", "0"}, {"scr_scoreboard_spectator_name", ""}, {"scr_scoreboard_showtracking_format", " (%n)"}, {"scr_scoreboard_showtracking_namewidth", "15"}, {"cl_maxfps_menu", "0"}, {"hud_match", "1"}, {"allow_scripts", "2"}, {"scr_scoreboard_showtracking", "0"}, {"scr_scoreboard_login_names", "1"}, {"scr_scoreboard_login_indicator", "&cffc*&r"}, {"scr_scoreboard_login_color", "255 255 192"},
         {"scr_autoid_weapons", "2"}, {"scr_autoid_namelength", "0"}, {"scr_autoid_barlength", "16"}, {"scr_autoid_weaponicon", "1"}, {"scr_autoid_scale", "1"}, {"scr_autoid_yoffset", "0"},
@@ -409,7 +446,7 @@ const std::map<std::string, std::string>& scriptDefaults() {
         {"r_viewmodelsize", "1"}, {"r_viewmodellastfired", "0"}, {"r_viewpreselgun", "0"}, {"cl_model_bobbing", "1"}, {"cl_model_height", "0"}, {"gl_polyblend", "1"}, {"gl_cshiftpercent", "100"}, {"cl_timeout", "60"}, {"r_shaftalpha", "1"}, {"r_fullbrightskins", "1"}, {"teamquadskin", ""}, {"teampentskin", ""}, {"teambothskin", ""}, {"enemyquadskin", ""}, {"enemypentskin", ""}, {"enemybothskin", ""}, {"r_viewmodeloffset", ""}, {"crosshairimage", ""}, {"crosshairalpha", "1"}, {"crosshairscale", "0"}, {"crosshairscalemethod", "0"}, {"crosshairvec", "0"}, {"crosshairvec_up", "0.25"}, {"crosshairvec_down", "0.25"}, {"crosshairvec_left", "0.25"}, {"crosshairvec_right", "0.25"}, {"crosshairvec_gap", "0.5"}, {"crosshairvec_thickness", "0.125"}, {"crosshairvec_dot", "0"}, {"crosshairvec_ring", "0.75"}, {"crosshairvec_innerring", "0"}, {"crosshairvec_rotate", "0"}, {"crosshairvec_segments", "0"}, {"crosshairvec_segmentgap", "0.4"}, {"crosshairvec_segmentrotate", "0"}, {"crosshairvec_outline", "0.0625"}, {"crosshairvec_outline_color", "0 0 0 255"}, {"cl_crossx", "0"}, {"cl_crossy", "0"},
         {"rate", "25000"}, {"cl_safeswitch", "0"},
          {"cl_weaponpreselect", "0"}, {"cl_weaponforgetorder", "0"}, {"cl_weaponhide", "0"}, {"cl_weaponhide_axe", "0"}, {"nick", ""}, {"cl_smartjump", "1"}, {"cl_smartspawn", "0"}, {"sshot_autoname", "0"}, {"vid_minimize_on_focus_loss", ""}, {"cl_socd", "0"}, {"sys_disablewinkeys", "1"}, {"sys_highpriority", "0"}, {"cl_autoshownick", "0"}, {"r_shaftglow", "0.3"}, {"scr_scoreboard_showqtvusers", "1"}, {"cl_c2sdupe", "0"}, {"r_tracker", "1"}, {"r_tracker_frags", "2"}, {"r_tracker_messages", "20"}, {"r_tracker_streaks", "0"}, {"r_tracker_flags", "0"}, {"r_tracker_pickups", "0"}, {"scr_damage_floating", "0"}, {"scr_damage_hitbeep", "0"}, {"scr_damage_scale", "1"}, {"scr_damage_offset_spectator", "28"}, {"scr_damage_offset_ingame", "14"}, {"r_tracker_positive_enemy_suicide", "1"}, {"r_tracker_positive_enemy_vs_enemy", ""}, {"r_tracker_row_spacing", "0"}, {"r_tracker_images_scale", "1"}, {"r_tracker_inconsole", "0"}, {"r_tracker_string_inconsole_prefix", ""}, {"r_tracker_scale", "1"}, {"r_tracker_reverse", "0"}, {"r_tracker_name_width", "0"}, {"r_tracker_string_teammate", "teammate"}, {"r_tracker_string_suicides", ""}, {"r_tracker_string_died", ""}, {"r_tracker_own_frag_prefix", "You fragged "}, {"r_tracker_weapon_first", "0"}, {"r_tracker_color_quadfrag", ""}, {"r_tracker_color_quadfrag_colorfix", "0"}, {"r_tracker_color_good", ""}, {"r_tracker_color_bad", ""}, {"r_tracker_color_tkgood", ""}, {"r_tracker_color_tkbad", ""}, {"r_tracker_color_myfrag", ""}, {"r_tracker_color_fragonme", ""}, {"r_tracker_color_suicide", ""}, {"r_tracker_time", "4"}, {"r_tracker_align_right", "1"}, {"con_fragmessages", "1"}, {"cl_forwardspeed", "400"}, {"cl_backspeed", "400"}, {"cl_sidespeed", "400"}, {"cl_upspeed", "400"}, {"cl_yawspeed", "140"}, {"cl_pitchspeed", "150"},
-        {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
+        {"v_damagecshift", "0.2"}, {"v_quadcshift", "0.5"}, {"v_suitcshift", "0.5"}, {"v_ringcshift", "0.5"}, {"v_pentcshift", "0.5"}, {"cl_bonusflash", "0"}, {"cl_crypt_rcon", "1"}, {"fov_natural", "0"}, {"fov_natural_scale", "1"}, {"cl_delay_packet", "0"}, {"cl_delay_packet_target", "0"}, {"rcon_password", ""}, {"cl_fakename", ""}, {"cl_fakename_suffix", ": "},
         {"tp_loc_color", "1"}, {"tp_name_axe", "axe"}, {"tp_name_sg", "sg"}, {"tp_name_ssg", "ssg"}, {"tp_name_ng", "ng"}, {"tp_name_sng", "sng"}, {"tp_name_gl", "gl"},
         {"tp_name_rl", "{&cf13rl&cfff}"}, {"tp_name_lg", "{&c2aalg&cfff}"}, {"tp_name_rlg", "{&cf13rl&cfff}{&c2aag&cfff}"},
         {"tp_name_armortype_ra", "{&cf00r&cfff}"}, {"tp_name_armortype_ya", "{&cff0y&cfff}"}, {"tp_name_armortype_ga", "{&c0b0g&cfff}"},

@@ -151,4 +151,6 @@ void main() {
         float d = smoothstep(1.0, 0.6, r) * a * (1.0 - age * age);
         color = vec4(tint.rgb * (0.7 + 0.5 * max(0.0, -quad.x * 0.4 + quad.y * 0.6)) * d, d);
     }
+    // what adds light also hides a little of what is behind it: over a pale wall it keeps its colour, where a plain sum is white
+    color.a = max(color.a, min(max(color.r, max(color.g, color.b)), 1.0) * 0.85);
 }

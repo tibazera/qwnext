@@ -11,7 +11,7 @@
 namespace qw {
 namespace {
 
-enum Lump { Entities = 0, Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
+enum Lump { Entities = 0, Planes = 1, Textures = 2, Vertexes = 3, Texinfo = 6, Faces = 7, Lighting = 8, Edges = 12, Surfedges = 13, Models = 14 };
 
 struct Reader {
     const std::vector<uint8_t>& d;
@@ -46,6 +46,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
     auto lv = lump(Vertexes), le = lump(Edges), lse = lump(Surfedges), lf = lump(Faces), lti = lump(Texinfo),
          lt = lump(Textures), ll = lump(Lighting), lm = lump(Models);
     if (!lv || !le || !lse || !lf || !lti || !lt || !ll || !lm) return std::nullopt;
+    const auto lp = lump(Planes);
 
     const size_t faceSize = wide ? 28 : 20, edgeSize = wide ? 8 : 4;
     const size_t nVerts = lv->len / 12, nEdges = le->len / edgeSize, nSurf = lse->len / 4,
@@ -54,6 +55,17 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
 
     BspWorld w;
     w.lighting.assign(bsp.begin() + ll->ofs, bsp.begin() + ll->ofs + ll->len);
+    size_t end = 0;  // BSPX: more lumps after the last one, by name
+    for (int i = 0; i < 15; i++) if (const auto l = lump(i)) end = std::max(end, l->ofs + l->len);
+    end = (end + 3) & ~size_t{3};
+    if (!w.lighting.empty() && end <= bsp.size() && bsp.size() - end >= 8 && std::memcmp(&bsp[end], "BSPX", 4) == 0) {
+        const size_t count = std::min<size_t>(r.u32(end + 4), (bsp.size() - end - 8) / 32);
+        for (size_t i = 0; i < count; i++) {
+            const size_t at = end + 8 + i * 32, ofs = r.u32(at + 24), len = r.u32(at + 28);
+            if (std::strncmp(reinterpret_cast<const char*>(&bsp[at]), "RGBLIGHTING", 24) == 0 && len == w.lighting.size() * 3 && ofs <= bsp.size() && len <= bsp.size() - ofs)
+                w.colors.assign(bsp.begin() + static_cast<std::ptrdiff_t>(ofs), bsp.begin() + static_cast<std::ptrdiff_t>(ofs + len));
+        }
+    }
 
     // Textures: miptex headers and mip 0 pixels when stored inside the BSP.
     if (lt->len >= 4) {
@@ -117,6 +129,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
                 if (v >= nVerts) return std::nullopt;
                 WorldVertex wv{};
                 for (int k = 0; k < 3; k++) wv.pos[k] = r.f32(lv->ofs + v * 12 + k * 4);
+                for (float c : wv.pos) if (!(std::fabs(c) <= 65536)) return std::nullopt;  // nor NaN; twice the largest world there is: grids are made over these
                 for (int a = 0; a < 2; a++) {
                     // Quake computes extents in double precision; float here shifts luxels on far-out maps.
                     double s = static_cast<double>(wv.pos[0]) * vecs[a][0] + static_cast<double>(wv.pos[1]) * vecs[a][1] +
@@ -130,6 +143,7 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
             if (!(flags & 1) && lightofs >= 0) {
                 int bmin[2], ext[2];
                 for (int a = 0; a < 2; a++) {
+                    if (!(std::fabs(mins[a]) < 1e9f && std::fabs(maxs[a]) < 1e9f)) return std::nullopt;  // no number an int holds
                     bmin[a] = static_cast<int>(std::floor(mins[a] / 16));
                     ext[a] = static_cast<int>(std::ceil(maxs[a] / 16)) - bmin[a] + 1;
                 }
@@ -148,6 +162,19 @@ std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp) {
                 for (size_t i = base; i < w.vertices.size(); i++) w.vertices[i].lm[0] = w.vertices[i].lm[1] = 0.5f;
             }
 
+            // The plane says which side of the face shows, as in Quake; its corners go clockwise seen from there, here too in a map that has them the other way.
+            const int64_t plane = wide ? r.i32(f) : r.u16(f), back = wide ? r.i32(f + 4) : r.u16(f + 2);
+            if (lp && plane >= 0 && static_cast<size_t>(plane) < lp->len / 20) {
+                double area = 0;  // along the plane's normal: positive for corners that go counterclockwise
+                for (int32_t e = 0; e < numEdges; e++) {
+                    const float *a = w.vertices[base + e].pos, *b = w.vertices[base + (e + 1) % numEdges].pos;
+                    for (int k = 0; k < 3; k++) {
+                        const int i = (k + 1) % 3, j = (k + 2) % 3;
+                        area += static_cast<double>(r.f32(lp->ofs + static_cast<size_t>(plane) * 20 + k * 4)) * (static_cast<double>(a[i]) * b[j] - static_cast<double>(a[j]) * b[i]);
+                    }
+                }
+                if (back ? area < 0 : area > 0) std::reverse(w.vertices.begin() + static_cast<std::ptrdiff_t>(base), w.vertices.end());
+            }
             for (int32_t k = 1; k + 1 < numEdges; k++) {  // triangle fan
                 w.indices.push_back(static_cast<uint32_t>(base));
                 w.indices.push_back(static_cast<uint32_t>(base + k));
@@ -194,6 +221,13 @@ int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double
     return f.empty() ? self : f[static_cast<size_t>(std::max(time, 0.0) * 5) % f.size()];
 }
 
+bool readLit(BspWorld& w, const std::vector<uint8_t>& lit) {
+    static const uint8_t head[8] = {'Q', 'L', 'I', 'T', 1, 0, 0, 0};
+    if (w.lighting.empty() || lit.size() != 8 + w.lighting.size() * 3 || !std::equal(head, head + 8, lit.begin())) return false;
+    w.colors.assign(lit.begin() + 8, lit.end());
+    return true;
+}
+
 uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
     const uint32_t vBase = static_cast<uint32_t>(w.vertices.size()), iBase = static_cast<uint32_t>(w.indices.size());
     const int32_t tBase = static_cast<int32_t>(w.textures.size());
@@ -203,6 +237,9 @@ uint32_t appendBspModel(BspWorld& w, const BspWorld& it) {
     for (uint32_t i : it.indices) w.indices.push_back(i + vBase);
     w.textures.insert(w.textures.end(), it.textures.begin(), it.textures.end());
     for (size_t i = static_cast<size_t>(tBase); i < w.textures.size(); i++) w.textures[i].item = static_cast<uint32_t>(w.models.size());
+    if (!w.colors.empty())
+        for (size_t i = 0; i < it.lighting.size(); i++)
+            for (size_t k = 0; k < 3; k++) w.colors.push_back(it.colors.empty() ? it.lighting[i] : it.colors[i * 3 + k]);
     w.lighting.insert(w.lighting.end(), it.lighting.begin(), it.lighting.end());
     const BspWorld::Model m0 = it.models.empty() ? BspWorld::Model{0, static_cast<uint32_t>(it.faces.size())} : it.models[0];
     for (const WorldFace& f0 : it.faces) {

@@ -38,4 +38,19 @@ void holdWindowsKeys(bool) {}
 bool setPriority(int) { return false; }
 #endif
 
+std::string takeLinks() {
+#ifdef _WIN32
+    wchar_t exe[1024];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, 1024);
+    if (!n || n >= 1024) return "the path of the program is too long";
+    const std::wstring root = L"Software\\Classes\\qw", run = L"\"" + std::wstring(exe, n) + L"\" \"%1\"";
+    const auto put = [](const std::wstring& key, const wchar_t* name, const std::wstring& value) {
+        return RegSetKeyValueW(HKEY_CURRENT_USER, key.c_str(), name, REG_SZ, value.c_str(), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+    };
+    return put(root, nullptr, L"URL:QuakeWorld") && put(root, L"URL Protocol", L"") && put(root + L"\\shell\\open\\command", nullptr, run) ? "" : "Windows did not let the setting be written";
+#else
+    return "only on Windows; elsewhere, a .desktop file with MimeType=x-scheme-handler/qw does it";
+#endif
+}
+
 }  // namespace qw

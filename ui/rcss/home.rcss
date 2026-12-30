@@ -19,6 +19,8 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .hm-sec { flex: 0 0 auto; display: flex; align-items: center; margin: 14dp 0 8dp; font-size: 16dp; color: #ffffff; }
 .hm-sec:first-child { margin-top: 0; }
 .hm #field { display: block; flex: 1; min-width: 0; height: 24dp; line-height: 24dp; padding: 10dp 14dp; font-size: 18dp; white-space: nowrap; overflow: hidden; background-color: #000000a8; border: 1dp #ffffff40; border-radius: 0; }
+#hm-test { margin: 10dp 0 0; padding: 0 0 0 14dp; background-color: #ffffff18; align-items: center; }
+#hm-test span { flex: 1 1 auto; font-size: 15dp; white-space: nowrap; overflow: hidden; }
 .sv-tools button#hm-play { flex: 0 0 auto; width: auto; padding: 10dp 18dp; }
 #hm-play b, .hm-more b { font-weight: bold; margin-left: 6dp; }
 #sv card.hm-map { height: 222dp; }
@@ -30,7 +32,9 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .hm-demos demo:hover { color: #ffffff; background-color: #ffffff14; }
 .d-name { display: block; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
 .d-date { display: block; flex: 0 0 136dp; text-align: right; white-space: nowrap; color: #ffffffa0; }
-.hm-me { flex: 0 0 auto; display: flex; align-items: center; margin-top: 12dp; padding: 8dp 0; font-size: 15dp; color: #ffffffc0; border-top: 1dp #ffffff18; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.hm-me { flex: 0 0 auto; display: flex; align-items: center; margin-top: 12dp; padding: 8dp 0; font-size: 15dp; color: #ffffffc0; border-top: 1dp #ffffff18; flex-wrap: wrap; white-space: nowrap; overflow: hidden; cursor: pointer; }
+#hm-version.new { background-color: #ff8a1e; color: #101010; padding: 8dp 10dp; }
+#hm-version.new b, #hm-version.new .hm-swap { color: #101010; font-weight: bold; }
 .hm-me b { color: #ffffff; font-weight: normal; margin-left: 6dp; }
 .hm-you { flex: 0 0 auto; display: block; text-align: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .hm-you b { display: block; font-size: 28dp; font-weight: bold; line-height: 34dp; color: #ffffff; }
@@ -38,3 +42,4 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .hm-you:hover b { color: #ffb05a; }
 #hm-figure { flex: 0 0 400dp; height: 400dp; margin: 6dp 0 4dp; decorator: radial-gradient( ellipse farthest-side at 50% 60%, #ffffff26, #ffffff00 ); }
 @media (max-height: 800px) { #hm-figure { flex: 0 0 250dp; height: 250dp; } }
+.hm-swap { flex: 1; text-align: right; color: #ffffff; text-decoration: underline; }

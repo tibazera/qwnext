@@ -14,3 +14,8 @@ VK_LOADER_LAYERS_ENABLE='*validation*' "$view" --validation \
     --basedir "$work_dir" --map maps/render-smoke.bsp --pos 0 0 0 \
     --angles 10 25 0 --size "${width}x${height}" --out "$work_dir/room.ppm"
 python3 "$script_dir/check_ppm.py" "$work_dir/room.ppm" "$width" "$height"
+# FSR 2: eight frames, turning, at half the size
+VK_LOADER_LAYERS_ENABLE='*validation*' "$view" --validation \
+    --basedir "$work_dir" --map maps/render-smoke.bsp --pos 0 0 0 --fsr 2 --scale 50 --frames 8 --pan 1 \
+    --angles 10 25 0 --size "${width}x${height}" --out "$work_dir/fsr2.ppm"
+python3 "$script_dir/check_ppm.py" "$work_dir/fsr2.ppm" "$width" "$height"

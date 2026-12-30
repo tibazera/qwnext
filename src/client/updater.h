@@ -1,6 +1,7 @@
 // The client that updates itself: a small text file of the last release says what there is; the package is fetched beside
 // the frames, checked by its SHA-256 and put in place of the old files. See docs/modulos/updater.md.
 #pragma once
+#include <atomic>
 #include <filesystem>
 #include <functional>
 #include <future>
@@ -10,10 +11,18 @@
 
 namespace qw {
 
+// Every system has its own list in a release, and its own package.
+#ifdef _WIN32
+inline constexpr const char *kProgram = "qwnext.exe", *kReleaseList = "update.txt";
+#else
+inline constexpr const char *kProgram = "qwnext.x86_64", *kReleaseList = "update-linux.txt";
+#endif
+
 struct Release {
     std::string version, file, sha256, notes;
+    uintmax_t size = 0;  // bytes of the file; 0: not said
 };
-std::optional<Release> parseRelease(const std::string& text);        // update.txt: "version 0.2.0", "file NAME.zip", "sha256 HEX", "notes TEXT"
+std::optional<Release> parseRelease(const std::string& text);        // update.txt: "version 0.2.0", "file NAME.zip", "sha256 HEX", "notes TEXT", "size BYTES"
 bool newerVersion(const std::string& there, const std::string& here);  // 0.10.0 is newer than 0.9.3
 std::string sha256(const std::vector<uint8_t>& bytes);               // lower-case hex
 // Puts what is in `from` over `to`, but for qwnext/configs. What was there is renamed to NAME.old, which works for a program
@@ -21,17 +30,21 @@ std::string sha256(const std::vector<uint8_t>& bytes);               // lower-ca
 bool installFiles(const std::filesystem::path& from, const std::filesystem::path& to, std::string& err);
 void removeOld(const std::filesystem::path& program);  // the .old files of the last update
 
+// The command line that fetches url into a file: curl of the system, given up after `seconds` or past `most` bytes.
+std::vector<std::string> downloadArgs(const std::string& url, const std::filesystem::path& to, const char* seconds, uintmax_t most);
+
 class Updater {
 public:
     using Run = std::function<bool(const std::vector<std::string>&)>;  // a program with its arguments; true when it ended well
     enum class State { Idle, Checking, Current, Found, Fetching, Ready, Failed };
 
-    // program: the folder of qwnext.exe; url: where the last release's files are, ending in '/'.
+    // program: the folder of the client; url: where the last release's files are, ending in '/'.
     Updater(std::filesystem::path program, std::string url, std::string here, Run run);
     void check();                 // looks for a release
     void fetch();                 // State::Found: gets it and checks it
     bool install(std::string& err);  // State::Ready: puts it in place; the caller then starts the program again
     State poll();                 // call it every frame
+    int progress() const;         // State::Fetching: percent of the package that is here, -1 = not known
     const Release& release() const { return release_; }
     const std::string& error() const { return error_; }
 
@@ -42,6 +55,28 @@ private:
     Release release_;
     State state_ = State::Idle;
     std::future<std::string> job_;  // "" = done, otherwise what went wrong
+};
+
+// The two archives stay in a staging directory until both have passed SHA-256.
+class ArtDownload {
+public:
+    using Run = std::function<bool(const std::vector<std::string>&, const std::atomic<bool>&)>;
+    enum class State { Idle, Downloading, Paused, Failed, Ready };
+    ArtDownload(std::filesystem::path own, std::string url, Run run);
+    void start();
+    void pause();
+    State poll();
+    int progress() const;
+    bool installed() const;
+
+private:
+    State download();
+    std::filesystem::path own_, work_;
+    std::string url_;
+    Run run_;
+    State state_ = State::Idle;
+    std::atomic<bool> stop_{false};
+    std::future<State> job_;
 };
 
 }  // namespace qw

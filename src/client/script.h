@@ -42,6 +42,9 @@ std::string funChars(const std::string& s, bool chat);
 
 // The text without its colour codes: &cRGB, &r and the {} around coloured words. For what cannot show them.
 std::string plainText(const std::string& s);
+// A message made of parts ("a: b. c 12 s"): each part in the language of T, which gives back what it does not know. Of a part
+// with a value at its end, the words before the value.
+std::string translatedParts(const std::string& s, const std::function<std::string(const std::string&)>& t);
 // ezQuake's cvar_in and alias_in (in) and cvar_out and alias_out: `piece` put before `text` (options 1: after; 2: only if it is not
 // there yet) or its first copy taken out (options 1: only looked for). Nothing when there is nothing to do.
 std::optional<std::string> spliced(std::string text, const std::string& piece, int options, bool in);
@@ -54,6 +57,9 @@ struct TextRun {
 std::vector<TextRun> colorRuns(const std::string& s, const std::string& normal);
 
 // The commands of an alias with %1..%9 (its arguments), %0 (its name), %* (all of them) filled in.
+// A link of a page, qw://HOST[:PORT][/join, /observe, /spectate or /qtv[/PASSWORD]], as a command line: "join HOST:PORT".
+// Empty for anything else: whoever wrote the page chose it, so it may only name an address.
+std::string linkCommand(const std::string& url);
 std::string aliasArguments(const std::string& body, const std::vector<std::string>& words);
 
 // The colour over the view (red, green, blue, strength, 0..1): pain (red, paler when the armour took it), an item just taken,

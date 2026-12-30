@@ -51,6 +51,8 @@ void(float api, string engine, float version) CSQC_Init =
 	gun.origin = '1 2 3';
 };
 
+float(vector to, float delta) CSQC_Parse_SetAngles = { return to_y == 45; };
+
 void() CSQC_Input_Frame = { if (input_buttons == 1) input_buttons = 3; };
 
 float(float ent, float chan, string name, float vol, float att, vector org, float pitch, float flags) CSQC_Event_Sound = { return ent == 7 && name == "a.wav"; };

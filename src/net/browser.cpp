@@ -1,5 +1,7 @@
 #include "net/browser.h"
 
+#include "net/qtv.h"
+
 #include "proto/qwchar.h"
 
 #include <algorithm>
@@ -99,6 +101,7 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
     out.rules = pairs(info);
     if (const auto it = out.rules.find("mode"); it != out.rules.end() && !it->second.empty() && it->second.size() <= 12) out.mode = it->second;  // KTX says it
     out.people.clear();
+    out.qtv.clear();
     out.players = 0;
     out.roster.clear();
     if (nl == std::string_view::npos) return true;
@@ -108,9 +111,16 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         size_t e = s.find('\n', i);
         if (e == std::string_view::npos) e = s.size();
         const std::string_view line = s.substr(i, e - i);
+        if (line.rfind("qtv ", 0) == 0) {  // qtv NUMBER "NAME" "STREAM@HOST:PORT" WATCHERS, asked for with the 32
+            const size_t b = line.rfind('"'), a = b == std::string_view::npos || !b ? b : line.rfind('"', b - 1);
+            if (a != std::string_view::npos && a < b)
+                if (const auto to = QtvAddress::parse(std::string(line.substr(a + 1, b - a - 1))); to && !to->stream.empty()) out.qtv = to->stream + "@" + to->host;
+            i = e + 1;
+            continue;
+        }
         const size_t q = line.find('"');
         std::string colors;
-        std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 23") team
+        std::vector<std::string> quoted;  // name, skin and (asked for with the 16 of "status 55") team
         for (size_t a = q; a != std::string_view::npos && quoted.size() < 3;) {
             const size_t b = line.find('"', a + 1);
             if (b == std::string_view::npos) break;
@@ -178,26 +188,36 @@ bool serverMatches(const ServerInfo& s, const std::string& query) {
     return wordsMatch(all, query);
 }
 
-void ServerBrowser::refresh(const std::vector<std::string>& masters) {
+void ServerBrowser::refresh(const std::vector<std::string>& masters, const std::vector<std::string>& favourites) {
     servers_.clear();
     index_.clear();
     sentAt_.clear();
     masters_.clear();
     startedAt_ = -1;
-    std::promise<std::vector<Addr>> answer;
+    std::promise<Asked> answer;
     asked_ = answer.get_future();
-    std::thread([masters, answer = std::move(answer)]() mutable {  // detached: a future of std::async would wait for it at exit
-        std::vector<Addr> found;
+    std::thread([masters, favourites, answer = std::move(answer)]() mutable {  // detached: a future of std::async would wait for it at exit
+        Asked found;
         for (const std::string& m : masters)
-            if (auto a = Addr::resolve(m)) found.push_back(*a);
+            if (auto a = Addr::resolve(m)) found.masters.push_back(*a);
+        for (const std::string& f : favourites)
+            if (auto a = Addr::resolve(f)) {
+                ServerInfo s;
+                s.addr = *a;
+                if (a->str() != f) s.named = f;
+                found.favourites.push_back(std::move(s));
+            }
         answer.set_value(std::move(found));
     }).detach();
     busy_ = true;
 }
 
 void ServerBrowser::ask() {
-    masters_ = asked_.get();
-    busy_ = !masters_.empty();
+    Asked found = asked_.get();
+    masters_ = std::move(found.masters);
+    for (ServerInfo& s : found.favourites)
+        if (index_.emplace(key(s.addr), servers_.size()).second) servers_.push_back(std::move(s)), sentAt_.push_back(0);
+    busy_ = !masters_.empty() || !servers_.empty();
     if (!busy_) return;  // keep the old socket: an unbound one could be handed the old port later
     // Fresh port for each refresh, so late replies to an older one cannot land here. The first send binds the new
     // socket to an ephemeral port while the old socket still holds its own, so the OS cannot hand the old port back.
@@ -237,7 +257,7 @@ void ServerBrowser::poll(double nowMs) {
             if (size_t i = it->second; sentAt_[i] > 0 && servers_[i].pingMs < 0 && parseStatusReply(buf.data(), buf.size(), servers_[i]))
                 servers_[i].pingMs = std::max(1, static_cast<int>(nowMs - sentAt_[i]));
     }
-    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', ' ', '2', '3', '\n'};  // info, players, spectators, teams
+    static const uint8_t status[] = {0xff, 0xff, 0xff, 0xff, 's', 't', 'a', 't', 'u', 's', ' ', '5', '5', '\n'};  // info, players, spectators, teams, QTV
     int sent = 0;
     double last = startedAt_;
     for (size_t i = 0; i < servers_.size(); ++i) {

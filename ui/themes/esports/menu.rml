@@ -5,7 +5,9 @@
 <link type="text/template" href="../../rml/servers.rml"/>
 <link type="text/template" href="../../rml/settings.rml"/>
 <link type="text/template" href="../../rml/home.rml"/>
+<link type="text/template" href="../../rml/update.rml"/>
 <link type="text/template" href="../../rml/demos.rml"/>
+<link type="text/template" href="../../rml/jump.rml"/>
 <link type="text/template" href="../../rml/watch.rml"/>
 <link type="text/template" href="../../rml/cast.rml"/>
 <style>
@@ -16,7 +18,8 @@ body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 #shade { decorator: radial-gradient(circle at 100% 100%, #79044d54 0%, #a5006300 48%); }
 #floor { decorator: linear-gradient(to bottom, #04060c86 0%, #04060c00 16%, #04060c36 42%, #04060ce5 100%); }
 
-#brand { position: absolute; left: 3.33%; top: 28dp; width: 192dp; height: 32dp; decorator: image(../../logo.png contain); }
+#brand { position: absolute; left: 3.33%; top: 13dp; width: 162dp; height: 62dp; decorator: image(../../logo.png contain); }
+#brand.model { decorator: image(../../logo-next.png contain); }
 nav { display: flex; position: absolute; left: 3.33%; margin-left: 212dp; top: 19dp; }
 tab { display: block; padding: 10dp 18dp; margin-right: 6dp; cursor: pointer; border-radius: 4dp;
       font: bold 17dp Oxanium; letter-spacing: 1dp; text-transform: uppercase; color: #9bb2c5; }
@@ -58,7 +61,7 @@ scrollbarvertical sliderbar { background-color: #287b90; border-radius: 3dp; }
   card { height: 230dp; margin-bottom: 20dp; }
 }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #00e5ff38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #00e5ff; }
 #sv card.live .c-state { color: #00e5ff; }
@@ -73,6 +76,8 @@ full { background-color: #00e5ff; }
 sec.on { background-color: #00e5ff; color: #041820; }
 .cfg-row.sel { background-color: #00e5ff30; }
 #cfg button.toggle.on, #cfg .cfg-ctl chip.on { background-color: #00e5ff; color: #041820; border-color: #00e5ff; decorator: none; }
+#cfg seg.on { background-color: #00e5ff; }
+#cfg seg.none.on { background-color: #ffffff60; }
 </style>
 </head>
 <body data-model="menu">
@@ -81,15 +86,16 @@ sec.on { background-color: #00e5ff; color: #041820; }
 <div id="glow" class="layer"></div>
 <div id="shade" class="layer"></div>
 
-<div id="brand" aria-label="QWNEXT"></div>
+<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
 
 <nav>
-  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>
-  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">Play</tab>
-  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">Demos</tab>
-  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">Broadcast</tab>
-  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">Settings</tab>
-  <tab id="quit" class="danger" data-event-click="action('quit')">{{ quit_text }}</tab>
+  <tab data-class-active="page == 'home'" data-event-click="page = 'home'">⁡Home</tab>
+  <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">⁡Play</tab>
+  <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">⁡Demos</tab>
+  <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">⁡Speed Jump</tab>
+  <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">⁡Broadcast</tab>
+  <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">⁡Settings</tab>
+  <tab id="quit" class="danger" data-event-click="action('quit')">⁡{{ quit_text }}</tab>
 </nav>
 
 <div id="keys"><b>ESC</b><span>back</span> &nbsp; <b>'</b><span>console</span> &nbsp; <b>F11</b><span>fullscreen</span></div>
@@ -98,8 +104,10 @@ sec.on { background-color: #00e5ff; color: #041820; }
   <div id="svpage" data-if="page == 'servers'"><template src="servers"/></div>
   <div id="hmpage" data-if="page == 'home'"><template src="home"/></div>
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
+  <div id="jppage" data-if="page == 'jump'"><template src="jump"/></div>
   <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
+<div id="up"><template src="update"/></div>
 </body>
 </rml>

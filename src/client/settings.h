@@ -3,6 +3,8 @@
 #pragma once
 #include "client/chatfilter.h"
 
+#include <atomic>
+#include <cstdint>
 #include <map>
 #include <array>
 #include <string>
@@ -21,6 +23,31 @@ inline std::string bobText(float f) {
     return b;
 }
 
+// The variables that are not a field of Settings, by name. version is another number after every change, and never the number
+// of other contents: who keeps something made from them compares it.
+class Vars {
+public:
+    using Map = std::map<std::string, std::string>;
+    std::string& operator[](const std::string& n) { change(); return map_[n]; }
+    size_t erase(const std::string& n) { change(); return map_.erase(n); }
+    template <class Test> size_t eraseIf(Test test) { change(); return std::erase_if(map_, test); }
+    operator const Map&() const { return map_; }
+    friend bool operator==(const Vars& a, const Map& b) { return a.map_ == b; }
+    Map::const_iterator begin() const { return map_.begin(); }
+    Map::const_iterator end() const { return map_.end(); }
+    Map::const_iterator find(const std::string& n) const { return map_.find(n); }
+    const std::string& at(const std::string& n) const { return map_.at(n); }
+    bool contains(const std::string& n) const { return map_.contains(n); }
+    size_t size() const { return map_.size(); }
+    bool empty() const { return map_.empty(); }
+    uint64_t version() const { return version_; }
+
+private:
+    void change() { static std::atomic<uint64_t> last{0}; version_ = ++last; }
+    Map map_;
+    uint64_t version_ = 0;
+};
+
 struct Settings {
     std::string name = "qwnext";  // player name sent to servers, printable ASCII, at most 15 characters
     bool fullscreen = false;
@@ -28,7 +55,7 @@ struct Settings {
     bool vsync = false;  // off: the answer to the mouse comes first
     bool lowLatency = true;  // r_lowlatency: AMD Anti-Lag 2 where the driver has it
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
-    static constexpr int kFovMin = 60, kFovMax = 130;
+    static constexpr int kFovMin = 60, kFovMax = 140;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range
     int renderScale = 100;  // percent of the window the 3D scene is drawn at, kScaleMin..kScaleMax
     static constexpr int kScaleMin = 25, kScaleMax = 200;
@@ -46,7 +73,7 @@ struct Settings {
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
     static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
     std::string language = "en";  // UI language: en (as written) or pt-BR (ui/lang/pt-BR.txt)
-    std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
+    std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml (cinematica, esports, industrial, qwleague); "classico" = ui/rml/menu.rml
     std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..kLastColor (Quake "color TOP BOTTOM")
@@ -80,7 +107,7 @@ struct Settings {
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake
     float simpleSize = 16;                            // gl_simpleitems_size, 1 to 16
-    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons) simples (Quake's bar, our art), original (Quake's own) or ezquake (elements: client/ezhud.h)
+    std::string hudStyle = "placas";                 // hud_style: placas (steel plates, our icons), league (the same pieces as flat panels), simples (Quake's bar, our art), original (Quake's own) or ezquake (elements: client/ezhud.h)
     std::string charset = "off";                     // gl_consolefont: see charsetNames in client/textures.h
     std::string ruleset = "default";                 // ezQuake's ruleset, see Ruleset in client/arsenal.h
     int waterAlpha = 60;                   // r_wateralpha as a percent (10..100); 100 = Quake's own opaque water
@@ -95,7 +122,7 @@ struct Settings {
     static bool parseWaterAlpha(const std::string& text, int& out);  // 0.1..1
     std::vector<std::string> favourites;  // fav_server lines: addresses the server list keeps on top
     static bool address(const std::string& s);  // looks like host:port (letters, digits, . - :)
-    bool fsr = true;                       // r_fsr: AMD FSR 1 when renderscale is below 100
+    int fsr = 1;                           // r_fsr: 1 = AMD FSR 1 when renderscale is below 100, 2 = FSR 2, at 100 too, 3 = DLSS (FSR 2 where there is none)
     int msaa = 0;                          // r_msaa: samples per pixel at the edges, 0 (none), 2, 4 or 8
     int anisotropy = 16;                   // r_anisotropy: textures seen at an angle stay sharp, 1 (none), 2, 4, 8 or 16
     static bool parsePower(const std::string& text, int most, int& out);  // 0 or 1 (none), 2, 4 ... most
@@ -121,7 +148,8 @@ struct Settings {
     std::vector<MsgTrigger> triggers;  // msg_trigger
     // From the words of the command, "msg_trigger ALIAS TEXT [-l LEVEL]": made, or changed if the alias has one. False: not valid.
     bool setTrigger(const std::vector<std::string>& words);
-    std::map<std::string, std::string> vars, aliases, info;
+    std::map<std::string, std::string> aliases, info;
+    Vars vars;
     static bool scriptName(const std::string& s);   // no spaces, quotes, ';' or control characters, 1..63
     static bool infoText(const std::string& s);     // fit for the userinfo: no backslash, quote or line break, up to 63
     std::map<std::string, std::string> cvars() const;  // every setting as it is saved, by name
@@ -142,6 +170,8 @@ struct Settings {
     static const std::vector<std::pair<std::string, std::string>>& cfgParts();
     static size_t cfgPart(const std::string& line);  // which one a line of the file belongs to
     std::string partOf(const std::string& word) const;  // one part as a file of its own ("" = no such part)
+    static bool cfgName(const std::string& name);    // can a config be saved under it: letters, digits, - and _, not the file in use
+    static bool isPart(const std::string& path);     // a file that cfg_save NAME PART wrote
     static constexpr const char* kPartMark = "// QWNext, one part: ";  // how such a file starts; cfg_load lays it over the rest
     std::string sendName() const;  // the name to send: "qwnext" when empty or blank
     static std::string cleanName(const std::string& s);  // what parse keeps of a name: printable ASCII, 15 max

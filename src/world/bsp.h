@@ -53,6 +53,7 @@ struct BspWorld {
     std::vector<WorldFace> faces;
     std::vector<WorldTexture> textures;
     std::vector<uint8_t> lighting;  // 8-bit greyscale luxels, as stored in the BSP
+    std::vector<uint8_t> colors;    // the same luxels as RGB, three bytes for each of `lighting`; empty = the map has only grey light
     // faces[firstFace .. firstFace+numFaces) of each model; models[0] is the world.
     struct Model { uint32_t firstFace = 0, numFaces = 0; };
     std::vector<Model> models;
@@ -77,5 +78,9 @@ std::optional<BspWorld::Spawn> findSpawn(const std::string& entities);
 
 // Returns nothing if the file is malformed. Bounds are checked on every read.
 std::optional<BspWorld> loadBspWorld(const std::vector<uint8_t>& bsp);
+
+// Coloured light from a MAP.lit file (QLIT version 1) into world.colors. False, and nothing changed, when it is not one
+// or was made for another map. Colours inside the BSP itself (BSPX RGBLIGHTING) are read by loadBspWorld.
+bool readLit(BspWorld& world, const std::vector<uint8_t>& lit);
 
 }  // namespace qw

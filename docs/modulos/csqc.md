@@ -53,6 +53,11 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
   - `cl_predict_half`: só metade do adiantamento. O tempo desde o último pacote não é cortado (no unezQuake é), senão eles tremeriam a cada pacote.
   - `cl_predict_scale`: quem anda abaixo de `sv_maxspeed` é adiantado em proporção à velocidade.
   - `cl_predict_lerp` (0 desligado, 1 por igual, 2 exponencial, o padrão) e `_cl_predict_lerp_time` (ms, 40): como some a diferença quando o palpite errou. No unezQuake o padrão é 1.
+- **Virada do servidor:** `svc_setangle` passa antes por `CSQC_Parse_SetAngles`; se ela devolver 1, a vista fica como está. O cliente anuncia `MVD_PEXT1_HIGHLAGTELEPORT`: ao renascer ou sair de um teleporte, o servidor vira também os comandos que já estavam a caminho. `Session::turnSent` faz o mesmo com os nossos e com os que o módulo repassa (`GameSide::resent`), inclusive no `kill`, que o módulo do KTX não percebe porque nunca viu o jogador morto. `cvar("cl_pext_lagteleport")` responde se o servidor da partida faz isso.
+- **Pulo para fora da água:** o que resta dele fica em `.teleport_time` entre um `runstandardplayerphysics` e outro, como no servidor.
+- **Vista (`V_CalcRefdef`):** a subida suave de escada já vale dentro da chamada, porque o módulo prende o raio ao olho logo em seguida.
+- **Ajustes que o módulo consulta:** `Settings::moduleCvar` responde por todos os nossos, não só pelos do módulo. Sem `cl_fakeshaft` ali, o raio do KTX novo seguia o servidor, e não a mira.
+- **Elevadores do módulo:** entram também na previsão dos outros jogadores (`Motion::View::lifts`), que senão afundariam neles.
 - **Servidor:** o KTX só manda projéteis e armas pelo módulo com `sv_antilag 1`. O `csprogs.dat` precisa vir da mesma versão do `qwprogs.so`; com versões diferentes, a leitura das mensagens falha.
 - **Limites atuais:** sem mistura de poses, transparência ou escala nas entidades do módulo; os traços não acertam caixas de entidades que não são do mapa. Estão marcados com `ponytail:` no código.
 
@@ -60,7 +65,9 @@ O servidor pode oferecer um módulo em QuakeC que roda no cliente (`csprogs.dat`
 
 ## Conferência
 
-`testCsqcHost` roda `tests/csqc/host.dat` (fonte em `host.qc`, compilada com `fteqcc -srcfile host.src`): quadro, comando, sons e ajustes. Ao vivo, no dm3 com KTX local e no maphub_v2, a vista própria se afastou do movimento suave 0,003 unidade na mediana. Gancho e raio ainda não foram testados com o módulo.
+`testCsqcHost` roda `tests/csqc/host.dat` (fonte em `host.qc`, compilada com `fteqcc -srcfile host.src`): quadro, comando, sons e ajustes. Ao vivo, no dm3 com KTX local e no maphub_v2, a vista própria se afastou do movimento suave 0,003 unidade na mediana. Gancho ainda não foi testado com o módulo.
+
+Em 27/12/2026, contra o KTX do pull request 550 num ezquakesv com API 18, com 100 ms de ping: raio na mira durante a virada, foguetes e coices sem correção, teleporte da dm6 sem salto, `kill` andando sem nenhuma correção (eram 13, de até 22 unidades, quando o módulo repassava os comandos sem virar). Não testados ao vivo: o pulo para fora da água, os outros jogadores em elevador e uma morte de verdade em partida.
 
 
 `testCsqcStream` cobre as mensagens acima. `testCsqcVm` monta um módulo à mão e roda também 3000 versões corrompidas, com ASan. Com o módulo real do KTX (compilado com `fteqcc`) e os builtins que faltam trocados por funções vazias, `CSQC_Init` termina e 1000 chamadas de `CSQC_UpdateView` levam 0,95 ms.

@@ -2,6 +2,7 @@
 <head>
 <title>console</title>
 <link type="text/rcss" href="../rcss/base.rcss"/>
+<link type="text/rcss" href="../themes/qwleague/hud.rcss"/>
 <style>
 /* Drop-down console (` key). Newest line at the bottom, input line under it. */
 #con { position: absolute; left: 0; right: 0; top: 0; height: 45%; background-color: #070a0ef2;
@@ -16,7 +17,7 @@ scrollbarvertical sliderbar { background-color: #2a3442; }
 <body data-model="console">
 <div id="con">
   <div id="log"><div class="ln" data-for="l : lines"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
-  <div id="in"><span class="accent">] </span>{{ input }}<span class="accent">_</span></div>
+  <div id="in"><span class="accent">] </span>{{ input }}<span class="accent">|</span>{{ after }}</div>
 </div>
 </body>
 </rml>

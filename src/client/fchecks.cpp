@@ -40,7 +40,7 @@ std::string fReply(const std::string& request, const FFacts& f) {
         std::erase_if(s, [](unsigned char c) { return c < 32 || c > 126 || std::strchr("\"\\;$%&{}", c); });
         return s.substr(0, most);
     };
-    const std::string head = "{&cf80QWNext&r &cfd0experimental&r";  // braces: ezQuake paints the codes only inside them
+    const std::string head = "{&cf80QWNext " + clean(f.version, 16) + "&r &cfd0Experimental&r";  // braces: ezQuake paints the codes only inside them
     if (request == "f_version") return head + " &c0ff" + clean(f.build, 32) + "&r &c6cf" + clean(f.platform, 16) + "&r:&c888Vulkan&r}";
     if (request == "f_system")
         return head + " &c6cf" + clean(f.platform, 16) + "&r, &c0f8" + clean(f.cpu, 48) + "&r, " + std::to_string((f.ramMb + 512) / 1024) + " GB, &cf6f" + clean(f.gpu, 48) + "&r}";

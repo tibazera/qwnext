@@ -60,6 +60,8 @@ void weld(MdlModel& m);
 
 // Leaves out every triangle with a fullbright corner: a torch without its fire. May leave none (vertsPerPose 0).
 void dropFullbright(MdlModel& m);
+// The same with the flash of a weapon in hand, a part that waits behind it and jumps to the muzzle when it shoots. Call before weld.
+void dropFlash(MdlModel& m);
 
 // Pose for a frame at time t (group frames animate by their intervals). Out-of-range frames use frame 0.
 uint32_t mdlPose(const MdlModel& m, int frame, double t);

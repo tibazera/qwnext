@@ -28,11 +28,15 @@ static std::pair<uint32_t, uint32_t> compose(LightmapAtlas& a, const BspWorld& w
         const size_t area = static_cast<size_t>(f.lmW) * f.lmH;
         for (size_t y = 0; y < f.lmH; y++)
             for (size_t x = 0; x < f.lmW; x++) {
-                float sum = 0;
-                for (int s = 0; s < 4 && f.lightofs >= 0 && f.styles[s] != 255; s++)
-                    sum += w.lighting[f.lightofs + s * area + y * f.lmW + x] * (f.styles[s] < 64 ? scale[f.styles[s]] : 1.0f);
-                a.pixels[(a.facePos[fi][1] + y) * a.size + a.facePos[fi][0] + x] =
-                    static_cast<uint8_t>(std::min(255.0f, sum + 0.5f));
+                float sum[4] = {};  // grey last
+                for (int s = 0; s < 4 && f.lightofs >= 0 && f.styles[s] != 255; s++) {
+                    const size_t luxel = f.lightofs + s * area + y * f.lmW + x;
+                    const float much = f.styles[s] < 64 ? scale[f.styles[s]] : 1.0f;
+                    sum[3] += w.lighting[luxel] * much;
+                    if (a.channels == 4) for (size_t k = 0; k < 3; k++) sum[k] += w.colors[luxel * 3 + k] * much;
+                }
+                uint8_t* out = &a.pixels[((a.facePos[fi][1] + y) * a.size + a.facePos[fi][0] + x) * a.channels];
+                for (uint32_t k = 0; k < a.channels; k++) out[k] = static_cast<uint8_t>(std::min(255.0f, sum[4 - a.channels + k] + 0.5f));
             }
     }
     return {std::min(first, last), last};
@@ -47,6 +51,7 @@ LightmapAtlas buildLightmapAtlas(BspWorld& w, const std::array<float, 64>& scale
     for (uint32_t size = 256; size <= 4096; size *= 2) {
         LightmapAtlas a;
         a.size = size;
+        a.channels = w.colors.empty() ? 1 : 4;
         a.facePos.assign(w.faces.size(), {0, 0});
         uint32_t x = 0, y = 0, shelf = 0;
         bool fit = true;
@@ -60,7 +65,7 @@ LightmapAtlas buildLightmapAtlas(BspWorld& w, const std::array<float, 64>& scale
             x += fw; shelf = std::max(shelf, fh);
         }
         if (!fit) continue;
-        a.pixels.assign(static_cast<size_t>(size) * size, 0);
+        a.pixels.assign(static_cast<size_t>(size) * size * a.channels, 0);
         compose(a, w, scale);
         for (size_t fi = 0; fi < w.faces.size(); fi++) {
             const WorldFace& f = w.faces[fi];
@@ -139,8 +144,9 @@ float FloorLight::at(const LightmapAtlas& a, const float* p) const {
     const float px = std::clamp(u * a.size - 0.5f, 0.0f, a.size - 1.001f), py = std::clamp(v * a.size - 0.5f, 0.0f, a.size - 1.001f);
     const uint32_t ix = static_cast<uint32_t>(px), iy = static_cast<uint32_t>(py);
     const float fx = px - ix, fy = py - iy;
-    const uint8_t* l = &a.pixels[static_cast<size_t>(iy) * a.size + ix];
-    return ((l[0] * (1 - fx) + l[1] * fx) * (1 - fy) + (l[a.size] * (1 - fx) + l[a.size + 1] * fx) * fy) / 128;
+    const size_t n = a.channels, row = a.size * n;
+    const uint8_t* l = &a.pixels[iy * row + ix * n + n - 1];  // the grey
+    return ((l[0] * (1 - fx) + l[n] * fx) * (1 - fy) + (l[row] * (1 - fx) + l[row + n] * fx) * fy) / 128;
 }
 
 }  // namespace qw

@@ -65,6 +65,10 @@ static int hostMain(void *data) {
             continue;
         }
         if (*line) Cbuf_AddText(line);
+        // KTX loads the map again ten seconds after the last person stops playing, and the bots go: not while that person watches them.
+        qbool watched = false;
+        for (int i = 0; i < MAX_CLIENTS; i++) watched |= svs.clients[i].state == cs_spawned && svs.clients[i].spectator;
+        if (on && watched != (Cvar_Value("k_lockmap") != 0)) Cbuf_AddText(watched ? "set k_lockmap 1\n" : "set k_lockmap 0\n");
         NET_Sleep(10, false);
         const double t = Sys_DoubleTime();
         curtime += t - old;

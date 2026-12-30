@@ -58,9 +58,27 @@ bool insideRoot(const fs::path& root, const fs::path& p) {
     auto rel = c.lexically_relative(r);
     return !rel.empty() && *rel.begin() != "..";
 }
+fs::path anyCase(const fs::path& dir, const std::string& name) {
+    const fs::path exact = dir / utf8Path(name);
+    std::error_code ec;
+    if (fs::exists(exact, ec)) return exact;
+    const std::string want = lower(name);
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto n = it->path().filename().u8string();
+        if (lower(std::string(n.begin(), n.end())) == want) return it->path();
+    }
+    return exact;
+}
 namespace {
 bool inside(const fs::path& root, const fs::path& p) { return insideRoot(root, p); }
 }  // namespace
+
+bool artInstalled(const fs::path& own) {
+    std::error_code ec;
+    for (const ArtPack& pack : kArtPacks)
+        if (fs::file_size(own / kArtFolder / pack.name, ec) != pack.size || ec) return false;
+    return true;
+}
 
 Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     std::vector<std::string> games;
@@ -72,19 +90,22 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
     games.push_back("qw");
     games.push_back("id1");
     for (auto& g : games) {
-        fs::path d = base_ / g;
-        if (!inside(base_, d)) continue;
+        // The server names the mod's folder; id1, qw and ours are the player's, who may have linked them or their packs from
+        // elsewhere (id1 of Steam). Nothing that a server sends can make a link.
+        const bool own = g == "id1" || g == "qw" || g == kOwnFolder;
+        const fs::path d = own ? anyCase(base_, g) : base_ / g;
+        if (!own && !inside(base_, d)) continue;
         if (!fs::is_directory(d)) {  // may appear later (a map download creates it): loose files only
             sources_.push_back({d, {}, {}});
             continue;
         }
         std::vector<Source> paks;
         for (int i = 0; i < 100; ++i) {
-            fs::path pak = d / ("pak" + std::to_string(i) + ".pak");
+            const fs::path pak = anyCase(d, "pak" + std::to_string(i) + ".pak");
             std::error_code ec;
             auto fileSize = fs::file_size(pak, ec);
             if (ec) break;
-            if (!inside(base_, pak)) continue;
+            if (!own && !inside(base_, pak)) continue;
             auto hdr = slurp(pak, 0, 12);
             if (!hdr || std::memcmp(hdr->data(), "PACK", 4) != 0) continue;
             uint32_t dirofs = le32(hdr->data() + 4), dirlen = le32(hdr->data() + 8);
@@ -105,15 +126,21 @@ Vfs::Vfs(std::string basedir, std::string gamedir) : base_(utf8Path(basedir)) {
         std::vector<fs::path> zips;
         std::error_code ec;
         for (fs::directory_iterator it(d, ec), end; !ec && it != end; it.increment(ec))
-            if (lower(it->path().extension().string()) == ".pk3" && inside(base_, it->path())) zips.push_back(it->path());
+            if (lower(it->path().extension().string()) == ".pk3" && (own || inside(base_, it->path()))) zips.push_back(it->path());
         std::sort(zips.rbegin(), zips.rend());  // the last name wins, as in Quake 3 and ezQuake
         for (const fs::path& z : zips) addZip(z);
+    }
+    const auto own = anyCase(base_, kOwnFolder);
+    for (const ArtPack& pack : kArtPacks) {
+        std::error_code ec;
+        const fs::path file = own / kArtFolder / pack.name;
+        if (fs::file_size(file, ec) == pack.size && !ec) addZip(file, true);
     }
 }
 
 // The central directory of a zip archive. ponytail: no zip64 and no encryption, which no .pk3 uses, and no pak.lst: every
 // .pk3 of the folder counts, in the order of the names.
-void Vfs::addZip(const fs::path& file) {
+void Vfs::addZip(const fs::path& file, bool art) {
     std::error_code ec;
     const auto fileSize = fs::file_size(file, ec);
     if (ec || fileSize < 22 || fileSize > UINT32_MAX) return;
@@ -135,17 +162,22 @@ void Vfs::addZip(const fs::path& file) {
         const size_t nameLen = le16(p + 28), next = p + 46 + nameLen + le16(p + 30) + le16(p + 32);
         if (p + 46 + nameLen > dir->size()) break;
         std::string name(reinterpret_cast<const char*>(&(*dir)[p + 46]), nameLen);
+        if (art) {
+            if (!name.starts_with("qwnext/") || !safeRelativePath(name.substr(7))) { p = next; continue; }
+            name.erase(0, 7);
+        }
         const uint32_t header = le32(&(*dir)[p + 42]);
         if (!(flags & 1) && (method == 0 ? packed == size : method == 8) && size <= kMaxEntry && packed <= kMaxEntry && header < fileSize && packed < fileSize - header)
-            zipEntries_.try_emplace(lower(std::move(name)), ZipEntry{static_cast<uint32_t>(zips_.size() - 1), header, packed, size, method == 8});
+            zipEntries_.try_emplace(lower(std::move(name)), ZipEntry{static_cast<uint32_t>(zips_.size() - 1), header, packed, size, method == 8, art});
         p = next;
     }
 }
 
-std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) const {
+std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath, bool artOnly) const {
     const auto it = zipEntries_.find(lowerPath);
     if (it == zipEntries_.end()) return std::nullopt;
     const ZipEntry& z = it->second;
+    if (artOnly && !z.art) return std::nullopt;
     const auto local = slurp(zips_[z.file], z.header, 30);  // its name and extra field may differ in length from the directory's
     if (!local || le32(local->data()) != 0x04034b50) return std::nullopt;
     const uint32_t skip = 30 + ((*local)[26] | (*local)[27] << 8) + ((*local)[28] | (*local)[29] << 8);
@@ -158,21 +190,28 @@ std::optional<std::vector<uint8_t>> Vfs::readZip(const std::string& lowerPath) c
     return out;
 }
 
+std::optional<std::vector<uint8_t>> Vfs::readArt(const std::string& path) const {
+    return safeRelativePath(path) ? readZip(lower(path), true) : std::nullopt;
+}
+
 std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool packs, int copy) const {
     if (!safeRelativePath(path)) return std::nullopt;
     std::string want = lower(path);
-    if (packs)
-        if (auto z = readZip(want)) return z;
+    if (packs) {
+        const auto it = zipEntries_.find(want);
+        if (it != zipEntries_.end() && !it->second.art)
+            if (auto z = readZip(want)) return z;
+    }
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
-            if (fs::is_regular_file(f) && inside(base_, f) && copy-- <= 0) return slurp(f);
+            if (fs::is_regular_file(f) && (inside(base_, f) || inside(src.dir, f)) && copy-- <= 0) return slurp(f);
             continue;
         }
         for (auto& e : src.entries)
             if (e.name == want && copy-- <= 0) return slurp(src.pakFile, e.pos, e.len);
     }
-    return packs || copy > 0 ? std::nullopt : readZip(want);
+    return copy > 0 ? std::nullopt : readZip(want, packs);
 }
 
 std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const {
@@ -182,7 +221,7 @@ std::vector<std::string> Vfs::folders(const std::string& dir, bool files) const 
         if (!src.pakFile.empty()) continue;
         const fs::path root = src.dir / utf8Path(dir);
         std::error_code ec;
-        if (!inside(base_, root)) continue;
+        if (!inside(base_, root) && !inside(src.dir, root)) continue;
         for (fs::directory_iterator it(root, ec), end; !ec && it != end; it.increment(ec)) {
             std::error_code bad;
             const auto name = it->path().filename().u8string();

@@ -1,0 +1,70 @@
+# Changelog
+
+What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
+
+## 0.1.6
+
+**New**
+- Save, load, import, undo and reset client configurations from Settings.
+- Viewers can show a minimap with players, deaths and items in the broadcast HUD.
+- New QWLeague menu theme and league HUD style.
+- Downloads work on exFAT and FAT32 drives.
+- Imported `cl_chasecam` values now match ezQuake's setting.
+- Quick re-jumps are no longer lost when jump is briefly released.
+- Updated graphics presets and player model colors; client packages include charset images.
+
+**Fixed**
+- Quad and pentagram outlines are thinner and stay clear of the bloom.
+
+## 0.1.5
+
+**New**
+- Windows installer copies the player's Quake PAKs into a clean folder and includes the essential art; map textures download from GitHub.
+- Linux package includes the essential art, with a script for installing from an existing Quake folder.
+- Ranger is the default player model when available; the unfinished QWNext player sculpture is disabled.
+
+## 0.1.4
+
+**New**
+- Optional art download: textures, models, skies and HUD (2.57 GB) can be downloaded from the menu, paused during a match and resumed later; the new art is available on the next map.
+- QTV matches now end when the match ends, instead of staying connected.
+- KTX countdown sounds play locally.
+- Industrial theme redesign: new layout for the menu, Home and settings.
+- Renderer: sky draws correctly after an outline pass.
+
+## 0.1.3
+
+**New**
+- Settings are easier to find your way in: the sections are in groups (You, Picture, Screen, System), each says what it is for, and its settings are in blocks with a title, the most used first. New sections: Frags and scores, Messages, Watch and demos.
+- Video: the eight graphics levels are one line of buttons, from the lightest to the prettiest.
+- Servers, Demos, Speed Jump and Broadcast say in a line what they are for.
+- Linux: the client updates itself too. Who has 0.1.2 on Linux downloads this one by hand, for the last time.
+- `f_version` always tells the version: QWNext 0.1.3 Experimental.
+
+## 0.1.2
+
+**New**
+- An update now shows in a box over the menu: what is new, how much of it is here, and "Restart now" or "Later". Later puts it in place when you close the client.
+- Speed Jump: a green line on the floor shows the way of the best run on that course, with an arrow where it jumped, the speed it had there and the key it turned with. Off in Settings, Interface. To learn from somebody else, put their `.run` file in `qwnext/races/MAP`.
+- The version is in the bottom right corner of every page of the menu.
+
+**Fixed**
+- Servers with the newest KTX: your lightning follows the crosshair again as you turn, instead of the server's word a ping later.
+- Respawning or leaving a teleporter with a high ping no longer pulls the view back.
+- A jump out of water is predicted as the server runs it, lifts carry the other players, and the lightning no longer shakes on stairs.
+
+## 0.1.1
+
+The first version on GitHub, for Windows 64 bit. It is a test version.
+
+**New**
+- The last line of Home shows the version you have. A click looks for a new one and installs it. Your settings are not touched.
+- Speed Jump keeps every try, also the ones that do not get to the end. Esc right after a run opens its page, to watch it again.
+- "Test" on Home, or in Settings, Video, measures your PC and chooses the graphics for it. It takes about 20 seconds.
+- Museum: the pieces turn and stand further apart. The new map with a way out of the shooting range comes in the art package.
+
+**Fixed**
+- Choosing a graphics level no longer replaces the art you had chosen.
+- 1000 of health was shown as 000 in the ezQuake HUD.
+
+**You need** your own Quake (`id1\pak0.pak` and `id1\pak1.pak`) and a graphics card with Vulkan 1.3. Copy what is in the zip into the folder that has `id1`. The new textures and models are not in this package.

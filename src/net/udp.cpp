@@ -90,6 +90,14 @@ UdpSocket::UdpSocket() {
 #endif
 }
 
+bool UdpSocket::bindPort(uint16_t port) {
+    sockaddr_in sin{};
+    sin.sin_family = AF_INET;
+    sin.sin_addr.s_addr = htonl(INADDR_ANY);
+    sin.sin_port = htons(port);
+    return bind(fd_, reinterpret_cast<sockaddr*>(&sin), sizeof sin) == 0;
+}
+
 uint16_t freeUdpPort() {
 #ifdef _WIN32
     if (!winsockReady()) return 0;

@@ -1,80 +1,84 @@
-"""Draws the QWNext logo from its outlines: logo.svg (master), the menu's logo.png and the program's icon.
+"""Draws the QWNext logo: a Q made after our Quad, and NEXT. Writes logo.svg (the outlines of the Q), the menu's logo.png,
+logo-next.png (the same with the place of the Q empty: the model turns there) and the program's icon.
 
-usage: python tools/art/logo.py      (run from the repository root; writes ui/logo.svg, ui/logo.png and src/app/qwnext.ico)
+usage: python tools/art/logo.py      (run from the repository root)
 """
-from PIL import Image, ImageDraw
+import math
 
-ORANGE, WHITE, DARK = (255, 122, 0), (255, 255, 255), (11, 13, 16)
-# Points of a path; a tuple of three points is a Bezier curve to the last one.
-SWOOSH = [(891, 64), ((863, 52), (834, 47), (803, 47)), ((615, 47), (441, 215), (441, 357)), ((441, 435), (495, 482), (571, 482)),
-          ((593, 482), (614, 479), (634, 474)), (602, 525), (652, 525), (937, 383), (733, 525), (786, 525), (1004, 347), (708, 435),
-          (719, 410), (705, 413), (712, 393), ((684, 402), (658, 409), (632, 409)), ((575, 409), (540, 374), (540, 322)),
-          ((540, 205), (700, 40), (891, 64))]
-N = [(705, 413), (793, 163), (886, 133), (954, 256), (1012, 93), (1104, 63), (1009, 332), (911, 360), (848, 244), (797, 389)]
-WORD = [
-    [(210, 551), (333, 551), (361, 578), (361, 656), (338, 679), (370, 709), (311, 709), (288, 686), (210, 686), (180, 656), (180, 578)],
-    [(368, 551), (419, 551), (450, 629), (483, 551), (524, 551), (557, 629), (588, 551), (639, 551), (582, 686), (537, 686), (503, 608), (470, 686), (425, 686)],
-    [(652, 551), (701, 551), (773, 626), (773, 551), (820, 551), (820, 686), (769, 686), (699, 614), (699, 686), (652, 686)],
-    [(841, 551), (988, 551), (988, 586), (889, 586), (889, 603), (968, 603), (968, 634), (889, 634), (889, 651), (988, 651), (988, 686), (841, 686)],
-    [(1001, 551), (1057, 551), (1089, 588), (1121, 551), (1176, 551), (1116, 618), (1178, 686), (1121, 686), (1088, 648), (1056, 686), (1000, 686), (1060, 618)],
-    [(1188, 551), (1353, 551), (1353, 586), (1295, 586), (1295, 686), (1245, 686), (1245, 586), (1188, 586)]]
-HOLE = [(226, 586), (316, 586), (316, 647), (226, 647)]  # the Q's counter
-SYMBOL_BOX = (441, 47, 1104, 525)
+from PIL import Image, ImageDraw, ImageFont
+
+DEEP, BLUE, LIGHT, WHITE, DARK = (18, 44, 190), (38, 92, 255), (128, 226, 255), (244, 246, 250), (11, 13, 16)
+ASPECT = 2.6  # Screens::logoBox knows it too
+CX, CY, R, W = 470, 440, 410, 180  # centre, outer radius and width of the ring, in a square of 1000
 
 
-def flat(path):
+def turned(points, degrees, at=0):
+    """Points around the origin, moved AT along x, turned (clockwise on the screen) and set at the centre of the ring."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return [(CX + (x + at) * c - y * s, CY + (x + at) * s + y * c) for x, y in points]
+
+
+def shapes(small):
+    """(outline, colour) over the ring, from the back to the front."""
     out = []
-    for p in path:
-        if isinstance(p[0], tuple):
-            a, (b, c, d) = out[-1], p
-            for i in range(1, 41):
-                t = i / 40
-                u = 1 - t
-                out.append(tuple(u**3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t**3 * d[k] for k in (0, 1)))
-        else:
-            out.append(p)
+    mid = R - W / 2
+    if not small:
+        for a in (-80, 10, 100, 190):  # the lit plates
+            out.append((turned([(-44, -78), (44, -78), (58, -50), (58, 50), (44, 78), (-44, 78), (-58, 50), (-58, -50)], a, mid), DEEP))
+            out.append((turned([(-26, -58), (26, -58), (26, 58), (-26, 58)], a, mid), LIGHT))
+    long, wide = (290, 96) if not small else (300, 130)
+    tip, back = (long, 0), (-long * 0.85, 0)  # the shard that is the leg of the Q
+    if not small:
+        out.append((turned([(back[0] - 40, 0), (0, -wide - 34), (long * 0.8, 0), (0, wide + 34)], 57, mid + 20), DEEP))
+    out.append((turned([back, (0, -wide), tip], 57, mid + 20), LIGHT))
+    out.append((turned([back, tip, (0, wide)], 57, mid + 20), BLUE if not small else LIGHT))
     return out
 
 
-def draw(size, shapes, back=(0, 0, 0, 0)):
-    """shapes: (path, colour or None to cut out, scale, dx, dy), drawn four times larger and reduced."""
-    im = Image.new("RGBA", (size[0] * 4, size[1] * 4), back)
+def mark(size, back=(0, 0, 0, 0), small=False):
+    k = 4 * size / 1000
+    im = Image.new("RGBA", (size * 4, size * 4), back)
     d = ImageDraw.Draw(im)
-    for path, colour, s, dx, dy in shapes:
-        d.polygon([((x * s + dx) * 4, (y * s + dy) * 4) for x, y in flat(path)], fill=colour + (255,) if colour else back)
-    small = im.convert("RGBa").resize(size, Image.LANCZOS).convert("RGBA")
-    return small
+    disc = lambda r, c: d.ellipse([(CX - r) * k, (CY - r) * k, (CX + r) * k, (CY + r) * k], fill=c)
+    disc(R, BLUE + (255,))
+    if not small:
+        disc(R - 62, LIGHT + (255,)), disc(R - 76, BLUE + (255,))
+    disc(R - W, back)
+    for path, colour in shapes(small):
+        d.polygon([(x * k, y * k) for x, y in path], fill=colour + (255,))
+    return im.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
 
 
-def symbol(size, back=(0, 0, 0, 0), fill=0.92):
-    x0, y0, x1, y1 = SYMBOL_BOX
-    s = size * fill / (x1 - x0)
-    dx, dy = size / 2 - (x0 + x1) / 2 * s, size / 2 - (y0 + y1) / 2 * s
-    return draw((size, size), [(SWOOSH, ORANGE, s, dx, dy), (N, WHITE, s, dx, dy)], back)
-
-
-def lockup(h):
-    """Symbol, then the name at its right."""
-    x0, y0, x1, y1 = SYMBOL_BOX
-    s = h / (y1 - y0)
-    w = h * 0.52 / 135                      # the letters are 135 high
-    dx, dy = (x1 - x0) * s + h * 0.10 - 180 * w, h * 0.25 - 551 * w
-    size = (round((x1 - x0) * s + h * 0.10 + (1353 - 180) * w) + 1, h)
-    return draw(size, [(SWOOSH, ORANGE, s, -x0 * s, -y0 * s), (N, WHITE, s, -x0 * s, -y0 * s)]
-                + [(p, WHITE, w, dx, dy) for p in WORD] + [(HOLE, None, w, dx, dy)])
+def lockup(h, with_q):
+    im = Image.new("RGBA", (round(h * ASPECT), h), (0, 0, 0, 0))
+    if with_q:
+        im.alpha_composite(mark(h))
+    big = 4
+    font = ImageFont.truetype("ui/fonts/Oxanium.ttf", 1000)
+    font.set_variation_by_axes([800])
+    word = Image.new("L", (4200, 1400), 0)
+    x = 40
+    for ch in "NEXT":
+        ImageDraw.Draw(word).text((x, 1100), ch, font=font, fill=255, anchor="ls")
+        x += font.getlength(ch) + 30
+    word = word.crop(word.getbbox())
+    room = im.width - round(h * 1.02)
+    word = word.resize((room, round(word.height * room / word.width)), Image.LANCZOS)
+    im.paste(WHITE + (255,), (im.width - room, round(h * CY / 1000 - word.height / 2)), word)
+    return im
 
 
 def svg():
-    def d(path):
-        out = ["M%g %g" % path[0]]
-        for p in path[1:]:
-            out.append("C" + " ".join("%g %g" % q for q in p) if isinstance(p[0], tuple) else "L%g %g" % p)
-        return "".join(out) + "Z"
-    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="160 27 1214 702"><path fill="#ff7a00" d="%s"/><path fill="#fff" fill-rule="evenodd" d="%s"/></svg>\n'
-            % (d(SWOOSH), d(N) + "".join(d(p) for p in WORD) + d(HOLE)))
+    ring = lambda r, w, c: '<circle cx="%d" cy="%d" r="%d" fill="none" stroke="#%02x%02x%02x" stroke-width="%d"/>' % ((CX, CY, r) + c + (w,))
+    fill = lambda p, c: '<polygon points="%s" fill="#%02x%02x%02x"/>' % ((" ".join("%.0f,%.0f" % q for q in p),) + c)
+    return ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">' + ring(R - W // 2, W, BLUE) + ring(R - 69, 14, LIGHT)
+            + "".join(fill(p, c) for p, c in shapes(False)) + "</svg>\n")
 
 
 if __name__ == "__main__":
     open("ui/logo.svg", "w", newline="\n").write(svg())
-    lockup(320).save("ui/logo.png", optimize=True)
-    symbol(256, DARK + (255,)).save("src/app/qwnext.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    lockup(320, True).save("ui/logo.png", optimize=True)
+    lockup(320, False).save("ui/logo-next.png", optimize=True)
+    sizes = (16, 24, 32, 48, 64, 128, 256)
+    icons = [mark(n, small=n <= 32) for n in sizes]
+    icons[-1].save("src/app/qwnext.ico", sizes=[(n, n) for n in sizes], append_images=icons[:-1])

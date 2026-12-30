@@ -34,6 +34,7 @@ inline constexpr uint32_t kFteChunkedDownloads = 0x20000000;  // temp entities 1
 inline constexpr uint32_t kFte2ReplacementDeltas = 0x00000008;
 // MVD_PEXT1_*
 inline constexpr uint32_t kMvdFloatCoords = 1u << 0;
+inline constexpr uint32_t kMvdLagTeleport = 1u << 1;  // svc_setangle says why; the server turns the commands on their way
 inline constexpr uint32_t kMvdEzcsqc = 1u << 10;  // the weapons and what flies, for a client that predicts them itself
 // Z_EXT_*
 inline constexpr int kZExtPmType = 1 << 0, kZExtPmTypeNew = 1 << 1, kZExtViewHeight = 1 << 2,
@@ -51,7 +52,7 @@ inline constexpr Extensions kSupported{
     kFteTrans | kFteHlbsp | kFteModelDbl | kFteEntityDbl | kFteEntityDbl2 | kFteFloatCoords | kFteColourMod |
         kFteSpawnStatic2 | kFte256PacketEntities | kFteTeBullet | kFteChunkedDownloads | kFteAccurateTimings,
     kFte2ReplacementDeltas,
-    kMvdFloatCoords,
+    kMvdFloatCoords | kMvdLagTeleport,
 };
 
 inline constexpr int kStatTime = 17;  // STAT_TIME, milliseconds

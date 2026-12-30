@@ -46,6 +46,8 @@ Piloto: lança-foguetes (`v_rock2`), feito pelo Codex com um script do Blender 5
 
 Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a maior parte das de dm2, dm4, dm6, ztndm3, phantombase e schloss, e as oito armas (`v_axe`, `v_shot`, `v_shot2`, `v_nail`, `v_nail2`, `v_rock`, `v_rock2`, `v_light`). Imagens brutas, scripts do Blender e arquivos prontos ficam em uma pasta `qwnext-arte`, ao lado do repositório, fora do repositório. O estilo fiel foi aprovado; a arte não é coberta pela licença do código.
 
+**Jogador (Ranger), 26/12/2026:** corpo novo, esculpido por código como campo de distância (`modelos/ranger3.py`) e fiel à pele original: capacete em caixa com respiros e fendas vermelhas, rosto à mostra, fechos no peito, protetores ranhurados nas coxas. `modelos/ranger3.sh 2048` refaz tudo: malha fina, malha de jogo (15.934 triângulos com lança-foguetes e machado), pele de 2048 pintada direto da escultura, camadas `_shirt` e `_pants` e os 143 quadros. O corpo é simétrico: só metade é modelada. Esqueleto e animação são os do modelo de Chereptor (`docs/CREDITS-ranger.txt`), o usuário confirmou que pode ser redistribuído com crédito ao autor. Custo medido numa demo 4on4 em 1920x1080: 3037 fps, contra 3096 do corpo anterior.
+
 ## Resolução
 
 - **Tamanho:** o gerador entrega 1254x1254. O `finish.py` grava em 2048 (lado maior), devolve a nitidez que a ampliação tira e soma um grão fino que se repete junto com a textura. O detalhe extra de perto é esse grão, não desenho novo.
@@ -54,10 +56,10 @@ Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a
 
 ## Logo
 
-Conceito C, "Rocket jump", escolhido pelo usuário em 24/12/2026: o arco de fumaça forma o Q e a explosão empurra o N. O conceito veio do Codex; o desenho final está em `tools/art/logo.py`, em contornos.
+O Q é o nosso Quad (anel azul com quatro luzes e um cristal na perna) e a palavra é NEXT, na fonte dos títulos do menu. Ideia do usuário, 26/12/2026; substitui o "Rocket jump" de 24/12.
 
-- `python tools/art/logo.py` refaz `ui/logo.svg` (mestre), `ui/logo.png` (símbolo e nome, usado nos menus) e `src/app/qwnext.ico` (programa, janela e atalho).
-- **Cores:** laranja `#FF7A00` e branco, sobre fundo escuro.
+- **No menu o Q é o modelo de verdade, girando** (`Figure` com `model = "quaddama"`): passa rápido pelo perfil, onde vira um risco, e devagar de frente (`logoTurn`). `menu_logo` 1 gira (padrão), 2 parado, 0 desenho plano. Sem `progs/quaddama.md3` e `textures/models/quaddama_0`, que ficam fora do repositório, aparece o plano.
+- `python tools/art/logo.py` refaz `ui/logo.svg` (o Q), `ui/logo.png` (Q plano e nome), `ui/logo-next.png` (o mesmo com o lugar do Q vazio, para o modelo) e `src/app/qwnext.ico` (programa, janela e atalho; até 32 px sem detalhes).
 - **Ícones do menu:** a folha com 16 está em `qwnext-arte/logo/icones_ui.png`; ainda não entrou no cliente.
 
 ## Mapas da comunidade

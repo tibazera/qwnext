@@ -44,10 +44,12 @@ struct LiveOptions {
     std::string record;
     bool recordLate = false;  // qwnext-spectate: startRecord in the middle of the session instead
     bool findRoute = false;  // cl_portpingprobe_enable: try other ports of ours first and keep the one with the lowest ping
+    int port = 0;  // cl_net_clientport: the UDP port of ours, 0 = any; with one there is no other to try (findRoute)
     bool bestProxies = false;  // cl_bestroute: go through qwfwd proxies where that is shorter
     std::string proxies;  // cl_proxyaddr: always through these, "FIRST@SECOND"
     int timeout = 15;       // cl_timeout: seconds without a packet before it gives up
     bool spectator = true;  // false: join as a player (userinfo spectator 0)
+    std::string password;   // of the server: a player sends it in "password", a spectator in "spectator"
     std::string team;  // userinfo "team", cleaned like a name (4 chars max)
     int topColor = 0, bottomColor = 0;  // userinfo topcolor/bottomcolor, 0..kLastColor
     bool newPlayers = false;  // r_newart_players: progs/player.mdl may come from a pack (its checksum goes in the userinfo)
@@ -63,12 +65,17 @@ struct LiveOptions {
     int msec = 13;  // ~77 packets per second
 };
 
+// The names by which a server may call an alias of the player (ezQuake's cl_remote_capabilities): on_enter, on_spec_enter_ffa...
+bool serverEvent(const std::string& name);
+
 class Session;
 class GameSide;
 struct NetTimes {  // of the last second or so, in ms
     float average = 0, least = 0, most = 0, deviation = 0;
     int loss = 0;        // % of the packets from the server
     bool stuck = false;  // it answered nothing for a while
+    float quiet = 0;     // seconds since its last packet
+    int patience = 0;    // seconds of that until the game gives up
 };
 
 class LiveSession {
@@ -90,6 +97,8 @@ public:
     int mapChanges() const;
     std::vector<std::string> takeArrivedSkins();
     void setCmd(const Usercmd& c);  // the command sent with every move from now on; an impulse or a tapped button goes out once
+    void setSafeStrafe(int least);  // cl_safestrafe: commands without a strafe between two of them; the server may ask for more
+    void setDelay(int add, int to);  // cl_delay_packet, cl_delay_packet_target: ms more on the ping (0 to 150), or a ping to reach (0 to 155)
     void setCopies(int more);  // cl_c2sdupe: each move goes out again this many times (0 to 3), against loss
     // A console line for the server (say, say_team, KTX commands): sent reliably once the signon is done, else dropped.
     void forward(const std::string& line);
@@ -97,7 +106,7 @@ public:
     bool startRecord(const std::string& path);  // from now on, in the middle of a map too; false if already recording, not in yet, or no such file
     bool stopRecord();                          // false if not recording or the write failed
     bool recording() const;
-    void rcon(const std::string& password, const std::string& command);  // the answer comes as a print
+    void rcon(const std::string& password, const std::string& command, bool hashed);  // the answer comes as a print
     PendingMoves pending() const;  // for the prediction
     GameSide* csqc() const;  // the server's module while it runs, else null; a new map brings another
     NetTimes net() const;
@@ -105,6 +114,8 @@ public:
     int acknowledged() const;  // the newest outgoing sequence the server answered
     double clock() const;      // seconds of this session: SvcParser::now's clock, read now
     std::vector<std::pair<std::string, std::string>> takeAliases();  // server "alias NAME COMMANDS" since the last call
+    std::vector<std::string> takeRaceLines();  // "//ktx race ..." since the last call
+    std::vector<std::string> takeEvents();  // names of serverEvent the server called since the last call
     std::vector<ServerPrint> takePrints();  // server prints since the last call (chat, frag messages), readable ASCII  // skins/NAME.pcx downloaded since the last call (names only)
 
 private:

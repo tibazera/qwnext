@@ -15,6 +15,7 @@
 #include "client/settings.h"
 #include "client/textures.h"
 #include "net/browser.h"
+#include "demo/moments.h"
 #include "ui/hud.h"
 #include "ui/menu.h"
 
@@ -26,6 +27,14 @@ struct DemoFile {
     bool operator==(const DemoFile&) const = default;
 };
 
+// The Speed Jump page.
+struct JumpCourse {
+    std::string map, name, best, runs, pick, play, watch, speeds, last;  // pick, play, watch, last: command lines; last: the newest run, if not the record
+    bool missing = false, sel = false;                             // the map is not on this computer; the chosen one
+    bool operator==(const JumpCourse&) const = default;
+};
+struct JumpRun { std::string place, time, gap, date, top, cmd; bool operator==(const JumpRun&) const = default; };
+
 // What is being watched, for the Demos and Transmissão pages.
 struct WatchState {
     struct Player {
@@ -36,7 +45,17 @@ struct WatchState {
     bool live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title;
     double time = 0, length = 0, speed = 1;  // of a demo
+    bool canSplit = false;  // cl_multiview works here
+    int views = 1;
+    bool director = false;   // viewer_auto: whom to follow and how many views
+    std::string split;       // viewer_split
+    bool hud = false;        // the screen for viewers is on
+    int heat = -1;           // viewer_heat; -1 = not here
+    int xray = -1;           // gl_spec_xray; -1 = not here
+    bool map3d = false;      // the small map is the model, which turns
+    std::string hudOff;      // its hidden pieces, each between spaces
     std::vector<Player> players;
+    const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
 };
 
 class Screens {
@@ -50,9 +69,15 @@ public:
     // servers/browsing: the Servidores page (cards sorted by players, then ping).
     void frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                Overlay& out);
+    // Once in a frame, before the HudState is filled. False: frame() will show the last drawing again, whatever it is given.
+    // The HUD of a game with no menu or console over it is made anew 250 times a second, unless everyFrame.
+    bool due(const Menu& menu, const Console& console, bool everyFrame = false);
     const std::string& page() const;
     void setFps(const std::string& text);  // the frame counter, always on screen (top right)
     void setPage(const std::string& page);
+    void dropPicture(const std::string& name);  // of setPictures: nothing shows it from the next frame on
+    void showViewer(bool on);           // the buttons over the game while watching (rml/viewer.rml)
+    bool overViewer(float x, float y);  // moves the pointer there; true: on those buttons
     std::string hint(const std::string& command) const;  // the menu's one line about it, empty = none
     std::string translated(const std::string& english) const;
     void setDisplay(Display d);  // for the rows of resolution, refresh rate and FPS
@@ -70,19 +95,39 @@ public:
     void setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read);
     // Console, chat and HUD in a Quake charset; no picture = the text font again. The menu keeps its font (accents).
     void setCharset(std::optional<Picture> p);
+    // The version, on the Home page: the newer one there is ("" = none known); state: "busy", "last" (looked, nothing newer), "source" (cannot update itself), "".
+    void setVersion(const std::string& here, const std::string& there, const std::string& state);
+    // The box of an update over the menu; state: "" (none), "found", "busy", "ready", "failed"; percent -1: not known.
+    void setUpdate(const std::string& state, const std::string& version, const std::string& text, int percent);
+    void setArtDownload(const std::string& state, int percent, bool visible);
+    void setTestOffer(bool on);                          // the Home page asks whether to choose the graphics for this PC (video_test)
+    std::string presetName(const std::string& id) const;  // "7/8  High eyecandy"
+    void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it
     void setBodies(std::vector<std::string> names);       // progs/players, for r_playermodel
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin
     void setTexturePacks(std::vector<TexturePack> packs);  // the player's sets of map textures
     void setSkies(std::vector<std::string> names);        // the values of r_skyname
     void setCrosshairs(std::vector<std::string> names);   // the values of crosshairimage, "" first
+    struct Config {
+        std::string name, when;
+        bool on = false, asked = false;  // in use; its Delete was pressed once
+        bool operator==(const Config&) const = default;
+    };
+    std::string nameLine() const;  // My configs, a name being typed: the line that Enter runs, "" = none is
+    void showSettings(const std::string& tab);  // "cfgs": My configs
+    void setConfigs(std::vector<Config> files, const std::string& loaded);  // what cfg_load can open, and the last one it did
     void setHudPictures(std::vector<std::string> names);  // the values of hud_pictures
     void setCharsets(std::vector<std::string> names);  // those the settings offer
     void showConsole(const Console& console);  // at once (open or close), so later events in the same batch already hit it  // at once, so input later in the same event batch already hits it
+    void scrollConsole(int pages);  // PageUp -1, PageDown 1
     bool consoleShown() const;  // the console document is visible and in front (selftest)
-    void setDemos(std::vector<DemoFile> demos);  // the Demos page list, newest first
+    void setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> runs);  // every course, and the times on the chosen one
+    void setDemos(std::vector<DemoFile> demos, bool hub = false);  // the Demos page list, newest first; hub: the ones of hub.quakeworld.nu
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();
     std::string takeCommand();
+    bool logoBox(float& x, float& y, float& side) const;  // the square at the left of the logo, for the model that turns there
+    void setLogoModel(bool on);                             // the picture of the logo leaves that square empty
     bool figureBox(float& x, float& y, float& w, float& h) const;  // where the Home page leaves room for the player, in pixels
     // The Servidores page's keyboard: typing searches, arrows move the selection.
     void search(const std::string& typed);  // adds to the query
@@ -102,6 +147,7 @@ public:
     void hover(float x, float y);
     void button(float x, float y, bool down);  // raw left button, for dragging (console scrollbar)
     void wheel(float dy);  // SDL wheel units, positive = away from the user
+    void release();  // the left button came up: a bar of Settings stops following the mouse (click presses and lets go at once)
     Menu::Action click(float x, float y);  // pixels; the action of the button hit, if any
     bool buttonCentre(Menu::Action a, float& x, float& y);
     bool firstCentre(const char* tag, float& x, float& y);  // first element of that tag in the menu (page selftest)

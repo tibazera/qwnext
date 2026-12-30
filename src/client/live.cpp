@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
+#include <deque>
 #include <future>
 #include <memory>
 #include <optional>
@@ -22,6 +24,7 @@
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
 #include "client/live.h"
+#include "client/mouse.h"
 #include "client/script.h"
 #include "client/scene.h"  // playerSkinName
 #include "demo/qwd.h"
@@ -132,10 +135,13 @@ public:
     int mapChanges() const { return mapChanges_; }
     std::vector<std::string> takeArrivedSkins() { return std::exchange(skinsArrived_, {}); }
     std::vector<ServerPrint> takePrints() { return std::exchange(prints_, {}); }
+    std::vector<std::string> takeEvents() { return std::exchange(events_, {}); }
+    std::vector<std::string> takeRaceLines() { return std::exchange(raceLines_, {}); }
     std::vector<std::pair<std::string, std::string>> takeAliases() { return std::exchange(aliases_, {}); }
     PendingMoves pending() const {
         PendingMoves m;
         m.held = cmd_;
+        m.held.side = static_cast<int16_t>(SafeStrafe(strafe_).next(cmd_.side, strafeRest()));
         m.msec = opt_.msec;
         if (!chan_) return m;
         m.sequence = chan_->outgoingSequence() - 1;
@@ -143,6 +149,24 @@ public:
             m.cmds.push_back(sent_[q & kUpdateMask]);
         m.ms = std::max(0.0f, static_cast<float>(opt_.msec) + std::chrono::duration<float, std::milli>(Clock::now() - nextSend_).count());
         return m;
+    }
+    // kMvdLagTeleport: the server runs what we sent before we knew of the turn as if we had: so does our prediction.
+    void turnSent() {
+        const int ack = chan_->incomingAcknowledged(), last = chan_->outgoingSequence() - 1;
+        if (last - ack >= kUpdateBackup) return;
+        const float by = parser_->setAngles[1] - sent_[ack & kUpdateMask].angles[1], a = by * 3.14159265f / 180, s = std::sin(a), c = std::cos(a);
+        for (int q = ack + 1; q <= last; q++) {
+            Usercmd& u = sent_[q & kUpdateMask];
+            if (parser_->turnKind == 2) {
+                u.angles[1] = parser_->setAngles[1];
+            } else {
+                const float side = u.side, forward = u.forward;
+                u.side = static_cast<int16_t>(side * c - forward * s);
+                u.forward = static_cast<int16_t>(side * s + forward * c);
+            }
+            if (csqc_ && csqc_->ok()) csqc_->resent(q, u);
+        }
+        if (parser_->turnKind == 1) parser_->setAngles[1] = sent_[last & kUpdateMask].angles[1] + by;  // how far they turned since goes along
     }
     double clock() const { return std::chrono::duration<double>(Clock::now() - start_).count(); }
     GameSide* csqc() const { return csqc_ && csqc_->ok() ? csqc_.get() : nullptr; }
@@ -165,6 +189,8 @@ public:
             n.deviation = static_cast<float>(std::sqrt(std::max(0.0, squares / came - sum / came * (sum / came))));
         }
         if (came + lost) n.loss = 100 * lost / (came + lost);
+        n.quiet = active_ ? std::chrono::duration<float>(Clock::now() - lastRecv_).count() : 0;
+        n.patience = opt_.timeout;
         n.stuck = active_ && chan_ && chan_->outgoingSequence() - chan_->incomingAcknowledged() >= kUpdateBackup - 1;
         return n;
     }
@@ -178,8 +204,26 @@ public:
         cmd_.buttons |= tapped_;
     }
     uint8_t nextImpulse_ = 0;
-    int copies_ = 0;
+    int copies_ = 0, safeStrafe_ = 0;
+    // cl_delay_packet: what waits before it goes out or is read. In order, so a packet never passes the one before it.
+    struct Waiting { Clock::time_point due; std::vector<uint8_t> bytes; };
+    std::deque<Waiting> leaving_, held_;
+    int delayAdd_ = 0, delayTo_ = 0;
+    static void hold(std::deque<Waiting>& line, std::vector<uint8_t> bytes, double ms) {
+        const auto due = Clock::now() + std::chrono::microseconds(static_cast<int64_t>(std::max(ms, 0.0) * 1000));
+        line.push_back({line.empty() ? due : std::max(due, line.back().due), std::move(bytes)});
+    }
+    int dueIn(const std::deque<Waiting>& line, int wait) const {
+        return line.empty() ? wait : std::min(wait, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(line.front().due - Clock::now()).count()));
+    }
+    SafeStrafe strafe_;
+    int strafeRest() const {
+        if (!parser_ || parser_->spectator) return 0;
+        const auto at = parser_->serverinfo.find("sv_safestrafe");
+        return std::max(safeStrafe_, at == parser_->serverinfo.end() ? 0 : std::atoi(at->second.c_str()));
+    }
     std::vector<ServerPrint> prints_;
+    std::vector<std::string> events_, raceLines_;
     std::vector<std::pair<std::string, std::string>> aliases_;  // stufftext "alias NAME COMMANDS" not yet taken  // server prints (chat, frags), readable ASCII, not yet taken
 
     void forward(const std::string& s) { if (active_) stringCmd(s); }
@@ -371,7 +415,12 @@ bool Session::handshake() {
         for (size_t i = 1; i < via.size(); i++) prx_ += via[i].str() + "@";
         prx_ += target_.str();
     }
-    if (opt_.findRoute) {
+    if (opt_.port > 0 && opt_.port < 65536) {
+        const std::string t = sock_.bindPort(static_cast<uint16_t>(opt_.port)) ? "Client port " + std::to_string(opt_.port)
+                                                                              : "Client port " + std::to_string(opt_.port) + " is taken by another program: using any other";
+        route_ += (route_.empty() ? "" : "\n") + t;
+        log("route", t);
+    } else if (opt_.findRoute) {
         const Routes r = Routes::best(sock_, server_, 24, 4, cancel_);
         char t[128] = "Best route: this server does not answer pings";
         if (r.answered && r.after < r.before) std::snprintf(t, sizeof t, "Best route: %.1f ms, down from %.1f (%d ports tried)", r.after, r.before, r.answered);
@@ -406,7 +455,7 @@ bool Session::handshake() {
             log("ext", "offered   FTEX=" + hex(offered_.fte) + " FTE2=" + hex(offered_.fte2) + " MVD1=" + hex(offered_.mvd1));
             log("ext", "announced FTEX=" + hex(announced_.fte) + " FTE2=" + hex(announced_.fte2) + " MVD1=" + hex(announced_.mvd1));
 
-            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (opt_.spectator ? "1" : "0") + "\\rate\\" + std::to_string(opt_.rate) + "\\msg\\1\\*z_ext\\" +
+            std::string userinfo = "\\name\\" + opt_.name + "\\spectator\\" + (!opt_.spectator ? "0" : opt_.password.empty() || opt_.password == "0" ? "1" : opt_.password) + "\\rate\\" + std::to_string(opt_.rate) + "\\msg\\1\\*z_ext\\" +
                                    std::to_string(kClientZExt);
             if (const std::string s = safeSkinName(opt_.skin); !s.empty()) userinfo += "\\skin\\" + s;
             if (!opt_.team.empty()) userinfo += "\\team\\" + opt_.team;
@@ -441,6 +490,12 @@ bool Session::handshake() {
     }
     fail("no answer from " + server_.str());
     return false;
+}
+
+bool serverEvent(const std::string& name) {
+    static constexpr const char* kNames[] = {"on_admin", "on_unadmin", "on_connect", "on_connect_ctf", "on_connect_ffa", "on_enter", "on_enter_ctf", "on_enter_ffa",
+        "on_matchstart", "on_matchend", "on_observe", "on_observe_ctf", "on_observe_ffa", "on_spec_enter", "on_spec_enter_ctf", "on_spec_enter_ffa", "on_spec_matchstart", "on_spec_matchend"};
+    return std::find(std::begin(kNames), std::end(kNames), name) != std::end(kNames);
 }
 
 void Session::onStufftext(const std::string& text) {
@@ -530,17 +585,24 @@ void Session::onStufftext(const std::string& text) {
             log("stuff", line);
         } else if (c == "//tinfo") {
             parser_->readTeamInfo(line);
+        } else if (c == "//wps") {
+            parser_->readWeaponStats(line);
         } else if (c == "//qul") {
             parser_->readQtvUser(line);
         } else if (c == "//spi") {
             parser_->readSpectatorInfo(line);
         } else if (c == "//ktx" && rest.rfind("di ", 0) == 0) {
             parser_->readDamageDone(line);
+        } else if (c == "//ktx" && rest.rfind("race ", 0) == 0) {
+            if (raceLines_.size() < 32) raceLines_.push_back(line);
         } else if (c == "alias" && !rest.empty()) {  // KTX: alias ready "cmd 012"... the client runs them by name
             const size_t sp = rest.find(' ');
             std::string body = sp == std::string::npos ? std::string() : rest.substr(sp + 1);
             if (body.size() >= 2 && body.front() == '"' && body.back() == '"') body = body.substr(1, body.size() - 2);
             aliases_.push_back({rest.substr(0, sp), body});
+        } else if (serverEvent(c)) {
+            if (events_.size() < 32) events_.push_back(c);
+            log("stuff", line);
         } else if (!c.empty()) {
             log("stuff", "(ignored) " + line);
         }
@@ -717,6 +779,8 @@ void Session::sendMove() {
     w.u8(static_cast<uint8_t>(std::clamp(net().loss, 0, 100)));  // the server shows it to everyone, on the scoreboard
     // The last three commands, each a delta on the one before (CL_SendCmd); a spectator before "begin" sends nulls.
     sent_[seq & kUpdateMask] = active_ ? cmd_ : Usercmd{};
+    if (active_) sent_[seq & kUpdateMask].side = static_cast<int16_t>(strafe_.next(cmd_.side, strafeRest()));
+    else strafe_ = {};
     sentAt_[static_cast<size_t>(seq & kUpdateMask)] = clock();
     if (active_ && csqc_ && csqc_->ok()) csqc_->command(seq, sent_[seq & kUpdateMask], opt_.msec, clock());
     cmd_.impulse = std::exchange(nextImpulse_, uint8_t{0});
@@ -760,7 +824,10 @@ void Session::sendMove() {
         }
     }
     auto pkt = chan_->transmit(w.buf);
-    for (int i = 0; i <= copies_; i++) sock_.send(server_, pkt.data(), pkt.size());  // the server drops a sequence it has seen
+    const bool later = (active_ && delayAdd_ && !delayTo_) || !leaving_.empty();
+    for (int i = 0; i <= copies_; i++)
+        if (later) hold(leaving_, pkt, active_ && !delayTo_ ? delayAdd_ * 0.5 : 0);
+        else sock_.send(server_, pkt.data(), pkt.size());  // the server drops a sequence it has seen
     ++packetsOut_;
     trace_.sent(static_cast<int>(pkt.size()), clock());
 }
@@ -822,7 +889,7 @@ bool Session::start(bool wait) {
 
     joined_ = std::async(std::launch::async, [this] {
         const auto a = Addr::resolve(opt_.server);
-        if (!a) { fail("cannot resolve " + opt_.server); return false; }
+        if (!a) { fail("cannot resolve the address " + opt_.server); return false; }
         server_ = target_ = *a;
         log("connect", server_.str() + " qport " + std::to_string(qport_));
         return handshake();
@@ -942,13 +1009,29 @@ bool Session::step(int maxWaitMs) {
             requestNew();
             reconnectPending_ = false;
         }
+        for (; !leaving_.empty() && leaving_.front().due <= Clock::now(); leaving_.pop_front())
+            sock_.send(server_, leaving_.front().bytes.data(), leaving_.front().bytes.size());
         int wait = std::min(maxWaitMs, static_cast<int>(std::chrono::duration_cast<std::chrono::milliseconds>(nextSend_ - Clock::now()).count()));
-        idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
+        wait = dueIn(held_, dueIn(leaving_, wait));
+        const bool ripe = !held_.empty() && held_.front().due <= Clock::now();
+        if (ripe) {
+            buf = std::move(held_.front().bytes);
+            from = server_;
+            held_.pop_front();
+            idle_ = false;
+        } else idle_ = !sock_.recv(buf, from, wait < 0 ? 0 : wait);
         if (idle_) {
             if (Clock::now() - lastRecv_ > std::chrono::seconds(opt_.timeout)) fail("timeout: nothing from the server for " + std::to_string(opt_.timeout) + " s");
             return true;
         }
         if (!(from == server_) || buf.size() < 4) return true;
+        if (!ripe && ((active_ && (delayAdd_ || delayTo_) && buf.size() >= 8) || !held_.empty())) {
+            uint32_t ack = 0;
+            if (buf.size() >= 8) std::memcpy(&ack, buf.data() + 4, 4);
+            const double trip = (clock() - sentAt_[ack & static_cast<uint32_t>(kUpdateMask)]) * 1000;
+            hold(held_, buf, !active_ ? 0 : delayTo_ ? delayTo_ - trip : delayAdd_ * 0.5);
+            return true;
+        }
         lastRecv_ = Clock::now();
         if (std::memcmp(buf.data(), "\xff\xff\xff\xff", 4) == 0) {
             if (buf.size() > 11 && buf[4] == 'n' && std::memcmp(buf.data() + 5, "\\chunk", 6) == 0) {
@@ -976,7 +1059,10 @@ bool Session::step(int maxWaitMs) {
             const uint64_t full = parser_->rdResets + parser_->counts[svc_packetentities];
             parser_->now = std::chrono::duration<double>(Clock::now() - start_).count();
             if (csqc_ && csqc_->ok()) csqc_->packet(chan_->incomingAcknowledged(), parser_->now);
+            const uint64_t turns = parser_->setAngleCount;
+            parser_->turnKind = 0;
             parser_->parse(r, chan_->incomingSequence(), chan_->outgoingSequence());
+            if (parser_->turnKind && parser_->setAngleCount != turns) turnSent();
             // a gap is a packet lost or one the server held back (choke), which it tells in this one: only the first is loss
             // Neither is the answer to a move that left together with the next one (under 77 fps): the server answers the pair once.
             int gone = std::min(chan_->dropped(), kUpdateBackup / 2), paired = 0;
@@ -1118,12 +1204,14 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
+void LiveSession::setDelay(int add, int to) { s_->delayAdd_ = std::clamp(add, 0, 150); s_->delayTo_ = std::clamp(to, 0, 155); }
+void LiveSession::setSafeStrafe(int least) { s_->safeStrafe_ = std::clamp(least, 0, 100); }
 void LiveSession::setCopies(int more) { s_->copies_ = std::clamp(more, 0, 3); }
 void LiveSession::forward(const std::string& line) { s_->forward(line); }
 void LiveSession::follow(const float* origin) { s_->follow(origin); }
 bool LiveSession::startRecord(const std::string& path) { return s_->startRecord(path); }
 bool LiveSession::stopRecord() { return s_->stopRecord(); }
-void LiveSession::rcon(const std::string& p, const std::string& c) { s_->rcon("rcon " + p + " " + c); }
+void LiveSession::rcon(const std::string& p, const std::string& c, bool hashed) { s_->rcon(rconLine(p, c, hashed ? static_cast<uint64_t>(std::time(nullptr)) : 0) + '\0'); }  // the server reads up to a zero
 bool LiveSession::recording() const { return s_->recording(); }
 PendingMoves LiveSession::pending() const { return s_->pending(); }
 double LiveSession::clock() const { return s_->clock(); }
@@ -1203,6 +1291,8 @@ const std::string& LiveSession::error() const { return s_->error(); }
 int LiveSession::mapChanges() const { return s_->mapChanges(); }
 std::vector<std::string> LiveSession::takeArrivedSkins() { return s_->takeArrivedSkins(); }
 std::vector<ServerPrint> LiveSession::takePrints() { return s_->takePrints(); }
+std::vector<std::string> LiveSession::takeEvents() { return s_->takeEvents(); }
+std::vector<std::string> LiveSession::takeRaceLines() { return s_->takeRaceLines(); }
 std::vector<std::pair<std::string, std::string>> LiveSession::takeAliases() { return s_->takeAliases(); }
 
 }  // namespace qw

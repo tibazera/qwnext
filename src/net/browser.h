@@ -31,6 +31,8 @@ struct ServerInfo {
     std::map<std::string, std::string> rules;  // the whole serverinfo, readable
     std::string roster;  // players by frags, "name 12 · other 7" (status reply rows, spectators left out)  // matchStatus: KTX "status" serverinfo, e.g. "Standby", "5 min left"
     int players = 0, maxPlayers = 0;
+    std::string qtv;  // where its game is shown over QTV, "4@host:28000"; empty = nowhere
+    std::string named;  // a favourite kept by name: "quake.example:27500"
     int pingMs = -1;  // -1 until the status reply arrives
 };
 
@@ -44,8 +46,9 @@ bool serverMatches(const ServerInfo& s, const std::string& query);
 
 class ServerBrowser {
 public:
-    // Masters as host:port. Unresolvable masters are skipped.
-    void refresh(const std::vector<std::string>& masters);
+    // Both as host:port; what does not resolve is skipped. FAVOURITES are asked whatever the masters say, so they may be in
+    // the local network or in no master.
+    void refresh(const std::vector<std::string>& masters, const std::vector<std::string>& favourites = {});
     // Drains replies, sends pending status queries. nowMs: a monotonic clock.
     void poll(double nowMs);
     const std::vector<ServerInfo>& servers() const { return servers_; }
@@ -61,7 +64,8 @@ private:
     double startedAt_ = -1;
     void ask();
     bool busy_ = false;
-    std::future<std::vector<Addr>> asked_;  // the masters' addresses, from another thread: a slow DNS stopped the game
+    struct Asked { std::vector<Addr> masters; std::vector<ServerInfo> favourites; };
+    std::future<Asked> asked_;  // their addresses, from another thread: a slow DNS stopped the game
 };
 
 }  // namespace qw

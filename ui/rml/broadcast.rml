@@ -4,6 +4,8 @@
 /* The HUD for viewers (hud_broadcast): the layout of the broadcast mode made for unezQuake, after QHLAN's (qw-webhud by Xerialen, MIT).
    Sizes in vh, so that it fills any window: 1vh is 10.8 pixels of a 1920x1080 picture. */
 #bc { position: absolute; left: 0; top: 0; right: 0; bottom: 0; font-family: "Saira Condensed"; font-weight: bold; color: #e9efe2; }
+#bc.no-score #bc-score, #bc.no-clock #bc-clock, #bc.no-feed #bc-feed, #bc.no-team #bc-teams, #bc.no-stats #bc-stats, #bc.no-weapons #bc-guns,
+#bc.no-ammo #bc-ammo, #bc.no-powerup #bc-power, #bc.no-pov #bc-pov, #bc.no-map #bc-map { visibility: hidden; }  /* viewer_hud */
 #bc .mid { position: absolute; left: 0; right: 0; display: flex; justify-content: center; }
 #bc .big { font-weight: 900; font-effect: shadow(0vh 0.185vh #000000c0); }
 #bc .glass { display: block; background-color: #0d130da8; border: 1dp #96be8233; border-radius: 1.296vh; }
@@ -62,10 +64,43 @@
 #bc-ammo pool.act { background-color: #ffffff20; border-color: #ffffff50; }
 #bc-ammo pip { display: block; width: 0.463vh; height: 2.222vh; border-radius: 0.185vh; margin-right: 0.741vh; }
 #bc-ammo i { display: block; font-style: normal; font-weight: bold; font-size: 1.019vh; margin-left: 0.741vh; color: #6f8265; }
+/* Split screen (cl_multiview): a caption at the foot of each view. */
+#bc bv { display: block; position: absolute; }
+#bc bv .glass { position: absolute; left: 50%; bottom: 1.6vh; width: 44vh; height: 4.4vh; margin-left: -22vh; display: flex; align-items: center; border-radius: 0.8vh; }
+#bc bv tc { display: block; width: 0.6vh; height: 2.8vh; margin: 0 1.2vh; border-radius: 0.3vh; }
+#bc bv .who { flex: 1; min-width: 0; font-size: 2.2vh; line-height: 4.4vh; overflow: hidden; white-space: nowrap; }
+#bc bv .me .who { color: #6cc24a; }
+#bc bv .v { width: 6vh; text-align: right; font-size: 2.8vh; line-height: 4.4vh; }
+#bc bv .g { width: 6.6vh; padding-right: 1.4vh; text-align: right; font-size: 2vh; line-height: 4.4vh; color: #a3b59a; }
+#bc bv .dead { opacity: 0.5; }
+/* The small map (viewer_map): a picture of the map with everything that matters on it. */
+#bc-map { position: absolute; left: 2vh; bottom: 2vh; width: 43vh; height: 43vh; }
+#bc-map .plan { display: block; width: 43vh; height: 43vh; opacity: 0.94; }
+#bc-map .heat { display: block; position: absolute; left: 0; top: 0; width: 43vh; height: 43vh; }
+#bc-map mk { display: block; position: absolute; width: 0; height: 0; }
+#bc-map mk.off { display: none; }
+#bc-map mk .cone { display: none; }
+#bc-map mk .glow { display: none; position: absolute; left: -3.4vh; top: -3.4vh; width: 6.8vh; height: 6.8vh; }
+#bc-map mk .dot { display: block; position: absolute; text-align: center; font-weight: 900; font-effect: shadow(0vh 0.1vh #000000e0); }
+#bc-map .it .dot { left: -1.6vh; top: -0.75vh; width: 3.2vh; height: 1.5vh; line-height: 1.5vh; font-size: 1.35vh; border-radius: 0.4vh; background-color: #070b0ec8; }
+#bc-map .out .dot { opacity: 0.4; }
+#bc-map .wait .dot, #bc-map .soon .dot { left: -2.7vh; width: 5.4vh; background-color: #070b0ee8; }
+#bc-map .soon .dot { border: 0.12vh #ffffff; margin: -0.12vh 0 0 -0.12vh; }
+#bc-map .dead .dot { border-radius: 1vh; left: -1vh; top: -1vh; width: 2vh; height: 2vh; line-height: 2vh; font-size: 2.2vh; }
+#bc-map .pl .cone { display: block; position: absolute; left: -4.5vh; top: -4.5vh; width: 9vh; height: 9vh; opacity: 0.75; }
+#bc-map .pl .dot { left: -1.05vh; top: -1.05vh; width: 1.9vh; height: 1.9vh; line-height: 1.9vh; font-size: 1.6vh; border-radius: 1.05vh; border: 0.1vh #ffffffb0; }
+#bc-map .me .dot { left: -1.4vh; top: -1.4vh; width: 2.4vh; height: 2.4vh; line-height: 2.4vh; font-size: 2vh; border-radius: 1.4vh; border: 0.2vh #ffffff; }
+#bc-map .quad .dot { border-color: #3f8cff; }
+#bc-map .quad .glow { display: block; image-color: #3f8cff; }
+#bc-map .pent .dot { border-color: #ff4a30; }
+#bc-map .pent .glow { display: block; image-color: #ff4a30; }
+#bc-map .ring .dot { border-color: #ffe044; }
+#bc-map .ring .glow { display: block; image-color: #ffe044; }
 </style>
 </head>
 <body>
-<div id="bc" data-if="bc_on">
+<div id="bc" data-if="bc_on" data-attr-class="bc_off">
+  <bv data-for="v : bc_views" data-style-left="v.left == '' ? '0' : v.left" data-style-top="v.top == '' ? '0' : v.top" data-style-width="v.width == '' ? '0' : v.width" data-style-height="v.height == '' ? '0' : v.height"><div class="glass" data-class-me="v.p.me" data-class-dead="v.p.dead"><tc data-style-background-color="v.color == '' ? '#6f8265' : v.color"></tc><span class="who">{{ v.p.name }}</span><span data-attr-class="'v big hp ' + v.p.health_look">{{ v.p.health }}</span><span data-attr-class="'v big ar ' + v.p.armor_look">{{ v.p.armor }}</span><span class="g">{{ v.gun }}</span></div></bv>
   <div id="bc-score" class="mid" data-if="bc_b.frags != ''"><div class="glass">
     <sq data-style-background-color="bc_a.top == '' ? 'transparent' : bc_a.top"></sq><span class="nm big" data-style-color="bc_a.top == '' ? '#e9efe2' : bc_a.top">{{ bc_a.name }}</span><span class="fr big">{{ bc_a.frags }}</span>
     <span class="sep">:</span>
@@ -77,6 +112,9 @@
     <span class="hd" data-style-color="t.color == '' ? '#6f8265' : t.color">{{ t.name }}</span>
     <pl data-for="p : t.players" data-class-dead="p.dead" data-class-me="p.me"><span class="n">{{ p.tag }}</span><span class="who">{{ p.name }}</span><span data-attr-class="'v big hp ' + p.health_look">{{ p.health }}</span><span data-attr-class="'v big ar ' + p.armor_look">{{ p.armor }}</span><span class="g big">{{ p.guns }}</span></pl>
   </div></div>
+  <div id="bc-map" data-if="bc_mapimage != ''"><img class="plan" data-attr-src="bc_mapimage"/><img class="heat" data-if="bc_heat != ''" data-attr-src="bc_heat"/>
+    <mk data-for="k : bc_marks" data-attr-class="k.kind" data-style-left="k.left" data-style-top="k.top"><img class="cone" src="wad:@cone" data-style-image-color="k.color" data-style-transform="k.turn"/><img class="glow" src="wad:@glow"/><span class="dot" data-style-color="k.turn == 'none' ? k.color : '#ffffff'" data-style-background-color="k.turn == 'none' ? '#070b0ed0' : k.color">{{ k.text }}</span></mk>
+  </div>
   <div data-if="bc_pov != ''">
     <div id="bc-pov" class="mid"><div class="glass"><span class="dot"></span><span class="big">{{ bc_pov }}</span><span class="k">POV</span></div></div>
     <div data-if="health > -1">

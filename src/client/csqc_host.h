@@ -57,9 +57,11 @@ public:
     virtual bool ok() const = 0;
     virtual void packet(int acknowledged, double now) = 0;  // before it is parsed
     virtual void command(int sequence, Usercmd& c, int msec, double now) = 0;  // before it is sent; it may be changed
+    virtual void resent(int /*sequence*/, const Usercmd&) {}  // the server runs that command turned to this
     virtual const CsqcView& frame(const CsqcFrame& f, const PendingMoves& moves) = 0;
     virtual bool heard(int entity, int channel, const std::string& name, float volume, float attenuation, const float pos[3]) = 0;  // true: it played already
     virtual std::vector<CsqcSound> takeSounds() = 0;
+    virtual std::vector<Collision::Physent> lifts() const { return {}; }  // the solid brush models it moves
 };
 
 class CsqcHost : public GameSide {
@@ -73,9 +75,16 @@ public:
     void packet(int acknowledged, double now) override { acknowledged_ = acknowledged; publish(now); }  // before it is parsed
     // Before a command is sent; the module may change it.
     void command(int sequence, Usercmd& c, int msec, double now) override;
+    void resent(int sequence, const Usercmd& c) override { if (Command& mine = commands_[sequence & kUpdateMask]; mine.sequence == sequence) mine.cmd = c; }
     const CsqcView& frame(const CsqcFrame& f, const PendingMoves& moves) override;
     bool heard(int entity, int channel, const std::string& name, float volume, float attenuation, const float pos[3]) override;  // the module takes this sound of the server's
     std::vector<CsqcSound> takeSounds() override { return std::exchange(sounds_, {}); }
+    std::vector<Collision::Physent> lifts() const override {
+        std::vector<Collision::Physent> to;
+        std::vector<int> of;
+        addBrushes(to, of, 0);
+        return to;
+    }
 
 private:
     struct Command { int sequence = 0; Usercmd cmd; float ms = 0; };
@@ -89,6 +98,7 @@ private:
     const Model& model(const std::string& name);
     void setModel(int ent, int index, const std::string& name);
     void link(int ent);
+    void climb();  // the eye goes up stairs more slowly than the feet
     int brush(int ent) const;  // the map's submodel a solid entity of the module is made of, or 0
     void addBrushes(std::vector<Collision::Physent>& to, std::vector<int>& ents, int skip) const;
     void trace(const std::array<float, 3>& from, const std::array<float, 3>& to, const std::array<float, 3>* mins, const std::array<float, 3>* maxs, int skip);
@@ -125,6 +135,8 @@ private:
     CsqcFrame in_;
     CsqcView out_;
     Stairs stairs_;
+    float dt_ = 0;             // how long this frame is
+    bool climbed_ = false;
     int rideOn_ = 0;           // the module's entity the player stood on in the last frame, and its height then
     float rideZ_ = 0;
     Solids solids_;

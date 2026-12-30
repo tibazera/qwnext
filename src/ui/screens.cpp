@@ -1,6 +1,8 @@
 #include "client/colors.h"
 #include "ui/screens.h"
 
+#include "demo/item_clock.h"
+
 #include <RmlUi/Core.h>
 
 #include <algorithm>
@@ -37,6 +39,7 @@ struct Card {
     bool live = false, sel = false, fav = false, busy = false;  // busy: somebody is playing
     std::string shot = {}, tint = {}, pingColor = {}, fill = {};  // picture of the map and what shows without one, colour of the ping, share of the slots taken
     bool watch = false;  // it takes one more spectator
+    std::string qtv = {};  // ServerInfo::qtv
     std::vector<Person> left = {}, right = {};  // who is playing, over the picture: the two teams, or two columns
     bool operator==(const Card&) const = default;
 };
@@ -67,7 +70,15 @@ std::vector<std::vector<TextRun>> runsOf(const std::vector<std::string>& lines, 
 }
 std::vector<std::vector<TextRun>> consoleTail(const Console& console) {
     const auto& all = console.lines();
-    return runsOf({all.size() > 40 ? all.end() - 40 : all.begin(), all.end()}, "#c8d0d8");
+    return runsOf({all.begin(), all.end()}, "#c8d0d8");
+}
+// What stands before the cursor: of a long line, the end, so that the cursor is always in sight.
+std::string consoleHead(const Console& console) {
+    std::string head = console.input.substr(0, console.cursor());
+    if (head.size() <= 100) return head;
+    size_t from = head.size() - 100;
+    while (from < head.size() && (static_cast<unsigned char>(head[from]) & 0xC0) == 0x80) ++from;
+    return "..." + head.substr(from);
 }
 void registerRuns(Rml::DataModelConstructor& c) {
     if (auto r = c.RegisterStruct<TextRun>()) {
@@ -87,6 +98,7 @@ struct Opt {
     bool sel = false;  // the row the arrow keys are on
     std::string icon = {};  // a picture before the name
     bool wide = false;      // swatches with words: more room for them
+    bool bar = false;       // the swatches are the steps of one bar, as a volume control
     bool operator==(const Opt&) const = default;
 };
 
@@ -99,6 +111,10 @@ const char* optionHint(const std::string& cmd) {
         {"cl_predict_hook", "The grappling hook answers at once (servers that have it)."},
         {"cl_predict_players", "Other players are shown where they should be now, not where the last packet left them."},
         {"_cl_predict_lerp_time", "How long a corrected position takes to settle. Longer is smoother, shorter is truer."},
+        {"teamcolor", "Sets shirt and pants colors for teammates on your screen."},
+        {"enemycolor", "Sets shirt and pants colors for opponents on your screen."},
+        {"r_teamskincolor", "Paints the whole teammate model one color. The server can forbid it."},
+        {"r_enemyskincolor", "Paints the whole opponent model one color. The server can forbid it."},
         {"r_fullbrightskins", "Players shine in the dark. A server may limit it."},
         {"r_skincolormode", "How the single color covers the skin of the players above."},
         {"teamforceskins", "Each teammate wears a skin of their own, so you can tell who is who."},
@@ -122,6 +138,8 @@ const char* optionHint(const std::string& cmd) {
         {"cl_gibfilter", "Hide the pieces of whoever blew up."},
         {"cl_muzzleflash", "The light of each shot."},
         {"r_dynamic", "Rockets, explosions and shots light up the walls near them."},
+        {"fx_alpha", "Every effect of ours, fainter or as it was made."},
+        {"fx_explosions_alpha", "How much an explosion hides of what is behind it."},
         {"gl_simpleitems", "Items as flat pictures that always face you: easy to tell apart."},
         {"gl_polyblend", "All the colors that cover the screen: hits, items, powerups, water."},
         {"cl_bob", "The view goes up and down with each step."},
@@ -134,6 +152,7 @@ const char* optionHint(const std::string& cmd) {
         {"m_accel", "Off: the same hand movement always turns the same."},
         {"cl_weaponhide_axe", "What you hold after firing: whoever kills you gets less in your pack."},
         {"r_viewpreselgun", "The weapon in hand changes when you choose it, not when you fire."},
+        {"s_ambientlevel", "The wind under the open sky and the water near a pool, as loud as the map says for the place you are in."},
         {"cl_staticsounds", "The hum of the map: torches, water, machines."},
         {"cl_confirmquit", "Asks before it closes the game."},
         {"con_timestamps", "The time of day before each message."},
@@ -144,6 +163,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_newart_items", "Armor, health, ammo and powerups on the map."},
         {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
         {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
+        {"hud_pictures", "Numbers, faces and weapons of the ezQuake elements. Choosing one changes to that HUD style."},
         {"tp_loc_color", "In team messages the place wears the color of its item: red armour, quad, water."},
         {"cl_nopred", "Your view answers the keys at once. Off: only after your ping."},
         {"cl_predict_half", "Half: they overshoot less when they turn, but your aim must lead them."},
@@ -164,11 +184,14 @@ const char* optionHint(const std::string& cmd) {
         {"gl_consolefont", "The letters of the console, the chat and the HUD. Off: the text font. More of them go in qw/textures/charsets."},
         {"teamcolor", "Paints your whole team in one color, only on your screen."},
         {"enemycolor", "Paints every enemy in one color, only on your screen."},
+        {"video_test", "Tries the qualities above on a map, from the prettiest down, and stays with the first that runs smoothly here."},
         {"r_newart", "Map, weapons, items and players together."},
         {"cfg_reset", "Back to the defaults: keys, HUD, video, sound. Only your name stays."},
         {"vsync", "On avoids tearing, but adds mouse delay."},
         {"vid_width", "In fullscreen only."},
+        {"scr_netwarning", "How long it has been silent, and when the game gives up (cl_timeout)."},
         {"r_netgraph", "Ping of each answer of the server, what was skipped or held back, and what it means. Only while connected."},
+        {"cl_delay_packet_target", "Raises your ping to this one, to play even with someone far away. The others are told, and it cannot change during a match."},
         {"cl_c2sdupe", "Every packet already carries your last three moves. On a line that loses packets, copies help a little more, for more upload."},
         {"cl_autoshownick", "The server writes who it is, on servers that have shownick (KTX)."},
         {"sys_highpriority", "High helps when other programs are busy."},
@@ -178,19 +201,37 @@ const char* optionHint(const std::string& cmd) {
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
         {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
-        {"r_fsr", "A sharper enlargement when the 3D resolution is below 100%."},
+        {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},
         {"r_shadows", "Soft and round, they show how high somebody is jumping."},
         {"gl_coronas", "A halo in front of the lamps in the walls and ceilings of the map."},
+        {"r_refraction", "See-through water bends what lies under it, foams along the walls, and mirrors the room. Needs a water opacity below 100%."},
         {"gl_caustics", "The net of light that waves draw on walls and floors under water and slime."},
         {"gl_powerupshells", "A bright line around whoever carries them: blue, red, or purple for both."},
         {"r_msaa", "Smooths edges. High values cost fps."},
         {"gl_texturemode", "Smooth blends the dots of a texture up close; square shows each one."},
         {"gl_modulate", "Only walls and floors, lamps included. Gamma and contrast change everything."},
         {"r_fx_fog", "Things far away fade into a color. It hides distant players: off for a match."},
+        {"gl_loadlitfiles", "Lamps, lava and slime light the walls in their own colors, in maps that come with them or have a .lit file beside."},
+        {"gl_lumatextures", "Lamps, screens and gun lights keep their own light in the dark. Off, they are lit like the rest."},
+        {"gl_smoothmodels", "The light on weapons, items and players comes from above and one side, so their shape shows. Even: every side the same."},
+        {"gl_playermip", "Players in plainer colors stand out more. At the last step each one is almost a single color per part of the body."},
         {"gl_miptexlevel", "Less detail on walls and floors makes players easier to see. Shows most with Quake's own textures."},
         {"r_anisotropy", "Keeps floors and walls sharp far away. Costs almost no fps."},
-        {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. It takes the place of your HUD."},
+        {"cfg_load", "One click puts all of it in use: keys, mouse, HUD, graphics. The files are in the folder qwnext/configs."},
+        {"cfg_import", "Pick your config.cfg. What QWNext knows is brought over; the file itself is not touched."},
+        {"cfg_save", "Type a name after cfg_save and press Enter. It shows in the list above."},
+        {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
+        {"cfg_reset", "Everything as QWNext comes, but your name."},
+        {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
+        {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
+        {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
+        {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
+        {"gl_spec_xray", "Watching a demo or QTV: players behind walls show in the color of their shirt."},
+        {"viewer_heat", "Over the small map of a demo: where the player on camera, their team or everyone was during the whole match."},
+        {"viewer_map", "The map in the corner of the broadcast HUD: who is where, where they look, and which items are up."},
+        {"hud_broadcast", "The screen made for viewers: score, clock, both teams and the player on camera. For games opened on the Broadcast page; Watch in Servers keeps your own HUD."},
         {"hud_team", "While you play, only if the server sends it (KTX, team overlay). In demos and as a spectator of all, always. ezQuake's list needs the HUD style of ezQuake elements."},
         {"cl_maxfps", "No limit gives the lowest delay; a limit keeps the PC cooler."},
         {"gl_max_size", "Largest side of a texture. 1024 takes less than half of the video memory; a small card never gets more than it holds."},
@@ -205,12 +246,20 @@ const char* optionHint(const std::string& cmd) {
         {"cl_sayfilter_coloredtext", "Some servers and older clients show the color codes as letters."},
         {"cfg_autosave", "Only when I ask: a bar in Settings offers Save or Undo. What was not saved when you quit stays in unsaved.cfg (cfg_load unsaved)."},
         {"cfg_backup", "qwnext.cfg.bak, beside your settings: as they were when the game opened, at most once a day."},
+        {"vid_vulkan_device", "For a computer with two cards. The other one takes over the next time QWNext opens."},
+        {"race_save", "Every run that gets to the end is saved with its time. The console command races lists them."},
+        {"race_guide", "In a speed jump run, a green line on the floor shows the way of the best run, with an arrow where it jumped."},
+        {"race_speeds", "In a speed jump run, a list at the right: each jump, what it gained and your record at the same jump."},
+        {"cl_savehistory", "The arrow keys of the console bring back what you typed the last time you played. Lines with a password are never kept."},
+        {"sys_disable_alt_enter", "Turn off if you press Alt and Enter while you play."},
         {"cl_window_caption", "The name of the window says the map and how many play."},
         {"cl_fakeshaft", "The server says where the bolt is a few times a second. Following your crosshair looks right as you turn."},
+        {"qtv_buffertime", "Watching over QTV: seconds kept in hand, so that a slow moment of the network does not stop the picture."},
         {"demo_autoplay", "Five seconds after the final score. The commands demo_next and demo_prev change demo at any time."},
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
-        {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Arsenal."},
+        {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
+        {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -224,6 +273,8 @@ const char* optionHint(const std::string& cmd) {
         {"gl_outline", "Dark lines around players and items, and along the edges of the map."},
         {"r_drawflat", "The map in flat colors: everything, only floors and ceilings, or only walls."},
         {"r_floorcolor", "With \"Without textures\". The first one keeps the average color of each texture."},
+        {"r_drawflat_mode", "With \"Without textures\": one color, the texture dyed in it, or the color with only the light and dark of the texture."},
+        {"cl_safestrafe", "Stops for this many commands before strafing to the other side. Servers with safestrafe ask for it by themselves."},
         {"r_wallcolor", "With \"Without textures\". The first one keeps the average color of each texture."},
         {"r_fullbright", "Removes the shadows of the map."},
         {"r_wateralpha", "In a match, only as far as the server allows (watervis)."},
@@ -238,8 +289,10 @@ const char* optionHint(const std::string& cmd) {
         {"vid_minimize_on_focus_loss", "For full screen, when another window takes the keyboard."},
         {"fx_marks", "Glowing cracks, burns and blood that the new looks leave for a few seconds."},
         {"fx_explosions", "Plasma: glowing balls and waves. Fire and smoke: flames, smoke and sparks."},
+        {"fov_natural", "A wide field of view without stretched sides: what is at the edge keeps its shape, and the middle grows. It draws more pixels, so it costs FPS."},
         {"r_bloom", "Explosions and strong lights spread a glow around them."},
         {"cl_bestroute", "For far servers. Asks the QuakeWorld proxies of the world for a shorter way; takes about two seconds when connecting."},
+        {"cl_net_clientport", "Always the same UDP port, for a router with a rule for it. With one, no best route is looked for. The next connection uses it; cl_net_clientport takes any number."},
         {"cl_portpingprobe_enable", "Tries 24 ports of yours for less than a second and keeps the one with the lowest ping."},
         {"cl_run", "Always moves at full speed."},
     };
@@ -257,18 +310,43 @@ struct Weapon {
 struct Segment {  // a piece of a demo's length on the Demos page
     std::string cmd;
     bool past = false;
+    std::string high = "4dp";  // how many frags fell in it
     bool operator==(const Segment&) const = default;
+};
+struct Moment {  // of a demo, below its timeline
+    std::string cmd, time, kind, who, what, left;  // left: its place on the line
+    bool past = false;
+    bool operator==(const Moment&) const = default;
+};
+struct Piece2 {  // of the screen for viewers: a button that turns it on and off
+    std::string name, cmd;
+    bool on = false;
+    bool operator==(const Piece2&) const = default;
 };
 struct WatchView {
     bool on = false, live = false, demo = false, automatic = false, free = false, paused = false;
     std::string title, time, length, speed;
+    bool canSplit = false;
+    int views = 1;
+    bool director = false;
+    std::string split;
+    bool hud = false;
+    int heat = -1, xray = -1;
+    bool map3d = false;
     bool operator==(const WatchView&) const = default;
 };
 
 struct Screens::Impl {
     WatchView watch;
+    std::vector<Piece2> hudPieces;
+    bool freeCamera = false;
+    std::vector<std::string> dropped;  // pictures to let go of once nothing shows them
+    std::vector<Moment> itemTicks;     // red armors and mega healths, below the time line
+    Rml::ElementDocument* viewerDoc = nullptr;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
+    std::vector<Moment> moments, events;  // the ticks; the list below them
+    std::string eventKind;                // of the list: "" the moments, "mine" the deaths with the player on camera, "all" every death
     std::vector<Card> cards, tiles, crowd;  // Servidores, as a list and as pictures; Início
     Card quick;                             // the closest server with people and a place left
     std::string view;                       // menu_serverview: cards or list
@@ -304,12 +382,30 @@ struct Screens::Impl {
     std::vector<WeaponSkin> skins;
     std::map<std::string, int> frags;
     std::string me;                         // Início: the player's name and team
+    bool demoHub = false;
     std::string demoQuery, demoSel;         // search text, path of the selected demo
-    std::string& typed() { return page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
+    std::vector<JumpCourse> jumps, allJumps;  // the rows that match the search; every course
+    std::vector<JumpRun> jumpRuns;
+    JumpCourse jumpNow;
+    std::string jumpQuery;
+    std::string& typed() { return page == "jump" ? jumpQuery : page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
     void typedChanged() {
         optsFresh = 4;
-        for (const char* v : {"query", "cfg_query", "demo_query"}) menuModel.DirtyVariable(v);
+        if (!cfgNaming.empty()) {  // as cfg_save takes it
+            std::string ok;
+            for (const char c : cfgName)
+                if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_') ok += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                else if (c == ' ') ok += '-';
+            cfgName = ok.substr(0, 32);
+        }
+        for (const char* v : {"query", "cfg_query", "demo_query", "jump_query", "cfg_name"}) menuModel.DirtyVariable(v);
         if (page == "demos") filterDemos();
+        if (page == "jump") filterJumps();
+    }
+    void filterJumps() {
+        jumps.clear();
+        for (const JumpCourse& j : allJumps) if (wordsMatch(j.map + ' ' + j.name, jumpQuery)) jumps.push_back(j);
+        menuModel.DirtyVariable("jumps");
     }
     void filterDemos() {
         demos.clear();
@@ -321,8 +417,24 @@ struct Screens::Impl {
         menuModel.DirtyVariable("demos");
     }
     std::string browse;  // line above the cards: counting or empty
-    std::string chosen, command, stab = "jogador", capture;
+    std::string chosen, command, stab = "cfgs", capture;
     std::string cfgQuery;  // search text of the Ajustes page
+    std::string cfgNaming, cfgName;  // My configs: "+" while the name of a new one is typed, or the config being renamed
+    std::string cfgDoomed;           // the one whose Delete was pressed once
+    std::string nameLine() const {
+        if (cfgNaming.empty() || cfgName.empty()) return "";
+        return cfgNaming == "+" ? "cfg_new " + cfgName : cfgNaming == cfgName ? "" : "cfg_rename " + cfgNaming + " " + cfgName;
+    }
+    bool named(const std::vector<Screens::Config>& files) const {  // what was asked happened: the name is new in the list
+        const auto in = [&](const std::vector<Screens::Config>& l) { return std::any_of(l.begin(), l.end(), [&](const Screens::Config& c) { return c.name == cfgName; }); };
+        return in(files) && !in(configs);
+    }
+    void nameConfig(const std::string& what) {
+        cfgNaming = what;
+        cfgName = what == "+" ? "" : what;
+        cfgDoomed.clear();
+        for (const char* v : {"cfg_naming", "cfg_name"}) menuModel.DirtyVariable(v);
+    }
     std::string optSel;    // command of the row the arrow keys are on, empty until one is pressed
     bool scrollToOpt = false;
     std::vector<Opt> opts;
@@ -340,6 +452,7 @@ struct Screens::Impl {
     // control hidden in each button, changing section took up to 0.3 s.
     struct RowClick : Rml::EventListener {
         Impl* m = nullptr;
+        std::string held;  // the bar the button went down on: it follows the mouse until the button is up
         void ProcessEvent(Rml::Event& ev) override;
     } rowClick;
     void showRows(std::vector<Opt> now);
@@ -348,8 +461,18 @@ struct Screens::Impl {
     std::string uiDir, theme = "classico", lang = "en", font = "DejaVu Sans";
     std::string charset;  // its font family, empty = the text font
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
+    std::vector<Screens::Config> configs;
+    std::string configLoaded;
     std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
+    bool museum = false;  // its map is here
+    bool testOffer = false;
+    std::string versionHere, versionThere, versionState;
+    std::string updState, updVersion, updText;
+    int updPercent = 0;
+    std::string artState;
+    int artPercent = 0;
+    bool artVisible = false;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
@@ -357,8 +480,8 @@ struct Screens::Impl {
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
-        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc})
-            if (d) d->SetClass("charset", d != menuDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
+            if (d) d->SetClass("league", theme == "qwleague"), d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -372,18 +495,17 @@ struct Screens::Impl {
     Rml::ElementDocument* conDoc = nullptr;
     Rml::DataModelHandle conModel;
     std::vector<std::vector<TextRun>> conLines, notify, center;  // lines of coloured pieces
-    std::vector<HudState::Label> labels, museum;
-    std::string museumTitle, museumHint;
+    std::vector<HudState::Label> labels;
     bool stats = false;
     std::string scoreFill = "#0a0d13f0";
     std::string scoreTitle, scoreInfo, scoreMove = "none", scoreLeft, scoreMargin, scoreFade;
     bool scoreHead = true, scoreBorder = true;
     bool grouped = false, dense = false;
     std::string spectators, spectatorLabel, speed, crossColor = "#ffffffd0", crossSize = "22dp";
-    std::string conInput;
+    std::string conInput, conAfter;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    bool myPlayer = true;
+    bool myPlayer = true, logoModel = false;
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
@@ -420,10 +542,12 @@ struct Screens::Impl {
     std::string teamSide = "left";
     bool match = false, matchEnding = false;
     HudState::Frags sideA, sideB;
+    bool alone = false;  // no menu, no console in the last frame
+    bool rests = false;  // due() said no
     std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
-    bool art = false, hasArt = false;  // the HUD of steel plates; whether its pictures are there
+    bool art = false, hasArt = false, flat = false;  // the HUD of steel plates; whether its pictures are there; hud_style league: the same pieces as flat panels
     std::string healthIcon, armorIcon, ammoIcon;
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
     std::map<std::string, std::string> iconSkins;   // the skins weaponIcons was made for
@@ -458,7 +582,7 @@ struct Screens::Impl {
 };
 
 namespace {
-const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast"}, {"classico", "Faithful"}, {"limpo", "Clear view"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
+const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast (classic)"}, {"classico", "Faithful (classic)"}, {"limpo", "Competitive remastered"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
 static std::string rgbCss(int c) {
     char css[8];
@@ -529,6 +653,17 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("test_offer", &m.testOffer);
+    mc.Bind("version_here", &m.versionHere);
+    mc.Bind("version_there", &m.versionThere);
+    mc.Bind("version_state", &m.versionState);
+    mc.Bind("upd_state", &m.updState);
+    mc.Bind("upd_version", &m.updVersion);
+    mc.Bind("upd_text", &m.updText);
+    mc.Bind("upd_percent", &m.updPercent);
+    mc.Bind("art_state", &m.artState);
+    mc.Bind("art_percent", &m.artPercent);
+    mc.Bind("art_visible", &m.artVisible);
     mc.Bind("unsaved", &m.unsaved);
     mc.Bind("page", &m.page);
     mc.Bind("quit_text", &m.quitText);
@@ -569,6 +704,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         c.RegisterMember("pcol", &Card::pingColor);
         c.RegisterMember("fill", &Card::fill);
         c.RegisterMember("watch", &Card::watch);
+        c.RegisterMember("qtv", &Card::qtv);
         c.RegisterMember("left", &Card::left);
         c.RegisterMember("right", &Card::right);
     }
@@ -601,6 +737,33 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<DemoFile>>();
     mc.Bind("demos", &m.demos);
+    if (auto j = mc.RegisterStruct<JumpCourse>()) {
+        j.RegisterMember("map", &JumpCourse::map);
+        j.RegisterMember("name", &JumpCourse::name);
+        j.RegisterMember("best", &JumpCourse::best);
+        j.RegisterMember("runs", &JumpCourse::runs);
+        j.RegisterMember("pick", &JumpCourse::pick);
+        j.RegisterMember("play", &JumpCourse::play);
+        j.RegisterMember("watch", &JumpCourse::watch);
+        j.RegisterMember("speeds", &JumpCourse::speeds);
+        j.RegisterMember("last", &JumpCourse::last);
+        j.RegisterMember("missing", &JumpCourse::missing);
+        j.RegisterMember("sel", &JumpCourse::sel);
+    }
+    mc.RegisterArray<std::vector<JumpCourse>>();
+    if (auto j = mc.RegisterStruct<JumpRun>()) {
+        j.RegisterMember("place", &JumpRun::place);
+        j.RegisterMember("time", &JumpRun::time);
+        j.RegisterMember("gap", &JumpRun::gap);
+        j.RegisterMember("date", &JumpRun::date);
+        j.RegisterMember("top", &JumpRun::top);
+        j.RegisterMember("cmd", &JumpRun::cmd);
+    }
+    mc.RegisterArray<std::vector<JumpRun>>();
+    mc.Bind("jumps", &m.jumps);
+    mc.Bind("jump_runs", &m.jumpRuns);
+    mc.Bind("jump_now", &m.jumpNow);
+    mc.Bind("jump_query", &m.jumpQuery);
     mc.Bind("recent", &m.recent);
     mc.RegisterArray<std::vector<std::string>>();
     mc.Bind("maps", &m.mapTiles);
@@ -609,11 +772,24 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
     mc.Bind("my_player", &m.myPlayer);
+    mc.Bind("logo_model", &m.logoModel);
     mc.Bind("my_team", &m.myTeam);
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
     mc.Bind("cfg_query", &m.cfgQuery);
+    if (auto c = mc.RegisterStruct<Screens::Config>()) {
+        c.RegisterMember("name", &Screens::Config::name);
+        c.RegisterMember("when", &Screens::Config::when);
+        c.RegisterMember("on", &Screens::Config::on);
+        c.RegisterMember("asked", &Screens::Config::asked);
+    }
+    mc.RegisterArray<std::vector<Screens::Config>>();
+    mc.Bind("configs", &m.configs);
+    mc.Bind("cfg_now", &m.configLoaded);
+    mc.Bind("cfg_naming", &m.cfgNaming);
+    mc.Bind("cfg_name", &m.cfgName);
     mc.Bind("demo_query", &m.demoQuery);
+    mc.Bind("demo_hub", &m.demoHub);
     if (auto w = mc.RegisterStruct<WatchView>()) {
         w.RegisterMember("on", &WatchView::on);
         w.RegisterMember("live", &WatchView::live);
@@ -625,6 +801,14 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         w.RegisterMember("time", &WatchView::time);
         w.RegisterMember("length", &WatchView::length);
         w.RegisterMember("speed", &WatchView::speed);
+        w.RegisterMember("can_split", &WatchView::canSplit);
+        w.RegisterMember("views", &WatchView::views);
+        w.RegisterMember("director", &WatchView::director);
+        w.RegisterMember("split", &WatchView::split);
+        w.RegisterMember("hud", &WatchView::hud);
+        w.RegisterMember("heat", &WatchView::heat);
+        w.RegisterMember("xray", &WatchView::xray);
+        w.RegisterMember("map3d", &WatchView::map3d);
     }
     if (auto p = mc.RegisterStruct<WatchState::Player>()) {
         p.RegisterMember("name", &WatchState::Player::name);
@@ -641,8 +825,30 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     if (auto s = mc.RegisterStruct<Segment>()) {
         s.RegisterMember("cmd", &Segment::cmd);
         s.RegisterMember("past", &Segment::past);
+        s.RegisterMember("high", &Segment::high);
     }
     mc.RegisterArray<std::vector<Segment>>();
+    if (auto s = mc.RegisterStruct<Moment>()) {
+        s.RegisterMember("cmd", &Moment::cmd);
+        s.RegisterMember("time", &Moment::time);
+        s.RegisterMember("kind", &Moment::kind);
+        s.RegisterMember("who", &Moment::who);
+        s.RegisterMember("what", &Moment::what);
+        s.RegisterMember("left", &Moment::left);
+        s.RegisterMember("past", &Moment::past);
+    }
+    mc.RegisterArray<std::vector<Moment>>();
+    mc.Bind("moments", &m.moments);
+    mc.Bind("events", &m.events);
+    mc.Bind("item_ticks", &m.itemTicks);
+    mc.Bind("event_kind", &m.eventKind);
+    if (auto h = mc.RegisterStruct<Piece2>()) {
+        h.RegisterMember("name", &Piece2::name);
+        h.RegisterMember("cmd", &Piece2::cmd);
+        h.RegisterMember("on", &Piece2::on);
+    }
+    mc.RegisterArray<std::vector<Piece2>>();
+    mc.Bind("hud_pieces", &m.hudPieces);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -654,8 +860,31 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
             ip->command = args.size() > 1 ? args[1].Get<Rml::String>() : "";
             return;
         }
+        if (a == "events") {
+            ip->eventKind = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            ip->menuModel.DirtyVariable("event_kind");
+            return;
+        }
         ip->optsFresh = 4;
+        if (a == "configs") {  // from any page
+            ip->page = "settings";
+            ip->stab = "cfgs";
+            ip->cfgQuery.clear();
+            for (const char* v : {"page", "stab", "cfg_query"}) ip->menuModel.DirtyVariable(v);
+            return;
+        }
+        if (a == "cfg-name") { ip->nameConfig(args.size() > 1 ? args[1].Get<Rml::String>() : ""); return; }
+        if (a == "cfg-delete") {  // twice
+            const std::string n = args.size() > 1 ? args[1].Get<Rml::String>() : "";
+            if (ip->cfgDoomed == n) ip->command = "cfg_delete " + n;
+            ip->cfgDoomed = ip->cfgDoomed == n ? "" : n;
+            for (Screens::Config& c : ip->configs) c.asked = c.name == ip->cfgDoomed;
+            ip->menuModel.DirtyVariable("configs");
+            return;
+        }
+        if (a == "cfg-ok") { ip->command = ip->nameLine(); return; }
         if (a == "stab") {
+            ip->nameConfig("");
             ip->stab = args.size() > 1 ? args[1].Get<Rml::String>() : "jogador";
             ip->cfgQuery.clear();
             ip->optSel.clear();
@@ -717,12 +946,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         l.RegisterMember("name", &HudState::Label::name);
         l.RegisterMember("left", &HudState::Label::left);
         l.RegisterMember("top", &HudState::Label::top);
+        l.RegisterMember("look", &HudState::Label::look);
     }
     hc.RegisterArray<std::vector<HudState::Label>>();
     hc.Bind("labels", &m.labels);
-    hc.Bind("museum", &m.museum);
-    hc.Bind("museum_title", &m.museumTitle);
-    hc.Bind("museum_hint", &m.museumHint);
     hc.Bind("score_title", &m.scoreTitle);
     hc.Bind("score_info", &m.scoreInfo);
     hc.Bind("score_move", &m.scoreMove);
@@ -836,7 +1063,24 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         t.RegisterMember("players", &HudState::Cast::Team::players);
     }
     hc.RegisterArray<std::vector<HudState::Cast::Team>>();
+    if (auto k = hc.RegisterStruct<HudState::Cast::Mark>()) {
+        using K = HudState::Cast::Mark;
+        for (const auto& [name, member] : {std::pair{"kind", &K::kind}, {"text", &K::text}, {"left", &K::left}, {"top", &K::top}, {"color", &K::color}, {"turn", &K::turn}}) k.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::Mark>>();
+    if (auto v = hc.RegisterStruct<HudState::Cast::View>()) {
+        using V = HudState::Cast::View;
+        v.RegisterMember("p", &V::player);
+        for (const auto& [name, member] : {std::pair{"gun", &V::gun}, {"color", &V::color}, {"left", &V::left}, {"top", &V::top}, {"width", &V::width}, {"height", &V::height}})
+            v.RegisterMember(name, member);
+    }
+    hc.RegisterArray<std::vector<HudState::Cast::View>>();
+    hc.Bind("bc_views", &m.cast.views);
+    hc.Bind("bc_marks", &m.cast.marks);
+    hc.Bind("bc_mapimage", &m.cast.mapImage);
+    hc.Bind("bc_heat", &m.cast.heatImage);
     hc.Bind("bc_on", &m.cast.on);
+    hc.Bind("bc_off", &m.cast.off);
     hc.Bind("bc_ending", &m.cast.ending);
     hc.Bind("bc_a", &m.cast.a);
     hc.Bind("bc_b", &m.cast.b);
@@ -851,7 +1095,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("match_time", &m.matchTime);
     hc.Bind("match_note", &m.matchNote);
     hc.Bind("match_watching", &m.matchWatching);
+    hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
+    hc.Bind("flat", &m.flat);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
     hc.Bind("ammo_icon", &m.ammoIcon);
@@ -862,6 +1108,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     registerRuns(cc);
     cc.Bind("lines", &m.conLines);
     cc.Bind("input", &m.conInput);
+    cc.Bind("after", &m.conAfter);
     m.conModel = cc.GetModelHandle();
 
     ctx.SetDefaultScrollBehavior(Rml::ScrollBehavior::Instant, 1.f);  // the console's at-bottom check sees the whole step
@@ -883,7 +1130,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.menuDoc = ctx.LoadDocument(uiDir + "/rml/menu.rml");
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
-    if (!m.menuDoc || !m.hudDoc || !m.conDoc) {
+    m.viewerDoc = ctx.LoadDocument(uiDir + "/rml/viewer.rml");
+    if (!m.viewerDoc || !m.menuDoc || !m.hudDoc || !m.conDoc) {
         err = "cannot load the UI documents from " + uiDir + "/rml";
         return nullptr;
     }
@@ -906,6 +1154,32 @@ void Screens::setFiles(std::function<std::optional<std::vector<uint8_t>>(const s
     impl_->ui->setFiles(std::move(read));
 }
 void Screens::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->ui->setPictures(std::move(read)); }
+void Screens::setVersion(const std::string& here, const std::string& there, const std::string& state) {
+    sync(impl_->menuModel, "version_here", impl_->versionHere, here);
+    sync(impl_->menuModel, "version_there", impl_->versionThere, there);
+    sync(impl_->menuModel, "version_state", impl_->versionState, state);
+}
+void Screens::setUpdate(const std::string& state, const std::string& version, const std::string& text, int percent) {
+    sync(impl_->menuModel, "upd_state", impl_->updState, state);
+    sync(impl_->menuModel, "upd_version", impl_->updVersion, version);
+    sync(impl_->menuModel, "upd_text", impl_->updText, text);
+    sync(impl_->menuModel, "upd_percent", impl_->updPercent, percent);
+}
+void Screens::setArtDownload(const std::string& state, int percent, bool visible) {
+    sync(impl_->menuModel, "art_state", impl_->artState, state);
+    sync(impl_->menuModel, "art_percent", impl_->artPercent, percent);
+    sync(impl_->menuModel, "art_visible", impl_->artVisible, visible);
+}
+void Screens::setTestOffer(bool on) {
+    impl_->testOffer = on;
+    impl_->menuModel.DirtyVariable("test_offer");
+}
+std::string Screens::presetName(const std::string& id) const {
+    for (size_t k = 0; k < std::size(kPresets); k++)
+        if (id == kPresets[k].first) return impl_->t(kPresets[k].second);
+    return id;
+}
+void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
@@ -933,6 +1207,23 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
             }
     impl_->ui->prefetch(std::move(ahead), 256);
 }
+void Screens::setConfigs(std::vector<Config> files, const std::string& loaded) {
+    Impl& m = *impl_;
+    for (Config& c : files) c.on = c.name == loaded, c.asked = c.name == m.cfgDoomed;
+    if (!m.cfgNaming.empty() && m.named(files)) m.nameConfig("");  // it is there: done
+    sync(m.menuModel, "configs", m.configs, files);
+    sync(m.menuModel, "cfg_now", m.configLoaded, loaded);
+}
+std::string Screens::nameLine() const { return impl_->nameLine(); }
+void Screens::showSettings(const std::string& tab) {
+    Impl& m = *impl_;
+    m.cfgQuery.clear();
+    m.stab = tab;
+    sync(m.menuModel, "page", m.page, std::string("settings"));
+    for (const char* v : {"stab", "cfg_query"}) m.menuModel.DirtyVariable(v);
+    m.optsFresh = 4;
+}
+
 void Screens::setHudPictures(std::vector<std::string> names) {
     Impl& m = *impl_;
     m.hudPictures = std::move(names);
@@ -993,6 +1284,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     m.conSize = -1;
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
+    reload(m.viewerDoc, m.uiDir + "/rml/viewer.rml");
     m.settle();
     m.applyFont();
     return true;
@@ -1026,9 +1318,16 @@ void Screens::resize(int width, int height) {
     }
 }
 
+// Filling the documents and walking them costs 80 us, more than any other part of a frame at 2500 fps.
+bool Screens::due(const Menu& menu, const Console& console, bool everyFrame) {
+    const bool alone = !menu.open && !console.open;
+    return !(impl_->rests = std::exchange(impl_->alone, alone) && alone && !everyFrame && impl_->ui->fresh(0.004));
+}
+
 void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInfo>& servers, bool browsing, const Settings& settings, const Console& console,
                     Overlay& out) {
     Impl& m = *impl_;
+    if (std::exchange(m.rests, false) && !menu.open && !console.open && m.ui->again(out)) return;
     if (settings.conSize != m.conSize || settings.conAlpha != m.conAlpha) {  // scr_consize / scr_conalpha
         if (Rml::Element* con = m.conDoc->GetElementById("con")) {
             con->SetProperty("height", std::to_string(settings.conSize) + "%");
@@ -1092,22 +1391,43 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
             return words(tab, label, cmd.c_str(), std::move(s));
         };
-        auto presetRow = [&](size_t k) {  // one row each: the name, what it changes, and the button
+        // An effect's strength, as a volume control: nothing at the left end, TOP at the right one, and FULL is what reads 100%.
+        // SWITCH: the command that turns the effect off and on, where its strength is another one's.
+        constexpr int kSteps = 20;
+        auto bar = [&](const char* tab, const char* label, const std::string& cmd, float now, float top, float full = 1, const std::string& onOff = "", bool on = true) {
+            Opt o{tab, m.t(label), "", "", "", "", false};
+            if (!on) now = 0;
+            const int at = now <= 0 ? 0 : std::clamp(static_cast<int>(std::lround(now / top * kSteps)), 1, kSteps);
+            for (int i = 0; i <= kSteps; i++) {
+                std::string line = cmd + " " + num(top * static_cast<float>(i) / kSteps, "%g");
+                if (!onOff.empty()) line = i == 0 ? onOff + " 0" : on ? line : onOff + " 1; " + line;
+                Swatch w{"transparent", line, i ? i <= at : at == 0};
+                w.look = "seg";
+                o.swatches.push_back(std::move(w));
+            }
+            o.value = now <= 0 ? m.t("Off") : num(now / full * 100, "%.0f") + "%";
+            o.cmd = onOff.empty() ? cmd : onOff;
+            o.wide = o.bar = true;
+            return o;
+        };
+        const auto real = [&](const char* name) { return std::strtof(var(name).c_str(), nullptr); };
+        auto presetRow = [&] {  // one row: the button of each, and below the name what the one in use does
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
-                "Sees best, high FPS. Quake's own art, plain sky and water, no moving lights.",
+                "High FPS with Quake's original art, simple sky and water, and no moving lights.",
                 "As Quake was: its art, dots as particles, its sky and water, no glow.",
-                "New art with nothing in the way: no flashes, halos or glow, thin lightning, small and brief effects.",
+                "Remastered textures with classic lighting: no bloom, colored lights, moving sky, or effects that cover opponents.",
                 "New art and plasma effects, without glow and colored lights.",
                 "Medium with glow, colored lights, moving sky and shells on powerups. High FPS.",
                 "Eyecandy with smooth edges, shadows, halos, moving light in water and a brighter lightning gun. Lower FPS.",
                 "High eyecandy with the smoothest edges (MSAA 8x). The heaviest."};
-            const auto& [id, name] = kPresets[k];
             const std::string worn = settings.gfxPreset == "qwnext" ? "eyecandy" : settings.gfxPreset == "alto" ? "higheyecandy" : settings.gfxPreset;  // the older names
-            const bool now = worn == id;
-            Opt o{"video", std::to_string(k + 1) + "/8  " + m.t(name), m.t(now ? "In use" : "Use"), "", std::string("gfx_preset ") + id, std::string("preset-") + id, now};
-            o.cmd = "gfx_preset";
-            o.hint = m.t(kWhat[k]);
+            Opt o = words("video", "Quality", "gfx_preset", {});
+            o.hint = m.t("From the lightest to the prettiest. Each one sets everything below at once.");
+            for (size_t k = 0; k < std::size(kPresets); k++) {
+                o.swatches.push_back({"transparent", std::string("gfx_preset ") + kPresets[k].first, worn == kPresets[k].first, m.t(kPresets[k].second)});
+                if (worn == kPresets[k].first) o.hint = m.t(kWhat[k]);
+            }
             return o;
         };
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
@@ -1180,6 +1500,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
+            pick("jogador", "Network port of this computer", "cl_net_clientport", var("cl_net_clientport"), {{"Automatic", "0"}, {"27001", "27001"}, {"27005", "27005"}}),
             toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
             pick("predicao", "Predict my movement", "cl_nopred", mod("cl_nopred"), {{"On", "0"}, {"Off", "1"}}),
             pick("predicao", "Predict my weapons", "cl_nopred_weapon", mod("cl_nopred_weapon"), {{"On", "0"}, {"Off", "1"}}),
@@ -1202,15 +1523,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("predicao", "Server's game module (CSQC)", "cl_csqc", mod("cl_csqc") != "0", "On", "Off"),
             toggle("predicao", "Built-in prediction (EZCSQC)", "cl_pext_ezcsqc", mod("cl_pext_ezcsqc") != "0", "On", "Off"),
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
-            colors("time", "Team color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
-            colors("time", "Enemy color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
+            colors("time", "Team model color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
+            colors("time", "Enemy model color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
             pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
             toggle("time", "Team message with nothing taken", "tp_tooksilent", var("tp_tooksilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Team message with nothing in sight", "tp_pointsilent", var("tp_pointsilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Places in color", "tp_loc_color", var("tp_loc_color") != "0", "On", "Off"),
-            tints("time", "Team in one color", "r_teamskincolor"),
-            tints("time", "Enemies in one color", "r_enemyskincolor"),
-            pick("time", "How that color is put on", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
+            tints("time", "Tint team models", "r_teamskincolor"),
+            tints("time", "Tint enemy models", "r_enemyskincolor"),
+            pick("time", "Tint method", "r_skincolormode", var("r_skincolormode"), {{"Alone", "0"}, {"Over the skin", "5"}, {"Added", "4"}, {"Inverted", "2"}}),
             wear("Team skin", "teamskin", settings.teamSkin),
             wear("Enemy skin", "enemyskin", settings.enemySkin),
             pick("time", "Skin per teammate", "teamforceskins", var("teamforceskins"), {{"Off", "0"}, {"By name", "1"}, {"By userid", "2"}, {"t1, t2, t3...", "3"}}),
@@ -1221,7 +1542,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Enemy skin with pentagram", "enemypentskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
             // from the prettiest to the plainest
-            presetRow(7), presetRow(6), presetRow(5), presetRow(4), presetRow(3), presetRow(2), presetRow(1), presetRow(0),
+            step("video", "Choose for this PC", m.t("Test"), "", "video_test"),
+            presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
                 for (int n = 0; n < 3; n++)
@@ -1229,14 +1551,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                                  m.t(n == 2 ? "New" : n ? "Remastered" : "Quake's own")});
                 return s;
             }()),
-            words("video", "All settings", "cfg_reset", {{"transparent", "cfg_reset", false, m.t("Reset everything")}, {"transparent", "cfg_reset undo", false, m.t("Undo the reset")}}),
             mapColors("Water", 0),
             mapColors("Under water", 5),
-            words("cores", "Tint inside liquids", "v_contentblend", [&] {
-                std::vector<Swatch> s;
-                for (int v : {0, 25, 50, 100}) s.push_back({"transparent", "v_contentblend " + num(v / 100.f, "%.2f"), settings.contentBlend == v, v ? std::to_string(v) + "%" : m.t("Off")});
-                return s;
-            }()),
+            bar("cores", "Tint inside liquids", "v_contentblend", settings.contentBlend / 100.f, 1),
             mapColors("Sky", 4),
             mapColors("Slime", 1),
             mapColors("Lava", 2),
@@ -1246,6 +1563,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 std::vector<Swatch> s{{"transparent", "vid_displaynumber -1", var("vid_displaynumber") == "-1", m.t("Automatic")}};
                 for (size_t i = 0; i < m.display.screens.size(); i++)
                     s.push_back({"transparent", "vid_displaynumber " + std::to_string(i), var("vid_displaynumber") == std::to_string(i), std::to_string(i + 1) + (m.display.screens[i].empty() ? "" : ": " + m.display.screens[i].substr(0, 14))});
+                return s;
+            }()),
+            words("video", "Graphics card", "vid_vulkan_device", [&] {
+                std::vector<Swatch> s{{"transparent", "vid_vulkan_device -1", std::atoi(var("vid_vulkan_device").c_str()) < 0, m.t("Automatic")}};
+                for (size_t i = 0; i < m.display.cards.size(); i++) {
+                    std::string card = m.display.cards[i];
+                    for (const char* maker : {"AMD ", "NVIDIA ", "Intel(R) ", "Radeon(TM) ", "Radeon ", "GeForce "}) if (card.rfind(maker, 0) == 0) card.erase(0, std::strlen(maker));
+                    if (!card.empty()) s.push_back({"transparent", "vid_vulkan_device " + std::to_string(i), var("vid_vulkan_device") == std::to_string(i), card.substr(0, 14)});
+                }
                 return s;
             }()),
             toggle("video", "Window frame", "vid_win_borderless", var("vid_win_borderless") != "0", "None", "Normal"),
@@ -1288,28 +1614,36 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
             step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
+            bar("video", "Natural wide view", "fov_natural_scale", real("fov_natural_scale"), 1, 1, "fov_natural", var("fov_natural") != "0"),
             words("video", "Upscaling and sharpness", "renderscale", [&] {
                 std::vector<Swatch> s;
                 for (const auto& [name, v] : {std::pair{"Performance", 50}, std::pair{"Balanced", 59}, std::pair{"Quality", 67}, std::pair{"Ultra quality", 77}, std::pair{"Native", 100}, std::pair{"Sharper", 150}, std::pair{"Sharpest", 200}})
-                    s.push_back({"transparent", std::string(v < 100 ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
+                    s.push_back({"transparent", std::string(v < 100 && !settings.fsr ? "r_fsr 1; " : "") + "renderscale " + std::to_string(v), settings.renderScale == v && (v >= 100 || settings.fsr), m.t(name) + " " + std::to_string(v) + "%"});
                 return s;
             }()),
             step("video", "3D resolution", std::to_string(settings.renderScale) + "%", "renderscale " + std::to_string(settings.renderScale - 5),
                  "renderscale " + std::to_string(settings.renderScale + 5)),
-            toggle("video", "FSR 1 upscaling (below 100%)", "r_fsr", settings.fsr, "On", "Off"),
+            m.display.dlss ? pick("video", "FSR and DLSS", "r_fsr", std::to_string(settings.fsr), {{"Off", "0"}, {settings.renderScale < 100 ? "FSR 1 (lightest)" : "FSR 1 (needs 3D below 100%)", "1"}, {"FSR 2 (smoothest)", "2"}, {"DLSS", "3"}})
+                           : pick("video", "FSR", "r_fsr", std::to_string(std::min(settings.fsr, 2)), {{"Off", "0"}, {settings.renderScale < 100 ? "FSR 1 (lightest)" : "FSR 1 (needs 3D below 100%)", "1"}, {"FSR 2 (smoothest)", "2"}}),
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
-            pick("hud", "HUD style", "hud_style", !m.hasArt && settings.hudStyle == "placas" ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
-            pick("hud", "Broadcast HUD while watching", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"Live games", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
+            pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            pick("hud", "Watching a server starts", "viewer_follow", var("viewer_follow"), {{"Behind a player", "1"}, {"Free camera", "0"}}),
+            pick("hud", "Buttons over a demo or a broadcast", "viewer_panel", var("viewer_panel"), {{"Never", "0"}, {"On mouse move", "1"}, {"Always", "2"}}),
+            pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
+            toggle("hud", "Players through walls, in demos and QTV", "gl_spec_xray", var("gl_spec_xray") != "0", "On", "Off"),
+            pick("hud", "Heat map over it, in demos", "viewer_heat", var("viewer_heat"), {{"Off", "0"}, {"Player on camera", "1"}, {"Their team", "2"}, {"Everyone", "3"}}),
             step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
+                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -1332,30 +1666,31 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("efeitos", "Blood look", "fx_blood", var("fx_blood"), {{"New", "1"}, {"Drops", "2"}, {"Off", "0"}}),
             pick("efeitos", "Teleport look", "fx_teleports", var("fx_teleports"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
             pick("efeitos", "Lightning on walls", "fx_lightning", var("fx_lightning"), {{"Plasma", "1"}, {"Sparks", "2"}, {"Off", "0"}}),
-            pick("efeitos", "Particles: how many", "fx_amount", var("fx_amount"), {{"Few", "0.3"}, {"Less", "0.6"}, {"Normal", "1"}, {"Double", "2"}, {"Triple", "3"}}),
+            bar("efeitos", "Effects: how visible", "fx_alpha", real("fx_alpha"), 1),
+            bar("efeitos", "Explosions: how visible", "fx_explosions_alpha", real("fx_explosions_alpha"), 1),
+            bar("efeitos", "Particles: how many", "fx_amount", real("fx_amount"), 3),
             pick("efeitos", "Particles: size", "fx_size", var("fx_size"), {{"Tiny", "0.4"}, {"Small", "0.7"}, {"Normal", "1"}, {"Large", "1.5"}}),
             pick("efeitos", "Particles: how long", "fx_time", var("fx_time"), {{"Brief", "0.4"}, {"Shorter", "0.7"}, {"Normal", "1"}, {"Longer", "1.6"}}),
             tints("efeitos", "Color of explosions", "fx_explosion_color"),
             tints("efeitos", "Color of rocket and grenade trails", "fx_trail_color"),
             tints("efeitos", "Color of blood", "fx_blood_color"),
             toggle("efeitos", "Marks on walls and floors", "fx_marks", var("fx_marks") != "0", "On", "Off"),
-            pick("efeitos", "Weapon in hand", "r_drawviewmodel", bobText(settings.drawViewModel), {{"Hidden", "0"}, {"Faint", "0.25"}, {"Half", "0.5"}, {"Visible", "1"}}),
+            bar("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, 1),
             pick("efeitos", "Eye height", "v_viewheight", var("v_viewheight"), {{"Lower", "-4"}, {"As in Quake", "0"}, {"Higher", "4"}}),
             step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
                  "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
             pick("efeitos", "My lightning bolt follows", "cl_fakeshaft", num(settings.fakeShaft, "%g"), {{"The server", "0"}, {"In between", "0.5"}, {"My crosshair", "1"}}),
-            pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Quake's", "0"}, {"Ours, thin", "1"}}),
-            pick("efeitos", "Glow of the lightning gun", "r_shaftglow", var("r_shaftglow"), {{"None", "0"}, {"Soft", "0.3"}, {"Strong", "0.6"}, {"Full", "1"}}),
-            step("efeitos", "Lightning opacity", num(std::strtof(var("r_shaftalpha").c_str(), nullptr) * 100, "%.0f") + "%", "r_shaftalpha " + num(std::max(0.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) - 0.1f), "%.1f"),
-                 "r_shaftalpha " + num(std::min(1.f, std::strtof(var("r_shaftalpha").c_str(), nullptr) + 0.1f), "%.1f")),
+            pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Thick, the first one", "0"}, {"Thin, the new one", "1"}}),
+            bar("efeitos", "Glow of the lightning gun", "r_shaftglow", real("r_shaftglow"), 1),
+            bar("efeitos", "Lightning opacity", "r_shaftalpha", real("r_shaftalpha"), 1),
             tints("efeitos", "Color of rockets", "gl_custom_rocket_color"),
             tints("efeitos", "Color of grenades", "gl_custom_grenade_color"),
             tints("efeitos", "Color of nails", "gl_custom_spike_color"),
             tints("efeitos", "Color of the lightning", "gl_custom_lg_color"),
             toggle("efeitos", "Nails in flight", "cl_hidenails", var("cl_hidenails") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Rockets in flight", "cl_hiderockets", var("cl_hiderockets") != "0", "Hidden", "Shown"),
-            pick("efeitos", "Blood", "r_blood", num(std::strtof(var("r_blood").c_str(), nullptr), "%g"), {{"Off", "0"}, {"1x", "1"}, {"2x", "2"}, {"3x", "3"}}),
+            bar("efeitos", "Blood", "r_blood", real("r_blood"), 3),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
                 for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), std::strtof(var("cl_rollangle").c_str(), nullptr) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
@@ -1365,42 +1700,49 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 {"transparent", "v_kicktime 0", var("v_kicktime") == "0", m.t("Off")},
                 {"transparent", "v_kicktime 0.5; v_kickroll 0.6; v_kickpitch 0.6", var("v_kicktime") != "0", m.t("As in Quake")}}),
             pick("efeitos", "Explosions", "r_explosiontype", var("r_explosiontype"), {{"Full", "0"}, {"Big", "7"}, {"Green", "8"}, {"Fireball only", "1"}, {"Sparks only", "9"}, {"Teleport splash", "2"}, {"Small", "3"}, {"Blood", "4"}, {"Gunshots", "5"}, {"Blob", "6"}, {"None", "10"}}),
-            pick("efeitos", "Flash when you take damage", "v_damagecshift", var("v_damagecshift"), {{"Off", "0"}, {"Weak", "0.1"}, {"Normal", "0.2"}, {"Strong", "0.5"}}),
-            toggle("efeitos", "Flash when you take an item", "cl_bonusflash", var("cl_bonusflash") != "0", "On", "Off"),
+            bar("efeitos", "Flash when you take damage", "v_damagecshift", real("v_damagecshift"), 0.5f, 0.5f),
+            bar("efeitos", "Flash when you take an item", "cl_bonusflash", real("cl_bonusflash"), 1),
             toggle("efeitos", "Outline of quad and pentagram", "gl_powerupshells", var("gl_powerupshells") != "0", "On", "Off"),
-            toggle("efeitos", "Glow of quad and pentagram", "r_powerupglow", var("r_powerupglow") != "0", "On", "Off"),
+            bar("efeitos", "Glow of quad and pentagram", "r_powerupglow_scale", real("r_powerupglow_scale"), 1, 1, "r_powerupglow", var("r_powerupglow") != "0"),
             toggle("efeitos", "Weapon recoil", "v_gunkick", var("v_gunkick") != "0", "On", "Off"),
             toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Backpacks", "cl_backpackfilter", var("cl_backpackfilter") != "0", "Hidden", "Shown"),
             toggle("efeitos", "Gibs", "cl_gibfilter", var("cl_gibfilter") != "0", "Hidden", "Shown"),
-            toggle("efeitos", "Muzzle flashes", "cl_muzzleflash", var("cl_muzzleflash") != "0", "On", "Off"),
-            toggle("efeitos", "Rocket light", "r_rocketlight", var("r_rocketlight") != "0", "On", "Off"),
-            toggle("efeitos", "Explosion light", "r_explosionlight", var("r_explosionlight") != "0", "On", "Off"),
+            bar("efeitos", "Muzzle flashes", "cl_muzzleflash_scale", real("cl_muzzleflash_scale"), 1, 1, "cl_muzzleflash", var("cl_muzzleflash") != "0"),
+            bar("efeitos", "Rocket light", "r_rocketlight", real("r_rocketlight"), 1),
+            bar("efeitos", "Explosion light", "r_explosionlight", real("r_explosionlight"), 1),
             pick("efeitos", "Rocket trail", "r_rockettrail", var("r_rockettrail"), {{"Off", "0"}, {"Its own", "1"}, {"Grenade's", "2"}, {"Thin", "3"}, {"Smoky", "12"}, {"Plasma, blue", "8"}, {"Lava", "9"}, {"Fuel rod, green", "10"}, {"Spiral", "11"}, {"Light blood", "4"}, {"Blood", "5"}, {"Tracer, green", "6"}, {"Tracer, orange", "7"}}),
             pick("efeitos", "Grenade trail", "r_grenadetrail", var("r_grenadetrail"), {{"Off", "0"}, {"Its own", "1"}, {"Rocket's", "2"}, {"Thin", "3"}, {"Smoky", "12"}, {"Plasma, blue", "8"}, {"Lava", "9"}, {"Fuel rod, green", "10"}, {"Spiral", "11"}, {"Light blood", "4"}, {"Blood", "5"}, {"Tracer, green", "6"}, {"Tracer, orange", "7"}}),
             toggle("efeitos", "Torch flames", "r_drawflame", var("r_drawflame") != "0", "On", "Off"),
-            toggle("efeitos", "Dynamic lights", "r_dynamic", settings.dynamicLights, "On", "Off"),
-            pick("efeitos", "Rain under the open sky", "gl_weather_rain", var("gl_weather_rain"), {{"Off", "0"}, {"Light", "0.4"}, {"Steady", "1"}, {"Heavy", "2.5"}}),
+            bar("efeitos", "Dynamic lights", "r_dynamic_scale", real("r_dynamic_scale"), 1, 1, "r_dynamic", settings.dynamicLights),
+            bar("efeitos", "Rain under the open sky", "gl_weather_rain", real("gl_weather_rain"), 2.5f),
             pick("efeitos", "Shadows on the floor", "r_shadows", var("r_shadows"), {{"Off", "0"}, {"Players", "1"}, {"Players and items", "2"}}),
-            pick("efeitos", "Glow around lamps", "gl_coronas", var("gl_coronas"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.8"}}),
-            pick("efeitos", "Light moving under water", "gl_caustics", var("gl_caustics"), {{"Off", "0"}, {"Soft", "0.5"}, {"On", "1"}, {"Strong", "1.6"}}),
+            bar("efeitos", "Shadows: how dark", "r_shadows_scale", real("r_shadows_scale"), 1),
+            bar("efeitos", "Glow around lamps", "gl_coronas", real("gl_coronas"), 2),
+            pick("mundo", "Water surface", "r_refraction", var("r_refraction"), {{"Simple", "0"}, {"Refraction", "1"}, {"Refraction and reflections", "2"}}),
+            bar("efeitos", "Light moving under water", "gl_caustics", real("gl_caustics"), 2),
             toggle("efeitos", "Colored lights", "r_colorlights", settings.colorLights, "On", "Off"),
             art("Map textures", "r_newart_world", settings.newWorld),
-            step("mundo", "Water opacity", std::to_string(settings.waterAlpha) + "%", "r_wateralpha " + num(std::max(10, settings.waterAlpha - 10) / 100.f, "%.2f"),
-                 "r_wateralpha " + num(std::min(100, settings.waterAlpha + 10) / 100.f, "%.2f")),
+            [&] { Opt w = bar("mundo", "Water opacity", "r_wateralpha", settings.waterAlpha / 100.f, 1); w.swatches.erase(w.swatches.begin(), w.swatches.begin() + 2); return w; }(),  // from 10%
             toggle("video", "Smooth edges (FXAA)", "vid_framebuffer_fxaa", var("vid_framebuffer_fxaa") != "0", "On", "Off"),
             step("video", "Anti-aliasing (MSAA)", settings.msaa > 1 ? std::to_string(settings.msaa) + "x" : m.t("Off"), "r_msaa " + std::to_string(settings.msaa > 2 ? settings.msaa / 2 : 0),
                  "r_msaa " + std::to_string(std::clamp(settings.msaa * 2, 2, 8))),
             pick("video", "Texture size", "gl_max_size", var("gl_max_size"), {{"256", "256"}, {"512", "512"}, {"1024", "1024"}, {"Full", "2048"}}),
             pick("video", "Texture pixels", "gl_texturemode", var("gl_texturemode").rfind("gl_nearest", 0) == 0 ? "gl_nearest_mipmap_linear" : "gl_linear_mipmap_linear", {{"Smooth", "gl_linear_mipmap_linear"}, {"Square", "gl_nearest_mipmap_linear"}}),
+            toggle("mundo", "Colored light of the map", "gl_loadlitfiles", var("gl_loadlitfiles") != "0", "On", "Off"),
+            toggle("mundo", "Glowing parts", "gl_lumatextures", var("gl_lumatextures") != "0", "On", "Off"),
+            pick("mundo", "Light on models", "gl_smoothmodels", var("gl_smoothmodels"), {{"Soft", "1"}, {"Facets", "0"}, {"Even", "2"}}),
+            pick("mundo", "Skin detail", "gl_playermip", var("gl_playermip"), {{"Full", "0"}, {"Less", "2"}, {"Little", "3"}, {"Plain blocks", "5"}}),
             pick("mundo", "Texture detail", "gl_miptexlevel", var("gl_miptexlevel"), {{"Full", "0"}, {"Less", "1"}, {"Little", "2"}, {"Plain blocks", "3"}}),
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
             step("mundo", "The Museum (old and new models side by side)", m.t("Open"), "", "map museum"),
+            step("mundo", "QWNext art", m.artState == "ready" ? m.t("Installed") : m.artState == "busy" ? std::to_string(m.artPercent) + "%" : m.t("Download"), "", "art_download"),
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             toggle("mundo", "Outline of players in their shirt color", "gl_outline_use_player_color", var("gl_outline_use_player_color") != "0", "On", "Off"),
             pick("mundo", "Without textures", "r_drawflat", var("r_drawflat"), {{"Off", "0"}, {"All", "1"}, {"Floors", "2"}, {"Walls", "3"}}),
+            pick("mundo", "Without textures: how", "r_drawflat_mode", var("r_drawflat_mode"), {{"One color", "0"}, {"Tinted texture", "1"}, {"Color and light", "2"}}),
             tints("cores", "Color of the floors", "r_floorcolor"),
             tints("cores", "Color of the walls", "r_wallcolor"),
             toggle("mundo", "3D sky", "r_sky3d", settings.sky3d, "On", "Off"),
@@ -1414,7 +1756,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
             pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
             art("Items", "r_newart_items", settings.newItems),
-            art("Players", "r_newart_players", settings.newPlayers),
             words("mundo", "Player model of my own", "r_playermodel", [&] {
                 const std::string now = var("r_playermodel");
                 std::vector<Swatch> s{{"transparent", "r_playermodel \"\"", now.empty(), m.t("None")}};
@@ -1423,12 +1764,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
             toggle("mundo", "Fullbright world", "r_fullbright", settings.fullbright, "On", "Off"),
-            toggle("efeitos", "Bloom", "r_bloom", settings.bloom, "On", "Off"),
+            bar("efeitos", "Bloom", "r_bloom_scale", real("r_bloom_scale"), 1, 1, "r_bloom", settings.bloom),
             toggle("mundo", "Items rise and fall", "cl_model_bobbing", var("cl_model_bobbing") != "0", "On", "Off"),
-            toggle("efeitos", "Screen tints (hits, powerups, liquids)", "gl_polyblend", var("gl_polyblend") != "0", "On", "Off"),
+            bar("efeitos", "Screen tints (hits, powerups, liquids)", "gl_cshiftpercent", real("gl_cshiftpercent"), 100, 100, "gl_polyblend", var("gl_polyblend") != "0"),
             toggle("arsenal", "Show the weapon chosen for the next shot", "r_viewpreselgun", var("r_viewpreselgun") != "0", "On", "Off"),
             pick("efeitos", "View bob", "cl_bob", bobText(settings.viewBob), {{"Off", "0"}, {"A little", "0.01"}, {"As in Quake", "0.02"}, {"Strong", "0.04"}}),
             pick("jogador", "Send each move again (against packet loss)", "cl_c2sdupe", var("cl_c2sdupe"), {{"Off", "0"}, {"Once", "1"}, {"Twice", "2"}, {"Three times", "3"}}),
+            pick("jogador", "Play with the ping of", "cl_delay_packet_target", var("cl_delay_packet_target"), {{"My own", "0"}, {"25 ms", "25"}, {"50 ms", "50"}, {"75 ms", "75"}, {"100 ms", "100"}, {"150 ms", "150"}}),
             toggle("jogador", "Steady sending to the server", "cl_steadysend", var("cl_steadysend") != "0", "On", "Off"),
             toggle("jogador", "When the player you watch dies", "cl_track_killer", var("cl_track_killer") != "0", "Go to the killer", "Stay"),
             toggle("jogador", "Spectator camera", "cl_chasecam", settings.chaseCam, "Behind the player", "First person"),
@@ -1470,6 +1812,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("controles", "Attack when dead", "cl_smartspawn", var("cl_smartspawn") != "0", "Only respawns", "As in Quake"),
             toggle("controles", "Jump swims up in water", "cl_smartjump", var("cl_smartjump") != "0", "On", "Off"),
             pick("controles", "Left and right held together", "cl_socd", var("cl_socd"), {{"Stop", "0"}, {"Last one wins", "1"}, {"Left wins", "2"}, {"Right wins", "3"}}),
+            pick("controles", "Pause between strafes", "cl_safestrafe", var("cl_safestrafe"), {{"Off", "0"}, {"1 command", "1"}, {"2 commands", "2"}, {"3 commands", "3"}}),
             step("controles", "Mouse sensitivity", num(sens, "%.1f"), "sensitivity " + num(std::max(0.1f, sens - 0.5f), "%.1f"),
                  "sensitivity " + num(sens + 0.5f, "%.1f")),
             [&] {  // against m_yaw, which each player sets; an inverted mouse stays inverted
@@ -1477,18 +1820,21 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 return pick("controles", "Mouse up and down", "m_pitch", num(settings.invertMouse ? -settings.mPitch : settings.mPitch, "%.3g"), {{"Half", times(0.5f)}, {"Slower", times(0.75f)}, {"Same as sideways", times(1)}, {"Faster", times(1.35f)}});
             }(),
             pick("controles", "Mouse acceleration", "m_accel", var("m_accel") + "; m_accel_type " + var("m_accel_type"), {{"Off", "0; m_accel_type 0"}, {"A little", "0.05; m_accel_type 0"}, {"Medium", "0.15; m_accel_type 0"}, {"Strong", "0.4; m_accel_type 0"}}),
-            step("som", "Volume", std::to_string(int(vol * 100 + 0.5f)) + "%", "volume " + num(std::max(0.f, vol - 0.05f), "%.2f"),
-                 "volume " + num(std::min(1.f, vol + 0.05f), "%.2f")),
-            pick("som", "Volume of everybody's messages", "s_mm1_volume", var("s_mm1_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of team messages", "s_mm2_volume", var("s_mm2_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of spectators' messages", "s_spec_volume", var("s_spec_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
-            pick("som", "Volume of other messages", "s_otherchat_volume", var("s_otherchat_volume"), {{"Off", "0"}, {"Low", "0.3"}, {"Half", "0.6"}, {"Full", "1"}}),
+            bar("som", "Volume", "volume", vol, 1),
+            bar("som", "Volume of everybody's messages", "s_mm1_volume", real("s_mm1_volume"), 1),
+            bar("som", "Volume of team messages", "s_mm2_volume", real("s_mm2_volume"), 1),
+            bar("som", "Volume of spectators' messages", "s_spec_volume", real("s_spec_volume"), 1),
+            bar("som", "Volume of other messages", "s_otherchat_volume", real("s_otherchat_volume"), 1),
             toggle("som", "Ambient sounds", "cl_staticsounds", var("cl_staticsounds") != "0", "On", "Off"),
+            pick("som", "Wind and water around you", "s_ambientlevel", var("s_ambientlevel"), {{"Off", "0"}, {"Soft", "0.15"}, {"As in Quake", "0.3"}, {"Loud", "0.6"}}),
+            toggle("som", "Other runners in a race", "s_silent_racing", var("s_silent_racing") == "0", "Heard", "Silent"),
             pick("som", "Sound of messages", "s_chat_custom", var("s_chat_custom"), {{"Off", "0"}, {"All", "1"}, {"Team only", "2"}}),
+            toggle("interface", "Messages of who watches on QTV", "ignore_qtv", var("ignore_qtv") != "0", "Hidden", "Shown"),
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
+            pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
                  {{"Axe", "axe"}, {"SG", "sg"}, {"SSG", "ssg"}, {"NG", "ng"}, {"SNG", "sng"}, {"GL", "gl"}, {"RL", "rl"}, {"LG", "lg"}}),
@@ -1497,10 +1843,19 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
             pick("interface", "Open the client at", "cl_onload", var("cl_onload"), {{"Home", "menu"}, {"Servers", "browser"}, {"Demos", "demos"}, {"Console", "console"}}),
+            words("interface", "Server links of web pages (qw://)", "register_qwurl_protocol", {{"transparent", "register_qwurl_protocol", false, m.t("Open them here")}}),
+            toggle("interface", "Keep my speed jump runs", "race_save", var("race_save") != "0", "On", "Off"),
+            toggle("interface", "Line of the best run, while I run", "race_guide", var("race_guide") != "0", "On", "Off"),
+            toggle("interface", "Speed at each jump, while I run", "race_speeds", var("race_speeds") != "0", "On", "Off"),
+            toggle("interface", "Remember what I type in the console", "cl_savehistory", var("cl_savehistory") != "0", "On", "Off"),
+            toggle("interface", "Alt+Enter changes full screen", "sys_disable_alt_enter", var("sys_disable_alt_enter") == "0", "On", "Off"),
             toggle("interface", "Save my settings", "cfg_autosave", var("cfg_autosave") != "0", "At every change", "Only when I ask"),
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
             pick("interface", "New versions of QWNext", "cl_update", var("cl_update"), {{"Off", "0"}, {"Install by itself", "1"}, {"Ask me", "2"}}),
+            step("cfgs", "Import from ezQuake or unezQuake", m.t("Choose the file"), "", "cfg_import"),
+            [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
+            step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             pick("video", "Light of the map", "gl_modulate", var("gl_modulate"), {{"Darker", "0.7"}, {"As the map is", "1"}, {"Brighter", "1.5"}, {"Much brighter", "2"}, {"Brightest", "3"}}),
@@ -1509,11 +1864,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("mundo", "Fog: color in the air", "r_fx_fog_color_air", "\"" + var("r_fx_fog_color_air") + "\"", {{"Dust", "\"153 128 103\""}, {"Mist", "\"150 160 170\""}, {"Night", "\"20 24 40\""}, {"Swamp", "\"70 90 50\""}, {"Hell", "\"110 30 10\""}}),
             toggle("video", "Map in screenshot names", "sshot_autoname", var("sshot_autoname") != "0", "On", "Off"),
             pick("video", "When you switch window", "vid_minimize_on_focus_loss", var("vid_minimize_on_focus_loss"), {{"Automatic", ""}, {"Minimize", "1"}, {"Stay open", "0"}}),
+            toggle("video", "Download the map a demo needs", "demo_getmaps", var("demo_getmaps") != "0", "On", "Off"),
+            pick("video", "Frames per second of a demo's video", "demo_capture_fps", var("demo_capture_fps"), {{"30", "30"}, {"60", "60"}, {"120", "120"}}),
             pick("video", "Screenshots saved as", "sshot_format", var("sshot_format"), {{"PNG", "png"}, {"JPG", "jpg"}, {"TGA", "tga"}}),
             pick("video", "Contrast", "v_contrast", var("v_contrast"), {{"Normal", "1"}, {"A little", "1.2"}, {"More", "1.5"}, {"Strong", "2"}}),
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
             toggle("video", "Slow down when unfocused", "sys_inactivesleep", var("sys_inactivesleep") != "0", "On", "Off"),
             toggle("som", "Sound when unfocused", "sys_inactivesound", settings.inactiveSound, "On", "Muted"),
+            pick("interface", "QTV delay", "qtv_buffertime", var("qtv_buffertime"), {{"Half a second", "0.5"}, {"1 second", "1"}, {"3 seconds", "3"}, {"6 seconds", "6"}}),
             pick("interface", "When a demo ends", "demo_autoplay", var("demo_autoplay"), {{"Stay at the score", "0"}, {"Next in the folder", "1"}, {"Play it again", "2"}}),
             pick("interface", "Record my matches", "match_auto_record", var("match_auto_record"), {{"Off", "0"}, {"Kept if I save", "1"}, {"Always", "2"}}),
             toggle("interface", "Picture of the final score", "match_auto_sshot", var("match_auto_sshot") != "0", "On", "Off"),
@@ -1526,11 +1884,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "_con_notifylines " + std::to_string(std::min(16, settings.notifyLines + 1))),
             step("interface", "Console height", std::to_string(settings.conSize) + "%", "scr_consize " + num(std::max(10, settings.conSize - 5) / 100.f, "%.2f"),
                  "scr_consize " + num(std::min(100, settings.conSize + 5) / 100.f, "%.2f")),
-            step("interface", "Console opacity", std::to_string(settings.conAlpha) + "%", "scr_conalpha " + num(std::max(0, settings.conAlpha - 5) / 100.f, "%.2f"),
-                 "scr_conalpha " + num(std::min(100, settings.conAlpha + 5) / 100.f, "%.2f")),
+            bar("interface", "Console opacity", "scr_conalpha", settings.conAlpha / 100.f, 1),
             pick("interface", "Names in death messages", "scr_coloredfrags", var("scr_coloredfrags"), {{"Plain", "0"}, {"Shirt color", "1"}, {"Friend and enemy", "2"}}),
             toggle("interface", "Messages: no weapon", "ignore_no_weapon", var("ignore_no_weapon") != "0", "Hidden", "Shown"),
             toggle("interface", "Messages: not enough ammo", "ignore_not_enough_ammo", var("ignore_not_enough_ammo") != "0", "Hidden", "Shown"),
+            toggle("hud", "Tell when the server stops answering", "scr_netwarning", var("scr_netwarning") != "0", "On", "Off"),
             pick("hud", "Net graph", "r_netgraph", var("r_netgraph"), {{"Off", "0"}, {"Graph", "1"}, {"Graph and numbers", "2"}}),
             pick("hud", "Net graph corner", "r_netgraph_corner", var("r_netgraph_corner"), {{"Bottom right", "0"}, {"Bottom left", "1"}, {"Top right", "2"}, {"Top left", "3"}}),
             pick("hud", "Net graph size", "r_netgraph_scale", var("r_netgraph_scale"), {{"75%", "0.75"}, {"100%", "1"}, {"125%", "1.25"}, {"150%", "1.5"}}),
@@ -1596,8 +1954,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, "", false, "game:textures/charsets/" + c + ".png", "letters"});
                 return s;
             }()),
-            pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}}),
+            pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),
         };
+        if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
         {   // the player's sets of map textures, a row for each map that has any, under the art of the map
             std::vector<Opt> rows;
             std::vector<std::string> maps;
@@ -1653,8 +2012,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
         }
-        o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", settings.modelArt.empty(), m.t("Forget choices")}}));
-        o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        if (m.museum) {
+            std::erase_if(o, [](const Opt& row) { return (row.cmd == "crosshairimage" || row.cmd == "gl_consolefont") && row.swatches.empty(); });  // no pictures in this folder
+            o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", false, m.t("Forget choices")}}));
+            o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
+        }
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Quake's own"), "", 0}};
             for (const WeaponSkin& s : m.skins)
@@ -1679,7 +2041,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Strafe left", "+moveleft"}, {"Strafe right", "+moveright"}, {"Axe", "impulse 1"}, {"Shotgun", "impulse 2"},
             {"Super shotgun", "impulse 3"}, {"Nailgun", "impulse 4"}, {"Super nailgun", "impulse 5"}, {"Grenade launcher", "impulse 6"},
             {"Rocket launcher", "impulse 7"}, {"Lightning gun", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
-            {"Zoom (hold)", "+zoom"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
+            {"Zoom (hold)", "+zoom"}, {"Walk (hold)", "+speed"}, {"Turning keys and mouse go sideways (hold)", "+strafe"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
             {"Turn left", "+left"}, {"Turn right", "+right"}, {"Look up", "+lookup"}, {"Look down", "+lookdown"}, {"Look straight ahead", "centerview"}, {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
             {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
             {"Team: report status", "tp_msgreport"}, {"Team: item taken", "tp_msgtook"}, {"Team: lost the place", "tp_msglost"}, {"Team: point at", "tp_msgpoint"},
@@ -1726,33 +2088,114 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const auto& a : kActions) listed |= line == a.second;
             if (!listed) o.push_back({"controles", m.t("Key") + " " + key, line, "unbind " + key, "", "", false});
         }
+        // Where every row goes: the sections in the order of the menu, their blocks and the commands in each. A row is found by
+        // its command, whatever section it was made for; "*" takes those of the section that are named nowhere.
+        struct Block { const char *tab, *title; std::vector<std::string> cmds; };
+        static const std::vector<Block> kBlocks = {
+            {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "*"}},
+            {"jogador", "", {"name", "team", "color", "skin", "*"}},
+            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_pitch", "m_accel"}},
+            {"controles", "Moving", {"cl_run", "+forward", "+back", "+moveleft", "+moveright", "+jump", "+speed", "+moveup", "+movedown"}},
+            {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe"}},
+            {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "kill", "reconnect", "screenshot", "toggleconsole"}},
+            {"controles", "Messages to the team", {"tp_msgreport", "tp_msgtook", "tp_msglost", "tp_msgpoint", "tp_msgsafe", "tp_msghelp", "tp_msgcoming", "tp_msgneed", "tp_msgenemypwr", "tp_msgyesok", "tp_msggetquad", "tp_msggetpent", "tp_msgquaddead", "tp_msgutake", "tp_msgwaiting", "tp_msgslipped", "tp_msgreplace", "tp_msgtrick"}},
+            {"controles", "Other keys", {"*", "+left", "+right", "+lookup", "+lookdown", "centerview", "+strafe"}},
+            {"controles", "Fine points", {"cl_smartjump", "cl_smartspawn", "cl_socd", "cl_safestrafe", "sys_disablewinkeys", "sys_disable_alt_enter"}},
+            {"mira", "", {"*"}},
+            {"time", "Model colors", {"teamcolor", "enemycolor", "r_teamskincolor", "r_enemyskincolor", "r_skincolormode", "r_fullbrightskins"}},
+            {"time", "Skins", {"noskins", "teamforceskins", "enemyforceskins", "*"}},
+            {"time", "Messages to the team", {"tp_tooksilent", "tp_pointsilent", "tp_loc_color"}},
+            {"video", "Graphics", {"gfx_preset", "video_test", "r_newart"}},
+            {"video", "Screen", {"fullscreen", "vid_width", "vid_displayfrequency", "vsync", "vid_displaynumber", "vid_win_borderless"}},
+            {"video", "Picture", {"fov", "fov_natural_scale", "gamma", "v_contrast", "gl_modulate"}},
+            {"video", "FPS", {"cl_maxfps", "fps_match", "renderscale", "r_fsr", "r_lowlatency", "vid_vulkan_device", "sys_highpriority", "sys_inactivesleep"}},
+            {"video", "Sharpness", {"r_msaa", "vid_framebuffer_fxaa", "r_anisotropy", "gl_texturemode", "gl_max_size", "*"}},
+            {"video", "Window", {"vid_win_save_pos", "vid_win_save_size", "vid_minimize_on_focus_loss", "vid_flashonactivity", "cl_window_caption"}},
+            {"mundo", "Textures", {"art_download", "gl_miptexlevel", "gl_lumatextures", "gl_loadlitfiles", "texturepack", "*"}},
+            {"mundo", "To see better", {"r_fullbright", "gl_outline", "gl_outline_use_player_color", "r_drawflat", "r_drawflat_mode", "r_floorcolor", "r_wallcolor"}},
+            {"mundo", "Water, sky and fog", {"r_refraction", "r_wateralpha", "v_contentblend", "r_fastturb", "gl_caustics", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_underwatercolor", "r_sky3d", "r_skyname", "r_fastsky", "r_skycolor", "gl_weather_rain", "r_fx_fog", "r_fx_fog_density", "r_fx_fog_color_air"}},
+            {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
+            {"arsenal", "Look of the weapons", {"*"}},
+            {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
+            {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
+            {"arsenal", "Shots in flight", {"cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
+            {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
+            {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
+            {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
+            {"efeitos", "Quad and pentagram", {"gl_powerupshells", "r_powerupglow_scale"}},
+            {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "cl_bob", "cl_rollangle", "v_viewheight"}},
+            {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
+            {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},
+            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "hud_pictures", "hud_editor"}},
+            {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
+            {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
+            {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
+            {"placar", "Frag list", {"r_tracker_scale", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
+            {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
+            {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood"}},
+            {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "ignore_no_weapon", "ignore_not_enough_ammo"}},
+            {"chat", "What you send", {"cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
+            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
+            {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
+            {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
+            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir"}},
+            {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
+            {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "*"}},
+            {"predicao", "Shown at once, without waiting for the server", {"cl_nopred", "cl_nopred_weapon", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_explosions", "cl_predict_weaponsound", "cl_predict_sound", "cl_predict_knockback", "cl_predict_teleport", "cl_predict_hook"}},
+            {"predicao", "Other players", {"cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
+            {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "cl_delay_packet_target", "cl_net_clientport"}},
+            {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Letters", {"ui_font", "gl_consolefont"}},
+            {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
+            {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
+            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update"}},
+            {"interface", "Files and links", {"sshot_format", "sshot_autoname", "register_qwurl_protocol", "*"}}};
+        static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
+            std::unordered_map<std::string, std::pair<size_t, size_t>> at;
+            for (size_t i = 0; i < kBlocks.size(); i++)
+                for (size_t k = 0; k < kBlocks[i].cmds.size(); k++) at[kBlocks[i].cmds[k] == "*" ? std::string("*") + kBlocks[i].tab : kBlocks[i].cmds[k]] = {i, k};
+            return at;
+        }();
         // The rows of the section on screen, or in a search those of every section that match it.
-        static const std::pair<const char*, const char*> kSections[] = {{"jogador", "Player"}, {"predicao", "Prediction"}, {"time", "Team and enemy"}, {"video", "Video"}, {"mundo", "Map and models"}, {"arsenal", "Arsenal"},
-            {"cores", "Map colors"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"mira", "Crosshair"}, {"controles", "Controls"}, {"som", "Sound"}, {"letras", "Fonts and charset"}, {"interface", "Interface"}};
-        std::vector<Opt> shown;
-        for (const auto& [tab, title] : kSections) {
-            if (m.cfgQuery.empty() && m.stab != tab) continue;
-            bool first = true;
-            for (Opt& row : o) {
-                if (row.tab != tab) continue;
-                if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
-                    std::istringstream line(row.inc.empty() ? row.dec : row.inc);
-                    line >> row.cmd;
-                    if (row.cmd == "capture") std::getline(line >> std::ws, row.cmd);
-                    else if (row.cmd == "edit") line >> row.cmd;
-                    else if (row.cmd == "unbind") row.cmd = row.dec;
-                }
-                if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
-                if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
-                    for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
-                if (!m.cfgQuery.empty() && !wordsMatch(row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(title), m.cfgQuery)) continue;
-                if (!m.cfgQuery.empty() && first) row.head = m.t(title);
-                first = false;
-                row.sel = !m.optSel.empty() && row.cmd + row.label == m.optSel;
-                shown.push_back(std::move(row));
+        static const std::unordered_map<std::string, const char*> kSections = {{"cfgs", "My configs"}, {"jogador", "Player"}, {"controles", "Controls"}, {"mira", "Crosshair"}, {"time", "Player models"}, {"video", "Video"},
+            {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scores"}, {"chat", "Messages"}, {"assistir", "Watch and demos"}, {"som", "Sound"},
+            {"predicao", "Connection"}, {"interface", "Interface"}};
+        std::vector<std::pair<std::pair<size_t, size_t>, Opt>> shown;
+        for (Opt& row : o) {
+            if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
+                std::istringstream line(row.inc.empty() ? row.dec : row.inc);
+                line >> row.cmd;
+                if (row.cmd == "capture") std::getline(line >> std::ws, row.cmd);
+                else if (row.cmd == "edit") line >> row.cmd;
+                else if (row.cmd == "unbind") row.cmd = row.dec;
             }
+            auto place = kPlaces.find(row.cmd);
+            if (place == kPlaces.end()) place = kPlaces.find("*" + row.tab);
+            if (place == kPlaces.end()) { std::fprintf(stderr, "qwnext: menu: no block for %s\n", row.cmd.c_str()); continue; }
+            const Block& block = kBlocks[place->second.first];
+            if (m.cfgQuery.empty() && m.stab != block.tab) continue;
+            if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
+            if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
+                for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
+            if (!m.cfgQuery.empty()) {
+                std::string all = row.label + ' ' + row.cmd + ' ' + row.hint + ' ' + m.t(kSections.at(block.tab)) + ' ' + m.t(block.title);
+                if (row.cmd == "gfx_preset") for (const Swatch& w : row.swatches) all += ' ' + w.text;
+                if (!wordsMatch(all, m.cfgQuery)) continue;
+            }
+            row.sel = !m.optSel.empty() && row.cmd + row.label == m.optSel;
+            shown.push_back({place->second, std::move(row)});
         }
-        o = std::move(shown);
+        std::stable_sort(shown.begin(), shown.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
+        o.clear();
+        for (size_t before = kBlocks.size(); auto& [place, row] : shown) {
+            const Block& block = kBlocks[place.first];
+            if (std::exchange(before, place.first) != place.first) {
+                row.head = m.t(block.title);
+                if (!m.cfgQuery.empty()) row.head = m.t(kSections.at(block.tab)) + (row.head.empty() ? "" : ": " + row.head);
+            }
+            o.push_back(std::move(row));
+        }
         m.showRows(std::move(o));
         if (m.scrollToOpt) {
             m.scrollToOpt = false;
@@ -1789,7 +2232,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (s.pingMs < 0 || s.map.empty()) continue;  // no map: a QTV or a proxy, nowhere to play
             ++answered;
             playing += static_cast<size_t>(s.players);
-            Row row{&s, s.addr.str(), false};
+            Row row{&s, s.named.empty() ? s.addr.str() : s.named, false};
             row.fav = favourite(row.addr);
             if (s.players > 0 && s.players < s.maxPlayers && (!best || s.pingMs < best->pingMs)) best = &s;
             if (held && place(row.addr) < static_cast<std::ptrdiff_t>(m.order.size())) { up.push_back(std::move(row)); continue; }
@@ -1816,6 +2259,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const std::string current = here(m.selected) ? m.selected : held && here(m.sel.addr) ? m.sel.addr : up.empty() ? "" : up[0].addr;
         if (!held) m.order.clear();
         for (size_t i = held ? m.order.size() : 0; i < std::min(up.size(), shown); i++) m.order.push_back(up[i].addr);
+        const auto stateText = [&](const std::string& state) {  // KTX: "Standby", "Countdown", "7 min left"
+            const size_t at = state.find("min left");
+            return at == std::string::npos ? m.t(state) : state.substr(0, at) + m.t("min left") + state.substr(at + 8);
+        };
         std::vector<Card> cards;
         Card sel;
         for (size_t i = 0; i < up.size(); ++i) {
@@ -1825,10 +2272,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (i >= shown && !isSel) continue;
             const auto w = watching(*s);
             Card c{row.addr, s->name.empty() ? row.addr : s->name, s->map, s->mode, std::to_string(s->players) + "/" + std::to_string(s->maxPlayers),
-                   std::to_string(s->pingMs) + " ms", s->roster, s->matchStatus, w ? std::to_string(w) : "",
+                   std::to_string(s->pingMs) + " ms", s->roster, stateText(s->matchStatus), w ? std::to_string(w) : "",
                    s->matchStatus.find("left") != std::string::npos || s->matchStatus.find("Countdown") != std::string::npos, isSel, row.fav, s->players > 0};
             const auto seats = s->rules.find("maxspectators");
             c.watch = seats != s->rules.end() && w < std::atoi(seats->second.c_str());  // a server that takes none does not say it
+            c.qtv = s->qtv;
             c.pingColor = s->pingMs < 40 ? "#5fd38a" : s->pingMs < 80 ? "#bfd159" : s->pingMs < 140 ? "#f2a640" : "#ff6b5e";
             const auto person = [](const ServerInfo::Person& p) { return Person{p.name, p.team, std::to_string(p.frags), std::to_string(p.ping), shirtCss(p.top), shirtCss(p.bottom)}; };
             if (tiles || isSel) c.shot = m.shotOf(s->map);
@@ -1903,7 +2351,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         std::string browse = browsing && !answered ? m.t("Querying servers...")
                            : servers.empty() ? m.t("No servers: check the network and click Refresh.")
                            : std::to_string(answered) + " " + m.t("servers") + ", " + std::to_string(playing) + " " + m.t("playing");
-        if (!home && answered && up.size() != answered) browse += "  ·  " + std::to_string(up.size()) + " " + m.t("in this search");
+        if (!home && answered && up.size() != answered) browse = std::to_string(up.size()) + " " + m.t("in this search") + "  ·  " + browse;  // first: a narrow window cuts the end
         if (!home && up.size() > kShown) browse += " (" + m.t("showing") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
@@ -1915,6 +2363,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
     sync(m.menuModel, "unsaved", m.unsaved, menu.unsaved);
     sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
+    if (!hud) sync(m.hudModel, "notify", m.notify, {}), sync(m.hudModel, "cross", m.cross, std::string());
     if (hud) {
         std::string rtc;
         if (settings.showClock) {
@@ -1944,9 +2393,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             sync(m.hudModel, "center", m.center, lines);
         }
         sync(m.hudModel, "labels", m.labels, hud->labels);
-        sync(m.hudModel, "museum", m.museum, hud->museum);
-        sync(m.hudModel, "museum_title", m.museumTitle, hud->museumTitle);
-        sync(m.hudModel, "museum_hint", m.museumHint, hud->museumHint);
         sync(m.hudModel, "score_title", m.scoreTitle, hud->scoreTitle);
         sync(m.hudModel, "score_info", m.scoreInfo, hud->scoreInfo);
         sync(m.hudModel, "score_move", m.scoreMove, hud->scoreMove);
@@ -2011,7 +2457,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const int it = hud->items;
         sync(m.hudModel, "armor_class", m.armorClass, std::string(it & 32768 ? "red" : it & 16384 ? "yellow" : it & 8192 ? "green" : ""));
         auto icon = [](const char* n) { return std::string("game:textures/hud/") + n + ".png"; };
-        sync(m.hudModel, "art", m.art, m.hasArt && settings.hudStyle == "placas");
+        sync(m.hudModel, "art", m.art, m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league"));
+        sync(m.hudModel, "flat", m.flat, settings.hudStyle == "league");
         sync(m.hudModel, "health_icon", m.healthIcon, icon(hud->health > 100 ? "mega" : "health"));
         sync(m.hudModel, "armor_icon", m.armorIcon, icon(it & 32768 ? "armor_red" : it & 16384 ? "armor_yellow" : "armor_green"));
         std::string shot;
@@ -2068,16 +2515,24 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "match_ending", m.matchEnding, hud->matchEnding);
         sync(m.hudModel, "match_note", m.matchNote, m.t(hud->matchNote.c_str()));
         sync(m.hudModel, "match_watching", m.matchWatching, hud->watching);
+        sync(m.hudModel, "free_camera", m.freeCamera, hud->freeCamera);
     }
     const bool cast = hud && hud->cast.on && !menu.open;
     sync(m.hudModel, "bc_on", m.cast.on, cast);
     if (cast) {
         const HudState::Cast& c = hud->cast;
         sync(m.hudModel, "bc_ending", m.cast.ending, c.ending);
+        sync(m.hudModel, "bc_off", m.cast.off, c.off);
         sync(m.hudModel, "bc_a", m.cast.a, c.a);
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
+        sync(m.hudModel, "bc_views", m.cast.views, c.views);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
+        std::vector<HudState::Cast::Mark> marks = c.marks;  // the list only grows, with hidden ones at the end: RmlUi complains of each row of a shorter one
+        if (marks.size() < m.cast.marks.size()) marks.resize(m.cast.marks.size(), {"off", "", "0", "0", "#ffffff", "none"});
+        sync(m.hudModel, "bc_marks", m.cast.marks, marks);
+        sync(m.hudModel, "bc_mapimage", m.cast.mapImage, c.mapImage);
+        sync(m.hudModel, "bc_heat", m.cast.heatImage, c.heatImage);
         sync(m.hudModel, "bc_time", m.cast.time, c.time);
         sync(m.hudModel, "bc_map", m.cast.map, c.map);
         sync(m.hudModel, "bc_pov", m.cast.pov, c.pov);
@@ -2098,8 +2553,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     const bool atBottom = log && log->GetScrollTop() + log->GetClientHeight() >= log->GetScrollHeight() - 2;
     bool newLines = false;
     if (console.open) {
-        sync(m.conModel, "input", m.conInput, console.input);
-        // ponytail: the last 40 lines are shown, no scrollback paging yet
+        sync(m.conModel, "input", m.conInput, consoleHead(console));
+        sync(m.conModel, "after", m.conAfter, console.input.substr(console.cursor()));
         const auto tail = consoleTail(console);
         newLines = tail != m.conLines;
         sync(m.conModel, "lines", m.conLines, tail);
@@ -2114,6 +2569,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     }
     if (!console.open && m.conDoc->IsVisible()) m.conDoc->Hide();
     m.ui->render(out);
+    for (const std::string& name : m.dropped) Rml::ReleaseTexture(name);
+    m.dropped.clear();
 }
 
 void Screens::showConsole(const Console& console) {
@@ -2127,11 +2584,16 @@ void Screens::showConsole(const Console& console) {
     // opening: current lines, layout, then the newest line, all before the rest of this event batch is routed
     const auto tail = consoleTail(console);
     sync(m.conModel, "lines", m.conLines, tail);
-    sync(m.conModel, "input", m.conInput, console.input);
+    sync(m.conModel, "input", m.conInput, consoleHead(console));
+    sync(m.conModel, "after", m.conAfter, console.input.substr(console.cursor()));
     if (!d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     d->PullToFront();
     m.ui->context().Update();
     if (Rml::Element* log = d->GetElementById("log")) log->SetScrollTop(log->GetScrollHeight());
+}
+
+void Screens::scrollConsole(int pages) {
+    if (Rml::Element* log = impl_->conDoc->GetElementById("log")) log->SetScrollTop(log->GetScrollTop() + static_cast<float>(pages) * log->GetClientHeight() * 0.8f);
 }
 
 bool Screens::consoleShown() const {
@@ -2162,6 +2624,7 @@ void Screens::Impl::makeMaps(const std::string& typed) {
     struct Known { const char *name, *title, *mode; };
     static const Known kKnown[] = {  // the usual ones first, in this order
         {"museum", "Old and new models", "models"},  // our own hall (client/gallery.h)
+        {"undertow", "Undertow, our own", "4on4"},
         {"dm3", "The Abandoned Base", "4on4"}, {"dm2", "Claustrophobopolis", "4on4"}, {"e1m2", "Castle of the Damned", "4on4"}, {"schloss", "Schloss Adler, by Zaka", "4on4"}, {"phantombase", "Phantom Base", "4on4"}, {"cmt4", "Andromeda Nine, by Slayer", "4on4"},
         {"aerowalk", "Aerowalk", "1on1"}, {"ztndm3", "Blood Run", "1on1"}, {"dm4", "The Bad Place", "1on1"}, {"dm6", "The Dark Zone", "1on1"}, {"bravado", "Bravado, by foogs", "1on1"}, {"skull", "Skull Hunt, by Zaka", "1on1"}, {"metron", "Megatron, by alice", "1on1"}, {"catalyst", "The Catalyst, by thct", "1on1"},
         {"toxicity", "Toxicity, by thefury", "1on1"}, {"shifter", "Shifter, by foogs", "1on1"}, {"pocket", "Pocket Infinity", "1on1"}, {"povdmm4", "DMM4 Arena, by Povo-Hat", "dmm4"}, {"obsidian", "Obsidian, by queen", "4on4"}, {"dad2", "Dad's Playground 2", "1on1"}, {"sacredb1", "Sacred", ""}, {"rwild", "Running Wild, by qurnel", ""}, {"genocide", "XL Genocide Crush", ""}, {"nova", "Nova, by alice", ""}, {"outpost", "The Outpost, by Bugsy", ""},
@@ -2237,7 +2700,8 @@ static std::string rowRml(const Opt& o) {
         const Swatch& s = o.swatches[i];
         const std::string n = " n=\"" + std::to_string(i) + "\"";
         const bool gun = s.look == "gun";
-        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}}) + ">";
+        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}, {"seg", s.look == "seg"}}) + ">";
+        if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
         if (gun || s.look == "hud") {
             r += "<hudset" + n + cls({{"gun", gun}, {"locked", s.locked}, {"on", s.on}}) + "><pics>";
             for (const std::string& p : s.pics) r += "<piece><img src=\"" + e(p) + "\"/></piece>";
@@ -2251,6 +2715,7 @@ static std::string rowRml(const Opt& o) {
         r += "</sw>";
     }
     const std::string value = e(o.value);
+    if (o.bar) r += "<span class=\"cfg-value\">" + value + "</span>";
     if (!o.id.empty()) r += "<button n=\"inc\" id=\"" + e(o.id) + "\"" + cls({{"toggle", true}, {"on", o.on}}) + ">" + value + "</button>";
     else if (o.dec.empty() && !o.inc.empty()) r += "<button n=\"inc\" class=\"cfg-edit\">" + value + "</button>";
     if (!o.dec.empty() && !o.inc.empty()) r += "<button n=\"dec\" class=\"step\">−</button>";
@@ -2261,6 +2726,7 @@ static std::string rowRml(const Opt& o) {
 
 void Screens::Impl::RowClick::ProcessEvent(Rml::Event& ev) {
     Rml::Element *host = ev.GetCurrentElement(), *at = ev.GetTargetElement();
+    if (!at || (ev.GetType() == "mouseover" && held.empty()) || (ev.GetType() != "click") != (at->GetTagName() == "seg")) return;
     std::string n;
     for (; at && at->GetParentNode() != host; at = at->GetParentNode())
         if (n.empty()) n = at->GetAttribute<Rml::String>("n", "");
@@ -2269,6 +2735,8 @@ void Screens::Impl::RowClick::ProcessEvent(Rml::Event& ev) {
         if (host->GetChild(i) != at) continue;
         const Opt& o = m->opts[static_cast<size_t>(i)];
         const size_t k = static_cast<size_t>(std::atoi(n.c_str()));
+        if (ev.GetType() == "mousedown") held = o.cmd + o.label;
+        else if (ev.GetType() == "mouseover" && held != o.cmd + o.label) return;
         m->command = n == "inc" ? o.inc : n == "dec" ? o.dec : k < o.swatches.size() ? o.swatches[k].cmd : std::string();
         m->optsFresh = 4;
         return;
@@ -2281,7 +2749,7 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
     if (!host->HasAttribute("wired")) {  // the first time, or another theme's page
         host->SetAttribute("wired", true);
         rowClick.m = this;
-        host->AddEventListener("click", &rowClick);
+        for (const char* what : {"click", "mousedown", "mouseover"}) host->AddEventListener(what, &rowClick);
     }
     const bool fresh = host->GetNumChildren() != static_cast<int>(opts.size());
     while (host->GetNumChildren() > static_cast<int>(now.size())) host->RemoveChild(host->GetLastChild());
@@ -2294,12 +2762,14 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
             Opt same = opts[i];
             same.sel = now[i].sel;
             bool alike = same.swatches.size() == now[i].swatches.size() && !same.swatches.empty();
+            if (same.bar && now[i].bar) same.value = now[i].value;
             for (size_t k = 0; alike && k < same.swatches.size(); k++) same.swatches[k].on = now[i].swatches[k].on, same.swatches[k].cmd = now[i].swatches[k].cmd;
             Rml::ElementList buttons;
             if (alike && same == now[i]) item->GetElementsByTagName(buttons, "sw");
             if (alike && buttons.size() == same.swatches.size()) {
                 for (size_t k = 0; k < buttons.size(); k++)
                     if (Rml::Element* b = buttons[k]->GetFirstChild()) b->SetClass("on", now[i].swatches[k].on);
+                if (Rml::Element* v = now[i].bar ? item->QuerySelector(".cfg-value") : nullptr) v->SetInnerRML(Rml::StringUtilities::EncodeRml(now[i].value));
                 if (Rml::Element* row = item->QuerySelector(".cfg-row")) row->SetClass("sel", now[i].sel);
                 continue;
             }
@@ -2312,9 +2782,20 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
 
 void Screens::setPage(const std::string& page) { impl_->optsFresh = 4; sync(impl_->menuModel, "page", impl_->page, page); }
 
-void Screens::setDemos(std::vector<DemoFile> demos) {
+void Screens::setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> runs) {
+    const auto at = std::find_if(courses.begin(), courses.end(), [](const JumpCourse& j) { return j.sel; });
+    sync(impl_->menuModel, "jump_now", impl_->jumpNow, at == courses.end() ? JumpCourse{} : *at);
+    sync(impl_->menuModel, "jump_runs", impl_->jumpRuns, std::move(runs));
+    impl_->allJumps = std::move(courses);
+    impl_->filterJumps();
+}
+
+void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {
     impl_->allDemos = std::move(demos);
     impl_->filterDemos();
+    impl_->demoHub = hub;
+    impl_->menuModel.DirtyVariable("demo_hub");
+    if (hub) return;
     const auto& all = impl_->allDemos;
     impl_->recent.assign(all.begin(), all.begin() + static_cast<long>(std::min<size_t>(all.size(), 4)));
     impl_->menuModel.DirtyVariable("recent");
@@ -2336,12 +2817,62 @@ void Screens::setWatch(const WatchState& w) {
     };
     char speed[24];
     std::snprintf(speed, sizeof speed, "%gx", w.speed);
-    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed};
+    WatchView v{w.live || w.demo, w.live, w.demo, w.automatic, w.free, w.paused, w.title, clock(w.time), clock(w.length), speed, w.canSplit, w.views, w.director, w.views > 1 ? w.split : "", w.hud, w.heat, w.xray, w.map3d};
+    std::vector<Piece2> pieces;
+    for (const auto& [id, name] : {std::pair{"score", "Score"}, {"clock", "Clock"}, {"feed", "Kills"}, {"team", "Teams"}, {"stats", "Health"}, {"weapons", "Weapons"}, {"ammo", "Ammo"}, {"powerup", "Powerups"}, {"pov", "Name"}, {"map", "Map"}})
+        pieces.push_back({m.t(name), std::string("viewer_hud ") + id, w.hudOff.find(std::string(" ") + id + " ") == std::string::npos});
+    sync(m.menuModel, "hud_pieces", m.hudPieces, pieces);
     std::vector<Segment> line;
     for (int k = 0; w.demo && w.length > 0 && k < 40; k++) line.push_back({"demo_jump " + std::to_string(static_cast<int>(w.length * k / 40)), w.time >= w.length * k / 40});
     sync(m.menuModel, "watch", m.watch, v);
     sync(m.menuModel, "watch_players", m.watchPlayers, w.players);
+    std::vector<Moment> moments;
+    if (w.moments && !line.empty()) {
+        std::vector<int> count(line.size());
+        for (const DemoDeath& d : w.moments->deaths) count[std::min(static_cast<size_t>(std::max(d.time, 0.0) / w.length * static_cast<double>(line.size())), line.size() - 1)]++;
+        const int most = std::max(1, *std::max_element(count.begin(), count.end()));
+        for (size_t k = 0; k < line.size(); k++) line[k].high = std::to_string(4 + 34 * count[k] / most) + "dp";
+        for (const DemoMoment& e : w.moments->moments) {
+            char left[24];
+            std::snprintf(left, sizeof left, "%.2f%%", std::clamp(e.time / w.length, 0.0, 1.0) * 100);
+            const char* name = e.kind == 'q' ? "Quad" : e.kind == 'p' ? "Pentagram" : e.kind == 'r' ? "Ring" : e.kind == 'm' ? "Mark" : "";
+            std::string what = m.t(name);
+            if (e.frags) what += (what.empty() ? "" : ", ") + std::to_string(e.frags) + " " + m.t(e.frags == 1 ? "frag" : "frags");
+            moments.push_back({"demo_jump_moment " + std::to_string(moments.size()), clock(e.time), std::string(1, e.kind), e.who, what, left, w.time >= e.time});
+        }
+    }
     sync(m.menuModel, "segments", m.segments, line);
+    std::vector<Moment> events;
+    std::vector<Moment> ticks;
+    if (w.moments && !line.empty())
+        for (const DemoTaken& t : w.moments->taken) {
+            const ItemKind& item = kItemKinds[t.item];
+            const std::string key = item.key;
+            char left[24];
+            std::snprintf(left, sizeof left, "%.2f%%", std::clamp(t.time / w.length, 0.0, 1.0) * 100);
+            const char* name = key == "ra" ? "Red armour" : key == "ya" ? "Yellow armour" : key == "ga" ? "Green armour" : key == "mh" ? "Mega health" : key == "rl" ? "Rocket launcher" : "Lightning gun";
+            Moment e{"demo_jump " + std::to_string(std::max(0, static_cast<int>(t.time) - 3)), clock(t.time), "i-" + key, t.who, m.t(name), left, w.time >= t.time};
+            if (key == "ra" || key == "mh") ticks.push_back(e);
+            if (m.eventKind == "items") events.push_back(std::move(e));
+        }
+    sync(m.menuModel, "item_ticks", m.itemTicks, ticks);
+    if (m.eventKind == "items") {}
+    else if (m.eventKind.empty()) events = moments;
+    else if (w.moments && !line.empty()) {
+        std::string me;
+        for (const WatchState::Player& p : w.players) if (p.on) me = p.name;
+        for (size_t k = 0; k < w.moments->deaths.size(); k++) {
+            const auto& [time, how] = w.moments->deaths[k];
+            if (m.eventKind == "mine" && (me.empty() || (how.killer != me && how.victim != me))) continue;
+            std::string gun = how.weapon;
+            if (gun.size() < 4 && gun != "axe") for (char& ch : gun) if (ch >= 'a' && ch <= 'z') ch = static_cast<char>(ch - 32);
+            const std::string whom = how.killer.empty() || how.suicide ? "" : how.victim.empty() ? m.t("teammate") : how.victim;
+            events.push_back({"demo_jump_kill " + std::to_string(k), clock(time), m.eventKind == "mine" && how.killer != me ? "p" : "k",
+                              how.killer.empty() ? how.victim : how.killer, gun + (gun.empty() || whom.empty() ? "" : "  ") + whom, "", w.time >= time});
+        }
+    }
+    sync(m.menuModel, "moments", m.moments, moments);
+    sync(m.menuModel, "events", m.events, events);
 }
 void Screens::moveDemo(int by) {
     Impl& m = *impl_;
@@ -2371,6 +2902,7 @@ void Screens::search(const std::string& typed) {
 }
 bool Screens::searchBack(bool all) {
     std::string& q = impl_->typed();
+    if (all && impl_->page == "settings" && !impl_->cfgNaming.empty()) { impl_->nameConfig(""); return true; }
     if (q.empty()) return false;
     if (all) q.clear();
     else popUtf8(q);
@@ -2406,6 +2938,11 @@ std::string Screens::optionLine(int dir) const {
     for (const Opt& o : impl_->opts) {
         if (!o.sel) continue;
         const int n = static_cast<int>(o.swatches.size());
+        if (o.bar) {  // full up to where it is, and it stops at both ends
+            int at = 0;
+            for (int i = 1; i < n; i++) if (o.swatches[i].on) at = i;
+            return o.swatches[std::clamp(at + dir, 0, n - 1)].cmd;
+        }
         for (int i = 0; i < n; i++)
             if (o.swatches[i].on) return o.swatches[(i + dir + n) % n].cmd;
         return n ? o.swatches[0].cmd : dir < 0 && !o.dec.empty() ? o.dec : o.inc;
@@ -2429,6 +2966,21 @@ std::string Screens::translated(const std::string& english) const { return impl_
 void Screens::setDisplay(Display d) { impl_->display = std::move(d); }
 void Screens::setCapture(const std::string& command) { impl_->capture = command; }
 
+void Screens::dropPicture(const std::string& name) { impl_->dropped.push_back("wad:" + name); }
+
+void Screens::showViewer(bool on) {
+    Rml::ElementDocument* d = impl_->viewerDoc;
+    if (on && !d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (!on && d->IsVisible()) d->Hide();
+}
+
+bool Screens::overViewer(float x, float y) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    const Rml::Element* e = ctx.GetHoverElement();
+    return impl_->viewerDoc->IsVisible() && e && e != impl_->viewerDoc && e->GetOwnerDocument() == impl_->viewerDoc;
+}
+
 void Screens::hover(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();
     ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
@@ -2446,6 +2998,8 @@ void Screens::button(float x, float y, bool down) {
 }
 
 void Screens::wheel(float dy) { impl_->ui->context().ProcessMouseWheel(-dy, 0); }
+
+void Screens::release() { impl_->rowClick.held.clear(); }
 
 Menu::Action Screens::click(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();
@@ -2468,7 +3022,22 @@ bool centre(Rml::Element* e, float& x, float& y) {
 }
 }  // namespace
 
+bool Screens::logoBox(float& x, float& y, float& side) const {
+    if (!impl_->menuDoc->IsVisible() || impl_->artVisible || !impl_->updState.empty()) return false;
+    Rml::Element* e = impl_->menuDoc->GetElementById("brand");
+    if (!e) e = impl_->menuDoc->GetElementById("logo");
+    if (!e || !e->IsVisible(true)) return false;
+    const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
+    constexpr float kAspect = 2.6f;  // of logo.png and logo-next.png (tools/art/logo.py)
+    side = std::min(size.y, size.x / kAspect);
+    x = p.x + (size.x - side * kAspect) / 2, y = p.y + (size.y - side) / 2;
+    return side > 8;
+}
+
+void Screens::setLogoModel(bool on) { sync(impl_->menuModel, "logo_model", impl_->logoModel, on); }
+
 bool Screens::figureBox(float& x, float& y, float& w, float& h) const {
+    if (impl_->artVisible || !impl_->updState.empty()) return false;
     Rml::Element* e = impl_->menuDoc->IsVisible() ? impl_->menuDoc->GetElementById("hm-figure") : nullptr;
     if (!e || !e->IsVisible(true)) return false;
     const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);

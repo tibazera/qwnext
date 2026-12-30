@@ -32,6 +32,7 @@ public:
     Trace trace(const std::vector<Physent>& ents, const float start[3], const float end[3]) const;  // hull 1
     Trace traceLine(const std::vector<Physent>& ents, const float start[3], const float end[3]) const;  // hull 0: a point
     size_t models() const { return heads_.size(); }
+    std::array<uint8_t, 4> ambient(const float p[3]) const;  // how loud water, wind, slime and lava are here (s_ambientlevel), as the map says
     bool bounds(int model, float mins[3], float maxs[3]) const;  // as the map has them; false without such a model
 
 private:
@@ -39,6 +40,7 @@ private:
     struct Node { int plane; int child[2]; };  // child < 0: contents
     std::vector<Plane> planes_;
     std::vector<Node> hull0_, clip_;
+    std::vector<std::array<std::array<uint8_t, 4>, 2>> ambient_;  // of the leaves of each hull0_ node
     std::vector<int> heads_, heads0_;  // hull 1 head clipnode and hull 0 head node of each model
     std::vector<std::array<float, 6>> bounds_;  // of each model: mins, maxs
     int box_ = kContentsEmpty;         // hull 1 head of a player's box

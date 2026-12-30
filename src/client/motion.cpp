@@ -112,7 +112,10 @@ void Motion::take(const SvcParser& p, const View& v, int newest, int players) {
             if (v.scale && moves.maxspeed > 0) k.late *= std::min(1.0f, (std::fabs(vel[0]) + std::fabs(vel[1]) + std::fabs(vel[2])) / moves.maxspeed);
         }
         if (s && !p.paused) {  // far enough for the next packet to be lost
-            if (!solids) solids = solidsOf(p);
+            if (!solids) {
+                solids = solidsOf(p);
+                solids->ents.insert(solids->ents.end(), v.lifts.begin(), v.lifts.end());
+            }
             k.leg = static_cast<float>(std::clamp((packet_ - k.t - k.late + 2 * step_) / 2, 0.01, 0.05));
             Usercmd u;
             PmoveState m = pmoveState(p, *s);

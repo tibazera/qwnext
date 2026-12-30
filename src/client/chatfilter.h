@@ -44,6 +44,10 @@ struct ServerPrint {
     std::string text;
 };
 
+// "#0:qtv_say:#12:bob: hi", how a QTV passes on the chat of who watches: "[QTV] bob: hi", or "[QTV to the game] bob: hi".
+// Anything else comes back as it was.
+std::string qtvChat(const std::string& text);
+
 struct ChatLine {
     enum Kind { kNone, kAll, kTeam, kSpec } kind = kNone;
     int slot = -1;

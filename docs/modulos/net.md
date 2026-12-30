@@ -15,6 +15,10 @@
 
 Funciona em Linux e Windows; IPv6 não existe.
 
+### Porta fixa (`cl_net_clientport`)
+
+0 (padrão) deixa o sistema escolher. Com um número, os pacotes saem sempre dessa porta UDP (`UdpSocket::bindPort`), o que serve a quem tem uma regra no roteador; a melhor rota deixa de ser procurada, pois ela funciona trocando de porta. Se outro programa já usa a porta, a conexão segue por outra e o console avisa. Na importação de uma cfg do ezQuake, 27001 é ignorado: é o padrão que ele grava em todo arquivo.
+
 ### Melhor rota (`Routes`, `cl_portpingprobe_enable`)
 
 Roteadores no caminho dividem os pacotes entre vários enlaces conforme endereço e porta. Por isso a mesma máquina pode ter pings diferentes para o mesmo servidor, só mudando a porta local. Com `cl_portpingprobe_enable 1` (menu Player, "Look for the best route when connecting"; padrão 0), a thread da conexão testa antes de pedir o desafio:
@@ -78,6 +82,7 @@ O cabeçalho recebido do servidor tem 8 bytes (sequência e ack) e não traz qpo
   - Resposta de um master (`\xff\xff\xff\xffd\n` seguido de entradas de 6 bytes, IP e porta já em ordem de rede): os endereços entram na lista sem repetição, até 1024.
   - Resposta de um servidor (`\xff\xff\xff\xffn` com o serverinfo e uma linha por jogador): preenche `ServerInfo`. O ping é o tempo entre o `status` enviado e a resposta.
 - **Fronteira de confiança (revisão do Codex):** a resposta do master precisa ter o enquadramento exato (`d\n` + múltiplos de 6 bytes), e só passam IPv4 públicos unicast (nada de 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, multicast, broadcast, 192.0.0/24, as TEST-NETs ou 198.18/15). Linhas de jogador acima de `maxclients` invalidam a resposta. A lista é indexada por endereço (`unordered_map`), então cada datagrama custa O(1) por entrada. O socket novo de cada `refresh` envia antes de o antigo fechar, para o SO não devolver a porta antiga. Um `status` só vale com serverinfo começando em `\` e `maxclients` entre 1 e 255 (`from_chars`, campo inteiro); linhas de jogador precisam de nome entre aspas. Cada `refresh` abre um socket novo, para resposta atrasada de uma consulta antiga não cair na nova, e cada `poll` lê no máximo 256 datagramas.
+- **Favoritos:** `refresh(masters, favoritos)` consulta os favoritos sempre, mesmo sem resposta dos masters. Podem estar na rede local ou fora de qualquer master. Um favorito guardado por nome mantém o nome em `ServerInfo::named`.
 - **Ritmo:** no máximo 16 consultas `status` por `poll`. A atualização termina (`busy() == false`) 2,5 s depois da última consulta enviada.
 - **Campos:** `hostname`, `map` e o `status` do KTX (ex.: "Standby", "5 min left"); bytes de texto "vermelho" do QW viram ASCII. O modo sai de `maxclients` e `teamplay`: 2 jogadores dá `1on1`; sem teamplay, `ffa`; com teamplay, `2on2` (4), `4on4` (8) ou `team`. Espectadores (nome com prefixo `\s\`) não contam como jogadores.
 - **Detalhes:** a consulta é `status 23` (serverinfo, jogadores, espectadores e times). `ServerInfo::people` guarda nome, time, frags, ping e se assiste; `rules`, o serverinfo inteiro. O `mode` que o KTX informa vale mais que o deduzido.
@@ -93,6 +98,7 @@ Em `tests/test_main.cpp`:
 ## 4. Limites conhecidos e próximos passos
 - Não há fragmentação de pacotes grandes. O QW 28 não usa; o FTE negocia isso como `PROTOCOL_VERSION_FRAGMENT` ("FRAG"), que fica para depois do M1.
 - O byte de perda do `clc_move` leva a perda medida (`net().loss`), que o servidor repassa a todos: é o PL do nosso jogador no placar. Não contam como perda o pacote que o servidor segurou (choke) nem a resposta única a dois movimentos que saíram juntos (abaixo de 77 fps). Até 25/12/2026 ia sempre 0.
+- **`cl_delay_packet_target MS`** (0 a 155; menu Player, "Play with the ping of") segura o que chega até o ping dar esse valor, para igualar com quem está longe. **`cl_delay_packet MS`** (0 a 150) soma um valor fixo, metade em cada sentido. Os pacotes saem na ordem em que entraram (`hold`). A mudança é dita no chat e recusada durante a partida, como no ezQuake; falta o `_deviation`.
 - **`cl_c2sdupe 0..3`** (menu Player, "Send each move again") manda cada pacote de movimento de novo, contra perda. O servidor descarta a sequência repetida. Desligado por padrão: cada pacote já leva os três últimos movimentos.
 
 ## Envio regular (`cl_steadysend`)

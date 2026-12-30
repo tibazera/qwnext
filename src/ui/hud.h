@@ -40,6 +40,7 @@ struct HudState {
     bool match = false;  // hud_match: the strip at the top, with one side or two, the time, and what the match waits for
     Frags sideA, sideB;
     std::string matchTime, matchNote, watching;  // note: "Warmup" and the like; watching: whom the camera follows, "" when playing
+    bool freeCamera = false;  // watching a server, following nobody
     bool matchEnding = false;                    // the last minute, or past the limit
     struct Mate {  // hud_team: a teammate of the player shown
         std::string name, place, color;  // colour of the shirt
@@ -60,7 +61,21 @@ struct HudState {
             std::vector<Player> players;
             bool operator==(const Team&) const = default;
         };
+        struct Mark {  // on the small map (viewer_map)
+            std::string kind, text, left, top, color, turn;  // kind: its classes in broadcast.rml; turn: where a player looks, as a transform
+            bool operator==(const Mark&) const = default;
+        };
+        struct View {  // cl_multiview: the caption of one view
+            Player player;
+            std::string gun, color, left, top, width, height;  // its part of the screen, in percent
+            bool operator==(const View&) const = default;
+        };
+        std::vector<View> views;
+        std::string mapImage;  // "" = no small map
+        std::string heatImage;  // over it, "" = none (viewer_heat)
+        std::vector<Mark> marks;
         bool on = false, ending = false;
+        std::string off;  // viewer_hud: "no-PIECE " for each piece that is hidden
         Frags a, b;               // the two sides; b.frags "" = no such thing here
         std::string time, map, pov;
         std::vector<Team> teams;
@@ -77,11 +92,10 @@ struct HudState {
     std::string spectatorLabel;  // what stands before them, "" for our own word
     struct Label {  // scr_autoid: a player's name over their head, in window pixels
         std::string name, left, top;  // left/top as "123px"
+        std::string look = {};        // of the museum: "area", "rack", "aim", "use"
         bool operator==(const Label&) const = default;
     };
     std::vector<Label> labels;
-    std::string museumTitle, museumHint;  // map museum: what the player looks at, and what to press; "" = not there
-    std::vector<Label> museum;             // its looks: name, and in LEFT "aim", "use" or both
     struct Row {
         std::string name, team, frags, ping, pl, minutes, top, bottom;  // top/bottom: shirt and pants colours as #rrggbb
         bool me = false;                                  // the tracked or own player

@@ -4,6 +4,9 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <numeric>
+#include <set>
 #include <unordered_map>
 #include <utility>
 
@@ -132,7 +135,7 @@ std::optional<std::vector<MdlModel>> loadSprFrames(const std::vector<uint8_t>& d
             m.skinWidth = static_cast<uint32_t>(w);
             m.skinHeight = static_cast<uint32_t>(h);
             m.skin.assign(data.begin() + static_cast<std::ptrdiff_t>(r.p), data.begin() + static_cast<std::ptrdiff_t>(r.p + size_t(w) * h));
-            const float left = static_cast<float>(ox), right = static_cast<float>(ox + w), up = static_cast<float>(oy), down = static_cast<float>(oy - h);
+            const float left = static_cast<float>(ox), right = left + static_cast<float>(w), up = static_cast<float>(oy), down = up - static_cast<float>(h);
             const MdlVertex c[4] = {{{0, -left, up}, {0, 0}}, {{0, -right, up}, {float(w), 0}}, {{0, -right, down}, {float(w), float(h)}},
                                     {{0, -left, down}, {0, float(h)}}};
             m.poses = {c[0], c[1], c[2], c[0], c[2], c[3]};
@@ -216,7 +219,7 @@ std::optional<MdlModel> loadMdl(const std::vector<uint8_t>& data) {
                 MdlVertex out;
                 for (int a = 0; a < 3; a++) out.pos[a] = scale[a] * pv[a] + translate[a];
                 const St& s = st[t.v[k]];
-                out.st[0] = static_cast<float>(s.s + (!t.front && s.onseam ? sw / 2 : 0)) + 0.5f;
+                out.st[0] = static_cast<float>(s.s) + (!t.front && s.onseam ? static_cast<float>(sw / 2) : 0.0f) + 0.5f;
                 out.st[1] = static_cast<float>(s.t) + 0.5f;
                 m.poses.push_back(out);
             }
@@ -362,19 +365,45 @@ void weld(MdlModel& m) {
     findNormals(m);
 }
 
-void dropFullbright(MdlModel& m) {
+// Keeps the triangles for which FITS(its first corner) holds.
+template <class F>
+static void keepTriangles(MdlModel& m, F&& fits) {
     std::vector<uint32_t> keep;
-    auto lit = [&](const MdlVertex& v) {
-        const auto x = static_cast<size_t>(std::clamp(v.st[0], 0.0f, m.skinWidth - 1.0f)), y = static_cast<size_t>(std::clamp(v.st[1], 0.0f, m.skinHeight - 1.0f));
-        return m.skin[y * m.skinWidth + x] >= 224;
-    };
     for (uint32_t i = 0; i + 2 < m.vertsPerPose; i += 3)
-        if (!lit(m.poses[i]) && !lit(m.poses[i + 1]) && !lit(m.poses[i + 2])) keep.insert(keep.end(), {i, i + 1, i + 2});
+        if (fits(i)) keep.insert(keep.end(), {i, i + 1, i + 2});
     std::vector<MdlVertex> left;
     for (size_t p = 0; p + m.vertsPerPose <= m.poses.size() && m.vertsPerPose; p += m.vertsPerPose)
         for (const uint32_t i : keep) left.push_back(m.poses[p + i]);
     m.vertsPerPose = static_cast<uint32_t>(keep.size());
     m.poses = std::move(left);
+}
+
+void dropFlash(MdlModel& m) {
+    const uint32_t n = m.vertsPerPose;
+    if (n < 6 || !m.indices.empty() || m.poses.size() < 2 * size_t{n}) return;
+    std::vector<uint32_t> part(n);  // union-find over corners at the same place
+    std::iota(part.begin(), part.end(), 0u);
+    const auto root = [&](uint32_t i) { while (part[i] != i) i = part[i] = part[part[i]]; return i; };
+    std::map<std::array<float, 3>, uint32_t> at;
+    for (uint32_t i = 0; i < n; i++) {
+        const auto& p = m.poses[i].pos;
+        part[root(i)] = root(at.try_emplace({p[0], p[1], p[2]}, i).first->second);
+        if (i % 3) part[root(i)] = root(i - i % 3);
+    }
+    std::map<uint32_t, std::pair<double, uint32_t>> moved;  // of each part, how far its middle goes when the shot begins; its corners
+    for (uint32_t i = 0; i < n; i++) moved[root(i)].first += m.poses[n + i].pos[0] - m.poses[i].pos[0], moved[root(i)].second++;
+    const auto gun = std::max_element(moved.begin(), moved.end(), [](const auto& a, const auto& b) { return a.second.second < b.second.second; });
+    std::set<uint32_t> flash;
+    for (const auto& [r, by] : moved) if (by.first / by.second - gun->second.first / gun->second.second > 12) flash.insert(r);
+    if (!flash.empty()) keepTriangles(m, [&](uint32_t i) { return !flash.contains(root(i)); });
+}
+
+void dropFullbright(MdlModel& m) {
+    auto lit = [&](const MdlVertex& v) {
+        const auto x = static_cast<size_t>(std::clamp(v.st[0], 0.0f, m.skinWidth - 1.0f)), y = static_cast<size_t>(std::clamp(v.st[1], 0.0f, m.skinHeight - 1.0f));
+        return m.skin[y * m.skinWidth + x] >= 224;
+    };
+    keepTriangles(m, [&](uint32_t i) { return !lit(m.poses[i]) && !lit(m.poses[i + 1]) && !lit(m.poses[i + 2]); });
 }
 
 uint32_t mdlPose(const MdlModel& m, int frame, double t) {

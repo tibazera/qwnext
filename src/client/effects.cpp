@@ -63,15 +63,21 @@ void Effects::reset() {
     seen_ = 0;
 }
 
-std::vector<FxParticle> Effects::take(bool& cleared) {
+std::vector<FxParticle> Effects::take(bool& cleared, const Collision* solid) {
     cleared = cleared_;
     cleared_ = false;
     std::vector<FxParticle> all = std::exchange(out_, {});
     const auto wet = [&](std::vector<FxParticle> v) {
         v.insert(v.end(), rain_.begin(), rain_.end());
         rain_.clear();
+        if (solid)
+            for (FxParticle& p : v)
+                if (p.seed >= 0 && solid->pointContents(p.org) == kContentsWater) p.seed = -1 - p.seed;
         return v;
     };
+    if (alpha < 1)
+        for (FxParticle& p : all)
+            if (static_cast<int>(p.shape) != S::Flame) p.color0[3] = static_cast<uint8_t>(p.color0[3] * alpha), p.color1[3] = static_cast<uint8_t>(p.color1[3] * alpha);
     if (amount == 1 && size == 1 && time == 1) return wet(std::move(all));
     std::vector<FxParticle> kept;
     for (FxParticle p : all) {
@@ -228,6 +234,9 @@ void Effects::dye(size_t since, int rgb) {
 void Effects::effect(const TempEvent& e, const Collision* solid) {
     const size_t since = out_.size();
     effectAsMade(e, solid);
+    if (blastAlpha < 1 && (e.type == 3 || e.type == 4))
+        for (size_t i = since; i < out_.size(); i++)
+            for (uint8_t* c : {out_[i].color0, out_[i].color1}) c[3] = static_cast<uint8_t>(c[3] * blastAlpha);
     dye(since, e.type == 3 || e.type == 4 || e.type == 10 ? blastColor : e.type >= 12 ? bloodColor : -1);
 }
 

@@ -4,7 +4,7 @@ Carrega o mundo do mapa para o renderizador do M2. Não depende de GPU: produz u
 
 ## `bsp.h` / `bsp.cpp`
 
-`loadBspWorld(bytes)` aceita BSP29, BSP2 e 2PSB e recusa a versão 30 (Half-Life, texturas em outro formato). Monta só o modelo 0 (o mundo); entidades de brush (portas, plataformas) ficam para depois.
+`loadBspWorld(bytes)` aceita BSP29, BSP2 e 2PSB e recusa a versão 30 (Half-Life, texturas em outro formato). Também recusa vértices além de 65536 unidades ou que não sejam números: 489 mapas conhecidos passam. Monta só o modelo 0 (o mundo); entidades de brush (portas, plataformas) ficam para depois.
 
 Saída (`BspWorld`):
 - `vertices`: posição, coordenadas de textura em texels (`st`) e coordenadas de lightmap em luxels a partir da origem do lightmap da face (`lm`, já com +0,5 para cair no centro do luxel).
@@ -12,6 +12,7 @@ Saída (`BspWorld`):
 - `faces`: faixa de índices, textura, tamanho do lightmap (`lmW` x `lmH`), `lightofs`, os 4 `styles` e as flags do texinfo. Faces especiais (flag 1: céu, água) ficam sem lightmap.
 - `textures`: nome, tamanho e pixels do mip 0 em índices de paleta. Vem vazio quando a textura não está no BSP. `item` diz de qual BSP de item a textura veio (0 = do mapa) e `picture` é a imagem de um pacote que entra no lugar dela, de qualquer tamanho.
 - `lighting`: o lump de luz como está, 8 bits por luxel.
+- `colors`: a mesma luz em RGB, quando o mapa tem cor: do lump `RGBLIGHTING` (BSPX, depois do último lump) ou de um `MAPA.lit` ao lado do mapa (`readLit`, formato `QLIT` versão 1), que tem preferência. Um `.lit` de outro mapa é recusado pelo tamanho. O atlas passa então a 4 canais, com o cinza no último, que é o que ilumina os modelos. ponytail: `LIGHTING_E5BGR9` (HDR) não é lido.
 
 O tamanho do lightmap segue o Quake: extents de `s` e `t` sobre os vértices, `floor(min/16)` e `ceil(max/16)`, mais 1. O cálculo usa double, como o Quake, para não deslocar luxels em mapas com coordenadas grandes.
 

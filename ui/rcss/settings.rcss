@@ -1,19 +1,22 @@
 /* Layout of the Ajustes page (rml/settings.rml); the search bar and the key line come from servers.rcss. */
 #cfg { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; font-size: 15dp; }
 .cfg-main { display: flex; flex: 1; min-height: 0; margin-top: 12dp; }
-.cfg-nav { flex: 0 0 210dp; width: 210dp; margin-right: 16dp; background-color: #000000a0; }
-sec { display: flex; align-items: center; height: 42dp; line-height: 42dp; padding: 0 16dp; font-size: 16dp; color: #ffffffc0; white-space: nowrap; overflow: hidden; cursor: pointer; }
+.cfg-nav { flex: 0 0 210dp; width: 210dp; margin-right: 16dp; overflow-y: auto; background-color: #000000a0; }
+navhead { display: block; padding: 10dp 16dp 3dp; font-size: 13dp; line-height: 16dp; font-weight: bold; color: #ffffff90; }
+sec { display: flex; align-items: center; height: 34dp; line-height: 34dp; padding: 0 16dp; font-size: 16dp; color: #ffffffc0; white-space: nowrap; overflow: hidden; cursor: pointer; }
 sec:hover { background-color: #ffffff14; color: #ffffff; }
 #cfg #opts { display: block; position: relative; flex: 1; width: auto; height: auto; max-height: none; min-height: 0; margin: 0; padding: 0; overflow-y: auto; background-color: #000000a0; }
 #cfg .sv-none { padding: 18dp 20dp; font-size: 16dp; }
 .cfg-item { display: block; }
-.cfg-head { display: block; padding: 18dp 20dp 6dp; font-size: 14dp; font-weight: bold; color: #ffffff; border-bottom: 1dp #ffffff28; }
+.cfg-about { display: block; padding: 14dp 20dp 4dp; font-size: 15dp; line-height: 20dp; color: #ffffffd0; }
+.cfg-head { display: block; padding: 18dp 20dp 6dp; font-size: 17dp; line-height: 22dp; font-weight: bold; color: #ffffff; border-bottom: 1dp #ffffff28; }
 .cfg-row { display: flex; align-items: center; min-height: 48dp; padding: 0 20dp; border-bottom: 1dp #ffffff12; }
 .cfg-row:hover { background-color: #ffffff0c; }
 .cfg-text { flex: 1; min-width: 0; padding: 6dp 0; }
 .cfg-label { display: block; font-size: 16dp; line-height: 21dp; color: #ffffffec; }
 .cfg-hint { display: block; font-size: 13dp; line-height: 18dp; color: #ffffffa0; }
-.cfg-cmd { flex: 0 0 170dp; margin: 0 16dp; text-align: right; font-size: 13dp; color: #ffffff80; white-space: nowrap; overflow: hidden; }
+.cfg-cmd { flex: 0 0 196dp; margin: 0 16dp; text-align: right; font-size: 13dp; color: #ffffff80; white-space: nowrap; overflow: hidden; visibility: hidden; }
+.cfg-row:hover .cfg-cmd, .cfg-row.sel .cfg-cmd { visibility: visible; }  /* the console's name for it: only on the row looked at */
 .cfg-ctl { flex: 0 0 420dp; width: 420dp; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 #cfg .cfg-ctl button { height: 20dp; line-height: 20dp; padding: 6dp 0; margin: 0; font-family: "DejaVu Sans"; font-weight: normal; font-size: 15dp; letter-spacing: 0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; }
 #cfg .cfg-ctl button.toggle, #cfg .cfg-ctl button.cfg-edit { flex: 0 0 268dp; width: 268dp; }
@@ -25,11 +28,19 @@ swatch { display: block; width: 20dp; height: 20dp; margin: 2dp 0 2dp 4dp; line-
 swatch:hover { border-color: #ffffffa0; }
 swatch.on { border-color: #ffffff; }
 /* Words to pick from, all in sight (Arsenal). */
-.cfg-row.wide { min-height: 64dp; align-items: flex-start; padding: 8dp 20dp; }
+.cfg-row.wide { min-height: 52dp; align-items: flex-start; padding: 8dp 20dp; }
 .cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
-.cfg-row.wide sw { flex: 0 0 168dp; width: 168dp; margin: 3dp 0; }
+.cfg-row.wide sw { flex: 0 0 auto; width: auto; min-width: 168dp; margin: 3dp 0; }  /* wider for a long word */
+/* A bar as a volume control: 21 steps side by side, the first one is nothing. */
+.cfg-row.wide sw.seg { flex: 0 0 24dp; width: 24dp; min-width: 0; margin: 0; }
+seg { display: block; width: 22dp; height: 16dp; margin: 10dp 2dp 10dp 0; background-color: #ffffff1c; cursor: pointer; }
+seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: border-box; }
+seg.on { background-color: #ff8c1a; }
+seg:hover { background-color: #ffffffa0; }
+seg.none.on { background-color: #ffffff60; }
+.cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
-#cfg .cfg-ctl chip { display: block; box-sizing: border-box; width: 160dp; margin-left: 8dp; height: 36dp; line-height: 34dp; padding: 0 4dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
+#cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
@@ -39,7 +50,7 @@ swatch.on { border-color: #ffffff; }
 #cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
 #cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
-.cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; }
+.cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
 .cfg-row.wide sw.hud { flex: 0 0 336dp; width: 336dp; }
 hudset { display: block; box-sizing: border-box; width: 328dp; margin-left: 8dp; padding: 6dp; background-color: #3a3f46; border: 2dp #ffffff28; cursor: pointer; }
@@ -75,3 +86,24 @@ hudset.on b { color: #ffffff; font-weight: bold; }
 @media (max-height: 860dp) {
   sec { height: 36dp; line-height: 36dp; }
 }
+/* My configs: the one in use, and all of them with what can be done to each. */
+#cfgs { display: block; padding: 0 0 14dp; border-bottom: 1dp #ffffff28; }
+.cf-top { display: flex; align-items: center; min-height: 64dp; padding: 0 20dp; }
+.cf-now { display: block; flex: 1 1 0; font-size: 16dp; }
+.cf-now b { font-size: 22dp; font-weight: bold; color: #ffffff; margin: 0 12dp; }
+.cf-in { color: #ffffffa0; }
+.cf-dirty { color: #ffb060; }
+.cf-row { display: flex; align-items: center; height: 52dp; margin: 0 20dp 6dp; padding: 0 8dp 0 0; background-color: #ffffff0c; border-left: 4dp #ffffff28; }
+.cf-row:hover { background-color: #ffffff1c; }
+.cf-row.on { border-left-color: #3cc864; background-color: #3cc86422; }
+.cf-name { display: block; flex: 1 1 0; height: 52dp; line-height: 52dp; padding: 0 16dp; cursor: pointer; white-space: nowrap; overflow: hidden; }
+.cf-name b { font-size: 18dp; font-weight: bold; color: #ffffff; }
+.cf-name span { margin-left: 16dp; font-size: 13dp; color: #ffffff80; }
+.cf-used { display: block; width: 120dp; text-align: center; font-size: 15dp; color: #3cc864; }
+.cf-field { display: block; flex: 1 1 0; height: 24dp; line-height: 24dp; margin: 0 8dp 0 12dp; padding: 6dp 12dp; font-size: 18dp; color: #ffffff; background-color: #000000b0; border: 1dp #ffffff60; white-space: nowrap; overflow: hidden; }
+.cf-ghost { color: #ffffff60; font-size: 15dp; }
+.cf-none { display: block; padding: 6dp 20dp 12dp; font-size: 15dp; color: #ffffffa0; }
+#cfg #cfgs button { display: block; flex: 0 0 auto; width: 120dp; height: 20dp; line-height: 20dp; padding: 9dp 0; margin: 0 0 0 8dp; font-family: "DejaVu Sans"; font-size: 15dp; font-weight: normal; letter-spacing: 0; text-align: center; white-space: nowrap; }
+#cfg #cfgs .cf-top button { width: 170dp; }
+#cfg #cfgs button.cf-main { background-color: #ffffff; color: #101010; decorator: none; }
+#cfg #cfgs button.cf-del.asked { background-color: #c0402f; color: #ffffff; decorator: none; }

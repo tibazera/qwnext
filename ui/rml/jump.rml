@@ -1,0 +1,56 @@
+<template name="jump" content="jp-body">
+<head>
+<link type="text/rcss" href="../rcss/servers.rcss"/>
+<link type="text/rcss" href="../rcss/watch.rcss"/>
+</head>
+<body>
+<!-- The Speed Jump page of every theme: the courses, and the times on the chosen one. Same table as Servers. Typing searches. -->
+<div id="sv">
+  <div class="pg-about">Run a course against the clock. Your tries stay here, to watch again and to race against.</div>
+  <div class="sv-tools">
+    <div id="sv-search"><span class="sv-find">Search</span><span data-if="jump_query != ''">{{ jump_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="jump_query == ''">type part of the map or course</span></div>
+    <button data-if="jump_query != ''" data-event-click="action('clear-search')">Clear</button>
+  </div>
+  <div class="sv-main dm-main">
+    <div class="sv-list">
+      <div class="sv-head">
+        <span class="c-map">Map</span>
+        <span class="c-name">Course</span>
+        <span class="c-num">Record</span>
+        <span class="c-watch">Runs</span>
+      </div>
+      <div class="sv-none" data-if="jumps.size == 0 &amp;&amp; jump_query != ''">No course matches these words.</div>
+      <div class="sv-none" data-if="jumps.size == 0 &amp;&amp; jump_query == ''">No courses here: the game's server folder is missing.</div>
+      <div id="cards" class="dm-list">
+        <card data-for="j : jumps" data-class-sel="j.sel" data-class-jp-off="j.missing" data-event-click="action('cmd', j.pick)">
+          <span class="c-map">{{ j.map }}</span>
+          <span class="c-name">{{ j.name }}</span>
+          <span class="c-num">{{ j.best }}</span>
+          <span class="c-watch">{{ j.runs }}</span>
+        </card>
+      </div>
+    </div>
+    <div class="sv-side" data-if="jump_now.map != ''">
+      <div class="sv-title">{{ jump_now.name }}</div>
+      <div class="sv-now"><span class="sv-map">{{ jump_now.map }}</span><span class="sv-state">{{ jump_now.best }}</span></div>
+      <div class="sv-go">
+        <button id="jp-play" class="primary" data-if="jump_now.play != ''" data-event-click="action('cmd', jump_now.play)">Run</button>
+        <button id="jp-watch" data-if="jump_now.watch != ''" data-event-click="action('cmd', jump_now.watch)">Watch the record</button>
+        <button id="jp-last" data-if="jump_now.last != ''" data-event-click="action('cmd', jump_now.last)">Watch the last run</button>
+      </div>
+      <div class="sv-none" data-if="jump_now.missing">This map is not on this computer. Put its .bsp in qwnext/maps.</div>
+      <div class="sv-scroll">
+        <div class="sv-sec">Times</div>
+        <div class="sv-none" data-if="jump_runs.size == 0">None yet. Click Run: every try is kept, also one that does not get to the end.</div>
+        <wtrow class="jp-run" data-for="r : jump_runs" data-event-click="action('cmd', r.cmd)">
+          <span class="jp-place">{{ r.place }}</span><span class="jp-time">{{ r.time }}</span><span class="jp-gap">{{ r.gap }}</span><span class="w-name jp-date">{{ r.date }}</span><span class="w-num">{{ r.top }}</span>
+        </wtrow>
+        <div data-if="jump_now.speeds != ''"><div class="sv-sec">Speed at each jump of the record</div><div class="sv-text">{{ jump_now.speeds }}</div></div>
+      </div>
+      <div class="sv-keys">A click on a run shows it again.</div>
+    </div>
+  </div>
+</div>
+<div id="jp-body"></div>
+</body>
+</template>

@@ -158,6 +158,15 @@ void powerupShells(Scene& s) {
     }
 }
 
+void xrayPlayers(Scene& s, const float eye[3], float reach) {
+    for (SceneEntity& e : s.entities) {
+        if (e.slot < 0 || !isBody(e.model) || (e.frame >= 41 && e.frame <= 102)) continue;  // the deaths
+        const float d[3] = {e.origin[0] - eye[0], e.origin[1] - eye[1], e.origin[2] - eye[2]};
+        if (reach > 0 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > reach * reach) continue;
+        e.xray = e.colors >= 0 ? static_cast<int>(kPlayerColors[std::min(topOf(e.colors), kLastColor)].rgb) : 0xffffff;
+    }
+}
+
 int flameKind(const SceneEntity& e) {
     if (e.number < kRdMaxEdicts) return 0;
     return e.model == "progs/flame.mdl" ? 1 : e.model == "progs/flame2.mdl" ? 2 + (e.frame == 1) : 0;
@@ -212,6 +221,13 @@ void aimBolt(const Collision& world, const Solids& solids, const float org[3], c
     for (int k = 0; k < 3; k++) end[k] = t.endpos[k];
 }
 }  // namespace
+
+bool racing(const SvcParser& p) {
+    const auto mode = p.serverinfo.find("ktxmode");
+    return mode != p.serverinfo.end() && mode->second == "race";
+}
+
+bool otherRacer(const SvcParser& p, int track, int entity) { return entity > 0 && entity <= 32 && entity - 1 != track && racing(p); }
 
 void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& opt) {
     out = Scene{};
@@ -270,11 +286,15 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
     for (int j = 0; j < kMaxClients; j++) {  // every current player glows, the followed one too
         if (!playerCurrent(p, j)) continue;
         const Motion::Pose o = pose(j);
-        if (opt.powerupGlow == 1 || (opt.powerupGlow == 2 && j != track)) effectLight(p.playerStates[j].effects, o.origin, out);
+        if (opt.powerupGlow == 1 || (opt.powerupGlow == 2 && j != track)) {
+            const size_t before = out.lights.size();
+            effectLight(p.playerStates[j].effects, o.origin, out);
+            for (size_t k = before; k < out.lights.size(); k++) for (float& c : out.lights[k].color) c *= opt.glowScale;
+        }
         if (opt.muzzleFlash != 0 && !(opt.muzzleFlash == 2 && j == track) && p.muzzleFlash[j] >= 0 && now >= p.muzzleFlash[j] && now - p.muzzleFlash[j] < 0.1) {  // CL_MuzzleFlash
             const float yaw = o.angles[1] / 57.29578f, pitch = o.angles[0] / 57.29578f;
             const float fwd[3] = {std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw), -std::sin(pitch)};
-            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f, 0.98f, 0.65f}});
+            out.lights.push_back({{o.origin[0] + 18 * fwd[0], o.origin[1] + 18 * fwd[1], o.origin[2] + 16 + 18 * fwd[2]}, 200, {1.25f * opt.muzzleScale, 0.98f * opt.muzzleScale, 0.65f * opt.muzzleScale}});
         }
     }
     for (const SvcParser::Explosion& x : p.explosions) {  // CL_UpdateExplosions: frame = 10 * age; past the last frame Assets skips it
@@ -356,6 +376,14 @@ void buildScene(const SvcParser& p, int track, Scene& out, const SceneOptions& o
         }
         if (!se.model.empty()) out.entities.push_back(se);
     }
+    // KTX's race: everyone runs the same way at once, so the others fade as they come near and go when on top of us.
+    if (track >= 0 && racing(p))
+        std::erase_if(out.entities, [&](SceneEntity& e) {
+            if ((e.slot < 0 && e.holder < 0) || e.slot == track || e.holder == track) return false;
+            const float away = std::hypot(e.origin[0] - out.eye[0], e.origin[1] - out.eye[1], e.origin[2] + 22 - out.eye[2]);
+            e.alpha = std::min(away, 256.0f) / 512;
+            return away < 24;
+        });
 }
 
 static bool isNail(const std::string& model) { return model == "progs/spike.mdl" || model == "progs/s_spike.mdl"; }
@@ -385,6 +413,13 @@ void leaveOutAround(const float camera[3], Scene& s) {
         if (!mark && !item) return false;
         const float up = camera[2] - e.origin[2];
         return std::hypot(camera[0] - e.origin[0], camera[1] - e.origin[1]) < 26 && up > (mark ? -30.0f : -12.0f) && up < (mark ? 40.0f : 60.0f);
+    });
+}
+
+void hideTrackedEyes(Scene& s) {
+    if (s.tracked < 0) return;
+    std::erase_if(s.entities, [&](const SceneEntity& e) {
+        return e.model == "progs/eyes.mdl" && std::hypot(e.origin[0] - s.eye[0], e.origin[1] - s.eye[1], e.origin[2] - s.eye[2]) < 40;
     });
 }
 

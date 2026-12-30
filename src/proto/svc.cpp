@@ -122,6 +122,21 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
             case svc_stufftext: {
                 std::string s = r.str();
                 stuffs.push_back({cmdStart, r.pos(), s});
+                // Only the known KTX cues. Never run arbitrary commands from a server or a recording.
+                if (!forOthers && s.starts_with("play ")) {
+                    std::istringstream words(s.substr(5));
+                    std::string file, extra;
+                    if (words >> file && !(words >> extra)) {
+                        for (const char* cue : {"items/protect2.wav", "buttons/switch04.wav", "ca/sffight.wav"}) {
+                            if (file != cue) continue;
+                            SoundEvent event;
+                            event.local = cue;
+                            event.entity = -1;
+                            event.attenuation = 0;
+                            addSoundEvent(event);
+                        }
+                    }
+                }
                 if (!forOthers && (s == "bf\n" || s == "bf")) ++bonusCount;
                 if (s.rfind("//vwep ", 0) == 0) readVwep(s);
                 if (ev_.stufftext) ev_.stufftext(s);
@@ -133,10 +148,16 @@ void SvcParser::parse(MsgReader& r, int incomingSequence, int outgoingSequence) 
                 break;
             case svc_serverdata: parseServerData(r); setCoordSizes(r); break;
             case svc_setangle:  // MVD (and MVD_PEXT1_HIGHLAGTELEPORT): the player it is for comes first
-                if (mvd || (ext.mvd1 & 0x2)) r.u8();
-                for (float& a : setAngles) a = r.angle();
+            {
+                const int first = mvd || (ext.mvd1 & kMvdLagTeleport) ? r.u8() : 0;
+                float to[3];
+                for (float& a : to) a = r.angle();
+                if (!mvd && csqc && csqc->turned(to)) break;
+                std::copy(to, to + 3, setAngles);
+                turnKind = mvd ? 0 : first;
                 ++setAngleCount;
                 break;
+            }
             case svc_lightstyle: {
                 const uint8_t i = r.u8();
                 std::string p = r.str();
@@ -426,6 +447,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     stats = {};
     playerStats = {};
     teamInfo = {};
+    weaponStats = {};
     following.fill(-1);
     lightstyles = {};  // CL_ClearState: the new map sends its own
     paused = intermission = false;
@@ -544,7 +566,7 @@ void SvcParser::parsePacketEntities(MsgReader& r, bool delta, int incomingSequen
     }
     validSequence = incomingSequence;
     nf.sequence = incomingSequence;
-    const size_t maxEntities = (ext.fte & kFte256PacketEntities) ? 256 : 64;
+    const size_t maxEntities = 300;  // MAX_MVD_PACKET_ENTITIES, as ezQuake whatever was agreed: demos of KTX servers pass the 64 of the protocol
 
     std::vector<EntityState> out;
     size_t oldindex = 0;
@@ -1024,6 +1046,17 @@ bool SvcParser::readTeamInfo(const std::string& line) {
     t.when = now;
     teamInfo[static_cast<size_t>(slot)] = std::move(t);
     return true;
+}
+
+bool SvcParser::readWeaponStats(const std::string& line) {
+    static const char* const kNames[] = {"axe", "sg", "ssg", "ng", "sng", "gl", "rl", "lg"};
+    int slot = -1;
+    char weapon[8] = "";
+    WeaponStat w;
+    if (std::sscanf(line.c_str(), "//wps %d %7s %d %d", &slot, weapon, &w.attacks, &w.hits) != 4 || slot < 0 || slot >= kMaxClients) return false;
+    for (size_t k = 0; k < std::size(kNames); k++)
+        if (std::string(weapon) == kNames[k]) return weaponStats[static_cast<size_t>(slot)][k] = w, true;
+    return false;
 }
 
 bool SvcParser::readQtvUser(const std::string& line) {

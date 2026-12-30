@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,19 @@ public:
         if (const fs::path ours = utf8Path(basedir) / kOwnFolder / "maps" / utf8Path(map + ".bsp"); fs::is_regular_file(ours, ec)) {
             fs::create_directories((mod / "maps" / utf8Path(map)).parent_path(), ec);
             fs::copy_file(ours, mod / "maps" / utf8Path(map + ".bsp"), fs::copy_options::update_existing, ec);
+        } else if (artInstalled(utf8Path(basedir) / kOwnFolder)) {
+            // MVDSV cannot see the client's art archives. Only materialize maps that came from the pack.
+            const std::string path = "maps/" + map + ".bsp";
+            Vfs files(basedir, "");
+            if (const auto bytes = files.readArt(path)) {
+                const auto target = mod / utf8Path(path);
+                fs::create_directories(target.parent_path(), ec);
+                std::ofstream out(target, std::ios::binary);
+                if (!out.write(reinterpret_cast<const char*>(bytes->data()), bytes->size()) || !out.flush()) {
+                    err = "cannot copy the map to the local server";
+                    return {};
+                }
+            }
         }
 
         if (!port_) port_ = freeUdpPort();  // kept: the server starts once and then changes map
