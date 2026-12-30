@@ -8,18 +8,36 @@ pub struct ProxyTo {
     pub ms: f32,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProxyPings {
     pub proxy: Addr,
     pub ping: f32,
     pub reach: Vec<ProxyTo>,
 }
+impl Default for ProxyPings {
+    fn default() -> Self {
+        Self {
+            proxy: Addr::default(),
+            ping: -1.0,
+            reach: Vec::new(),
+        }
+    }
+}
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ProxyRoute {
     pub via: Vec<Addr>,
     pub direct: f32,
     pub best: f32,
+}
+impl Default for ProxyRoute {
+    fn default() -> Self {
+        Self {
+            via: Vec::new(),
+            direct: -1.0,
+            best: -1.0,
+        }
+    }
 }
 
 /// Parses a `pingstatus` reply (`\xff\xff\xff\xffn` + 8-byte `(ip, port, ping_le16)` entries).

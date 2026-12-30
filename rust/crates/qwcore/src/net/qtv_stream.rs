@@ -30,6 +30,13 @@ pub struct QtvStream {
 }
 impl QtvStream {
     pub fn connect(to: QtvAddress, name: String, password: String) -> io::Result<Self> {
+        let text = if to.stream.is_empty() {
+            to.host.clone()
+        } else {
+            format!("{}@{}", to.stream, to.host)
+        };
+        let to = QtvAddress::parse(&text)
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "invalid QTV address"))?;
         let shared = Arc::new(Shared {
             line: Mutex::new(Line::default()),
             stop: AtomicBool::new(false),

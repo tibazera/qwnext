@@ -208,3 +208,15 @@ fn coloured_names_and_arbitrary_byte_status_do_not_panic() {
         let _ = parse_status_reply(&packet, &mut info);
     }
 }
+
+#[test]
+fn unknown_proxy_defaults_and_manual_qtv_addresses_are_safe() {
+    use qwcore::net::route::{ProxyPings, ProxyRoute};
+    assert_eq!(ProxyPings::default().ping, -1.0);
+    assert_eq!(ProxyRoute::default().direct, -1.0);
+    let address = QtvAddress {
+        host: "127.0.0.1:1".into(),
+        stream: "bad\nHEADER: injected".into(),
+    };
+    assert!(QtvStream::connect(address, "name".into(), String::new()).is_err());
+}
