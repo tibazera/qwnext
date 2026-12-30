@@ -1,5 +1,6 @@
 //! How the player wants the world to look: the graphics options by the names that the C++ client gives them.
 
+use super::art::Art;
 use super::scene::{Entity, Light, Who};
 use crate::proto::info;
 use crate::proto::svc::Parser;
@@ -162,6 +163,8 @@ pub struct Look {
     pub rocket: Plain,
     pub grenade: Plain,
     pub spike: Plain,
+    /// Which models and pictures: those of the game or of the packs.
+    pub art: Art,
 }
 
 impl Default for Look {
@@ -227,6 +230,7 @@ impl Default for Look {
             rocket: plain,
             grenade: plain,
             spike: plain,
+            art: Art::default(),
         }
     }
 }
@@ -247,18 +251,24 @@ const NEW_COLORS: [u32; 21] = [
 pub fn dress(palette: &Palette, colors: [u8; 2]) -> Palette {
     let mut out = *palette;
     for (row, color) in [(1, colors[0]), (6, colors[1])] {
-        let new = usize::from(color.wrapping_sub(FIRST_NEW));
-        let new = NEW_COLORS.get(new).filter(|_| color >= FIRST_NEW);
-        let from = usize::from(color.min(13)) * 16;
         for i in 0..16 {
-            // rows 8 to 13 go from light to dark
-            let shade = if color < 8 { i } else { 15 - i };
-            out[row * 16 + i] = new.map_or(palette[from + shade], |rgb| {
-                [16, 8, 0].map(|k| ((rgb >> k & 255) * (i as u32 + 1) / 16) as u8)
-            });
+            out[row * 16 + usize::from(i)] = shade(palette, color, i);
         }
     }
     out
+}
+
+/// One of the 16 shades of a colour of the players, from dark (0) to light.
+pub fn shade(palette: &Palette, color: u8, i: u8) -> Rgb {
+    let new = usize::from(color.wrapping_sub(FIRST_NEW));
+    match NEW_COLORS.get(new).filter(|_| color >= FIRST_NEW) {
+        Some(rgb) => [16, 8, 0].map(|k| ((rgb >> k & 255) * (u32::from(i) + 1) / 16) as u8),
+        // rows 8 to 13 go from light to dark
+        None => {
+            let i = if color < 8 { i } else { 15 - i };
+            palette[usize::from(color.min(13)) * 16 + usize::from(i)]
+        }
+    }
 }
 
 fn whole(text: &str) -> i32 {
@@ -424,7 +434,7 @@ impl Look {
             "gl_custom_rocket_fullbright" => self.rocket.bright = on,
             "gl_custom_grenade_fullbright" => self.grenade.bright = on,
             "gl_custom_spike_fullbright" => self.spike.bright = on,
-            _ => return false,
+            _ => return self.art.set(&name, value),
         }
         true
     }

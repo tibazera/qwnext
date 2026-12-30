@@ -1436,6 +1436,7 @@ dependencies = [
  "miniz_oxide",
  "regex-lite",
  "ureq",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1447,7 +1448,6 @@ dependencies = [
  "qwrender",
  "qwsound",
  "winit",
- "zune-jpeg",
 ]
 
 [[package]]

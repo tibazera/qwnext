@@ -1,6 +1,7 @@
 //! What the client does with a server: joins its game, sends the player's commands and knows ahead where they lead, and
 //! what of it all the screen shows.
 
+pub mod art;
 pub mod camera;
 pub mod config;
 pub mod console;
@@ -16,3 +17,4 @@ pub mod script;
 pub mod shell;
 pub mod sound;
 pub mod teamplay;
+pub mod wardrobe;

@@ -22,7 +22,7 @@ pub const TRACER3: u32 = 128;
 
 const MAX_SIDE: usize = 4096;
 /// A small file must not ask for gigabytes.
-const MAX_CORNERS: usize = 1 << 24;
+pub(super) const MAX_CORNERS: usize = 1 << 24;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadModel(pub &'static str);
@@ -35,14 +35,14 @@ impl fmt::Display for BadModel {
 
 impl std::error::Error for BadModel {}
 
-type Result<T> = std::result::Result<T, BadModel>;
+pub(super) type Result<T> = std::result::Result<T, BadModel>;
 
 /// A frame as the server names it: one pose, or several that take turns.
 #[derive(Clone, Debug, Default, PartialEq)]
-struct Frame {
-    poses: Range<u32>,
+pub(super) struct Frame {
+    pub(super) poses: Range<u32>,
     /// When each pose ends; empty for a frame of one.
-    ends: Vec<f32>,
+    pub(super) ends: Vec<f32>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -58,7 +58,7 @@ pub struct Model {
     pub pose_size: usize,
     /// All the poses in a row. `luxel` is the normal: [`pack_normal`].
     pub vertices: Vec<Vertex>,
-    frames: Vec<Frame>,
+    pub(super) frames: Vec<Frame>,
 }
 
 /// Reads on, or says that the file ends too soon.
@@ -175,6 +175,11 @@ impl Model {
         Ok(model)
     }
 
+    /// How many frames the server can name.
+    pub fn frame_count(&self) -> usize {
+        self.frames.len()
+    }
+
     pub fn poses(&self) -> u32 {
         (self.vertices.len() / self.pose_size.max(1)) as u32
     }
@@ -274,7 +279,7 @@ impl Model {
     }
 
     /// Joins the corners that are the same vertex in every pose, and works out the normals.
-    fn weld(&mut self) {
+    pub(super) fn weld(&mut self) {
         let (keep, indices) = self.same(|v| [v.at[0], v.at[1], v.at[2], v.texel[0], v.texel[1]]);
         let poses = self.vertices.chunks_exact(self.pose_size);
         let joined = poses.flat_map(|pose| keep.iter().map(|&i| pose[i]));

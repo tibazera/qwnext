@@ -5,6 +5,7 @@ pub mod collision;
 pub mod image;
 pub mod lightmap;
 mod lumps;
+pub mod md3;
 pub mod mdl;
 pub mod pmove;
 pub mod texture;

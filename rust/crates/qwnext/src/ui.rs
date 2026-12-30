@@ -191,19 +191,7 @@ fn decode(vfs: &Vfs, name: &str) -> Option<image::Picture> {
         Some(own) => own.to_vec(),
         None => vfs.read(name)?,
     };
-    if !file.starts_with(&[0xff, 0xd8]) {
-        return image::load(&file);
-    }
-    let options = zune_jpeg::zune_core::options::DecoderOptions::default()
-        .set_max_width(4096)
-        .set_max_height(4096)
-        .jpeg_set_out_colorspace(zune_jpeg::zune_core::colorspace::ColorSpace::RGBA);
-    let file = zune_jpeg::zune_core::bytestream::ZCursor::new(file);
-    let mut jpeg = zune_jpeg::JpegDecoder::new_with_options(file, options);
-    let rgba = jpeg.decode().ok()?;
-    let (w, h) = jpeg.dimensions()?;
-    let size = [w, h].map(|n| n as u32);
-    Some(image::Picture { size, rgba })
+    image::load(&file)
 }
 
 impl Ui {

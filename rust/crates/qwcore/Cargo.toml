@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 miniz_oxide.workspace = true
 regex-lite.workspace = true
+zune-jpeg.workspace = true
 
 # HTTPS by the system on Windows, which needs no C compiler; elsewhere by rustls
 [target.'cfg(windows)'.dependencies]

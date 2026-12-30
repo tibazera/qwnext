@@ -1,6 +1,8 @@
 //! What is on the GPU, and the recording of a frame.
 #![allow(unsafe_code)]
 
+mod stream;
+
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -11,6 +13,7 @@ use qwcore::client::camera::{Camera, Mat4, axes, mul, placed};
 use qwcore::client::look::{Dyed, Look};
 use qwcore::client::scene::Light;
 use qwcore::world::bsp::{Vertex, World};
+use qwcore::world::image::levels;
 use qwcore::world::lightmap::Atlas;
 use qwcore::world::mdl;
 use qwcore::world::texture::{Animation, Palette, Surface, animations, picture, rgba, surface};
@@ -130,10 +133,12 @@ pub struct Renderer {
     store: Store,
     loaded: Option<Loaded>,
     models: Vec<Model>,
-    skins: Vec<vk::DescriptorSet>,
+    /// `None`: on its way.
+    skins: Vec<Option<vk::DescriptorSet>>,
     /// All the pictures of `store`, for when the samplers change.
     sampled: Vec<(vk::DescriptorSet, vk::ImageView, Read)>,
     uploads: Uploads,
+    stream: stream::Stream,
     /// Rows of the lightmap to send with the next frame.
     light_rows: Option<(u32, Vec<u8>)>,
     size: [u32; 2],
@@ -150,31 +155,6 @@ pub struct Renderer {
     gpu: Gpu,
     /// The surface of the GPU is of it.
     _window: Option<Arc<dyn Any>>,
-}
-
-/// All the levels of a picture, each the mean of the one before.
-fn levels(mut size: [u32; 2], base: Vec<u8>) -> Vec<Vec<u8>> {
-    let mut all = vec![base];
-    while size[0] > 1 || size[1] > 1 {
-        let next = size.map(|n| (n / 2).max(1));
-        let from = &all[all.len() - 1];
-        let texel = |x: u32, y: u32, k: usize| {
-            let (x, y) = (x.min(size[0] - 1), y.min(size[1] - 1));
-            u32::from(from[(y * size[0] + x) as usize * 4 + k])
-        };
-        let mut out = Vec::with_capacity((next[0] * next[1] * 4) as usize);
-        for y in 0..next[1] {
-            for x in 0..next[0] {
-                for k in 0..4 {
-                    let two = |y| texel(2 * x, y, k) + texel(2 * x + 1, y, k);
-                    out.push(((two(2 * y) + two(2 * y + 1) + 2) / 4) as u8);
-                }
-            }
-        }
-        all.push(out);
-        size = next;
-    }
-    all
 }
 
 fn style(gpu: &Gpu, look: &Look) -> Style {
@@ -295,6 +275,7 @@ impl Renderer {
             skins: Vec::new(),
             sampled: Vec::new(),
             uploads: Uploads::default(),
+            stream: stream::Stream::default(),
             light_rows: None,
             size,
             wants_shot: false,
@@ -484,6 +465,7 @@ impl Renderer {
         self.gpu.wait();
         // those that wait for the next frame may be of the old map
         self.uploads.flush(&self.gpu)?;
+        self.stream.clear();
         self.loaded = None;
         self.models.clear();
         self.skins.clear();
@@ -677,7 +659,7 @@ impl Renderer {
     /// Another skin for models: red, green, blue, and how much it shines. It may have any size.
     pub fn add_skin(&mut self, size: [u32; 2], rgba: Vec<u8>) -> Result<SkinId, Error> {
         let set = self.map_picture(size, rgba, Read::Repeat)?;
-        self.skins.push(set);
+        self.skins.push(Some(set));
         Ok(SkinId(self.skins.len() - 1))
     }
 
@@ -1289,7 +1271,7 @@ impl Pen<'_> {
         let own = |i: usize| m.skins.get(i).or(m.skins.first());
         let skin = match skin {
             Skin::Own(i) => own(i),
-            Skin::Other(id) => self.r.skins.get(id.0).or(own(0)),
+            Skin::Other(id) => self.r.skins.get(id.0).and_then(Option::as_ref).or(own(0)),
         };
         let Some(&skin) = skin else { return };
         let sprite = m.poses == 0;
@@ -1455,14 +1437,6 @@ impl Pen<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn each_level_is_the_mean_of_the_one_before() {
-        let all = levels([4, 1], (0..16).map(|i| i * 10).collect());
-        assert_eq!(all.len(), 3);
-        assert_eq!(all[1], [20, 30, 40, 50, 100, 110, 120, 130]);
-        assert_eq!(all[2], [60, 70, 80, 90]);
-    }
 
     /// Where there is Vulkan, also one without a graphics card (lavapipe).
     fn offscreen(size: [u32; 2]) -> Option<Renderer> {
