@@ -26,7 +26,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 |---|---|---|---|---|---|
 | 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
 | 02 | Inventário de recursos e corpus de referência | — | Concluída | @tibazera | `2a83d88` — [inventário](rust-inventario.md); corpus local passou, CI completo pendente |
-| 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
+| 03 | Leitura binária e protocolo | 01, 02 | Em andamento | @tibazera | Implementação direta em `rust` |
 | 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
 | 05 | Configurações, console e importação | 01, 02 | Livre | — | — |
 | 06 | UDP, netchan, browser e QTV | 03 | Livre | — | — |
