@@ -1,5 +1,6 @@
 //! What there is to draw, out of what the server said: the eye, the entities and the lights.
 
+use super::look::{LAST_COLOR, Look, Rgb, safe_skin, skin_of_player};
 use super::motion::{Motion, Pose};
 use super::predict::{Solids, slot, solids};
 use crate::proto::consts::MAX_CLIENTS;
@@ -8,7 +9,6 @@ use crate::proto::svc::Parser;
 use crate::scan::atoi;
 use crate::world::Vec3;
 use crate::world::collision::Collision;
-use crate::world::texture::Palette;
 
 /// Quake's `DEFAULT_VIEWHEIGHT`: the eyes over the origin of a player.
 pub const EYES: f32 = 22.0;
@@ -45,6 +45,25 @@ pub struct Entity {
     pub skin: i32,
     /// Shirt and trousers, for a body that wears a player's.
     pub colors: Option<[u8; 2]>,
+    /// Of `skins/`, for a body. Empty: that of the model.
+    pub skin_name: String,
+    /// One colour over the skin, and how: see [`Look::tint_mode`].
+    pub tint: Option<(Rgb, u8)>,
+    /// Light by itself, whatever the place.
+    pub shines: bool,
+    /// A bright line around it.
+    pub shell: Option<Rgb>,
+}
+
+impl Entity {
+    pub fn is_body(&self) -> bool {
+        self.model == b"progs/player.mdl" || self.model == b"progs/vwplayer.mdl"
+    }
+
+    /// Of a body: dies, or lies there.
+    pub fn is_falling(&self) -> bool {
+        (41..=102).contains(&self.frame)
+    }
 }
 
 /// A dynamic light: what is within `radius` gets lighter the nearer it is.
@@ -88,25 +107,9 @@ pub fn is_current(p: &Parser, slot: usize) -> bool {
 fn colors_of(userinfo: &[u8]) -> [u8; 2] {
     [&b"topcolor"[..], b"bottomcolor"].map(|key| match atoi(info::get(userinfo, key)) {
         ..0 => 0,
-        c @ 0..14 => c as u8,
-        // the newer clients have more, in RGB; the old ones show blue
+        c if c <= i32::from(LAST_COLOR) => c as u8,
         _ => 13,
     })
-}
-
-/// The palette that a player's skin is drawn with: rows 1 and 6 are what the skins paint shirts and trousers with
-/// (`R_TranslatePlayerSkin`).
-pub fn dress(palette: &Palette, colors: [u8; 2]) -> Palette {
-    let mut out = *palette;
-    for (row, color) in [(1, colors[0]), (6, colors[1])] {
-        let from = usize::from(color.min(13)) * 16;
-        for i in 0..16 {
-            // rows 8 to 13 go from light to dark
-            let shade = if color < 8 { i } else { 15 - i };
-            out[row * 16 + i] = palette[from + shade];
-        }
-    }
-    out
 }
 
 fn direction(angles: Vec3) -> Vec3 {
@@ -170,7 +173,10 @@ struct Builder<'a> {
     p: &'a Parser,
     m: &'a Motion,
     vwep: &'a [Vec<u8>],
+    look: &'a Look,
     out: Scene,
+    /// The players whose bodies are among the entities, and what the server says of them.
+    bodies: Vec<(usize, usize, i32)>,
 }
 
 impl Builder<'_> {
@@ -185,18 +191,71 @@ impl Builder<'_> {
         self.m.player(slot, &self.p.player_states[slot])
     }
 
+    /// `player`: whose body it is, with its effects.
+    fn add_body(&mut self, player: Option<(usize, i32)>, e: Entity) {
+        if let Some((slot, effects)) = player.filter(|_| !e.model.is_empty()) {
+            self.bodies.push((self.out.entities.len(), slot, effects));
+        }
+        self.add(e);
+    }
+
     fn add(&mut self, e: Entity) {
         if !e.model.is_empty() {
             self.out.entities.push(e);
         }
     }
 
-    /// The colours, when it is a body that a player left behind (or a bot of KTX).
-    fn body(&self, modelindex: i32, colormap: i32) -> Option<[u8; 2]> {
+    /// Whose, when it is a body that a player left behind (or a bot of KTX).
+    fn body(&self, modelindex: i32, colormap: i32) -> Option<usize> {
         let slot = usize::try_from(colormap).ok()?.checked_sub(1)?;
         let own = self.p.player_model != 0 && modelindex == self.p.player_model;
-        let player = self.p.players.get(slot).filter(|_| own)?;
-        Some(colors_of(&player.userinfo))
+        (own && slot < self.p.players.len()).then_some(slot)
+    }
+
+    fn colors(&self, slot: usize) -> [u8; 2] {
+        colors_of(&self.p.players[slot].userinfo)
+    }
+
+    fn skin_name(&self, slot: usize) -> String {
+        safe_skin(info::get(&self.p.players[slot].userinfo, b"skin"))
+    }
+
+    /// The looks of each side, and what one would rather not see.
+    fn dress_up(&mut self) {
+        let (p, look) = (self.p, self.look);
+        let me = self.out.tracked.or((!p.spectator).then_some(p.playernum));
+        let team_of = |slot: usize| info::get(&p.players[slot].userinfo, b"team");
+        let team = me.filter(|&m| m < p.players.len());
+        let team = team.map_or(&b""[..], team_of);
+        let mut shells = [None; MAX_CLIENTS];
+        for (at, slot, effects) in self.bodies.drain(..) {
+            let mate = Some(slot) == me || (!team.is_empty() && team_of(slot) == team);
+            let side = if mate { &look.team } else { &look.enemy };
+            let numbered = mate && !team.is_empty();
+            let own = skin_of_player(p, slot, side.by_player, numbered, team);
+            look.wear(&mut self.out.entities[at], mate, own, effects);
+            shells[slot] = match effects & (64 | 128) {
+                64 => Some([0x30, 0x70, 0xff]),
+                128 => Some([0xff, 0x28, 0x18]),
+                192 => Some([0xd0, 0x40, 0xff]),
+                _ => shells[slot],
+            }
+            .filter(|_| look.powerup_shells);
+            self.out.entities[at].shell = shells[slot];
+        }
+        for e in &mut self.out.entities {
+            if let Who::Held(slot) = e.who {
+                e.shell = shells[slot];
+            }
+            if e.model == b"progs/eyes.mdl" {
+                e.shell = None;
+            }
+            if let Some((color, bright)) = look.plain(&e.model) {
+                e.tint = Some((color, 0));
+                e.shines = bright;
+            }
+        }
+        self.out.entities.retain(|e| !look.hides(e));
     }
 
     fn packet(&mut self) {
@@ -226,6 +285,7 @@ impl Builder<'_> {
         for (e, effects) in all {
             let at = self.m.entity(e.number, e.origin, e.angles);
             self.out.lights.extend(glow(effects, at.origin));
+            let whose = self.body(e.modelindex, e.colormap);
             let entity = Entity {
                 who: Who::Entity(e.number),
                 model: self.model(e.modelindex).to_vec(),
@@ -233,9 +293,11 @@ impl Builder<'_> {
                 origin: at.origin,
                 angles: at.angles,
                 skin: e.skinnum,
-                colors: self.body(e.modelindex, e.colormap),
+                colors: whose.map(|slot| self.colors(slot)),
+                skin_name: whose.map(|slot| self.skin_name(slot)).unwrap_or_default(),
+                ..Default::default()
             };
-            self.add(entity);
+            self.add_body(whose.map(|slot| (slot, 0)), entity);
         }
         for (i, e) in p.statics.iter().enumerate() {
             self.out.lights.extend(glow(e.effects, e.origin));
@@ -246,7 +308,7 @@ impl Builder<'_> {
                 origin: e.origin,
                 angles: e.angles,
                 skin: e.skinnum,
-                colors: None,
+                ..Default::default()
             };
             self.add(entity);
         }
@@ -261,13 +323,30 @@ impl Builder<'_> {
                 continue;
             }
             let at = self.pose(j);
-            self.out.lights.extend(glow(s.effects, at.origin));
-            if (0.0..0.1).contains(&(now - p.muzzle_flash[j])) && p.muzzle_flash[j] >= 0.0 {
+            let other = self.out.tracked != Some(j);
+            let glows = match self.look.powerup_glow {
+                1 => true,
+                2 => other,
+                _ => false,
+            };
+            let flashes = match self.look.muzzle_flash {
+                0 => false,
+                2 => other,
+                _ => true,
+            };
+            if let Some(mut light) = glow(s.effects, at.origin).filter(|_| glows) {
+                light.color = light.color.map(|c| c * self.look.glow_scale);
+                self.out.lights.push(light);
+            }
+            if flashes
+                && (0.0..0.1).contains(&(now - p.muzzle_flash[j]))
+                && p.muzzle_flash[j] >= 0.0
+            {
                 let from = along(at.origin, direction(at.angles), 18.0);
                 self.out.lights.push(Light {
                     origin: [from[0], from[1], from[2] + 16.0],
                     radius: 200.0,
-                    color: [1.25, 0.98, 0.65],
+                    color: [1.25, 0.98, 0.65].map(|c| c * self.look.muzzle_scale),
                 });
             }
             if self.out.tracked == Some(j) {
@@ -282,20 +361,27 @@ impl Builder<'_> {
                 // the body leans a third of the way that the player looks
                 angles: [-at.angles[0] / 3.0, at.angles[1], 0.0],
                 skin: s.skinnum,
-                colors: own.then(|| colors_of(&p.players[j].userinfo)),
+                colors: own.then(|| self.colors(j)),
+                skin_name: if own {
+                    self.skin_name(j)
+                } else {
+                    String::new()
+                },
+                ..Default::default()
             };
             let held = self
                 .vwep
                 .get(usize::from(s.weapon))
-                .filter(|_| s.weapon > 0);
+                .filter(|_| s.weapon > 0 && self.look.held_weapons);
             if let Some(held) = held.filter(|h| own && !h.is_empty() && !empty_hands.is_empty()) {
                 if held != b"-" {
                     let weapon = Entity {
                         who: Who::Held(j),
                         model: held.clone(),
-                        colors: None,
-                        skin: 0,
-                        ..body.clone()
+                        frame: body.frame,
+                        origin: body.origin,
+                        angles: body.angles,
+                        ..Default::default()
                     };
                     self.add(weapon);
                 }
@@ -305,7 +391,7 @@ impl Builder<'_> {
                     empty_hands.to_vec()
                 };
             }
-            self.add(body);
+            self.add_body(own.then_some((j, s.effects)), body);
         }
     }
 
@@ -316,12 +402,19 @@ impl Builder<'_> {
             if !(0.0..1.0).contains(&age) {
                 continue;
             }
-            if age < 0.5 {
+            if age < 0.5 && self.look.explosion_light > 0.0 {
                 self.out.lights.push(Light {
                     origin: x.at,
-                    radius: 350.0 - 300.0 * age as f32,
-                    color: [1.35, 0.88, 0.48],
+                    radius: 150.0 + 200.0 * self.look.explosion_light - 300.0 * age as f32,
+                    color: if self.look.explosion_type == 8 {
+                        [0.48, 1.35, 0.48]
+                    } else {
+                        [1.35, 0.88, 0.48]
+                    },
                 });
+            }
+            if !self.look.has_fire() {
+                continue;
             }
             self.add(Entity {
                 model: b"progs/s_explod.spr".to_vec(),
@@ -355,11 +448,14 @@ impl Builder<'_> {
                     start = along(self.out.eye, [0.0, 0.0, 1.0], -EYES);
                 }
             }
-            self.out.lights.push(Light {
-                origin: end,
-                radius: 180.0,
-                color: [0.6, 0.85, 1.6],
-            });
+            if self.look.color_lights {
+                let color = [0.6, 0.85, 1.6].map(|c| c * self.look.shaft_glow);
+                self.out.lights.push(Light {
+                    origin: end,
+                    radius: 180.0,
+                    color,
+                });
+            }
             let way = sub(end, start);
             let long = (way[0] * way[0] + way[1] * way[1] + way[2] * way[2]).sqrt();
             let mut angles = angles_to(way);
@@ -385,19 +481,22 @@ impl Builder<'_> {
 }
 
 /// `track`: whose eyes to look through, if that player is in sight; the lightning of players stops at `map`. `vwep`:
-/// [`Parser::vwep`] with only the files that are here, from [`held_models`].
+/// [`Parser::vwep`] with only the files that are here, from [`held_models`]. `look`: what the player wants and may have.
 pub fn build(
     p: &Parser,
     m: &Motion,
     track: Option<usize>,
     map: Option<&Collision>,
     vwep: &[Vec<u8>],
+    look: &Look,
 ) -> Scene {
     let mut b = Builder {
         p,
         m,
         vwep,
+        look,
         out: Scene::default(),
+        bodies: Vec::new(),
     };
     if let Some(slot) = track.filter(|&t| is_current(p, t)) {
         let at = b.pose(slot);
@@ -409,6 +508,7 @@ pub fn build(
     b.players();
     b.explosions();
     b.beams(map);
+    b.dress_up();
     b.out
 }
 
@@ -446,10 +546,14 @@ mod tests {
         p
     }
 
-    fn scene(p: &Parser, track: Option<usize>) -> Scene {
+    fn seen(p: &Parser, track: Option<usize>, look: &Look) -> Scene {
         let mut m = Motion::default();
         m.frame(p, p.now, false, None);
-        build(p, &m, track, None, &p.vwep)
+        build(p, &m, track, None, &p.vwep, look)
+    }
+
+    fn scene(p: &Parser, track: Option<usize>) -> Scene {
+        seen(p, track, &Look::default())
     }
 
     #[test]
@@ -459,7 +563,7 @@ mod tests {
         assert_eq!((s.tracked, s.eye), (Some(1), [100.0, 0.0, 22.0]));
         assert_eq!(s.entities.len(), 1);
         assert_eq!(s.entities[0].who, Who::Player(0));
-        assert_eq!(s.entities[0].colors, Some([4, 13]));
+        assert_eq!(s.entities[0].colors, Some([4, 30]));
         assert_eq!(scene(&p, Some(2)).tracked, None);
         assert_eq!(scene(&p, None).entities.len(), 2);
     }
@@ -474,7 +578,7 @@ mod tests {
         assert_eq!(models, [&b"progs/w_axe.mdl"[..], b"progs/vwplayer.mdl"]);
         assert_eq!(
             (s.entities[0].colors, s.entities[1].colors),
-            (None, Some([4, 13]))
+            (None, Some([4, 30]))
         );
     }
 
@@ -490,8 +594,41 @@ mod tests {
             ..Default::default()
         }];
         let s = scene(&p, None);
-        assert_eq!(s.entities[0].colors, Some([4, 13]));
+        assert_eq!(s.entities[0].colors, Some([4, 30]));
         assert_eq!(s.lights.len(), 1);
+    }
+
+    #[test]
+    fn each_side_wears_what_the_player_wants() {
+        let mut p = game();
+        p.spectator = true;
+        p.players[0].userinfo = b"\\name\\a\\team\\red\\skin\\own".to_vec();
+        p.players[1].userinfo = b"\\name\\b\\team\\red".to_vec();
+        p.players[2].userinfo = b"\\name\\c\\team\\blue\\skin\\own".to_vec();
+        p.player_states[2].effects = 64;
+        let mut look = Look::default();
+        for (name, value) in [
+            ("teamcolor", "16"),
+            ("enemycolor", "4 3"),
+            ("enemyskin", "bad"),
+            ("enemyquadskin", "quad"),
+            ("teamforceskins", "3"),
+            ("gl_powerupshells", "1"),
+        ] {
+            assert!(look.set(name, value));
+        }
+        let s = seen(&p, Some(1), &look);
+        let [a, c] = [&s.entities[0], &s.entities[1]];
+        assert_eq!((a.colors, &a.skin_name[..]), (Some([16; 2]), "t1"));
+        assert_eq!((c.colors, &c.skin_name[..]), (Some([4, 3]), "quad"));
+        assert_eq!((a.shell, c.shell), (None, Some([0x30, 0x70, 0xff])));
+        // nobody's team: a free camera has only enemies
+        assert_eq!(seen(&p, None, &look).entities[0].skin_name, "bad");
+        p.player_states[2].frame = 50;
+        look.set("cl_deadbodyfilter", "1");
+        assert_eq!(seen(&p, Some(1), &look).entities.len(), 2);
+        look.set("cl_deadbodyfilter", "2");
+        assert_eq!(seen(&p, Some(1), &look).entities.len(), 1);
     }
 
     #[test]
@@ -513,17 +650,6 @@ mod tests {
         assert_eq!(bolts.len(), 4);
         assert_eq!(bolts[3].origin[1], 90.0);
         assert_eq!(bolts[0].angles[..2], [0.0, 90.0]);
-    }
-
-    #[test]
-    fn shirts_and_trousers_change_colour() {
-        let palette = std::array::from_fn(|i| [i as u8; 3]);
-        let p = dress(&palette, [4, 13]);
-        assert_eq!(
-            (p[16], p[31], p[96], p[111]),
-            ([64; 3], [79; 3], [223; 3], [208; 3])
-        );
-        assert_eq!(p[32], palette[32]);
     }
 
     #[test]

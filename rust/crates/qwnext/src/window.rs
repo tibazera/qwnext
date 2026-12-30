@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use qwcore::client::live::Session;
+use qwcore::client::look::Look;
 use qwrender::Renderer;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -26,7 +27,7 @@ pub struct Settings {
     pub base: std::path::PathBuf,
     pub sensitivity: f32,
     pub fov: f32,
-    pub gamma: f32,
+    pub look: Look,
     pub vsync: bool,
     pub fullscreen: bool,
 }
@@ -74,8 +75,8 @@ impl App {
         let mut renderer = Renderer::new(window.clone(), size, self.settings.vsync)?;
         println!("drawing with {}", renderer.gpu());
         let base = self.settings.base.clone();
-        let (fov, gamma) = (self.settings.fov, self.settings.gamma);
-        let game = Game::new(session, base, fov, gamma, &mut renderer)?;
+        let (fov, look) = (self.settings.fov, self.settings.look.clone());
+        let game = Game::new(session, base, fov, look, &mut renderer)?;
         self.open = Some((game, renderer, window));
         self.capture(true);
         Ok(())

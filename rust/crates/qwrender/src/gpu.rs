@@ -38,6 +38,10 @@ pub(crate) struct Gpu {
     pub commands: vk::CommandPool,
     pub name: String,
     pub anisotropy: f32,
+    /// How many samples a pixel can have, as flags.
+    samples: vk::SampleCountFlags,
+    /// The longest side of an image.
+    pub longest: u32,
     memory: vk::PhysicalDeviceMemoryProperties,
     /// What each thing in memory begins at a multiple of.
     granularity: u64,
@@ -139,6 +143,9 @@ impl Gpu {
             } else {
                 1.0
             },
+            samples: limits.framebuffer_color_sample_counts
+                & limits.framebuffer_depth_sample_counts,
+            longest: limits.max_image_dimension2_d,
             memory,
             granularity: align,
             picture_layout: vk::DescriptorSetLayout::null(),
@@ -153,6 +160,15 @@ impl Gpu {
         gpu.picture_layout = gpu.layout(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)?;
         gpu.uniform_layout = gpu.layout(vk::DescriptorType::UNIFORM_BUFFER)?;
         Ok(gpu)
+    }
+
+    /// The most samples for each pixel that it can, up to `wanted`.
+    pub fn samples(&self, wanted: u32) -> vk::SampleCountFlags {
+        let mut most = 1;
+        while most * 2 <= wanted && self.samples.as_raw() & (most * 2) != 0 {
+            most *= 2;
+        }
+        vk::SampleCountFlags::from_raw(most)
     }
 
     fn layout(&self, kind: vk::DescriptorType) -> Result<vk::DescriptorSetLayout, Error> {
@@ -502,10 +518,24 @@ impl Store {
     pub fn image(
         &mut self,
         gpu: &Gpu,
+        size: [u32; 2],
+        mips: u32,
+        format: vk::Format,
+        usage: vk::ImageUsageFlags,
+    ) -> Result<Image, Error> {
+        let one = vk::SampleCountFlags::TYPE_1;
+        self.sampled_image(gpu, size, mips, format, usage, one)
+    }
+
+    /// With several samples for each pixel.
+    pub fn sampled_image(
+        &mut self,
+        gpu: &Gpu,
         [width, height]: [u32; 2],
         mips: u32,
         format: vk::Format,
         usage: vk::ImageUsageFlags,
+        samples: vk::SampleCountFlags,
     ) -> Result<Image, Error> {
         let info = vk::ImageCreateInfo::default()
             .image_type(vk::ImageType::TYPE_2D)
@@ -517,7 +547,7 @@ impl Store {
             })
             .mip_levels(mips)
             .array_layers(1)
-            .samples(vk::SampleCountFlags::TYPE_1)
+            .samples(samples)
             .usage(usage);
         let aspect = if usage.contains(vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT) {
             vk::ImageAspectFlags::DEPTH
@@ -584,16 +614,7 @@ impl Store {
         sampler: vk::Sampler,
     ) -> Result<vk::DescriptorSet, Error> {
         let set = self.set(gpu, gpu.picture_layout)?;
-        let what = [vk::DescriptorImageInfo::default()
-            .image_view(view)
-            .sampler(sampler)
-            .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
-        let write = vk::WriteDescriptorSet::default()
-            .dst_set(set)
-            .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
-            .image_info(&what);
-        // SAFETY: the set is new, so no frame uses it; the view and the sampler are alive.
-        unsafe { gpu.device.update_descriptor_sets(&[write], &[]) };
+        write_picture(gpu, set, view, sampler);
         Ok(set)
     }
 
@@ -638,6 +659,25 @@ impl Store {
         }
         self.sets_left = 0;
     }
+}
+
+/// What `set` shows. No frame on its way may use it.
+pub(crate) fn write_picture(
+    gpu: &Gpu,
+    set: vk::DescriptorSet,
+    view: vk::ImageView,
+    sampler: vk::Sampler,
+) {
+    let what = [vk::DescriptorImageInfo::default()
+        .image_view(view)
+        .sampler(sampler)
+        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)];
+    let write = vk::WriteDescriptorSet::default()
+        .dst_set(set)
+        .descriptor_type(vk::DescriptorType::COMBINED_IMAGE_SAMPLER)
+        .image_info(&what);
+    // SAFETY: no frame uses the set, as the caller sees to; the view and the sampler are alive.
+    unsafe { gpu.device.update_descriptor_sets(&[write], &[]) };
 }
 
 /// From one use of an image to the next: waits for all that came before.

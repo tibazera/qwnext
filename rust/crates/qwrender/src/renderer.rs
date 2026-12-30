@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use ash::vk;
 use qwcore::client::camera::{Camera, Mat4, axes, mul, placed};
+use qwcore::client::look::{Dyed, Look};
 use qwcore::client::scene::Light;
 use qwcore::world::bsp::{Vertex, World};
 use qwcore::world::lightmap::Atlas;
@@ -15,9 +16,11 @@ use qwcore::world::mdl;
 use qwcore::world::texture::{Animation, Palette, Surface, animations, picture, rgba, surface};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::gpu::{Buffer, During, Gpu, Image, Store, Uploads, image_copy, part_copy, settle, turn};
-use crate::pipeline::{Pipelines, Push, STAGES, corner_bytes, vertex_bytes};
-use crate::target::{FRAMES, Next, Target};
+use crate::gpu::{
+    Buffer, During, Gpu, Image, Store, Uploads, image_copy, part_copy, settle, turn, write_picture,
+};
+use crate::pipeline::{Pipelines, Push, STAGES, Style, corner_bytes, vertex_bytes};
+use crate::target::{Canvas, FRAMES, Next, Target};
 use crate::{Draw, Error, Frame, ModelId, PictureId, Skin, SkinId, What};
 
 /// `Lights` of `world.frag`: four vectors, then three lists.
@@ -43,6 +46,25 @@ struct Texture {
     /// What the coordinates of the map count.
     size: [f32; 2],
     kind: f32,
+    dyed: Option<Dyed>,
+}
+
+/// How a picture of the map is read: the sampler changes with the options.
+#[derive(Clone, Copy)]
+enum Read {
+    Repeat,
+    Walls,
+    Light,
+}
+
+impl Read {
+    fn of(self, p: &Pipelines) -> vk::Sampler {
+        match self {
+            Read::Repeat => p.repeat,
+            Read::Walls => p.walls,
+            Read::Light => p.light,
+        }
+    }
 }
 
 /// One of the overlay.
@@ -91,6 +113,8 @@ struct Flight {
 pub struct Renderer {
     // in the order they go; the device is last
     target: Option<Target>,
+    /// `None`: to be made for the target and the look.
+    canvas: Option<Canvas>,
     flights: Vec<Flight>,
     pipelines: Pipelines,
     /// Lives as long as the renderer.
@@ -107,12 +131,19 @@ pub struct Renderer {
     loaded: Option<Loaded>,
     models: Vec<Model>,
     skins: Vec<vk::DescriptorSet>,
+    /// All the pictures of `store`, for when the samplers change.
+    sampled: Vec<(vk::DescriptorSet, vk::ImageView, Read)>,
     uploads: Uploads,
     /// Rows of the lightmap to send with the next frame.
     light_rows: Option<(u32, Vec<u8>)>,
     size: [u32; 2],
     vsync: bool,
     stale: bool,
+    look: Look,
+    /// What `pipelines` are made for.
+    style: Style,
+    /// What `canvas` is made for.
+    scale: u32,
     count: usize,
     gpu: Gpu,
     /// The surface of the GPU is of it.
@@ -142,6 +173,14 @@ fn levels(mut size: [u32; 2], base: Vec<u8>) -> Vec<Vec<u8>> {
         size = next;
     }
     all
+}
+
+fn style(gpu: &Gpu, look: &Look) -> Style {
+    Style {
+        samples: gpu.samples(look.msaa),
+        anisotropy: look.anisotropy.max(1),
+        level: look.texture_level,
+    }
 }
 
 fn upload_picture(
@@ -225,7 +264,9 @@ impl Renderer {
         // a window that starts without a size: the format that nearly all of them have
         let format = vk::Format::B8G8R8A8_UNORM;
         let format = target.as_ref().map_or(format, |t| t.format);
-        let pipelines = match Pipelines::new(&gpu, format) {
+        let look = Look::default();
+        let style = style(&gpu, &look);
+        let pipelines = match Pipelines::new(&gpu, format, style) {
             Ok(pipelines) => pipelines,
             Err(e) => {
                 if let Some(t) = &mut target {
@@ -236,6 +277,7 @@ impl Renderer {
         };
         let mut r = Renderer {
             target,
+            canvas: None,
             flights: Vec::new(),
             pipelines,
             own: Store::default(),
@@ -249,11 +291,15 @@ impl Renderer {
             loaded: None,
             models: Vec::new(),
             skins: Vec::new(),
+            sampled: Vec::new(),
             uploads: Uploads::default(),
             light_rows: None,
             size,
             vsync,
             stale: false,
+            look,
+            style,
+            scale: 0,
             count: 0,
             gpu,
             _window: None,
@@ -317,6 +363,45 @@ impl Renderer {
     pub fn resize(&mut self, size: [u32; 2]) {
         self.stale |= size != self.size;
         self.size = size;
+    }
+
+    /// How the world is drawn from the next frame on. Of [`Look`] this is what the renderer does by itself; what stands in the
+    /// world and the gamma come with each [`Frame`].
+    pub fn set_look(&mut self, look: &Look) {
+        if self.look != *look {
+            self.look = look.clone();
+        }
+    }
+
+    /// Other pipelines, samplers and pictures to draw on, when the look asks for them.
+    fn restyle(&mut self) -> Result<(), Error> {
+        let style = style(&self.gpu, &self.look);
+        let Some(target) = &self.target else {
+            return Ok(());
+        };
+        if style != self.style {
+            self.gpu.wait();
+            let made = Pipelines::new(&self.gpu, target.format, style)?;
+            std::mem::replace(&mut self.pipelines, made).destroy(&self.gpu);
+            self.style = style;
+            self.scale = 0;
+            for &(set, view, read) in &self.sampled {
+                write_picture(&self.gpu, set, view, read.of(&self.pipelines));
+            }
+            for p in &self.pictures {
+                write_picture(&self.gpu, p.set, p.image.view, self.pipelines.exact);
+            }
+        }
+        if self.scale != self.look.render_scale || self.canvas.is_none() {
+            self.gpu.wait();
+            if let Some(mut old) = self.canvas.take() {
+                old.destroy(&self.gpu);
+            }
+            self.scale = self.look.render_scale;
+            let made = Canvas::new(&self.gpu, target, self.scale, style.samples)?;
+            self.canvas = Some(made);
+        }
+        Ok(())
     }
 
     /// For the overlay: red, green, blue (already multiplied) and opacity.
@@ -398,6 +483,7 @@ impl Renderer {
         self.loaded = None;
         self.models.clear();
         self.skins.clear();
+        self.sampled.clear();
         self.light_rows = None;
         self.store.destroy(&self.gpu);
 
@@ -405,10 +491,18 @@ impl Renderer {
         for t in &world.textures {
             let given = picture(t, palette);
             let (size, base) = given.map_or(([8; 2], missing()), |p| ([t.width, t.height], p));
+            let kind = surface(&t.name);
+            // the sky keeps its clouds
+            let read = if kind == Surface::Sky {
+                Read::Repeat
+            } else {
+                Read::Walls
+            };
             textures.push(Texture {
-                set: self.map_picture(size, base)?,
+                set: self.map_picture(size, base, read)?,
+                dyed: Dyed::of(&t.name),
                 size: [t.width, t.height].map(|n| if n == 0 { 64.0 } else { n as f32 }),
-                kind: match surface(&t.name) {
+                kind: match kind {
                     Surface::Wall => 0.0,
                     Surface::Holed => 0.25,
                     Surface::Liquid => 1.0,
@@ -423,9 +517,10 @@ impl Renderer {
         ];
         for (size, base, count) in others {
             textures.push(Texture {
-                set: self.map_picture(size, base)?,
+                set: self.map_picture(size, base, Read::Repeat)?,
                 size: count,
                 kind: 0.0,
+                dyed: None,
             });
         }
         let last = textures.len() - 1;
@@ -470,6 +565,8 @@ impl Renderer {
         let side = [atlas.size; 2];
         let light = store.image(gpu, side, 1, format, usage)?;
         uploads.image(light, side, std::slice::from_ref(&atlas.pixels));
+        let light_set = store.picture_set(gpu, light.view, self.pipelines.light)?;
+        self.sampled.push((light_set, light.view, Read::Light));
         let all = (atlas.pixels.len() * FRAMES) as u64;
         self.loaded = Some(Loaded {
             vertices: upload_buffer(gpu, store, uploads, vertices, vertex)?,
@@ -480,23 +577,29 @@ impl Renderer {
             palette: last - 1,
             textures,
             light,
-            light_set: store.picture_set(gpu, light.view, self.pipelines.light)?,
+            light_set,
             atlas: [atlas.size, atlas.channels as u32],
             light_staging: store.buffer(gpu, all, vk::BufferUsageFlags::TRANSFER_SRC, true)?,
         });
         Ok(())
     }
 
-    fn map_picture(&mut self, size: [u32; 2], base: Vec<u8>) -> Result<vk::DescriptorSet, Error> {
+    fn map_picture(
+        &mut self,
+        size: [u32; 2],
+        base: Vec<u8>,
+        read: Read,
+    ) -> Result<vk::DescriptorSet, Error> {
         let made = upload_picture(
             &self.gpu,
             &mut self.store,
             &mut self.uploads,
             size,
             &levels(size, base),
-            self.pipelines.repeat,
-        );
-        made.map(|p| p.set)
+            read.of(&self.pipelines),
+        )?;
+        self.sampled.push((made.set, made.image.view, read));
+        Ok(made.set)
     }
 
     /// The rows of the atlas that changed, with the next frame.
@@ -522,7 +625,6 @@ impl Renderer {
         palette: &Palette,
         sprite: bool,
     ) -> Result<ModelId, Error> {
-        let size = [model.width, model.height];
         let mut skins = Vec::new();
         for skin in &model.skins {
             let mut base = rgba(skin, palette);
@@ -532,7 +634,24 @@ impl Renderer {
                     texel[3] = a;
                 }
             }
-            skins.push(self.map_picture(size, base)?);
+            skins.push(base);
+        }
+        let size = [model.width, model.height];
+        self.load_dressed(model, size, skins, sprite)
+    }
+
+    /// With skins of a size of their own (red, green, blue, and how much it shines) in place of those it has. `sprite`:
+    /// turned to the camera, and see-through where the last of the four is 0.
+    pub fn load_dressed(
+        &mut self,
+        model: &mdl::Model,
+        size: [u32; 2],
+        pictures: Vec<Vec<u8>>,
+        sprite: bool,
+    ) -> Result<ModelId, Error> {
+        let mut skins = Vec::new();
+        for picture in pictures {
+            skins.push(self.map_picture(size, picture, Read::Repeat)?);
         }
         let (gpu, store, uploads) = (&self.gpu, &mut self.store, &mut self.uploads);
         let vertices = vertex_bytes(&model.vertices);
@@ -546,21 +665,21 @@ impl Renderer {
             pose_size: model.pose_size as u32,
             poses: if sprite { 0 } else { model.poses() },
             skins,
-            skin_size: size.map(|n| n as f32),
+            skin_size: [model.width, model.height].map(|n| n as f32),
         });
         Ok(ModelId(self.models.len() - 1))
     }
 
-    /// Another skin for models that have theirs of this size.
-    pub fn add_skin(
-        &mut self,
-        size: [u32; 2],
-        pixels: &[u8],
-        palette: &Palette,
-    ) -> Result<SkinId, Error> {
-        let set = self.map_picture(size, rgba(pixels, palette))?;
+    /// Another skin for models: red, green, blue, and how much it shines. It may have any size.
+    pub fn add_skin(&mut self, size: [u32; 2], rgba: Vec<u8>) -> Result<SkinId, Error> {
+        let set = self.map_picture(size, rgba, Read::Repeat)?;
         self.skins.push(set);
         Ok(SkinId(self.skins.len() - 1))
+    }
+
+    /// The longest side that a picture can have.
+    pub fn longest_side(&self) -> u32 {
+        self.gpu.longest
     }
 
     /// Draws and shows a frame. A window without a size shows nothing.
@@ -570,13 +689,14 @@ impl Renderer {
         if self.stale || self.target.is_none() {
             self.remake()?;
         }
+        self.restyle()?;
         let which = self.count % FRAMES;
         let flight = &self.flights[which];
         let (over, ready, cmd) = (flight.over, flight.ready, flight.commands);
         // SAFETY: the fence is of the last frame that used these, which was submitted (or it was made signalled).
         unsafe { self.gpu.device.wait_for_fences(&[over], true, u64::MAX) }
             .during("waiting for a frame")?;
-        let Some(target) = &self.target else {
+        let (Some(target), Some(canvas)) = (&self.target, &self.canvas) else {
             return Ok(());
         };
         let Next::Image(index) = target.next(&self.gpu, ready)? else {
@@ -588,7 +708,7 @@ impl Renderer {
         let device = &self.gpu.device;
         // SAFETY: the frame that used this buffer is over.
         unsafe { device.begin_command_buffer(cmd, &begin) }.during("a frame")?;
-        self.record(cmd, which, index, target, frame);
+        self.record(cmd, which, index, (target, canvas), frame);
         // SAFETY: it is being recorded; the fence was waited for.
         unsafe {
             device.end_command_buffer(cmd).during("a frame")?;
@@ -606,6 +726,9 @@ impl Renderer {
             return Ok(());
         }
         self.gpu.wait();
+        if let Some(mut canvas) = self.canvas.take() {
+            canvas.destroy(&self.gpu);
+        }
         let mut old = self.target.take();
         let made = Target::window(&self.gpu, self.size, self.vsync, old.as_mut());
         if let Some(old) = &mut old {
@@ -628,7 +751,7 @@ impl Renderer {
         cmd: vk::CommandBuffer,
         which: usize,
         index: usize,
-        target: &Target,
+        (target, canvas): (&Target, &Canvas),
         frame: &Frame<'_>,
     ) {
         use vk::ImageLayout as Layout;
@@ -656,19 +779,103 @@ impl Renderer {
         let image = target.image(index);
         let color = vk::ImageAspectFlags::COLOR;
         let drawn = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        turn(gpu, cmd, image, color, Layout::UNDEFINED, drawn);
-        let depth = Layout::DEPTH_ATTACHMENT_OPTIMAL;
-        let aspect = vk::ImageAspectFlags::DEPTH;
-        turn(
-            gpu,
-            cmd,
-            target.depth_image,
-            aspect,
-            Layout::UNDEFINED,
-            depth,
-        );
+        let whole = Image {
+            image,
+            view: target.views[index],
+        };
+        let mut first = true;
+        if let (Some(l), Some(camera)) = (&self.loaded, &frame.camera) {
+            first = false;
+            let to = canvas.own.unwrap_or(whole);
+            for image in [Some(to), canvas.many].into_iter().flatten() {
+                turn(gpu, cmd, image.image, color, Layout::UNDEFINED, drawn);
+            }
+            let (aspect, deep) = (
+                vk::ImageAspectFlags::DEPTH,
+                Layout::DEPTH_ATTACHMENT_OPTIMAL,
+            );
+            let depth = canvas.depth.image;
+            turn(gpu, cmd, depth, aspect, Layout::UNDEFINED, deep);
+            self.begin(cmd, canvas.size, to.view, Some(canvas), true);
+            let pen = Pen {
+                r: self,
+                cmd,
+                size: canvas.size.map(|n| n as f32),
+                which,
+            };
+            pen.depth_up_to(1.0);
+            pen.world(l, camera, frame);
+            // SAFETY: it began above.
+            unsafe { gpu.device.cmd_end_rendering(cmd) };
+            if let Some(own) = canvas.own {
+                let (read, write) = (Layout::TRANSFER_SRC_OPTIMAL, Layout::TRANSFER_DST_OPTIMAL);
+                turn(gpu, cmd, own.image, color, drawn, read);
+                turn(gpu, cmd, image, color, Layout::UNDEFINED, write);
+                let layers = vk::ImageSubresourceLayers::default()
+                    .aspect_mask(color)
+                    .layer_count(1);
+                let corners = |[w, h]: [u32; 2]| {
+                    let (x, y) = (w as i32, h as i32);
+                    [vk::Offset3D::default(), vk::Offset3D { x, y, z: 1 }]
+                };
+                let part = [vk::ImageBlit::default()
+                    .src_subresource(layers)
+                    .src_offsets(corners(canvas.size))
+                    .dst_subresource(layers)
+                    .dst_offsets(corners(target.size))];
+                let filter = vk::Filter::LINEAR;
+                // SAFETY: both images are whole, in these layouts, and were made for being copied.
+                unsafe {
+                    gpu.device
+                        .cmd_blit_image(cmd, own.image, read, image, write, &part, filter);
+                }
+                turn(gpu, cmd, image, color, write, drawn);
+            } else {
+                turn(gpu, cmd, image, color, drawn, drawn);
+            }
+        }
+        if first {
+            turn(gpu, cmd, image, color, Layout::UNDEFINED, drawn);
+        }
+        if first || !frame.overlay.corners.is_empty() {
+            self.begin(cmd, target.size, whole.view, None, first);
+            let pen = Pen {
+                r: self,
+                cmd,
+                size: target.size.map(|n| n as f32),
+                which,
+            };
+            pen.depth_up_to(1.0);
+            pen.overlay(frame);
+            // SAFETY: it began above.
+            unsafe { gpu.device.cmd_end_rendering(cmd) };
+        }
+        if let Some(copy) = &target.copy {
+            let read = Layout::TRANSFER_SRC_OPTIMAL;
+            turn(gpu, cmd, image, color, drawn, read);
+            let whole = [image_copy(0, target.size, 0, 0)];
+            settle(gpu, cmd);
+            // SAFETY: the buffer was made with room for the whole image.
+            unsafe {
+                gpu.device
+                    .cmd_copy_image_to_buffer(cmd, image, read, copy.buffer, &whole);
+            }
+            settle(gpu, cmd);
+        } else {
+            turn(gpu, cmd, image, color, drawn, Layout::PRESENT_SRC_KHR);
+        }
+    }
 
-        let [width, height] = target.size;
+    /// Begins to draw into `to`: the world on a canvas, or what lies over it.
+    fn begin(
+        &self,
+        cmd: vk::CommandBuffer,
+        [width, height]: [u32; 2],
+        to: vk::ImageView,
+        canvas: Option<&Canvas>,
+        clear: bool,
+    ) {
+        let drawn = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
         let area = vk::Rect2D {
             offset: vk::Offset2D::default(),
             extent: vk::Extent2D { width, height },
@@ -684,54 +891,44 @@ impl Renderer {
                 stencil: 0,
             },
         };
-        let colors = [vk::RenderingAttachmentInfo::default()
-            .image_view(target.views[index])
+        let load = if clear {
+            vk::AttachmentLoadOp::CLEAR
+        } else {
+            vk::AttachmentLoadOp::LOAD
+        };
+        let mut color = vk::RenderingAttachmentInfo::default()
+            .image_view(to)
             .image_layout(drawn)
-            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .load_op(load)
             .store_op(vk::AttachmentStoreOp::STORE)
-            .clear_value(black)];
-        let depth = vk::RenderingAttachmentInfo::default()
-            .image_view(target.depth)
-            .image_layout(depth)
-            .load_op(vk::AttachmentLoadOp::CLEAR)
-            .store_op(vk::AttachmentStoreOp::DONT_CARE)
-            .clear_value(far);
-        let info = vk::RenderingInfo::default()
+            .clear_value(black);
+        if let Some(many) = canvas.and_then(|c| c.many) {
+            color = color
+                .image_view(many.view)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .resolve_mode(vk::ResolveModeFlags::AVERAGE)
+                .resolve_image_view(to)
+                .resolve_image_layout(drawn);
+        }
+        let colors = [color];
+        let mut info = vk::RenderingInfo::default()
             .render_area(area)
             .layer_count(1)
-            .color_attachments(&colors)
-            .depth_attachment(&depth);
+            .color_attachments(&colors);
+        let depth;
+        if let Some(canvas) = canvas {
+            depth = vk::RenderingAttachmentInfo::default()
+                .image_view(canvas.depth.view)
+                .image_layout(vk::ImageLayout::DEPTH_ATTACHMENT_OPTIMAL)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .clear_value(far);
+            info = info.depth_attachment(&depth);
+        }
         // SAFETY: the images are in these layouts, and alive until the frame is over.
         unsafe {
-            gpu.device.cmd_begin_rendering(cmd, &info);
-            gpu.device.cmd_set_scissor(cmd, 0, &[area]);
-        }
-        let pen = Pen {
-            r: self,
-            cmd,
-            size: target.size.map(|n| n as f32),
-            which,
-        };
-        pen.depth_up_to(1.0);
-        if let (Some(l), Some(camera)) = (&self.loaded, &frame.camera) {
-            pen.world(l, camera, frame);
-        }
-        pen.overlay(frame);
-        // SAFETY: it began above.
-        unsafe { gpu.device.cmd_end_rendering(cmd) };
-        if let Some(copy) = &target.copy {
-            let read = Layout::TRANSFER_SRC_OPTIMAL;
-            turn(gpu, cmd, image, color, drawn, read);
-            let whole = [image_copy(0, target.size, 0, 0)];
-            settle(gpu, cmd);
-            // SAFETY: the buffer was made with room for the whole image.
-            unsafe {
-                gpu.device
-                    .cmd_copy_image_to_buffer(cmd, image, read, copy.buffer, &whole);
-            }
-            settle(gpu, cmd);
-        } else {
-            turn(gpu, cmd, image, color, drawn, Layout::PRESENT_SRC_KHR);
+            self.gpu.device.cmd_begin_rendering(cmd, &info);
+            self.gpu.device.cmd_set_scissor(cmd, 0, &[area]);
         }
     }
 
@@ -763,6 +960,9 @@ impl Drop for Renderer {
                 self.gpu.device.destroy_fence(f.over, None);
                 self.gpu.device.destroy_semaphore(f.ready, None);
             }
+        }
+        if let Some(c) = &mut self.canvas {
+            c.destroy(&self.gpu);
         }
         if let Some(t) = &mut self.target {
             t.destroy(&self.gpu);
@@ -893,41 +1093,103 @@ impl Pen<'_> {
         self.set(2, self.r.flights[self.which].lights);
         self.vertices(l.vertices, [0; 2]);
         self.indices(l.indices);
-        self.brush(l, 0, false, &view, push, camera.time);
-        for d in frame.draws {
-            if let What::Brush { model, pressed } = d.what
-                && model > 0
-            {
-                let matrix = mul(&view, &placed(d.origin, d.angles));
-                self.brush(l, model, pressed, &matrix, push, camera.time);
+        let solid = |clear: bool| {
+            self.brush(l, (0, false), &view, push, (camera.time, clear));
+            for d in frame.draws {
+                if let What::Brush { model, pressed } = d.what
+                    && model > 0
+                {
+                    let matrix = mul(&view, &placed(d.origin, d.angles));
+                    self.brush(l, (model, pressed), &matrix, push, (camera.time, clear));
+                }
             }
+        };
+        solid(false);
+        let clear = |d: &&Draw| matches!(d.what, What::Model { alpha, .. } if alpha < 1.0);
+        for d in frame.draws.iter().filter(|d| !clear(d)) {
+            self.model(d, &frame.lights[..count], camera, &view, push, frame.gamma);
         }
-        for d in frame.draws {
-            self.model(d, &frame.lights[..count], camera, &view, push);
+        if self.sees_through_water() {
+            self.vertices(l.vertices, [0; 2]);
+            self.indices(l.indices);
+            solid(true);
+        }
+        for d in frame.draws.iter().filter(clear) {
+            self.model(d, &frame.lights[..count], camera, &view, push, frame.gamma);
         }
         self.particles(l, camera, frame.particles, &view, push);
     }
 
-    fn brush(&self, l: &Loaded, model: usize, pressed: bool, matrix: &Mat4, push: Push, time: f64) {
+    fn sees_through_water(&self) -> bool {
+        self.r.look.water_alpha < 1.0 && !self.r.look.fast_turb
+    }
+
+    /// What a texture of the map is drawn as: `kind` and `tint` of `world.frag`.
+    fn surface(&self, t: &Texture) -> (f32, [f32; 4]) {
+        let look = &self.r.look;
+        let ours = look.water_alpha < 1.0 || look.thick_water;
+        let kind = match t.dyed {
+            Some(Dyed::Water) if ours && !look.fast_turb => 7.0,
+            Some(Dyed::Sky) if look.fast_sky => 4.0,
+            Some(Dyed::Sky) | None => t.kind,
+            Some(_) if look.fast_turb => 6.0,
+            Some(_) => t.kind,
+        };
+        let flat = |on: bool, color: Option<[u8; 3]>| match color {
+            _ if !on => -2.0,
+            None => -1.0,
+            Some([r, g, b]) => (u32::from(r) << 16 | u32::from(g) << 8 | u32::from(b)) as f32,
+        };
+        if kind == 0.0 && t.dyed.is_none() && matches!(look.draw_flat, 1..=3) {
+            let floors = flat(look.draw_flat != 3, look.floor_color);
+            let walls = flat(look.draw_flat != 2, look.wall_color);
+            return (5.0, [floors, walls, look.flat_mode.into(), 0.0]);
+        }
+        let own = t.dyed.and_then(|d| look.dyes[d as usize]);
+        // all zero would be no colour
+        let [r, g, b] = own.map_or([0.0; 3], |c| c.map(|v| f32::from(v.max(1)) / 255.0));
+        (kind, [r, g, b, 0.0])
+    }
+
+    /// `clear`: only the water that one sees through; else all but it.
+    fn brush(
+        &self,
+        l: &Loaded,
+        (model, pressed): (usize, bool),
+        matrix: &Mat4,
+        push: Push,
+        (time, clear): (f64, bool),
+    ) {
         let Some(batches) = l.models.get(model) else {
             return;
         };
+        let through = self.sees_through_water();
         let mut bound = None;
         for b in &l.batches[batches.clone()] {
             let t = &l.textures[b.texture];
+            let (kind, tint) = self.surface(t);
+            let water = kind == 7.0;
+            if (water && through) != clear {
+                continue;
+            }
             let animation = l.animations.get(b.texture);
             let shown = animation.map_or(b.texture, |a| a.at(b.texture, pressed, time));
-            let plain = t.kind == 0.0;
-            if bound != Some(plain) {
-                bound = Some(plain);
-                let p = &self.r.pipelines;
-                self.pipeline(if plain { p.plain } else { p.world });
-                // a wall has one side; not every map holds both of its liquids
-                self.cull(if plain {
-                    vk::CullModeFlags::BACK
-                } else {
-                    vk::CullModeFlags::NONE
-                });
+            let p = &self.r.pipelines;
+            let pipeline = match kind {
+                0.0 => p.plain,
+                _ if clear => p.glass,
+                _ => p.world,
+            };
+            // a wall has one side; not every map holds both of its liquids
+            let cull = if t.kind == 0.0 || clear {
+                vk::CullModeFlags::BACK
+            } else {
+                vk::CullModeFlags::NONE
+            };
+            if bound != Some((pipeline, cull)) {
+                bound = Some((pipeline, cull));
+                self.pipeline(pipeline);
+                self.cull(cull);
             }
             self.set(0, l.textures[shown].set);
             self.push(
@@ -935,8 +1197,9 @@ impl Pen<'_> {
                     matrix: *matrix,
                     texture_size: t.size,
                     lit: f32::from(b.lit),
-                    ambient: 1.0,
-                    kind: t.kind,
+                    ambient: if water { self.r.look.water_alpha } else { 1.0 },
+                    kind,
+                    tint,
                     ..push
                 }
                 .bytes(),
@@ -945,7 +1208,15 @@ impl Pen<'_> {
         }
     }
 
-    fn model(&self, d: &Draw, lights: &[Light], camera: &Camera, view: &Mat4, push: Push) {
+    fn model(
+        &self,
+        d: &Draw,
+        lights: &[Light],
+        camera: &Camera,
+        view: &Mat4,
+        push: Push,
+        gamma: f32,
+    ) {
         let What::Model {
             model,
             skin,
@@ -954,11 +1225,14 @@ impl Pen<'_> {
             light,
             bright,
             in_hand,
+            alpha,
+            length,
+            shell,
         } = d.what
         else {
             return;
         };
-        let Some(m) = self.r.models.get(model.0) else {
+        let Some(m) = self.r.models.get(model.0).filter(|_| alpha > 0.0) else {
             return;
         };
         let own = |i: usize| m.skins.get(i).or(m.skins.first());
@@ -989,30 +1263,63 @@ impl Pen<'_> {
         self.indices(m.indices);
         self.set(0, skin);
         let p = &self.r.pipelines;
-        self.pipeline(if sprite { p.world } else { p.plain });
+        self.pipeline(match (sprite, alpha < 1.0) {
+            (true, _) => p.world,
+            (false, true) => p.glass,
+            (false, false) => p.plain,
+        });
         self.cull(if sprite {
             vk::CullModeFlags::NONE
         } else {
             vk::CullModeFlags::BACK
         });
-        self.push(
-            Push {
-                matrix: mul(view, &placed(d.origin, angles)),
-                texture_size: m.skin_size,
-                ambient: level[0],
-                kind: if sprite { 3.0 } else { 0.0 },
-                lerp,
-                tint: [0.0, level[1] - level[0], level[2] - level[0], 0.0],
-                ..push
-            }
-            .bytes(),
-        );
+        let mut matrix = placed(d.origin, angles);
+        matrix[..3].iter_mut().for_each(|v| *v *= length);
+        // from (1, 0, 1) in the world, as ezQuake has it: seen from the model, by its yaw
+        let reach = match self.r.look.model_light {
+            _ if bright || sprite => 0.0,
+            0 => std::f32::consts::SQRT_2,
+            1 => std::f32::consts::FRAC_1_SQRT_2,
+            _ => 0.0,
+        };
+        let (sin, cos) = angles[1].to_radians().sin_cos();
+        let push = Push {
+            matrix: mul(view, &matrix),
+            texture_size: m.skin_size,
+            ambient: level[0],
+            kind: match (sprite, alpha < 1.0) {
+                (true, _) => 3.0,
+                (false, true) => -alpha,
+                (false, false) => 0.0,
+            },
+            lerp,
+            shade: [cos * reach, -sin * reach],
+            tint: [0.0, level[1] - level[0], level[2] - level[0], 0.0],
+            ..push
+        };
+        self.push(push.bytes());
         if in_hand {
             self.depth_up_to(HAND);
         }
         self.indexed(0..m.index_count);
         if in_hand {
             self.depth_up_to(1.0);
+        }
+        if let Some(color) = shell.filter(|_| alpha >= 1.0 && !sprite && !in_hand) {
+            // its far side, a little larger, in one colour: two pixels of 1080 lines
+            let pixel = 2.0 * (camera.fov / 2.0).to_radians().tan() / self.size[0];
+            let [r, g, b] = color.map(|v| (f32::from(v) / 255.0).powf(gamma));
+            self.pipeline(p.world);
+            self.cull(vk::CullModeFlags::FRONT);
+            let hull = Push {
+                kind: 8.0,
+                shade: [0.0; 2],
+                ambient: self.size[1] / 540.0 * pixel,
+                tint: [r, g, b, 0.0],
+                ..push
+            };
+            self.push(hull.bytes());
+            self.indexed(0..m.index_count);
         }
     }
 
@@ -1112,6 +1419,33 @@ mod tests {
             Ok(r) => Some(r),
             Err(Error::NoVulkan(_) | Error::NoDevice | Error::Vulkan { .. }) => None,
             Err(e) => panic!("{e}"),
+        }
+    }
+
+    #[test]
+    fn options_change_between_frames() {
+        let Some(mut r) = offscreen([32, 32]) else {
+            return;
+        };
+        let white = r.add_picture([1, 1], vec![255; 4]).unwrap();
+        let mut overlay = crate::Overlay::default();
+        overlay.rectangle(
+            white,
+            [0.0, 0.0, 16.0, 32.0],
+            [0.0, 0.0, 1.0, 1.0],
+            [255; 4],
+        );
+        let mut look = Look::default();
+        for (name, value) in [
+            ("r_msaa", "4"),
+            ("renderscale", "50"),
+            ("r_anisotropy", "1"),
+        ] {
+            assert!(look.set(name, value));
+            r.set_look(&look);
+            r.draw(&only(&overlay)).unwrap();
+            let pixels = r.pixels();
+            assert_eq!((pixels[0], pixels[31 * 4]), (255, 0), "{name}");
         }
     }
 

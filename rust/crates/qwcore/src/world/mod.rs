@@ -2,6 +2,7 @@
 
 pub mod bsp;
 pub mod collision;
+pub mod image;
 pub mod lightmap;
 mod lumps;
 pub mod mdl;

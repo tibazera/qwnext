@@ -409,6 +409,29 @@ pub fn load_sprite(file: &[u8]) -> Result<Vec<Model>> {
     Ok(out)
 }
 
+/// A picture that stands on its origin, twice as wide and high as `half`; it comes without its texels.
+pub fn standing(size: [u32; 2], half: f32) -> Model {
+    let [w, h] = size.map(|n| n as f32);
+    let corner = |left: f32, up: f32, s: f32, t: f32| Vertex {
+        at: [0.0, left, up],
+        texel: [s, t],
+        luxel: [0.0; 2],
+    };
+    Model {
+        width: size[0],
+        height: size[1],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        pose_size: 4,
+        vertices: vec![
+            corner(half, 2.0 * half, 0.5, 0.5),
+            corner(-half, 2.0 * half, w - 0.5, 0.5),
+            corner(-half, 0.0, w - 0.5, h - 0.5),
+            corner(half, 0.0, 0.5, h - 0.5),
+        ],
+        ..Default::default()
+    }
+}
+
 /// A player's skin (`skins/NAME.pcx`), cut or filled up with 0 to a size. `None`: not one, or larger than QuakeWorld takes.
 pub fn load_pcx(file: &[u8], width: u32, height: u32) -> Option<Vec<u8>> {
     let (head, mut data) = file.split_at_checked(128)?;

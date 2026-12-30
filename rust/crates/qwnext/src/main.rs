@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use qwcore::client::live::{Options, Session};
+use qwcore::client::look::Look;
 use qwcore::client::scene::Entity;
 
 /// Why the program ends; only for being read.
@@ -23,17 +24,19 @@ const USAGE: &str = "\
 usage: qwnext --version
        qwnext --browse [MASTER:PORT ...]
        qwnext HOST[:PORT] [--watch] [--basedir FOLDER] [--name NAME] [--fov DEGREES] [--sensitivity N] [--gamma N]
-              [--fullscreen] [--vsync]
+              [--fullscreen] [--vsync] [--set NAME VALUE ...]
        qwnext HOST[:PORT] --headless [--play] [--seconds N] [--say TEXT] [--basedir FOLDER] [--name NAME]
        qwnext HOST[:PORT] --picture FILE.ppm [--watch] [--seconds N] [--size WxH] [--basedir FOLDER]
+              [--set NAME VALUE ...]
        qwnext --map NAME --picture FILE.ppm [--pos X Y Z] [--angles P Y R] [--model NAME X Y Z YAW FRAME] [--time S]
-              [--size WxH] [--fov DEGREES] [--basedir FOLDER]
+              [--size WxH] [--fov DEGREES] [--basedir FOLDER] [--set NAME VALUE ...]
 
   --browse    lists the QuakeWorld servers that answer
   HOST        joins the server and plays; --watch only watches
   --headless  without a window: shows what the server says; --play joins as a player, runs and jumps by itself, and checks
               that the movement here ends where the server's does
   --picture   without a window: writes what it would show
+  --set       NAME VALUE, as often as needed: a graphics option by the name that it has in a .cfg, as r_fastsky 1
   --basedir   the folder with id1 and qw; the one of the program when left out
 
 keys: W A S D walk, Space or right button jump, left button or Ctrl shoots, 1 to 8 and the wheel choose the weapon,
@@ -56,7 +59,7 @@ struct Args {
     fullscreen: bool,
     fov: f32,
     sensitivity: f32,
-    gamma: f32,
+    look: Look,
     size: [u32; 2],
     pos: Option<[f32; 3]>,
     angles: [f32; 3],
@@ -81,7 +84,7 @@ impl Default for Args {
             fullscreen: false,
             fov: 90.0,
             sensitivity: 3.0,
-            gamma: 1.0,
+            look: Look::default(),
             size: [640, 480],
             pos: None,
             angles: [0.0; 3],
@@ -135,7 +138,13 @@ fn read_args(args: Vec<String>) -> Option<Task> {
             "--fullscreen" => a.fullscreen = true,
             "--fov" => a.fov = number(&mut args)?.clamp(10.0, 170.0),
             "--sensitivity" => a.sensitivity = number(&mut args)?,
-            "--gamma" => a.gamma = number(&mut args)?.clamp(0.3, 3.0),
+            "--gamma" => a.look.gamma = number(&mut args)?.clamp(0.3, 3.0),
+            "--set" => {
+                let name = args.next()?;
+                if !a.look.set(&name, &args.next()?) {
+                    return None;
+                }
+            }
             "--time" => a.time = number(&mut args)?.into(),
             "--pos" => a.pos = Some(numbers(&mut args)?),
             "--angles" => a.angles = numbers(&mut args)?,
@@ -197,6 +206,7 @@ fn run(a: Args) -> Result<(), Failure> {
             angles: a.angles,
             time: a.time,
             models: a.models,
+            look: a.look,
         });
     }
     let server = a.server.unwrap_or_default();
@@ -220,7 +230,7 @@ fn run(a: Args) -> Result<(), Failure> {
     };
     let session = Session::connect(options, &AtomicBool::new(false))?;
     if let Some(out) = a.picture {
-        return picture::of_game(session, base, &out, a.size, a.fov, time);
+        return picture::of_game(session, base, &out, a.size, a.fov, a.look, time);
     }
     window::play(
         session,
@@ -228,7 +238,7 @@ fn run(a: Args) -> Result<(), Failure> {
             base,
             sensitivity: a.sensitivity,
             fov: a.fov,
-            gamma: a.gamma,
+            look: a.look,
             vsync: a.vsync,
             fullscreen: a.fullscreen,
         },

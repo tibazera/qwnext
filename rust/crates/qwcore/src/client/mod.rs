@@ -3,6 +3,7 @@
 
 pub mod camera;
 pub mod live;
+pub mod look;
 pub mod motion;
 pub mod particles;
 pub mod predict;

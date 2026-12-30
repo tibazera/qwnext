@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use qwcore::client::camera::Camera;
 use qwcore::client::live::Session;
+use qwcore::client::look::Look;
 use qwcore::client::motion::{Motion, OwnView, Pose};
 use qwcore::client::particles::Particles;
 use qwcore::client::predict::movevars;
@@ -44,7 +45,8 @@ pub struct Game {
     session: Session,
     base: PathBuf,
     fov: f32,
-    gamma: f32,
+    /// Takes effect on the next frame.
+    pub look: Look,
     hud: Hud,
     stage: Option<Stage>,
     coming: Option<JoinHandle<Result<Loaded, String>>>,
@@ -82,7 +84,7 @@ impl Game {
         session: Session,
         base: PathBuf,
         fov: f32,
-        gamma: f32,
+        look: Look,
         r: &mut Renderer,
     ) -> Result<Game, Failure> {
         Ok(Game {
@@ -90,7 +92,7 @@ impl Game {
             hud: Hud::new(&Vfs::new(&base, b""), r)?,
             base,
             fov,
-            gamma,
+            look,
             stage: None,
             coming: None,
             map: None,
@@ -213,7 +215,8 @@ impl Game {
             let vwep = p.vwep.clone();
             names.push(b"progs/s_explod.spr".to_vec());
             let (base, game) = (self.base.clone(), p.gamedir.clone());
-            let work = move || load(Vfs::new(base, &game), &map, &names, &vwep, true);
+            let look = self.look.clone();
+            let work = move || load(Vfs::new(base, &game), &map, &names, &vwep, &look);
             self.coming = Some(std::thread::spawn(work));
         }
         if let Some(coming) = self.coming.take_if(|c| c.is_finished()) {
@@ -280,6 +283,8 @@ impl Game {
             return Ok(());
         };
         let p = self.session.parser();
+        let look = self.look.allowed(p);
+        r.set_look(&look);
         let playing = !p.spectator;
         self.motion.frame(p, now, playing, Some(&stage.hulls));
         let me = p.playernum;
@@ -296,7 +301,8 @@ impl Game {
             self.motion.place(me, at);
             track = Some(me);
         }
-        let mut scene = build(p, &self.motion, track, Some(&stage.hulls), &stage.vwep);
+        let hulls = Some(&stage.hulls);
+        let mut scene = build(p, &self.motion, track, hulls, &stage.vwep, &look);
         let mut angles = self.angles;
         if p.intermission {
             (self.eye, angles) = (p.intermission_origin, p.intermission_angles);
@@ -328,9 +334,9 @@ impl Game {
             };
             spectator_move(&movevars(p), &command, &mut self.eye, &mut self.speed);
         }
-        stage.light(&p.lightstyles, now, r);
-        self.particles.frame(p, now);
-        let draws = stage.resolve(&mut scene, now, Some(p), &mut self.particles, r)?;
+        stage.light(&p.lightstyles, now, &look, r);
+        self.particles.frame(p, now, &look);
+        let draws = stage.resolve(&mut scene, now, &look, &mut self.particles, r)?;
         let view = View {
             now,
             scores: input.scores,
@@ -353,8 +359,8 @@ impl Game {
             lights: &scene.lights,
             particles: &particles,
             overlay: &self.overlay,
-            gamma: self.gamma,
-            contrast: 1.0,
+            gamma: look.gamma,
+            contrast: look.contrast,
         })?;
         Ok(())
     }
