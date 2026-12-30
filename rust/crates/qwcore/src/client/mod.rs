@@ -1,10 +1,13 @@
 //! What the client does with a server: joins its game, sends the player's commands and knows ahead where they lead, and
 //! what of it all the screen shows.
 
+pub mod accel;
 pub mod camera;
+pub mod chatfilter;
 pub mod config;
 pub mod console;
 pub mod defaults;
+pub mod fchecks;
 pub mod live;
 pub mod look;
 pub mod motion;
