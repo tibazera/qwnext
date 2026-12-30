@@ -20,6 +20,7 @@ qwrender = { path = "crates/qwrender" }
 qwsound = { path = "crates/qwsound" }
 regex-lite = "0.1"
 raw-window-handle = "0.6"
+ureq = { version = "3", default-features = false }
 winit = "0.30"
 zune-jpeg = "0.5"
 

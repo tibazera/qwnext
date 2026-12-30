@@ -1,5 +1,6 @@
 //! The files of the game: loose ones, `.pak` and `.pk3` archives under BASE/GAMEDIR, BASE/qwnext, BASE/qw and BASE/id1.
 
+pub mod download;
 pub mod wad;
 mod zip;
 
@@ -316,4 +317,4 @@ impl Vfs {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

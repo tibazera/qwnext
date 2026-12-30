@@ -1,6 +1,7 @@
 //! The pages of the menu. What is pressed in them becomes commands, as if it were typed in the console.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
 
 use qwcore::client::config::Config;
 use qwcore::client::shell::Shell;
@@ -8,6 +9,7 @@ use qwcore::fs::Vfs;
 use qwcore::net::browser::{Browser, MASTERS, Server};
 use qwcore::world::texture::Palette;
 
+use crate::demos::{DemoFile, find_all};
 use crate::game::Game;
 use crate::hud::{draw_cross, shirt};
 use crate::options::{FILES, Kind, ROWS, Row, TABS, keys_for};
@@ -36,6 +38,7 @@ const DYES: [[u8; 3]; 12] = [
 pub enum Page {
     Home,
     Servers,
+    Demos,
     Settings,
 }
 
@@ -44,6 +47,7 @@ impl Page {
         Some(match name {
             "home" => Page::Home,
             "servers" => Page::Servers,
+            "demos" => Page::Demos,
             "settings" => Page::Settings,
             _ => return None,
         })
@@ -83,11 +87,12 @@ enum Filter {
 }
 
 pub struct Menu {
+    base: PathBuf,
     page: Page,
     open: bool,
     focus: Focus,
-    /// What is written in the field of each page: home, servers, settings.
-    search: [String; 3],
+    /// What is written in the field of each page: home, servers, demos, settings.
+    search: [String; 4],
     edited: String,
     tab: usize,
     browser: Option<Browser>,
@@ -98,6 +103,9 @@ pub struct Menu {
     chosen: Option<String>,
     crosses: Vec<String>,
     files: Vec<String>,
+    demos: Vec<DemoFile>,
+    /// The search for them, in a thread of its own.
+    finds: Option<JoinHandle<Vec<DemoFile>>>,
 }
 
 fn address(s: &Server) -> String {
@@ -142,6 +150,7 @@ impl Menu {
         crosses.sort();
         crosses.dedup();
         Menu {
+            base: base.to_owned(),
             page: Page::Home,
             open: true,
             focus: Focus::Search,
@@ -155,6 +164,8 @@ impl Menu {
             chosen: None,
             crosses,
             files: Vec::new(),
+            demos: Vec::new(),
+            finds: None,
         }
     }
 
@@ -164,6 +175,10 @@ impl Menu {
 
     pub fn open(&mut self, page: Page) {
         (self.page, self.open, self.focus) = (page, true, Focus::Search);
+        if page == Page::Demos && self.finds.is_none() {
+            let base = self.base.clone();
+            self.finds = Some(std::thread::spawn(move || find_all(&base)));
+        }
     }
 
     pub fn close(&mut self) {
@@ -275,6 +290,7 @@ impl Menu {
         match self.page {
             Page::Home => self.home(ui, shell, place, area),
             Page::Servers => self.servers(ui, shell, area),
+            Page::Demos => self.demos(ui, shell, place, area),
             Page::Settings => self.settings(ui, shell, place, area),
         }
         self.bars(ui, shell, place);
@@ -288,6 +304,7 @@ impl Menu {
         let tabs = [
             (Page::Home, "Home", [1, 1]),
             (Page::Servers, "Servers", [1, 0]),
+            (Page::Demos, "Demos", [2, 0]),
             (Page::Settings, "Settings", [3, 0]),
         ];
         let s = style(Face::Label, 18.0, SOFT).gap(1.5);
@@ -397,7 +414,10 @@ impl Menu {
         let all = self.browser.as_ref().map_or(&[][..], Browser::servers);
         let open = |s: &&Server| {
             let players = s.status.players;
-            s.ping.is_some() && players > 0 && players < s.status.max_players
+            s.ping.is_some()
+                && !s.status.map.is_empty()
+                && players > 0
+                && players < s.status.max_players
         };
         match all.iter().filter(open).min_by_key(|s| ping(s)).map(address) {
             Some(server) => self.join(shell, &server, "connect"),
@@ -421,7 +441,12 @@ impl Menu {
         ui.section([x, y + 78.0], "Where people are playing");
         let c = &shell.config;
         let mut servers = self.wanted(c, &written);
-        servers.retain(|s| s.status.players > 0 || is_favourite(c, s) || !written.is_empty());
+        // one without a map only passes the packets on
+        servers.retain(|s| {
+            s.status.players > 0 && !s.status.map.is_empty()
+                || is_favourite(c, s)
+                || !written.is_empty()
+        });
         let at = [x, y + 100.0, wide, h - 100.0];
         let line = 84.0;
         let mut pen = ui.list("home", at, servers.len() as f32 * line);
@@ -733,9 +758,86 @@ impl Menu {
         ui.unclip();
     }
 
-    fn settings(&mut self, ui: &mut Ui, shell: &mut Shell, place: &Place<'_>, area: Rect) {
+    fn demos(&mut self, ui: &mut Ui, shell: &mut Shell, place: &Place<'_>, area: Rect) {
+        if let Some(finds) = self.finds.take_if(|f| f.is_finished()) {
+            self.demos = finds.join().unwrap_or_default();
+        }
         let [x, y, w, h] = area;
         let written = self.search[2].clone();
+        ui.field(
+            [x, y, w - 200.0, 46.0],
+            "Search",
+            &written,
+            "Name of the recording",
+        );
+        let live = place.game.is_some_and(|g| !g.is_demo());
+        if ui.button([x + w - 190.0, y, 190.0, 46.0], "Record this game", live) && live {
+            shell.add("record");
+            self.close();
+        }
+        let s = style(Face::Text, 14.0, FAINT);
+        let hint = "Space pauses, the arrows go back, forward, faster and slower, the mouse changes the player";
+        let hint = ui.t(hint).to_owned();
+        ui.text(s, [x + 4.0, y + 68.0], &hint);
+        let all = self.demos.iter().filter(|d| matches(&d.name, &written));
+        let all: Vec<_> = all.collect();
+        let at = [x, y + 90.0, w, h - 90.0];
+        let mut pen = ui.list("demos", at, all.len() as f32 * 54.0);
+        for demo in &all {
+            let row = [x, pen, w - 14.0, 48.0];
+            pen += 54.0;
+            if !ui.is_seen(row) {
+                continue;
+            }
+            let hot = ui.hovers(row);
+            ui.panel(
+                row,
+                8.0,
+                if hot { RAISED } else { PANEL },
+                if hot { EDGE } else { LINE },
+            );
+            let middle = row[1] + 24.0;
+            ui.icon([2, 0], [x + 16.0, middle - 10.0, 20.0, 20.0], ACCENT);
+            ui.text_fitted(
+                style(Face::Bold, 16.0, TEXT),
+                [x + 52.0, middle],
+                &demo.name,
+                w - 420.0,
+            );
+            let size = format!("{:.1} MB", demo.size as f64 / 1_048_576.0);
+            ui.text_right(
+                style(Face::Mono, 13.0, SOFT),
+                [x + w - 200.0, middle],
+                &size,
+            );
+            let age = match demo.age() {
+                0 => ui.t("Today").to_owned(),
+                days => format!("{days} {}", ui.t("days ago")),
+            };
+            ui.text_right(s, [x + w - 36.0, middle], &age);
+            if ui.pressed(row) {
+                shell.add(&format!("playdemo \"{}\"", demo.path.display()));
+            }
+        }
+        ui.unclip();
+        if all.is_empty() {
+            let text = if self.finds.is_some() {
+                "Looking for recordings..."
+            } else {
+                "No recordings here"
+            };
+            let text = ui.t(text).to_owned();
+            ui.text_center(
+                style(Face::Text, 17.0, FAINT),
+                [x + w / 2.0, y + 180.0],
+                &text,
+            );
+        }
+    }
+
+    fn settings(&mut self, ui: &mut Ui, shell: &mut Shell, place: &Place<'_>, area: Rect) {
+        let [x, y, w, h] = area;
+        let written = self.search[3].clone();
         ui.field(
             [x, y, w, 46.0],
             "Search",
@@ -769,7 +871,7 @@ impl Menu {
             ui.text_fitted(s, [x + 14.0, pen + 18.0], &label, 190.0);
             if ui.pressed(at) {
                 (self.tab, self.focus) = (i, Focus::Search);
-                self.search[2].clear();
+                self.search[3].clear();
                 self.files.clear();
                 ui.scroll_to("settings", 0.0);
             }

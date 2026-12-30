@@ -3,6 +3,7 @@
 
 mod assets;
 mod client;
+mod demos;
 mod game;
 mod headless;
 mod hud;
@@ -25,6 +26,7 @@ type Failure = Box<dyn std::error::Error>;
 
 const USAGE: &str = "\
 usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set NAME VALUE] [--fullscreen] [--window]
+              [--do COMMANDS]
        qwnext --version
        qwnext --browse [MASTER:PORT ...]
        qwnext HOST[:PORT] --headless [--play] [--seconds N] [--say TEXT] [--basedir FOLDER] [--name NAME]
@@ -39,7 +41,8 @@ usage: qwnext [HOST[:PORT] [--watch]] [--basedir FOLDER] [--config FILE] [--set 
   --browse    lists the QuakeWorld servers that answer
   --headless  without a window: shows what the server says; --play joins as a player, runs and jumps by itself, and checks
               that the movement here ends where the server's does
-  --picture   without a window: writes what it would show; --do runs commands before, as in the console";
+  --picture   without a window: writes what it would show
+  --do        runs commands at the start, as in the console";
 
 #[derive(Debug)]
 struct Args {
@@ -139,8 +142,9 @@ fn read_args(args: Vec<String>) -> Option<Task> {
                 let name = args.next()?.to_ascii_lowercase();
                 a.set(&name, args.next()?);
             }
-            "--name" | "--fov" | "--gamma" | "--sensitivity" => {
-                a.set(&arg[2..], args.next()?);
+            "--name" => a.set("name", args.next()?),
+            "--fov" | "--gamma" | "--sensitivity" => {
+                a.set(&arg[2..], number(&mut args)?.to_string());
             }
             "--fullscreen" | "--vsync" => a.set(&arg[2..], "1".to_owned()),
             "--window" => a.set("fullscreen", "0".to_owned()),
@@ -237,7 +241,7 @@ fn run(a: Args) -> Result<(), Failure> {
     let server = a.server.map(|s| (s, a.watch));
     match a.picture {
         Some(out) => picture::of_client(setup, server, &out, a.size, &a.commands, time),
-        None => window::run(setup, server),
+        None => window::run(setup, server, a.commands),
     }
 }
 

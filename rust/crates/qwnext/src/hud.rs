@@ -826,7 +826,8 @@ fn plates(ui: &mut Ui, p: &Parser, v: &View<'_>) {
         _ => TEXT,
     };
     let middle = y + 42.0;
-    ui.text_right(number.color(color), [184.0, middle], &health.to_string());
+    let long = style(Face::Title, if health > 999 { 34.0 } else { 44.0 }, color);
+    ui.text_right(long, [188.0, middle], &health.to_string());
     ui.fill([201.0, y + 18.0, 2.0, 48.0], LINE);
     let (picture, color) = match items {
         i if i & (1 << 15) != 0 => ("armor_red", HOT),

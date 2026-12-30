@@ -8,10 +8,11 @@ use std::time::Instant;
 
 use qwcore::client::config::Config;
 use qwcore::client::defaults::{SETTINGS, VARIABLES};
-use qwcore::client::live::{Error, Options, Session};
+use qwcore::client::live::{Options, Session};
 use qwcore::client::look::Look;
 use qwcore::client::shell::{Act, Shell};
 use qwcore::client::sound::Settings as SoundSettings;
+use qwcore::demo::DemoPlayer;
 use qwcore::fs::{Vfs, is_safe};
 use qwcore::world::texture::Palette;
 use qwrender::Renderer;
@@ -19,7 +20,8 @@ use qwsound::Sound;
 
 use crate::Failure;
 use crate::assets::palette;
-use crate::game::{Game, Input, Tools};
+use crate::demos;
+use crate::game::{Game, Input, Source, Tools};
 use crate::hud::{Hud, runs};
 use crate::menu::{Menu, Page, Place};
 use crate::ui::{ACCENT, FAINT, Face, Mouse, PANEL, SOFT, TEXT, Ui, WHITE, faded, style};
@@ -35,12 +37,12 @@ pub struct Setup {
     pub over: Vec<(String, String)>,
 }
 
-/// A server that is asked to let us in, in a thread of its own.
+/// A server that is asked to let us in, or a recording that is read, in a thread of its own.
 struct Joining {
     server: String,
     watch: bool,
     cancel: Arc<AtomicBool>,
-    work: JoinHandle<Result<Session, Error>>,
+    work: JoinHandle<Result<Source, String>>,
 }
 
 /// What a key does goes to one of them.
@@ -168,7 +170,8 @@ impl Client {
 
     /// The mouse turns the view; else it is a pointer.
     pub fn turns(&self) -> bool {
-        self.game.is_some() && self.keys() == Keys::Game
+        let flies = |g: &Game| !g.is_demo() || g.is_flying();
+        self.game.as_ref().is_some_and(flies) && self.keys() == Keys::Game
     }
 
     pub fn is_shown(&self) -> bool {
@@ -252,7 +255,7 @@ impl Client {
                     }
                 }
             }
-            Keys::Game if key.repeat => {}
+            Keys::Game if key.repeat || self.demo_key(name) => {}
             Keys::Game => {
                 match name {
                     "f11" if self.shell.config.bind(name).is_none() => {
@@ -356,7 +359,10 @@ impl Client {
             server: server.to_owned(),
             watch,
             cancel,
-            work: std::thread::spawn(move || Session::connect(options, &stop)),
+            work: std::thread::spawn(move || {
+                let session = Session::connect(options, &stop).map_err(|e| e.to_string())?;
+                Ok(Source::Live(Box::new(session)))
+            }),
         });
     }
 
@@ -467,14 +473,112 @@ impl Client {
                     .print(&format!("{name}: no such settings")),
             },
             Act::Demo(words) => {
-                let line = format!("{}: demos are not in this version yet", words.join(" "));
-                self.shell.console.print(&line);
+                if let Err(why) = self.demo(&words) {
+                    self.shell.console.print(&format!("{}: {why}", words[0]));
+                }
             }
             Act::Map(name) => {
                 let line = format!("map {name}: local games are not in this version yet");
                 self.shell.console.print(&line);
             }
         }
+    }
+
+    fn play_demo(&mut self, file: PathBuf) {
+        self.leave();
+        self.error.clear();
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        self.joining = Some(Joining {
+            server: name.into_owned(),
+            watch: true,
+            cancel: Arc::default(),
+            work: std::thread::spawn(move || {
+                let demo = DemoPlayer::open_file(&file).map_err(|e| e.to_string())?;
+                Ok(Source::Demo(Box::new(demo)))
+            }),
+        });
+    }
+
+    /// `playdemo`, `record`, `stop`, `pause`, `demo_...`.
+    fn demo(&mut self, words: &[String]) -> Result<(), String> {
+        let word = |i: usize| words.get(i).map_or("", String::as_str);
+        let text = words[1..].join(" ");
+        let name = word(0).to_ascii_lowercase();
+        let base = self.setup.base.clone();
+        match name.as_str() {
+            "playdemo" => {
+                let file = demos::resolve(&base, &text);
+                self.play_demo(file.ok_or(format!("{text} is not there"))?);
+                return Ok(());
+            }
+            "record" | "easyrecord" => {
+                let game = self.game.as_mut().ok_or("not connected")?;
+                let map = game.map_name();
+                let session = game.session().ok_or("not while a recording plays")?;
+                let name = if text.is_empty() { &map } else { &text };
+                let file = demos::new_file(&base, name).ok_or("not a fit name")?;
+                let folder = file.parent().map_or(Ok(()), std::fs::create_dir_all);
+                folder
+                    .and_then(|()| session.record(&file))
+                    .map_err(|e| e.to_string())?;
+                let line = format!("recording {}", file.display());
+                self.shell.console.print(&line);
+                self.hud.say(&line, session.now());
+                return Ok(());
+            }
+            "stop" => {
+                let session = self.game.as_mut().and_then(Game::session);
+                let session = session.filter(|s| s.is_recording());
+                let session = session.ok_or("nothing is being recorded")?;
+                session.stop_record().map_err(|e| e.to_string())?;
+                self.hud.say("the recording ended", session.now());
+                self.shell.console.print("the recording ended");
+                return Ok(());
+            }
+            _ => {}
+        }
+        let demo = self.game.as_mut().and_then(Game::demo);
+        let demo = demo.ok_or("no recording is playing")?;
+        let number = text.trim_start_matches('+').parse::<f64>();
+        match (name.as_str(), number) {
+            ("pause", _) => demo.pause(!demo.is_paused()),
+            ("demo_setspeed", Ok(percent)) => demo.set_speed(percent / 100.0),
+            ("demo_jump", Ok(seconds)) => {
+                let from = if text.starts_with(['+', '-']) {
+                    demo.time()
+                } else {
+                    0.0
+                };
+                demo.seek(from + seconds).map_err(|e| e.to_string())?;
+            }
+            _ => return Err("a number is missing".to_owned()),
+        }
+        Ok(())
+    }
+
+    /// The keys of one who watches a recording. False: it is not one of them.
+    fn demo_key(&mut self, name: &str) -> bool {
+        let Some(game) = self.game.as_mut().filter(|g| g.is_demo()) else {
+            return false;
+        };
+        let speed = game.demo().map_or(1.0, |d| d.speed());
+        let line = match name {
+            "space" => "pause".to_owned(),
+            "leftarrow" => "demo_jump -10".to_owned(),
+            "rightarrow" => "demo_jump +10".to_owned(),
+            "uparrow" => format!("demo_setspeed {}", speed * 200.0),
+            "downarrow" => format!("demo_setspeed {}", speed * 50.0),
+            "mouse1" if !game.is_flying() => {
+                self.pointer.pressed = true;
+                return true;
+            }
+            "mouse1" => "track next".to_owned(),
+            "mouse2" if game.is_flying() => "track next".to_owned(),
+            "mouse2" => "track off".to_owned(),
+            _ => return false,
+        };
+        self.shell.add(&line);
+        true
     }
 
     fn list_users(&mut self) {
@@ -612,7 +716,7 @@ impl Client {
                 hud: &mut self.hud,
                 sound: &mut self.sound,
             };
-            ended = game.advance(&input, &mut tools, r).err();
+            ended = game.advance(&input, past.into(), &mut tools, r).err();
         }
         if let Some(why) = ended {
             self.failed(why.to_string());
@@ -678,9 +782,9 @@ impl Client {
             return;
         };
         match joining.work.join() {
-            Ok(Ok(session)) => {
+            Ok(Ok(source)) => {
                 self.game = Some(Game::new(
-                    session,
+                    source,
                     self.setup.base.clone(),
                     self.look.clone(),
                 ));
@@ -697,7 +801,7 @@ impl Client {
     fn over(&mut self, mouse: Mouse) {
         let ui = &mut self.ui;
         let [w, h] = ui.size;
-        if let Some(game) = &self.game {
+        if let Some(game) = &mut self.game {
             // what is under a menu does not feel the mouse
             ui.mouse = Mouse::default();
             let mut tools = Tools {
@@ -709,12 +813,23 @@ impl Client {
                 game.overlay(ui, &mut tools, &self.palette);
             }
             if !game.is_shown() && !self.menu.is_open() {
-                wait(ui, "Loading the map", &game.map_name());
+                match game.download() {
+                    Some(file) => wait(ui, "Downloading the map", &file),
+                    None => wait(ui, "Loading the map", &game.map_name()),
+                }
             }
             ui.mouse = Mouse {
                 at: mouse.at.map(|n| n / ui.scale),
                 ..mouse
             };
+            let plays = game.is_shown() && !self.menu.is_open() && !game.is_flying();
+            if plays && let Some(demo) = game.demo() {
+                if let Some(to) = demos::bar(ui, demo) {
+                    self.shell.add(&format!("demo_jump {to:.2}"));
+                } else if ui.mouse.pressed && !ui.hovers([w / 2.0 - 460.0, 54.0, 920.0, 52.0]) {
+                    self.shell.add("track next");
+                }
+            }
         } else if let Some(joining) = &self.joining {
             let what = if joining.watch {
                 "Going to watch"

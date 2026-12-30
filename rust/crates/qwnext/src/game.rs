@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use qwcore::client::camera::Camera;
-use qwcore::client::live::Session;
+use qwcore::client::live::{NetTimes, Print, Session};
 use qwcore::client::look::Look;
 use qwcore::client::motion::{Motion, OwnView, Pose};
 use qwcore::client::particles::Particles;
@@ -15,7 +15,9 @@ use qwcore::client::scene::{Entity, Light, Who, build, is_current, is_spectator}
 use qwcore::client::script::from_bytes;
 use qwcore::client::shell::Shell;
 use qwcore::client::teamplay::read_places;
+use qwcore::demo::DemoPlayer;
 use qwcore::fs::Vfs;
+use qwcore::net::mirror::{MIRRORS, MapFetch};
 use qwcore::proto::consts::Usercmd;
 use qwcore::proto::info;
 use qwcore::proto::svc::{Parser, Sound as Heard};
@@ -67,8 +69,56 @@ struct Shown {
     names: Vec<(usize, [f32; 3])>,
 }
 
+/// Where the game comes from.
+pub enum Source {
+    Live(Box<Session>),
+    Demo(Box<DemoPlayer>),
+}
+
+impl Source {
+    fn parser(&self) -> &Parser {
+        match self {
+            Source::Live(s) => s.parser(),
+            Source::Demo(d) => d.parser(),
+        }
+    }
+
+    fn is_active(&self) -> bool {
+        match self {
+            Source::Live(s) => s.is_active(),
+            Source::Demo(d) => d.is_active(),
+        }
+    }
+
+    fn now(&self) -> f64 {
+        match self {
+            Source::Live(s) => s.now(),
+            Source::Demo(d) => d.now(),
+        }
+    }
+
+    fn take_prints(&mut self) -> Vec<Print> {
+        match self {
+            Source::Live(s) => s.take_prints(),
+            Source::Demo(d) => d.take_prints(),
+        }
+    }
+
+    fn net(&self) -> Option<NetTimes> {
+        match self {
+            Source::Live(s) => Some(s.net()),
+            Source::Demo(_) => None,
+        }
+    }
+
+    /// We play in it, and so we walk before the server says that we did.
+    fn is_ours(&self) -> bool {
+        matches!(self, Source::Live(s) if !s.parser().spectator)
+    }
+}
+
 pub struct Game {
-    session: Session,
+    source: Source,
     base: PathBuf,
     /// Takes effect on the next frame.
     pub look: Look,
@@ -94,6 +144,11 @@ pub struct Game {
     shown: Shown,
     /// How many of the sounds the parser counted were looked at.
     sounds: u64,
+    /// The jumps in time of the recording that were seen.
+    seeks: u32,
+    /// The map of a recording, when it was not here.
+    fetch: Option<MapFetch>,
+    fetched: Vec<u8>,
 }
 
 /// The next player after `from` that can be watched.
@@ -111,9 +166,9 @@ fn rule(p: &Parser, key: &[u8]) -> i32 {
 }
 
 impl Game {
-    pub fn new(session: Session, base: PathBuf, look: Look) -> Game {
+    pub fn new(source: Source, base: PathBuf, look: Look) -> Game {
         Game {
-            session,
+            source,
             base,
             look,
             stage: None,
@@ -133,15 +188,62 @@ impl Game {
             last: 0.0,
             shown: Shown::default(),
             sounds: 0,
+            seeks: 0,
+            fetch: None,
+            fetched: Vec::new(),
         }
     }
 
     pub fn command(&mut self, line: &str) {
-        self.session.command(line);
+        if let Source::Live(session) = &mut self.source {
+            session.command(line);
+        }
+    }
+
+    pub fn demo(&mut self) -> Option<&mut DemoPlayer> {
+        match &mut self.source {
+            Source::Demo(demo) => Some(demo),
+            Source::Live(_) => None,
+        }
+    }
+
+    pub fn is_demo(&self) -> bool {
+        matches!(self.source, Source::Demo(_))
+    }
+
+    /// The game of a server, and not a recording of one.
+    pub fn session(&mut self) -> Option<&mut Session> {
+        match &mut self.source {
+            Source::Live(session) => Some(session),
+            Source::Demo(_) => None,
+        }
+    }
+
+    /// The camera flies by itself: the mouse turns it.
+    pub fn is_flying(&self) -> bool {
+        self.flying
+    }
+
+    /// The file that is coming, and how much of it is here.
+    pub fn download(&self) -> Option<String> {
+        const MEGA: f64 = 1024.0 * 1024.0;
+        let (name, received, total) = match (&self.source, &self.fetch) {
+            (Source::Live(s), _) => {
+                let d = s.download()?;
+                (d.name, d.received, d.total)
+            }
+            (_, Some(f)) => (f.name().to_owned(), f.received(), f.total()),
+            _ => return None,
+        };
+        let done = received as f64 / MEGA;
+        Some(match total {
+            Some(total) => format!("{name}  {done:.1} / {:.1} MB", total as f64 / MEGA),
+            None => format!("{name}  {done:.1} MB"),
+        })
     }
 
     pub fn parser(&self) -> &Parser {
-        self.session.parser()
+        self.source.parser()
     }
 
     /// `maps/NAME.bsp`, once the server said it.
@@ -158,8 +260,8 @@ impl Game {
 
     /// A spectator watches the player of this name, number or `userid`; nothing: the next one, `off`: nobody.
     pub fn watch(&mut self, whom: &str) {
-        let p = self.session.parser();
-        if !p.spectator {
+        let p = self.source.parser();
+        if self.source.is_ours() || self.is_demo() && !p.mvd {
             return;
         }
         let found = match whom {
@@ -176,7 +278,9 @@ impl Game {
     }
 
     pub fn leave(self) {
-        self.session.leave();
+        if let Source::Live(session) = self.source {
+            session.leave();
+        }
     }
 
     /// The map is here and drawn.
@@ -188,16 +292,17 @@ impl Game {
     pub fn advance(
         &mut self,
         input: &Input,
+        past: f64,
         tools: &mut Tools<'_>,
         r: &mut Renderer,
     ) -> Result<(), Failure> {
-        self.talk(input, tools)?;
+        self.talk(input, past, tools)?;
         self.load(tools, r)?;
-        let now = self.session.now();
+        let now = self.source.now();
         let past = (now - self.last).clamp(0.0, 0.1);
         self.last = now;
         self.tell(tools.shell);
-        if self.stage.is_none() || !self.session.is_active() {
+        if self.stage.is_none() || !self.source.is_active() {
             self.shown = Shown::default();
             return Ok(());
         }
@@ -207,19 +312,21 @@ impl Game {
 
     /// What the commands and the names in the texts (`$mapname`) want to know.
     fn tell(&self, shell: &mut Shell) {
-        let p = self.session.parser();
+        let p = self.source.parser();
         shell.state.stats = p.stats;
-        shell.state.connected = self.session.is_active();
+        shell.state.connected = self.source.is_active();
         shell.state.spectator = p.spectator;
         shell.state.deathmatch = rule(p, b"deathmatch");
         shell.facts.insert("mapname", self.map_name());
-        let ping = self.session.net().average.as_millis();
-        shell.facts.insert("ping", ping.to_string());
+        if let Some(net) = self.source.net() {
+            let ping = net.average.as_millis();
+            shell.facts.insert("ping", ping.to_string());
+        }
     }
 
     /// Everything over the game. The renderer gets it with [`Game::draw`].
     pub fn overlay(&self, ui: &mut Ui, tools: &mut Tools<'_>, palette: &Palette) {
-        let p = self.session.parser();
+        let p = self.source.parser();
         let Some(camera) = &self.shown.camera else {
             return;
         };
@@ -236,21 +343,21 @@ impl Game {
             .filter_map(|&(slot, at)| Some((slot, on_screen(at)?)))
             .collect();
         let me = self.shown.watched.unwrap_or(p.playernum);
-        let velocity = if p.spectator {
+        let velocity = if !self.source.is_ours() {
             p.player_states[me].velocity
         } else {
             self.own.velocity
         };
         let Shell { config, team, .. } = &*tools.shell;
         let view = View {
-            now: self.session.now(),
+            now: self.source.now(),
             config,
             palette,
             scores: tools.shell.play.scores,
             watched: self.shown.watched,
             inside: self.shown.inside,
             speed: velocity[0].hypot(velocity[1]),
-            net: (!p.mvd).then(|| self.session.net()),
+            net: self.source.net(),
             names: &names,
             place: &|at| team.place_name(config, at),
         };
@@ -278,8 +385,8 @@ impl Game {
     }
 
     /// Our move, and the packets that came.
-    fn talk(&mut self, input: &Input, tools: &mut Tools<'_>) -> Result<(), Failure> {
-        let p = self.session.parser();
+    fn talk(&mut self, input: &Input, past: f64, tools: &mut Tools<'_>) -> Result<(), Failure> {
+        let p = self.source.parser();
         if p.set_angle_count != self.turns {
             self.turns = p.set_angle_count;
             self.angles = p.set_angles;
@@ -287,39 +394,59 @@ impl Game {
         self.angles[0] = (self.angles[0] + input.turn[0]).clamp(-70.0, 80.0);
         self.angles[1] = (self.angles[1] + input.turn[1]).rem_euclid(360.0);
         let playing = !p.spectator;
-        self.session.hold(Usercmd {
-            angles: self.angles,
-            forward: input.walk[0],
-            side: input.walk[1],
-            up: input.walk[2],
-            buttons: if playing { input.buttons } else { 0 },
-            impulse: if playing { input.impulse } else { 0 },
-        });
-        // a step sends at most one move: at few frames a second two may be due
-        let mut quiet = 0;
-        for _ in 0..MOST_PACKETS {
-            quiet += u32::from(!self.session.step(Duration::ZERO)?);
-            if quiet == 2 {
-                break;
+        match &mut self.source {
+            Source::Demo(demo) => {
+                demo.watch(self.shown.watched);
+                demo.advance(past)?;
+                if demo.seeks() != self.seeks {
+                    self.seeks = demo.seeks();
+                    self.motion = Motion::default();
+                    self.particles = Particles::default();
+                    self.sounds = demo.parser().sound_event_count;
+                    self.last = demo.now();
+                    tools.sound.skip(demo.parser());
+                    *tools.hud = Hud::default();
+                }
+            }
+            Source::Live(session) => {
+                session.hold(Usercmd {
+                    angles: self.angles,
+                    forward: input.walk[0],
+                    side: input.walk[1],
+                    up: input.walk[2],
+                    buttons: if playing { input.buttons } else { 0 },
+                    impulse: if playing { input.impulse } else { 0 },
+                });
+                // a step sends at most one move: at few frames a second two may be due
+                let mut quiet = 0;
+                for _ in 0..MOST_PACKETS {
+                    quiet += u32::from(!session.step(Duration::ZERO)?);
+                    if quiet == 2 {
+                        break;
+                    }
+                }
             }
         }
-        let now = self.session.now();
+        let now = self.source.now();
         let Tools { shell, hud, sound } = tools;
-        for print in self.session.take_prints() {
+        for print in self.source.take_prints() {
             shell.console.print(print.raw.trim_end_matches('\n'));
-            hud.print(&print, self.session.parser(), &shell.config, now);
+            hud.print(&print, self.source.parser(), &shell.config, now);
             if print.level == 3 {
                 sound.play_local("misc/talk.wav");
             }
         }
-        for (name, text) in self.session.take_aliases() {
+        let Source::Live(session) = &mut self.source else {
+            return Ok(());
+        };
+        for (name, text) in session.take_aliases() {
             let name = from_bytes(&name).to_ascii_lowercase();
             shell.server_aliases.insert(name, from_bytes(&text));
         }
-        for event in self.session.take_events() {
+        for event in session.take_events() {
             shell.event(&from_bytes(&event));
         }
-        for line in self.session.take_log() {
+        for line in session.take_log() {
             if shell.config.is_on("developer") {
                 let line = format!("[{:.3}] {} {}", line.time, line.topic, line.text);
                 shell.console.print(&line);
@@ -330,8 +457,25 @@ impl Game {
 
     /// A new map is read in a thread of its own, so that the session goes on.
     fn load(&mut self, tools: &mut Tools<'_>, r: &mut Renderer) -> Result<(), Failure> {
-        let p = self.session.parser();
-        if self.session.is_active() && self.map != Some(p.servercount) && self.coming.is_none() {
+        let p = self.source.parser();
+        if let Some(done) = self.fetch.as_mut().and_then(MapFetch::poll) {
+            self.fetch = None;
+            done?;
+        }
+        if self.fetch.is_some() {
+            return Ok(());
+        }
+        // a server that lacks the map here is asked for it by the session; a recording has nobody to ask
+        if self.is_demo() && self.source.is_active() && self.map != Some(p.servercount) {
+            let map = p.models.get(1).cloned().unwrap_or_default();
+            if Vfs::new(&self.base, &p.gamedir).read(&map).is_none() && self.fetched != map {
+                let mirrors = MIRRORS.map(str::to_owned).to_vec();
+                self.fetch = Some(MapFetch::start(self.base.clone(), &map, mirrors)?);
+                self.fetched = map;
+                return Ok(());
+            }
+        }
+        if self.source.is_active() && self.map != Some(p.servercount) && self.coming.is_none() {
             self.map = Some(p.servercount);
             self.stage = None;
             let map = p.models.get(1).cloned().ok_or("the server named no map")?;
@@ -354,13 +498,13 @@ impl Game {
         if let Some(coming) = self.coming.take_if(|c| c.is_finished()) {
             let loaded = coming.join().map_err(|_| "the map could not be read")??;
             let stage = Stage::new(loaded, r)?;
-            (self.eye, self.angles) = if self.session.parser().spectator {
+            (self.eye, self.angles) = if !self.source.is_ours() {
                 stage.spawn()
             } else {
                 (self.eye, self.angles)
             };
             // it may have changed again while this one was read
-            if self.map == Some(self.session.parser().servercount) {
+            if self.map == Some(self.source.parser().servercount) {
                 self.stage = Some(stage);
                 self.motion = Motion::default();
                 self.own = OwnView::default();
@@ -374,9 +518,14 @@ impl Game {
     fn choose(&mut self, input: &Input, now: f64) {
         let pressed = input.buttons & !self.buttons;
         self.buttons = input.buttons;
-        let p = self.session.parser();
-        if !p.spectator {
+        let p = self.source.parser();
+        if self.source.is_ours() {
             self.track = None;
+            return;
+        }
+        if self.is_demo() && !p.mvd {
+            // recorded by one who saw only this
+            self.track = Some(p.playernum);
             return;
         }
         let gone = |slot: usize| p.players[slot].userinfo.is_empty() || is_spectator(p, slot);
@@ -399,9 +548,11 @@ impl Game {
         let line = whom.map_or("ptrack".to_owned(), |w| format!("ptrack {w}"));
         if !known {
             self.asked = Some((p.servercount, whom, now));
-            self.session.command(&line);
+            self.command(&line);
         }
-        self.session.stand(place);
+        if let Source::Live(session) = &mut self.source {
+            session.stand(place);
+        }
     }
 
     fn show(
@@ -415,16 +566,19 @@ impl Game {
         let Some(stage) = &mut self.stage else {
             return Ok(());
         };
-        let p = self.session.parser();
+        let p = self.source.parser();
         let look = self.look.allowed(p);
         r.set_look(&look);
-        let playing = !p.spectator;
+        let playing = self.source.is_ours();
         self.motion.frame(p, now, playing, Some(&stage.hulls));
         let me = p.playernum;
         let mut track = self.track.filter(|_| !self.flying);
-        if playing && is_current(p, me) {
-            let since = self.session.since_move().as_secs_f32() * 1000.0;
-            let pending = self.session.pending();
+        if let Source::Live(session) = &self.source
+            && playing
+            && is_current(p, me)
+        {
+            let since = session.since_move().as_secs_f32() * 1000.0;
+            let pending = session.pending();
             self.own
                 .frame(p, &stage.hulls, &pending, since, &self.motion);
             let at = Pose {

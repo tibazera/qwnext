@@ -137,6 +137,8 @@ pub struct Renderer {
     /// Rows of the lightmap to send with the next frame.
     light_rows: Option<(u32, Vec<u8>)>,
     size: [u32; 2],
+    wants_shot: bool,
+    shot: Option<([u32; 2], Vec<u8>)>,
     vsync: bool,
     stale: bool,
     look: Look,
@@ -295,6 +297,8 @@ impl Renderer {
             uploads: Uploads::default(),
             light_rows: None,
             size,
+            wants_shot: false,
+            shot: None,
             vsync,
             stale: false,
             look,
@@ -708,17 +712,60 @@ impl Renderer {
         let device = &self.gpu.device;
         // SAFETY: the frame that used this buffer is over.
         unsafe { device.begin_command_buffer(cmd, &begin) }.during("a frame")?;
-        self.record(cmd, which, index, (target, canvas), frame);
+        let mut store = Store::default();
+        let shot = if std::mem::take(&mut self.wants_shot) && target.copy.is_none() && target.reads
+        {
+            let bytes = u64::from(target.size[0]) * u64::from(target.size[1]) * 4;
+            let usage = vk::BufferUsageFlags::TRANSFER_DST;
+            // without memory for it there is no shot, and the game goes on
+            store.buffer(&self.gpu, bytes, usage, true).ok()
+        } else {
+            None
+        };
+        let to = shot.or(target.copy);
+        self.record(cmd, which, index, (target, canvas), to, frame);
         // SAFETY: it is being recorded; the fence was waited for.
         unsafe {
             device.end_command_buffer(cmd).during("a frame")?;
             device.reset_fences(&[over]).during("a frame")?;
         }
-        self.stale |= !target.submit(&self.gpu, index, cmd, ready, over)?;
+        let shown = target.submit(&self.gpu, index, cmd, ready, over);
+        if let Some(shot) = shot {
+            self.gpu.wait();
+            let mut pixels = shot.read();
+            if matches!(
+                target.format,
+                vk::Format::B8G8R8A8_UNORM | vk::Format::B8G8R8A8_SRGB
+            ) {
+                pixels
+                    .as_chunks_mut::<4>()
+                    .0
+                    .iter_mut()
+                    .for_each(|p| p.swap(0, 2));
+            }
+            self.shot = Some((target.size, pixels));
+        }
+        store.destroy(&self.gpu);
+        self.stale |= !shown?;
         self.light_rows = None;
         self.patches.clear();
         self.count += 1;
         Ok(())
+    }
+
+    /// Keeps a copy of the next frame that is drawn, for [`Renderer::take_shot`].
+    pub fn want_shot(&mut self) {
+        self.wants_shot = true;
+    }
+
+    /// Its size, and its pixels as in [`Renderer::pixels`]. `None`: not wanted, or the window does not let it be read.
+    pub fn take_shot(&mut self) -> Option<([u32; 2], Vec<u8>)> {
+        self.shot.take()
+    }
+
+    pub fn set_vsync(&mut self, vsync: bool) {
+        self.stale |= self.vsync != vsync;
+        self.vsync = vsync;
     }
 
     fn remake(&mut self) -> Result<(), Error> {
@@ -752,6 +799,7 @@ impl Renderer {
         which: usize,
         index: usize,
         (target, canvas): (&Target, &Canvas),
+        copy: Option<Buffer>,
         frame: &Frame<'_>,
     ) {
         use vk::ImageLayout as Layout;
@@ -850,7 +898,8 @@ impl Renderer {
             // SAFETY: it began above.
             unsafe { gpu.device.cmd_end_rendering(cmd) };
         }
-        if let Some(copy) = &target.copy {
+        let mut last = drawn;
+        if let Some(copy) = &copy {
             let read = Layout::TRANSFER_SRC_OPTIMAL;
             turn(gpu, cmd, image, color, drawn, read);
             let whole = [image_copy(0, target.size, 0, 0)];
@@ -861,8 +910,10 @@ impl Renderer {
                     .cmd_copy_image_to_buffer(cmd, image, read, copy.buffer, &whole);
             }
             settle(gpu, cmd);
-        } else {
-            turn(gpu, cmd, image, color, drawn, Layout::PRESENT_SRC_KHR);
+            last = read;
+        }
+        if target.copy.is_none() {
+            turn(gpu, cmd, image, color, last, Layout::PRESENT_SRC_KHR);
         }
     }
 

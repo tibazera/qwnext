@@ -180,6 +180,43 @@ fn tga(file: &[u8]) -> Option<Picture> {
     Some(Picture { size, rgba })
 }
 
+/// A PNG file of a picture, without its opacity.
+pub fn to_png([w, h]: [u32; 2], rgba: &[u8]) -> Vec<u8> {
+    let mut rows = Vec::with_capacity((w as usize * 3 + 1) * h as usize);
+    for row in rgba.chunks_exact((w as usize * 4).max(1)) {
+        rows.push(0); // no filter
+        rows.extend(
+            row.as_chunks::<4>()
+                .0
+                .iter()
+                .flat_map(|&[r, g, b, _]| [r, g, b]),
+        );
+    }
+    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut part = |kind: &[u8; 4], data: &[u8]| {
+        out.extend((data.len() as u32).to_be_bytes());
+        let from = out.len();
+        out.extend(kind);
+        out.extend(data);
+        let mut crc = !0_u32;
+        for &byte in &out[from..] {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = crc >> 1 ^ if crc & 1 != 0 { 0xedb8_8320 } else { 0 };
+            }
+        }
+        out.extend((!crc).to_be_bytes());
+    };
+    let size = [w.to_be_bytes(), h.to_be_bytes()].concat();
+    part(b"IHDR", &[&size[..], &[8, 2, 0, 0, 0]].concat());
+    part(
+        b"IDAT",
+        &miniz_oxide::deflate::compress_to_vec_zlib(&rows, 3),
+    );
+    part(b"IEND", b"");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +238,13 @@ mod tests {
             chunk(b"IEND", &[]),
         ]
         .concat()
+    }
+
+    #[test]
+    fn a_png_comes_back() {
+        let rgba = [1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255];
+        let back = load(&to_png([2, 2], &rgba)).unwrap();
+        assert_eq!((back.size, back.rgba.as_slice()), ([2, 2], &rgba[..]));
     }
 
     #[test]

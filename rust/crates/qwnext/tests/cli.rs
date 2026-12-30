@@ -21,8 +21,7 @@ fn says_its_version() {
 #[test]
 fn refuses_anything_else() {
     for args in [
-        &[][..],
-        &["--connect", "x"],
+        &["--connect", "x"][..],
         &["--version", "x"],
         &["host", "other"],
         &["host", "--play"],

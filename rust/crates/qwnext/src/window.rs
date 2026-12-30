@@ -4,6 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use qwcore::world::image::to_png;
 use qwrender::Renderer;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
@@ -16,7 +17,6 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use crate::Failure;
 use crate::client::{Client, Press, Setup};
 use crate::keys;
-use crate::picture::write_ppm;
 
 /// Shorter waits than this are not left to the system, which may take longer.
 const EXACT: Duration = Duration::from_millis(2);
@@ -25,6 +25,7 @@ struct App {
     /// Until the window is open.
     setup: Option<Setup>,
     server: Option<(String, bool)>,
+    commands: String,
     // the client ends before the renderer, and the renderer before the window
     open: Option<(Client, Renderer, Arc<Window>)>,
     captured: bool,
@@ -55,6 +56,7 @@ impl App {
         let mut client = Client::new(setup, &mut renderer)?;
         let line = format!("drawing with {}", renderer.gpu());
         client.shell.console.print(&line);
+        client.shell.add(&self.commands);
         if let Some((server, watch)) = self.server.take() {
             client.join(&server, watch);
         }
@@ -90,13 +92,17 @@ impl App {
             return Ok(());
         };
         client.frame(renderer)?;
-        if std::mem::take(&mut client.screenshot) {
-            let line = match keep(client.folder(), renderer) {
+        if let Some((size, pixels)) = renderer.take_shot() {
+            let line = match keep(client.folder(), size, pixels) {
                 Ok(name) => format!("screenshot: {name}"),
                 Err(e) => format!("screenshot: {e}"),
             };
             client.shell.console.print(&line);
         }
+        if std::mem::take(&mut client.screenshot) {
+            renderer.want_shot();
+        }
+        renderer.set_vsync(client.shell.config.is_on("vsync"));
         let config = &client.shell.config;
         let full = config.is_on("fullscreen");
         if full != self.fullscreen {
@@ -159,24 +165,17 @@ impl App {
     }
 }
 
-/// The frame on the screen, into `screenshots` beside the settings.
-fn keep(folder: &Path, renderer: &Renderer) -> Result<String, Failure> {
+/// A frame into `screenshots` beside the settings. It is written in a thread of its own.
+fn keep(folder: &Path, size: [u32; 2], pixels: Vec<u8>) -> std::io::Result<String> {
     let folder = folder.join("screenshots");
     std::fs::create_dir_all(&folder)?;
-    let size = renderer.size();
-    let pixels = renderer.pixels();
-    if pixels.is_empty() {
-        return Err("the picture could not be read".into());
-    }
-    for number in 0..10_000 {
-        let name = format!("qwnext{number:04}.ppm");
-        let file = folder.join(&name);
-        if !file.exists() {
-            write_ppm(&file, size, &pixels)?;
-            return Ok(name);
-        }
-    }
-    Err("too many of them".into())
+    let names = (0..100_000).map(|n| format!("qwnext{n:04}.png"));
+    let mut free = names.filter(|n| !folder.join(n).exists());
+    let name = free.next().unwrap_or_default();
+    let file = folder.join(&name);
+    std::fs::File::create_new(&file)?;
+    std::thread::spawn(move || std::fs::write(file, to_png(size, &pixels)));
+    Ok(name)
 }
 
 impl ApplicationHandler for App {
@@ -255,12 +254,14 @@ impl ApplicationHandler for App {
 }
 
 /// Until the window is closed. `server`: where to go first, and whether only to watch.
-pub fn run(setup: Setup, server: Option<(String, bool)>) -> Result<(), Failure> {
+/// `commands`: run at the start, as in the console.
+pub fn run(setup: Setup, server: Option<(String, bool)>, commands: String) -> Result<(), Failure> {
     let events = EventLoop::new()?;
     events.set_control_flow(ControlFlow::Poll);
     let mut app = App {
         setup: Some(setup),
         server,
+        commands,
         open: None,
         captured: false,
         focused: true,

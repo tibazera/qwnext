@@ -23,6 +23,8 @@ const PATIENCE: Duration = Duration::from_millis(2500);
 const MAX_SERVERS: usize = 1024;
 /// For each [`Browser::poll`], so that no flood stops a frame. A reply of a master can have 11 thousand addresses.
 const QUESTIONS: usize = 16;
+/// All at once they would wait for each other on the way, and the times would tell nothing.
+const QUESTIONS_A_SECOND: f64 = 250.0;
 const PACKETS: usize = 256;
 const MASTER_REPLIES: usize = 4;
 /// Bits: serverinfo, players, spectators, teams, QTV.
@@ -217,6 +219,8 @@ pub struct Browser {
     servers: Vec<Server>,
     index: HashMap<SocketAddrV4, usize>,
     started: Option<Instant>,
+    /// When the first server was asked.
+    first: Instant,
     busy: bool,
 }
 
@@ -243,6 +247,7 @@ impl Browser {
             servers: Vec::new(),
             index: HashMap::new(),
             started: None,
+            first: Instant::now(),
             busy: true,
         })
     }
@@ -288,8 +293,14 @@ impl Browser {
         let now = Instant::now();
         let started = *self.started.get_or_insert(now);
         let drained = self.receive(now);
+        if self.servers.iter().all(|s| s.asked.is_none()) {
+            self.first = now;
+        }
+        let asked = self.servers.iter().filter(|s| s.asked.is_some()).count();
+        let due = (now - self.first).as_secs_f64() * QUESTIONS_A_SECOND;
+        let due = (due as usize + 1).saturating_sub(asked).min(QUESTIONS);
         let waiting = self.servers.iter_mut().filter(|s| s.asked.is_none());
-        for server in waiting.take(QUESTIONS) {
+        for server in waiting.take(due) {
             self.socket.send_out_of_band(server.address, STATUS);
             server.asked = Some(now);
         }

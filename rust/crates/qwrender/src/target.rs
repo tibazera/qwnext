@@ -15,6 +15,8 @@ pub(crate) struct Target {
     pub format: vk::Format,
     /// Another image can be copied to these, larger or smaller.
     pub scales: bool,
+    /// These can be copied to memory.
+    pub reads: bool,
     swapchain: vk::SwapchainKHR,
     images: Vec<vk::Image>,
     pub views: Vec<vk::ImageView>,
@@ -155,6 +157,7 @@ impl Target {
         };
         // nearly all windows can take a copy; in one that cannot, the world has the size of the window
         let scaled = able.supported_usage_flags & vk::ImageUsageFlags::TRANSFER_DST;
+        let read = able.supported_usage_flags & vk::ImageUsageFlags::TRANSFER_SRC;
         let info = vk::SwapchainCreateInfoKHR::default()
             .surface(gpu.surface)
             .min_image_count((able.min_image_count + 1).min(most))
@@ -162,7 +165,7 @@ impl Target {
             .image_color_space(format.color_space)
             .image_extent(extent)
             .image_array_layers(1)
-            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | scaled)
+            .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT | scaled | read)
             .pre_transform(able.current_transform)
             .composite_alpha(vk::CompositeAlphaFlagsKHR::OPAQUE)
             .present_mode(present_mode(&modes, vsync))
@@ -170,6 +173,7 @@ impl Target {
             .old_swapchain(old.map_or(vk::SwapchainKHR::null(), |o| o.swapchain));
         let mut t = Target::empty([extent.width, extent.height], format.format);
         t.scales = !scaled.is_empty();
+        t.reads = !read.is_empty();
         let made = (|| {
             // SAFETY: the surface is alive, and the old swapchain is destroyed only after this.
             t.swapchain =
@@ -195,6 +199,7 @@ impl Target {
             size,
             format,
             scales: true,
+            reads: true,
             swapchain: vk::SwapchainKHR::null(),
             images: Vec::new(),
             views: Vec::new(),
