@@ -24,8 +24,8 @@ Os nomes `test...` abaixo são funções de `tests/test_main.cpp`, não testes s
 | P10 | Predição/reconciliação: `live.*`, `motion.*`, `ezpredict.*` | `testMotion`, `testOwnView`, `testRecordedAngles`; teleporte, respawn, latência e perda de pacotes | 10 | Pendente |
 | P11 | Armas e efeitos previstos: `client/ezpredict.*`, `arsenal.*` | `testWeaponSim`, `testArsenal`, `testEvaluate`; eventos, munição, animação e lightning | 10 | Pendente |
 | P12 | QuakeC e CSQC: `src/csqc/`, `client/csqc_host.*` | `testCsqcVm`, `testCsqcStream`, `testCsqcHost`; mesmo bytecode/resultado, falhas isoladas e limites | 09, 15 | Pendente |
-| P13 | Console, scripts, binds: `console.*`, `script.*` | `testConsole`, `testScript`, `testBinds`; execução e persistência compatíveis | 05 | Pendente |
-| P14 | Configs e import ezQuake: `settings.*`, `cfgimport.*` | `testSettings`, `testCfgImport`, `testCfgParts`; salvar/carregar/desfazer/resetar e chasecam equivalente | 05, 17 | Pendente |
+| P13 | Console, scripts, binds: `console.*`, `script.*` | `testConsole`, `testScript`, `testBinds`; execução e persistência compatíveis | 05 | Validado no corpus sintético da etapa 05 (`cfg.cpp` × `examples/cfg.rs`); integração com UI na etapa 14/17 |
+| P14 | Configs e import ezQuake: `settings.*`, `cfgimport.*` | `testSettings`, `testCfgImport`, `testCfgParts`; salvar/carregar/desfazer/resetar e chasecam equivalente | 05, 17 | Núcleo validado na etapa 05 (`settings`, `cfgimport` com inversão de `cl_chasecam`); telas de ajustes na etapa 17 |
 | P15 | Janela, input, pacing: `src/app/`, `client/pacing.h` | `testPacing`, `testMouse`; foco, resize, captura do mouse e frame times no mesmo hardware | 12 | Pendente |
 | P16 | Áudio: `client/sound.*`, integração em `app/client.cpp` | `testSound`; posição, volume, eventos KTX e dispositivo real | 12 | Pendente |
 | P17 | Vulkan e apresentação: `render/renderer.*` | Job render do CI; validation, resize e lifetime GPU; capturas e tempos CPU/GPU | 11 | Pendente |

@@ -19,6 +19,7 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 | `proto::checksum` | Checksums e formatação RCON existentes, usando RustCrypto para hashes |
 | `qwcore::fs` | VFS read-only (soltos, `.pak`, `.pk3` deflate via `miniz_oxide`), contenção de caminhos e checksums de mapas BSP |
 | `qwcore::world::{bsp, mdl, lightmap, picture, textures}` | Loaders sem GPU para BSP29/BSP2/2PSB, `QLIT`/`BSPX`, `world_creases`, `lamps`, MDL, MD3, SPR, PCX skin, atlas de lightmap, `FloorLight` e helpers de texturas/skybox/WAD2 |
+| `qwcore::client::{console, script, settings, cfgimport}` | Console com histórico/completion/Cbuf, scripting (`$name`, `if`, expressões, armas, `StatusSearch`), `Settings` com save atômico e partes, e importação ezQuake (`cl_chasecam` invertido) |
 | `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
 | `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
