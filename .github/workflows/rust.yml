@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "src/proto/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:
@@ -37,3 +37,8 @@ jobs:
         run: |
           cargo build --workspace --release --locked
           ./target/release/qwnext --version
+      - name: Same as the C++ protocol
+        if: runner.os == 'Linux'
+        run: |
+          parity/proto.sh 1 300
+          parity/proto.sh ${{ github.run_number }}00 300

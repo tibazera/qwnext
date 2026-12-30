@@ -1,6 +1,8 @@
 //! The client without a window: protocol, network, files, demos and movement, as the C++ `qwcore` library.
 //! Each migration stage adds its own module here. The rules they share are in `docs/modulos/rust.md`.
 
+pub mod proto;
+
 /// The version of the client, as `project()` in `CMakeLists.txt`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existe só a base: o programa em Rust diz a versão e mais nada.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base e o protocolo (`qwcore::proto`); o programa em Rust ainda só diz a versão.
 
 ## Arquivos
 
@@ -11,7 +11,9 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/clippy.toml` | Exceções do clippy dentro de testes |
 | `rust/Cargo.lock` | Versões exatas das dependências, no repositório |
 | `rust/crates/qwcore` | Biblioteca sem janela nem Vulkan, como o `qwcore` do C++ |
+| `rust/crates/qwcore/src/proto` | Protocolo 28 e extensões: ver [Protocolo](#protocolo) |
 | `rust/crates/qwnext` | O programa |
+| `rust/parity` | Comparação com o C++ |
 | `.github/workflows/rust.yml` | CI de Windows e Linux |
 
 ## Compilar e testar
@@ -49,14 +51,34 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 **Versão**
 - É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
 
+## Protocolo
+
+O significado de cada campo está em [proto.md](proto.md) e vale para as duas versões. O que é próprio do Rust:
+
+| C++ | Rust |
+|---|---|
+| `MsgReader`, `MsgWriter` | `msg::Reader`, `msg::Writer`. Ler além do fim devolve `BadRead` e não move o cursor |
+| `coordSize`, `angleSize` | `Reader::wide`: os dois sempre mudam juntos |
+| `BadRead` e `ProtocolError` (exceções) | `svc::Error`. O que veio antes no pacote já foi aplicado, então a sessão deve acabar |
+| `SvcEvents` (funções) e `csqc` | `trait Host`, passado a `Parser::parse`. Recebe o `Parser` e pode mudá-lo no meio do pacote, como faz `fullserverinfo` |
+| `std::string` | `Vec<u8>`: o texto do Quake não é UTF-8. `text::readable` e `text::glyphs` convertem para a tela |
+| -1 ou "nenhum" em `watched`, `statsOf`, `following` | `Option` |
+| `SoundEvent::sound` e `local` | `Sound::{Listed, Local, Stop}` |
+| `rdBaselines` com 32768 posições | Cresce até o maior número visto |
+
+Diferença aceita: números fora do formato decimal (hexadecimal, `nan`, `inf`) nas linhas `//tinfo` e `//ktx di` são recusados; o `sscanf` do C++ os aceita.
+
 ## Testes
 
 | Teste | Cobre |
 |---|---|
 | `qwcore`: `version_is_the_one_of_the_cpp_client` | Versão igual à do `CMakeLists.txt` |
+| `qwcore::proto` | Vetores dos padrões (CRC, MD4, SHA-1, SHA3), mensagens montadas à mão, entradas cortadas e números fora do limite |
+| `rust/parity/proto.sh [SEED] [SESSÕES] [QWD...]` | Os mesmos pacotes no C++ e no Rust, comparando o estado inteiro depois de cada um. Gera sessões aleatórias com todas as extensões, com parte dos pacotes cortada ou alterada; aceita gravações |
 | `qwnext`: `tests/cli.rs` | `--version`; qualquer outro argumento sai com código 2 e nada na saída padrão |
 
 ## Limites
 
 - A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
+- A comparação com o C++ roda só em Linux (precisa de `g++`).
 - Não há pacote nem instalador do programa em Rust (etapa 22).
