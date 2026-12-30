@@ -15,7 +15,7 @@ use qwcore::world::mdl;
 use qwcore::world::texture::{Animation, Palette, Surface, animations, picture, rgba, surface};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
-use crate::gpu::{Buffer, During, Gpu, Image, Store, Uploads, image_copy, settle, turn};
+use crate::gpu::{Buffer, During, Gpu, Image, Store, Uploads, image_copy, part_copy, settle, turn};
 use crate::pipeline::{Pipelines, Push, STAGES, corner_bytes, vertex_bytes};
 use crate::target::{FRAMES, Next, Target};
 use crate::{Draw, Error, Frame, ModelId, PictureId, Skin, SkinId, What};
@@ -25,6 +25,8 @@ const MAX_LIGHTS: usize = 32;
 const LIGHTS_SIZE: usize = (4 + 3 * MAX_LIGHTS) * 16;
 const MAX_PARTICLES: usize = 4096;
 const MAX_CORNERS: usize = 65536;
+/// Bytes of changed pictures that go with one frame. More than that waits for the GPU.
+const MAX_PATCHES: usize = 1 << 20;
 /// GLQuake stops the light of a model here (192 of 128).
 const LIGHTEST: f32 = 1.5;
 /// Of the depth: what is held in the hand goes before the rest (`R_DrawViewModel`).
@@ -41,6 +43,13 @@ struct Texture {
     /// What the coordinates of the map count.
     size: [f32; 2],
     kind: f32,
+}
+
+/// One of the overlay.
+struct Picture {
+    set: vk::DescriptorSet,
+    image: Image,
+    size: [u32; 2],
 }
 
 struct Model {
@@ -86,7 +95,10 @@ pub struct Renderer {
     pipelines: Pipelines,
     /// Lives as long as the renderer.
     own: Store,
-    pictures: Vec<vk::DescriptorSet>,
+    pictures: Vec<Picture>,
+    /// New pixels for them: which, where (x, y, width, height) and what.
+    patches: Vec<(usize, [u32; 4], Vec<u8>)>,
+    patch_staging: Buffer,
     lights: Buffer,
     particles: Buffer,
     corners: Buffer,
@@ -139,12 +151,13 @@ fn upload_picture(
     size: [u32; 2],
     levels: &[Vec<u8>],
     sampler: vk::Sampler,
-) -> Result<vk::DescriptorSet, Error> {
+) -> Result<Picture, Error> {
     let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
     let format = vk::Format::R8G8B8A8_UNORM;
     let image = store.image(gpu, size, levels.len() as u32, format, usage)?;
     uploads.image(image, size, levels);
-    store.picture_set(gpu, image.view, sampler)
+    let set = store.picture_set(gpu, image.view, sampler)?;
+    Ok(Picture { set, image, size })
 }
 
 /// A buffer that only the GPU reads.
@@ -227,6 +240,8 @@ impl Renderer {
             pipelines,
             own: Store::default(),
             pictures: Vec::new(),
+            patches: Vec::new(),
+            patch_staging: Buffer::NONE,
             lights: Buffer::NONE,
             particles: Buffer::NONE,
             corners: Buffer::NONE,
@@ -260,6 +275,8 @@ impl Renderer {
         self.particles = self.own.buffer(gpu, size * frames, vertices, true)?;
         let size = (MAX_CORNERS * size_of::<crate::Corner>()) as u64;
         self.corners = self.own.buffer(gpu, size * frames, vertices, true)?;
+        let (size, usage) = (MAX_PATCHES as u64, vk::BufferUsageFlags::TRANSFER_SRC);
+        self.patch_staging = self.own.buffer(gpu, size * frames, usage, true)?;
         for i in 0..frames {
             let lights = self.own.uniform_set(gpu, self.lights, part * i, lights)?;
             let info = vk::CommandBufferAllocateInfo::default()
@@ -304,7 +321,7 @@ impl Renderer {
 
     /// For the overlay: red, green, blue (already multiplied) and opacity.
     pub fn add_picture(&mut self, size: [u32; 2], rgba: Vec<u8>) -> Result<PictureId, Error> {
-        let set = upload_picture(
+        let made = upload_picture(
             &self.gpu,
             &mut self.own,
             &mut self.uploads,
@@ -312,8 +329,60 @@ impl Renderer {
             &[rgba],
             self.pipelines.exact,
         )?;
-        self.pictures.push(set);
+        self.pictures.push(made);
         Ok(PictureId(self.pictures.len() - 1))
+    }
+
+    /// Other pixels in a part of a picture (x, y, width, height), from the next frame on. A part that does not fit in the
+    /// picture, or has not four bytes for each pixel, changes nothing.
+    pub fn update_picture(&mut self, picture: PictureId, rect: [u32; 4], rgba: &[u8]) {
+        let Some(p) = self.pictures.get(picture.0) else {
+            return;
+        };
+        let [x, y, w, h] = rect.map(u64::from);
+        let inside = x + w <= u64::from(p.size[0]) && y + h <= u64::from(p.size[1]);
+        if inside && w * h > 0 && rgba.len() as u64 == w * h * 4 {
+            self.patches.push((picture.0, rect, rgba.to_vec()));
+        }
+    }
+
+    /// Those that do not go together with the next frame: at once, and the GPU stops for them.
+    fn patch_many(&mut self) -> Result<(), Error> {
+        let all: usize = self.patches.iter().map(|p| p.2.len()).sum();
+        if all <= MAX_PATCHES {
+            return Ok(());
+        }
+        let mut store = Store::default();
+        let usage = vk::BufferUsageFlags::TRANSFER_SRC;
+        let made = store.buffer(&self.gpu, all as u64, usage, true);
+        let done = made.and_then(|staging| self.gpu.run(|cmd| self.patch(cmd, staging, 0)));
+        self.gpu.wait();
+        store.destroy(&self.gpu);
+        self.patches.clear();
+        done
+    }
+
+    /// Writes the new pixels to `staging`, from `at` on, and records their copy.
+    fn patch(&self, cmd: vk::CommandBuffer, staging: Buffer, mut at: u64) {
+        use vk::ImageLayout as Layout;
+        let (read, write) = (
+            Layout::SHADER_READ_ONLY_OPTIMAL,
+            Layout::TRANSFER_DST_OPTIMAL,
+        );
+        let color = vk::ImageAspectFlags::COLOR;
+        for (which, rect, bytes) in &self.patches {
+            let image = self.pictures[*which].image.image;
+            staging.write(at, bytes);
+            turn(&self.gpu, cmd, image, color, read, write);
+            // SAFETY: the part is within the image, as `update_picture` saw, and the caller has room for the bytes.
+            unsafe {
+                let copy = [part_copy(at, *rect)];
+                let device = &self.gpu.device;
+                device.cmd_copy_buffer_to_image(cmd, staging.buffer, image, write, &copy);
+            }
+            turn(&self.gpu, cmd, image, color, write, read);
+            at += bytes.len() as u64;
+        }
     }
 
     /// Lets go of the last map with its models and skins, and takes another. `world` must have its places in `atlas`.
@@ -419,14 +488,15 @@ impl Renderer {
     }
 
     fn map_picture(&mut self, size: [u32; 2], base: Vec<u8>) -> Result<vk::DescriptorSet, Error> {
-        upload_picture(
+        let made = upload_picture(
             &self.gpu,
             &mut self.store,
             &mut self.uploads,
             size,
             &levels(size, base),
             self.pipelines.repeat,
-        )
+        );
+        made.map(|p| p.set)
     }
 
     /// The rows of the atlas that changed, with the next frame.
@@ -496,6 +566,7 @@ impl Renderer {
     /// Draws and shows a frame. A window without a size shows nothing.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Result<(), Error> {
         self.uploads.flush(&self.gpu)?;
+        self.patch_many()?;
         if self.stale || self.target.is_none() {
             self.remake()?;
         }
@@ -525,6 +596,7 @@ impl Renderer {
         }
         self.stale |= !target.submit(&self.gpu, index, cmd, ready, over)?;
         self.light_rows = None;
+        self.patches.clear();
         self.count += 1;
         Ok(())
     }
@@ -580,6 +652,7 @@ impl Renderer {
             }
             turn(gpu, cmd, l.light.image, color, write, read);
         }
+        self.patch(cmd, self.patch_staging, (MAX_PATCHES * which) as u64);
         let image = target.image(index);
         let color = vk::ImageAspectFlags::COLOR;
         let drawn = Layout::COLOR_ATTACHMENT_OPTIMAL;
@@ -718,6 +791,26 @@ impl Pen<'_> {
         }];
         // SAFETY: `cmd` is being recorded, as in all the calls of this type.
         unsafe { self.r.gpu.device.cmd_set_viewport(self.cmd, 0, &whole) };
+    }
+
+    /// Only what is inside of the rectangle is drawn from here on.
+    fn scissor(&self, inside: Option<[f32; 4]>) {
+        let [x, y, w, h] = inside.unwrap_or([0.0, 0.0, self.size[0], self.size[1]]);
+        let edge = |v: f32, most: f32| v.round().clamp(0.0, most) as u32;
+        let (left, top) = (edge(x, self.size[0]), edge(y, self.size[1]));
+        let (right, bottom) = (edge(x + w, self.size[0]), edge(y + h, self.size[1]));
+        let area = [vk::Rect2D {
+            offset: vk::Offset2D {
+                x: left as i32,
+                y: top as i32,
+            },
+            extent: vk::Extent2D {
+                width: right.saturating_sub(left),
+                height: bottom.saturating_sub(top),
+            },
+        }];
+        // SAFETY: the rectangle is within the picture.
+        unsafe { self.r.gpu.device.cmd_set_scissor(self.cmd, 0, &area) };
     }
 
     fn pipeline(&self, p: vk::Pipeline) {
@@ -986,11 +1079,14 @@ impl Pen<'_> {
         push[0] = 2.0 / self.size[0];
         push[1] = 2.0 / self.size[1];
         self.push(&push.map(f32::to_ne_bytes).concat());
-        let mut first = 0;
-        for &(picture, corners) in &o.parts {
+        let (mut first, mut clips) = (0, o.clips.iter().peekable());
+        for (i, &(picture, corners)) in o.parts.iter().enumerate() {
+            while let Some((_, inside)) = clips.next_if(|c| c.0 <= i) {
+                self.scissor(*inside);
+            }
             let end = (first + corners).min(count);
-            if let Some(&set) = self.r.pictures.get(picture.0) {
-                self.set(0, set);
+            if let Some(p) = self.r.pictures.get(picture.0) {
+                self.set(0, p.set);
                 self.corners(first..end);
             }
             first = end;
@@ -1011,26 +1107,78 @@ mod tests {
     }
 
     /// Where there is Vulkan, also one without a graphics card (lavapipe).
+    fn offscreen(size: [u32; 2]) -> Option<Renderer> {
+        match Renderer::offscreen(size) {
+            Ok(r) => Some(r),
+            Err(Error::NoVulkan(_) | Error::NoDevice | Error::Vulkan { .. }) => None,
+            Err(e) => panic!("{e}"),
+        }
+    }
+
+    fn only(overlay: &crate::Overlay) -> Frame<'_> {
+        Frame {
+            camera: None,
+            draws: &[],
+            lights: &[],
+            particles: &[],
+            overlay,
+            gamma: 1.0,
+            contrast: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_picture_changes_and_a_clip_cuts() {
+        let Some(mut r) = offscreen([8, 4]) else {
+            return;
+        };
+        let picture = r.add_picture([8, 4], vec![255; 8 * 4 * 4]).unwrap();
+        let mut overlay = crate::Overlay::default();
+        overlay.clip(Some([1.0, 1.0, 5.0, 9.0]));
+        overlay.rectangle(
+            picture,
+            [0.0, 0.0, 8.0, 4.0],
+            [0.0, 0.0, 1.0, 1.0],
+            [255; 4],
+        );
+        overlay.clip(None);
+        overlay.rectangle(picture, [0.0, 0.0, 1.0, 1.0], [0.0; 4], [255; 4]);
+        assert_eq!(overlay.parts, [(picture, 6), (picture, 6)]);
+        r.update_picture(picture, [2, 2, 2, 1], &[255, 0, 0, 255, 0, 255, 0, 255]);
+        r.update_picture(picture, [7, 0, 2, 1], &[9; 8]); // does not fit
+        r.draw(&only(&overlay)).unwrap();
+        let check = |r: &Renderer, second: [u8; 4]| {
+            for (i, texel) in r.pixels().as_chunks::<4>().0.iter().enumerate() {
+                let (x, y) = (i % 8, i / 8);
+                let wanted = match (x, y) {
+                    (2, 2) => [255, 0, 0, 255],
+                    (3, 2) => second,
+                    (0, 0) | (1..6, 1..) => [255; 4],
+                    _ => [0, 0, 0, 255],
+                };
+                assert_eq!(*texel, wanted, "{x} {y}");
+            }
+        };
+        check(&r, [0, 255, 0, 255]);
+        // more than goes with a frame
+        for _ in 0..MAX_PATCHES / (8 * 4 * 4) {
+            r.update_picture(picture, [0, 0, 8, 4], &[255; 8 * 4 * 4]);
+        }
+        r.update_picture(picture, [2, 2, 2, 1], &[255, 0, 0, 255, 0, 0, 255, 255]);
+        r.draw(&only(&overlay)).unwrap();
+        check(&r, [0, 0, 255, 255]);
+    }
+
     #[test]
     fn a_rectangle_lands_where_it_was_put() {
-        let mut r = match Renderer::offscreen([8, 4]) {
-            Ok(r) => r,
-            Err(Error::NoVulkan(_) | Error::NoDevice | Error::Vulkan { .. }) => return,
-            Err(e) => panic!("{e}"),
+        let Some(mut r) = offscreen([8, 4]) else {
+            return;
         };
         let white = r.add_picture([1, 1], vec![255; 4]).unwrap();
         let mut overlay = crate::Overlay::default();
         let place = [2.0, 1.0, 3.0, 2.0];
         overlay.rectangle(white, place, [0.0; 4], [255, 0, 0, 255]);
-        let frame = Frame {
-            camera: None,
-            draws: &[],
-            lights: &[],
-            particles: &[],
-            overlay: &overlay,
-            gamma: 1.0,
-            contrast: 1.0,
-        };
+        let frame = only(&overlay);
         // more than there are flights
         for _ in 0..FRAMES + 1 {
             r.draw(&frame).unwrap();

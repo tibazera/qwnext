@@ -110,12 +110,27 @@ pub struct Corner {
 pub struct Overlay {
     pub corners: Vec<Corner>,
     pub parts: Vec<(PictureId, u32)>,
+    /// From the part of this number on, only what is inside of the rectangle (x, y, width, height) shows, or all of it.
+    /// See [`Overlay::clip`].
+    pub clips: Vec<(usize, Option<[f32; 4]>)>,
 }
 
 impl Overlay {
     pub fn clear(&mut self) {
         self.corners.clear();
         self.parts.clear();
+        self.clips.clear();
+    }
+
+    /// What is put after this shows only inside of the rectangle (x, y, width, height in pixels). `None`: everywhere again.
+    pub fn clip(&mut self, inside: Option<[f32; 4]>) {
+        self.clips.push((self.parts.len(), inside));
+    }
+
+    /// Whether what comes next can go to the last part.
+    fn same_part(&self, picture: PictureId) -> bool {
+        let clipped = self.clips.last().map_or(0, |c| c.0);
+        clipped < self.parts.len() && self.parts.last().is_some_and(|p| p.0 == picture)
     }
 
     /// A rectangle: its place and size in pixels, and the part of the picture in it (0 to 1).
@@ -135,9 +150,11 @@ impl Overlay {
         let [a, b, c, d] = [(false, false), (true, false), (true, true), (false, true)]
             .map(|(right, down)| corner(right, down));
         self.corners.extend([a, b, c, a, c, d]);
-        match self.parts.last_mut() {
-            Some((last, count)) if *last == picture => *count += 6,
-            _ => self.parts.push((picture, 6)),
+        if !self.same_part(picture) {
+            self.parts.push((picture, 0));
+        }
+        if let Some((_, count)) = self.parts.last_mut() {
+            *count += 6;
         }
     }
 }

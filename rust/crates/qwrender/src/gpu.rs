@@ -776,22 +776,28 @@ pub(crate) fn image_copy(
     level: u32,
     row: u32,
 ) -> vk::BufferImageCopy {
+    let mut copy = part_copy(at, [0, row, width.max(1), height.max(1)]);
+    copy.image_subresource.mip_level = level;
+    copy
+}
+
+/// The same of a part (x, y, width, height) of the first level.
+pub(crate) fn part_copy(at: u64, [x, y, width, height]: [u32; 4]) -> vk::BufferImageCopy {
     vk::BufferImageCopy::default()
         .buffer_offset(at)
         .image_subresource(
             vk::ImageSubresourceLayers::default()
                 .aspect_mask(vk::ImageAspectFlags::COLOR)
-                .mip_level(level)
                 .layer_count(1),
         )
         .image_offset(vk::Offset3D {
-            x: 0,
-            y: row as i32,
+            x: x as i32,
+            y: y as i32,
             z: 0,
         })
         .image_extent(vk::Extent3D {
-            width: width.max(1),
-            height: height.max(1),
+            width,
+            height,
             depth: 1,
         })
 }
