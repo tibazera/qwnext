@@ -17,6 +17,7 @@ use qwcore::proto::svc::Parser;
 use qwcore::proto::text::readable;
 use qwcore::world::pmove::{Command, spectator_move};
 use qwrender::{Frame, Overlay, Renderer};
+use qwsound::{Ears, Sound};
 
 use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
@@ -66,6 +67,7 @@ pub struct Game {
     asked: Option<(i32, Option<usize>, f64)>,
     last: f64,
     overlay: Overlay,
+    pub sound: Sound,
 }
 
 /// The next player after `from` that can be watched.
@@ -107,6 +109,7 @@ impl Game {
             asked: None,
             last: 0.0,
             overlay: Overlay::default(),
+            sound: Sound::new(0.7),
         })
     }
 
@@ -195,6 +198,9 @@ impl Game {
         for print in self.session.take_prints() {
             println!("{}", print.text);
             self.hud.print(&print.text, now);
+            if print.level == 3 {
+                self.sound.play_local("misc/talk.wav");
+            }
         }
         for line in self.session.take_log() {
             println!("[{:8.3}] {:<7} {}", line.time, line.topic, line.text);
@@ -213,7 +219,12 @@ impl Game {
             let vwep = p.vwep.clone();
             names.push(b"progs/s_explod.spr".to_vec());
             let (base, game) = (self.base.clone(), p.gamedir.clone());
-            let work = move || load(Vfs::new(base, &game), &map, &names, &vwep, true);
+            let sounds = self.sound.new_map(p);
+            let work = move || {
+                let vfs = Vfs::new(base, &game);
+                sounds.read(&vfs);
+                load(vfs, &map, &names, &vwep, true)
+            };
             self.coming = Some(std::thread::spawn(work));
         }
         if let Some(coming) = self.coming.take_if(|c| c.is_finished()) {
@@ -328,6 +339,12 @@ impl Game {
             };
             spectator_move(&movevars(p), &command, &mut self.eye, &mut self.speed);
         }
+        let ears = Ears {
+            origin: self.eye,
+            angles,
+            own: scene.tracked,
+        };
+        self.sound.frame(p, Some(&stage.hulls), &ears, now);
         stage.light(&p.lightstyles, now, r);
         self.particles.frame(p, now);
         let draws = stage.resolve(&mut scene, now, Some(p), &mut self.particles, r)?;

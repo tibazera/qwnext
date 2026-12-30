@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor e a cena (`qwcore::client`), o desenho em Vulkan (`qwrender`) e a janela (`qwnext`). O programa já entra num servidor e joga ou assiste, com um HUD provisório. Ainda não há som, menus, configurações nem download de mapas.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor e a cena (`qwcore::client`), o desenho em Vulkan (`qwrender`), o som (`qwsound`) e a janela (`qwnext`). O programa já entra num servidor e joga ou assiste, com um HUD provisório. Ainda não há menus, configurações nem download de mapas.
 
 ## Arquivos
 
@@ -15,15 +15,16 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore/src/world` | Mapas, colisão e movimento: ver [Mapas e movimento](#mapas-e-movimento) |
 | `rust/crates/qwcore/src/fs` | Arquivos soltos, PAK e PK3: ver [Arquivos, rede e sessão](#arquivos-rede-e-sessão) |
 | `rust/crates/qwcore/src/net` | UDP, netchan e lista de servidores |
-| `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas e cena |
+| `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas, cena e mixagem do som |
 | `rust/crates/qwrender` | Desenho em Vulkan: ver [Imagem e janela](#imagem-e-janela) |
+| `rust/crates/qwsound` | Saída de som: ver [Som](#som) |
 | `rust/crates/qwnext` | O programa: janela, teclado, mouse e HUD provisório |
 | `rust/parity` | Comparação com o C++ |
 | `.github/workflows/rust.yml` | CI de Windows e Linux |
 
 ## Compilar e testar
 
-Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). Rode dentro de `rust/`:
+Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). No Linux, o `libasound2-dev` (som). Rode dentro de `rust/`:
 
 ```sh
 cargo fmt --all --check
@@ -55,7 +56,8 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 - `miniz_oxide`: descompacta os `.pk3` (deflate). É Rust puro, sem `unsafe`; no C++ quem faz isso é a `stb_image`.
 - `ash`: as funções do Vulkan 1.3 como elas são, carregadas em tempo de execução. O renderizador do C++ também chama o Vulkan direto, então o port é linha a linha, sem outra camada no meio. Só em `qwrender`.
 - `ash-window` e `raw-window-handle`: criam a superfície do Vulkan na janela de cada sistema. Só em `qwrender`.
-- `winit`: janela, teclado e mouse sem aceleração. É Rust puro, então compila sem instalar nada; a SDL3 do C++ exigiria compilar C. Só em `qwnext`. A escolha final para janela, controle e áudio é da etapa 12.
+- `cpal`: abre a saída de som de cada sistema (WASAPI, ALSA). No Windows não pede nada instalado; no Linux liga com a `libasound`. Só em `qwsound`.
+- `winit`: janela, teclado e mouse sem aceleração. É Rust puro, então compila sem instalar nada; a SDL3 do C++ exigiria compilar C. Só em `qwnext`. A escolha final para janela e controle é da etapa 12.
 
 **Versão**
 - É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
@@ -138,6 +140,29 @@ Ainda não portados: download (sem o mapa, a entrada falha com erro), gravação
 
 As teclas aparecem em `qwnext` sem argumentos e ainda não podem ser trocadas.
 
+## Som
+
+As regras estão em [client.md](client.md) ("Som") e valem para as duas versões. O que é próprio do Rust:
+
+| C++ | Rust |
+|---|---|
+| `client/sound.h`: `loadWav`, `Mixer`, `tempEventSound` | `client::sound::{Wav::load, Mixer, temp_event_sound}`. O mixer não tem mutex: quem o divide com a saída é `qwsound` |
+| O trecho "sounds" de `app/client.cpp` | `client::sound::Heard`: o que um quadro começa, os sons fixos do mapa, o vento e a água |
+| `SDL_AudioStream` | `qwsound::Sound` |
+
+- `Sound::new(volume)` abre a saída padrão do sistema na taxa dela. Sem saída, avisa e o jogo segue mudo. Se ela sumir no meio do jogo, procura outra a cada 2 s, por 1 minuto.
+- `Sound::new_map(&parser)` silencia o mapa anterior e devolve um `Loader`, que lê os arquivos na thread que lê o mapa (`Loader::read(&vfs)`). `Sound::frame` toca o que é novo desde o último quadro. O que aconteceu durante a leitura não toca depois.
+- `Sound::play_local(nome)` toca um som do próprio cliente. Arquivos escolhidos pelo jogador precisam antes de `Sound::load(&vfs, nomes)`; os mapas seguintes também os leem.
+- `Sound::settings` tem `cl_staticsounds`, `s_ambientlevel` e `s_ambientfade`. `set_muted` serve ao `sys_inactivesound 0` e ao `mutesound`; `stop`, ao `stopsound`; `skip`, ao pulo de demo.
+- **Diferença do C++**: o som de uma entidade cujo arquivo tem `cue` (portas e elevadores) repete até outro tomar o canal dela, como no Quake. No C++ ele toca uma vez.
+- Ainda não portados: `s_silent_racing`, os sons do CSQC e a escolha do som de mensagem (`s_mm1_file` e os outros). Toda mensagem toca `misc/talk.wav`.
+
+`listen` entra num servidor e ouve sem janela. Sem o arquivo, toca na saída do sistema; com ele, grava e mede. Volume com `-` só assiste:
+
+```sh
+cargo run --release -p qwsound --example listen -- HOST:PORTA PASTA SEGUNDOS VOLUME [ARQUIVO.wav]
+```
+
 ## Testes
 
 | Teste | Cobre |
@@ -148,6 +173,8 @@ As teclas aparecem em `qwnext` sem argumentos e ainda não podem ser trocadas.
 | `qwcore::world` | Os mesmos casos de `tests/test_main.cpp` num mapa montado à mão nos três formatos; mapas cortados em cada byte e com cada byte trocado |
 | `rust/parity/world.sh [SEED] [VOLTAS] [BSP...]` | Os mesmos mapas, traços e comandos no C++ e no Rust, comparando cada número até o último bit. Sem mapas, inventa 60, sem material comercial; parte deles é danificada de propósito |
 | `qwcore::{fs, net, client}` | Arquivos e pacotes montados à mão, inclusive cortados e danificados |
+| `rust/parity/sound.sh [SEED] [VOLTAS]` | Os mesmos WAV, parte deles danificada, e os mesmos passos do mixer no C++ e no Rust, comparando cada amostra até o último bit. Fica de fora o som de entidade que repete |
+| `qwsound` | Troca de mapa, volume e mudo sem saída de som; número de canais da saída |
 | `qwrender` | Shaders compilados das fontes atuais; níveis de textura; um retângulo desenhado sem janela, onde houver Vulkan |
 | `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão; sem os arquivos do Quake, diz o que falta |
 

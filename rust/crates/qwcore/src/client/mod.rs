@@ -12,4 +12,5 @@ pub mod predict;
 pub mod scene;
 pub mod script;
 pub mod shell;
+pub mod sound;
 pub mod teamplay;
