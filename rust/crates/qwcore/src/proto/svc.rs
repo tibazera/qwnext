@@ -172,7 +172,6 @@ pub struct Parser {
     pub valid_sequence: i32,
     pub incoming_sequence: i32,
     pub outgoing_sequence: i32,
-    pub vwep: bool,
     pub players: [Player; MAX_CLIENTS],
     pub baselines: Vec<Entity>,
     pub statics: Vec<Entity>,
@@ -220,7 +219,6 @@ impl Default for Parser {
             valid_sequence: 0,
             incoming_sequence: 0,
             outgoing_sequence: 0,
-            vwep: false,
             players: std::array::from_fn(|_| Player::default()),
             baselines: vec![Entity::default(); protocol::MAX_EDICTS],
             statics: Vec::new(),
@@ -244,6 +242,48 @@ impl Default for Parser {
     }
 }
 impl Parser {
+    pub fn set_serverinfo(&mut self, mut info: &[u8]) {
+        if info.len() >= 2 && info.first() == Some(&b'"') && info.last() == Some(&b'"') {
+            info = &info[1..info.len() - 1];
+        }
+        self.serverinfo.clear();
+        while info.first() == Some(&b'\\') {
+            let Some(key_end) = info[1..].iter().position(|c| *c == b'\\').map(|i| i + 1) else {
+                break;
+            };
+            let value_end = info[key_end + 1..]
+                .iter()
+                .position(|c| *c == b'\\')
+                .map_or(info.len(), |i| key_end + 1 + i);
+            self.serverinfo.insert(
+                info[1..key_end].to_vec(),
+                info[key_end + 1..value_end].to_vec(),
+            );
+            info = &info[value_end..];
+        }
+    }
+    pub fn zext(&self) -> u32 {
+        let Some(text) = self.serverinfo.get(b"*z_ext".as_slice()) else {
+            return 0;
+        };
+        let mut bytes = text
+            .iter()
+            .copied()
+            .skip_while(u8::is_ascii_whitespace)
+            .peekable();
+        let negative = bytes.peek() == Some(&b'-');
+        if negative || bytes.peek() == Some(&b'+') {
+            bytes.next();
+        }
+        let mut value = 0_u32;
+        for digit in bytes.take_while(u8::is_ascii_digit) {
+            value = value.wrapping_mul(10).wrapping_add(u32::from(digit - b'0'));
+        }
+        if negative {
+            value = 0_u32.wrapping_sub(value);
+        }
+        value & protocol::CLIENT_ZEXT
+    }
     fn emit_temporary(&mut self, value: Temporary, emit: &mut impl FnMut(Event)) {
         if let Some(game) = &mut self.game {
             match &value {
@@ -333,11 +373,15 @@ impl Parser {
             if server.player != slot {
                 return;
             }
-            let fields = info::pairs(&self.userinfo[usize::from(slot)].info);
-            if fields.contains_key(b"name".as_slice()) {
-                server.spectator = fields
-                    .get(b"*spectator".as_slice())
-                    .is_some_and(|v| v == b"1");
+            let mut info = self.userinfo[usize::from(slot)].info.clone();
+            info.push(b'\\');
+            if info
+                .windows(b"\\name\\".len())
+                .any(|part| part == b"\\name\\")
+            {
+                server.spectator = info
+                    .windows(b"\\*spectator\\1\\".len())
+                    .any(|part| part == b"\\*spectator\\1\\");
             }
         }
     }
@@ -843,7 +887,7 @@ impl Parser {
                         self.mvd,
                         self.incoming_sequence,
                         self.player_model,
-                        self.vwep,
+                        self.zext() & 128 != 0,
                     )?;
                 }
                 47 => self.entity_packet(r, false)?,

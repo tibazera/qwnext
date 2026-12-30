@@ -205,3 +205,14 @@ fn sized_csqc_handler_cannot_read_into_next_message() {
     assert!(p.paused);
     assert!(run(&mut p, &[92, 0, 128]).is_err());
 }
+
+#[test]
+fn full_serverinfo_replaces_keys_and_zext_matches_atoi_prefix() {
+    let mut p = Parser::default();
+    p.set_serverinfo(b"\"\\hostname\\first\\hostname\\last\\*z_ext\\  +639junk\"");
+    assert_eq!(p.serverinfo[b"hostname".as_slice()], b"last");
+    assert_eq!(p.zext(), 127);
+    p.set_serverinfo(b"\\*z_ext\\-1");
+    assert_eq!(p.zext(), 511);
+    assert!(!p.serverinfo.contains_key(b"hostname".as_slice()));
+}

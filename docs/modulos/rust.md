@@ -60,7 +60,7 @@ python tools/compat/check_svc.py --reference build/win/qwnext-proto-reference.ex
 
 No Linux remover `.exe` e usar o diretório de build CMake correspondente. O alvo de referência é `EXCLUDE_FROM_ALL`; compila o `SvcParser` real, não uma cópia. A suíte diferencial cobre cenários válidos e todos os prefixos truncados desses cenários; compara aceitação/rejeição e snapshots de campos selecionados. Isso não prova equivalência de todos os estados possíveis. O corpus não contém dados comerciais nem conecta a servidores.
 
-Evidência local Windows: 24 testes passaram, Clippy sem avisos, build release e comparações wire/checksum; 1.685 pacotes/prefixos do corpus SVC coincidiram. O CI verifica as mesmas regras de compilação em Windows/Linux e a comparação SVC no Linux.
+Evidência local Windows: 26 testes passaram, Clippy sem avisos, build release e comparações wire/checksum; 1.685 pacotes/prefixos do corpus SVC coincidiram. O CI verifica as mesmas regras de compilação em Windows/Linux e a comparação SVC no Linux.
 
 ## Convenções e dependências
 
