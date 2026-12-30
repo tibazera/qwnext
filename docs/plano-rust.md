@@ -27,7 +27,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
 | 02 | Inventário de recursos e corpus de referência | — | Concluída | @tibazera | `2a83d88` — [inventário](rust-inventario.md); corpus local e CI passaram |
 | 03 | Leitura binária e protocolo | 01, 02 | Concluída | @tibazera | `a6786de` — [contratos e validação](modulos/rust.md); 26 testes, build Windows/Linux e 1.685 pacotes/prefixos C++ × Rust |
-| 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
+| 04 | Arquivos e formatos de assets | 01, 02 | Em andamento | @tibazera | `rust-etapa-04-tiago` |
 | 05 | Configurações, console e importação | 01, 02 | Livre | — | — |
 | 06 | UDP, netchan, browser e QTV | 03 | Livre | — | — |
 | 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Livre | — | — |
