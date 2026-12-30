@@ -29,6 +29,10 @@ Dados de texto Quake são `Vec<u8>`, não UTF-8: nomes podem conter bytes arbitr
 
 ## Integração das próximas etapas
 
+### Retomada da etapa 06
+
+O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis. Os testes de integração usam apenas servidores locais e buffers sintéticos; validação de CI/diferencial desta etapa ainda em andamento.
+
 - A sessão da etapa 06 fornece `incoming_sequence`, `outgoing_sequence` e `frames[incoming & 63].delta_sequence` antes de decodificar a resposta.
 - `offered` começa zerado. O consumidor define exatamente as extensões oferecidas; `SUPPORTED` descreve as masks da referência C++. O servidor não pode ativar bits fora de `offered`.
 - Demos configuram `mvd`, `stats_of`, `for_others`, relógio `now` e `watch`. Os índices são validados. `player_stats` preserva stats de todos; `stats` acompanha quem está sendo observado.
