@@ -25,7 +25,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | Nº | Etapa | Depende de | Status | Responsável | Branch / PR |
 |---|---|---|---|---|---|
 | 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
-| 02 | Inventário de recursos e corpus de referência | — | Livre | — | — |
+| 02 | Inventário de recursos e corpus de referência | — | Em andamento | @tibazera | `rust-etapa-02-tiago` |
 | 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
 | 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
 | 05 | Configurações, console e importação | 01, 02 | Livre | — | — |
@@ -153,3 +153,4 @@ Fechar todos os itens do inventário, comparar movimento/rede e imagens, medir m
 - Um consumidor usa a API publicada pela etapa anterior. Mudança necessária na API deve ser coordenada e registrada.
 - Se surgir trabalho grande ausente, acrescentar uma etapa com escopo e dependências antes de reservar. Não expandir silenciosamente uma etapa sobre a de outra pessoa.
 - Este Markdown é o quadro oficial. Atualizá-lo no mesmo fluxo de reserva e entrega permite acompanhar tudo pelo GitHub.
+
