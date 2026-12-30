@@ -72,7 +72,7 @@ pub enum Error {
     Copy(PathBuf, String),
     /// The process or its port.
     Start(String),
-    /// It ended by itself; its last words.
+    /// It ended by itself: the error that it wrote, or how the process ended.
     Ended(String),
     Silent,
     Cancelled,
@@ -446,8 +446,9 @@ impl Server {
             .iter()
             .rev()
             .find(|l| l.to_lowercase().contains("error"));
-        let last = error.or(said.back()).cloned();
-        Some(Error::Ended(last.unwrap_or_else(|| status.to_string())))
+        Some(Error::Ended(
+            error.cloned().unwrap_or_else(|| status.to_string()),
+        ))
     }
 
     /// A line of the console of the server.

@@ -776,6 +776,14 @@ impl Client {
                 if let Some(line) = server.frame(game, &self.shell.config) {
                     self.shell.add(line);
                 }
+                if game.is_shown()
+                    && !server.note.is_empty()
+                    && let Some(session) = game.session()
+                {
+                    let note = std::mem::take(&mut server.note);
+                    self.hud.say(&note, session.now());
+                    self.shell.console.print(&note);
+                }
                 ended = server.ended().map(Failure::from).or(ended);
             }
         }
@@ -847,9 +855,6 @@ impl Client {
             Ok(Ok((source, here))) => {
                 if let Some(here) = here {
                     self.last = Some((here.address().to_owned(), false));
-                    if !here.note.is_empty() {
-                        self.shell.console.print(&here.note);
-                    }
                     self.server = Some(here);
                 }
                 self.game = Some(Game::new(
