@@ -94,6 +94,7 @@ Jogando, o `--selftest` imprime três linhas `smooth` (nossa visão, outros joga
 - **Toda noite (cron 05:00 UTC):** fuzz de 1 h, que é o critério A6.
 - **Disparo manual (`workflow_dispatch`):** build ASan/UBSan, unitários e fuzz de 1 h.
 - `UBSAN_OPTIONS=halt_on_error=1`.
+- **Rust (`.github/workflows/rust.yml`):** fmt, clippy, testes e build de release em Windows e Linux, só quando `rust/` muda. Ver [rust.md](rust.md).
 
 ## 5. Estado dos critérios do M1
 Ver `docs/06-relatorio-piloto-m1.md`.

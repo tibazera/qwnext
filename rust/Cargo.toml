@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/qwcore", "crates/qwnext"]
+
+[workspace.package]
+version = "0.1.6"  # the same as project() in CMakeLists.txt; a test compares them
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-2.0-or-later"
+publish = false
+
+[workspace.dependencies]
+qwcore = { path = "crates/qwcore" }
+
+[workspace.lints.rust]
+unsafe_code = "deny"  # a module that needs it allows it by name and says what must hold
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"
+# Data from a server or a file must not end the program: return an error instead.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+overflow-checks = true  # until parity: a wrong sum stops where it happens; stage 23 measures what it costs

@@ -10,7 +10,7 @@ Reescrever o QWNext preservando recursos, formatos, comandos, aparência e movim
 2. Escolha uma etapa `Livre` cujas dependências estejam `Concluídas`.
 3. Reserve antes de implementar: altere somente a linha da etapa neste arquivo, preenchendo responsável, status `Em andamento` e branch de trabalho. Faça commit e push dessa reserva em `rust`.
 4. A reserva só vale quando estiver publicada em `origin/rust`. Se o push for rejeitado, atualize a branch e confira a linha novamente. Se outra pessoa reservou primeiro, escolha outra etapa. Nunca force o push para reservar.
-5. Crie a branch de implementação a partir da reserva publicada, por exemplo `rust/etapa-03-tiago`. O responsável faz a etapa inteira. Ninguém altera seu escopo ou seus arquivos sem combinar com ele.
+5. Crie a branch de implementação a partir da reserva publicada, por exemplo `rust-etapa-03-tiago` (com hífen: o Git não aceita `rust/...` ao lado de um branch chamado `rust`). O responsável faz a etapa inteira. Ninguém altera seu escopo ou seus arquivos sem combinar com ele.
 6. Entregue código, documentação, testes relevantes e evidências em PR para `rust`. No mesmo PR, marque a etapa `Concluída` e registre o link da entrega. Ela só está concluída depois do merge.
 7. Depois do merge, atualize sua cópia e reserve a próxima disponível. Não precisa aguardar outra pessoa nem uma reunião.
 
@@ -24,7 +24,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 
 | Nº | Etapa | Depende de | Status | Responsável | Branch / PR |
 |---|---|---|---|---|---|
-| 01 | Fundação Cargo e CI Windows/Linux | — | Em andamento | @felipemarkkes | `rust-etapa-01-felipe` |
+| 01 | Fundação Cargo e CI Windows/Linux | — | Concluída | @felipemarkkes | [PR #6](https://github.com/tibazera/qwnext/pull/6) |
 | 02 | Inventário de recursos e corpus de referência | — | Livre | — | — |
 | 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
 | 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |

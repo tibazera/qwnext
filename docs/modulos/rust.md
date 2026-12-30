@@ -1,0 +1,62 @@
+# Cliente em Rust (`rust/`)
+
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo o que se joga e a referência de comportamento até a etapa 23. Hoje existe só a base: o programa em Rust diz a versão e mais nada.
+
+## Arquivos
+
+| Caminho | O que é |
+|---|---|
+| `rust/Cargo.toml` | Workspace: versão, edição, lints e perfis, herdados por todos os crates |
+| `rust/rust-toolchain.toml` | Versão exata do compilador; o `rustup` a instala sozinho |
+| `rust/clippy.toml` | Exceções do clippy dentro de testes |
+| `rust/Cargo.lock` | Versões exatas das dependências, no repositório |
+| `rust/crates/qwcore` | Biblioteca sem janela nem Vulkan, como o `qwcore` do C++ |
+| `rust/crates/qwnext` | O programa |
+| `.github/workflows/rust.yml` | CI de Windows e Linux |
+
+## Compilar e testar
+
+Requer o [`rustup`](https://rustup.rs) e, no Windows, as ferramentas de C++ do Visual Studio (alvo MSVC, o mesmo da CI). Rode dentro de `rust/`:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --release --locked
+./target/release/qwnext --version
+```
+
+A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMakeLists.txt` ou no próprio workflow. A CI do C/C++ (`ci.yml`) não mudou.
+
+## Convenções
+
+**Módulos**
+- Cada pasta de `src/` vira um módulo de `qwcore` com o mesmo nome (`src/proto/` → `qwcore::proto`), criado pela etapa que o porta.
+- Um crate novo só quando traz dependência que os outros não devem ter (Vulkan, janela, áudio).
+- O que é público é o contrato da etapa; o resto fica `pub(crate)` ou privado.
+
+**Erros**
+- Dado de rede ou de arquivo nunca encerra o programa: a função devolve `Result`. O clippy recusa `unwrap`, `expect` e `panic!` fora de testes. Índice fora do limite ele não acusa: em leitura de dados externos, use `get`.
+- Cada módulo tem o seu `enum` de erro, com `Display` e `std::error::Error`, e diz o que estava errado (o que se esperava, o que veio). Sem um tipo de erro global.
+- Conta com número vindo de fora usa `checked_*`, `saturating_*` ou `wrapping_*`, conforme o que o C++ faz. O build de release também para em estouro (`overflow-checks`), para a diferença aparecer; a etapa 23 mede o custo e decide se fica.
+
+**`unsafe`**
+- Proibido no workspace. O módulo que precisar (Vulkan, sistema) usa `#[allow(unsafe_code)]` nele mesmo, e cada bloco leva um comentário `// SAFETY:` com o que precisa ser verdade.
+
+**Dependências**
+- Nenhuma por enquanto. Cada nova entra com a justificativa no PR e a versão em `[workspace.dependencies]`.
+
+**Versão**
+- É a do `project()` no `CMakeLists.txt`. Um teste compara as duas: quem muda uma muda a outra e roda `cargo generate-lockfile`.
+
+## Testes
+
+| Teste | Cobre |
+|---|---|
+| `qwcore`: `version_is_the_one_of_the_cpp_client` | Versão igual à do `CMakeLists.txt` |
+| `qwnext`: `tests/cli.rs` | `--version`; qualquer outro argumento sai com código 2 e nada na saída padrão |
+
+## Limites
+
+- A CI usa Windows com MSVC. O cliente em C++ é compilado com MinGW; o alvo GNU do Rust não é testado.
+- Não há pacote nem instalador do programa em Rust (etapa 22).
