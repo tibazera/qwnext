@@ -1,6 +1,6 @@
 # Cliente em Rust (`rust/`)
 
-A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor, a cena, as configurações e os comandos (`qwcore::client`), as gravações (`qwcore::demo`), o desenho em Vulkan (`qwrender`), o som (`qwsound`) e a janela, com menus, console e HUD (`qwnext`). O programa entra num servidor e joga ou assiste, e abre e grava demos. Ainda não há jogo local, QTV, CSQC nem os efeitos de partículas do QWNext.
+A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no branch `rust`. O cliente em C++ continua sendo a referência de comportamento até a etapa 23. Hoje existem a base, o protocolo (`qwcore::proto`), a leitura dos mapas e o movimento (`qwcore::world`), os arquivos do jogo (`qwcore::fs`), a rede (`qwcore::net`), a sessão com o servidor, a cena, as configurações e os comandos (`qwcore::client`), as gravações (`qwcore::demo`), o desenho em Vulkan (`qwrender`), o som (`qwsound`) e a janela, com menus, console e HUD (`qwnext`). O programa entra num servidor e joga ou assiste, abre e grava demos e assiste a QTV. Ainda não há jogo local, CSQC nem os efeitos de partículas do QWNext.
 
 ## Arquivos
 
@@ -14,7 +14,7 @@ A reescrita segue as etapas de [`docs/plano-rust.md`](../plano-rust.md), no bran
 | `rust/crates/qwcore/src/proto` | Protocolo 28 e extensões: ver [Protocolo](#protocolo) |
 | `rust/crates/qwcore/src/world` | Mapas, colisão e movimento: ver [Mapas e movimento](#mapas-e-movimento) |
 | `rust/crates/qwcore/src/fs` | Arquivos soltos, PAK e PK3: ver [Arquivos, rede e sessão](#arquivos-rede-e-sessão) |
-| `rust/crates/qwcore/src/net` | UDP, netchan, lista de servidores e mapas da web |
+| `rust/crates/qwcore/src/net` | UDP, netchan, QTV, lista de servidores e mapas da web |
 | `rust/crates/qwcore/src/demo` | Leitura e escrita de gravações: ver [Gravações e downloads](#gravações-e-downloads) |
 | `rust/crates/qwcore/src/client` | Sessão com o servidor, predição, movimento suave, partículas e cena, configurações, comandos e mixagem do som |
 | `rust/crates/qwrender` | Desenho em Vulkan: ver [Imagem e janela](#imagem-e-janela) |
@@ -126,7 +126,7 @@ qwnext HOST:PORTA --basedir PASTA --headless --play --seconds 14  # joga sozinho
 
 `PASTA` é a que tem `id1` e `qw`. Com `--play` o programa corre e pula sozinho e compara onde a predição termina com a resposta do servidor: use num servidor local, não num público.
 
-Ainda não portados: proxies, busca de rota, CSQC, QTV e SafeStrafe.
+Ainda não portados: proxies, busca de rota, CSQC e SafeStrafe.
 
 ## Gravações e downloads
 
@@ -146,7 +146,39 @@ As regras estão em [demo.md](demo.md) e [fs.md](fs.md). O que é próprio do Ru
 - Também tocam, ao contrário do C++: `.qwd.gz`, `.qwd` de ezQuake compilado com `ANTILAG` (comando 4 bytes maior) e `.qwd` gravados com CSQC, sem o que só a CSQC desenha.
 - Se um comando do servidor não couber no filtro da gravação, ela acaba e a partida segue; no C++ a sessão cai.
 
-Ainda não portados: relógio dos itens, momentos marcados por busca, QTV e download de skins e da CSQC.
+Ainda não portado: download de skins e da CSQC.
+
+## Assistir: QTV, relógio dos itens, momentos e câmera automática
+
+As regras estão em [app-spectate.md](app-spectate.md) e [demo.md](demo.md). O que é próprio do Rust:
+
+| C++ | Rust |
+|---|---|
+| `net/qtv.h` | `net::qtv::{Address, Stream}`: a conexão, em outra thread, e o chat |
+| `DemoPlayer` numa transmissão | `demo::DemoPlayer::live`, `is_live`, `is_filling`, `ahead`, `say` |
+| `demo/item_clock.h` | `demo::items::ItemClock` |
+| `demo/moments.h` | `demo::moments` |
+| `client/director.h` | `client::director::{watched, Director}` |
+| `app/spectate.cpp` | `qwnext`: `client/watching` (comandos, câmera e reconexão) e `watch` (quadro dos jogadores, relógio e barras) |
+| Lista de partidas ao vivo | `qwnext`: `menu/cast`, a página Transmissão |
+
+| Comando | O que faz |
+|---|---|
+| `qtvplay [N@]HOST[:PORTA] [SENHA]` | Assiste à transmissão `N` do QTV |
+| `broadcast HOST:PORTA` ou `broadcast N@HOST:PORTA` | Assiste com a câmera automática: no servidor, como espectador, ou por QTV |
+| `qtvreconnect`, `qtvusers` | Reconecta; mostra quem assiste |
+| `say_game`, `messagemodeqtvtogame` | Fala para o jogo; `say` fala só com quem está no QTV |
+| `track next`, `prev`, `off` ou `NOME`; `trackteam`, `trackkiller`, `autotrack [0 ou 1]`, `viewer_cam N` | Escolhem quem a câmera segue. As teclas de 1 a 9 valem `viewer_cam` quando estão livres ou com uma arma |
+| `demo_jump_moment`, `demo_jump_kill`, `demo_jump_mark` `[back ou NÚMERO]`, `demo_jump_end` | Pulam na gravação |
+
+- Os momentos são lidos em outra thread ao abrir a gravação; até lá os pulos pedem para tentar de novo.
+- **Diferenças do C++**:
+  - Uma transmissão não acaba no intervalo: mostra o placar e segue no mapa seguinte. O fim da gravação que o QTV manda entre dois mapas é ignorado.
+  - Se a conexão cai, tenta de novo até 3 vezes (1, 2 e 3 s de espera). A conta volta a zero depois de 30 s de transmissão boa. Não tenta quando o QTV pede senha.
+  - `//ktx matchstart` zera o relógio dos itens; no C++ essa linha nunca é reconhecida.
+  - `hud_itemsclock_show` vem ligado e `hud_itemsclock_timelimit` vem em 30 (no C++, 0 e 5).
+- A senha do QTV fica só na memória. O modo `PLAIN`, que a mandaria às claras, é recusado.
+- Ainda não portados: tela dividida (`cl_multiview`), minimapa e mapa de calor da transmissão, raio X, `viewer_split`, `viewer_hud`, demos da web (`client/hub`) e `match_save`.
 
 ## Imagem e janela
 
@@ -157,7 +189,7 @@ Ainda não portados: relógio dos itens, momentos marcados por busca, QTV e down
 | `client/motion.h`, `client/particles.h`, `client/scene.h` | `client::{motion, particles, scene}` |
 | `client/assets.h`: `Assets` | `qwnext`: `assets::{load, Stage}`. `load` não usa a GPU e roda em outra thread |
 | `app/client.cpp` | `qwnext`: `client` (junta tudo e encaminha teclas e comandos), `game` (um quadro da partida ou gravação), `window` (janela), `keys` (nomes das teclas), `hud`, `demos` (achar e tocar gravações) |
-| `ui/*.rml`, menus em RmlUi | `qwnext`: `menu` (Início, Servidores, Demos, Ajustes) e `options` (tabela dos ajustes), desenhados no próprio programa |
+| `ui/*.rml`, menus em RmlUi | `qwnext`: `menu` (Início, Servidores, Demos, Ajustes, Transmissão) e `options` (tabela dos ajustes), desenhados no próprio programa |
 | `app/view.cpp`: `qwnext-view` | `qwnext --map NOME --picture ARQUIVO.ppm`, com as mesmas opções `--pos`, `--angles`, `--fov`, `--size` e `--model` |
 
 - Todo o `unsafe` do cliente está em `qwrender`.
@@ -209,7 +241,8 @@ cargo run --release -p qwsound --example listen -- HOST:PORTA PASTA SEGUNDOS VOL
 | `rust/parity/sound.sh [SEED] [VOLTAS]` | Os mesmos WAV, parte deles danificada, e os mesmos passos do mixer no C++ e no Rust, comparando cada amostra até o último bit. Fica de fora o som de entidade que repete |
 | `qwsound` | Troca de mapa, volume e mudo sem saída de som; número de canais da saída |
 | `qwcore::demo` | Gravações montadas à mão, cortadas e danificadas; voltar e avançar termina no mesmo estado que tocar |
-| `rust/parity/demo.sh PASSO ARQUIVOS...` | As mesmas gravações no C++ e no Rust, comparando o estado inteiro a cada passo. O repositório não tem gravações: use as suas |
+| `rust/parity/demo.sh PASSO ARQUIVOS...` | As mesmas gravações no C++ e no Rust, comparando o estado inteiro, o relógio dos itens e os momentos a cada passo. O repositório não tem gravações: use as suas |
+| `qwcore::net::qtv` | Transmissões montadas à mão num servidor local: senha, recusa, chat, cortes e dados inválidos |
 | `qwrender` | Shaders compilados das fontes atuais; níveis de textura; um retângulo desenhado sem janela, onde houver Vulkan |
 | `qwnext`: `tests/cli.rs` | `--version`; argumento desconhecido sai com código 2 e nada na saída padrão; sem os arquivos do Quake, diz o que falta |
 
@@ -222,5 +255,6 @@ cargo run --release -p qwsound --example listen -- HOST:PORTA PASTA SEGUNDOS VOL
 - Gravações de servidores com mais de 2048 entidades são recusadas nas duas versões (`MAX_EDICTS`).
 - A imagem não tem comparação automática com o C++: foi conferida à mão contra o `qwnext-view` em dm3, dm4 e dm6.
 - A janela só foi testada no Windows.
-- Faltam: CSQC, servidor local e bots, QTV, os efeitos de `r_particles 2`, FSR, contornos, neblina e os pacotes de arte.
+- QTV: assistir foi conferido num QTV público; o chat, a troca de mapa e a reconexão, só num QTV de teste, e a senha, só nos testes.
+- Faltam: CSQC, servidor local e bots, os efeitos de `r_particles 2`, FSR, contornos, neblina e os pacotes de arte.
 - Não há pacote nem instalador do programa em Rust (etapa 22).
