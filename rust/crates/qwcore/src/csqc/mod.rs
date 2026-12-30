@@ -2,9 +2,11 @@
 
 pub mod builtins;
 pub mod module;
+pub mod offer;
 pub mod vm;
 
 pub use module::{Module, Outside};
+pub use offer::Offer;
 pub use vm::{Fault, Vm};
 
 #[cfg(test)]

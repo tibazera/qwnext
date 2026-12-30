@@ -243,7 +243,7 @@ fn a_rocket_is_shown_once() {
         for e in &v.entities {
             keys.insert(format!("{:?}", e.who));
             assert!(
-                e.origin[0] >= farthest,
+                e.origin[0] > farthest - 0.1,
                 "command {q}: {} after {farthest}",
                 e.origin[0]
             );

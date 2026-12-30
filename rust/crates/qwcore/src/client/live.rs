@@ -1,14 +1,18 @@
 //! The session with a server: joins, goes through the signon of each map, sends a move every few ms and reads what comes.
-//! Not here yet: proxies, the search for a better route, skins from the server, and client-side games.
+//! Not here yet: proxies, the search for a better route, and skins from the server.
 
 use std::collections::VecDeque;
 use std::fmt;
 use std::net::SocketAddrV4;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use self::game::add_game;
 use self::record::{Moment, Recorder};
+use super::config::Config;
+use super::gameside::GameSide;
 use super::predict::{Pending, slot};
 use super::script::{from_bytes, to_bytes};
 use crate::fs::Vfs;
@@ -20,11 +24,12 @@ use crate::proto::checksum::{block_sequence_crc_byte, crc_block};
 use crate::proto::consts::svc::PACKETENTITIES;
 use crate::proto::consts::*;
 use crate::proto::msg::{Reader, Writer};
-use crate::proto::svc::{self, Host, Parser};
+use crate::proto::svc::{self, GameStream, Host, Parser};
 use crate::proto::text::readable;
 use crate::scan::{Scan, is_space};
 use crate::world::{BadMap, Vec3, checksums, client_checksum};
 
+pub mod game;
 mod record;
 
 /// How long the signon of a map may take.
@@ -62,6 +67,12 @@ pub struct Options {
     pub chunked: bool,
     /// Where a map is looked for when the server does not give it: see [`MIRRORS`]. Empty = nowhere.
     pub mirrors: Vec<String>,
+    /// To run the server's own client-side module (`cl_csqc`), and to predict ourselves where it tells how its weapons work
+    /// (`cl_pext_ezcsqc`).
+    pub csqc: bool,
+    pub ezcsqc: bool,
+    /// What those may ask for.
+    pub settings: Arc<Config>,
 }
 
 impl Default for Options {
@@ -80,6 +91,9 @@ impl Default for Options {
             patience: Duration::from_secs(15),
             chunked: true,
             mirrors: MIRRORS.map(str::to_owned).to_vec(),
+            csqc: true,
+            ezcsqc: true,
+            settings: Arc::default(),
         }
     }
 }
@@ -224,6 +238,10 @@ struct Link {
     /// The map downloaded in this signon: never twice.
     fetched: Option<String>,
     recorder: Recorder,
+    /// The server's game, predicted here.
+    game: Option<Box<dyn GameSide>>,
+    /// Its module was asked for in this signon: never twice.
+    asked_module: bool,
 
     said: String,
     prints: Vec<Print>,
@@ -456,8 +474,7 @@ impl Link {
                 }
             }
             b"skins" => {
-                self.stage = Stage::Begun;
-                self.send_command(format!("begin {}", parser.servercount).as_bytes());
+                self.begin(parser);
             }
             // No map change in the middle of a download: "new" now would make the server queue the signon on top of the file and
             // drop us. The old count in our "prespawn" starts the new signon.
@@ -558,6 +575,8 @@ impl Host for Link {
         self.download = None; // one belongs to one map
         self.fetch = None;
         self.fetched = None;
+        self.game = None;
+        self.asked_module = false;
         self.new_pending = false;
         self.reconnect = None;
         self.send_command(format!("soundlist {} 0", parser.servercount).as_bytes());
@@ -604,6 +623,10 @@ impl Host for Link {
                     self.send_command(b"stopdownload"); // it may still be sending
                 }
                 if let Some(download) = self.download.take() {
+                    if download.is_module() {
+                        self.log("download", format!("{}: {why}", download.name()));
+                        return self.module_ended(parser);
+                    }
                     self.download_failed(download.name(), why);
                 }
                 return;
@@ -626,10 +649,21 @@ impl Host for Link {
             self.send_command(end.as_bytes());
         }
         let name = download.name().to_owned();
+        if download.is_module() {
+            if let Err(why) = download.save(&self.options.base, &parser.gamedir) {
+                self.log("download", format!("{name}: {why}"));
+            }
+            return self.module_ended(parser);
+        }
         match download.save(&self.options.base, &parser.gamedir) {
             Ok(()) => self.downloaded(parser, name),
             Err(why) => self.download_failed(&name, why),
         }
+    }
+
+    fn game(&mut self) -> Option<&mut dyn GameStream> {
+        let game = self.game.as_deref_mut().filter(|g| g.is_ok())?;
+        Some(game)
     }
 
     fn disconnect(&mut self, _: &mut Parser, why: &[u8]) {
@@ -708,20 +742,25 @@ fn join(
             };
             let mut r = Reader::new(challenge);
             let Ok(number) = r.str() else { continue };
-            let mut announced = Extensions::default();
+            let (mut announced, mut all) = (Extensions::default(), Extensions::default());
             while let (Ok(id), Ok(offered)) = (r.u32(), r.u32()) {
                 match id {
                     PROTO_FTE => {
+                        all.fte = offered;
                         announced.fte = offered & SUPPORTED.fte;
                         if !options.chunked {
                             announced.fte &= !FTE_CHUNKED_DOWNLOADS;
                         }
                     }
                     PROTO_FTE2 => announced.fte2 = offered & SUPPORTED.fte2,
-                    PROTO_MVD1 => announced.mvd1 = offered & SUPPORTED.mvd1,
+                    PROTO_MVD1 => {
+                        all.mvd1 = offered;
+                        announced.mvd1 = offered & SUPPORTED.mvd1;
+                    }
                     _ => {}
                 }
             }
+            add_game(&mut announced, all, options);
             socket.send_out_of_band(to, &connect_packet(options, qport, &number, announced));
             let until = Instant::now() + Duration::from_secs(3);
             while let Some(answer) = hear(socket, to, until, cancel) {
@@ -855,6 +894,8 @@ impl Session {
             fetch: None,
             fetched: None,
             recorder: Recorder::default(),
+            game: None,
+            asked_module: false,
             said: String::new(),
             prints: Vec::new(),
             aliases: Vec::new(),
@@ -1037,6 +1078,9 @@ impl Session {
             Usercmd::default()
         };
         self.sent_at[slot(sequence)] = Instant::now();
+        if active {
+            self.tell_command(sequence);
+        }
         self.held.impulse = std::mem::take(&mut self.next_impulse);
         self.tapped = 0;
 
@@ -1101,6 +1145,7 @@ impl Session {
     /// the end of the session.
     pub fn step(&mut self, wait: Duration) -> Result<bool, Error> {
         self.link.poll_fetch(&self.parser);
+        self.link.give_up_module(&mut self.parser);
         let now = Instant::now();
         let active = self.is_active();
         if now >= self.next_send {
@@ -1186,6 +1231,9 @@ impl Session {
         let frames = whole(parser);
         parser.now = self.link.start.elapsed().as_secs_f64();
         parser.turn_kind = 0;
+        if let Some(game) = &mut self.link.game {
+            game.packet(parser, acknowledged, parser.now);
+        }
         parser
             .parse(
                 &mut Reader::new(message),
@@ -1194,6 +1242,7 @@ impl Session {
                 &mut self.link,
             )
             .map_err(Error::Protocol)?;
+        self.link.hear_game(parser);
         let turned = parser.turn_kind != 0 && parser.set_angle_count != turns;
         let choked = (parser.choked - choked) as i32;
         let new_frame = parser.valid_sequence != 0 && parser.valid_sequence != valid;
@@ -1256,6 +1305,9 @@ impl Session {
                 let (side, forward) = (f32::from(u.side), f32::from(u.forward));
                 u.side = (side * c - forward * s) as i16;
                 u.forward = (side * s + forward * c) as i16;
+            }
+            if let Some(game) = &mut self.link.game {
+                game.resent(q, u);
             }
         }
         if self.parser.turn_kind == 1 {

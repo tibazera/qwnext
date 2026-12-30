@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::{OWN_FOLDER, any_case, is_inside, is_safe};
+use crate::csqc::Offer;
 use crate::proto::svc::{CHUNK_SIZE, Download as Message};
 use crate::world::is_valid;
 
@@ -27,6 +28,8 @@ pub enum Error {
     /// The server announced it twice.
     Twice,
     NotAMap,
+    /// Not the size or the checksum that the server told.
+    OtherModule,
     /// A link or a file is where the folder should be.
     Folder(PathBuf),
     Save(io::Error),
@@ -42,6 +45,7 @@ impl fmt::Display for Error {
             Error::TooLarge => f.write_str("the file is too large"),
             Error::Twice => f.write_str("the server announced a second download"),
             Error::NotAMap => f.write_str("what came is not a map"),
+            Error::OtherModule => f.write_str("what came is not the module of the server"),
             Error::Folder(path) => write!(f, "{} is not a plain folder", path.display()),
             Error::Save(e) => write!(f, "cannot save the file: {e}"),
         }
@@ -82,14 +86,14 @@ pub fn map_file(name: &[u8]) -> Result<&str, Error> {
     std::str::from_utf8(file).map_err(|_| bad())
 }
 
-/// The folder `gamedir/maps` in `base`, made if it is not there. A `gamedir` that is not the name of a mod means qw.
-fn maps_folder(base: &Path, gamedir: &[u8]) -> Result<PathBuf, Error> {
+/// The folder `gamedir`/`name` in `base`, made if it is not there. A `gamedir` that is not the name of a mod means qw.
+fn make_folder(base: &Path, gamedir: &[u8], name: &str) -> Result<PathBuf, Error> {
     let game = std::str::from_utf8(gamedir).ok().filter(|g| {
         is_safe(gamedir) && !g.contains('/') && !g.ends_with(['.', ' ']) && *g != OWN_FOLDER
     });
     let game = any_case(base, game.unwrap_or("qw"));
-    let maps = game.join("maps");
-    for folder in [&game, &maps] {
+    let inner = game.join(name);
+    for folder in [&game, &inner] {
         match fs::create_dir(folder) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(Error::Save(e)),
             _ => {}
@@ -100,19 +104,23 @@ fn maps_folder(base: &Path, gamedir: &[u8]) -> Result<PathBuf, Error> {
             return Err(Error::Folder(folder.clone()));
         }
     }
-    if !is_inside(base, &maps) {
-        return Err(Error::Folder(maps));
+    if !is_inside(base, &inner) {
+        return Err(Error::Folder(inner));
     }
-    Ok(maps)
+    Ok(inner)
 }
 
-/// Checks a map and saves it as BASE/GAMEDIR/`name`: first under another name, so that a map cut short is never found.
+/// Checks a map and saves it as BASE/GAMEDIR/`name`.
 pub fn save_map(base: &Path, gamedir: &[u8], name: &[u8], data: &[u8]) -> Result<(), Error> {
     let file = map_file(name)?;
     if !is_valid(data) {
         return Err(Error::NotAMap);
     }
-    let folder = maps_folder(base, gamedir)?;
+    write_file(&make_folder(base, gamedir, "maps")?, file, data)
+}
+
+/// First under another name, so that a file cut short is never found.
+fn write_file(folder: &Path, file: &str, data: &[u8]) -> Result<(), Error> {
     let clock = std::time::SystemTime::UNIX_EPOCH.elapsed();
     let stamp = clock.unwrap_or_default().as_nanos();
     let temporary = folder.join(format!("{file}.{}-{stamp}.tmp", std::process::id()));
@@ -149,6 +157,8 @@ enum State {
 #[derive(Debug)]
 pub struct Download {
     name: String,
+    /// It is not a map, but this.
+    module: Option<Offer>,
     state: State,
     data: Vec<u8>,
     received: usize,
@@ -159,14 +169,32 @@ pub struct Download {
 
 impl Download {
     pub fn new(name: &[u8]) -> Result<Download, Error> {
-        Ok(Download {
-            name: format!("maps/{}", map_file(name)?),
+        Ok(Download::of(format!("maps/{}", map_file(name)?), None))
+    }
+
+    pub fn module(offer: Offer) -> Download {
+        Download::of(offer.remote().to_owned(), Some(offer))
+    }
+
+    fn of(name: String, module: Option<Offer>) -> Download {
+        Download {
+            name,
+            module,
             state: State::Waiting,
             data: Vec::new(),
             received: 0,
             percent: 0,
             cursor: 0,
-        })
+        }
+    }
+
+    pub fn is_module(&self) -> bool {
+        self.module.is_some()
+    }
+
+    /// The most that may come.
+    fn most(&self) -> usize {
+        self.module.as_ref().map_or(MOST, Offer::size)
     }
 
     pub fn name(&self) -> &str {
@@ -220,7 +248,7 @@ impl Download {
         if size < 0 {
             return Err(Error::NotFound);
         }
-        if self.data.len() + data.len() > MOST {
+        if self.data.len() + data.len() > self.most() {
             return Err(Error::TooLarge);
         }
         let news = self.is_waiting() || !data.is_empty() || percent == 100;
@@ -244,7 +272,7 @@ impl Download {
             -3 => Error::Cancelled,
             _ => Error::NotFound,
         })?;
-        if total > MOST {
+        if total > self.most() {
             return Err(Error::TooLarge);
         }
         self.data = vec![0; total];
@@ -308,6 +336,13 @@ impl Download {
     }
 
     pub fn save(&self, base: &Path, gamedir: &[u8]) -> Result<(), Error> {
+        if let Some(offer) = &self.module {
+            if !offer.matches(&self.data) {
+                return Err(Error::OtherModule);
+            }
+            let folder = make_folder(base, gamedir, "csprogsvers")?;
+            return write_file(&folder, &offer.file(), &self.data);
+        }
         save_map(base, gamedir, self.name.as_bytes(), &self.data)
     }
 }
@@ -396,6 +431,32 @@ pub(crate) mod tests {
         assert_eq!(Vfs::new(&base.0, b"").read("maps/a.bsp"), Some(map));
         let there = fs::read_dir(base.0.join("qw/maps")).unwrap().count();
         assert_eq!(there, 1); // nothing temporary stays
+    }
+
+    #[test]
+    fn a_module_is_saved_only_when_it_is_the_right_one() {
+        let sum = crate::proto::checksum::block_checksum(b"the module").to_string();
+        let pairs = [(&b"*csprogs"[..], sum.as_str()), (b"*csprogssize", "10")];
+        let info = pairs.map(|(k, v)| (k.to_vec(), v.as_bytes().to_vec()));
+        let offer = Offer::read(&info.into()).unwrap();
+        let base = Scratch::new("module");
+        let get = |data: &[u8]| {
+            let mut d = Download::module(offer.clone());
+            assert!(d.is_module() && d.name() == "csprogs.dat");
+            let message = Message::Classic {
+                size: 1,
+                percent: 100,
+                data,
+            };
+            d.take(&message)?;
+            d.save(&base.0, b"ktx")
+        };
+        assert!(matches!(get(b"the_module"), Err(Error::OtherModule)));
+        assert!(matches!(get(b"the module, longer"), Err(Error::TooLarge)));
+        assert!(!base.0.join("ktx/csprogsvers").exists());
+        get(b"the module").unwrap();
+        let found = Vfs::new(&base.0, b"ktx").read(offer.path());
+        assert_eq!(found.as_deref(), Some(&b"the module"[..]));
     }
 
     #[test]
