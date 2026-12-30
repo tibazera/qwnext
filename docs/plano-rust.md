@@ -1,137 +1,154 @@
-# Reescrita do QWNext em Rust
+# Migração Rust — fila de etapas
 
-## Objetivo e referência
+Reescrever o QWNext preservando recursos, formatos, comandos, aparência e movimento. Branch de integração: `rust`. Base inicial: `3a6c016` (0.1.6 preparada). O C/C++ é a referência durante a migração. Merge da PR1 e publicação da 0.1.6 continuam pendentes e devem ser reconciliados.
 
-Reescrever o cliente e o servidor local preservando os recursos atuais, formatos, comandos, configurações, protocolos, aparência e sensação de movimento. Segurança de memória é o objetivo técnico; ganhos de FPS ou latência precisam ser medidos.
+## Como trabalhar
 
-- Branch de integração: `rust` (Git não aceita `/rust` como nome de branch).
-- Base inicial: `3a6c016`, versão preparada 0.1.6, da branch `feature/configs-menu-minimap`.
-- A base C/C++ permanece como referência executável durante a migração.
-- O release 0.1.6 e o merge da PR1 são trabalho separado ainda pendente; reconciliar correções posteriores antes de declarar paridade.
-- Responsáveis: **Fellipe** e **Nós (Tiago + Codex)**.
-- Este documento planeja a implementação; ainda não existe uma implementação Rust validada.
+**Qualquer pessoa pode pegar qualquer etapa disponível. Terminou uma, pode pegar outra imediatamente. Não há áreas fixas por pessoa.**
 
-## Organização do trabalho
+1. Atualize sua cópia de `origin/rust` e consulte a tabela no GitHub.
+2. Escolha uma etapa `Livre` cujas dependências estejam `Concluídas`.
+3. Reserve antes de implementar: altere somente a linha da etapa neste arquivo, preenchendo responsável, status `Em andamento` e branch de trabalho. Faça commit e push dessa reserva em `rust`.
+4. A reserva só vale quando estiver publicada em `origin/rust`. Se o push for rejeitado, atualize a branch e confira a linha novamente. Se outra pessoa reservou primeiro, escolha outra etapa. Nunca force o push para reservar.
+5. Crie a branch de implementação a partir da reserva publicada, por exemplo `rust/etapa-03-tiago`. O responsável faz a etapa inteira. Ninguém altera seu escopo ou seus arquivos sem combinar com ele.
+6. Entregue código, documentação, testes relevantes e evidências em PR para `rust`. No mesmo PR, marque a etapa `Concluída` e registre o link da entrega. Ela só está concluída depois do merge.
+7. Depois do merge, atualize sua cópia e reserve a próxima disponível. Não precisa aguardar outra pessoa nem uma reunião.
 
-As primeiras entregas ficam com Fellipe. As áreas difíceis são divididas entre os dois responsáveis. Cada pessoa trabalha numa branch curta derivada de `rust`, por exemplo `rust/fellipe-protocolo` e `rust/tiago-predicao`; integrar por PR em `rust`.
+Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloqueada`, motivo e o que falta; a reserva continua sendo dela. Para outra pessoa assumir, registre explicitamente a transferência. Para liberar uma etapa parcialmente feita, publique o trabalho e as pendências antes de marcar `Livre`.
 
-Antes de iniciar uma dupla de tarefas, combinar tipos de entrada/saída, erros, ownership, exemplos e limites. O dono do módulo publica o contrato; o consumidor revisa antes da implementação. Alterações no contrato exigem alinhamento dos dois. Não editar os mesmos arquivos em paralelo.
+**Markdown mostra a reserva; não bloqueia arquivos automaticamente.** A proteção contra duas reservas simultâneas é publicar commits sem force push e conferir conflitos/rejeições antes de implementar. Todos devem seguir este procedimento. Acesso de escrita à branch de integração é necessário para publicar reservas; se a proteção exigir PR, a reserva passa a valer somente após o merge do PR de reserva.
 
-Não criar todas as crates antecipadamente. Começar com um workspace em `rust/` e extrair módulos/crates apenas quando a fronteira estiver definida. Os nomes de diretórios abaixo são propostas de ownership, não uma arquitetura já aprovada por implementação.
+## Quadro de execução
 
-## Sequência e distribuição
+`Livre` = pode reservar após cumprir dependências. `Em andamento` = exclusiva do responsável. `Bloqueada` = continua reservada. `Concluída` = entregue e mergeada.
 
-| Etapa | Fellipe | Nós | Dependência / integração |
-|---|---|---|---|
-| 0 — Fundação | Workspace Cargo, toolchain fixada, build Windows/Linux, fmt/clippy/test em CI | Inventário de recursos e corpus de paridade a partir do cliente C/C++ | Fellipe inicia; nós preparamos as referências em paralelo |
-| 1 — Entrada de dados | Leitores binários, protocolo e formatos de arquivos | Harness de comparação e casos de configurações/demos | Contrato de mensagens e assets antes das etapas seguintes |
-| 2 — Sessão | UDP, netchan, QTV, browser, demos | Console, configurações/importação e estado do cliente | Tipos do protocolo da etapa 1 |
-| 3 — Física e predição | BSP de colisão, hull traces, movimento e passos de simulação | Histórico de comandos, replay, reconciliação, interpolação e predição de armas | Estado de jogador e usercmd compartilhados; comparar por passo |
-| 4 — VM e servidor | Interpretador QuakeC, memória da VM e validações | Builtins de CSQC, host do cliente, entidades e integração com cena | Contrato VM/builtins; VM segura antes de executar conteúdo remoto |
-| 5 — Renderer | Dispositivo Vulkan, recursos GPU, sincronização, upload e apresentação | Cena, materiais, iluminação, efeitos, pós-processamento e integração do HUD | API de render e ciclo de vida definidos juntos |
-| 6 — Interface | Backend de interface, fontes, texturas, layout/eventos | Telas, configurações, HUD, QWLeague, minimapa e transmissão | Escolher estratégia de RmlUi e manter aparência/comportamento |
-| 7 — Servidor local | Host de servidor, rede, snapshots e execução da VM do servidor | Regras/integração KTX, bots, início/fim de partidas e fluxo de jogo local | Inventariar MVDSV/KTX antes de prometer substituição completa |
-| 8 — Produto | Downloads, atualização e pacotes Linux | Input, áudio, pacing, pacotes Windows e integração final | Revisão cruzada dos limites de plataforma e segurança |
-| 9 — Paridade | Revisão e correção das áreas feitas por nós | Revisão e correção das áreas feitas por Fellipe | Ambos aprovam matriz de recursos e comparação de desempenho |
+| Nº | Etapa | Depende de | Status | Responsável | Branch / PR |
+|---|---|---|---|---|---|
+| 01 | Fundação Cargo e CI Windows/Linux | — | Livre | — | — |
+| 02 | Inventário de recursos e corpus de referência | — | Livre | — | — |
+| 03 | Leitura binária e protocolo | 01, 02 | Livre | — | — |
+| 04 | Arquivos e formatos de assets | 01, 02 | Livre | — | — |
+| 05 | Configurações, console e importação | 01, 02 | Livre | — | — |
+| 06 | UDP, netchan, browser e QTV | 03 | Livre | — | — |
+| 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Livre | — | — |
+| 08 | Colisão e movimento | 03, 04 | Livre | — | — |
+| 09 | VM QuakeC e validação | 03, 04 | Livre | — | — |
+| 10 | Predição, usercmd e reconciliação | 06, 08 | Livre | — | — |
+| 11 | Backend Vulkan e recursos GPU | 01, 02 | Livre | — | — |
+| 12 | Janela, input, áudio e frame pacing | 01, 02 | Livre | — | — |
+| 13 | Cena, mundo, modelos e materiais | 04, 11 | Livre | — | — |
+| 14 | Backend de interface e fontes | 05, 11, 12 | Livre | — | — |
+| 15 | CSQC: builtins e integração do cliente | 09, 13 | Livre | — | — |
+| 16 | Iluminação, efeitos e pós-processamento | 13 | Livre | — | — |
+| 17 | Telas, HUDs, temas e minimapa | 07, 14 | Livre | — | — |
+| 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
+| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Livre | — | — |
+| 20 | Jogo local, regras KTX e bots | 19 | Livre | — | — |
+| 21 | Downloads, arte e atualização | 04, 06 | Livre | — | — |
+| 22 | Pacotes e instaladores Windows/Linux | 12, 21 | Livre | — | — |
+| 23 | Paridade completa e preparação de release | 07, 10, 15, 16, 18, 20, 22 | Livre | — | — |
 
-As etapas indicam dependências, não obrigam aguardar a conclusão de uma área inteira: iniciar consumidores com fixtures após estabilizar o contrato. Não migrar todos os subsistemas simultaneamente.
+As etapas 01 e 02 já podem ser reservadas por pessoas diferentes. Depois delas surgem várias frentes independentes. A ordem numérica orienta; dependências e disponibilidade determinam o que pode começar. Nenhuma etapa está previamente reservada neste documento.
 
-## Escopo detalhado por área
+## Escopo e conclusão de cada etapa
 
-### A. Fundação e inventário
+### 01 — Fundação
 
-**Fellipe:** arquivos Cargo, código inicial em `rust/`, toolchain e workflow Rust próprio. Preservar o workflow C/C++ de referência. Usar Rust seguro por padrão, erros explícitos e dependências justificadas. Não impor async, ECS ou multithreading sem necessidade medida.
+Criar workspace em `rust/`, toolchain fixada e CI de build/test/fmt/clippy em Windows/Linux. Preservar CI C/C++. Definir convenções de erros e módulos, sem criar abstrações antecipadas. Concluir com build mínimo reproduzível nos dois sistemas.
 
-**Nós:** matriz de recursos versionada com status `não iniciado / em implementação / validado`, identificando o comportamento C/C++, caso de teste e responsável. Cobrir jogo online/local, QTV, QWD/MVD, Speed Jump, multiview, captura, menus, arte, atualizador, configurações e extensões de protocolo. Mapear testes existentes em `tests/`.
+### 02 — Inventário e referência
 
-**Concluído quando:** workspace compila em Windows/Linux e existe um primeiro teste de comparação reproduzível. Não redistribuir PAKs nem fixtures comerciais.
+Inventariar todos os recursos atuais, configs, extensões, formatos e dependências nativas. Criar matriz com recurso, referência C/C++, cenário, resultado esperado e evidência. Mapear `tests/`, criar harness inicial e fixtures redistribuíveis. Não incluir PAKs comerciais. Concluir com comparação reproduzível de pelo menos um cenário e inventário rastreável.
 
-### B. Formatos, arquivos, protocolo e rede
+### 03 — Binário e protocolo
 
-**Fellipe — ownership proposto:** `rust/core/{binary,protocol,assets,net,demo}`. Referências: `src/proto/`, `src/fs/`, `src/net/`, `src/demo/`, parsers em `src/world/`. Preservar endian, extensões, sequências e reliable, timeouts, QTV, gravação/reprodução e busca de demos. Arquivos devem ter limites explícitos e leitura validada. Checksums de compatibilidade devem usar implementações estabelecidas e testes funcionais.
+Portar `src/proto/`, preservando endian, limites e extensões. Publicar tipos de mensagens, usercmd, erros e exemplos como contrato dos consumidores. Usar checksums de compatibilidade estabelecidos e validar correção funcional. Concluir comparando mensagens válidas e rejeitando entradas truncadas/malformadas sem abortar o processo.
 
-**Nós — ownership proposto:** `rust/compat/` e fixtures permitidas; executáveis/harness para comparar mensagens, estados e eventos com C/C++. Não alterar o parser de Fellipe para acomodar o harness.
+### 04 — Arquivos e assets
 
-**Contrato:** mensagens tipadas, estados de conexão, eventos de demo e assets validados. Erros de dados inválidos não podem abortar o processo.
+Portar VFS e parsers de `src/fs/` e `src/world/`: arquivos soltos, PAK/PK3, BSP, modelos e imagens exigidos pela matriz. Publicar tipos de assets validados. Preservar prioridades e limites. Concluir com corpus válido/inválido e comparação com C/C++.
 
-**Concluído quando:** conexão e reprodução headless funcionam, dados truncados/malformados são rejeitados e os mesmos inputs produzem estados equivalentes. Downloads e contenção de caminhos exigem testes Windows/Linux, inclusive diferenças de filesystem.
+### 05 — Configs e console
 
-### C. Física, colisão e predição — divisão da área crítica
+Portar settings, console, scripts e importação ezQuake. Preservar nomes, valores, binds, salvar/carregar/desfazer/resetar e semântica de `cl_chasecam`. Concluir demonstrando que configurações anteriores continuam utilizáveis.
 
-**Fellipe — `rust/simulation/{collision,movement}`:** portar `src/world/pmove.cpp` e dados de colisão. Preservar constantes, precisão, ordem das operações, escadas, rampas, água, elevadores e regras de pulo.
+### 06 — Rede
 
-**Nós — `rust/client/{prediction,commands,weapons}`:** portar integração de `src/client/live.cpp`, `ezpredict.cpp` e histórico de usercmd. Preservar coleta de input, re-jumps rápidos, replay, teleporte, respawn e correção de posição.
+Portar `src/net/`: UDP, netchan, reliable, sequências, qport, browser, rotas e QTV. Publicar eventos de sessão. Concluir com handshake, conexão e cenários de perda/reordenação, timeouts e desconexão segura.
 
-**Contrato:** função de passo com estado anterior, usercmd, duração, colisão e regras explícitas; saída com estado e eventos. Simulação não conhece janela, áudio ou Vulkan.
+### 07 — Demos
 
-**Concluído quando:** comparar posição, velocidade, flags e eventos a cada passo contra C/C++; diferenças precisam de explicação e aceite. Exercitar perda de pacotes e latência. Não trocar cálculos por bibliotecas matemáticas que alterem resultados sem comparação.
+Portar `src/demo/`: gravação, leitura, playback, busca, relógios/eventos e filtros. Concluir reproduzindo QWD/MVD e comparando estados/eventos com a referência headless.
 
-### D. CSQC e VM
+### 08 — Colisão e movimento
 
-**Fellipe — `rust/vm/`:** loader/interpretador, globals, strings, entidades, saltos, orçamento de execução e limites de memória/profundidade. Referência `src/csqc/`.
+Portar colisão e `src/world/pmove.cpp`. Preservar constantes, precisão e ordem das operações. Publicar passo de simulação: estado + usercmd + duração + mundo → estado + eventos. Concluir comparando por passo posição, velocidade e flags em pulos, rampas, escadas, água e elevadores. Simulação não depende de janela ou Vulkan.
 
-**Nós — `rust/client/csqc/`:** builtins, `csqc_host`, entidades de cena e acesso permitido ao cliente. Separar falhas do módulo remoto de falhas do cliente.
+### 09 — VM
 
-**Contrato:** valores e identificadores validados, chamadas e erros tipados; nenhuma referência crua à memória do host.
+Portar `src/csqc/`: bytecode, globals, strings, entidades, saltos e limites de execução/memória. Publicar API validada de chamadas/builtins. Concluir com equivalência de módulos válidos e rejeição controlada de módulos inválidos. Inventariar diferenças de ABI para servidor antes de compartilhar a implementação.
 
-**Concluído quando:** módulos compatíveis executam com os mesmos resultados e módulos inválidos não escapam dos limites. Compartilhar a VM com servidor só após confirmar as diferenças de bytecode/ABI exigidas por MVDSV/KTX.
+### 10 — Predição
 
-### E. Renderer Vulkan — divisão da área crítica
+Portar histórico de comandos, replay, interpolação, reconciliação e predição de armas de `live.cpp`/`ezpredict.cpp`. Concluir preservando re-jumps rápidos, teleporte, respawn, comportamento sob latência e correções do servidor. Não alterar o módulo 08 sem coordenar com seu responsável.
 
-**Fellipe — `rust/render/backend/`:** instância/dispositivo, swapchain, buffers/imagens, descriptors, pipelines, sincronização, upload e descarte. Referências `src/render/renderer.*` e integração de plataforma.
+### 11 — Backend Vulkan
 
-**Nós — `rust/render/features/`:** geometria de mundo/modelos, materiais, céu, luz, partículas, outlines, bloom, temporal/upscaling, multiview e captura. Preservar shaders existentes quando possível.
+Implementar dispositivo, swapchain, recursos, descriptors, pipelines, sincronização, upload e descarte. Publicar API de handles e comandos de render antes de concluir. Concluir com cena mínima, resize e lifetime GPU validado. Concentrar `unsafe` nas fronteiras e documentar invariantes.
 
-**Contrato:** handles próprios, descrição de cena, comandos e fronteiras de sincronização; lifetime GPU explícito. `unsafe` apenas em fronteiras auditáveis, com justificativas de validade.
+### 12 — Plataforma
 
-**Concluído quando:** matriz de recursos gráficos validada por capturas equivalentes, Vulkan validation sem erros relevantes e tempos CPU/GPU medidos no mesmo hardware. FSR/DLSS precisam de decisão específica sobre bindings e dependências nativas; não presumir que portar o chamador elimina C/C++.
+Implementar janela, eventos de input com timestamps, áudio e frame pacing. Concluir comparando controles e áudio nos dois sistemas, sem bloqueios/alocações desnecessárias no loop. Publicar interfaces para UI e aplicação.
 
-### F. Interface e recursos do cliente
+### 13 — Cena
 
-**Fellipe — `rust/ui/backend/`:** escolher integração transitória ou substituição do RmlUi; fontes, entrada, layout, render de UI e recursos. Não escolher biblioteca nova sem uma prova com menu e HUD representativos.
+Portar cena, mundo, modelos, skins, materiais, céu e geometria. Reutilizar shaders quando apropriado. Concluir com cenas representativas e comparação visual. Consumir a API da etapa 11 sem reestruturar o backend unilateralmente.
 
-**Nós — `rust/ui/screens/` e `rust/client/features/`:** telas, configs salvas/importação, temas, HUDs, minimapa, transmissão/diretor, teamplay, chat, Speed Jump e navegação de demos. Referências `src/ui/`, `ui/` e `src/client/`.
+### 14 — Backend UI
 
-**Contrato:** estado da UI e eventos sem dependência de detalhes Vulkan; backend não implementa regras das telas.
+Avaliar integração transitória ou substituição de RmlUi com prova real de menu/HUD. Implementar fontes, layout, eventos e render de UI. Publicar estado/eventos independentes de detalhes Vulkan. Registrar C/C++ remanescente. Concluir com tela representativa funcional e aparência comparável.
 
-**Concluído quando:** fluxos da matriz funcionam com teclado/mouse, layouts e temas são comparáveis e configurações anteriores continuam legíveis. Não substituir os formatos de config ou de runs sem migração explícita.
+### 15 — CSQC no cliente
 
-### G. Servidor local e regras — divisão da área crítica
+Implementar builtins, host, entidades e integração com cena. Concluir com módulos representativos e isolamento de falhas de conteúdo remoto.
 
-**Fellipe — `rust/server/{host,network,snapshots}`:** substituir o host C e os serviços MVDSV necessários, handshake, ciclo de servidor, snapshots e integração da VM.
+### 16 — Efeitos
 
-**Nós — `rust/server/{game,local}`:** inventariar e preservar recursos KTX, bots, regras de partida, comandos e integração do menu/local. Determinar o que é bytecode, biblioteca nativa ou processo antes da implementação.
+Portar iluminação, partículas, outlines, bloom, temporal/upscaling, multiview e captura. Inventariar FSR/DLSS e decidir explicitamente sobre bindings/substituições. Concluir com matriz gráfica validada, capturas e medições CPU/GPU no mesmo hardware.
 
-**Contrato:** eventos/comandos entre cliente e servidor e API de entidades/regras; evitar dois modelos incompatíveis de física.
+### 17 — Telas e HUD
 
-**Concluído quando:** partidas locais e bots da matriz funcionam, clientes de referência conectam quando aplicável e regras/eventos batem com MVDSV/KTX. Esta etapa não está concluída enquanto um servidor C ainda executar dentro do processo.
+Portar telas, temas, QWLeague, HUDs, minimapa, navegação de servidores/demos e configurações. Concluir com fluxos de teclado/mouse e layouts comparáveis à referência.
 
-### H. Plataforma, áudio, input, atualização e distribuição
+### 18 — Recursos de jogo
 
-**Fellipe — `rust/platform/{download,update,linux}`:** downloads/art packs, atualizador e empacotamento Linux. Preservar validação de caminhos, hashes, recuperação de falhas e instalação dos PAKs do usuário.
+Portar teamplay, chat, transmissão/diretor, Speed Jump e demais recursos do inventário ainda não cobertos. Concluir preservando arquivos de runs, eventos e comandos. Integrar aplicação online funcional.
 
-**Nós — `rust/platform/{input,audio,window,windows}`:** janela, input, pacing, áudio e instalador Windows. Preservar configurações e comportamento do updater.
+### 19 — Servidor
 
-**Contrato:** eventos de input com timestamps, saída de áudio, serviços de arquivos/rede e comandos de atualização. Integrar no loop principal com alocações e bloqueios controlados.
+Substituir host/MVDSV necessários: handshake, ciclo de servidor, entidades, snapshots, integração da VM e física. Concluir demonstrando sessões locais e compatibilidade de protocolo. Um servidor C ainda em execução não conta como reescrita concluída desta área.
 
-**Concluído quando:** build e pacotes reproduzíveis Windows/Linux, atualização testada em instalação descartável, dados/configs preservados e frame pacing medido. Não publicar release Rust como substituta antes da etapa 9.
+### 20 — Regras e bots
 
-## O que significa terminar
+Inventariar e preservar KTX, regras, bots, comandos, início/fim de partidas e integração do menu. Distinguir bytecode e código nativo. Concluir comparando partidas locais e eventos com a referência.
 
-- Cada recurso inventariado tem evidência de paridade ou uma diferença aprovada pelos dois responsáveis.
-- Input, pulo, predição e rede preservam o comportamento competitivo.
-- Formatos existentes de configs, demos, runs e assets continuam utilizáveis.
-- Testes diferenciais, integração, fuzz de entradas e validação gráfica cobrem as fronteiras relevantes.
-- Desempenho e memória são comparados em cenários iguais, incluindo percentis de frame time; não basta FPS médio.
-- Dependências nativas remanescentes são listadas. Rust no chamador não garante segurança do código nativo chamado.
-- Meta final: código próprio em Rust seguro; exceções `unsafe` e integrações nativas mínimas, documentadas e revisadas. Uma exigência de zero C/C++ precisa incluir substituição de MVDSV, RmlUi e bibliotecas relevantes.
-- Recursos GPU, sistema operacional e drivers permanecem fora das garantias de memória do Rust.
+### 21 — Downloads e atualização
 
-## Primeiras tarefas concretas
+Preservar downloads, pausa/retomada, art packs, validação de caminhos/hashes e recuperação de atualização. Concluir com testes de contenção Windows/Linux e cenários de falha, incluindo diferenças de filesystem.
 
-1. **Fellipe:** entregar fundação Cargo/CI e leitor binário com casos válidos/truncados, sem migrar gameplay.
-2. **Nós:** entregar matriz de recursos e harness inicial de comparação da base C/C++.
-3. **Ambos:** revisar contratos de protocolo e simulação antes de abrir as respectivas implementações.
-4. **Fellipe:** iniciar protocolo/arquivos; **nós:** iniciar console/configurações e corpus de predição após a fundação.
+### 22 — Distribuição
 
-Não há estimativa confiável de prazo antes dessas entregas e da avaliação de MVDSV/KTX, RmlUi e renderer. A contagem inicial de cerca de 64 mil linhas em `src/` inclui terceiros e não representa o esforço total.
+Integrar instaladores/pacotes Windows/Linux, instalação a partir dos PAKs do usuário e atualização em instalação descartável. Concluir com artefatos da mesma revisão e configs/dados preservados.
+
+### 23 — Paridade e release
+
+Fechar todos os itens do inventário, comparar movimento/rede e imagens, medir memória e frame times em condições iguais. Listar dependências nativas e exceções `unsafe`. Publicar release somente após evidência de paridade e revisão das diferenças aceitas. Ganho de FPS não é presumido. Drivers/OS continuam fora das garantias de Rust.
+
+## Regras de integração
+
+- Cada entrega inclui contrato público, comportamento de erro, documentação e testes relevantes; não basta compilar.
+- Não remover validação ou tratamento de erro durante a tradução.
+- Novas dependências precisam de justificativa; evitar async/ECS/threads por padrão.
+- Um consumidor usa a API publicada pela etapa anterior. Mudança necessária na API deve ser coordenada e registrada.
+- Se surgir trabalho grande ausente, acrescentar uma etapa com escopo e dependências antes de reservar. Não expandir silenciosamente uma etapa sobre a de outra pessoa.
+- Este Markdown é o quadro oficial. Atualizá-lo no mesmo fluxo de reserva e entrega permite acompanhar tudo pelo GitHub.
