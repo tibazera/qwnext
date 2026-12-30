@@ -72,7 +72,7 @@ python tools/compat/check.py --cxx /caminho/para/g++
 python tools/compat/check.py --candidate /caminho/para/adapter-rust
 ```
 
-Contrato do adapter: sem argumentos, stdout TSV UTF-8, uma linha por cenário, campos `entrada`, `pedido reconhecido`, `resposta`; ordem e bytes iguais ao corpus, fim de linha normalizado pelo harness. Código de saída zero no sucesso. Logs ficam em stderr. Um candidato que divergir ou retornar erro faz o harness falhar. Binários temporários são removidos automaticamente. O harness não conecta em servidores nem carrega PAKs.
+Contrato do adapter: sem argumentos, stdout TSV UTF-8, uma linha por cenário, campos `entrada`, `pedido reconhecido`, `resposta` (valor `-` representa campo vazio); ordem e bytes iguais ao corpus, fim de linha normalizado pelo harness. Código de saída zero no sucesso. Logs ficam em stderr. Um candidato que divergir ou retornar erro faz o harness falhar. Binários temporários são removidos automaticamente. O harness não conecta em servidores nem carrega PAKs.
 
 | Caso | Entrada | Resultado esperado |
 |---|---|---|
@@ -96,3 +96,4 @@ Os valores fixos não detectam hardware nem dependem da versão do executável c
 ## Evidência e limites desta entrega
 
 A comparação inicial demonstra comportamento determinístico da referência C++ contra golden. Ainda não há implementação Rust desses recursos nem comparação de gameplay aprovada. Todos os estados da matriz ficam pendentes até suas entregas. Testes existentes indicam cobertura disponível; não garantem cobertura completa de cada cenário manual listado.
+
