@@ -529,7 +529,23 @@ impl Parser {
     pub fn parse(
         &mut self,
         r: &mut Reader<'_>,
+        emit: impl FnMut(Event),
+    ) -> Result<(), ProtocolError> {
+        self.parse_inner(r, emit, false)
+    }
+    /// Decodes one message so demo callbacks can update state before the next one.
+    pub fn parse_one(
+        &mut self,
+        r: &mut Reader<'_>,
+        emit: impl FnMut(Event),
+    ) -> Result<(), ProtocolError> {
+        self.parse_inner(r, emit, true)
+    }
+    fn parse_inner(
+        &mut self,
+        r: &mut Reader<'_>,
         mut emit: impl FnMut(Event),
+        one: bool,
     ) -> Result<(), ProtocolError> {
         while !r.eof() {
             let start = r.position();
@@ -720,6 +736,9 @@ impl Parser {
                         *angle = r.angle(self.extensions().fte & 0x8000 != 0)?;
                     }
                     if !self.mvd && self.game.as_mut().is_some_and(|game| game.turned(angles)) {
+                        if one {
+                            return Ok(());
+                        }
                         continue;
                     }
                     self.set_angles = angles;
@@ -982,6 +1001,9 @@ impl Parser {
                     }
                 }
                 other => return Err(ProtocolError::Unsupported(other)),
+            }
+            if one {
+                break;
             }
         }
         Ok(())

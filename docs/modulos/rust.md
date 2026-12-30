@@ -29,6 +29,10 @@ Dados de texto Quake são `Vec<u8>`, não UTF-8: nomes podem conter bytes arbitr
 
 ## Integração das próximas etapas
 
+### Etapa 07 em implementação
+
+`demo/` acrescenta QWD tipado (reader/writer), filtro incremental de comandos, gravação filtrada, limites MVD/gzip, relógios KTX, playback QWD/MVD/QTV e agregação de momentos. `Parser::parse_one` permite aplicar eventos da demo antes de ler a próxima mensagem, preservando a ordem de `fullserverinfo`/negociação. O comando `qwnext --demo PATH` executa playback headless e imprime um resumo. Este checkpoint tem 76 testes locais, fmt/Clippy e release aprovados; a comparação diferencial e a validação remota da etapa 07 ainda estão em andamento.
+
 ### Retomada da etapa 06
 
 O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser, ping inicial/espectadores e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis.
