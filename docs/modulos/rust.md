@@ -62,6 +62,8 @@ O inventário de paridade, dependências e corpus está em [rust-inventario.md](
 
 ### Etapa 03: primitivas binárias
 
+Avanço em andamento: listas de modelos/sons, downloads clássico/chunked, baseline/delta clássico, histórico de frames, playerinfo live/MVD, sons e temporárias, replacement deltas e conversão de RD para jogadores. `incoming_sequence`, `outgoing_sequence` e `frames[slot].delta_sequence` são preenchidos pela sessão; downloads saem como eventos com bytes próprios, sem gravar arquivos. O decoder de efeitos emite dados para consumidores futuros, sem depender de áudio/Vulkan. As extensões continuam desabilitadas por padrão até a etapa fechar. Integração completa de CSQC, mensagens auxiliares e paridade diferencial de todo o parser ainda estão pendentes; a lista abaixo descreve o incremento inicial, não o limite atual de opcodes.
+
 O incremento seguinte adiciona `proto::protocol` (identificadores, masks e `Usercmd`) e `proto::svc::{Parser, ServerData, Event, ProtocolError}`. São tratados `serverdata` live/MVD, negociação, nop, disconnect, time, print, stufftext como evento (nunca executado), lightstyle, frags, ping, perda, stats, pausa e centerprint. Extensões oferecidas são zero por padrão; masks declaradas não significam suporte completo. Falhas preservam mensagens anteriores já aplicadas; mensagens desconhecidas falham explicitamente.
 
 Ainda faltam deltas de entidades, playerinfo, listas, downloads, sons, efeitos, CSQC e demais mensagens do parser C++. O parser incremental ainda não é utilizável para uma partida. `ServerData` é publicado somente após leitura completa; essa atomicidade é uma diferença deliberada de falha em relação à mutação parcial do C++.

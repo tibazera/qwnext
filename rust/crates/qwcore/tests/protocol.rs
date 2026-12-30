@@ -1,0 +1,152 @@
+use qwcore::proto::{
+    Reader, Writer,
+    entities::{Entity, Player},
+    protocol::Extensions,
+    svc::{Download, Event, Parser, ProtocolError, ServerData},
+};
+
+fn run(p: &mut Parser, bytes: &[u8]) -> Result<Vec<Event>, ProtocolError> {
+    let mut events = Vec::new();
+    p.parse(&mut Reader::new(bytes), |e| events.push(e))?;
+    Ok(events)
+}
+fn extensions(p: &mut Parser, fte: u32) {
+    p.server = Some(ServerData {
+        extensions: Extensions {
+            fte,
+            ..Extensions::default()
+        },
+        servercount: 0,
+        gamedir: Vec::new(),
+        player: 0,
+        spectator: false,
+        level: Vec::new(),
+        movevars: [0.0; 10],
+    });
+}
+#[test]
+fn precache_lists_preserve_index_cursor_and_player_model() {
+    let mut p = Parser::default();
+    let events = run(&mut p, b"\x2d\x00progs/player.mdl\0next.mdl\0\0\x02").unwrap();
+    assert_eq!(p.player_model, 1);
+    assert_eq!(p.models[2], b"next.mdl");
+    assert_eq!(
+        events,
+        [Event::ListDone {
+            models: true,
+            next: 2
+        }]
+    );
+    assert!(run(&mut p, b"\x2d\xfftoo-many\0\0\0").is_err());
+    extensions(&mut p, 0x1000);
+    run(&mut p, b"\x3c\xff\x00wide.mdl\0\0\x01").unwrap();
+    assert_eq!(p.models[256], b"wide.mdl");
+}
+#[test]
+fn classic_and_chunked_download_bounds() {
+    let mut p = Parser::default();
+    let bytes = [41, 3, 0, 50, 1, 2, 3];
+    assert_eq!(
+        run(&mut p, &bytes).unwrap(),
+        [Event::Download(Download::Classic {
+            size: 3,
+            percent: 50,
+            data: vec![1, 2, 3]
+        })]
+    );
+    for end in 1..bytes.len() {
+        assert!(run(&mut p, &bytes[..end]).is_err());
+    }
+    for invalid in [[41, 254, 255, 0], [41, 0, 0, 101]] {
+        assert!(run(&mut p, &invalid).is_err());
+    }
+    extensions(&mut p, 0x20000000);
+    let mut w = Writer::default();
+    w.u8(41);
+    w.s32(-1);
+    w.s32(2048);
+    w.string(b"maps/example.bsp");
+    assert!(matches!(
+        run(&mut p, &w.bytes).unwrap()[0],
+        Event::Download(Download::Announcement { total: 2048, .. })
+    ));
+    w.bytes.clear();
+    w.u8(41);
+    w.s32(0);
+    w.bytes.extend([42; 1024]);
+    assert!(run(&mut p, &w.bytes).is_ok());
+    w.bytes.pop();
+    assert!(run(&mut p, &w.bytes).is_err());
+}
+#[test]
+fn full_delta_and_expired_frames() {
+    let mut p = Parser {
+        incoming_sequence: 1,
+        outgoing_sequence: 1,
+        ..Parser::default()
+    };
+    p.baselines[1] = Entity {
+        model: 7,
+        ..Entity::default()
+    };
+    run(&mut p, &[47, 1, 2, 8, 0, 0, 0]).unwrap();
+    assert_eq!(p.frames[1].entities[0].origin[0], 1.0);
+    assert_eq!(p.frames[1].entities[0].model, 7);
+    p.incoming_sequence = 2;
+    p.outgoing_sequence = 2;
+    p.frames[2].delta_sequence = 1;
+    run(&mut p, &[48, 1, 1, 4, 16, 0, 0, 0]).unwrap();
+    assert_eq!(p.frames[2].entities[0].origin, [1.0, 2.0, 0.0]);
+    p.incoming_sequence = 3;
+    p.frames[3].delta_sequence = -1;
+    run(&mut p, &[48, 1, 1, 2, 8, 0, 0, 0]).unwrap();
+    assert!(!p.frames[3].valid);
+    assert_eq!(p.valid_sequence, 0);
+}
+#[test]
+fn playerinfo_live_and_mvd_deltas() {
+    let mut p = Parser {
+        incoming_sequence: 1,
+        player_model: 7,
+        ..Parser::default()
+    };
+    let bytes = [42, 1, 0, 0, 8, 0, 248, 255, 0, 0, 3];
+    run(&mut p, &bytes).unwrap();
+    assert_eq!(p.players[1].origin, [1.0, -1.0, 0.0]);
+    assert_eq!(p.players[1].model, 7);
+    for end in 1..bytes.len() {
+        assert!(run(&mut p, &bytes[..end]).is_err());
+    }
+    p.mvd = true;
+    p.incoming_sequence = 2;
+    run(&mut p, &[42, 1, 1, 0, 4, 16, 0]).unwrap();
+    assert_eq!(p.players[1].origin, [2.0, -1.0, 0.0]);
+    assert_eq!(p.players[1].frame, 4);
+    p.incoming_sequence = 100;
+    run(&mut p, &[42, 1, 0, 0, 5]).unwrap();
+    assert_eq!(p.players[1].origin, [0.0; 3]);
+    assert_eq!(p.players[1].model, 7);
+    assert_eq!(Player::default().alpha, 255);
+}
+
+#[test]
+fn sound_and_temporary_packets_validate_all_prefixes() {
+    let bytes = [6, 9, 0, 2, 8, 0, 16, 0, 24, 0];
+    let mut p = Parser::default();
+    let events = run(&mut p, &bytes).unwrap();
+    assert!(
+        matches!(&events[0], Event::Sound(s) if s.entity == 1 && s.channel == 1 && s.sound == 2 && s.position == [1.0, 2.0, 3.0])
+    );
+    for end in 1..bytes.len() {
+        assert!(run(&mut p, &bytes[..end]).is_err());
+    }
+    let bytes = [23, 2, 5, 8, 0, 16, 0, 24, 0];
+    assert!(matches!(
+        run(&mut p, &bytes).unwrap()[0],
+        Event::Temporary(_)
+    ));
+    for end in 1..bytes.len() {
+        assert!(run(&mut p, &bytes[..end]).is_err());
+    }
+    assert!(run(&mut p, &[23, 255]).is_err());
+}
