@@ -73,6 +73,8 @@ jobs:
           cmake --build build -j
       - name: Unit tests
         run: ./build/qwnext-tests
+      - name: C++ compatibility reference corpus
+        run: python3 tools/compat/check.py
       - name: Damaged maps, models and configs (1 min)
         run: |
           mkdir seeds

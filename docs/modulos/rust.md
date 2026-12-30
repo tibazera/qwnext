@@ -51,6 +51,8 @@ A CI roda estes comandos nos dois sistemas quando muda algo em `rust/`, no `CMak
 
 ## Testes
 
+O inventário de paridade, dependências e corpus está em [rust-inventario.md](../rust-inventario.md). Execute `python tools/compat/check.py` na raiz para comparar a referência C++ com os cinco cenários sintéticos. O CI C++ executa essa comparação; um adapter Rust futuro pode ser passado com `--candidate`.
+
 | Teste | Cobre |
 |---|---|
 | `qwcore`: `version_is_the_one_of_the_cpp_client` | Versão igual à do `CMakeLists.txt` |
