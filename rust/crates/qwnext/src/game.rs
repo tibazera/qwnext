@@ -288,6 +288,11 @@ impl Game {
         self.stage.is_some()
     }
 
+    /// And so is all the art of it.
+    pub fn is_dressed(&self, r: &Renderer) -> bool {
+        self.stage.as_ref().is_none_or(|s| s.is_dressed(r))
+    }
+
     /// Sends, receives, and makes the scene of this frame.
     pub fn advance(
         &mut self,
@@ -475,30 +480,42 @@ impl Game {
                 return Ok(());
             }
         }
-        if self.source.is_active() && self.map != Some(p.servercount) && self.coming.is_none() {
+        let new = self.map != Some(p.servercount);
+        // with other art, the same map again; the old one is drawn meanwhile
+        let other = self
+            .stage
+            .as_ref()
+            .is_some_and(|s| s.wanted != self.look.art);
+        if self.source.is_active() && (new || other) && self.coming.is_none() {
             self.map = Some(p.servercount);
-            self.stage = None;
+            if new {
+                self.stage = None;
+            }
             let map = p.models.get(1).cloned().ok_or("the server named no map")?;
             let mut names = p.models.get(2..).unwrap_or_default().to_vec();
             let vwep = p.vwep.clone();
             names.push(b"progs/s_explod.spr".to_vec());
             let (base, game) = (self.base.clone(), p.gamedir.clone());
-            let sounds = tools.sound.new_map(p);
+            let sounds = new.then(|| tools.sound.new_map(p));
             let file = format!("locs/{}.loc", self.map_name());
             let places = Vfs::new(&self.base, &game).read(file);
             tools.shell.team.places = places.map(|f| read_places(&f)).unwrap_or_default();
             let look = self.look.clone();
+            let card = (r.video_memory(), r.longest_side());
             let work = move || {
                 let vfs = Vfs::new(base, &game);
-                sounds.read(&vfs);
-                load(vfs, &map, &names, &vwep, &look)
+                if let Some(sounds) = sounds {
+                    sounds.read(&vfs);
+                }
+                load(vfs, &map, &names, &vwep, &look, card)
             };
             self.coming = Some(std::thread::spawn(work));
         }
         if let Some(coming) = self.coming.take_if(|c| c.is_finished()) {
             let loaded = coming.join().map_err(|_| "the map could not be read")??;
+            let again = self.stage.take().is_some();
             let stage = Stage::new(loaded, r)?;
-            (self.eye, self.angles) = if !self.source.is_ours() {
+            (self.eye, self.angles) = if !self.source.is_ours() && !again {
                 stage.spawn()
             } else {
                 (self.eye, self.angles)
@@ -506,9 +523,11 @@ impl Game {
             // it may have changed again while this one was read
             if self.map == Some(self.source.parser().servercount) {
                 self.stage = Some(stage);
-                self.motion = Motion::default();
-                self.own = OwnView::default();
-                self.particles = Particles::default();
+                if !again {
+                    self.motion = Motion::default();
+                    self.own = OwnView::default();
+                    self.particles = Particles::default();
+                }
             }
         }
         Ok(())

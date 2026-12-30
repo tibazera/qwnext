@@ -704,6 +704,17 @@ impl Renderer {
         } else {
             None
         };
+        // what is whole now is drawn from this frame on
+        for goal in self.stream.send(&self.gpu, cmd, which) {
+            match goal {
+                stream::Goal::Texture(i, set) => {
+                    let all = self.loaded.iter_mut().flat_map(|l| l.textures.get_mut(i));
+                    all.for_each(|t| t.set = set);
+                }
+                stream::Goal::Skin(i, set) => self.skins[i] = Some(set),
+                stream::Goal::Model(_) => {}
+            }
+        }
         let to = shot.or(target.copy);
         self.record(cmd, which, index, (target, canvas), to, frame);
         // SAFETY: it is being recorded; the fence was waited for.

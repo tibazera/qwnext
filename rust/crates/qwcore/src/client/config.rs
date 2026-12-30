@@ -276,6 +276,19 @@ impl Config {
         known.chain(own).map(|n| (n, self.text(n)))
     }
 
+    /// `weapon_skin` and `model_art`: the name of the command and what follows it.
+    pub fn art_lines(&self) -> impl Iterator<Item = (&str, &str)> {
+        let all = self.kept.iter().filter_map(|l| l.split_once(' '));
+        all.filter(|(name, _)| matches!(*name, "weapon_skin" | "model_art"))
+    }
+
+    /// In place of those that there are.
+    pub fn keep_art(&mut self, lines: Vec<String>) {
+        let other = |l: &String| !l.starts_with("weapon_skin ") && !l.starts_with("model_art ");
+        self.kept.retain(other);
+        self.kept.extend(lines);
+    }
+
     pub fn serialize(&self) -> Vec<u8> {
         let mut out = "// QWNext settings. The client writes this file; change it only while the \
                        client is closed.\n"

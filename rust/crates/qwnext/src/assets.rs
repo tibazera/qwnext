@@ -1,20 +1,26 @@
 //! The map with all that stands in it: read from the files, handed to the renderer, and looked up for each frame.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
+use qwcore::client::art::{Art, limit};
 use qwcore::client::camera::axes;
 use qwcore::client::look::{Look, Rgb, dress};
 use qwcore::client::particles::Particles;
 use qwcore::client::scene::{Entity, Scene, Who, held_models};
+use qwcore::client::wardrobe::{Body, read_picture, shrink_skin};
 use qwcore::fs::Vfs;
 use qwcore::proto::text::readable;
 use qwcore::world::bsp::World;
 use qwcore::world::collision::Collision;
-use qwcore::world::image::{self, Picture};
+use qwcore::world::image::{Levels, Picture};
 use qwcore::world::lightmap::{Atlas, FloorLight, Styles, style_scale};
 use qwcore::world::mdl::{self, Model};
 use qwcore::world::texture::{Palette, read_palette, rgba};
 use qwrender::{Draw, ModelId, Renderer, Skin, SkinId, What};
+
+use crate::dress::{Arrival, Dressing, New};
 
 type Name = Vec<u8>;
 
@@ -22,10 +28,12 @@ type Name = Vec<u8>;
 const MAX_SKINS: usize = 256;
 /// Seconds from one pose to the next: Quake animates ten times a second.
 const POSE: f64 = 0.1;
+/// No more pictures are taken from the threads while this much waits for the GPU.
+const ENOUGH: usize = 8 << 20;
 
 /// What can be made without the GPU, so also in another thread.
 pub struct Loaded {
-    vfs: Vfs,
+    vfs: Arc<Vfs>,
     palette: Palette,
     world: World,
     atlas: Atlas,
@@ -37,11 +45,19 @@ pub struct Loaded {
     vwep: Vec<Name>,
     /// Those of players that the look names. `None`: no such picture.
     pictures: HashMap<String, Option<Picture>>,
+    /// Those that stand for the items.
+    signs: HashMap<(Name, i32), Option<Picture>>,
+    /// As the player wants it, and what of it is here.
+    wanted: Art,
+    art: Art,
+    dressing: Option<Dressing>,
 }
 
 struct Known {
     ids: Vec<ModelId>,
-    models: Vec<Model>,
+    models: Vec<Arc<Model>>,
+    /// Of the new players, who take the colours in their own way.
+    body: Option<Arc<Body>>,
 }
 
 /// The poses between which an entity is.
@@ -55,8 +71,8 @@ struct Moving {
 /// What a body or a thing that flies has on.
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Worn {
-    /// `skins/NAME`, a picture that keeps its colours.
-    Picture(String),
+    /// `skins/NAME`, a picture that keeps its colours. True: on the body of the packs.
+    Picture(String, bool),
     /// The skin of a model or `skins/NAME.pcx`, in the colours of shirt and trousers.
     Dressed(Name, String, [u8; 2]),
     /// One colour, alone or over one of those.
@@ -72,8 +88,18 @@ struct Sign {
     middle: [f32; 2],
 }
 
+/// What the skins are made of.
+struct Tailor {
+    vfs: Arc<Vfs>,
+    palette: Palette,
+    /// Whose skin it is.
+    model: Option<Arc<Model>>,
+    body: Option<Arc<Body>>,
+    mip: u8,
+}
+
 pub struct Stage {
-    vfs: Vfs,
+    vfs: Arc<Vfs>,
     palette: Palette,
     world: World,
     atlas: Atlas,
@@ -86,8 +112,17 @@ pub struct Stage {
     models: HashMap<Name, Option<Known>>,
     /// `None`: no such picture.
     skins: HashMap<Worn, Option<SkinId>>,
+    /// Those that a thread makes.
+    sewn: Vec<(Worn, Receiver<Option<Levels>>)>,
     /// By model and number of its skin.
     signs: HashMap<(Name, i32), Sign>,
+    /// Read with the map, for the first time that each is seen.
+    ready_signs: HashMap<(Name, i32), Option<Picture>>,
+    pub wanted: Art,
+    art: Art,
+    dressings: Vec<Dressing>,
+    /// Models on their way to the GPU.
+    fresh: Vec<(Name, Known)>,
     /// `r_fullbright`: the light of the map is not shown.
     fullbright: bool,
     moving: HashMap<Who, Moving>,
@@ -111,21 +146,16 @@ fn read_model(vfs: &Vfs, name: &[u8]) -> Result<Vec<Model>, String> {
     read.map_err(|e| e.to_string())
 }
 
-/// The picture of a name without its ending, those of the player's packs first.
-fn read_picture(vfs: &Vfs, stem: &str) -> Option<Picture> {
-    let read = |end: &str| image::load(&vfs.read_pack_first(format!("{stem}{end}"))?);
-    [".tga", ".png"].into_iter().find_map(read)
-}
-
 /// A player's: worn as it is, and nothing of it shines.
 fn read_skin(vfs: &Vfs, name: &str) -> Option<Picture> {
-    let mut picture = read_picture(vfs, &format!("skins/{name}"))?;
+    let mut picture = read_picture(vfs, format!("skins/{name}").as_bytes())?;
     let texels = picture.rgba.as_chunks_mut::<4>().0;
     texels.iter_mut().for_each(|t| t[3] = 0);
     Some(picture)
 }
 
-/// `R_DrawTrySimpleItem` of ezQuake: which picture stands for an item.
+/// `R_DrawTrySimpleItem` of ezQuake: which picture stands for an item. `ours`: 0 those of the player first, 1 our signs, 2 our
+/// small models.
 fn read_sign(vfs: &Vfs, model: &[u8], skin: i32, ours: u8) -> Option<Picture> {
     let model = std::str::from_utf8(model).ok()?;
     let (stem, _) = model.rsplit('/').next()?.rsplit_once('.')?;
@@ -139,15 +169,46 @@ fn read_sign(vfs: &Vfs, model: &[u8], skin: i32, ours: u8) -> Option<Picture> {
     };
     let end = format!("{stem}_{}", skin.max(0));
     let mut places = [
-        format!("textures/{folder}/simple_{end}"),
-        format!("textures/simple_{end}"),
         format!("textures/qwnext/sign_{end}"),
         format!("textures/qwnext/simple_{end}"),
+        format!("textures/{folder}/simple_{end}"),
+        format!("textures/simple_{end}"),
     ];
-    if ours == 2 {
-        places.swap(2, 3);
+    match ours {
+        0 => places.rotate_left(2),
+        2 => places.swap(0, 1),
+        _ => {}
     }
-    places.iter().find_map(|place| read_picture(vfs, place))
+    let mut places = places.iter();
+    places.find_map(|place| read_picture(vfs, place.as_bytes()))
+}
+
+/// The pictures of the items that the server named, in a few threads.
+fn read_signs(
+    vfs: &Vfs,
+    art: &Art,
+    ours: u8,
+    names: &[Name],
+) -> HashMap<(Name, i32), Option<Picture>> {
+    let mut keys = Vec::new();
+    for name in names {
+        let armor = name == b"progs/armor.mdl";
+        if name.ends_with(b".mdl") || name.starts_with(b"maps/b_") {
+            keys.extend((0..if armor { 3 } else { 1 }).map(|skin| (name.clone(), skin)));
+        }
+    }
+    let read = |(name, skin): &(Name, i32)| {
+        let picture = read_sign(vfs, name, *skin, art.signs(name, ours));
+        ((name.clone(), *skin), picture)
+    };
+    std::thread::scope(|scope| {
+        let parts = keys.chunks(keys.len().div_ceil(4).max(1));
+        let parts: Vec<_> = parts
+            .map(|part| scope.spawn(move || part.iter().map(read).collect::<Vec<_>>()))
+            .collect();
+        let done = parts.into_iter().filter_map(|p| p.join().ok());
+        done.flatten().collect()
+    })
 }
 
 /// The middle of a model of a map from above, of the first box in it.
@@ -178,14 +239,19 @@ fn skip(name: &[u8], why: &str) {
     eprintln!("without {}: {why}", readable(name));
 }
 
-/// `map` is `maps/NAME.bsp`, `names` all that the server may show, and `vwep` what its players may hold.
+/// `map` is `maps/NAME.bsp`, `names` all that the server may show, and `vwep` what its players may hold. The last says how much
+/// memory the graphics card has, and the longest side of its pictures.
 pub fn load(
     vfs: Vfs,
     map: &[u8],
     names: &[Name],
     vwep: &[Name],
     look: &Look,
+    (video_memory, longest): (u64, u32),
 ) -> Result<Loaded, String> {
+    let vfs = Arc::new(vfs);
+    let mut art = look.art.here(&vfs);
+    art.longest = limit(art.longest, video_memory).min(longest);
     let vwep = held_models(vwep, |name| vfs.read(name).is_some());
     let palette = palette(&vfs)?;
     let what = readable(map);
@@ -222,9 +288,20 @@ pub fn load(
     }
     let atlas = Atlas::build(&mut world, &[1.0; 64]);
     let atlas = atlas.ok_or(format!("{what}: too much light for one picture"))?;
-    let names = look.skin_names();
-    let pictures = names.map(|n| (n.clone(), read_skin(&vfs, n))).collect();
+    let skins = look.skin_names();
+    let pictures = skins.map(|n| (n.clone(), read_skin(&vfs, n))).collect();
+    let shown = names.iter().chain(&vwep);
+    let dressing = Dressing::start(&vfs, &art, &palette, &what, &world.textures, shown);
+    let signs = if look.simple_items {
+        read_signs(&vfs, &art, look.simple_ours, names)
+    } else {
+        HashMap::new()
+    };
     Ok(Loaded {
+        signs,
+        wanted: look.art.clone(),
+        art,
+        dressing,
         pictures,
         floor: FloorLight::new(&world),
         vfs,
@@ -253,7 +330,13 @@ impl Stage {
             vwep: l.vwep,
             models: HashMap::new(),
             skins: HashMap::new(),
+            sewn: Vec::new(),
             signs: HashMap::new(),
+            ready_signs: l.signs,
+            wanted: l.wanted,
+            art: l.art,
+            dressings: l.dressing.into_iter().collect(),
+            fresh: Vec::new(),
             fullbright: false,
             moving: HashMap::new(),
             styles: [1.0; 64],
@@ -263,7 +346,7 @@ impl Stage {
         }
         for (name, picture) in l.pictures {
             let made = picture.map(|p| r.add_skin(p.size, p.rgba)).transpose()?;
-            stage.skins.insert(Worn::Picture(name), made);
+            stage.skins.insert(Worn::Picture(name, false), made);
         }
         Ok(stage)
     }
@@ -288,7 +371,12 @@ impl Stage {
             .iter()
             .map(|m| r.load_model(m, &self.palette, sprite))
             .collect::<Result<_, _>>()?;
-        self.models.insert(name, Some(Known { ids, models }));
+        let known = Known {
+            ids,
+            models: models.into_iter().map(Arc::new).collect(),
+            body: None,
+        };
+        self.models.insert(name, Some(known));
         Ok(())
     }
 
@@ -298,7 +386,13 @@ impl Stage {
             return Ok(());
         }
         match read_model(&self.vfs, name) {
-            Ok(models) => self.add_model(name.to_vec(), models, r)?,
+            Ok(models) => {
+                self.add_model(name.to_vec(), models, r)?;
+                let name = [name.to_vec()];
+                let new =
+                    Dressing::start(&self.vfs, &self.art, &self.palette, "", &[], name.iter());
+                self.dressings.extend(new);
+            }
             Err(why) => {
                 skip(name, &why);
                 self.models.insert(name.to_vec(), None);
@@ -330,57 +424,117 @@ impl Stage {
         }
     }
 
-    /// The skin of a model or of a file, cut to it, in the colours of a player.
-    fn dressed(&self, model: &[u8], name: &str, colors: [u8; 2]) -> Option<Picture> {
-        let known = self.models.get(model).and_then(Option::as_ref);
-        let model = known.and_then(|k| k.models.first())?;
-        let file = (!name.is_empty()).then(|| self.vfs.read(format!("skins/{name}.pcx")));
-        let own = file.flatten();
-        let own = own.and_then(|f| mdl::load_pcx(&f, model.width, model.height));
-        let pixels = match own {
-            Some(mut pixels) => {
-                model.pad_skin(&mut pixels);
-                pixels
-            }
-            None => model.skins.first()?.clone(),
-        };
-        Some(Picture {
-            size: [model.width, model.height],
-            rgba: rgba(&pixels, &dress(&self.palette, colors)),
-        })
-    }
-
-    fn make(&self, worn: &Worn) -> Option<Picture> {
-        match worn {
-            Worn::Picture(name) => read_skin(&self.vfs, name),
-            Worn::Dressed(model, name, colors) => self.dressed(model, name, *colors),
-            Worn::Plain([r, g, b]) => Some(Picture {
-                size: [1; 2],
-                rgba: vec![*r, *g, *b, 0],
-            }),
-            Worn::Tinted(color, mode, model, name, colors) => {
-                let own = (!name.is_empty()).then(|| read_skin(&self.vfs, name));
-                let own = own.flatten();
-                let mut picture = own.or_else(|| self.dressed(model, name, *colors))?;
-                tint(&mut picture.rgba, *color, *mode);
-                Some(picture)
+    /// Takes what the threads have made, as much as the GPU can have at once.
+    pub fn arrive(&mut self, r: &mut Renderer) -> Result<(), qwrender::Error> {
+        while r.arriving() < ENOUGH
+            && let Some(dressing) = self.dressings.first()
+        {
+            match dressing.take() {
+                Ok(None) => break,
+                Err(()) => _ = self.dressings.remove(0),
+                Ok(Some(new)) => {
+                    let taken = match new {
+                        Arrival::Texture(at, picture) => r.bring_texture(at, picture),
+                        Arrival::Model(name, new) => self.expect(name, *new, r),
+                    };
+                    if let Err(e) = taken {
+                        // the rest stays as the game has it
+                        eprintln!("without the rest of the art: {e}");
+                        self.dressings.clear();
+                    }
+                }
             }
         }
+        let mut i = 0;
+        while i < self.fresh.len() {
+            if !self.fresh[i].1.ids.iter().all(|&id| r.is_here(id)) {
+                i += 1;
+                continue;
+            }
+            let (name, known) = self.fresh.remove(i);
+            // a box is not of the map any more; and what was made for the old skin is of no use
+            self.items.remove(&name);
+            self.skins.retain(|worn, _| worn.model() != Some(&name));
+            self.sewn.retain(|(worn, _)| worn.model() != Some(&name));
+            self.models.insert(name, Some(known));
+        }
+        let mut i = 0;
+        while i < self.sewn.len() {
+            match self.sewn[i].1.try_recv() {
+                Err(TryRecvError::Empty) => i += 1,
+                made => {
+                    let (worn, _) = self.sewn.remove(i);
+                    if let Ok(Some(picture)) = made {
+                        let id = r.bring_skin(picture)?;
+                        self.skins.insert(worn, Some(id));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
-    fn wear(&mut self, worn: Worn, r: &mut Renderer) -> Result<Option<SkinId>, qwrender::Error> {
+    /// All the art that there is for what was seen is drawn.
+    pub fn is_dressed(&self, r: &Renderer) -> bool {
+        let done = self.dressings.is_empty() && self.fresh.is_empty();
+        done && self.sewn.is_empty() && r.arriving() == 0
+    }
+
+    fn expect(&mut self, name: Name, new: New, r: &mut Renderer) -> Result<(), qwrender::Error> {
+        let id = r.bring_model(&new.model, new.skins)?;
+        let known = Known {
+            ids: vec![id],
+            models: vec![Arc::new(new.model)],
+            body: new.body.map(Arc::new),
+        };
+        self.fresh.push((name, known));
+        Ok(())
+    }
+
+    /// `name`: the model that wears it.
+    fn wear(
+        &mut self,
+        worn: Worn,
+        name: &[u8],
+        r: &mut Renderer,
+    ) -> Result<Option<SkinId>, qwrender::Error> {
         if let Some(known) = self.skins.get(&worn) {
             return Ok(*known);
         }
         if self.skins.len() >= MAX_SKINS {
             return Ok(None);
         }
-        let picture = self
-            .make(&worn)
-            .filter(|p| p.size.iter().all(|&n| n <= r.longest_side()));
-        let made = picture.map(|p| r.add_skin(p.size, p.rgba)).transpose()?;
-        self.skins.insert(worn, made);
-        Ok(made)
+        let known = self.models.get(name).and_then(Option::as_ref);
+        let tailor = Tailor {
+            vfs: self.vfs.clone(),
+            palette: self.palette,
+            model: known.and_then(|k| k.models.first().cloned()),
+            body: known.and_then(|k| k.body.clone()),
+            mip: self.art.player_mip,
+        };
+        let longest = r.longest_side();
+        let fits = move |p: &Picture| p.size.iter().all(|&n| n <= longest);
+        let small = match &worn {
+            Worn::Picture(..) => false,
+            Worn::Plain(_) => true,
+            Worn::Tinted(..) => false,
+            Worn::Dressed(..) => tailor.body.is_none(),
+        };
+        if small {
+            let picture = tailor.make(&worn).filter(fits);
+            let made = picture.map(|p| r.add_skin(p.size, p.rgba)).transpose()?;
+            self.skins.insert(worn, made);
+            return Ok(made);
+        }
+        // a large one takes 30 ms, and is first asked for when an enemy comes into view
+        let (sender, receiver) = channel();
+        self.skins.insert(worn.clone(), None);
+        self.sewn.push((worn.clone(), receiver));
+        std::thread::spawn(move || {
+            let made = tailor.make(&worn).filter(fits);
+            sender.send(made.map(Levels::from))
+        });
+        Ok(None)
     }
 
     fn skin(&mut self, e: &Entity, r: &mut Renderer) -> Result<Option<SkinId>, qwrender::Error> {
@@ -392,17 +546,19 @@ impl Stage {
                 }
                 _ => Worn::Plain(color),
             };
-            return self.wear(worn, r);
+            return self.wear(worn, &e.model, r);
         }
         let Some(colors) = e.colors else {
             return Ok(None);
         };
+        let known = self.models.get(&e.model).and_then(Option::as_ref);
+        let new = known.is_some_and(|k| k.body.is_some());
         if !e.skin_name.is_empty()
-            && let Some(skin) = self.wear(Worn::Picture(name()), r)?
+            && let Some(skin) = self.wear(Worn::Picture(name(), new), &e.model, r)?
         {
             return Ok(Some(skin));
         }
-        self.wear(Worn::Dressed(e.model.clone(), name(), colors), r)
+        self.wear(Worn::Dressed(e.model.clone(), name(), colors), &e.model, r)
     }
 
     /// The picture that stands for an item, and where.
@@ -412,14 +568,17 @@ impl Stage {
         look: &Look,
         r: &mut Renderer,
     ) -> Result<Option<(ModelId, [f32; 2])>, qwrender::Error> {
-        let (size, ours) = (look.simple_size, look.simple_ours);
+        let (size, ours) = (look.simple_size, self.art.signs(&e.model, look.simple_ours));
         let key = (e.model.clone(), e.skin);
         if let Some(sign) = self.signs.get(&key)
             && (sign.size, sign.ours) == (size, ours)
         {
             return Ok(sign.model.map(|m| (m, sign.middle)));
         }
-        let picture = read_sign(&self.vfs, &e.model, e.skin, ours);
+        let picture = match self.ready_signs.remove(&key) {
+            Some(picture) => picture,
+            None => read_sign(&self.vfs, &e.model, e.skin, ours),
+        };
         let picture = picture.filter(|p| p.size.iter().all(|&n| n <= r.longest_side()));
         let mut sign = Sign {
             size,
@@ -448,6 +607,7 @@ impl Stage {
         particles: &mut Particles,
         r: &mut Renderer,
     ) -> Result<Vec<Draw>, qwrender::Error> {
+        self.arrive(r)?;
         let turn = (time * 100.0 % 360.0) as f32;
         let mut draws = Vec::with_capacity(scene.entities.len());
         for e in &scene.entities {
@@ -489,7 +649,8 @@ impl Stage {
                 draws.push(draw);
                 continue;
             }
-            if e.model.ends_with(b".bsp") {
+            let known = self.models.contains_key(&e.model);
+            if !known && e.model.ends_with(b".bsp") {
                 continue;
             }
             self.know(&e.model, r)?;
@@ -565,6 +726,67 @@ impl Stage {
         }
         look.settle(&mut scene.lights);
         Ok(draws)
+    }
+}
+
+impl Worn {
+    /// The model that it was made for.
+    fn model(&self) -> Option<&Name> {
+        match self {
+            Worn::Dressed(model, ..) | Worn::Tinted(_, _, model, ..) => Some(model),
+            Worn::Picture(..) | Worn::Plain(_) => None,
+        }
+    }
+}
+
+impl Tailor {
+    /// The skin of a model or of a file, cut to it, in the colours of a player.
+    fn dressed(&self, name: &str, colors: [u8; 2]) -> Option<Picture> {
+        if let Some(body) = &self.body {
+            return Some(body.dress(&self.palette, colors));
+        }
+        let model = self.model.as_ref()?;
+        let file = (!name.is_empty()).then(|| self.vfs.read(format!("skins/{name}.pcx")));
+        let own = file.flatten();
+        let own = own.and_then(|f| mdl::load_pcx(&f, model.width, model.height));
+        let pixels = match own {
+            Some(mut pixels) => {
+                model.pad_skin(&mut pixels);
+                pixels
+            }
+            None => model.skins.first()?.clone(),
+        };
+        Some(Picture {
+            size: [model.width, model.height],
+            rgba: rgba(&pixels, &dress(&self.palette, colors)),
+        })
+    }
+
+    fn make(&self, worn: &Worn) -> Option<Picture> {
+        let made = match worn {
+            Worn::Picture(name, new) => {
+                let own = read_skin(&self.vfs, name)?;
+                match &self.body {
+                    Some(body) if *new => body.wear(own)?,
+                    _ => own,
+                }
+            }
+            Worn::Dressed(_, name, colors) => self.dressed(name, *colors)?,
+            Worn::Plain([r, g, b]) => {
+                return Some(Picture {
+                    size: [1; 2],
+                    rgba: vec![*r, *g, *b, 0],
+                });
+            }
+            Worn::Tinted(color, mode, _, name, colors) => {
+                let picture = !name.is_empty() && self.body.is_none();
+                let own = picture.then(|| read_skin(&self.vfs, name)).flatten();
+                let mut picture = own.or_else(|| self.dressed(name, *colors))?;
+                tint(&mut picture.rgba, *color, *mode);
+                picture
+            }
+        };
+        Some(shrink_skin(made, self.mip))
     }
 }
 

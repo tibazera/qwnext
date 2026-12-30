@@ -183,6 +183,10 @@ impl Client {
         self.setup.config.parent().unwrap_or(&self.setup.base)
     }
 
+    pub fn is_dressed(&self, r: &Renderer) -> bool {
+        self.game.as_ref().is_none_or(|g| g.is_dressed(r))
+    }
+
     pub fn joins(&self) -> bool {
         self.joining.is_some()
     }

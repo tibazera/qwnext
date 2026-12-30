@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::art::{Art, PARTS};
 use super::config::{Config, is_name, is_text, key_name};
 use super::console::Console;
 use super::defaults::{SETTINGS, VARIABLES};
@@ -48,6 +49,15 @@ pub enum Act {
     LoadConfig(String),
     Users,
     CenterView,
+    /// `weapon_skin`, `texturepack` with its words: what of it is here.
+    Art(Vec<String>),
+    /// `importcfg FILE [apply]`: the settings of another client.
+    Import {
+        file: String,
+        apply: bool,
+    },
+    /// Asks whether there is a newer version.
+    Update,
 }
 
 /// What is held down, by the name after the `+`.
@@ -160,7 +170,7 @@ fn is_foreign(name: &str) -> bool {
     STARTS.iter().any(|s| name.starts_with(s))
 }
 
-const COMMANDS: [&str; 74] = [
+pub const COMMANDS: [&str; 80] = [
     "alias",
     "autotrack",
     "bind",
@@ -181,6 +191,7 @@ const COMMANDS: [&str; 74] = [
     "help",
     "if",
     "if_exists",
+    "importcfg",
     "impulse",
     "inc",
     "join",
@@ -192,6 +203,7 @@ const COMMANDS: [&str; 74] = [
     "menu_slist",
     "messagemode",
     "messagemode2",
+    "model_art",
     "mutesound",
     "observe",
     "pause",
@@ -199,6 +211,7 @@ const COMMANDS: [&str; 74] = [
     "playdemo",
     "playvol",
     "quit",
+    "r_newart",
     "reconnect",
     "record",
     "say",
@@ -212,6 +225,7 @@ const COMMANDS: [&str; 74] = [
     "stop",
     "stopsound",
     "tempalias",
+    "texturepack",
     "toggle",
     "toggleconsole",
     "togglemenu",
@@ -232,9 +246,11 @@ const COMMANDS: [&str; 74] = [
     "track",
     "unalias",
     "unbind",
+    "update",
     "users",
     "wait",
     "weapon",
+    "weapon_skin",
 ];
 
 impl Shell {
@@ -689,6 +705,28 @@ impl Shell {
                 }
                 return;
             }
+            "r_newart" => {
+                if matches!(word(1), "0" | "1" | "2") {
+                    PARTS.iter().for_each(|part| self.set(part, word(1)));
+                } else if words.len() > 1 {
+                    self.print(
+                        "r_newart: 0 (Quake's art), 1 (the same look, in high quality) or 2 (new)",
+                    );
+                }
+                for part in PARTS {
+                    let line = format!("{part} {}", self.config.text(part));
+                    self.print(line);
+                }
+                return;
+            }
+            "weapon_skin" | "model_art" => return self.choose_art(name, words, &rest),
+            "texturepack" => Act::Art(words.to_vec()),
+            "importcfg" if words.len() > 1 => Act::Import {
+                file: word(1).to_owned(),
+                apply: word(2) == "apply",
+            },
+            "importcfg" => return self.print("usage: importcfg FILE [apply]"),
+            "update" => Act::Update,
             "help" | "cmdlist" => {
                 let all = COMMANDS.join("  ");
                 return self.print(all);
@@ -696,6 +734,43 @@ impl Shell {
             _ => return self.other(name, words, &rest),
         };
         self.acts.push(act);
+    }
+
+    /// `weapon_skin WEAPON SKIN` and `model_art MODEL LOOK`.
+    fn choose_art(&mut self, name: &str, words: &[String], rest: &str) {
+        let mut art = Art::default();
+        for (name, value) in self.config.art_lines() {
+            art.set(name, value);
+        }
+        let skins = name == "weapon_skin";
+        let good = match rest {
+            "" => true,
+            "off" if !skins => {
+                art.models.clear();
+                true
+            }
+            _ if skins => art.set_skin(rest),
+            _ => art.set_model(rest),
+        };
+        if !good {
+            self.print(if skins {
+                "weapon_skin WEAPON SKIN: axe, sg, ssg, ng, sng, gl, rl or lg; qwnext = ours, quake = the original"
+            } else {
+                "model_art MODEL quake | remastered | new | off   (v_axe, s_spike, armor...); model_art off forgets them all"
+            });
+        }
+        if good && !rest.is_empty() {
+            self.config.keep_art(art.lines());
+            self.changed = true;
+            self.changes += 1;
+        }
+        if skins {
+            return self.acts.push(Act::Art(words.to_vec()));
+        }
+        for (model, look) in &art.models {
+            let look = ["quake", "remastered", "new"][usize::from(*look).min(2)];
+            self.print(format!("  {model} {look}"));
+        }
     }
 
     fn alias(&self, name: &str) -> Option<(&String, bool)> {
@@ -844,6 +919,24 @@ mod tests {
         s.key("mouse1", false);
         s.run(&|_| None);
         assert_eq!(s.play.take().0, 1);
+    }
+
+    #[test]
+    fn the_art_is_kept() {
+        let mut s = shell(b"model_art v_axe new\nmsg_trigger a b\n");
+        assert_eq!(run(&mut s, "r_newart 0; model_art armor quake"), []);
+        let act = run(&mut s, "weapon_skin rl moderno");
+        assert!(matches!(&act[..], [Act::Art(words)] if words.len() == 3));
+        run(&mut s, "weapon_skin rl ../x; model_art v_axe off");
+        let file = String::from_utf8(s.config.serialize()).unwrap();
+        let back = Config::parse(file.as_bytes());
+        let lines: Vec<_> = back.art_lines().collect();
+        assert_eq!(
+            lines,
+            [("weapon_skin", "rl moderno"), ("model_art", "armor quake")]
+        );
+        assert!(file.contains("msg_trigger a b"));
+        assert!(PARTS.iter().all(|p| back.text(p) == "0"));
     }
 
     #[test]

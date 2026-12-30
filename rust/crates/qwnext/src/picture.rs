@@ -42,14 +42,15 @@ pub fn write_ppm(file: &Path, [w, h]: [u32; 2], rgba: &[u8]) -> std::io::Result<
 pub fn take(shot: Shot) -> Result<(), Failure> {
     let map = format!("maps/{}.bsp", shot.map);
     let names: Vec<_> = shot.models.iter().map(|e| e.model.clone()).collect();
+    let mut r = Renderer::offscreen(shot.size)?;
     let loaded = load(
         Vfs::new(&shot.base, b""),
         map.as_bytes(),
         &names,
         &[],
         &shot.look,
+        (r.video_memory(), r.longest_side()),
     )?;
-    let mut r = Renderer::offscreen(shot.size)?;
     r.set_look(&shot.look);
     let mut stage = Stage::new(loaded, &mut r)?;
     let (origin, angles) = shot.from.map_or(stage.spawn(), |at| (at, shot.angles));
@@ -67,7 +68,21 @@ pub fn take(shot: Shot) -> Result<(), Failure> {
     }
     let mut particles = Particles::default();
     stage.light(&[const { Vec::new() }; 64], shot.time, &shot.look, &mut r);
-    let draws = stage.resolve(&mut scene, shot.time, &shot.look, &mut particles, &mut r)?;
+    let mut draws = stage.resolve(&mut scene, shot.time, &shot.look, &mut particles, &mut r)?;
+    while !stage.is_dressed(&r) {
+        r.draw(&Frame {
+            camera: None,
+            draws: &[],
+            lights: &[],
+            particles: &[],
+            overlay: &Overlay::default(),
+            gamma: 1.0,
+            contrast: 1.0,
+        })?;
+        std::thread::sleep(Duration::from_millis(1));
+        scene.lights.clear();
+        draws = stage.resolve(&mut scene, shot.time, &shot.look, &mut particles, &mut r)?;
+    }
     r.draw(&Frame {
         camera: Some(Camera {
             origin,
@@ -106,7 +121,9 @@ pub fn of_client(
     let mut waits = server.is_some();
     let mut begun = start;
     let mut frames = 0;
-    while waits || begun.elapsed() < time {
+    // the art of the packs comes after the map
+    let dressed = |c: &Client, r: &Renderer| c.is_dressed(r) || start.elapsed() > PATIENCE;
+    while waits || begun.elapsed() < time || !dressed(&client, &r) {
         if waits && client.is_shown() || !waits && frames == 0 {
             (waits, begun) = (false, Instant::now());
             client.shell.add(commands);

@@ -1,9 +1,9 @@
 //! The models of Quake 3 (`.md3`), which the art packs have in place of Quake's, and how one takes the place of another.
 
+use super::Vec3;
 use super::bsp::Vertex;
 use super::lumps::{f32_at, i32_at};
 use super::mdl::{BadModel, Frame, MAX_CORNERS, Model, Result};
-use super::Vec3;
 
 const HEADER: usize = 108;
 
@@ -275,7 +275,10 @@ mod tests {
         let (mut still, _) = load(&file(1)).unwrap();
         assert!(fit(&original, load(&file(2)).unwrap().0).is_none());
         // made ten times too large: as large as the original, and it moves with it
-        still.vertices.iter_mut().for_each(|v| v.at = v.at.map(|n| n * 10.0));
+        still
+            .vertices
+            .iter_mut()
+            .for_each(|v| v.at = v.at.map(|n| n * 10.0));
         let made = fit(&original, still).unwrap();
         assert_eq!(made.frame_count(), 3);
         assert!((made.vertices[1].at[0] - 1.0).abs() < 1e-4);

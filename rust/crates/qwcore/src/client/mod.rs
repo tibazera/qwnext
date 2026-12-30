@@ -6,6 +6,7 @@ pub mod camera;
 pub mod config;
 pub mod console;
 pub mod defaults;
+pub mod import;
 pub mod live;
 pub mod look;
 pub mod motion;

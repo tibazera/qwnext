@@ -23,6 +23,8 @@ pub enum Error {
     /// No GPU has Vulkan 1.3 and can show a picture in the window.
     NoDevice,
     NoMemory,
+    /// A picture without the bytes that its size says, or larger than the graphics card takes.
+    BadPicture,
     /// A compiled shader is damaged.
     Shader,
     /// The map has no faces.
@@ -39,6 +41,7 @@ impl fmt::Display for Error {
             Error::NoVulkan(why) => write!(f, "this system has no Vulkan: {why}"),
             Error::NoDevice => f.write_str("no graphics card with Vulkan 1.3"),
             Error::NoMemory => f.write_str("the graphics card is out of memory"),
+            Error::BadPicture => f.write_str("a picture that the graphics card cannot take"),
             Error::Shader => f.write_str("a shader of the program is damaged"),
             Error::EmptyMap => f.write_str("the map has nothing to draw"),
             Error::Vulkan { what, result } => write!(f, "Vulkan refused {what}: {result}"),

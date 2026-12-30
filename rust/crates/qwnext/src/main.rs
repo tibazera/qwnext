@@ -4,6 +4,7 @@
 mod assets;
 mod client;
 mod demos;
+mod dress;
 mod game;
 mod headless;
 mod hud;

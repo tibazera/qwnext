@@ -47,6 +47,8 @@ pub struct Art {
     /// `ruleset`: those of ezQuake keep the pack, or the players too, as the game's.
     own_pack: bool,
     own_player: bool,
+    /// What the player did with each weapon: see [`read_frags`].
+    pub frags: BTreeMap<&'static str, u32>,
 }
 
 impl Default for Art {
@@ -62,6 +64,7 @@ impl Default for Art {
             player_mip: 0,
             own_pack: false,
             own_player: false,
+            frags: BTreeMap::new(),
         }
     }
 }
@@ -221,7 +224,8 @@ impl Art {
             if value.is_empty() {
                 self.packs.remove(map);
             } else if self.packs.len() < MOST {
-                self.packs.insert(map.to_owned(), value.to_ascii_lowercase());
+                self.packs
+                    .insert(map.to_owned(), value.to_ascii_lowercase());
             }
             return true;
         }
@@ -301,12 +305,12 @@ impl Art {
     }
 
     /// What of it there is to show: without the skins and bodies that are not here or not earned yet.
-    pub fn here(&self, vfs: &Vfs, frags: &BTreeMap<&'static str, u32>) -> Art {
+    pub fn here(&self, vfs: &Vfs) -> Art {
         let mut art = self.clone();
         if !art.skins.is_empty() {
             let all = weapon_skins(vfs);
             art.skins.retain(|weapon, id| {
-                let earned = frags.get(weapon.as_str()).copied().unwrap_or(0);
+                let earned = self.frags.get(weapon.as_str()).copied().unwrap_or(0);
                 let mut own = all.iter().filter(|s| s.weapon == weapon && s.id == *id);
                 id == "quake" || own.any(|s| s.frags <= earned)
             });
@@ -341,6 +345,12 @@ impl Art {
             "v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt",
         ]);
         self.parts[if weapon { 1 } else { 2 }]
+    }
+
+    /// Whether a file of the packs may take the place of a model, or its light goes.
+    pub fn changes(&self, model: &[u8]) -> bool {
+        let known = model.ends_with(b".mdl") || model.starts_with(b"maps/b_");
+        known && (self.of(model) != 0 || !self.lumas || is_body(model) && !self.body.is_empty())
     }
 
     /// The skin of a weapon that a model wears, unless the model has a look of its own.

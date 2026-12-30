@@ -42,7 +42,7 @@ pub(crate) struct Gpu {
     samples: vk::SampleCountFlags,
     /// The longest side of an image.
     pub longest: u32,
-    memory: vk::PhysicalDeviceMemoryProperties,
+    pub memory: vk::PhysicalDeviceMemoryProperties,
     /// What each thing in memory begins at a multiple of.
     granularity: u64,
     pub picture_layout: vk::DescriptorSetLayout,

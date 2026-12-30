@@ -60,7 +60,11 @@ fn shine(p: &mut Picture, luma: &Picture) {
 fn read_first(vfs: &Vfs, names: &[Vec<u8>], glow: bool, most: u32) -> Option<Picture> {
     names.iter().find_map(|name| {
         let mut p = read_picture(vfs, name)?;
-        p.rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|t| t[3] = 0);
+        p.rgba
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|t| t[3] = 0);
         let luma = glow.then(|| read_picture(vfs, &[name, &b"_luma"[..]].concat()));
         if let Some(luma) = luma.flatten() {
             shine(&mut p, &luma);
@@ -248,7 +252,10 @@ pub fn read_model(vfs: &Vfs, art: &Art, palette: &Palette, name: &[u8]) -> Optio
             continue;
         }
         let mut rgba = rgba(own, palette);
-        rgba.as_chunks_mut::<4>().0.iter_mut().for_each(|t| t[3] = 0);
+        rgba.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|t| t[3] = 0);
         let size = [model.width, model.height];
         found.pictures.resize(found.pictures.len().max(i + 1), None);
         found.pictures[i] = Some(Picture { size, rgba });
@@ -286,6 +293,7 @@ fn read_art(vfs: &Vfs, art: &Art, name: &[u8]) -> Option<Dressed> {
         !is_body(name) || frames == Some(m.frame_count())
     };
     let new = new.filter(|((m, _), _)| same(m));
+    let is_new = new.is_some();
     let (mut found, asked, folder) = match new {
         Some(((mut model, asked), folder)) => {
             if model.flags == 0 {
@@ -343,6 +351,10 @@ fn read_art(vfs: &Vfs, art: &Art, name: &[u8]) -> Option<Dressed> {
             .flat_map(|f| own.iter().map(|n| [f.as_bytes(), n].concat()))
             .collect();
         *picture = read_first(vfs, &names, glow, art.longest);
+    }
+    let packed = || vfs.read_pack_first(name) != vfs.read(name);
+    if !is_new && found.pictures.iter().all(Option::is_none) && !packed() {
+        return None; // the very model of the game
     }
     Some(found)
 }
