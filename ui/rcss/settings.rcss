@@ -44,6 +44,7 @@ seg.none.on { background-color: #ffffff60; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
+tint { display: inline-block; width: 10dp; height: 10dp; margin-right: 8dp; border-radius: 5dp; }  /* the colour of a trail */
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
 #cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
 #cfg .cfg-ctl glyphs.letters { width: 328dp; height: 46dp; }

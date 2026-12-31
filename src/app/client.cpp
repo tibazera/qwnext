@@ -119,7 +119,7 @@ int usage() {
 
 int fail(const std::string& what) {
     std::fprintf(stderr, "qwnext: %s\n", what.c_str());
-    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", what.c_str(), nullptr);
+    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", (what.find("returned -4") == std::string::npos ? what : "The graphics card stopped answering and Windows restarted its driver. Open QWNext again.\n\n" + what).c_str(), nullptr);  // -4: VK_ERROR_DEVICE_LOST
     return 1;
 }
 

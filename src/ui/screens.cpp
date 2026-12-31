@@ -1358,7 +1358,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // A few values, all in sight: what each is called and the value its command takes.
         auto pick = [&](const char* tab, const char* label, const std::string& cmd, const std::string& now, const std::vector<std::pair<const char*, std::string>>& choices) {
             std::vector<Swatch> s;
-            for (const auto& [text, v] : choices) s.push_back({"transparent", cmd + " " + v, v == now, m.t(text)});
+            for (const auto& [text, v] : choices) {
+                static const std::map<std::string, const char*> kTrail = {{"Its own", "#b8a888"}, {"Grenade's", "#8a8a8a"}, {"Rocket's", "#ff9a3c"}, {"Thin", "#d8d0c0"}, {"Smoky", "#9a9a9a"}, {"Plasma, blue", "#4aa3ff"}, {"Lava", "#ff5a1a"},
+                    {"Fuel rod, green", "#5fe04a"}, {"Spiral", "#c08cff"}, {"Light blood", "#d86a5a"}, {"Blood", "#b01818"}, {"Tracer, green", "#a8e04a"}, {"Tracer, orange", "#ffa030"}};
+                const auto tint = kTrail.find(text);
+                const bool trail = tint != kTrail.end() && (cmd == "r_rockettrail" || cmd == "r_grenadetrail");
+                s.push_back({trail ? tint->second : "transparent", cmd + " " + v, v == now, m.t(text)});
+            }
+            for (size_t i = 0; i < choices.size(); i++)  // nothing at all comes first in every row
+                if (!std::strcmp(choices[i].first, "Off") || !std::strcmp(choices[i].first, "None")) std::rotate(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(i), s.begin() + static_cast<std::ptrdiff_t>(i) + 1);
             return words(tab, label, cmd.c_str(), std::move(s));
         };
         // An effect's strength, as a volume control: nothing at the left end, TOP at the right one, and FULL is what reads 100%.
@@ -2643,9 +2651,9 @@ void Screens::Impl::makeMaps(const std::string& typed) {
 
 const std::string& Screens::firstMap() const { return impl_->mapFirst; }
 
-// More names than fit in two lines: one at a time, with an arrow on each side.
+// The names of a folder, too many to show together: one at a time, with an arrow on each side.
 static bool turns(const Opt& o) {
-    return o.swatches.size() > 8 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.look.empty() && s.img.empty() && !s.text.empty(); });
+    return o.swatches.size() > 16 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.look.empty() && s.img.empty() && !s.text.empty(); });
 }
 
 // A row as RML. What was clicked is found by its place in the page and by "n": inc, dec or the number of the button.
@@ -2683,7 +2691,7 @@ static std::string rowRml(const Opt& o) {
         if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
         if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/></glyphs>";
         if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + " style=\"font-family: " + e(s.font) + ";\">" + e(s.font) + "</chip>";
-        if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + e(s.text) + "</chip>";
+        if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + (s.css.empty() || s.css == "transparent" ? "" : "<tint style=\"background-color: " + e(s.css) + ";\"></tint>") + e(s.text) + "</chip>";
         if (s.look.empty() && s.text.empty())
             r += "<swatch" + n + cls({{"on", s.on}}) + " style=\"background-color: " + (s.css.empty() ? "transparent" : e(s.css)) + ";\">" + (s.css == "transparent" ? "×" : "") + "</swatch>";
         r += "</sw>";

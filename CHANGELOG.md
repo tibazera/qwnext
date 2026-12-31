@@ -28,7 +28,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - nQuake simple items and 90 selectable HUD/WAD sets are available in the optional complements pack.
 - Map-scoped `qwnext_complete` packs provide new procedural material interpretations for missing installed-map textures; source art remains untouched.
 - The Modern Gold weapon skins are gone; a config that wore one gets Modern.
-- Settings picks texture sets, HUD pictures and skins by name: buttons for a few, arrows on both sides for many. Extra map textures take one choice for every map and one for the map being played.
+- Settings picks texture sets, HUD pictures and skins by name: buttons for a few, arrows on both sides for more than 16. Off comes first, and each rocket and grenade trail shows its color. Extra map textures take one choice for every map and one for the map being played.
 - Console text automatically becomes chat when it is not a command (`cl_chatmode 2`); `/` forces a command and Ctrl+Enter sends team chat.
 - CSQC honours local sound channels, wire-quantized input angles and module changes to command duration, following the relevant ezQuake updates through December 30.
 
