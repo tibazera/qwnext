@@ -214,6 +214,22 @@ Limites: cada cliente usa o próprio visual padrão, então a cena não é idên
 
 **Toda versão:** gerar a matriz de paridade a partir do código (`help_variables.json` do ezQuake contra os nossos comandos e o importador) e a tabela de desempenho dos três clientes. Só dizemos "melhor" na área em que o teste mostra.
 
+### Abertura, mapa e conexão
+
+Em 31/12/2026, no mesmo computador, em janela de 1920x1080, já com a troca de mapa nova. Medianas em milissegundos; um relógio de fora lê o log de cada cliente. Rodadas com outro jogo aberto foram descartadas.
+
+| Cliente | Abrir (n 4 a 5) | Abrir já no dm3 (n 6 a 7) | Trocar de mapa (n 4 a 5) | Conectar (n 7) |
+|---|---|---|---|---|
+| QSS-M | 429 | 444 | 43 | outro protocolo |
+| QWNext | 485 | 772 | 153 | 672 |
+| ezQuake | 802 | 2069 | 121 | 631 |
+| Ironwail 0.8.2 | 813 | 708 | 38 | outro protocolo |
+| FTE OpenGL | 873 | 1117 | 45 | não medido |
+| FTE Vulkan | 959 | 1426 | 262 | não medido |
+| QWNext com a arte nova | 942 (n 2) | 2439 | 766 (n 2) | não medido |
+
+No QWNext o tempo vai até o último modelo e textura; o mundo aparece um pouco antes (137 na troca, 616 com a arte nova). Conectar só se compara entre QWNext e ezQuake, no mesmo servidor QuakeWorld (mvdsv no WSL, e1m2): Ironwail e QSS-M entraram num servidor NetQuake (1576 e 2561), que tem outro aperto de mão. O FTE não mandou pacote algum com `connect` neste arranjo, causa não encontrada. **Falta vencer:** a troca de mapa e a abertura direto no mapa.
+
 ## 7. O que não fazer
 
 - **Perseguir as 2464 variáveis do ezQuake.** 1120 são de HUD. A meta é o que as configs reais usam.
