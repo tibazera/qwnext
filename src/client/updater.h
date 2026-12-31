@@ -57,7 +57,7 @@ private:
     std::future<std::string> job_;  // "" = done, otherwise what went wrong
 };
 
-// The two archives stay in a staging directory until both have passed SHA-256.
+// The archives stay in a staging directory until all have passed SHA-256.
 class ArtDownload {
 public:
     using Run = std::function<bool(const std::vector<std::string>&, const std::atomic<bool>&)>;

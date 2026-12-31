@@ -1353,3 +1353,9 @@ Watch live matches with score, map and cameras, as on TV. To play, go to Servers
 From another Quake, or from the start = Trazer de outro Quake, ou recomeçar
 Local game = Jogo local
 Select a map = Escolha um mapa
+QWNext remastered = QWNext remasterizado
+nQuake = nQuake
+Console text = Texto no console
+Automatic chat = Chat automático
+Always chat = Sempre chat
+Commands only = Só comandos

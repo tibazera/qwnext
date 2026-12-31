@@ -65,7 +65,7 @@ public:
         if (!port_) { err = "no free port for the local server"; return {}; }
         const std::string portText = std::to_string(port_), address = "127.0.0.1:" + portText;
         const std::vector<const char*> args = {"qwnext", "-basedir", basedir.c_str(), "-game", kMod, "-ip", "127.0.0.1", "-port", portText.c_str(),
-                                               "-nopriority", "-noconinput", "+set", "k_defmap", map.c_str(), "+map", map.c_str()};  // k_defmap: KTX goes there while the server is empty
+                                               "-nopriority", "-noconinput", "-mem", "128", "+set", "k_defmap", map.c_str(), "+map", map.c_str()};  // k_defmap: KTX goes there while the server is empty
         if (!qwserver_start(static_cast<int>(args.size()), args.data(), map.c_str())) { err = "the local server ended with an error: open QWNext again to use it"; return {}; }
         running_ = true;
 

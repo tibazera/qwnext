@@ -19,6 +19,7 @@ tar xzf "$package" -C "$stage" --strip-components=1
 mkdir "$stage/id1"
 cp "$source/pak0.pak" "$stage/id1/"
 [ ! -f "$source/pak1.pak" ] || cp "$source/pak1.pak" "$stage/id1/"
+python3 "$stage/qwnext/import-maps.py" "$source" "$stage"
 mv "$stage" "$target"
 trap - EXIT HUP INT TERM
 printf 'Installed in %s\n' "$target"

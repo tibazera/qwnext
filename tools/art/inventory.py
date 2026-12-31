@@ -34,12 +34,13 @@ def polygon_area(p):
 
 def read_map(bsp):
     """[(name, width, height, pixels, area, faces)] of a version 29 BSP."""
-    if struct.unpack_from("<i", bsp)[0] != 29:
-        raise ValueError("not a BSP29")
+    wide = bsp[:4] == b'BSP2'
+    if struct.unpack_from("<i", bsp)[0] != 29 and not wide:
+        raise ValueError("not a BSP29 or BSP2")
     lumps = [struct.unpack_from("<ii", bsp, 4 + 8 * i) for i in range(15)]
     lump = lambda i: bsp[lumps[i][0]:sum(lumps[i])]
     verts = list(struct.iter_unpack("<3f", lump(3)))
-    edges = list(struct.iter_unpack("<2H", lump(12)))
+    edges = list(struct.iter_unpack("<2I" if wide else "<2H", lump(12)))
     surfedges = [e[0] for e in struct.iter_unpack("<i", lump(13))]
     info = [struct.unpack_from("<i", lump(6), 40 * i + 32)[0] for i in range(len(lump(6)) // 40)]
     tex = lump(2)
@@ -51,7 +52,7 @@ def read_map(bsp):
         name, w, h, mip = struct.unpack_from("<16sIII", tex, off)
         # a texture without a name goes by its place in the file, as in the game
         out.append([name.split(b"\0")[0].decode("latin-1").lower() or "unnamed_%d" % len(out), w, h, tex[off + mip:off + mip + w * h], 0.0, 0])
-    for _, _, first, count, ti, *_ in struct.iter_unpack("<HHiHH4Bi", lump(7)):
+    for _, _, first, count, ti, *_ in struct.iter_unpack("<5i4Bi" if wide else "<HHiHH4Bi", lump(7)):
         poly = [verts[edges[e][0] if e >= 0 else edges[-e][1]] for e in surfedges[first:first + count]]
         out[info[ti]][4] += polygon_area(poly)
         out[info[ti]][5] += 1

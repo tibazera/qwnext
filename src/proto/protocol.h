@@ -63,6 +63,7 @@ struct Usercmd {
     int16_t forward = 0, side = 0, up = 0;
     uint8_t buttons = 0;  // 1 attack, 2 jump
     uint8_t impulse = 0;
+    int msec = -1;  // a CSQC override for this command; -1 uses the send interval
 };
 
 enum Svc : uint8_t {

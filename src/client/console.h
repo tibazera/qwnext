@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,7 @@ public:
     void complete(const std::vector<std::string>& names);
 
     static std::vector<std::string> split(const std::string& line);
+    static bool isChat(const std::string& line, int mode, const std::function<bool(const std::string&)>& known);
     // Quake Cbuf: ';' outside quotes separates commands, "//" outside quotes ends the line.
     static std::vector<std::string> statements(const std::string& line);
 

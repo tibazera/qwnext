@@ -815,7 +815,7 @@ void Session::sendMove() {
     } else {
         f.deltaSequence = -1;
     }
-    if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(opt_.msec), c2);
+    if (demo_ && demoStarted_) demo_->cmd(now(), static_cast<uint8_t>(c2.msec >= 0 ? c2.msec : opt_.msec), c2);
     if (dl_ && dl_->state() == Download::State::Active) {
         // Chunk requests ride in the unreliable part, as ezQuake does (CL_SendChunkDownloadReq).
         for (int i : dl_->due(kChunksPerPacket, static_cast<int64_t>(now() * 1000))) {
@@ -1200,7 +1200,7 @@ void writeDeltaUsercmd(MsgWriter& w, const Usercmd& from, const Usercmd& to, uin
     if (bits & 16) w.s16(to.up);
     if (bits & 32) w.u8(to.buttons);
     if (bits & 64) w.u8(to.impulse);
-    w.u8(msec);
+    w.u8(static_cast<uint8_t>(to.msec >= 0 ? std::clamp(to.msec, 0, 255) : msec));
 }
 
 void LiveSession::setCmd(const Usercmd& c) { s_->setCmd(c); }
@@ -1258,7 +1258,7 @@ PmoveState pmoveState(const SvcParser& p, const PlayerState& s) {
 
 PmoveCmd pmoveCmd(const Usercmd& u, float msec) {
     return {{u.angles[0], u.angles[1], u.angles[2]}, static_cast<float>(u.forward), static_cast<float>(u.side),
-            static_cast<float>(u.up), u.buttons, msec};
+            static_cast<float>(u.up), u.buttons, u.msec >= 0 ? static_cast<float>(u.msec) : msec};
 }
 
 PmoveState predictOwn(const SvcParser& p, const Collision& c, const Solids& solids, const PendingMoves& in, WaterJumps& waterjump) {

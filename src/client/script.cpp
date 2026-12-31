@@ -421,6 +421,7 @@ bool graphicsName(const std::string& name) {
 const std::map<std::string, std::string>& scriptDefaults() {
     static const std::map<std::string, std::string> d = [] {
     std::map<std::string, std::string> all = {
+        {"cl_chatmode", "2"},
         {"demo_dir", ""}, {"log_dir", ""}, {"sshot_dir", ""}, {"match_auto_record", "0"}, {"match_auto_minlength", "30"}, {"match_auto_sshot", "0"}, {"match_auto_logconsole", "0"}, {"match_auto_spectating", "0"},
         {"match_format_solo", "solo/%n - [%M]"}, {"match_format_coop", "coop/%n - [%C_player_coop] - [%M]"}, {"match_format_duel", "duel/%n - %p%v%e - [dmm%D] - [%M]"}, {"match_format_ffa", "ffa/%n - [%C_player_ffa] - [%M]"},
         {"match_format_2on2", "2on2/%n - [%k%v%l] - [%M]"}, {"match_format_3on3", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_4on4", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"}, {"match_format_tdm", "tdm/%n - [%Oon%E_%t%v%e] - [%M]"},

@@ -50,6 +50,7 @@ printf 'download\n' > "$out/qwnext/art-download.txt"
 cp -r "$work/b_qwnext/server" "$out/qwnext/server"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
 cp docs/README-linux.txt "$out/README.txt"
+cp tools/import_maps.py "$out/qwnext/import-maps.py"
 tar czf "$root/dist/qwnext-linux64.tar.gz" -C "$work/pack" qwnext-linux64
 extra=$(ldd "$out/qwnext.x86_64" | grep -vE 'linux-vdso|ld-linux|libc\.so|libm\.so|libvulkan\.so|libdl|libpthread|librt' || true)
 [ -z "$extra" ] || { echo "the program needs more than it should:" >&2; echo "$extra" >&2; exit 1; }

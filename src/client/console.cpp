@@ -2,6 +2,16 @@
 
 namespace qw {
 
+bool Console::isChat(const std::string& line, int mode, const std::function<bool(const std::string&)>& known) {
+    const size_t first = line.find_first_not_of(" \t");
+    if (!mode || first == std::string::npos || line[first] == '/' || line[first] == '\\') return false;
+    const auto words = split(line.substr(first));
+    if (words.empty() || words[0].empty()) return false;
+    std::string name = words[0];
+    for (char& c : name) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return mode == 1 || !known(name);
+}
+
 void Console::print(const std::string& text) {
     if (log) *log += text + "\n";
     size_t i = 0;

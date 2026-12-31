@@ -13,14 +13,14 @@ EXTRAS = "qwnext-arte.zip"
 
 def collect(root):
     groups = {WORLD: [], EXTRAS: []}
-    for folder in ("textures", "env", "maps", "progs", "new", "arsenal"):
+    for folder in ("textures", "env", "maps", "progs", "new", "remaster", "nquake", "arsenal"):
         for path in sorted((root / folder).rglob("*")):
             if not path.is_file():
                 continue
             rel = path.relative_to(root)
             if path.suffix.lower() in (".jpg", ".png", ".tga"):
                 group = WORLD if rel.parent == Path("textures") else EXTRAS
-            elif folder in ("maps", "progs", "new", "arsenal") and path.suffix.lower() in (
+            elif folder in ("maps", "progs", "new", "remaster", "nquake", "arsenal") and path.suffix.lower() in (
                 ".bsp", ".lit", ".mdl", ".md3", ".txt"
             ):
                 group = EXTRAS

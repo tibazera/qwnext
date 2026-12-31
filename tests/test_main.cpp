@@ -1660,7 +1660,7 @@ static void testGallery() {
     qw::Gallery g;
     g.skins["rl"] = {{"rl", "moderno", "Modern", "", 0}, {"rl", "moderno-ouro", "Modern Gold", "", 100}};
     g.skins["player"] = {{"player", "ranger", "Ranger", ""}};
-    g.have = {"progs/v_rock2.mdl|4", "progs/v_rock2.mdl|5", "progs/g_rock2.mdl|2", "progs/player.mdl|4"};
+    g.have = {"progs/v_rock2.mdl|" + std::to_string(qw::kArtSkin), "progs/v_rock2.mdl|" + std::to_string(qw::kArtSkin + 1), "progs/g_rock2.mdl|2", "progs/player.mdl|" + std::to_string(qw::kArtSkin)};
     qw::galleryPlaces("{\n\"classname\" \"worldspawn\"\n}\n{\"classname\" \"info_null\" \"rack\" \"rl\" \"origin\" \"100 0 8\" \"angle\" \"180\"}\n"
                       "{\"rack\" \"player\" \"origin\" \"0 500 0\" \"angle\" \"270\"}{\"rack\" \"nothing\" \"origin\" \"0 0 0\"}{\"area\" \"weapons\" \"origin\" \"1 2 3\"}{\"rack\" \"rl\" \"origin\" \"x\"}{\"rack", g);
     assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180 && qw::gallerySigns(g, true).size() == 3);
@@ -1671,8 +1671,8 @@ static void testGallery() {
         for (size_t i = 0; i < all.size(); i++) if (all[i].model == model && all[i].art == art) return static_cast<int>(i);
         return -1;
     };
-    const int gold = find("progs/v_rock2.mdl", 5);
-    assert(gold >= 0 && std::abs(all[gold].at[0] - 40) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", 4)].at[1] && all[gold].at[2] > all[find("progs/g_rock2.mdl", 2)].at[2] && all[gold].at[2] < 208);  // who looks east sees Quake's on the left, to the north
+    const int gold = find("progs/v_rock2.mdl", qw::kArtSkin + 1);
+    assert(gold >= 0 && std::abs(all[gold].at[0] - 40) < 0.01f && all[gold].at[1] < all[find("progs/v_rock2.mdl", qw::kArtSkin)].at[1] && all[gold].at[2] > all[find("progs/g_rock2.mdl", 2)].at[2] && all[gold].at[2] < 208);  // who looks east sees Quake's on the left, to the north
     for (size_t i = 0; i < all.size(); i++) {  // each is hit from the front, from near and far, and not from behind
         const auto& p = all[i];
         const float yaw = p.yaw * 3.14159265f / 180;
@@ -1687,7 +1687,7 @@ static void testGallery() {
     for (const auto& e : shown) numbers.insert(e.number);
     assert(numbers.size() == shown.size());
     assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
-    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", 4)], g) == "r_playermodel ranger");
+    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", qw::kArtSkin)], g) == "r_playermodel ranger");
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
     // no rack holds more than it has room for
     for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
@@ -2473,6 +2473,14 @@ static void testCsqcHost() {  // tests/csqc/host.qc
     c.buttons = 1;
     h.command(9, c, 13, 1.0);
     assert(c.buttons == 3);  // the module may change what is sent
+    assert(c.msec == -1);
+    qw::Usercmd altered;
+    altered.buttons = 4;
+    h.command(10, altered, 13, 1.0);
+    assert(altered.msec == 23);
+    MsgWriter changedTime;
+    writeDeltaUsercmd(changedTime, Usercmd{}, altered, 13);
+    assert(changedTime.buf.back() == 23 && pmoveCmd(altered, 13).msec == 23);
     qw::Motion m;
     m.frame(p, 1.0, {});
     qw::CsqcFrame f;
@@ -2492,7 +2500,8 @@ static void testCsqcHost() {  // tests/csqc/host.qc
     assert(v.trails.size() == 1 && v.trails[0].flags == 1 && v.trails[0].to[0] == 10);
     assert(p.beams[0].entity > qw::kRdMaxEdicts && p.beams[0].type == 2 && p.beams[0].endTime > 1);
     const auto sounds = h.takeSounds();
-    assert(sounds.size() == 1 && sounds[0].name == "b.wav" && sounds[0].volume == 0.5f && sounds[0].entity < 0 && h.takeSounds().empty());
+    assert(sounds.size() == 2 && sounds[0].name == "b.wav" && sounds[0].volume == 0.5f && sounds[0].entity < 0 && h.takeSounds().empty());
+    assert(sounds[1].name == "local.wav" && sounds[1].channel == -2 && sounds[1].volume == 0.25f && sounds[1].attenuation == 0);
     const float at[3] = {0, 0, 0};
     assert(h.heard(7, 1, "a.wav", 1, 1, at) && !h.heard(8, 1, "a.wav", 1, 1, at));
     p.csqc = &h.module();
@@ -3048,6 +3057,63 @@ static void testOwnView() {
         own.frame(p, *c, in, m);
         assert(own.origin[0] == last[0] && own.origin[2] == last[2]);
     }
+}
+
+static void testGrenadeMover() {
+    const auto world = Collision::load(boxMap());
+    assert(world);
+    const auto root = std::filesystem::temp_directory_path() / "qwnext-grenade-mover";
+    std::filesystem::create_directories(root / "qw/progs");
+    std::vector<uint8_t> model(84);
+    std::memcpy(model.data(), "IDPO", 4);
+    model[76] = 2;
+    std::ofstream(root / "qw/progs/grenade.mdl", std::ios::binary).write(reinterpret_cast<const char*>(model.data()), model.size());
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/test.bsp", "*1", "progs/grenade.mdl"};
+    p.stats[0] = 100;
+    p.validSequence = p.lastSequence = 1;
+    EntityState lift;
+    lift.number = 50; lift.modelindex = 2; lift.origin[2] = 100;
+    p.frames[1].entities.push_back(lift);
+    const Vfs files(root.string(), "qw");
+    qw::EzPredictor ez(p, files, &*world, [](const std::string&) { return std::string("0"); });
+    Motion motion;
+    p.now = 1;
+    motion.frame(p, 1, {});
+    qw::CsqcFrame f;
+    f.motion = &motion;
+    qw::PendingMoves moves;
+    ez.frame(f, moves);
+    MsgWriter message;
+    message.u8(2); message.u8(3);  // projectile record, position/velocity and model
+    for (int value : {0,0,800,0,0,0}) message.s16(value);
+    message.f32(1); message.s16(3); message.s16(0);
+    MsgReader reader(message.buf.data(), message.size());
+    ez.updateEntity(100, reader);
+    const auto initial = ez.frame(f, moves);
+    assert(initial.entities.size() == 1);
+    p.validSequence = p.lastSequence = 2;
+    lift.origin[0] = 4; lift.origin[2] = 104;
+    p.frames[2].entities = {lift};
+    p.now = 1.013;
+    motion.frame(p, 1.013, {});
+    const auto moved = ez.frame(f, moves);
+    assert(moved.entities.size() == 1);
+    assert(std::fabs(moved.entities[0].origin[0] - 4) < 0.1f && std::fabs(moved.entities[0].origin[2] - 104) < 0.1f);
+    p.validSequence = p.lastSequence = 3;
+    lift.origin[0] = 8; lift.origin[2] = 108;
+    p.frames[3].entities = {lift};
+    MsgWriter update;
+    update.u8(2); update.u8(1);
+    for (int value : {64,0,864,0,0,0}) update.s16(value);
+    update.f32(1.026f);
+    MsgReader next(update.buf.data(), update.size());
+    ez.updateEntity(100, next);
+    p.now = 1.026;
+    motion.frame(p, 1.026, {});
+    const auto reconciled = ez.frame(f, moves);
+    assert(std::fabs(reconciled.entities[0].origin[2] - 108) < 0.1f);
+    std::filesystem::remove_all(root);
 }
 
 // The files of a match are named as ezQuake names them, and never leave their folder.
@@ -3822,6 +3888,7 @@ int main() {
     testPlayerMove();
     testMotion();
     testOwnView();
+    testGrenadeMover();
     testWetEffects();
     testRecordedAngles();
     testMatchName();

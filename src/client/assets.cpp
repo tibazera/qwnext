@@ -147,6 +147,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             bool have = look == kArtQuake;
             if (look == kArtRemaster) have = vfs_.read(artFolders(1)[0] + stem + ".md3", true).has_value();
             else if (look == kArtNew) have = findMd3(stem, 2, &folder) && folder != artFolders(1)[0];
+            else if (look == kArtNquake) have = vfs_.read("nquake/" + model, true).has_value() || vfs_.read("nquake/" + stem + ".md3", true).has_value();
             else if (look >= kArtSkin && isBody(model)) have = true;
             else if (look >= kArtSkin) {
                 const WeaponSkin& s = gallery.skins.at(weaponOf(model)).at(static_cast<size_t>(look - kArtSkin));
@@ -427,7 +428,12 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
     };
     if (is({"eyes."}) || (is({"backpack."}) && !art.pack)) return 0;
     if (const auto m = art.models.find(n.substr(0, n.find('.'))); m != art.models.end()) return m->second;
-    if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end() && s->second == "quake") return 0;
+    if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end()) {
+        if (s->second == "quake") return 0;
+        if (s->second == "nquake") return 3;
+        if (s->second == "remastered") return 1;
+        if (s->second == "new") return 2;
+    }
     if (is({"player.", "vwplayer.", "h_player.", "gib"})) return 0;  // shortcut: the new body is parked until it is rebuilt
     return is({"v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
 }
@@ -450,7 +456,7 @@ bool Assets::hasNewBox(const std::string& name) const {
 // Files only, so several threads may read at once.
 Assets::NewArt Assets::artOf(int which) const {
     if (which == kArtDefault) return art;
-    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : 2;
+    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : which == kArtNquake ? 3 : 2;
     NewArt a{n, n, n, n, true};
     for (const auto& [weapon, all] : gallery.skins)
         if (const size_t i = static_cast<size_t>(which - kArtSkin); which >= kArtSkin && i < all.size()) (weapon == "player" ? a.body : a.skins[weapon]) = all[i].id;
@@ -466,8 +472,8 @@ int Assets::lookOf(const std::string& model, bool shown) const {
     if (const auto s = gallery.skins.find(weapon); !id.empty() && s != gallery.skins.end())
         for (size_t i = 0; i < s->second.size(); i++)
             if (const int look = kArtSkin + static_cast<int>(i); s->second[i].id == id && have(look)) return look;
-    const int look = kArtQuake + newArt(model, art), other = look == kArtNew ? kArtRemaster : kArtNew;
-    return have(look) ? look : have(other) ? other : kArtQuake;  // as findMd3: one of ours stands in for the other
+    const int look = kArtQuake + newArt(model, art);
+    return have(look) ? look : kArtQuake;
 }
 
 bool Assets::wear(const NewArt& next) {
@@ -550,9 +556,31 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
             if ((l.mdl = loadMdl(*bytes)) && l.mdl->frameFirstPose.size() >= 143) return l;
     l.mdl.reset();
     const int fresh = newArt(name, art);
-    if (const auto bytes = vfs_.read(name, fresh != 0)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
+    if (const auto bytes = vfs_.read(name, false)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
     const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
     if (!fresh) return l;
+    if (fresh == 3) {
+        Loaded imported;
+        if (const auto bytes = vfs_.read("nquake/" + name, true)) imported.mdl = loadMdl(*bytes);
+        const std::string stem = name.substr(0, name.size() - 4);
+        std::string texture;
+        if (const auto bytes = vfs_.read("nquake/" + stem + ".md3", true))
+            if (auto md3 = loadMd3(*bytes, texture)) imported.mdl = std::move(md3);
+        if (!imported.mdl) imported.mdl = l.mdl;
+        if (!imported.mdl) return l;
+        if (l.mdl) imported.mdl->flags = l.mdl->flags;
+        for (int i = 0; i <= static_cast<int>(imported.mdl->moreSkins.size()); i++) {
+            std::vector<std::string> names;
+            if (i == 0 && !texture.empty()) {
+                const std::string asked = texture.substr(0, texture.find_last_of('.'));
+                names.push_back("nquake/" + asked);
+                names.push_back("nquake/progs/" + asked.substr(asked.find_last_of('/') + 1));
+            }
+            for (const std::string& n : skinNames(name, i)) names.push_back("nquake/" + n);
+            imported.skins.push_back(loadPicture(vfs_, names, art.lumas));
+        }
+        return imported;
+    }
     const std::string stem = name.substr(0, name.size() - 4);
     std::string file, folder;
     const auto worn = art.skins.find(weaponOf(name));
@@ -638,7 +666,7 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
 const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& model, int skin) {
     const auto [it, fresh] = simple_.try_emplace({model, skin, simpleItems, simpleOurs}, -1, std::array<float, 2>{});
     if (!fresh) return it->second;
-    const auto pic = loadSimple(vfs_, model, skin, newArt(model) != 0 ? simpleOurs : 0);
+    const auto pic = loadSimple(vfs_, model, skin, simpleOurs == 3 || newArt(model) != 0 ? simpleOurs : 0);
     if (!pic) return it->second;
     MdlModel m;
     m.flags = kMdlSpriteFlag;

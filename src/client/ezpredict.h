@@ -83,6 +83,8 @@ private:
         double born = 0, until = 0; // ours only: on our clock
         Vec error{};                // of what is shown, fading away
         Vec shown{};
+        int ground = 0;
+        Vec groundOrigin{};
     };
     struct Command { int sequence = 0; Usercmd cmd; float seconds = 0; double sent = 0; };
     struct Saved { int sequence = 0; unsigned revision = 0; WeaponState s; };
@@ -97,6 +99,7 @@ private:
     void kind(Flight& f);
     Vec at(const Flight& f, double time) const;
     void bounce(Flight& f, float dt) const;
+    void ride(Flight& f) const;
     bool blocked(const Vec& a, const Vec& b, Vec* hit = nullptr) const;
     bool adopt(Flight& theirs);
     void replay(const PendingMoves& moves);

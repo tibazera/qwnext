@@ -61,8 +61,9 @@ uint32_t textureLimit(int wanted, uint64_t videoMemory) {  // dm3 in the new art
 }
 
 std::vector<std::string> artFolders(int art) {
-    if (art == 2) return {"new/", "", "remaster/"};
-    return {"remaster/", "", "new/"};
+    if (art == 3) return {"nquake/"};
+    if (art == 2) return {"new/"};
+    return {"remaster/", ""};
 }
 
 Picture shrink(const Picture& p, uint32_t width) {
@@ -111,6 +112,11 @@ std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int 
     if (dot == std::string::npos || dot <= slash) return std::nullopt;
     const std::string stem = model.substr(slash, dot - slash), end = stem + "_" + std::to_string(skin), name = "simple_" + end;
     if (stem == "player" || stem == "eyes") return std::nullopt;
+    if (ours == 3) {
+        for (const std::string& folder : {std::string("nquake/textures/models/"), std::string("nquake/textures/bmodels/"), std::string("nquake/textures/")})
+            if (auto pic = decode(vfs, folder + name)) return pic;
+        return std::nullopt;
+    }
     const std::string mine = "textures/qwnext/";
     std::vector<std::string> places = {mine + "sign_" + end, mine + name, (stem.rfind("b_", 0) == 0 ? "textures/bmodels/" : "textures/models/") + name, "textures/" + name};
     if (ours == 2) std::swap(places[0], places[1]);

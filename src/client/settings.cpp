@@ -135,7 +135,7 @@ bool Settings::setModelArt(const std::string& text) {
     const std::string model = text.substr(0, sp), art = text.substr(sp + 1);
     if (!skinId(model)) return false;
     if (art == "off") modelArt.erase(model);
-    else if (art == "quake" || art == "remastered" || art == "new") modelArt[model] = art == "quake" ? 0 : art == "new" ? 2 : 1;
+    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake") modelArt[model] = art == "quake" ? 0 : art == "new" ? 2 : art == "nquake" ? 3 : 1;
     else return false;
     return true;
 }
@@ -223,7 +223,7 @@ Settings Settings::parse(const std::string& text) {
         } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
-        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2")) *art = value[0] - '0';
+        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3")) *art = value[0] - '0';
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
@@ -435,7 +435,7 @@ std::string Settings::lines() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
-        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : " new\n");
+        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : art == 3 ? " nquake\n" : " new\n");
         b += "ruleset " + ruleset + "\ngl_simpleitems " + (simpleItems ? "1" : "0") + "\ngl_simpleitems_size " + std::to_string(simpleSize) + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";

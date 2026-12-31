@@ -20,6 +20,7 @@ entity spinner, gun;
 entity() spawn = #14;
 void(entity e, string m) setmodel = #3;
 void(entity e, float chan, string name, float vol, float att) sound = #8;
+void(string name, optional float channel, optional float volume) localsound = #177;
 float(string name) cvar = #45;
 float(string name, optional float queryonly) getmodelindex = #200;
 void() clearscene = #300;
@@ -53,7 +54,7 @@ void(float api, string engine, float version) CSQC_Init =
 
 float(vector to, float delta) CSQC_Parse_SetAngles = { return to_y == 45; };
 
-void() CSQC_Input_Frame = { if (input_buttons == 1) input_buttons = 3; };
+void() CSQC_Input_Frame = { if (input_buttons == 1) input_buttons = 3; if (input_buttons == 4) input_timelength = 0.0235; };
 
 float(float ent, float chan, string name, float vol, float att, vector org, float pitch, float flags) CSQC_Event_Sound = { return ent == 7 && name == "a.wav"; };
 
@@ -71,6 +72,7 @@ void(float w, float h, float notmenu) CSQC_UpdateView =
 	trailparticles(particleeffectnum("TR_ROCKET"), spinner, '0 0 0', '10 0 0');
 	te_lightning2(spinner, '0 0 0', '100 0 0');
 	sound(spinner, 1, "b.wav", 0.5, 1);
+	localsound("local.wav", -2, 0.25);
 	setproperty(11, getproperty(11) + '0 0 10');
 	setproperty(33, '0 90 0');
 	addentities(1);

@@ -253,7 +253,7 @@ void EzPredictor::readFlight(int entity, MsgReader& r) {
     if (fields & 4) for (float& x : f.angles) x = r.angle();
     if (fields & 8) f.owner = r.u16();
     if (fields & 16) { Vec start; place(start); }
-    if (fields & 1) f.resting = f.grenade && length(f.vel) < 1;
+    if (fields & 1) { f.resting = f.grenade && length(f.vel) < 1; f.ground = 0; }
     for (const Vec* v : {&f.org, &f.vel})
         for (float x : *v) if (!std::isfinite(x)) throw ProtocolError("EZCSQC: projectile nowhere");
     if (!std::isfinite(f.time)) throw ProtocolError("EZCSQC: projectile at no time");
@@ -274,7 +274,7 @@ void EzPredictor::readFlight(int entity, MsgReader& r) {
         }
         const Vec was = f.grenade ? old.org : at(old, server()), is = f.grenade ? f.org : at(f, server());
         f.error = add(add(f.error, was), is, -1);
-        if (length(f.error) > 64) f.error = {};
+        if (old.ground || length(f.error) > 64) f.error = {};  // easing a carried sample would put it inside the mover
     }
     *it = f;
 }
@@ -486,6 +486,7 @@ void EzPredictor::bounce(Flight& f, float dt) const {  // MOVETYPE_BOUNCE
         const Vec to = add(f.org, f.vel, left);
         if (!world_ || solids_.ents.empty()) { f.org = to; break; }
         const Collision::Trace t = world_->traceLine(solids_.ents, f.org.data(), to.data());
+        if (t.startsolid || t.allsolid) return;  // a mover overtook this sample; wait for the next authoritative position
         std::copy(t.endpos, t.endpos + 3, f.org.begin());
         if (t.fraction >= 1) break;
         left *= 1 - t.fraction;
@@ -494,10 +495,35 @@ void EzPredictor::bounce(Flight& f, float dt) const {  // MOVETYPE_BOUNCE
         if (n[2] > 0.7f && std::fabs(dot(f.vel, n)) < 60 * gravity / 800) {
             f.resting = true;
             f.vel = {};
+            if (t.ent > 0 && static_cast<size_t>(t.ent) < solids_.numbers.size()) {
+                f.ground = solids_.numbers[static_cast<size_t>(t.ent)];
+                std::copy_n(solids_.ents[static_cast<size_t>(t.ent)].origin, 3, f.groundOrigin.begin());
+            }
             return;
         }
     }
     f.vel[2] -= 0.5f * dt * gravity;
+}
+
+void EzPredictor::ride(Flight& f) const {
+    if (!world_ || !f.resting) return;
+    if (f.ground) {
+        const auto it = std::find(solids_.numbers.begin(), solids_.numbers.end(), f.ground);
+        if (it == solids_.numbers.end()) { f.ground = 0; f.resting = false; return; }
+        const auto& mover = solids_.ents[static_cast<size_t>(it - solids_.numbers.begin())];
+        for (int k = 0; k < 3; k++) {
+            f.org[k] += mover.origin[k] - f.groundOrigin[k];
+            f.groundOrigin[k] = mover.origin[k];
+        }
+        return;
+    }
+    Vec from = f.org, to = f.org;
+    from[2] += 0.125f; to[2] -= 1;
+    const auto trace = world_->traceLine(solids_.ents, from.data(), to.data());
+    if (trace.ent > 0 && trace.normal[2] > 0.7f && static_cast<size_t>(trace.ent) < solids_.numbers.size()) {
+        f.ground = solids_.numbers[static_cast<size_t>(trace.ent)];
+        std::copy_n(solids_.ents[static_cast<size_t>(trace.ent)].origin, 3, f.groundOrigin.begin());
+    } else if (trace.fraction == 1) f.resting = false;
 }
 
 void EzPredictor::burst(Flight& f, const Vec& hit) {
@@ -515,6 +541,7 @@ void EzPredictor::fly(float dt) {
     const double time = server();
     for (Flight& f : flights_) {
         if (f.ended) continue;
+        if (f.grenade) ride(f);
         if (f.grenade)
             for (double left = std::min(time - f.time, 0.5); left > 0; left -= 0.05) bounce(f, static_cast<float>(std::min(left, 0.05)));
         if (f.grenade) f.time = std::max(f.time, time);

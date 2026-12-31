@@ -32,7 +32,7 @@ sealed class Setup : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         Controls.Add(new Label { Text = "QWNext", Font = new Font("Segoe UI", 21, FontStyle.Bold), Bounds = new Rectangle(20, 10, 550, 45) });
-        Controls.Add(new Label { Text = "Escolha a pasta do Quake. O instalador copia o pak0.pak e o pak1.pak, se disponível, para uma instalação limpa.", Bounds = new Rectangle(24, 56, 550, 43) });
+        Controls.Add(new Label { Text = "Escolha a pasta do Quake. O instalador copia os PAKs originais e seus mapas, inclusive de PAK/PK3, para uma instalação limpa.", Bounds = new Rectangle(24, 56, 550, 43) });
         AddFolder("Pasta do Quake", source, 105);
         AddFolder("Destino do QWNext (pasta nova ou vazia)", target, 174);
         target.Text = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QWNext");
@@ -167,6 +167,7 @@ sealed class Setup : Form
             Directory.CreateDirectory(data);
             File.Copy(first, Path.Combine(data, "pak0.pak"));
             if (File.Exists(second)) File.Copy(second, Path.Combine(data, "pak1.pak"));
+            ImportMaps(Path.GetFileName(id1).Equals("id1", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Path.GetFullPath(id1)) : source, stage);
             File.WriteAllText(Path.Combine(stage, "qwnext", "art-download.txt"), "download\n");
             if (Directory.Exists(root)) Directory.Delete(root, false);
             Directory.Move(stage, root);
@@ -174,5 +175,58 @@ sealed class Setup : Form
         } finally {
             if (Directory.Exists(stage)) Directory.Delete(stage, true);
         }
+    }
+
+    public static int ImportMaps(string source, string target)
+    {
+        int count = 0;
+        foreach (string game in new[] { "", "id1", "qw", "ezquake", "ktx", "qwnext", "qwnext-ktx" }) {
+            string folder = Path.Combine(source, game);
+            if (!Directory.Exists(folder)) continue;
+            Action<string, Stream, long> copy = (name, input, size) => {
+                name = name.Replace('\\', '/').ToLowerInvariant();
+                string ext = Path.GetExtension(name);
+                if (!(name.StartsWith("maps/") && (ext == ".bsp" || ext == ".lit" || ext == ".ent" || ext == ".vis")) && !(name.StartsWith("locs/") && ext == ".loc")) return;
+                if (name.Contains("..") || name.Contains(":") || size < 0 || size > 256L * 1024 * 1024) throw new InvalidDataException("Mapa inválido: " + name);
+                string dest = Path.Combine(target, "qw", name.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                using (var output = File.Create(dest)) {
+                    byte[] buffer = new byte[65536];
+                    while (size > 0) {
+                        int n = input.Read(buffer, 0, (int)Math.Min(size, buffer.Length));
+                        if (n <= 0) throw new EndOfStreamException("Mapa incompleto: " + name);
+                        output.Write(buffer, 0, n); size -= n;
+                    }
+                }
+                count++;
+            };
+            var archives = Directory.GetFiles(folder);
+            Array.Sort(archives, StringComparer.OrdinalIgnoreCase);
+            foreach (string archive in archives) {
+                if (Path.GetExtension(archive).Equals(".pak", StringComparison.OrdinalIgnoreCase)) {
+                    CheckPak(archive);
+                    using (var file = new BinaryReader(File.OpenRead(archive))) {
+                        file.ReadUInt32(); uint at = file.ReadUInt32(), size = file.ReadUInt32();
+                        for (uint i = 0; i < size / 64; i++) {
+                            file.BaseStream.Position = at + i * 64;
+                            string name = System.Text.Encoding.ASCII.GetString(file.ReadBytes(56)).Split('\0')[0];
+                            uint offset = file.ReadUInt32(), length = file.ReadUInt32();
+                            if ((long)offset + length > file.BaseStream.Length) throw new InvalidDataException("PAK incompleto: " + archive);
+                            file.BaseStream.Position = offset; copy(name, file.BaseStream, length);
+                        }
+                    }
+                } else if (Path.GetExtension(archive).Equals(".pk3", StringComparison.OrdinalIgnoreCase)) {
+                    using (var zip = ZipFile.OpenRead(archive))
+                        foreach (var entry in zip.Entries) using (var input = entry.Open()) copy(entry.FullName, input, entry.Length);
+                }
+            }
+            foreach (string sub in new[] { "maps", "locs" }) {
+                string dir = Path.Combine(folder, sub);
+                if (!Directory.Exists(dir)) continue;
+                foreach (string file in Directory.GetFiles(dir, "*", SearchOption.AllDirectories))
+                    using (var input = File.OpenRead(file)) copy(sub + "/" + file.Substring(dir.Length + 1).Replace('\\', '/'), input, input.Length);
+            }
+        }
+        return count;
     }
 }

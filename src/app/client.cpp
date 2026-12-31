@@ -15,6 +15,7 @@
 #endif
 
 #include "app/win_keys.h"
+#include "app/frame_wait.h"
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
@@ -776,6 +777,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
+        "ready", "notready", "break", "kill",
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
@@ -2917,11 +2919,11 @@ int main(int argc, char** argv) {
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "r_newart" || settings.newArt(c)) {  // all four at once, or one
             const std::string v = rest();
-            if (v == "0" || v == "1" || v == "2") {
+            if (v == "0" || v == "1" || v == "2" || v == "3") {
                 for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
                     if (c == "r_newart" || c == k) *settings.newArt(k) = v[0] - '0';
                 saveSettings();
-            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) or 2 (new)");
+            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) 2 (new) or 3 (nQuake)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
@@ -2938,7 +2940,7 @@ int main(int argc, char** argv) {
         } else if (c == "model_art") {  // what the museum writes: one model with a look of its own
             const std::string v = rest();
             if (v == "off" ? (settings.modelArt.clear(), true) : settings.setModelArt(v)) saveSettings();
-            else console.print("model_art MODEL quake | remastered | new | off   (v_axe, s_spike, armor...); model_art off forgets them all");
+            else console.print("model_art MODEL quake | nquake | remastered | new | off   (v_axe, s_spike, armor...); model_art off forgets them all");
             for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : " new"));
         } else if (c == "gl_simpleitems_size") {
             const float v = std::strtof(rest().c_str(), nullptr);
@@ -3544,6 +3546,7 @@ int main(int argc, char** argv) {
         screens->setTestOffer(!std::filesystem::exists(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", ec));
     }
     while (!quit) {
+        const auto loopBegin = Clock::now();
         followArt();
         if (updater) followUpdate();
         int most = settings.maxFps;
@@ -3563,7 +3566,7 @@ int main(int argc, char** argv) {
                 // the server hears from us at even steps whatever the limit is. A fifth of a millisecond is not worth a round.
                 const double send = playing() && session->active() && cvarInt("cl_steadysend") ? session->untilSend() * 1e9 : -1;
                 sendOnly = send > 0 && send + 200000 < static_cast<double>(next - now);
-                SDL_DelayPrecise(sendOnly ? static_cast<Uint64>(send) : next - now);
+                qw::waitFrameUntil(sendOnly ? now + static_cast<Uint64>(send) : next);
             }
             if (!sendOnly) next = qw::nextDue(next, now, slice);
         }
@@ -3692,7 +3695,20 @@ int main(int argc, char** argv) {
                 if (ctrl && ev.key.key == SDLK_C && !console.input.empty()) SDL_SetClipboardText(console.input.c_str());
                 if ((ctrl && ev.key.key == SDLK_V) || ((ev.key.mod & SDL_KMOD_SHIFT) && ev.key.key == SDLK_INSERT))
                     if (char* text = SDL_GetClipboardText()) { console.insert(text); SDL_free(text); }
-                if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) runText(console.submit());
+                if (ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) {
+                    std::string line = console.submit();
+                    const bool connected = (session && session->active()) || (demo && demo->live());
+                    const auto known = [&](const std::string& n) {
+                        return std::find(kCommands.begin(), kCommands.end(), n) != kCommands.end() || kSameHere.contains(n) ||
+                               settings.aliases.contains(n) || aliases.contains(n) || cvar(n).has_value() || settings.cvars().contains(n);
+                    };
+                    if (connected && !blank(line) && (ctrl || qw::Console::isChat(line, cvarInt("cl_chatmode"), known))) runCommand({ctrl ? "say_team" : "say", line});
+                    else {
+                        const size_t first = line.find_first_not_of(" \t");
+                        if (first != std::string::npos && (line[first] == '/' || line[first] == '\\') && line.compare(first, 2, "//")) line.erase(first, 1);
+                        runText(line);
+                    }
+                }
                 if (ev.key.key == SDLK_UP) console.historyUp();
                 if (ev.key.key == SDLK_DOWN) console.historyDown();
                 if (ev.key.key == SDLK_TAB) {  // the first word: commands, variables and aliases; then what that command takes
@@ -6031,7 +6047,7 @@ int main(int argc, char** argv) {
         if (const double ms = std::chrono::duration<double, std::milli>(Clock::now() - f0).count(); selftest > 0 && ms > 8)
             std::printf("qwnext: slow frame at %.2f s: %.0f ms (loop %.0f, ui %.0f, present %.0f), page %s\n", wall, ms, std::chrono::duration<double, std::milli>(f1 - f0).count(),
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");
-        if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - f0).count());
+        if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
     if (session) session->finish();

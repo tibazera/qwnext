@@ -99,7 +99,10 @@ void CsqcHost::command(int sequence, Usercmd& c, int msec, double now) {
     held_ = {sequence, c, static_cast<float>(msec)};
     publish(now);
     if (const int f = vm_.function("CSQC_Input_Frame"); f && inputState(sequence) && m_.run(f)) {
-        if (const int at = g("input_angles"); at >= 0) copy(vm_.v(at).data(), c.angles);
+        if (const int at = g("input_timelength"); at >= 0 && vm_.f(at) != msec / 1000.0f)
+            c.msec = std::clamp(whole(vm_.f(at) * 1000), 0, 255);
+        if (const int at = g("input_angles"); at >= 0)
+            for (int k = 0; k < 3; k++) c.angles[k] = (whole(std::round(vm_.f(at + k) * (65536.0f / 360))) & 65535) * (360.0f / 65536);
         if (const int at = g("input_movevalues"); at >= 0) {
             const Vec v = vm_.v(at);
             auto part = [](float x) { return static_cast<int16_t>(std::clamp(whole(x), -32768, 32767)); };
@@ -108,9 +111,10 @@ void CsqcHost::command(int sequence, Usercmd& c, int msec, double now) {
         if (const int at = g("input_buttons"); at >= 0) c.buttons = static_cast<uint8_t>(std::clamp(whole(vm_.f(at)), 0, 255));
         if (const int at = g("input_impulse"); at >= 0) c.impulse = static_cast<uint8_t>(std::clamp(whole(vm_.f(at)), 0, 255));
     }
-    commands_[sequence & kUpdateMask] = {sequence, c, static_cast<float>(msec)};
+    commands_[sequence & kUpdateMask] = {sequence, c, static_cast<float>(c.msec >= 0 ? c.msec : msec)};
     held_ = {sequence + 1, c, 0};
     held_.cmd.impulse = 0;
+    held_.cmd.msec = -1;
 }
 
 bool CsqcHost::inputState(int sequence) {
@@ -561,6 +565,10 @@ void CsqcHost::addBuiltins() {
         sound(x, whole(m.f(arg(1))), volume < 0 ? std::string() : m.s(arg(2)), volume, m.f(arg(4)), o);
     });
     on(483, [=, this](Vm& m) { sound(0, 0, m.s(arg(1)), m.f(arg(2)), m.f(arg(3)), m.v(arg(0))); });
+    on(177, [=, this](Vm& m) {
+        sound(-1, m.argc() > 1 ? whole(m.f(arg(1))) : 0, m.s(arg(0)),
+              m.argc() > 2 ? std::clamp(m.f(arg(2)), 0.0f, 1.0f) : 1.0f, 0, {});
+    });
 }
 
 }  // namespace qw

@@ -15,6 +15,17 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **Fixed**
 - Quad and pentagram outlines are thinner and stay clear of the bloom.
+- Grenades predicted by EZCSQC follow the horizontal and vertical movement of the platform they rest on.
+- Sub-millisecond frame caps use an absolute deadline instead of a mandatory operating-system sleep; capped selftest timing includes the wait.
+- The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
+
+**Art and console**
+- QWLeague is the default menu; weapon appearance choices use names without thumbnails.
+- Original, nQuake, QWNext remastered and New model choices have separate sources. Missing New/nQuake assets fall back to the original instead of another art pack.
+- nQuake simple items and 90 selectable HUD/WAD sets are available in the optional complements pack.
+- Map-scoped `qwnext_complete` packs provide new procedural material interpretations for missing installed-map textures; source art remains untouched.
+- Console text automatically becomes chat when it is not a command (`cl_chatmode 2`); `/` forces a command and Ctrl+Enter sends team chat.
+- CSQC honours local sound channels, wire-quantized input angles and module changes to command duration, following the relevant ezQuake updates through December 30.
 
 ## 0.1.5
 

@@ -561,16 +561,6 @@ struct Screens::Impl {
             weaponIcons[w.id] = "game:" + (!skin.empty() && files && files(skin) ? skin : "textures/hud/" + std::string(w.id) + ".png");
         }
     }
-    // The picture of a weapon's skin ("" = the look all the weapons have); none for one that has no picture.
-    std::vector<std::string> gunPicture(const std::string& weapon, const std::string& skin, int look) const {
-        static const std::map<std::string, const char*> kWad = {{"sg", "shotgun"}, {"ssg", "sshotgun"}, {"ng", "nailgun"}, {"sng", "snailgun"}, {"gl", "rlaunch"}, {"rl", "srlaunch"}, {"lg", "lightng"}};
-        if (skin == "quake" || (skin.empty() && !look)) {
-            const auto it = kWad.find(weapon);
-            return it == kWad.end() ? std::vector<std::string>{} : std::vector<std::string>{std::string("wad0:inv_") + it->second};
-        }
-        const std::string path = skin.empty() ? "textures/hud/" + weapon + ".png" : "arsenal/" + weapon + "/" + skin + "/icon.png";
-        return files && files(path) ? std::vector<std::string>{"game:" + path} : std::vector<std::string>{};
-    }
     std::string armorClass;  // green/yellow/red/""
     Display display;
     std::string page = "home";  // menu page (set by the document itself)
@@ -1441,7 +1431,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return step("time", label, now.empty() ? m.t("As without it") : now, "", "edit " + cmd + " " + now);
         };
         auto art = [&](const char* label, const std::string& cmd, int v) {
-            return pick("mundo", label, cmd, std::to_string(v), {{"Quake's own", "0"}, {"Remastered", "1"}, {"New", "2"}});
+            return pick("mundo", label, cmd, std::to_string(v), {{"Original Quake", "0"}, {"nQuake", "3"}, {"QWNext remastered", "1"}, {"New", "2"}});
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
             std::vector<Swatch> s;
@@ -1546,9 +1536,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
-                for (int n = 0; n < 3; n++)
+                for (int n : {0, 3, 1, 2})
                     s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
-                                 m.t(n == 2 ? "New" : n ? "Remastered" : "Quake's own")});
+                                 m.t(n == 3 ? "nQuake" : n == 2 ? "New" : n ? "QWNext remastered" : "Original Quake")});
                 return s;
             }()),
             mapColors("Water", 0),
@@ -1754,7 +1744,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
-            pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}}),
+            pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}, {"nQuake", "3"}}),
             art("Items", "r_newart_items", settings.newItems),
             words("mundo", "Player model of my own", "r_playermodel", [&] {
                 const std::string now = var("r_playermodel");
@@ -1839,6 +1829,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
                  {{"Axe", "axe"}, {"SG", "sg"}, {"SSG", "ssg"}, {"NG", "ng"}, {"SNG", "sng"}, {"GL", "gl"}, {"RL", "rl"}, {"LG", "lg"}}),
             toggle("interface", "Tell others when I am", "cl_chatstatus", var("cl_chatstatus") != "0", "On", "Off"),
+            pick("interface", "Console text", "cl_chatmode", var("cl_chatmode"), {{"Automatic chat", "2"}, {"Always chat", "1"}, {"Commands only", "0"}}),
             pick("interface", "Hold back too many messages", "cl_floodprot", var("cl_floodprot"), {{"Off", "0"}, {"On", "1"}}),
             toggle("interface", "Colors in messages I send", "cl_sayfilter_coloredtext", var("cl_sayfilter_coloredtext") == "0", "Kept", "Removed"),
             toggle("interface", "Map and players on the taskbar", "cl_window_caption", var("cl_window_caption") != "0", "On", "Off"),
@@ -2004,13 +1995,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         // Arsenal: the look of all the weapons, then a row for each with every skin it has in sight. One not earned yet can be
         // chosen; the hint says what is missing, and the common look shows until then.
-        m.findIcons(settings.weaponSkins);
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Quake's own", "Remastered", "New"};
-            for (int i = 0; i < 3; i++) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
+            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "New", "nQuake"};
+            for (int i : {0, 3, 1, 2}) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
-            o.back().hint = m.t(settings.newWeapons ? "The look of every weapon. Below, one can have another." : "Everything is Quake's own: the choices below wait until this is Remastered or New.");
+            o.back().hint = m.t("The look of every weapon. Below, one can have another.");
         }
         if (m.museum) {
             std::erase_if(o, [](const Opt& row) { return (row.cmd == "crosshairimage" || row.cmd == "gl_consolefont") && row.swatches.empty(); });  // no pictures in this folder
@@ -2018,7 +2008,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Quake's own"), "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Original Quake"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext remastered"), "", 0}, {w.id, "new", m.t("New"), "", 0}};
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);
@@ -2028,9 +2018,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 if (worn != settings.weaponSkins.end() && all[i].id == worn->second) at = i;
             const int have = m.frags.contains(w.id) ? m.frags.at(w.id) : 0;
             std::vector<Swatch> s;
-            for (size_t i = 0; i < n; i++) s.push_back({"transparent", std::string("weapon_skin ") + w.id + " " + all[i].id, i == at, m.t(all[i].name) + (have < all[i].frags ? "  " + std::to_string(have) + "/" + std::to_string(all[i].frags) : ""), have < all[i].frags, "", "gun", "DejaVu Sans", m.gunPicture(w.id, i == 0 ? "" : all[i].id, settings.newWeapons)});
+            for (size_t i = 0; i < n; i++) s.push_back({"transparent", std::string("weapon_skin ") + w.id + " " + all[i].id, i == at, m.t(all[i].name) + (have < all[i].frags ? "  " + std::to_string(have) + "/" + std::to_string(all[i].frags) : ""), have < all[i].frags});
             Opt row = words("arsenal", w.name, "", std::move(s));
-            if (m.hasArt) row.icon = m.weaponIcons[w.id];
             if (have < all[at].frags) row.hint = m.t("Locked") + ": " + std::to_string(have) + " / " + std::to_string(all[at].frags) + " frags";
             else if (!all[at].author.empty()) row.hint = m.t("Author") + ": " + all[at].author;
             o.push_back(std::move(row));
@@ -2134,7 +2123,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
             {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood"}},
             {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "ignore_no_weapon", "ignore_not_enough_ammo"}},
-            {"chat", "What you send", {"cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
+            {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
             {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
             {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},

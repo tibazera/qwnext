@@ -21,12 +21,13 @@ std::filesystem::path anyCase(const std::filesystem::path& dir, const std::strin
 // What is ours in the Quake folder: textures, models, configs. Searched after the mod of the server and before qw.
 inline constexpr const char* kOwnFolder = "qwnext";
 
-// The optional release is mounted as a pair, using the same ZIP reader as .pk3 packs.
+// Optional archives use the same ZIP reader as .pk3 packs; each is pinned by size and SHA-256.
 inline constexpr const char* kArtFolder = "arte-v2";
 struct ArtPack { const char* name; uintmax_t size; const char* sha256; };
 inline constexpr ArtPack kArtPacks[] = {
     {"qwnext-arte.zip", 767822623, "13e714942697833b7b773a2a7aa889e4e0c9c226e17b492a1be248d0ebd02dfc"},
     {"qwnext-texturas.zip", 1802566933, "957a85a4358e455c7e09b2f69bb17d7b0bb96cfef847bc3ec969b290f608f523"},
+    {"qwnext-complementos.zip", 868337291, "ba87f7bc629a871ba8ae905cb807d94433dd59622f3dcd20e029c5aca3525cc2"},
 };
 bool artInstalled(const std::filesystem::path& own);
 

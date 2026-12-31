@@ -73,7 +73,7 @@ struct Settings {
     float sensitivity = 3;  // mouse look, Quake "sensitivity" (degrees = pixels * sensitivity * 0.022)
     static bool parseSensitivity(const std::string& text, float& out);  // a number 0.1..50
     std::string language = "en";  // UI language: en (as written) or pt-BR (ui/lang/pt-BR.txt)
-    std::string menuTheme = "cinematica";  // ui/themes/NAME/menu.rml (cinematica, esports, industrial, qwleague); "classico" = ui/rml/menu.rml
+    std::string menuTheme = "qwleague";  // ui/themes/NAME/menu.rml; "classico" = ui/rml/menu.rml
     std::string uiFont = "DejaVu Sans";    // text font of the UI: a family from ui/fonts/text (file stem before "-")
     std::string team, skin;                // userinfo team (4 chars, name rules) and skin (safe skin name), empty = none
     int topColor = 0, bottomColor = 0;     // userinfo topcolor / bottomcolor, 0..kLastColor (Quake "color TOP BOTTOM")
