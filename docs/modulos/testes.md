@@ -84,6 +84,9 @@ Para o custo de um efeito, compare o tempo de GPU: `qwnext-view ... --bench` com
 
 Jogando, o `--selftest` imprime três linhas `smooth` (nossa visão, outros jogadores, entidades): quantos passos mediu, em quantos a coisa ficou parada tendo velocidade, e quanto cada passo fugiu da velocidade. Serve com adversários andando (`qwnext-spectate --play` no mesmo servidor). `cl_nolerp 1` mostra o caso ruim: 97% parados. A linha `selftest` traz os tempos de quadro (mediana, 99%, 99,9%, pior); o pior inclui o redimensionamento da janela que o roteiro faz.
 
+### Todas as abas das configurações
+`cfg_menu ABA` abre uma seção (`jogador`, `mundo`, `hud`...). Percorra todas numa execução só, com mapa e com os pacotes de arte instalados: `--selftest 30 --selftest-do "1:map e1m2" --selftest-do "6:cfg_menu mundo" --selftest-do "7:cfg_menu hud"`..., uma vez com `--validation`. Precisa terminar em `PASS`, sem `slow frame` acima de 100 ms. Em 31/12/2026 isso reproduziu o travamento do menu de HUD, que só acontecia depois de abrir Mapa e modelos. Com `--capped`, a linha `selftest` não conta o tempo com o menu aberto.
+
 ## 4. CI (`.github/workflows/ci.yml`)
 
 > Em 2026-12-24 a CI não está rodando: a última execução verde é de 2026-12-18, e hoje os jobs nem começam por falha de pagamento ou limite de gastos no GitHub. Até voltar, os testes são locais.

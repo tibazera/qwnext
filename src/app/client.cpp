@@ -1831,7 +1831,8 @@ int main(int argc, char** argv) {
             if (w.size() > 1 && w[1] == "refresh") { packs = qw::texturePacks(*vfs); screens->setTexturePacks(packs); }
             else if (w.size() > 1 && !map.empty()) {
                 const std::string name = qw::lowerName(w[1]);
-                if (name != "off" && name != "default" && qw::packFolder(packs, map, name, "").empty()) console.print("texturepack: there is no textures/packs/" + map + "/" + name);
+                const auto has = [&](const qw::TexturePack& p) { return p.name == name && (map == "all" || p.map == map || p.map == "all"); };  // for every map: each one's own folder of that name
+                if (name != "off" && name != "default" && std::none_of(packs.begin(), packs.end(), has)) console.print("texturepack: there is no textures/packs/" + map + "/" + name);
                 else setVar("r_texturepack_" + map, name == "default" ? "" : name);
             } else {
                 console.print("usage: texturepack NAME|off|default [MAP|all]   (texturepack refresh looks for new ones)");
@@ -2691,7 +2692,7 @@ int main(int argc, char** argv) {
         } else if (c == "cfg_menu") {
             menu.open = true;
             console.open = false;
-            screens->showSettings("cfgs");
+            screens->showSettings(w.size() > 1 ? w[1] : "cfgs");
         } else if (c == "cfg_import") {  // the system's window to choose a file; the answer comes later, from any thread
             static const SDL_DialogFileFilter kCfg[] = {{"Quake config", "cfg"}};
             SDL_ShowOpenFileDialog([](void* to, const char* const* files, int) {
@@ -6047,7 +6048,7 @@ int main(int argc, char** argv) {
         if (const double ms = std::chrono::duration<double, std::milli>(Clock::now() - f0).count(); selftest > 0 && ms > 8)
             std::printf("qwnext: slow frame at %.2f s: %.0f ms (loop %.0f, ui %.0f, present %.0f), page %s\n", wall, ms, std::chrono::duration<double, std::milli>(f1 - f0).count(),
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");
-        if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
+        if ((timedemo || selftest > 0) && worldUp && !(capped && menu.open)) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
     if (session) session->finish();

@@ -58,7 +58,6 @@ struct Swatch {
     std::string img = {};   // the picture that is the button
     std::string look = {};  // "letters" (a charset's), "mark" (a crosshair) or "font" (its name written in it)
     std::string font = "DejaVu Sans";
-    std::vector<std::string> pics = {};  // look "hud" (a set of HUD pictures) and "gun" (a weapon skin): side by side over the text
     std::string name = {};  // of the colour: the row says which one is on
     bool operator==(const Swatch&) const = default;
 };
@@ -71,6 +70,12 @@ std::vector<std::vector<TextRun>> runsOf(const std::vector<std::string>& lines, 
 std::vector<std::vector<TextRun>> consoleTail(const Console& console) {
     const auto& all = console.lines();
     return runsOf({all.begin(), all.end()}, "#c8d0d8");
+}
+// A set's folder as a name: hud_wad_qwgfx14_3f36e7 is "qwgfx14".
+std::string setName(std::string s) {
+    for (const char* before : {"hud_", "wad_"}) if (s.rfind(before, 0) == 0) s.erase(0, 4);
+    if (const size_t at = s.rfind('_'); at != std::string::npos && at && s.size() - at == 7 && s.find_first_not_of("0123456789abcdef", at + 1) == std::string::npos) s.resize(at);
+    return s;
 }
 // What stands before the cursor: of a long line, the end, so that the cursor is always in sight.
 std::string consoleHead(const Console& console) {
@@ -463,7 +468,6 @@ struct Screens::Impl {
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
     std::vector<Screens::Config> configs;
     std::string configLoaded;
-    std::map<std::string, std::vector<std::string>> hudSamples;  // hud_pictures: where RmlUi finds some of the set
     std::vector<std::string> bodies;
     bool museum = false;  // its map is here
     bool testOffer = false;
@@ -1214,23 +1218,7 @@ void Screens::showSettings(const std::string& tab) {
     m.optsFresh = 4;
 }
 
-void Screens::setHudPictures(std::vector<std::string> names) {
-    Impl& m = *impl_;
-    m.hudPictures = std::move(names);
-    m.hudSamples.clear();
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
-    for (const std::string& set : m.hudPictures)
-        for (const char* pic : {"sb_armor3", "num_1", "num_0", "face1", "sb_rocket", "inv2_srlaunch", "inv2_sshotgun", "inv2_nailgun"}) {
-            if (set == "original") { m.hudSamples[set].push_back(std::string("wad0:") + pic); continue; }
-            for (const char* ext : {".png", ".tga"})
-                if (const std::string path = "textures/" + set + "/" + pic + ext; auto b = m.files ? m.files(path) : std::nullopt) {
-                    m.hudSamples[set].push_back("game:" + path);
-                    ahead.emplace_back(path, std::move(*b));
-                    break;
-                }
-        }
-    m.ui->prefetch(std::move(ahead), 0);
-}
+void Screens::setHudPictures(std::vector<std::string> names) { impl_->hudPictures = std::move(names); }
 void Screens::setCharsets(std::vector<std::string> names) {
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
     for (const std::string& n : names)
@@ -1423,7 +1411,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
         auto wear = [&](const char* label, const char* cmd, const std::string& now) {
             std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t("Their own")}};
-            for (const auto& [name, file] : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name, false, "", "gun", "DejaVu Sans", {file}});
+            for (const auto& [name, file] : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name});
             return words("time", label, cmd, std::move(s));
         };
         auto power = [&](const char* label, const std::string& cmd) {
@@ -1633,7 +1621,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p.rfind("hud_", 0) == 0 ? p.substr(4) : p, false, "", "hud", "DejaVu Sans", m.hudSamples[p]});
+                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : setName(p)});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -1948,24 +1936,20 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),
         };
         if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
-        {   // the player's sets of map textures, a row for each map that has any, under the art of the map
+        {   // the player's sets of map textures, under the art of the map: one choice for every map and one for the map being played
             std::vector<Opt> rows;
-            std::vector<std::string> maps;
-            for (const TexturePack& p : m.packs)
-                if (std::find(maps.begin(), maps.end(), p.map) == maps.end()) maps.push_back(p.map);
-            std::stable_partition(maps.begin(), maps.end(), [&](const std::string& map) { return map == "all"; });
-            for (const std::string& map : maps) {
+            const std::string here = hud ? lowerName(std::filesystem::path(hud->map).stem().string()) : std::string(), all = var("r_texturepack_all");
+            for (const std::string& map : {std::string("all"), here}) {
                 const bool any = map == "all";
-                const std::string now = var("r_texturepack_" + map), all = var("r_texturepack_all");
+                std::vector<std::string> names;
+                for (const TexturePack& p : m.packs)
+                    if ((any || p.map == map || p.map == "all") && std::find(names.begin(), names.end(), p.name) == names.end()) names.push_back(p.name);
+                if (map.empty() || names.empty()) continue;
+                const std::string now = var("r_texturepack_" + map);
                 std::vector<Swatch> s = {{"transparent", "texturepack off " + map, now == "off" || (now.empty() && (any || all.empty() || all == "off")), m.t("None")}};
                 if (!any && !all.empty() && all != "off") s.push_back({"transparent", "texturepack default " + map, now.empty(), m.t("As every map")});
-                for (const TexturePack& p : m.packs)
-                    if (p.map == map) {
-                        std::vector<std::string> pics;
-                        for (const std::string& f : p.pictures) pics.push_back("game:" + f);
-                        s.push_back({"transparent", "texturepack \"" + p.name + "\" " + map, now == p.name, p.name, false, "", "gun", "DejaVu Sans", pics});
-                    }
-                rows.push_back(words("mundo", any ? "My textures, on every map" : "My textures", "texturepack", std::move(s)));
+                for (const std::string& name : names) s.push_back({"transparent", "texturepack \"" + name + "\" " + map, now == name, name == "qwnext_complete" ? "QWNext" : name});
+                rows.push_back(words("mundo", any ? "Extra textures, on every map" : "Extra textures", "texturepack", std::move(s)));
                 if (!any) rows.back().label += ": " + map;
             }
             rows.push_back(step("mundo", "Folders of map textures", m.t("Look again"), "", "texturepack refresh"));
@@ -2665,6 +2649,11 @@ void Screens::Impl::makeMaps(const std::string& typed) {
 
 const std::string& Screens::firstMap() const { return impl_->mapFirst; }
 
+// More names than fit in two lines: one at a time, with an arrow on each side.
+static bool turns(const Opt& o) {
+    return o.swatches.size() > 8 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.look.empty() && s.img.empty() && !s.text.empty(); });
+}
+
 // A row as RML. What was clicked is found by its place in the page and by "n": inc, dec or the number of the button.
 static std::string rowRml(const Opt& o) {
     const auto e = [](std::string t) {
@@ -2685,17 +2674,19 @@ static std::string rowRml(const Opt& o) {
     r += "</div>";
     if (!o.wide) r += "<span class=\"cfg-cmd\">" + e(o.cmd) + "</span>";
     r += "<div class=\"cfg-ctl\">";
-    for (size_t i = 0; i < o.swatches.size(); i++) {
+    const size_t count = o.swatches.size();
+    const bool turn = turns(o);
+    if (turn) {
+        const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
+        const size_t at = on == o.swatches.end() ? 0 : static_cast<size_t>(on - o.swatches.begin());
+        r += "<button n=\"" + std::to_string((at + count - 1) % count) + "\" class=\"step\">◀</button><span class=\"cfg-value turn\">" + e(o.swatches[at].text) + "  (" + std::to_string(at + 1) + "/" +
+             std::to_string(count) + ")</span><button n=\"" + std::to_string((at + 1) % count) + "\" class=\"step\">▶</button>";
+    }
+    for (size_t i = 0; i < count && !turn; i++) {
         const Swatch& s = o.swatches[i];
         const std::string n = " n=\"" + std::to_string(i) + "\"";
-        const bool gun = s.look == "gun";
-        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"hud", s.look == "hud"}, {"seg", s.look == "seg"}}) + ">";
+        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"seg", s.look == "seg"}}) + ">";
         if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
-        if (gun || s.look == "hud") {
-            r += "<hudset" + n + cls({{"gun", gun}, {"locked", s.locked}, {"on", s.on}}) + "><pics>";
-            for (const std::string& p : s.pics) r += "<piece><img src=\"" + e(p) + "\"/></piece>";
-            r += "</pics><b>" + e(s.text) + "</b></hudset>";
-        }
         if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/></glyphs>";
         if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + " style=\"font-family: " + e(s.font) + ";\">" + e(s.font) + "</chip>";
         if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + e(s.text) + "</chip>";
@@ -2905,10 +2896,13 @@ bool Screens::optionsShown() const {
         const Opt& o = impl_->opts[i];
         Rml::Element* row = host->GetChild(static_cast<int>(i));
         Rml::ElementList all;
-        row->GetElementsByTagName(all, "sw");
-        if (all.size() != o.swatches.size()) return false;
+        row->GetElementsByTagName(all, turns(o) ? "button" : "sw");
+        if (all.size() != (turns(o) ? 2 : o.swatches.size())) return false;
         const Rml::Element* v = row->QuerySelector(".cfg-value, .toggle, .cfg-edit");
-        if (v ? v->GetInnerRML() != Rml::StringUtilities::EncodeRml(o.value) : !o.value.empty()) return false;
+        if (turns(o)) {
+            const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
+            if (!v || v->GetInnerRML().rfind(Rml::StringUtilities::EncodeRml((on == o.swatches.end() ? o.swatches.front() : *on).text), 0) != 0) return false;
+        } else if (v ? v->GetInnerRML() != Rml::StringUtilities::EncodeRml(o.value) : !o.value.empty()) return false;
     }
     return true;
 }

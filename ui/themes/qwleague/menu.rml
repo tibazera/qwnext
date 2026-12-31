@@ -156,9 +156,9 @@ icon.i-down { decorator: image(i-down contain); }
 #page seg:hover { background-color: #ff5a3c; }
 #page seg.none.on { background-color: #858590; }
 #page swatch { border-radius: 4dp; }
-#page hudset, #page #cfg .cfg-ctl glyphs { border: 1dp #2a2a33; border-radius: 8dp; background-color: #1d1d24; }
-#page hudset:hover, #page #cfg .cfg-ctl glyphs:hover { border-color: #3a3a45; }
-#page hudset.on, #page #cfg .cfg-ctl glyphs.on { border-color: #ff3b1f; }
+#page #cfg .cfg-ctl glyphs { border: 1dp #2a2a33; border-radius: 8dp; background-color: #1d1d24; }
+#page #cfg .cfg-ctl glyphs:hover { border-color: #3a3a45; }
+#page #cfg .cfg-ctl glyphs.on { border-color: #ff3b1f; }
 #page #unsaved { background-color: #f5b4001a; border: 1dp #f5b40060; border-left: 3dp #f5b400; border-radius: 8dp; }
 #page #unsaved span { color: #f7d98a; }
 #page .cf-row { border-radius: 8dp; background-color: #1d1d24; border-left: 3dp #3a3a45; }

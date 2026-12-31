@@ -38,6 +38,7 @@ seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: bor
 seg.on { background-color: #ff8c1a; }
 seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
+.cfg-row.wide .cfg-value.turn { flex: 0 0 400dp; width: 400dp; }
 .cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
@@ -52,20 +53,6 @@ seg.none.on { background-color: #ffffff60; }
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
 .cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
-.cfg-row.wide sw.hud { flex: 0 0 336dp; width: 336dp; }
-hudset { display: block; box-sizing: border-box; width: 328dp; margin-left: 8dp; padding: 6dp; background-color: #3a3f46; border: 2dp #ffffff28; cursor: pointer; }
-hudset:hover { border-color: #ffffffa0; }
-hudset.on { border-color: #ff8c1a; }
-hudset pics { display: flex; justify-content: space-between; align-items: center; height: 32dp; overflow: hidden; }
-hudset piece { display: block; height: 32dp; }
-hudset img { height: 32dp; width: auto; }
-hudset.gun { width: 160dp; }
-hudset.gun pics { justify-content: center; height: 44dp; }
-hudset.gun piece { height: 44dp; }
-hudset.gun img { height: 44dp; max-width: 144dp; }
-hudset.locked { opacity: 0.45; }
-hudset b { display: block; margin-top: 4dp; font-size: 14dp; line-height: 18dp; text-align: center; color: #ffffffd0; }
-hudset.on b { color: #ffffff; font-weight: bold; }
 #cfg .cfg-ctl chip.font { font-size: 16dp; }
 #cfg .cfg-ctl glyphs:hover { border-color: #ffffffa0; }
 #cfg .cfg-ctl glyphs.on { border-color: #ff8c1a; }

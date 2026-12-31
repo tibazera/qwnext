@@ -87,7 +87,7 @@ O `Overlay` é desenhado no mesmo passo de renderização, depois da cena. O pip
 
 A geometria vai para buffers host-visible, que crescem com `vkDeviceWaitIdle` quando falta espaço. Como só há um quadro em voo, dá para sobrescrever esses buffers a cada quadro.
 
-As texturas de overlay (`createOverlayTexture` e `releaseOverlayTexture`) têm pool próprio e sampler linear, e não são afetadas pela troca de mapa. O slot 0 é o branco 1x1, que nunca é liberado. O limite é de 1024 texturas (`ponytail:`).
+As texturas de overlay (`createOverlayTexture` e `releaseOverlayTexture`) têm pool próprio e sampler linear, e não são afetadas pela troca de mapa. O slot 0 é o branco 1x1, que nunca é liberado. O limite é de 1024 texturas (`ponytail:`). O pool tem 1024 lugares e o RmlUi não devolve uma imagem ao trocar de página: listas longas no menu não usam miniaturas. Se faltar lugar, a imagem só é destruída depois de `idle()`; um `vkQueueSubmit2` que falha marca `idleFailed_`, para o uso seguinte dar erro em vez de esperar para sempre por uma fence.
 
 Agora o renderizador aceita quadros sem mundo carregado: ele limpa a tela e desenha só o overlay. É o caso do menu antes de abrir qualquer mapa. Por isso, `drawWorld` foi dividido em `drawScene` + overlay.
 

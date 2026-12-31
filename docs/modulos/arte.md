@@ -83,8 +83,8 @@ qwnext/textures/packs/dm3/classica hd/
 qwnext/textures/packs/all/limpa/       em qualquer mapa
 ```
 
-Dentro da pasta, cada imagem (`.png`, `.tga` ou `.jpg`) tem o nome da textura no mapa; `*lava1` vira `#lava1`, e `NOME_luma` é o brilho. `preview.png`, se houver, é a foto no menu; sem ela aparecem as duas primeiras. No Linux, use nomes em minúsculas. Também vale dentro de `.pak` e `.pk3`.
+Dentro da pasta, cada imagem (`.png`, `.tga` ou `.jpg`) tem o nome da textura no mapa; `*lava1` vira `#lava1`, e `NOME_luma` é o brilho. O menu mostra só o nome. No Linux, use nomes em minúsculas. Também vale dentro de `.pak` e `.pk3`.
 
-**Menu:** Mundo, "My textures: dm3". Uma linha por mapa que tem conjuntos; "Look again" acha pastas novas sem reiniciar. **Console:** `texturepack NOME|off|default [MAPA|all]`, `texturepack` lista. Fica salvo em `r_texturepack_MAPA` e `r_texturepack_all`; o do mapa vence.
+**Menu:** Mapa e modelos, "Extra textures, on every map" e, com um mapa carregado, "Extra textures: dm3". A escolha geral usa a pasta de mesmo nome de cada mapa ou a de `packs/all`; "Look again" acha pastas novas sem reiniciar. **Console:** `texturepack NOME|off|default [MAPA|all]`, `texturepack` lista. Fica salvo em `r_texturepack_MAPA` e `r_texturepack_all`; o do mapa vence.
 
 O que o conjunto não tem vem da escolha normal (`r_newart_world`), inclusive a original do Quake. Trocar carrega o mapa de novo, sem sair do servidor.
