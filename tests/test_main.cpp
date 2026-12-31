@@ -3329,6 +3329,10 @@ static void testNewArt() {
         assert(k.castLine("f3") == "viewer_broadcast" && k.castLine("h").empty() && k.castKeys("viewer_broadcast") == "f3");
         assert(k.castLine("a").empty() && k.castKeys("autotrack").empty() && k.binds.size() == 3);
     }
+    {  // the empty "New" look became the remastered
+        const Settings n = Settings::parse("r_newart_world 2\nr_newart_items 3\nmodel_art armor new\nweapon_skin rl new\n");
+        assert(n.newWorld == 1 && n.newItems == 3 && n.modelArt.at("armor") == 1 && n.weaponSkins.at("rl") == "remastered");
+    }
     const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());
     assert(d.newWorld && d.newWeapons && d.newItems && d.newPlayers && Settings::parse("gfx_preset qwnext\nfov 100\n").newWorld);
     assert(!old.newWorld && !old.newWeapons && old.newItems && !old.newPlayers && !again.newWorld && again.newItems && !again.newPlayers);

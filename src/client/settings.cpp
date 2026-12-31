@@ -125,7 +125,7 @@ bool Settings::setWeaponSkin(const std::string& text) {
     if (sp == std::string::npos) return false;
     const std::string weapon = text.substr(0, sp), id = text.substr(sp + 1);
     if (!skinId(id) || std::none_of(weapons().begin(), weapons().end(), [&](const WeaponSet& w) { return weapon == w.id; })) return false;
-    if (id == "qwnext") weaponSkins.erase(weapon); else weaponSkins[weapon] = id == "moderno-ouro" ? "moderno" : id;  // Modern Gold is retired: the same gun, unpainted
+    if (id == "qwnext") weaponSkins.erase(weapon); else weaponSkins[weapon] = id == "moderno-ouro" ? "moderno" : id == "new" ? "remastered" : id;  // Modern Gold is retired: the same gun, unpainted
     return true;
 }
 
@@ -135,7 +135,7 @@ bool Settings::setModelArt(const std::string& text) {
     const std::string model = text.substr(0, sp), art = text.substr(sp + 1);
     if (!skinId(model)) return false;
     if (art == "off") modelArt.erase(model);
-    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake") modelArt[model] = art == "quake" ? 0 : art == "new" ? 2 : art == "nquake" ? 3 : 1;
+    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake") modelArt[model] = art == "quake" ? 0 : art == "nquake" ? 3 : 1;  // "new" had no models: it is the remastered now
     else return false;
     return true;
 }
@@ -223,7 +223,7 @@ Settings Settings::parse(const std::string& text) {
         } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
-        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3")) *art = value[0] - '0';
+        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3")) *art = value == "2" ? 1 : value[0] - '0';  // 2 was the empty "New"
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);

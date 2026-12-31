@@ -167,7 +167,6 @@ const char* optionHint(const std::string& cmd) {
         {"sys_inactivesleep", "Uses less of the PC while you are in another window."},
         {"match_auto_record", "A demo of each match, saved by itself in qwnext/demos."},
         {"match_auto_sshot", "A picture of the scoreboard at the end of each match."},
-        {"r_newart_players", "New uses the body in qwnext/new, if there is one; else Quake's own."},
         {"r_newart_items", "Armor, health, ammo and powerups on the map."},
         {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
         {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
@@ -1437,7 +1436,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return step("time", label, now.empty() ? m.t("As without it") : now, "", "edit " + cmd + " " + now);
         };
         auto art = [&](const char* label, const std::string& cmd, int v) {
-            return pick("mundo", label, cmd, std::to_string(v), {{"Original Quake", "0"}, {"nQuake", "3"}, {"QWNext remastered", "1"}, {"New", "2"}});
+            return pick("mundo", label, cmd, std::to_string(v), {{"Original Quake", "0"}, {"nQuake", "3"}, {"QWNext remastered", "1"}});
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
             std::vector<Swatch> s;
@@ -1542,9 +1541,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
-                for (int n : {0, 3, 1, 2})
+                for (int n : {0, 3, 1})
                     s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
-                                 m.t(n == 3 ? "nQuake" : n == 2 ? "New" : n ? "QWNext remastered" : "Original Quake")});
+                                 m.t(n == 3 ? "nQuake" : n ? "QWNext remastered" : "Original Quake")});
                 return s;
             }()),
             mapColors("Water", 0),
@@ -2001,8 +2000,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // chosen; the hint says what is missing, and the common look shows until then.
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "New", "nQuake"};
-            for (int i : {0, 3, 1, 2}) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
+            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "", "nQuake"};
+            for (int i : {0, 3, 1}) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t("The look of every weapon. Below, one can have another.");
         }
@@ -2012,7 +2011,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Original Quake"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext remastered"), "", 0}, {w.id, "new", m.t("New"), "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Original Quake"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext remastered"), "", 0}};
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);

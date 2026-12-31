@@ -2628,8 +2628,8 @@ int main(int argc, char** argv) {
             if (it == presets.end()) { console.print("usage: gfx_preset fastest | fast | competitive | faithful | clear | medium | eyecandy | higheyecandy | maximum"); return; }
             for (const char* st : {"fx_amount 1", "fx_size 1", "fx_time 1", "r_shaftalpha 1", "gl_powerupshells 0"}) runCommand(qw::Console::split(st));  // what only some of them change
             for (const std::string& st : qw::Console::statements(it->second)) {
-                if (st.find("r_newart 1") != std::string::npos) {  // with new art: the remastered or the new, whichever is worn stays
-                    if (!(settings.newWorld | settings.newWeapons | settings.newItems | settings.newPlayers)) runCommand({"r_newart", "2"});
+                if (st.find("r_newart 1") != std::string::npos) {  // with new art: whichever is worn stays
+                    if (!(settings.newWorld | settings.newWeapons | settings.newItems | settings.newPlayers)) runCommand({"r_newart", "1"});
                 } else runCommand(qw::Console::split(st));
             }
             if (settings.renderScale > 100) runCommand({"renderscale", "100"});  // drawing larger than the window is a choice apart: no preset inherits it
@@ -2939,9 +2939,9 @@ int main(int argc, char** argv) {
             const std::string v = rest();
             if (v == "0" || v == "1" || v == "2" || v == "3") {
                 for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
-                    if (c == "r_newart" || c == k) *settings.newArt(k) = v[0] - '0';
+                    if (c == "r_newart" || c == k) *settings.newArt(k) = v == "2" ? 1 : v[0] - '0';  // 2, the empty "New", is the remastered now
                 saveSettings();
-            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) 2 (new) or 3 (nQuake)");
+            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) or 3 (nQuake)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
@@ -2958,8 +2958,8 @@ int main(int argc, char** argv) {
         } else if (c == "model_art") {  // what the museum writes: one model with a look of its own
             const std::string v = rest();
             if (v == "off" ? (settings.modelArt.clear(), true) : settings.setModelArt(v)) saveSettings();
-            else console.print("model_art MODEL quake | nquake | remastered | new | off   (v_axe, s_spike, armor...); model_art off forgets them all");
-            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : " new"));
+            else console.print("model_art MODEL quake | nquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
+            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : " nquake"));
         } else if (c == "gl_simpleitems_size") {
             const float v = std::strtof(rest().c_str(), nullptr);
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }

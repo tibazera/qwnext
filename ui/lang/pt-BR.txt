@@ -1079,7 +1079,6 @@ The time of day before each message. = A hora antes de cada mensagem.
 Uses less of the PC while you are in another window. = Usa menos do PC enquanto você está em outra janela.
 A demo of each match, saved by itself in qwnext/demos. = Uma demo de cada partida, salva sozinha em qwnext/demos.
 A picture of the scoreboard at the end of each match. = Uma foto do placar no fim de cada partida.
-New uses the body in qwnext/new, if there is one; else Quake's own. = Novo usa o corpo de qwnext/new, se houver; senão, o do Quake.
 Armor, health, ammo and powerups on the map. = Armaduras, vida, munição e poderes no mapa.
 Weak = Fraco
 My configs = Minhas configs

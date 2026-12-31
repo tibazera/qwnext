@@ -51,7 +51,8 @@ const Rack* rackOf(const std::string& id) {
 }
 std::string skinsOf(const std::string& model) { return model == kPlayerModel ? "player" : weaponOf(model); }
 std::vector<int> looksOf(const std::string& model, const Gallery& g) {
-    std::vector<int> arts = model == kPlayerModel ? std::vector<int>{kArtQuake} : std::vector<int>{kArtQuake, kArtNquake, kArtRemaster, kArtNew};
+    std::vector<int> arts = model == kPlayerModel ? std::vector<int>{kArtQuake} : std::vector<int>{kArtQuake, kArtNquake, kArtRemaster};
+    if (model == kBolt) arts.push_back(kArtNew);  // our own lightning
     if (const auto s = g.skins.find(skinsOf(model)); s != g.skins.end())
         for (size_t i = 0; i < std::min(kGallerySkins, s->second.size()); i++) arts.push_back(kArtSkin + static_cast<int>(i));
     return arts;

@@ -21,11 +21,11 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - A folder with more than 64 charsets, crosshairs or player skins is listed by name, so it cannot fill the texture pool either.
 - Map and models opens without a pause of more than a second.
 - The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
-- Local Maphub sessions enable KTX practice so the entrance triggers open the descent doors before a match starts.
 
 **Art and console**
 - QWLeague is the default menu; weapon appearance choices use names without thumbnails.
-- Original, nQuake, QWNext remastered and New model choices have separate sources. Missing New/nQuake assets fall back to the original instead of another art pack.
+- Original, nQuake and QWNext remastered model choices have separate sources. Missing nQuake assets fall back to the original instead of another art pack.
+- The empty New look is gone from the menu; a config that wore it gets QWNext remastered, and so do graphics presets chosen from the original art.
 - nQuake simple items and 90 selectable HUD/WAD sets are available in the optional complements pack.
 - Map-scoped `qwnext_complete` packs provide new procedural material interpretations for missing installed-map textures; source art remains untouched.
 - A broadcast has keys of its own (Settings, Watch and demos, Broadcast keys): your binds rest while it is on screen and come back when you play.
