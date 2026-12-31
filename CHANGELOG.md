@@ -32,6 +32,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - A folder with more than 64 charsets, crosshairs or player skins is listed by name, so it cannot fill the texture pool either.
 - Map and models opens without a pause of more than a second.
 - The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
+- Local Maphub sessions enable KTX practice so the descent doors open before a match starts; the portal label now reads QWNext.
 
 **Art and console**
 - QWLeague is the default menu; weapon appearance choices use names without thumbnails.
