@@ -59,7 +59,7 @@ struct Swatch {
     std::string text = {};  // a word to pick in place of a colour
     bool locked = false;    // a weapon skin still to be earned
     std::string img = {};   // the picture that is the button
-    std::string look = {};  // "letters" (a charset's), "mark" (a crosshair) or "font" (its name written in it)
+    std::string look = {};  // "letters" (a charset's), "mark" (a crosshair), "skin" (the front of a player's, with its name) or "font" (its name written in it)
     std::string font = "DejaVu Sans";
     std::string name = {};  // of the colour: the row says which one is on
     bool operator==(const Swatch&) const = default;
@@ -480,7 +480,7 @@ struct Screens::Impl {
     std::string artState;
     int artPercent = 0;
     bool artVisible = false;
-    std::vector<std::string> skinFiles;  // the names in skins/
+    std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
     std::string quitText = "Quit";
@@ -1178,7 +1178,18 @@ std::string Screens::presetName(const std::string& id) const {
 }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
-void Screens::setSkins(std::vector<std::string> names) { impl_->skinFiles = std::move(names); }
+void Screens::setSkins(std::vector<std::string> names) {
+    impl_->skinFiles.clear();
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
+    for (const std::string& n : names)
+        for (const char* ext : {".png", ".tga", ".jpg"})
+            if (auto b = impl_->files ? impl_->files("skins/" + n + ext) : std::nullopt) {
+                impl_->skinFiles.push_back({n, "game:skins/" + n + ext});
+                ahead.emplace_back("skins/" + n + ext, std::move(*b));
+                break;
+            }
+    if (impl_->skinFiles.size() <= kMostPictures) impl_->ui->prefetch(std::move(ahead), 256);  // shown in a small button
+}
 void Screens::setTexturePacks(std::vector<TexturePack> packs) { impl_->packs = std::move(packs); }
 void Screens::setSkies(std::vector<std::string> names) { impl_->skies = std::move(names); }
 void Screens::setCrosshairs(std::vector<std::string> names) {
@@ -1410,9 +1421,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
         auto wear = [&](const char* label, const char* cmd, const std::string& now) {
-            std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t("Their own")}};
-            for (const std::string& name : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name});
-            return words("time", label, cmd, std::move(s));
+            const bool mine = !std::strcmp(cmd, "skin");
+            std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t(mine ? "Default" : "Their own")}};
+            const bool many = m.skinFiles.size() > kMostPictures;
+            for (const auto& [name, file] : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name, false, many ? "" : file, many ? "" : "skin"});
+            if (mine) {  // the others may have files that this folder lacks: any name can be typed
+                const bool listed = now.empty() || std::any_of(s.begin(), s.end(), [](const Swatch& w) { return w.on; });
+                s.insert(s.begin() + 1, {"transparent", "edit skin " + now, !listed, listed ? m.t("Type a name") : now});
+            }
+            return words(mine ? "jogador" : "time", label, cmd, std::move(s));
         };
         auto power = [&](const char* label, const std::string& cmd) {
             const std::string now = var(cmd);
@@ -1473,7 +1490,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         std::vector<Opt> o = {
             step("jogador", "Name", settings.sendName(), "", "edit name " + settings.name),
             step("jogador", "Team", settings.team.empty() ? m.t("None") : settings.team, "", "edit team " + settings.team),
-            step("jogador", "Skin", settings.skin.empty() ? m.t("Default") : settings.skin, "", "edit skin " + settings.skin),
+            wear("Skin", "skin", settings.skin),
             colors("jogador", "Shirt color", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
             colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
@@ -2687,9 +2704,9 @@ static std::string rowRml(const Opt& o) {
     for (size_t i = 0; i < count && !turn; i++) {
         const Swatch& s = o.swatches[i];
         const std::string n = " n=\"" + std::to_string(i) + "\"";
-        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"seg", s.look == "seg"}}) + ">";
+        r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"skin", s.look == "skin"}, {"seg", s.look == "seg"}}) + ">";
         if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
-        if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/></glyphs>";
+        if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"skin", s.look == "skin"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/>" + (s.look == "skin" ? "<b>" + e(s.text) + "</b>" : "") + "</glyphs>";
         if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + " style=\"font-family: " + e(s.font) + ";\">" + e(s.font) + "</chip>";
         if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + (s.css.empty() || s.css == "transparent" ? "" : "<tint style=\"background-color: " + e(s.css) + ";\"></tint>") + e(s.text) + "</chip>";
         if (s.look.empty() && s.text.empty())

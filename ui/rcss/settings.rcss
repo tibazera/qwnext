@@ -46,11 +46,16 @@ seg.none.on { background-color: #ffffff60; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
 tint { display: inline-block; width: 10dp; height: 10dp; margin-right: 8dp; border-radius: 5dp; }  /* the colour of a trail */
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
-#cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
+#cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; position: relative; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
 #cfg .cfg-ctl glyphs.letters { width: 328dp; height: 46dp; }
 #cfg .cfg-ctl glyphs.letters img { display: block; width: 324dp; height: 336dp; margin-top: -84dp; }
 #cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
 #cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
+/* A player's skin: the front, the left half of the sheet, over its name. */
+#cfg .cfg-ctl glyphs.skin { width: 104dp; height: 88dp; background-color: #24282e; }
+#cfg .cfg-ctl glyphs.skin img { display: block; width: 200dp; height: 130dp; margin-top: -6dp; }
+#cfg .cfg-ctl glyphs.skin b { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 20dp; line-height: 20dp; font-size: 12dp; text-align: center; white-space: nowrap; overflow: hidden; color: #ffffff; background-color: #000000c0; }
+.cfg-row.wide sw.skin { flex: 0 0 112dp; width: 112dp; min-width: 0; }
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
 .cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
