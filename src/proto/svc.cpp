@@ -431,6 +431,7 @@ void SvcParser::parseServerData(MsgReader& r) {
     levelname = r.str();
     for (float& v : movevars) v = r.f32();
     models.assign(1, "");
+    allModels = false;
     staticSounds.clear();
     statNumbers.fill(0);
     statTexts.clear();
@@ -480,6 +481,7 @@ void SvcParser::parseList(MsgReader& r, bool isModels, bool shortCount) {
     int next = r.u8();
     if (next) next = static_cast<int>((n & 0xff00) + static_cast<size_t>(next));
     if (isModels) {
+        allModels = next == 0;
         if (ev_.modellistDone) ev_.modellistDone(next);
     } else if (ev_.soundlistDone) {
         ev_.soundlistDone(next);

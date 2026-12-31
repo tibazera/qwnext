@@ -4345,6 +4345,16 @@ int main(int argc, char** argv) {
                 continue;
             }
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
+            // A recording starts with its player connecting, and each map with its models named in several messages: that wait is
+            // not worth seeing again, so the clock goes from record to record until all are known. At most 5 s, and once for each map.
+            if (!timedemo && !film && !held && !demo->live() && !demo->arriving() && !demo->paused()) {
+                static int told = -1;  // the map whose models are known
+                const qw::SvcParser& ps = demo->parser();
+                if (demo->time() == 0) told = -1;
+                for (const double from = demo->time(); demo->ok() && !demo->finished() && !ps.allModels && ps.servercount != told && demo->time() < from + 5;)
+                    if (!demo->advance(std::max(0.0, demo->nextTime() - demo->time()))) break;
+                if (ps.models.size() >= 2) told = ps.servercount;
+            }
             if (!demo->arriving() && !demo->advance(timedemo ? demo->nextTime() - demo->time() : held ? 0 : demo->live() ? dt : dt * speed * demoSpeed)) {
                 const std::string why = (demo->live() ? "" : sourceLabel.substr(5) + ": ") + demo->error();  // the menu names the file (A7)
                 const std::string locked = demo->live() && (why.find("asks for a password") != std::string::npos || why.find("Bad password") != std::string::npos) ? demoFile.substr(4) : "";

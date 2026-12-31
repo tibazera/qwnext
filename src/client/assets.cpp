@@ -110,11 +110,20 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     return p;
 }
 
+// What addModel hands to the renderer, made on any thread.
+void Assets::stage(Loaded& l) const {
+    if (!l.mdl) return;
+    auto pic = [&](size_t k) { return k < l.skins.size() && l.skins[k] ? &*l.skins[k] : nullptr; };
+    l.ready.push_back(r_.stageModel(*l.mdl, palette_, pic(0)));
+    for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
+}
+
 void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
     stop_ = true;
     prepared_ = {};  // waits for a load that was still running to leave
     arrived_.reset();
     coming_.clear();  // so do these
+    late_.clear();
     reading_ = {};
     stop_ = false;
     read_.clear();
@@ -175,9 +184,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             Loaded l = readModel(names_[i]);
             if (l.mdl) {
                 weld(*l.mdl);
-                auto pic = [&](size_t k) { return k < l.skins.size() && l.skins[k] ? &*l.skins[k] : nullptr; };
-                l.ready.push_back(r_.stageModel(*l.mdl, palette_, pic(0)));
-                for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
+                stage(l);
             }
             const std::lock_guard<std::mutex> lock(mutex_);
             read_.emplace_back(names_[i], std::move(l));
@@ -493,6 +500,7 @@ bool Assets::wear(const NewArt& next) {
     NewArt same = next;
     same.models = art.models, same.skins = art.skins, same.body = art.body;
     if (!(same == art)) return false;
+    late_.clear();  // these read it too
     const NewArt was = art;
     const auto changed = [&](const std::string& model) {
         const std::string stem = std::filesystem::path(model).stem().string(), weapon = weaponOf(model);
@@ -789,11 +797,23 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         auto it = models_.find(flame ? kStick : key);
         if (it == models_.end()) {
             if (pending_.count(key)) continue;  // on its way
-            Loaded l = readModel(key);
-            if (l.mdl) weld(*l.mdl);
-            if (l.mdl && flame) dropFullbright(*l.mdl);
-            addModel(flame ? kStick : key, std::move(l));
-            it = models_.find(flame ? kStick : key);
+            // The server never named it (a gun of ours, a torch without its fire): read on a thread of its own, since a big
+            // picture held the frame for 200 ms. Left out until then.
+            const std::string name = flame ? kStick : key;
+            auto late = late_.find(name);
+            if (late == late_.end()) {
+                late = late_.emplace(name, std::async(std::launch::async, [this, key, flame] {
+                    Loaded l = readModel(key);
+                    if (l.mdl) weld(*l.mdl);
+                    if (l.mdl && flame) dropFullbright(*l.mdl);
+                    stage(l);
+                    return l;
+                })).first;
+            }
+            if (!patient_ && late->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
+            addModel(name, late->second.get());
+            late_.erase(late);
+            it = models_.find(name);
         }
         if (it->second.first < 0) continue;
         de.model = it->second.first;

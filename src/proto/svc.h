@@ -155,6 +155,7 @@ public:
     bool spectator = false;
     std::string gamedir, levelname;
     std::vector<std::string> models{""}, sounds{""};
+    bool allModels = false;  // the last message of the list has come
     std::string centerprint;     // the newest svc_centerprint text (raw Quake chars)
     // svc_damage: what our player lost, to armour and to health; and the "bf" of an item taken. Counts of all ever seen.
     int damageArmor = 0, damageBlood = 0;

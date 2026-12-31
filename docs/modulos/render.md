@@ -402,6 +402,13 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 - **Modelos:** `beginMap` lê os modelos ao lado do mapa, não depois dele. A textura vai para a placa na mesma thread que a decodificou.
 - **Espera pela placa:** `loadWorld` só espera quando há um mapa anterior para soltar.
 
+**Segunda passada (31/12/2026, noite): de 153 para 28 ms** com os arquivos do Quake (quatro rodadas; a arte nova foi de 766 para 615, quase todo o tempo em abrir JPG de 2048 a 4096). Medido chamada a chamada:
+
+- **Blocos que crescem:** o driver limpa a memória que entrega, e três blocos de 64 MB custavam de 40 a 97 ms, com todas as threads na fila. O primeiro agora tem 8 MB (`kFirstBlock`) e cada um seguinte é quatro vezes maior, até 64.
+- **Um só conjunto de comandos:** cada textura criava e gravava o seu em paralelo, disputando o driver. Agora a thread só cria a imagem e copia os pixels (`Ready`); `submit` grava todas em `batch_`, e `flush` envia antes de qualquer outro envio à fila e antes de esperar por ela. Quem criar um novo `vkQueueSubmit2` tem de chamar `flush` antes.
+- **A espera gravada na demo:** uma gravação começa com o jogador conectando; o relógio agora pula de registro em registro até a lista de modelos acabar (`SvcParser::allModels`), no máximo 5 s, uma vez por mapa. Antes o mapa começava com só o primeiro pedaço da lista, e os outros modelos eram lidos no meio do quadro.
+- **Modelos que ninguém anunciou:** `resolve` os lia no próprio quadro e o segurava por até 240 ms com a arte nova. Agora vão para uma thread (`late_`) e aparecem quando prontos.
+
 O preço são mais quadros de 10 a 50 ms durante a carga, quando ainda não há mapa na tela. `QWNEXT_TIMES=1` escreve no terminal o primeiro quadro, a abertura, o primeiro quadro do mapa e o último modelo, para um cronômetro de fora.
 
 **Texturas com furos.** Uma textura cujo nome começa com `{` (grades, janelas, folhas, gelo) tem furos onde a do mapa usa a cor 255. `cutHoles` (`render/sky.cpp`) põe isso no alfa e dá aos furos a cor média do resto, para o rosa não vazar nas bordas; o `world.frag` (tipo 0,25) descarta alfa abaixo de 0,333, o limite do ezQuake. Uma imagem de pacote no lugar dela recebe os furos do original, então pode ser `.jpg`; a transparência e o `_luma` próprios dela não são usados.

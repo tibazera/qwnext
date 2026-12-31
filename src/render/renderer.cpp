@@ -411,7 +411,7 @@ public:
             VK(vkCreateFence(dev_, &fci, nullptr, &f.fence));
         }
         cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
-        cleanup_.push_back([this] { freeing_ = {}; for (Landing& l : landing_) destroy(l); closeBlocks(); });
+        cleanup_.push_back([this] { freeing_ = {}; for (Landing& l : landing_) destroy(l); destroy(batch_); closeBlocks(); });
         cleanup_.push_back([this] { for (Upload& u : uploads_) { vkDestroyFence(dev_, u.fence, nullptr); destroy(u.staging); } });
         for (Upload& u : uploads_) {
             VK(vkAllocateCommandBuffers(dev_, &cai, &u.cmd));
@@ -587,7 +587,7 @@ public:
                 const WorldTexture& t = w.textures[ti];
                 textures_.reserve(textures_.size() + 1);
                 if (Ready* up = ti < ready.size() ? static_cast<Ready*>(ready[ti].get()) : nullptr) {
-                    if (up->land.cmd) submit(*up);
+                    if (up->staging.buf) submit(*up);
                     textures_.push_back(std::exchange(up->img, {}));
                 } else {
                     const bool pic = !t.picture.rgba.empty() && !hasHoles(t.name);
@@ -714,10 +714,10 @@ public:
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         VkFence fence = VK_NULL_HANDLE;
-        Buffer staging;
+        std::vector<Buffer> staging;
         Image image;  // of a map that is gone (scrap)
     };
-    // What a model or a picture needs on the GPU: created, copied to memory of its own and recorded, but not submitted.
+    // What a model or a picture needs on the GPU: created and copied to memory of its own, but not sent.
     // Nothing here touches the queue or the renderer's lists, so any thread may do it; submit() hands it over.
     struct Ready final : Staged {
         explicit Ready(VkRenderer& r) : r_(r) {}
@@ -725,11 +725,12 @@ public:
             if (img.img && ahead) try { r_.idleOrThrow(); } catch (const std::exception&) {}  // never taken: its copy may still run
             r_.destroy(md);
             r_.destroy(img);
-            r_.destroy(land);
+            r_.destroy(staging);
         }
         VkRenderer& r_;
         bool ahead = false;  // sendAhead
-        Landing land;
+        Buffer staging;            // vertices, indices and, from `picture` on, the pixels; gone once submit() took it
+        VkDeviceSize picture = 0;
         Model md;   // no buffers: only a picture
         Image img;
     };
@@ -758,24 +759,9 @@ public:
             up->md.texSize[1] = static_cast<float>(m->skinHeight);
             vertices = m->poses.size() * sizeof(WorldVertex);
         }
-        Landing& land = up->land;
         const VkDeviceSize indices = index.size() * 4, picture = (vertices + indices + 15) / 16 * 16;
-        land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
-        uint8_t* to = static_cast<uint8_t*>(land.staging.map);
-        VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
-        cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-        cpi.queueFamilyIndex = qfi_;
-        VK(vkCreateCommandPool(dev_, &cpi, nullptr, &land.pool));
-        VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-        cai.commandPool = land.pool;
-        cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        cai.commandBufferCount = 1;
-        VK(vkAllocateCommandBuffers(dev_, &cai, &land.cmd));
-        VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VK(vkCreateFence(dev_, &fci, nullptr, &land.fence));
-        VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-        bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-        VK(vkBeginCommandBuffer(land.cmd, &bi));
+        up->staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
+        uint8_t* to = static_cast<uint8_t*>(up->staging.map);
         if (m) {
             WorldVertex* v = reinterpret_cast<WorldVertex*>(to);
             for (const MdlVertex& p : m->poses) {
@@ -786,13 +772,12 @@ public:
                 *v++ = one;
             }
             std::memcpy(to + vertices, index.data(), indices);
-            up->md.vbuf = deviceBuffer(land.cmd, land.staging, 0, vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
-            up->md.ibuf = deviceBuffer(land.cmd, land.staging, vertices, indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
+            up->md.vbuf = deviceBuffer(vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+            up->md.ibuf = deviceBuffer(indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
         }
         std::memcpy(to + picture, rgba.data(), rgba.size());
         up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h), 1, 1, 1, true);
-        recordUpload(land.cmd, up->img, land.staging.buf, picture, false);
-        VK(vkEndCommandBuffer(land.cmd));
+        up->picture = picture;
         return up;
     }
     std::shared_ptr<Staged> stageModel(const MdlModel& m, const std::array<uint8_t, 768>& pal, const Picture* skin) override {
@@ -824,20 +809,59 @@ public:
     std::shared_ptr<Staged> stagePicture(const Picture& p) override {
         try { return prepare(nullptr, nullptr, &p); } catch (const std::exception&) { return nullptr; }
     }
-    // Sends it to the GPU ahead of the next frame, which waits for nothing: the queue runs them in order.
+    // Its copies go to the GPU ahead of the next frame, which waits for nothing: the queue runs them in order. They gather in one
+    // command buffer until something else is sent (flush): one for each texture, from many threads, took half of a map's loading.
     void submit(Ready& up) {
         if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
-        if (!up.land.cmd) throw VkError("already handed over");
+        if (!up.staging.buf) throw VkError("already handed over");
+        if (!batch_.cmd) {
+            Landing fresh;
+            try {
+                VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+                cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+                cpi.queueFamilyIndex = qfi_;
+                VK(vkCreateCommandPool(dev_, &cpi, nullptr, &fresh.pool));
+                VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+                VK(vkCreateFence(dev_, &fci, nullptr, &fresh.fence));
+                VkCommandBufferAllocateInfo cai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+                cai.commandPool = fresh.pool;
+                cai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+                cai.commandBufferCount = 1;
+                VK(vkAllocateCommandBuffers(dev_, &cai, &fresh.cmd));
+                VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+                bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+                VK(vkBeginCommandBuffer(fresh.cmd, &bi));
+            } catch (...) {
+                destroy(fresh);
+                throw;
+            }
+            batch_ = std::move(fresh);
+        }
+        batch_.staging.reserve(batch_.staging.size() + 1);  // nothing may throw once it is recorded
+        if (up.md.vbuf.buf) {
+            recordCopy(batch_.cmd, up.staging.buf, 0, up.md.vbuf);
+            recordCopy(batch_.cmd, up.staging.buf, up.md.vbuf.size, up.md.ibuf);
+        }
+        recordUpload(batch_.cmd, up.img, up.staging.buf, up.picture, false);
+        batch_.staging.push_back(std::exchange(up.staging, {}));
+    }
+    // Before anything else goes to the queue, and before a wait for it.
+    void flush() {
+        if (!batch_.cmd) return;
         landing_.reserve(landing_.size() + 1);
         finishPresent();
+        landing_.push_back(std::exchange(batch_, {}));
+        const Landing& l = landing_.back();
         VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
-        cbi.commandBuffer = up.land.cmd;
+        cbi.commandBuffer = l.cmd;
         VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
         si.commandBufferInfoCount = 1;
         si.pCommandBufferInfos = &cbi;
         settled_ = false;
-        VK(vkQueueSubmit2(queue_, 1, &si, up.land.fence));
-        landing_.push_back(std::exchange(up.land, {}));
+        VkResult sent = vkEndCommandBuffer(l.cmd);
+        if (sent == VK_SUCCESS) sent = vkQueueSubmit2(queue_, 1, &si, l.fence);
+        if (sent != VK_SUCCESS) idleFailed_ = true;  // its pictures will never be there
+        check(sent, "sending a map's copies");
     }
     // Gives back what the copies that are over used, on a thread of its own: freeing 64 MB takes up to 24 ms on Windows.
     // One copy at a time: the driver makes a frame wait while it frees, and all of a map in a row held one for 30 ms.
@@ -1129,6 +1153,7 @@ public:
             si.pCommandBufferInfos = &cbi;
             si.signalSemaphoreInfoCount = 1;
             si.pSignalSemaphoreInfos = &signalInfo;
+            flush();
             VK(vkResetFences(dev_, 1, &fence_));
             settled_ = false;  // work in flight again
             VK(vkQueueSubmit2(queue_, 1, &si, fence_));
@@ -1369,7 +1394,9 @@ private:
 
     // A place in a block for something of the map; none when it is large enough for memory of its own. Buffers and images
     // have blocks apart, so bufferImageGranularity never matters.
-    static constexpr VkDeviceSize kBlock = 64 << 20;
+    // The first is small and each one after it four times the last: the driver clears what it gives, 64 MB took 13 to 46 ms, and
+    // a map of Quake needs less than 10.
+    static constexpr VkDeviceSize kBlock = 64 << 20, kFirstBlock = 8 << 20;
     std::mutex asking_;  // the driver is asked for memory by one thread at a time: forty at once kept it, and with it the frame, up to 45 ms
     std::shared_ptr<Block> open_[VK_MAX_MEMORY_TYPES][2];
     std::pair<std::shared_ptr<Block>, VkDeviceSize> place(const VkMemoryRequirements& mr, uint32_t type, bool image, bool mapped) {
@@ -1381,9 +1408,9 @@ private:
             auto fresh = std::make_shared<Block>();
             fresh->dev = dev_;
             fresh->keep = &idleFailed_;
-            fresh->size = kBlock;
+            fresh->size = std::max(std::min(b ? b->size * 4 : kFirstBlock, kBlock), mr.size);
             VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-            mai.allocationSize = kBlock;
+            mai.allocationSize = fresh->size;
             mai.memoryTypeIndex = type;
             if (vkAllocateMemory(dev_, &mai, nullptr, &fresh->mem) != VK_SUCCESS) return {};  // little is left: its own size may still fit
             if (mapped && vkMapMemory(dev_, fresh->mem, 0, VK_WHOLE_SIZE, 0, &fresh->map) != VK_SUCCESS) return {};
@@ -1464,6 +1491,7 @@ private:
         const Buffer& staging() const { return up_.staging; }
         void submit() {
             VK(vkEndCommandBuffer(up_.cmd));
+            r_.flush();
             r_.finishPresent();
             VkCommandBufferSubmitInfo cbi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
             cbi.commandBuffer = up_.cmd;
@@ -1486,8 +1514,9 @@ private:
     // the GPU does not read it over the bus every frame. Not mapped (map stays null).
     Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {
         UploadScope up(*this, data, size);
-        Buffer b = deviceBuffer(cmd_, up.staging(), 0, size, usage, ofMap);
+        Buffer b = deviceBuffer(size, usage, ofMap);
         try {
+            recordCopy(cmd_, up.staging().buf, 0, b);
             up.submit();
         } catch (...) {
             idle();
@@ -1496,7 +1525,23 @@ private:
         }
         return b;
     }
-    Buffer deviceBuffer(VkCommandBuffer cmd, const Buffer& staging, VkDeviceSize at, VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {
+    void recordCopy(VkCommandBuffer cmd, VkBuffer staging, VkDeviceSize at, const Buffer& b) {
+        const VkBufferCopy region{at, 0, b.size};
+        vkCmdCopyBuffer(cmd, staging, b.buf, 1, &region);
+        VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
+        hb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
+        hb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        hb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
+        hb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
+        hb.srcQueueFamilyIndex = hb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        hb.buffer = b.buf;
+        hb.size = VK_WHOLE_SIZE;
+        VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+        di.bufferMemoryBarrierCount = 1;
+        di.pBufferMemoryBarriers = &hb;
+        vkCmdPipelineBarrier2(cmd, &di);
+    }
+    Buffer deviceBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {  // recordCopy fills it
         Buffer b;
         b.size = size;
         try {
@@ -1516,20 +1561,6 @@ private:
                 VK(allocate(mai, b.mem));
                 VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
             }
-            const VkBufferCopy region{at, 0, size};
-            vkCmdCopyBuffer(cmd, staging.buf, b.buf, 1, &region);
-            VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
-            hb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT;
-            hb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            hb.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT;
-            hb.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
-            hb.srcQueueFamilyIndex = hb.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            hb.buffer = b.buf;
-            hb.size = VK_WHOLE_SIZE;
-            VkDependencyInfo di{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-            di.bufferMemoryBarrierCount = 1;
-            di.pBufferMemoryBarriers = &hb;
-            vkCmdPipelineBarrier2(cmd, &di);
         } catch (...) {
             destroy(b);
             throw;
@@ -1595,6 +1626,7 @@ private:
     bool settled_ = false;
     bool shutdownWaited_ = false;
     bool idle() {
+        if (!idleFailed_) try { flush(); } catch (const std::exception&) {}  // it has set idleFailed_
         finishPresent();
         if (idleFailed_) return false;
         if (settled_) return true;
@@ -1627,13 +1659,14 @@ private:
         b = {};
     }
     std::vector<Landing> landing_;
+    Landing batch_;  // what submit() gathered
     std::future<void> freeing_;
     void destroy(Landing& l) {
         if (!idleFailed_) {
             if (l.pool) vkDestroyCommandPool(dev_, l.pool, nullptr);
             if (l.fence) vkDestroyFence(dev_, l.fence, nullptr);
         }
-        destroy(l.staging);
+        for (Buffer& b : l.staging) destroy(b);
         destroy(l.image);
         l = {};
     }
@@ -1642,7 +1675,7 @@ private:
         if (im.img) { landing_.emplace_back(); landing_.back().image = std::exchange(im, {}); }
     }
     void scrap(Buffer& b) {
-        if (b.buf) { landing_.emplace_back(); landing_.back().staging = std::exchange(b, {}); }
+        if (b.buf) { landing_.emplace_back(); landing_.back().staging.push_back(std::exchange(b, {})); }
     }
     void destroy(Model& m) {
         destroy(m.vbuf);
@@ -2101,6 +2134,7 @@ private:
         VkSubmitInfo2 si{VK_STRUCTURE_TYPE_SUBMIT_INFO_2};
         si.commandBufferInfoCount = 1;
         si.pCommandBufferInfos = &cbi;
+        flush();
         VK(vkResetFences(dev_, 1, &fence_));
         settled_ = false;  // work in flight again
         VK(vkQueueSubmit2(queue_, 1, &si, fence_));

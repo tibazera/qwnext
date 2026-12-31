@@ -160,6 +160,7 @@ public:
     Loaded readModel(const std::string& key) const;  // a model's name, or NAME|ART for one of the gallery
     Loaded readArt(const std::string& key) const;  // the same, always with what glows
 private:
+    void stage(Loaded& l) const;
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
@@ -184,6 +185,7 @@ private:
     std::future<void> freeing_;       // the pixels that the GPU already has
     std::future<void> reading_;
     std::map<std::pair<std::string, bool>, std::future<std::pair<bool, std::shared_ptr<Staged>>>> coming_;
+    std::map<std::string, std::future<Loaded>> late_;  // models that resolve met and beginMap did not know of
 };
 
 }  // namespace qw
