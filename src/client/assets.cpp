@@ -39,7 +39,10 @@ bool Assets::loadMap(const std::string& map, std::string& err, const std::vector
 // Which faces are under water: several places of every triangle are asked, since part of a face may be buried in another
 // brush, where the answer is "solid" and says nothing. Doors and lifts are asked where the map puts them.
 void markWet(BspWorld& w, const Collision& hulls) {
-    for (WorldFace& f : w.faces) {
+    constexpr size_t kSome = 256;  // faces for a thread at a time
+    parallel((w.faces.size() + kSome - 1) / kSome, [&](size_t part) {
+    for (size_t i = part * kSome; i < std::min(w.faces.size(), (part + 1) * kSome); i++) {
+        WorldFace& f = w.faces[i];
         if (f.texFlags & 1 || !f.lmW) continue;
         int wet = 0, dry = 0;
         for (uint32_t t = 0; t + 2 < f.indexCount; t += 3) {
@@ -64,6 +67,7 @@ void markWet(BspWorld& w, const Collision& hulls) {
         }
         f.wet = wet > 0 && wet >= dry;  // ponytail: a wall that crosses the surface goes with its larger part; cut it there if it ever shows
     }
+    });
 }
 
 // Files, arithmetic and what the renderer takes from any thread: runs on another one.
@@ -92,17 +96,16 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
     }
     if (stop_) return p;
-    if (art.world || art.items || !art.texturePack.empty()) replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack, art.lumas);
+    p.ready.resize(p.world->textures.size());
+    replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack, art.lumas, [&](size_t i) {
+        if (!stop_) p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
+    });
     if (stop_) return p;
     p.lamps = lamps(*p.world, palette_.data());
     std::array<float, 64> normal;
     normal.fill(1.0f);
     p.atlas = buildLightmapAtlas(*p.world, normal);
     if (!p.atlas.size) { p.err = map + ": lightmaps do not fit a 4096 atlas"; return p; }
-    p.ready.resize(p.world->textures.size());
-    parallel(p.ready.size(), [&](size_t i) {
-        if (!stop_) p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
-    });
     for (const BspWorld::Model& m : p.world->models) p.world->creases.push_back(worldCreases(*p.world, m));
     return p;
 }
@@ -166,6 +169,20 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
                     if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
     }
     prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
+    reading_ = std::async(std::launch::async, [this] {  // beside the map; step() hands them over once the world is in
+        parallel(names_.size(), [this](size_t i) {
+            if (stop_) return;
+            Loaded l = readModel(names_[i]);
+            if (l.mdl) {
+                weld(*l.mdl);
+                auto pic = [&](size_t k) { return k < l.skins.size() && l.skins[k] ? &*l.skins[k] : nullptr; };
+                l.ready.push_back(r_.stageModel(*l.mdl, palette_, pic(0)));
+                for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
+            }
+            const std::lock_guard<std::mutex> lock(mutex_);
+            read_.emplace_back(names_[i], std::move(l));
+        });
+    });
 }
 
 std::vector<std::string> Assets::vwepFiles(std::vector<std::string> names) const {
@@ -176,19 +193,22 @@ std::vector<std::string> Assets::vwepFiles(std::vector<std::string> names) const
 }
 
 bool Assets::step(std::string& err, bool wait) {
+    constexpr auto kBudget = std::chrono::milliseconds(3);  // of a frame, for what a map still has to hand over
     auto done = [&](const auto& f) { return wait || f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
     if (prepared_.valid()) {
         if (!done(prepared_)) return true;
         arrived_ = prepared_.get();
         sent_ = 0;
-        since_ = std::chrono::steady_clock::now();
         if (!arrived_->err.empty()) { err = arrived_->err; arrived_.reset(); return false; }
     }
     if (arrived_) {
-        // At least one texture a frame, all of them within a tenth of a second.
-        const size_t all = arrived_->ready.size(), due = wait ? 0 : 1 + static_cast<size_t>(all * std::chrono::duration<double>(std::chrono::steady_clock::now() - since_).count() * 10);
-        for (; !wait && sent_ < std::min(due, all); sent_++)
+        // At least one texture a frame, and as many as fit in kBudget.
+        const size_t all = arrived_->ready.size();
+        for (const auto from = std::chrono::steady_clock::now(); !wait && sent_ < all;) {
             if (Staged* s = arrived_->ready[sent_].get(); s && !r_.sendAhead(*s, err)) { arrived_.reset(); return false; }
+            sent_++;
+            if (std::chrono::steady_clock::now() - from > kBudget) break;
+        }
         if (!wait && sent_ < all) return true;
         Prepared p = std::move(*arrived_);
         arrived_.reset();
@@ -208,26 +228,13 @@ bool Assets::step(std::string& err, bool wait) {
         faces_ = world_->faces.size();
         atlasSize_ = atlas_.size;
         pending_ = {names_.begin(), names_.end()};
-        reading_ = std::async(std::launch::async, [this, sent = std::move(sent)]() mutable {
-            sent = {};
-            parallel(names_.size(), [this](size_t i) {
-                if (stop_) return;
-                Loaded l = readModel(names_[i]);
-                if (l.mdl) {
-                    weld(*l.mdl);
-                    auto pic = [&](size_t k) { return k < l.skins.size() && l.skins[k] ? &*l.skins[k] : nullptr; };
-                    l.ready.push_back(r_.stageModel(*l.mdl, palette_, pic(0)));
-                    for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
-                }
-                const std::lock_guard<std::mutex> lock(mutex_);
-                read_.emplace_back(names_[i], std::move(l));
-            });
-        });
+        freeing_ = std::async(std::launch::async, [sent = std::move(sent)]() mutable { sent = {}; });
         return true;
     }
     if (!reading_.valid()) return true;
     const bool last = done(reading_);
     if (last && wait) reading_.wait();
+    const auto from = std::chrono::steady_clock::now();
     do {
         std::pair<std::string, Loaded> one;
         {
@@ -241,7 +248,7 @@ bool Assets::step(std::string& err, bool wait) {
         }
         if (one.second.mdl && !models_.count(one.first)) addModel(one.first, std::move(one.second));  // a missing one is reported if it is ever seen
         pending_.erase(one.first);
-    } while (wait);
+    } while (wait || std::chrono::steady_clock::now() - from < kBudget);
     return true;
 }
 

@@ -50,7 +50,7 @@ void parallel(size_t n, const std::function<void(size_t)>& work) {
         for (size_t i; (i = next++) < n;) try { work(i); } catch (const std::exception&) {}
     };
     std::vector<std::thread> pool;
-    for (size_t t = std::min<size_t>({8, n, std::max(1u, std::thread::hardware_concurrency())}); t > 1; t--) pool.emplace_back(run);
+    for (size_t t = std::min<size_t>({16, n, std::max(1u, std::thread::hardware_concurrency())}); t > 1; t--) pool.emplace_back(run);
     run();
     for (std::thread& t : pool) t.join();
 }
@@ -272,11 +272,11 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
     return n;
 }
 
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack, bool glow) {
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack, bool glow, const std::function<void(size_t)>& then) {
     const size_t slash = map.find_last_of('/') + 1, dot = map.find_last_of('.');
     const std::string mapName = map.substr(slash, dot == std::string::npos || dot < slash ? std::string::npos : dot - slash);
     std::atomic<size_t> found{0};
-    parallel(textures.size(), [&](size_t i) {
+    auto one = [&](size_t i) {
         WorldTexture& t = textures[i];
         if ((t.name.empty() && t.item) || !(t.item ? items : world || !pack.empty()) || isSky(t.name)) return;
         std::string name = t.name.empty() ? "unnamed_" + std::to_string(i) : t.name;  // some maps have them: by place in the file
@@ -291,6 +291,10 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
             t.picture = std::move(*p);
             found++;
         }
+    };
+    parallel(textures.size(), [&](size_t i) {
+        one(i);
+        if (then) then(i);
     });
     return found;
 }

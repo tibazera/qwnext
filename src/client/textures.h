@@ -42,7 +42,8 @@ size_t fillBlankTextures(const Vfs& vfs, const std::string& map, std::vector<Wor
 // Fills WorldTexture::picture from the packs, for the map's own textures and/or those of the pickup BSPs joined to it.
 // Sky textures keep the original. Decodes on several threads. Returns how many were found.
 // pack: a folder of packFolder, looked at before the rest, whatever world says.
-size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack = "", bool glow = true);
+size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<WorldTexture>& textures, int world, int items, const std::string& pack = "", bool glow = true,
+                       const std::function<void(size_t)>& then = {});  // then: for each texture, replaced or not, on the thread that did it
 
 // The player's own sets of map textures, side by side: textures/packs/MAP/NAME/ or, for any map, textures/packs/all/NAME/.
 struct TexturePack { std::string map, name; std::vector<std::string> pictures; };  // pictures: up to two files to show it by

@@ -174,7 +174,6 @@ private:
     Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
     std::optional<Prepared> arrived_;  // its textures are on their way to the GPU, some each frame: the first sent_
     size_t sent_ = 0;
-    std::chrono::steady_clock::time_point since_;
     std::string next_;                 // the map being loaded
     std::vector<std::string> names_;   // its models
     std::set<std::string> pending_;    // those not in the renderer yet: resolve leaves them out
@@ -182,6 +181,7 @@ private:
     std::mutex mutex_;                 // guards read_
     std::vector<std::pair<std::string, Loaded>> read_;
     std::future<Prepared> prepared_;   // last: their threads use the members above, and a future waits for its thread
+    std::future<void> freeing_;       // the pixels that the GPU already has
     std::future<void> reading_;
     std::map<std::pair<std::string, bool>, std::future<std::pair<bool, std::shared_ptr<Staged>>>> coming_;
 };

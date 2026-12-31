@@ -2559,6 +2559,7 @@ int main(int argc, char** argv) {
                 console.print(c == "playdemo" ? "playdemo: needs a .qwd or .mvd file" : "connect: use playdemo for demos");
                 return;
             }
+            if (SDL_getenv("QWNEXT_TIMES")) std::printf("qwnext: opening %s\n", what.c_str()), std::fflush(stdout);
             menu.input = what;
             act(qw::Menu::Action::Open);
             if (hasSource() && !menu.open) console.print("opening " + what);
@@ -5993,6 +5994,12 @@ int main(int argc, char** argv) {
         // The first frame with the new world loaded, entities or not (a world-only frame counts too).
         const bool worldUp = assets && !assets->map().empty();
         const bool firstWanted = !captureFirst.empty() && firstFrameOfMap && worldUp && assets->map() == captureFirst;
+        if (static const bool times = SDL_getenv("QWNEXT_TIMES") != nullptr; times) {  // for a script with a clock: the menu is up, the whole map is up
+            static bool started = false, coming = false;
+            if (!started) started = true, std::printf("qwnext: first frame\n"), std::fflush(stdout);
+            if (worldUp && firstFrameOfMap) coming = true, std::printf("qwnext: first frame of %s\n", assets->map().c_str()), std::fflush(stdout);
+            if (worldUp && coming && !assets->loading()) coming = false, std::printf("qwnext: all of %s\n", assets->map().c_str()), std::fflush(stdout);  // its models too
+        }
         if (worldUp) firstFrameOfMap = false;
         if (!captureOut.empty() && ((captureFirst.empty() && quit && !draw.empty()) || firstWanted)) {
             std::vector<uint8_t> rgba;

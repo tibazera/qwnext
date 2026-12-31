@@ -11,6 +11,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **Changed**
 - The looks have shorter names, the same everywhere: Classic, nQuake, camQuake and QWNext.
+- Maps load three to four times faster, with the original art and with the new one.
 
 **Fixed**
 - The outline of some weapons was drawn inside out.

@@ -12,6 +12,9 @@
 #endif
 
 #include <algorithm>
+#include <mutex>
+#include <tuple>
+#include <memory>
 #include <chrono>
 #include <cctype>
 #include <atomic>
@@ -93,7 +96,19 @@ void check(VkResult r, const char* what) {
 }
 #define VK(call) check((call), #call)
 
+// Memory that many things of a map share: asking the driver once for each took most of a map's loading. Nothing is given
+// back until the last of them goes, so only what lives as long as the map comes from here.
+struct Block {
+    VkDevice dev = VK_NULL_HANDLE;
+    const std::atomic<bool>* keep = nullptr;  // the device did not go idle: nothing is freed any more
+    VkDeviceMemory mem = VK_NULL_HANDLE;
+    void* map = nullptr;
+    VkDeviceSize size = 0, used = 0;
+    ~Block() { if (mem && !*keep) vkFreeMemory(dev, mem, nullptr); }
+};
+
 struct Buffer {
+    std::shared_ptr<Block> block;  // or mem, its own
     VkBuffer buf = VK_NULL_HANDLE;
     VkDeviceMemory mem = VK_NULL_HANDLE;
     void* map = nullptr;
@@ -101,6 +116,7 @@ struct Buffer {
 };
 
 struct Image {
+    std::shared_ptr<Block> block;  // or mem, its own
     VkImage img = VK_NULL_HANDLE;
     VkDeviceMemory mem = VK_NULL_HANDLE;
     VkImageView view = VK_NULL_HANDLE;
@@ -395,7 +411,7 @@ public:
             VK(vkCreateFence(dev_, &fci, nullptr, &f.fence));
         }
         cleanup_.push_back([this] { for (Frame& f : frames_) vkDestroyFence(dev_, f.fence, nullptr); });
-        cleanup_.push_back([this] { freeing_ = {}; for (Landing& l : landing_) destroy(l); });
+        cleanup_.push_back([this] { freeing_ = {}; for (Landing& l : landing_) destroy(l); closeBlocks(); });
         cleanup_.push_back([this] { for (Upload& u : uploads_) { vkDestroyFence(dev_, u.fence, nullptr); destroy(u.staging); } });
         for (Upload& u : uploads_) {
             VK(vkAllocateCommandBuffers(dev_, &cai, &u.cmd));
@@ -557,8 +573,10 @@ public:
     bool loadWorld(const BspWorld& w, const LightmapAtlas& atlas, const std::array<uint8_t, 768>& pal, std::string& err,
                    const std::vector<std::shared_ptr<Staged>>& ready) override {
         try {
-            idleOrThrow();
-            destroyWorld();
+            if (descPool_ || vbuf_.buf || !textures_.empty()) {  // of a world that is gone nothing is left to wait for, only this one's textures on their way
+                idleOrThrow();
+                destroyWorld();
+            }
             // Textures, plus one grey checker for missing ones (last index).
             texSizes_.clear();
             texKinds_.clear();
@@ -576,7 +594,7 @@ public:
                     const Picture own = pic ? Picture{} : ownPicture(t, pal);
                     const uint32_t tw = pic ? t.picture.w : own.w, th = pic ? t.picture.h : own.h;
                     textures_.push_back(createImage(tw, th, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th)));
+                                                    VK_IMAGE_ASPECT_COLOR_BIT, mipCount(tw, th), 1, 1, 1, true));
                     upload(textures_.back(), pic ? t.picture.rgba.data() : own.rgba.data(), pic ? t.picture.rgba.size() : own.rgba.size());
                 }
                 texSizes_.push_back({static_cast<float>(t.width ? t.width : 64), static_cast<float>(t.height ? t.height : 64)});
@@ -596,7 +614,7 @@ public:
                 for (int i = 0; i < 256; i++) idx[i] = static_cast<uint8_t>(i);
                 auto rgba = paletteToRgba(idx, pal);
                 textures_.push_back(createImage(256, 1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                VK_IMAGE_ASPECT_COLOR_BIT));
+                                                VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, 1, 1, true));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({256, 1});
                 texKinds_.push_back(0);
@@ -605,7 +623,7 @@ public:
             {
                 auto rgba = missingTexture();
                 textures_.push_back(createImage(8, 8, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                                VK_IMAGE_ASPECT_COLOR_BIT));
+                                                VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, 1, 1, true));
                 upload(textures_.back(), rgba.data(), rgba.size());
                 texSizes_.push_back({64, 64});
                 texKinds_.push_back(0);
@@ -613,7 +631,7 @@ public:
             const uint32_t lmSize = atlas.size ? atlas.size : 1;
             std::vector<uint8_t> lmPixels = atlas.size ? atlas.pixels : std::vector<uint8_t>(atlas.channels, 128);
             lightmap_ = createImage(lmSize, lmSize, atlas.channels == 4 ? VK_FORMAT_R8G8B8A8_UNORM : VK_FORMAT_R8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-                                    VK_IMAGE_ASPECT_COLOR_BIT);
+                                    VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, 1, 1, true);
             upload(lightmap_, lmPixels.data(), lmPixels.size());
             lmPixels_ = std::move(lmPixels);  // whole, so that any of its rows can be sent again
             lmFirst_ = lmLast_ = 0;
@@ -671,8 +689,8 @@ public:
                 modelLines_.push_back({start, static_cast<uint32_t>(corners.size()) - start});
             }
             if (!corners.empty()) {
-                for (int k = 0; k < 2; k++) lineEnds_[k] = createStaticBuffer(ends[k].data(), ends[k].size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-                lineCorners_ = createStaticBuffer(corners.data(), corners.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+                for (int k = 0; k < 2; k++) lineEnds_[k] = createStaticBuffer(ends[k].data(), ends[k].size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+                lineCorners_ = createStaticBuffer(corners.data(), corners.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
             }
             std::vector<WorldVertex> marked = w.vertices;  // world.vert has no room for a flag: a lightmap place 2 further says "under water"
             for (const WorldFace& f : w.faces)
@@ -681,8 +699,8 @@ public:
                         const uint32_t v = w.indices[f.firstIndex + i];
                         marked[v].lm[0] = w.vertices[v].lm[0] + 2;
                     }
-            vbuf_ = createStaticBuffer(marked.data(), marked.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            ibuf_ = createStaticBuffer(indices.data(), indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            vbuf_ = createStaticBuffer(marked.data(), marked.size() * sizeof(WorldVertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+            ibuf_ = createStaticBuffer(indices.data(), indices.size() * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
             return true;
         } catch (const std::exception& e) {
             destroyWorld();
@@ -715,8 +733,6 @@ public:
         Model md;   // no buffers: only a picture
         Image img;
     };
-    // The threads that prepare ask the driver for memory one at a time: forty at once kept it, and with it the frame, up to 45 ms.
-    std::mutex asking_;
     std::shared_ptr<Ready> prepare(const MdlModel* m, const std::array<uint8_t, 768>* pal, const Picture* skin) {
         auto up = std::make_shared<Ready>(*this);
         std::vector<uint8_t> own;
@@ -744,10 +760,7 @@ public:
         }
         Landing& land = up->land;
         const VkDeviceSize indices = index.size() * 4, picture = (vertices + indices + 15) / 16 * 16;
-        {
-            const std::lock_guard lock(asking_);
-            land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
-        }
+        land.staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
         uint8_t* to = static_cast<uint8_t*>(land.staging.map);
         VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
         cpi.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
@@ -773,15 +786,11 @@ public:
                 *v++ = one;
             }
             std::memcpy(to + vertices, index.data(), indices);
-            const std::lock_guard lock(asking_);
-            up->md.vbuf = deviceBuffer(land.cmd, land.staging, 0, vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
-            up->md.ibuf = deviceBuffer(land.cmd, land.staging, vertices, indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+            up->md.vbuf = deviceBuffer(land.cmd, land.staging, 0, vertices, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, true);
+            up->md.ibuf = deviceBuffer(land.cmd, land.staging, vertices, indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, true);
         }
         std::memcpy(to + picture, rgba.data(), rgba.size());
-        {
-            const std::lock_guard lock(asking_);
-            up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h));
-        }
+        up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h), 1, 1, 1, true);
         recordUpload(land.cmd, up->img, land.staging.buf, picture, false);
         VK(vkEndCommandBuffer(land.cmd));
         return up;
@@ -835,7 +844,7 @@ public:
     void freeLanded() {
         if (landing_.empty() || (freeing_.valid() && freeing_.wait_for(std::chrono::seconds(0)) != std::future_status::ready)) return;
         if (landing_.front().fence && vkGetFenceStatus(dev_, landing_.front().fence) != VK_SUCCESS) return;  // they end in the order they were sent
-        freeing_ = std::async(std::launch::async, [this, over = landing_.front()]() mutable { destroy(over); });
+        freeing_ = std::async(std::launch::async, [this, over = std::move(landing_.front())]() mutable { destroy(over); });
         landing_.erase(landing_.begin());
     }
     int keepPicture(Ready& up) {  // its texture and set, in modelTextures_
@@ -1358,9 +1367,44 @@ private:
         throw VkError("no suitable memory type");
     }
 
+    // A place in a block for something of the map; none when it is large enough for memory of its own. Buffers and images
+    // have blocks apart, so bufferImageGranularity never matters.
+    static constexpr VkDeviceSize kBlock = 64 << 20;
+    std::mutex asking_;  // the driver is asked for memory by one thread at a time: forty at once kept it, and with it the frame, up to 45 ms
+    std::shared_ptr<Block> open_[VK_MAX_MEMORY_TYPES][2];
+    std::pair<std::shared_ptr<Block>, VkDeviceSize> place(const VkMemoryRequirements& mr, uint32_t type, bool image, bool mapped) {
+        if (mr.size > kBlock / 4) return {};
+        const std::lock_guard lock(asking_);
+        std::shared_ptr<Block>& b = open_[type][image];
+        VkDeviceSize at = b ? (b->used + mr.alignment - 1) / mr.alignment * mr.alignment : 0;
+        if (!b || at + mr.size > b->size) {
+            auto fresh = std::make_shared<Block>();
+            fresh->dev = dev_;
+            fresh->keep = &idleFailed_;
+            fresh->size = kBlock;
+            VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            mai.allocationSize = kBlock;
+            mai.memoryTypeIndex = type;
+            if (vkAllocateMemory(dev_, &mai, nullptr, &fresh->mem) != VK_SUCCESS) return {};  // little is left: its own size may still fit
+            if (mapped && vkMapMemory(dev_, fresh->mem, 0, VK_WHOLE_SIZE, 0, &fresh->map) != VK_SUCCESS) return {};
+            b = std::move(fresh);
+            at = 0;
+        }
+        b->used = at + mr.size;
+        return {b, at};
+    }
+    VkResult allocate(const VkMemoryAllocateInfo& mai, VkDeviceMemory& mem) {
+        const std::lock_guard lock(asking_);
+        return vkAllocateMemory(dev_, &mai, nullptr, &mem);
+    }
+    void closeBlocks() {
+        const std::lock_guard lock(asking_);
+        for (auto& kinds : open_) for (auto& b : kinds) b.reset();
+    }
+
     // Host-visible, coherent and persistently mapped: fine for M2's sizes (dm2 is ~1 MB of vertices).
     // ponytail: no device-local copies; add a staging upload if the vertex fetch shows up in profiles.
-    Buffer createBuffer(VkDeviceSize size, VkBufferUsageFlags usage) {
+    Buffer createBuffer(VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {
         Buffer b;
         b.size = size;
         VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
@@ -1374,7 +1418,14 @@ private:
         // What the CPU reads back wants its cache: without it a 1080p picture took 37 ms to copy.
         mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                       usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0);
-        if (vkAllocateMemory(dev_, &mai, nullptr, &b.mem) != VK_SUCCESS) { destroy(b); throw VkError("buffer allocation failed"); }
+        if (ofMap)
+            if (auto [block, at] = place(mr, mai.memoryTypeIndex, false, true); block) {
+                b.map = static_cast<char*>(block->map) + at;
+                b.block = std::move(block);
+                if (vkBindBufferMemory(dev_, b.buf, b.block->mem, at) != VK_SUCCESS) { destroy(b); throw VkError("buffer bind failed"); }
+                return b;
+            }
+        if (allocate(mai, b.mem) != VK_SUCCESS) { destroy(b); throw VkError("buffer allocation failed"); }
         if (vkBindBufferMemory(dev_, b.buf, b.mem, 0) != VK_SUCCESS || vkMapMemory(dev_, b.mem, 0, VK_WHOLE_SIZE, 0, &b.map) != VK_SUCCESS) {
             destroy(b);
             throw VkError("buffer bind/map failed");
@@ -1433,9 +1484,9 @@ private:
 
     // Geometry that never changes after loading (world, model poses): device-local, filled through a staging copy, so
     // the GPU does not read it over the bus every frame. Not mapped (map stays null).
-    Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage) {
+    Buffer createStaticBuffer(const void* data, VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {
         UploadScope up(*this, data, size);
-        Buffer b = deviceBuffer(cmd_, up.staging(), 0, size, usage);
+        Buffer b = deviceBuffer(cmd_, up.staging(), 0, size, usage, ofMap);
         try {
             up.submit();
         } catch (...) {
@@ -1445,7 +1496,7 @@ private:
         }
         return b;
     }
-    Buffer deviceBuffer(VkCommandBuffer cmd, const Buffer& staging, VkDeviceSize at, VkDeviceSize size, VkBufferUsageFlags usage) {
+    Buffer deviceBuffer(VkCommandBuffer cmd, const Buffer& staging, VkDeviceSize at, VkDeviceSize size, VkBufferUsageFlags usage, bool ofMap = false) {
         Buffer b;
         b.size = size;
         try {
@@ -1458,8 +1509,13 @@ private:
             VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
             mai.allocationSize = mr.size;
             mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-            VK(vkAllocateMemory(dev_, &mai, nullptr, &b.mem));
-            VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
+            if (auto [block, where] = ofMap ? place(mr, mai.memoryTypeIndex, false, false) : std::pair<std::shared_ptr<Block>, VkDeviceSize>{}; block) {
+                b.block = std::move(block);
+                VK(vkBindBufferMemory(dev_, b.buf, b.block->mem, where));
+            } else {
+                VK(allocate(mai, b.mem));
+                VK(vkBindBufferMemory(dev_, b.buf, b.mem, 0));
+            }
             const VkBufferCopy region{at, 0, size};
             vkCmdCopyBuffer(cmd, staging.buf, b.buf, 1, &region);
             VkBufferMemoryBarrier2 hb{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2};
@@ -1486,7 +1542,7 @@ private:
         return n;
     }
     Image createImage(uint32_t w, uint32_t h, VkFormat fmt, VkImageUsageFlags usage, VkImageAspectFlags aspect, uint32_t mips = 1, uint32_t d = 1,
-                      uint32_t samples = 1, uint32_t layers = 1) {
+                      uint32_t samples = 1, uint32_t layers = 1, bool ofMap = false) {
         Image im;
         im.w = w;
         im.h = h;
@@ -1510,7 +1566,9 @@ private:
         VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
         mai.allocationSize = mr.size;
         mai.memoryTypeIndex = memType(mr.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-        if (vkAllocateMemory(dev_, &mai, nullptr, &im.mem) != VK_SUCCESS || vkBindImageMemory(dev_, im.img, im.mem, 0) != VK_SUCCESS) {
+        VkDeviceSize at = 0;
+        if (ofMap) std::tie(im.block, at) = place(mr, mai.memoryTypeIndex, true, false);
+        if ((!im.block && allocate(mai, im.mem) != VK_SUCCESS) || vkBindImageMemory(dev_, im.img, im.block ? im.block->mem : im.mem, at) != VK_SUCCESS) {
             destroy(im);
             throw VkError("image allocation failed");
         }
@@ -1610,6 +1668,7 @@ private:
     void destroyWorld() {
         if (!dev_) return;
         seen_ = false;
+        closeBlocks();  // the next map has its own, so that this one's memory goes back
         for (Image& t : textures_) scrap(t);
         textures_.clear();
         paletteTex_ = -1;
