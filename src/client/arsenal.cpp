@@ -57,7 +57,7 @@ std::vector<WeaponSkin> findSkins(const Vfs& vfs) {
         const std::string dir = std::string("arsenal/") + w.id;
         const size_t first = out.size();
         for (const std::string& id : vfs.folders(dir))
-            if (skinId(id))
+            if (skinId(id) && id != "moderno-ouro")  // Modern Gold is retired; the art packs still carry it
                 if (const auto b = vfs.read(dir + "/" + id + "/skin.txt")) out.push_back(parseSkin(w.id, id, std::string(b->begin(), b->end())));
         std::sort(out.begin() + static_cast<std::ptrdiff_t>(first), out.end(),
                   [](const WeaponSkin& a, const WeaponSkin& b) { return a.frags != b.frags ? a.frags < b.frags : a.id < b.id; });

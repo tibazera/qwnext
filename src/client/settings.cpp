@@ -125,7 +125,7 @@ bool Settings::setWeaponSkin(const std::string& text) {
     if (sp == std::string::npos) return false;
     const std::string weapon = text.substr(0, sp), id = text.substr(sp + 1);
     if (!skinId(id) || std::none_of(weapons().begin(), weapons().end(), [&](const WeaponSet& w) { return weapon == w.id; })) return false;
-    if (id == "qwnext") weaponSkins.erase(weapon); else weaponSkins[weapon] = id;
+    if (id == "qwnext") weaponSkins.erase(weapon); else weaponSkins[weapon] = id == "moderno-ouro" ? "moderno" : id;  // Modern Gold is retired: the same gun, unpainted
     return true;
 }
 

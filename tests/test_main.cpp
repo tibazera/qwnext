@@ -3757,6 +3757,7 @@ static void testArsenal() {
     assert(o("me discovers blast radius") == ">rl>me!" && o("bob mows down a teammate") == "bob>team>=" && o("bob was telefragged by his teammate") == ">tele>bob=" && o("me cratered") == ">fall>me");
     const WeaponSkin s = parseSkin("rl", "x", "name Um Dois\r\nfrags 50\nauthor eu\nlixo\nfrags\n");
     assert(s.name == "Um Dois" && s.frags == 50 && s.author == "eu" && skinId("a_b-1") && !skinId("../a") && !skinId("A") && !skinId(""));
+    assert(Settings::parse("weapon_skin ng moderno-ouro\n").weaponSkins.at("ng") == "moderno");
     Settings c = Settings::parse("weapon_skin rl moderno\nweapon_skin zz a\nweapon_skin lg ../x\nruleset qcon\n");
     assert(c.weaponSkins.size() == 1 && Settings::parse(c.serialize()).weaponSkins == c.weaponSkins && Settings::parse(c.serialize()).ruleset == "qcon");
     assert(c.setWeaponSkin("rl qwnext") && c.weaponSkins.empty() && Settings::parse("ruleset nada").ruleset == "default");
