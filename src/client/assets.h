@@ -42,6 +42,11 @@ public:
     // renderer what is ready, one model at a time. map() is empty until the world is up. false with err: no map.
     ~Assets() { stop_ = true; }  // a load still running leaves at once
     void beginMap(const std::string& map, const std::vector<std::string>& precache);
+    // The models of the map that is about to go, for another Assets over the same files: the next map finds its weapons and
+    // items on the GPU. Before the renderer unloads the world.
+    struct Kept;
+    Kept takeModels();
+    void keep(Kept&& models);
     bool step(std::string& err, bool wait = false);
     // SvcParser::vwep with "" in place of what no file has; empty if the body is one of those.
     std::vector<std::string> vwepFiles(std::vector<std::string> names) const;
@@ -164,6 +169,11 @@ private:
     const std::pair<int, std::optional<MdlModel>>& addModel(const std::string& key, Loaded&& from);
     std::map<std::pair<int, int>, int> moreSkins_;  // (model handle, skin number from 1) -> renderer skin, -1 = failed
     std::map<std::string, std::optional<std::vector<uint8_t>>> pcxSkins_;  // per map: decoded skins/NAME.pcx, nullopt = missing
+public:
+    struct Kept { NewArt art; std::map<std::string, Loaded> models; };
+private:
+    NewArt wornArt_;  // what models_ were read with
+    Kept kept_;
     struct Lerp { int model = -1; uint32_t cur = 0, prev = 0; double since = 0; float at[3] = {0, 0, 0}, light = 1; unsigned lit = 0; };  // light: of the floor at that place, when lit_ was lit
     unsigned lit_ = 1;  // another number whenever the map's light changes
     std::unordered_map<int64_t, Lerp> lerps_;  // per entity number, player slot or (view weapon) model name: the last pose change
@@ -173,13 +183,14 @@ private:
     std::array<float, 64> styles_{};
     struct Prepared { std::optional<BspWorld> world; std::map<std::string, int> itemBrushes; LightmapAtlas atlas; std::string err; std::vector<std::shared_ptr<Staged>> ready; std::vector<SkyTriangle> sky; std::vector<Lamp> lamps; };
     Prepared prepare(const std::string& map, const std::vector<std::string>& precache) const;
-    std::optional<Prepared> arrived_;  // its textures are on their way to the GPU, some each frame: the first sent_
-    size_t sent_ = 0;
+    std::optional<Prepared> arrived_;  // waits for toSend_ to be empty
     std::string next_;                 // the map being loaded
     std::vector<std::string> names_;   // its models
     std::set<std::string> pending_;    // those not in the renderer yet: resolve leaves them out
     std::atomic<bool> stop_{false};    // another map is wanted, or none: the threads leave what they have not begun
-    std::mutex mutex_;                 // guards read_
+    mutable std::mutex mutex_;         // guards read_ and toSend_
+    mutable std::vector<std::shared_ptr<Staged>> toSend_;
+    void ahead(const std::shared_ptr<Staged>& s) const;
     std::vector<std::pair<std::string, Loaded>> read_;
     std::future<Prepared> prepared_;   // last: their threads use the members above, and a future waits for its thread
     std::future<void> freeing_;       // the pixels that the GPU already has

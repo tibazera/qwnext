@@ -11,7 +11,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **Changed**
 - The looks have shorter names, the same everywhere: Classic, nQuake, camQuake and QWNext.
-- Maps load much faster: about 30 ms with the original art, and less than half of the time with the new one.
+- Maps load much faster: about 20 ms with the original art and a quarter of a second with the new one, whose weapons and items now stay loaded from one map to the next.
 - A model that shows up in the middle of a game no longer freezes the picture while it is read.
 - A demo starts at once, without the wait of the player who was connecting when it was recorded.
 

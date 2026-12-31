@@ -98,7 +98,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     if (stop_) return p;
     p.ready.resize(p.world->textures.size());
     replaceTextures(vfs_, map, p.world->textures, art.world, art.items && !gallery, art.texturePack, art.lumas, [&](size_t i) {
-        if (!stop_) p.ready[i] = r_.stageTexture(p.world->textures[i], palette_);
+        if (!stop_) p.ready[i] = r_.stageTexture(p.world->textures[i], palette_), ahead(p.ready[i]);
     });
     if (stop_) return p;
     p.lamps = lamps(*p.world, palette_.data());
@@ -110,6 +110,13 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
     return p;
 }
 
+// For step(): to the GPU as soon as it is there, so that the memory it came through serves the next one.
+void Assets::ahead(const std::shared_ptr<Staged>& s) const {
+    if (!s || patient_) return;
+    const std::lock_guard<std::mutex> lock(mutex_);
+    toSend_.push_back(s);
+}
+
 // What addModel hands to the renderer, made on any thread.
 void Assets::stage(Loaded& l) const {
     if (!l.mdl) return;
@@ -118,13 +125,39 @@ void Assets::stage(Loaded& l) const {
     for (size_t k = 1; k <= l.mdl->moreSkins.size(); k++) l.ready.push_back(pic(k) ? r_.stagePicture(*pic(k)) : nullptr);
 }
 
+Assets::Kept Assets::takeModels() {
+    if (map_.empty() || map_ == kGalleryMap) return std::move(kept_);  // none of its own yet: those it was given
+    Kept out{wornArt_, {}};
+    for (auto& [key, model] : models_) {
+        if (!model.second || key.find('|') != std::string::npos) continue;
+        const int handle = model.first;
+        Loaded l;
+        l.ready.push_back(r_.reclaimModel(handle));
+        if (!l.ready[0]) continue;  // another name had the same one
+        for (size_t k = 1; k <= model.second->moreSkins.size(); k++) {
+            const auto it = moreSkins_.find({handle, static_cast<int>(k)});
+            l.ready.push_back(it == moreSkins_.end() ? nullptr : r_.reclaimSkin(it->second));
+        }
+        if (body_.models.contains(handle)) l.skins = {std::exchange(body_.base, {}), std::exchange(body_.shirt, {}), std::exchange(body_.pants, {})};
+        l.mdl = std::move(model.second);
+        out.models.emplace(key, std::move(l));
+    }
+    models_.clear();
+    return out;
+}
+
+void Assets::keep(Kept&& models) { kept_ = std::move(models); }
+
 void Assets::beginMap(const std::string& map, const std::vector<std::string>& precache) {
+    Kept kept = takeModels();
+    kept_ = {};
     stop_ = true;
     prepared_ = {};  // waits for a load that was still running to leave
     arrived_.reset();
     coming_.clear();  // so do these
     late_.clear();
     reading_ = {};
+    toSend_.clear();
     stop_ = false;
     read_.clear();
     pending_.clear();
@@ -177,17 +210,24 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
                 if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
                     if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
     }
+    std::vector<std::string> wanted;
+    const bool same = map != kGalleryMap && kept.art == art;
+    wornArt_ = art;
+    for (const std::string& n : names_)
+        if (const auto it = same ? kept.models.find(n) : kept.models.end(); it != kept.models.end()) read_.emplace_back(n, std::move(it->second));
+        else wanted.push_back(n);
     prepared_ = std::async(std::launch::async, [this, map, precache] { return prepare(map, precache); });
-    reading_ = std::async(std::launch::async, [this] {  // beside the map; step() hands them over once the world is in
-        parallel(names_.size(), [this](size_t i) {
+    reading_ = std::async(std::launch::async, [this, wanted = std::move(wanted)] {  // beside the map; step() hands them over once the world is in
+        parallel(wanted.size(), [&](size_t i) {
             if (stop_) return;
-            Loaded l = readModel(names_[i]);
+            Loaded l = readModel(wanted[i]);
             if (l.mdl) {
                 weld(*l.mdl);
                 stage(l);
+                for (const auto& s : l.ready) ahead(s);
             }
             const std::lock_guard<std::mutex> lock(mutex_);
-            read_.emplace_back(names_[i], std::move(l));
+            read_.emplace_back(wanted[i], std::move(l));
         });
     });
 }
@@ -202,21 +242,23 @@ std::vector<std::string> Assets::vwepFiles(std::vector<std::string> names) const
 bool Assets::step(std::string& err, bool wait) {
     constexpr auto kBudget = std::chrono::milliseconds(3);  // of a frame, for what a map still has to hand over
     auto done = [&](const auto& f) { return wait || f.wait_for(std::chrono::seconds(0)) == std::future_status::ready; };
+    for (const auto from = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - from < kBudget;) {
+        std::shared_ptr<Staged> next;
+        {
+            const std::lock_guard<std::mutex> lock(mutex_);
+            if (toSend_.empty()) break;
+            next = std::move(toSend_.back());
+            toSend_.pop_back();
+        }
+        if (!r_.sendAhead(*next, err)) return false;
+    }
     if (prepared_.valid()) {
         if (!done(prepared_)) return true;
         arrived_ = prepared_.get();
-        sent_ = 0;
         if (!arrived_->err.empty()) { err = arrived_->err; arrived_.reset(); return false; }
     }
     if (arrived_) {
-        // At least one texture a frame, and as many as fit in kBudget.
-        const size_t all = arrived_->ready.size();
-        for (const auto from = std::chrono::steady_clock::now(); !wait && sent_ < all;) {
-            if (Staged* s = arrived_->ready[sent_].get(); s && !r_.sendAhead(*s, err)) { arrived_.reset(); return false; }
-            sent_++;
-            if (std::chrono::steady_clock::now() - from > kBudget) break;
-        }
-        if (!wait && sent_ < all) return true;
+        if (const std::lock_guard<std::mutex> lock(mutex_); !toSend_.empty()) return true;
         Prepared p = std::move(*arrived_);
         arrived_.reset();
         world_ = std::move(p.world);
@@ -511,7 +553,7 @@ bool Assets::wear(const NewArt& next) {
         for (const auto& [name, brush] : itemBrushes_) if (changed(name)) return false;  // these are part of the world
     if (map_ != kGalleryMap)
         for (const std::string& name : names_) if (name.rfind("maps/", 0) == 0 && changed(name)) return false;
-    art = next;
+    art = wornArt_ = next;
     simple_.clear();
     std::vector<std::string> gone;
     for (const auto& [key, model] : models_) if (key.find('|') == std::string::npos && changed(key)) gone.push_back(key);
@@ -673,12 +715,12 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
     if (handle < 0) std::fprintf(stderr, "assets: skipping %s: %s\n", key.c_str(), err.c_str());
     else
         for (size_t i = 0; i < from.mdl->moreSkins.size(); i++) {
-            const int skin = pic(i + 1) ? r_.createSkin(*pic(i + 1), err, from.ready[i + 1]) : r_.createSkin(handle, from.mdl->moreSkins[i], palette_, err);
+            const int skin = pic(i + 1) || from.ready[i + 1] ? r_.createSkin(pic(i + 1) ? *pic(i + 1) : Picture{}, err, from.ready[i + 1]) : r_.createSkin(handle, from.mdl->moreSkins[i], palette_, err);
             if (skin < 0) std::fprintf(stderr, "assets: %s skin %zu: %s\n", key.c_str(), i + 1, err.c_str());
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
     if ((key.rfind(kPlayer, 0) == 0 || key.rfind(kEmptyHands, 0) == 0) && handle >= 0 && from.skins.size() == 3) {
-        if (!body_.base) body_ = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}};
+        if (!body_.base && from.skins[0]) body_.base = std::move(from.skins[0]), body_.shirt = std::move(from.skins[1]), body_.pants = std::move(from.skins[2]);
         body_.models.insert(handle);
     }
     if (from.mdl && handle >= 0) {  // the GPU has them; the first pose stays for padSkin

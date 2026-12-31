@@ -535,9 +535,12 @@ int main(int argc, char** argv) {
         if (session) { session->finish(); session.reset(); }
         if (what != localServer.address()) localServer.stop();
         hulls = {};
+        qw::Assets::Kept kept;
+        if (assets) kept = assets->takeModels();
         assets.reset();
         r->unloadWorld();  // nothing of the old source stays on screen
         assets = std::make_unique<qw::Assets>(*vfs, *r);
+        assets->keep(std::move(kept));
         mapKey.clear();
         scene = qw::Scene{};
         cam = qw::Camera{};
@@ -4408,8 +4411,10 @@ int main(int argc, char** argv) {
         });
         const bool artChanged = assets && !(assets->art == art) && !assets->wear(art);  // switched while playing: the same map again, from the other files
         if (assets && !mapKey.empty() && (artChanged || !hasSource() || !ready || parser()->models.size() < 2)) {
+            auto kept = assets->takeModels();
             r->unloadWorld();
             assets = std::make_unique<qw::Assets>(*vfs, *r);
+            assets->keep(std::move(kept));
             if (!assets->loadPalette(err)) return fail(err);
             mapKey.clear();
             camMap.clear();

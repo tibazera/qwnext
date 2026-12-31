@@ -102,6 +102,10 @@ public:
     // call then does it all, and says what is wrong.
     virtual std::shared_ptr<Staged> stageModel(const MdlModel& model, const std::array<uint8_t, 768>& palette, const Picture* skin) = 0;
     virtual std::shared_ptr<Staged> stagePicture(const Picture& picture) = 0;
+    // Takes a model or a skin back out of the world that is about to go, as something staged for the next one: nothing is read or
+    // copied again. Null if there is none; its old handle is dead.
+    virtual std::shared_ptr<Staged> reclaimModel(int model) = 0;
+    virtual std::shared_ptr<Staged> reclaimSkin(int skin) = 0;
     // Starts the copy of a staged texture before the loadWorld that takes it, so that they do not all hold one frame.
     virtual bool sendAhead(Staged& staged, std::string& err) = 0;
     virtual std::shared_ptr<Staged> stageTexture(const WorldTexture& texture, const std::array<uint8_t, 768>& palette) = 0;

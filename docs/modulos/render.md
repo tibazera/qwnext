@@ -409,7 +409,14 @@ Cada `DrawLight` tem uma cor que multiplica o que ela soma: explosão e foguete 
 - **A espera gravada na demo:** uma gravação começa com o jogador conectando; o relógio agora pula de registro em registro até a lista de modelos acabar (`SvcParser::allModels`), no máximo 5 s, uma vez por mapa. Antes o mapa começava com só o primeiro pedaço da lista, e os outros modelos eram lidos no meio do quadro.
 - **Modelos que ninguém anunciou:** `resolve` os lia no próprio quadro e o segurava por até 240 ms com a arte nova. Agora vão para uma thread (`late_`) e aparecem quando prontos.
 
-O preço são mais quadros de 10 a 50 ms durante a carga, quando ainda não há mapa na tela. `QWNEXT_TIMES=1` escreve no terminal o primeiro quadro, a abertura, o primeiro quadro do mapa e o último modelo, para um cronômetro de fora.
+**Terceira passada (31/12/2026, noite): 18 ms** com os arquivos do Quake e, com a arte nova, **de 615 para 243 ms** da segunda troca em diante (mediana de três rodadas; de 67 a 354 conforme o mapa). A primeira carga com a arte nova segue em uns 650 ms, quase tudo abrindo JPG e PNG.
+
+- **Os modelos ficam na placa:** armas e itens são os mesmos em todo mapa, e com a arte nova só eles levavam 500 ms. `Assets::takeModels` os tira do mundo que vai sair (`reclaimModel`, `reclaimSkin`), e `Assets::keep` os entrega ao próximo, mesmo que seja outra demo ou outro servidor. Só valem com a mesma arte (`wornArt_`) e os mesmos arquivos: quem troca o `Vfs` não os passa adiante. O que o mapa novo não usa é solto em `beginMap`.
+- **Blocos próprios:** `open_` separa o que é do mapa do que pode ficar (modelos, skins, imagens), para um modelo guardado não prender um bloco cheio de texturas velhas.
+- **Blocos reaproveitados:** o que o mapa solta espera em `spare_` pelo próximo; o driver levava de 2 a 9 ms por bloco e atende uma thread por vez. Depois de 2 s sem uso volta ao driver, um por quadro. Se a placa encher, volta na hora (`allocateOrTakeBack`).
+- **Envio ao chegar:** cada imagem vai para a placa assim que é aberta (`toSend_`), não só quando o mapa inteiro está lido, e a memória por onde ela passou já serve à seguinte.
+
+O preço: trocando de mapa sem parar, com a arte nova, o jogo ocupa 2,8 GB de vídeo em vez de 1,5; parado, os blocos livres voltam. E são mais quadros de 10 a 50 ms durante a carga, quando ainda não há mapa na tela. `QWNEXT_TIMES=1` escreve no terminal o primeiro quadro, a abertura, o primeiro quadro do mapa e o último modelo, para um cronômetro de fora.
 
 **Texturas com furos.** Uma textura cujo nome começa com `{` (grades, janelas, folhas, gelo) tem furos onde a do mapa usa a cor 255. `cutHoles` (`render/sky.cpp`) põe isso no alfa e dá aos furos a cor média do resto, para o rosa não vazar nas bordas; o `world.frag` (tipo 0,25) descarta alfa abaixo de 0,333, o limite do ezQuake. Uma imagem de pacote no lugar dela recebe os furos do original, então pode ser `.jpg`; a transparência e o `_luma` próprios dela não são usados.
 
