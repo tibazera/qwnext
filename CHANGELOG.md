@@ -18,6 +18,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Grenades predicted by EZCSQC follow the horizontal and vertical movement of the platform they rest on.
 - Sub-millisecond frame caps use an absolute deadline instead of a mandatory operating-system sleep; capped selftest timing includes the wait.
 - Opening HUD and other Settings sections no longer freezes the client: previews of every HUD set filled the texture pool and lost the graphics device.
+- A folder with more than 64 charsets or crosshairs is listed by name, so it cannot fill the texture pool either.
 - Map and models opens without a pause of more than a second.
 - The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
 

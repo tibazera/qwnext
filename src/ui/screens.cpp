@@ -49,6 +49,9 @@ struct Rule {
     bool operator==(const Rule&) const = default;
 };
 
+// A folder with more pictures than this is a list of names: each picture takes one of the menu's 1024 textures.
+constexpr size_t kMostPictures = 64;
+
 // One row of the Ajustes page: a label, the current value and the console lines the - and + (or toggle) buttons run.
 struct Swatch {
     std::string css, cmd;  // colour shown, console line that chooses it
@@ -477,7 +480,7 @@ struct Screens::Impl {
     std::string artState;
     int artPercent = 0;
     bool artVisible = false;
-    std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
+    std::vector<std::string> skinFiles;  // the names in skins/
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
     std::string quitText = "Quit";
@@ -1175,18 +1178,7 @@ std::string Screens::presetName(const std::string& id) const {
 }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
-void Screens::setSkins(std::vector<std::string> names) {
-    impl_->skinFiles.clear();
-    std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
-    for (const std::string& n : names)
-        for (const char* ext : {".png", ".tga", ".jpg"})
-            if (auto b = impl_->files ? impl_->files("skins/" + n + ext) : std::nullopt) {
-                impl_->skinFiles.push_back({n, "game:skins/" + n + ext});
-                ahead.emplace_back("skins/" + n + ext, std::move(*b));
-                break;
-            }
-    impl_->ui->prefetch(std::move(ahead), 256);  // shown in a small button
-}
+void Screens::setSkins(std::vector<std::string> names) { impl_->skinFiles = std::move(names); }
 void Screens::setTexturePacks(std::vector<TexturePack> packs) { impl_->packs = std::move(packs); }
 void Screens::setSkies(std::vector<std::string> names) { impl_->skies = std::move(names); }
 void Screens::setCrosshairs(std::vector<std::string> names) {
@@ -1199,7 +1191,7 @@ void Screens::setCrosshairs(std::vector<std::string> names) {
                 ahead.emplace_back("crosshairs/" + n + ext, std::move(*b));
                 break;
             }
-    impl_->ui->prefetch(std::move(ahead), 256);
+    if (impl_->crossFiles.size() <= kMostPictures) impl_->ui->prefetch(std::move(ahead), 256);
 }
 void Screens::setConfigs(std::vector<Config> files, const std::string& loaded) {
     Impl& m = *impl_;
@@ -1221,7 +1213,7 @@ void Screens::showSettings(const std::string& tab) {
 void Screens::setHudPictures(std::vector<std::string> names) { impl_->hudPictures = std::move(names); }
 void Screens::setCharsets(std::vector<std::string> names) {
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
-    for (const std::string& n : names)
+    if (names.size() <= kMostPictures) for (const std::string& n : names)
         if (auto b = impl_->files ? impl_->files("textures/charsets/" + n + ".png") : std::nullopt) ahead.emplace_back("textures/charsets/" + n + ".png", std::move(*b));
     impl_->ui->prefetch(std::move(ahead), 0);
     impl_->charsets = std::move(names);
@@ -1411,7 +1403,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const auto mod = [&](const char* n) { const auto it = settings.module.find(n); return it == settings.module.end() ? std::string() : it->second; };
         auto wear = [&](const char* label, const char* cmd, const std::string& now) {
             std::vector<Swatch> s{{"transparent", std::string(cmd) + " off", now.empty(), m.t("Their own")}};
-            for (const auto& [name, file] : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name});
+            for (const std::string& name : m.skinFiles) s.push_back({"transparent", std::string(cmd) + " " + name, name == now, name});
             return words("time", label, cmd, std::move(s));
         };
         auto power = [&](const char* label, const std::string& cmd) {
@@ -1880,8 +1872,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             words("mira", "Crosshair picture", "crosshairimage", [&] {
                 std::vector<Swatch> s;
+                const bool many = m.crossFiles.size() > kMostPictures;
                 for (const auto& [name, file] : m.crossFiles)
-                    s.push_back({"transparent", "crosshairvec 0; crosshairimage \"" + name + "\"" + (settings.crosshair ? "" : "; crosshair 1"), !built && settings.crosshair && crossImage == name, "", false, file, "mark"});
+                    s.push_back({"transparent", "crosshairvec 0; crosshairimage \"" + name + "\"" + (settings.crosshair ? "" : "; crosshair 1"), !built && settings.crosshair && crossImage == name, many ? name : "", false, many ? "" : file, many ? "" : "mark"});
                 return s;
             }()),
             words("mira", "Crosshair size", "crosshairsize", [&] {
@@ -1929,8 +1922,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 {"transparent", "gl_consolefont original", settings.charset == "original", m.t("Original Quake")}}),
             words("letras", "Choose a charset", "gl_consolefont", [&] {
                 std::vector<Swatch> s;
+                const bool many = m.charsets.size() > kMostPictures;
                 for (const std::string& c : m.charsets)
-                    if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, "", false, "game:textures/charsets/" + c + ".png", "letters"});
+                    if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, many ? c : "", false, many ? "" : "game:textures/charsets/" + c + ".png", many ? "" : "letters"});
                 return s;
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),

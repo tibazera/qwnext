@@ -425,7 +425,7 @@ As linhas largas (`words` em `screens.cpp`) mostram todas as opções como botõ
 
 - **Vídeo:** predefinições (`gfx_preset`), toda a arte (`r_newart`) e resetar ou desfazer (`cfg_reset`).
 - **Mira:** desenho, figura (`crosshairimage`), tamanho e cor. Escolher uma figura com a mira desligada também a liga.
-- **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`.
+- **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`. Charsets e figuras de mira mostram a imagem até 64 arquivos (`kMostPictures`); uma pasta maior vira nomes com setas, para não esgotar as 1024 texturas do menu.
 - **HUD:** as figuras dos elementos (`hud_pictures`).
 - **Cores do mapa:** a cor dentro dos líquidos tem o botão "Off" (`v_contentblend 0`).
 
