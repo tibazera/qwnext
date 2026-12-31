@@ -1,6 +1,6 @@
 # Selectable art and local test
 
-The four model choices keep stable configuration values: Original `0`, QWNext remastered
+The four model choices keep stable configuration values: Classic (Quake's own) `0`, QWNext
 `1`, nQuake `3`, camQuake `4`. The menu shows camQuake only when its folder is there. `2`, the empty
 New, is read as `1`.
 Per-weapon choices can override the global selection. Weapon choices are text only.
@@ -11,7 +11,7 @@ Files are kept separate:
 |---|---|
 | nQuake models/textures | `nquake/progs/`, `nquake/textures/` |
 | camQuake models/textures (not distributed; what it lacks comes from nQuake) | `camquake/progs/`, `camquake/textures/` |
-| QWNext remastered | `remaster/`, with existing QWNext assets at the legacy root |
+| QWNext (remastered) | `remaster/`, with existing QWNext assets at the legacy root |
 | New | `new/` |
 | User weapon sets | `arsenal/WEAPON/SET/` |
 | User map texture packs | `textures/packs/MAP/SET/` or `textures/packs/all/SET/` |

@@ -1489,7 +1489,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return step("time", label, now.empty() ? m.t("As without it") : now, "", "edit " + cmd + " " + now);
         };
         auto art = [&](const char* label, const std::string& cmd, int v) {
-            std::vector<std::pair<const char*, std::string>> all{{"Original Quake", "0"}, {"nQuake", "3"}, {"camQuake", "4"}, {"QWNext remastered", "1"}};
+            std::vector<std::pair<const char*, std::string>> all{{"Classic", "0"}, {"nQuake", "3"}, {"camQuake", "4"}, {"QWNext", "1"}};
             if (v != 4 && (!m.camquake || cmd == "r_newart_world")) all.erase(all.begin() + 2);  // it has models only
             return pick("mundo", label, cmd, std::to_string(v), all);
         };
@@ -1598,7 +1598,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 std::vector<Swatch> s;
                 for (int n : {0, 3, 4, 1})
                     if (n != 4 || m.camquake) s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
-                                 m.t(n == 3 ? "nQuake" : n == 4 ? "camQuake" : n ? "QWNext remastered" : "Original Quake")});
+                                 m.t(n == 3 ? "nQuake" : n == 4 ? "camQuake" : n ? "QWNext" : "Classic")});
                 return s;
             }()),
             mapColors("Water", 0),
@@ -1679,7 +1679,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
-            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Original Quake", "original"}}),
+            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Classic", "original"}}),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
@@ -1693,7 +1693,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Original Quake") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : setName(p)});
+                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Classic") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : setName(p)});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -2001,7 +2001,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             words("letras", "Quake letters (charset)", "gl_consolefont", {
                 {"transparent", "gl_consolefont off", settings.charset == "off", m.t("Off")},
-                {"transparent", "gl_consolefont original", settings.charset == "original", m.t("Original Quake")}}),
+                {"transparent", "gl_consolefont original", settings.charset == "original", m.t("Classic")}}),
             words("letras", "Choose a charset", "gl_consolefont", [&] {
                 std::vector<Swatch> s;
                 const bool many = m.charsets.size() > kMostPictures;
@@ -2057,7 +2057,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // chosen; the hint says what is missing, and the common look shows until then.
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "", "nQuake", "camQuake"};
+            const char* const kLooks[] = {"Classic", "QWNext", "", "nQuake", "camQuake"};
             for (int i : {0, 3, 4, 1}) if (i != 4 || m.camquake || settings.newWeapons == 4) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t("The look of every weapon. Below, one can have another.");
@@ -2068,7 +2068,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
         for (const WeaponSet& w : weapons()) {
-            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Original Quake"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext remastered"), "", 0}};
+            std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Classic"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext"), "", 0}};
             if (m.camquake) all.insert(all.begin() + 3, {w.id, "camquake", "camQuake", "", 0});
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);

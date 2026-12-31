@@ -39,7 +39,7 @@ struct GalleryPiece {
 std::vector<GalleryPiece> galleryPieces(const Gallery& g);
 std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed = -1, const std::function<bool(const GalleryPiece&)>& inUse = {});
 int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]);  // which one a shot would hit, walls apart; -1 = none
-std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Quake", "Remastered", "New" or the name of the skin
+std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Classic", "QWNext", "nQuake" or the name of the skin
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g);  // what puts it in the game
 
 struct GalleryLabel {

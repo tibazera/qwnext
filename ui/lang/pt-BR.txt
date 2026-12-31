@@ -313,7 +313,6 @@ Open = Abrir
 HUD editor (ezQuake elements) = Editor do HUD (elementos do ezQuake)
 Simple = Simples
 Quake remastered = Quake remodelado
-Original Quake = Quake original
 stomp = pisão
 squish = esmagamento
 drowned = afogamento
@@ -1353,7 +1352,7 @@ Watch live matches with score, map and cameras, as on TV. To play, go to Servers
 From another Quake, or from the start = Trazer de outro Quake, ou recomeçar
 Local game = Jogo local
 Select a map = Escolha um mapa
-QWNext remastered = QWNext remasterizado
+QWNext = QWNext
 nQuake = nQuake
 camQuake = camQuake
 Console text = Texto no console

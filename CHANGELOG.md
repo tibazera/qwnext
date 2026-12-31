@@ -9,6 +9,9 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - With the outline of quad and pentagram on, your own weapon glows too. It has its own switch.
 - Demo videos can be recorded at up to 480 frames a second.
 
+**Changed**
+- The looks have shorter names, the same everywhere: Classic, nQuake, camQuake and QWNext.
+
 **Fixed**
 - The outline of some weapons was drawn inside out.
 - The weapon's bob in a recorded video follows the video's time.

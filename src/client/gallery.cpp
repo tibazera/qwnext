@@ -199,7 +199,7 @@ int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], cons
 }
 
 std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
-    return p.art == kArtQuake ? "Quake" : p.art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? (english ? "New" : "Novo")
+    return p.art == kArtQuake ? (english ? "Classic" : "Clássico") : p.art == kArtRemaster ? "QWNext" : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? (english ? "New" : "Novo")
                               : g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).name;
 }
 
