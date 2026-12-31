@@ -53,7 +53,7 @@ struct Settings {
     bool fullscreen = false;
     bool showHud = true;
     bool vsync = false;  // off: the answer to the mouse comes first
-    bool lowLatency = true;  // r_lowlatency: AMD Anti-Lag 2 where the driver has it
+    int lowLatency = 1;  // r_lowlatency: 0 off, 1 for some 3% of the frames per second, 2 the least delay for many of them
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 140;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range

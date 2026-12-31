@@ -158,14 +158,17 @@ public:
     // r_fsr. 1: AMD FSR 1 enlarges and sharpens a 3D scene drawn below 100 percent. 2: AMD FSR 2 builds it from several frames, and
     // smooths the edges at 100 percent too, in place of MSAA and FXAA; with several views, or on a card that cannot, it is 1.
     virtual void setFsr(int mode) = 0;
-    // Low latency by the driver (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint()
-    // goes right before the input is read; the driver may wait there, so that no frame queues up behind the GPU.
+    // Low latency, 0 to 2: how few frames may wait for the GPU when the input is read (3, 2, 1), and from 1 on the driver's own
+    // (AMD Anti-Lag 2, VK_AMD_anti_lag). inputPoint() goes right before the input is read: the waiting is done there.
     virtual std::string gpuName() const = 0;
     virtual std::vector<std::string> gpuNames() const = 0;  // every card of the computer; "" for one without Vulkan 1.3
     virtual bool lowLatencyAvailable() const = 0;
     virtual bool dlssAvailable() const = 0;  // setFsr(3)
-    virtual void setLowLatency(bool on) = 0;
+    virtual void setLowLatency(int level) = 0;
     virtual void inputPoint() = 0;
+    // From here on, for each frame: ms from its inputPoint to the end of its work on the GPU. Null = no longer. Nothing comes
+    // without VK_EXT_calibrated_timestamps.
+    virtual void measureDelay(std::vector<float>* into) = 0;
     // 3D scene drawn at percent (25..100) of the target size and scaled up (nearest); the overlay stays at full size.
     virtual void setRenderScale(int percent) = 0;
     // r_msaa samples per pixel for the 3D scene (1 = none) and r_anisotropy for its textures (1 = none); both are lowered to

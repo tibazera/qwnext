@@ -618,7 +618,18 @@ Medido em 24/12/2026, RX 6800 XT, 1920x1080, predefinição `qwnext`, `--timedem
 
 Por isso a predefinição `qwnext` liga a anisotropia em 16 e deixa o MSAA desligado, para o jogador escolher. Não há FXAA.
 
-## Baixa latência (`r_lowlatency`, AMD Anti-Lag 2)
+## Baixa latência (`r_lowlatency`)
+
+Vale em qualquer placa. `inputPoint()`, logo antes de ler mouse e teclado, espera a placa terminar quadros já enviados, para poucos ficarem na fila: até 3 no nível 0, 2 no nível 1 (padrão), 1 no nível 2. No nível 0 a espera também mudou de lugar: antes vinha depois da leitura, e o mouse envelhecia nela. Nos níveis 1 e 2 entra ainda o Anti-Lag 2, onde existe.
+
+**Medição (31/12/2026, RX 6800 XT, demo, janela 1920x1080 sem foco):** do ponto em que o mouse é lido até a placa terminar o quadro (`measureDelay`, com `VK_EXT_calibrated_timestamps`; o `--selftest` e o `--timedemo` imprimem `input to finished picture`). Não inclui o caminho do mouse até o Windows nem o monitor.
+
+- **Sem limite de fps, arte nova, 4 rodadas alternadas:** nível 0, 0,57 ms e 3776 fps; nível 1, 0,38 ms e 3641 fps (um terço a menos de atraso por uns 3% dos fps). Nível 2, uma rodada: 0,41 ms e 1777 fps, sem vantagem nesse caso.
+- **Placa no limite (3D a 200%, MSAA 8x), uma rodada:** antes, 2,6 a 2,9 ms; nível 1, 1,5 ms; nível 2, 0,87 ms com uns 20% menos fps.
+- **`cl_maxfps 1000`:** sem diferença (0,67 ms), a fila já está vazia.
+- **Anti-Lag 2:** ligar e desligar não mudou o atraso de forma clara nesta medida; quem reduz é a nossa espera. A janela estava sem foco, o que pode influir.
+
+### Anti-Lag 2 do driver
 
 - **O que faz:** usa a extensão `VK_AMD_anti_lag`, sem SDK. `inputPoint()` avisa o driver logo antes de ler teclado e mouse, e o driver pode esperar ali para que nenhum quadro fique na fila da GPU. Outro aviso, com o mesmo número de quadro, vai antes do `vkQueuePresentKHR`.
 - **Onde vale:** só em placas e drivers que oferecem a extensão. Nas outras a chave não tem efeito, e o console avisa. Ligado por padrão; desligado no `--timedemo`.

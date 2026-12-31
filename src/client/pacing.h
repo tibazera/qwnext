@@ -18,6 +18,7 @@ struct Display {
     std::vector<ScreenMode> modes;  // what it can do, best first
     std::vector<std::string> screens;  // the monitors of the PC, by name
     std::vector<std::string> cards;  // gpuNames
+    int mouseHz = 0;                // MouseRate: what the mouse delivers, 0 = not known yet
     bool dlss = false;              // this card and this build have DLSS
     bool tearFree = false;          // the driver can show the newest whole frame with V-sync off
     bool operator==(const Display&) const = default;

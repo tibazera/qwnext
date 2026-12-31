@@ -356,6 +356,8 @@ public:
                 want.pNext = &lag;
             }
         }
+        const bool clocks = wantSwapchain_ && std::any_of(have.begin(), have.end(), [](const VkExtensionProperties& e) { return !std::strcmp(e.extensionName, VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME); });
+        if (clocks) devExts.push_back(VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
 #ifdef QWNEXT_DLSS
         if (dlss_)
             for (const char* e : needs.extensions)
@@ -435,6 +437,7 @@ public:
             qpi.queryCount = 2 * kFrames;
             VK(vkCreateQueryPool(dev_, &qpi, nullptr, &timePool_));
             cleanup_.push_back([this] { vkDestroyQueryPool(dev_, timePool_, nullptr); });
+            if (clocks) bothClocks_ = reinterpret_cast<PFN_vkGetCalibratedTimestampsEXT>(vkGetDeviceProcAddr(dev_, "vkGetCalibratedTimestampsEXT"));
         }
 
         // Textures: linear with trilinear mipmaps and repeat (modern look); lightmap: linear and clamp, one level.
@@ -1217,18 +1220,65 @@ public:
     std::string gpuName() const override { return gpu_; }
     std::vector<std::string> gpuNames() const override { return gpus_; }
     bool lowLatencyAvailable() const override { return antiLag_ != nullptr; }
-    void setLowLatency(bool on) override {
-        if (on == lowLatency_) return;
-        lowLatency_ = on;
-        if (!antiLag_ || on) return;
+    void setLowLatency(int level) override {
+        if (level == lowLatency_) return;
+        lowLatency_ = std::clamp(level, 0, 2);
+        if (!antiLag_ || lowLatency_) return;
         VkAntiLagDataAMD off{VK_STRUCTURE_TYPE_ANTI_LAG_DATA_AMD};  // no stage: only tells the driver to stop
         off.mode = VK_ANTI_LAG_MODE_OFF_AMD;
         antiLag_(dev_, &off);
     }
     void inputPoint() override {
+        // At level 0 only the frame that still holds this one's buffers: waited for after the input, it would only make it older.
+        // Level 1 costs 3% of the frames: two in flight nearly always keep the GPU busy. An error shows up in beginFrame.
+        if (dev_ && !idleFailed_) vkWaitForFences(dev_, 1, &frames_[(frameIndex_ + static_cast<uint32_t>(lowLatency_)) % kFrames].fence, VK_TRUE, UINT64_MAX);
         lagFrame_++;
         antiLagStage(VK_ANTI_LAG_STAGE_INPUT_AMD);
+        inputAt_ = delays_ ? hostNs() : 0;
     }
+    void measureDelay(std::vector<float>* into) override { delays_ = into; }
+    static double hostNs() {  // the clock that the driver compares with the GPU's
+#ifdef _WIN32
+        LARGE_INTEGER now, per;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&per);
+        return static_cast<double>(now.QuadPart) * 1e9 / static_cast<double>(per.QuadPart);
+#else
+        timespec t{};
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        return static_cast<double>(t.tv_sec) * 1e9 + static_cast<double>(t.tv_nsec);
+#endif
+    }
+    void noteDelay(uint64_t end) {
+        const double asked = inputOf_[frameIndex_];
+        if (!delays_ || !bothClocks_ || !asked) return;
+        if (const double now = hostNs(); now - calibrated_ > 1e9) {  // the two drift apart
+            VkCalibratedTimestampInfoEXT what[2] = {{VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT}, {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_EXT}};
+            what[0].timeDomain = VK_TIME_DOMAIN_DEVICE_EXT;
+#ifdef _WIN32
+            what[1].timeDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_EXT;
+#else
+            what[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_EXT;
+#endif
+            uint64_t t[2], off = 0;
+            if (bothClocks_(dev_, 2, what, t, &off) != VK_SUCCESS) return;
+            calibrated_ = now;
+            gpuThen_ = t[0];
+            hostThen_ = static_cast<double>(t[1]);
+#ifdef _WIN32
+            LARGE_INTEGER per;
+            QueryPerformanceFrequency(&per);
+            hostThen_ *= 1e9 / static_cast<double>(per.QuadPart);
+#endif
+        }
+        const uint64_t ahead = (end - gpuThen_) & tickMask_, behind = (gpuThen_ - end) & tickMask_;
+        const double at = hostThen_ + (ahead < behind ? static_cast<double>(ahead) : -static_cast<double>(behind)) * tickNs_;
+        delays_->push_back(static_cast<float>((at - asked) / 1e6));
+    }
+    PFN_vkGetCalibratedTimestampsEXT bothClocks_ = nullptr;
+    std::vector<float>* delays_ = nullptr;
+    double inputAt_ = 0, inputOf_[8] = {}, calibrated_ = 0, hostThen_ = 0;  // inputOf_: per frame slot
+    uint64_t gpuThen_ = 0;
     void antiLagStage(VkAntiLagStageAMD stage) {
         if (!antiLag_ || !lowLatency_) return;
         VkAntiLagPresentationInfoAMD info{VK_STRUCTURE_TYPE_ANTI_LAG_PRESENTATION_INFO_AMD};
@@ -3430,6 +3480,7 @@ private:
         if (timed_[frameIndex_] && vkGetQueryPoolResults(dev_, timePool_, 2 * frameIndex_, 2, sizeof t, t, sizeof t[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
             gpuNs_ += static_cast<double>((t[1] - t[0]) & tickMask_) * tickNs_;
             gpuFrames_++;
+            noteDelay(t[1]);
         }
         timed_[frameIndex_] = false;
         cmd_ = f.cmd; fence_ = f.fence; acquired_ = f.acquired; lightBuf_ = f.light; lightSet_ = f.lightSet;
@@ -3437,6 +3488,7 @@ private:
     }
     void endFrame() {  // the slot keeps any buffer this frame grew
         Frame& f = frames_[frameIndex_];
+        inputOf_[frameIndex_] = inputAt_;
         f.uiVerts = uiVerts_; f.uiIdx = uiIdx_; f.partVerts = partVerts_;
         frameIndex_ = (frameIndex_ + 1) % kFrames;
     }
@@ -3519,7 +3571,7 @@ private:
     uint32_t swapW_ = 0, swapH_ = 0, reqW_ = 0, reqH_ = 0;
     bool vsync_ = true, swapVsync_ = true, tearFree_ = false, swapTearFree_ = false, mailbox_ = false;
     PFN_vkAntiLagUpdateAMD antiLag_ = nullptr;  // null: the driver has no Anti-Lag 2
-    bool lowLatency_ = false;
+    int lowLatency_ = 0;
     uint64_t lagFrame_ = 0;
     int scale_ = 100;  // render scale, percent; above 100 = supersampling
     // Offscreen target.

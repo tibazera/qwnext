@@ -210,6 +210,7 @@ int main(int argc, char** argv) {
     qw::RendererOptions opt;
     opt.validation = validation;
     std::vector<float> frameMs;  // --timedemo, --selftest: milliseconds of every frame with a map
+    std::vector<float> delayMs;  // and from the input to the finished picture
     qw::Smooth smoothEye, smoothPlayers, smoothEntities;  // --selftest, playing
     bool firstFrameOfMap = false;
     gMessageBox = selftest <= 0 && !timedemo && pageName.empty() && uiSource.empty();
@@ -311,7 +312,7 @@ int main(int argc, char** argv) {
     if (!r->attachSurface(reinterpret_cast<uint64_t>(surface), err)) return fail(err);
     const auto drawAsSet = [&] {  // at the start and whenever a whole config comes in: the same, so nothing of the last one stays
         r->setVsync(settings.vsync);
-        r->setLowLatency(settings.lowLatency && !timedemo);
+        r->setLowLatency(timedemo ? 0 : settings.lowLatency);
         r->setRenderScale(settings.renderScale);
         r->setFsr(settings.fsr);
         r->setGamma(settings.gamma);
@@ -517,6 +518,8 @@ int main(int argc, char** argv) {
     double demoSpeed = 1;                          // cl_demospeed  // record: the QWD the next connect writes; the server of the live session
     qw::LocalServer localServer;  // of the console command map
     std::optional<qw::VideoTest> trial;  // video_test is running
+    qw::MouseRate mouseRate;             // fed while the mouse is held, when Windows gives each report
+    Uint64 mouseTestEnd = 0;             // mouse_test is running until then
     qw::Settings trialBefore;
     static struct PickedCfg { std::mutex lock; std::string path; } pickedCfg;  // cfg_import: what the player chose
     bool joinBestRoute = false;  // connectbr
@@ -812,7 +815,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "bind_broadcast", "unbind_broadcast", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "video_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "video_test", "mouse_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -2653,6 +2656,10 @@ int main(int argc, char** argv) {
             if (c == "m_yaw") std::snprintf(b, sizeof b, "m_yaw %g", settings.mYaw);
             else std::snprintf(b, sizeof b, "%s %d", c.c_str(), c == "con_notifytime" ? settings.notifyTime : settings.notifyLines);
             console.print(b);
+        } else if (c == "mouse_test") {  // how many reports a second arrive; the end is in the main loop
+            mouseRate.reset();
+            mouseTestEnd = SDL_GetTicksNS() + 5000000000ull;
+            menu.status = screens->translated("Testing the mouse: move it in quick circles");
         } else if (c == "video_test") {  // which preset this PC carries (video_test.h)
             std::error_code ec;
             const auto note = qw::utf8Path(settingsPath).parent_path() / "video-test.txt";
@@ -3113,12 +3120,13 @@ int main(int argc, char** argv) {
             } else if (!blank(v)) console.print("r_fsr: 0 = off, 1 = FSR 1, 2 = FSR 2, 3 = DLSS");
             console.print("r_fsr " + std::to_string(settings.fsr) + (settings.renderScale < 100 || settings.fsr != 1 ? "" : " (only acts with renderscale below 100)") + (settings.fsr == 3 && !r->dlssAvailable() ? ": this card or this build has no DLSS, FSR 2 takes its place" : ""));
         } else if (c == "r_lowlatency") {
-            if (toggleWanted(settings.lowLatency)) {
-                settings.lowLatency = !settings.lowLatency;
-                r->setLowLatency(settings.lowLatency && !timedemo);
+            const std::string v = rest();
+            if (v == "0" || v == "1" || v == "2") {
+                settings.lowLatency = v[0] - '0';
+                r->setLowLatency(timedemo ? 0 : settings.lowLatency);
                 saveSettings();
-            }
-            console.print(std::string("r_lowlatency ") + (settings.lowLatency ? "1" : "0") + (r->lowLatencyAvailable() ? " (AMD Anti-Lag 2)" : ": the driver does not offer it"));
+            } else if (!blank(v)) console.print("r_lowlatency: 0 = off, 1 = less delay for some 3% of the frames per second, 2 = the least delay for many of them");
+            console.print("r_lowlatency " + std::to_string(settings.lowLatency) + (settings.lowLatency && r->lowLatencyAvailable() ? " (with AMD Anti-Lag 2)" : ""));
         } else if (c == "r_msaa" || c == "r_anisotropy") {
             const bool ms = c == "r_msaa";
             int& now = ms ? settings.msaa : settings.anisotropy;
@@ -3716,6 +3724,7 @@ int main(int argc, char** argv) {
         float movedX = 0, movedY = 0;  // the mouse, in this frame
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_MOUSE_MOTION && grabbed) mouseRate.add(ev.motion.timestamp, ev.motion.xrel, ev.motion.yrel);
             if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED && leagueAsked)  // back from the site: did a match line come along?
                 if (char* text = SDL_GetClipboardText()) {
                     if (const auto found = qw::parseLeagueJoin(text); found && found->token != leagueMatch.token) leagueFound = *found, leagueNote.clear();
@@ -4323,7 +4332,19 @@ int main(int argc, char** argv) {
             }
             raceWatch = {};
         }
-        if (const bool grab = steering() && !menu.open && !console.open && !hudEditing && !raceView; grab != grabbed) {
+        if (mouseTestEnd && SDL_GetTicksNS() > mouseTestEnd) {
+            mouseTestEnd = 0;
+            const auto got = mouseRate.result();
+            if (!got.hz) menu.status = screens->translated("The mouse hardly moved. Test again, in quick circles.");
+            else {
+                char gap[16];
+                std::snprintf(gap, sizeof gap, "%.1f", got.gap);
+                menu.status = std::to_string(got.hz) + " Hz (" + std::to_string(got.reached) + "), " + std::to_string(got.full) + "% " + screens->translated("of the time at the full rate, longest gap") + " " + gap + " ms.";
+                if (got.hz < cvarInt("m_hz")) menu.status += " " + screens->translated("The mouse sends less than you set. Check its own program, and use a USB port of the motherboard.");
+                else if (got.full < 80) menu.status += " " + screens->translated("Reports are missing. Try a USB port of the motherboard, without a hub, with the receiver close to the mouse.");
+            }
+        }
+        if (const bool grab = mouseTestEnd || (steering() && !menu.open && !console.open && !hudEditing && !raceView); grab != grabbed) {
             SDL_SetWindowRelativeMouseMode(win, grab);
             grabbed = grab;
         }
@@ -5916,7 +5937,11 @@ int main(int argc, char** argv) {
                 applyWindow();
                 applyScreen();
                 keepWindowPlace();
-                if (menu.open) screens->setDisplay(lookAtDisplay());
+                if (menu.open) {
+                    qw::Display d = lookAtDisplay();
+                    d.mouseHz = mouseRate.result().hz;
+                    screens->setDisplay(std::move(d));
+                }
             }
             r->setFastSky(settings.fastSky);
             r->setSky3d(settings.sky3d);
@@ -6200,6 +6225,7 @@ int main(int argc, char** argv) {
         if (const double ms = std::chrono::duration<double, std::milli>(Clock::now() - f0).count(); selftest > 0 && ms > 8)
             std::printf("qwnext: slow frame at %.2f s: %.0f ms (loop %.0f, ui %.0f, present %.0f), page %s\n", wall, ms, std::chrono::duration<double, std::milli>(f1 - f0).count(),
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");
+        if ((timedemo || selftest > 0) && worldUp && frameMs.size() == 1) r->measureDelay(&delayMs);
         if ((timedemo || selftest > 0) && worldUp && !(capped && menu.open)) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
@@ -6220,6 +6246,12 @@ int main(int argc, char** argv) {
         auto at = [&](double q) { return frameMs[std::min(n - 1, static_cast<size_t>(q * n))]; };
         std::printf("qwnext: %s %zu frames %.1f seconds %.1f fps, ms: average %.3f, median %.3f, 99%% %.3f, 99.9%% %.3f, worst %.3f\n", timedemo ? "timedemo" : "selftest", n, sum / 1000,
                     n * 1000 / sum, sum / n, at(0.5), at(0.99), at(0.999), frameMs.back());
+    }
+    r->measureDelay(nullptr);
+    if (delayMs.size() > 100) {
+        std::sort(delayMs.begin(), delayMs.end());
+        auto at = [&](double q) { return delayMs[static_cast<size_t>(q * static_cast<double>(delayMs.size()))]; };
+        std::printf("qwnext: input to finished picture, ms: median %.3f, 95%% %.3f, 99%% %.3f\n", at(0.5), at(0.95), at(0.99));
     }
     smoothEye.report("own view");
     if (scriptsChanged) saveSettings();

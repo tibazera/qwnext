@@ -122,4 +122,39 @@ Mouse::Move Mouse::step(float dx, float dy, double seconds, float sensitivity, c
     return {static_cast<float>(x * s), static_cast<float>(y * s)};
 }
 
+void MouseRate::add(uint64_t ns, float dx, float dy) {
+    constexpr uint64_t kWindow = 100000000, kStill = 12000000;  // a pause longer than a report of 125 Hz: the hand stopped
+    constexpr size_t kMost = 600;
+    if (!last_ || ns < last_ || ns - last_ > kStill) {
+        begin_ = last_ = ns;
+        gap_ = 0, reports_ = 0, moved_ = 0;
+        return;
+    }
+    gap_ = std::max(gap_, ns - last_);
+    last_ = ns;
+    reports_++;
+    moved_ += std::fabs(dx) + std::fabs(dy);
+    if (ns - begin_ < kWindow) return;
+    const Window w{static_cast<float>(reports_ * 1e9 / static_cast<double>(ns - begin_)), static_cast<float>(gap_) / 1e6f, moved_ >= 2.0 * reports_};
+    if (windows_.size() < kMost) windows_.push_back(w);
+    else windows_[next_++ % kMost] = w;
+    begin_ = ns;
+    gap_ = 0, reports_ = 0, moved_ = 0;
+}
+
+MouseRate::Result MouseRate::result() const {
+    Result r;
+    float top = 0;
+    size_t quick = 0, full = 0;
+    for (const Window& w : windows_) if (w.quick) quick++, top = std::max(top, w.hz), r.gap = std::max(r.gap, w.gap);
+    if (quick < 5) return {};
+    double off = 1e9;
+    for (const int hz : {125, 250, 500, 1000, 2000, 4000, 8000})
+        if (const double d = std::fabs(std::log(top / hz)); d < off) off = d, r.hz = hz;
+    for (const Window& w : windows_) full += w.quick && w.hz >= 0.9f * static_cast<float>(r.hz);
+    r.reached = static_cast<int>(std::lround(top));
+    r.full = static_cast<int>(100 * full / quick);
+    return r;
+}
+
 }  // namespace qw

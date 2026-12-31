@@ -1199,7 +1199,8 @@ static void testEffects() {
         for (int i = 0; i < 4; i++) c[i] = there[i] * at[0] + there[4 + i] * at[1] + there[8 + i] * at[2] + there[12 + i];
         for (int i = 0; i < 4; i++) w[i] = back[i] * c[0] / c[3] + back[4 + i] * c[1] / c[3] + back[8 + i] * c[2] / c[3] + back[12 + i];
         for (int i = 0; i < 3; i++) assert(std::fabs(w[i] / w[3] - at[i]) < 0.5f);
-        assert(m.lowLatency && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
+        assert(m.lowLatency == 1 && !qw::Settings::parse(qw::Settings::parse("r_lowlatency 0\n").serialize()).lowLatency);
+        assert(qw::Settings::parse(qw::Settings::parse("r_lowlatency 2\n").serialize()).lowLatency == 2);
         assert(m.gfxPreset == "maximo" && m.bloom && m.sky3d && m.newWorld && m.anisotropy == 16);
     }
     const qw::Settings old = qw::Settings::parse("r_particles 1\ngfx_preset competitivo\n");
@@ -1482,6 +1483,19 @@ static void testMouse() {
     assert(near(one(4), 12) && near(one(10), 10 * 3 * 1.5));
     v["m_accel_linear_cap"] = "1.2";
     assert(near(one(10), 36));
+    {  // MouseRate: a mouse of 4000 Hz, then one that skips every other report, then a slow hand
+        qw::MouseRate rate;
+        uint64_t at = 1000000000;
+        for (int i = 0; i < 8000; i++) rate.add(at += 250000, 5, 0);
+        assert(rate.result().hz == 4000 && rate.result().full == 100 && rate.result().gap < 0.3f);
+        for (int i = 0; i < 4000; i++) rate.add(at += 500000, 5, 0);
+        assert(rate.result().hz == 4000 && rate.result().full >= 45 && rate.result().full <= 55);
+        rate.reset();
+        for (int i = 0; i < 8000; i++) rate.add(at += 250000, 1, 0);
+        assert(rate.result().hz == 0);
+        for (int i = 0; i < 300; i++) rate.add(at += i % 20 ? 1000000 : 500000000, 9, 0);  // it stops all the time
+        assert(rate.result().hz == 0);
+    }
     m.reset();  // 4000 frames a second and a mouse that reports 1000 times: the same speed as at 1000
     for (int i = 0; i < 3; i++) assert(m.step(0, 0, 0.00025, 3, var).x == 0);
     v["m_accel_linear_cap"] = "0";

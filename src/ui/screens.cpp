@@ -158,6 +158,8 @@ const char* optionHint(const std::string& cmd) {
         {"show_speed", "Your speed in Quake units a second. Running is 320."},
         {"cl_smartjump", "Under water, the jump key also swims up."},
         {"m_accel", "Off: the same hand movement always turns the same."},
+        {"mouse_test", "Move the mouse in quick circles for five seconds: how many reports a second really arrive, and whether some are missing."},
+        {"m_hz", "The rate your mouse is set to. The mouse's own program sets it, no game can; with it chosen here, the test tells you when less arrives."},
         {"cl_weaponhide_axe", "What you hold after firing: whoever kills you gets less in your pack."},
         {"r_viewpreselgun", "The weapon in hand changes when you choose it, not when you fire."},
         {"s_ambientlevel", "The wind under the open sky and the water near a pool, as loud as the map says for the place you are in."},
@@ -206,7 +208,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_socd", "Anything but Stop helps to strafe: the others are told in the chat, and it cannot change during a match."},
         {"cl_steadysend", "With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn."},
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
-        {"r_lowlatency", "AMD Anti-Lag 2. Shortens the delay from click to screen."},
+        {"r_lowlatency", "Shortens the delay from the mouse to the screen, on any card. On costs some 3% of the FPS. Maximum has the least delay and costs up to half of them when nothing limits them."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
         {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},
@@ -1662,7 +1664,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 s.push_back({"transparent", "vsync 1", settings.vsync, m.t("On")});
                 return s;
             }()),
-            toggle("video", "Low latency (Anti-Lag 2)", "r_lowlatency", settings.lowLatency, "On", "Off"),
+            pick("video", "Low latency", "r_lowlatency", std::to_string(settings.lowLatency), {{"Off", "0"}, {"On", "1"}, {"Maximum", "2"}}),
             step("video", "Field of view", std::to_string(settings.fov) + "°", "fov " + std::to_string(settings.fov - 5), "fov " + std::to_string(settings.fov + 5)),
             bar("video", "Natural wide view", "fov_natural_scale", real("fov_natural_scale"), 1, 1, "fov_natural", var("fov_natural") != "0"),
             words("video", "Upscaling and sharpness", "renderscale", [&] {
@@ -1870,6 +1872,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 const auto times = [&](float k) { return num((settings.invertMouse ? -k : k) * std::fabs(settings.mYaw), "%.3g"); };
                 return pick("controles", "Mouse up and down", "m_pitch", num(settings.invertMouse ? -settings.mPitch : settings.mPitch, "%.3g"), {{"Half", times(0.5f)}, {"Slower", times(0.75f)}, {"Same as sideways", times(1)}, {"Faster", times(1.35f)}});
             }(),
+            step("controles", "Mouse rate that arrives", m.display.mouseHz ? std::to_string(m.display.mouseHz) + " Hz" : m.t("Test"), "", "mouse_test"),
+            pick("controles", "Mouse rate I set", "m_hz", var("m_hz"), {{"Any", "0"}, {"1000 Hz", "1000"}, {"2000 Hz", "2000"}, {"4000 Hz", "4000"}, {"8000 Hz", "8000"}}),
             pick("controles", "Mouse acceleration", "m_accel", var("m_accel") + "; m_accel_type " + var("m_accel_type"), {{"Off", "0; m_accel_type 0"}, {"A little", "0.05; m_accel_type 0"}, {"Medium", "0.15; m_accel_type 0"}, {"Strong", "0.4; m_accel_type 0"}}),
             bar("som", "Volume", "volume", vol, 1),
             bar("som", "Volume of everybody's messages", "s_mm1_volume", real("s_mm1_volume"), 1),
@@ -2150,7 +2154,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         static const std::vector<Block> kBlocks = {
             {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "*"}},
             {"jogador", "", {"name", "team", "color", "skin", "*"}},
-            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_pitch", "m_accel"}},
+            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_pitch", "m_accel", "mouse_test", "m_hz"}},
             {"controles", "Moving", {"cl_run", "+forward", "+back", "+moveleft", "+moveright", "+jump", "+speed", "+moveup", "+movedown"}},
             {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe"}},
             {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "kill", "reconnect", "screenshot", "toggleconsole"}},
@@ -2784,7 +2788,7 @@ static std::string rowRml(const Opt& o) {
     const std::string value = e(o.value);
     if (o.bar) r += "<span class=\"cfg-value\">" + value + "</span>";
     if (!o.id.empty()) r += "<button n=\"inc\" id=\"" + e(o.id) + "\"" + cls({{"toggle", true}, {"on", o.on}}) + ">" + value + "</button>";
-    else if (o.dec.empty() && !o.inc.empty()) r += "<button n=\"inc\" class=\"cfg-edit\">" + value + "</button>";
+    else if (o.dec.empty() && !o.inc.empty()) r += std::string("<button n=\"inc\" class=\"") + (o.inc.ends_with("_test") ? "toggle" : "cfg-edit") + "\">" + value + "</button>";
     if (!o.dec.empty() && !o.inc.empty()) r += "<button n=\"dec\" class=\"step\">−</button>";
     if (!o.dec.empty()) r += "<span class=\"cfg-value\">" + value + "</span>";
     if (!o.dec.empty()) r += o.inc.empty() ? "<button n=\"dec\" class=\"step\">×</button>" : "<button n=\"inc\" class=\"step\">+</button>";

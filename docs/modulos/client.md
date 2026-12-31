@@ -508,6 +508,15 @@ Como no ezQuake, o servidor manda `//vwep vwplayer w_axe w_shot ...` e o impulso
 
 `Mouse::step` junta o movimento do quadro e aplica `sensitivity`, `m_filter` e a aceleração do ezQuake (`m_accel`, `m_accel_type` 1 a 7, `m_accel_senscap` e os demais `m_accel_*`). A velocidade é medida pelo tempo desde o último relatório do mouse, até 10 ms, e não pelo quadro: assim a aceleração não muda com o fps. `testMouse` cobre os tipos.
 
+### Taxa do mouse (`MouseRate`, `mouse_test`, `m_hz`)
+
+Diz quantas leituras por segundo chegam de verdade. No Windows, o SDL lê o mouse numa thread própria de prioridade máxima, e cada leitura traz a hora em que chegou; isso não depende dos fps. Só vale com o mouse preso: com o menu aberto o Windows junta os movimentos, por isso o `mouse_test` o prende por 5 s.
+
+- `add` conta em janelas de 100 ms; uma pausa acima de 12 ms começa outra. Só contam as janelas de movimento rápido (média de 2 pontos ou mais por leitura): devagar, o mouse não tem o que dizer em toda vez, e pareceria falha.
+- `result` dá a taxa mais próxima da melhor janela (125 a 8000 Hz), quanto do tempo chegou a pelo menos 90% dela e a maior falha.
+- `m_hz` é a taxa que o jogador configurou no mouse. **Não muda o mouse:** só o programa ou o firmware dele faz isso. Serve para o teste avisar quando chega menos.
+- Falta conferir com um mouse de verdade de 4000 ou 8000 Hz; o teste unitário usa horários simulados.
+
 ## Museu (`gallery.h`, `gallery.cpp`)
 
 O **Museum** (primeiro cartão da Home, `map museum`, ou Settings > Map and models) é onde se escolhe o visual do jogo andando. Cada tipo de coisa tem a sua área (armas, projéteis, armaduras e poderes, vida e munição, jogadores, chaves), e as peças ficam penduradas em painéis na parede, com todos os visuais lado a lado: o do Quake à esquerda, o remodelado, o novo e as skins do arsenal (até `kGallerySkins` por arma). Um visual que ninguém no painel tem não ocupa lugar. Sem `maps/museum.bsp` (o pacote sem arte), o menu não o oferece.

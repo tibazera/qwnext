@@ -1,7 +1,9 @@
 // The mouse between the hand and the view: m_filter, and ezQuake's acceleration (m_accel* and m_accel_type 1 to 7).
 #pragma once
+#include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace qw {
 
@@ -40,6 +42,29 @@ private:
     float oldX_ = 0, oldY_ = 0;
     double idle_ = 0;    // seconds of the frames without a movement since the last one with it
     double smooth_ = 0;  // m_accel_smooth: the speed so far
+};
+
+// How many reports a second the mouse really delivers, from the time each one arrived. A mouse reports only while it moves, and a
+// slow hand gives it nothing to say in some of its turns: only quick movement tells whether reports are missing.
+class MouseRate {
+public:
+    struct Result {
+        int hz = 0;        // the rate the mouse is set to, 125 to 8000; 0 = not enough movement yet
+        int reached = 0;   // the most in a tenth of a second
+        int full = 0;      // percent of the quick movement that came at 90% of hz or more
+        float gap = 0;     // ms, the longest silence within quick movement
+    };
+    void add(uint64_t ns, float dx, float dy);
+    Result result() const;
+    void reset() { *this = {}; }
+
+private:
+    struct Window { float hz, gap; bool quick; };
+    std::vector<Window> windows_;  // the newest kMost, in no order
+    size_t next_ = 0;
+    uint64_t begin_ = 0, last_ = 0, gap_ = 0;
+    int reports_ = 0;
+    double moved_ = 0;
 };
 
 // The multiplier of m_accel_type at a speed in counts per millisecond, before m_accel_senscap.
