@@ -327,6 +327,16 @@ Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, m
 - **Girar a maquete:** `viewer_map left|right|up|down|reset` (com `viewer_map 2`). O ângulo não vai para a cfg. Cada desenho tem nome próprio, e o anterior é solto com `Screens::dropPicture`.
 - **Através das paredes (`gl_spec_xray`, padrão 0):** só em demo e QTV, nunca para quem joga nem num servidor ao vivo. `gl_spec_xray_distance` (1500; 0 sem limite). O desenho está em `render.md`.
 
+### Teclas da transmissão (`viewer_keys`, `bind_broadcast`)
+
+Com uma transmissão na tela (página Broadcast, `broadcast HOST`, ou o HUD de transmissão ligado numa demo), os binds de jogo descansam e valem os da transmissão; ao jogar, os de jogo voltam. Não há troca de cfg. `viewer_keys 0` desliga.
+
+- **Padrão:** 1 a 8 câmera do jogador, E e Q próximo e anterior, K quem matou, A automática, S automática com divisão, F livre, Z/X/C/V/B divisão da tela, H HUD, M mapa, W através das paredes, Tab placar, P pausa, J e L morte anterior e próxima, F12 captura. A lista é `Settings::castActions`. Ao vivo, Espaço e o botão esquerdo passam ao próximo jogador; numa demo, Espaço e as setas seguem como antes.
+- **Trocar:** Ajustes > Assistir e demos > Teclas da transmissão, ou `bind_broadcast TECLA COMANDO`; `unbind_broadcast TECLA` volta ao padrão. Fica na cfg em `castBinds`, separado de `binds`.
+- **Câmera livre:** voa com as teclas de jogo que começam com `+`; elas têm prioridade enquanto ela dura.
+- **Ainda valem dos binds de jogo:** captura, console, menu e placar (`Settings::castLine`).
+- **Soltar a tecla** roda o par do que foi apertado (`castHeld`), mesmo que a transmissão tenha acabado no meio.
+
 ### Vídeo de uma demo (`demo_capture`)
 
 `demo_capture start [SEGUNDOS] [NOME]` e `stop`, como no ezQuake, ou "Record video" no painel. Sem os segundos, vai até o fim da demo ou até o Esc. Grava em `demo_capture_dir` (`qwnext/capture`), sem escrever por cima de outro arquivo.

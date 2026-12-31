@@ -298,10 +298,10 @@ Settings Settings::parse(const std::string& text) {
             else put(key == "alias" ? s.aliases : s.info);
         }
         else if (key == "msg_trigger") s.setTrigger(Console::split("msg_trigger " + value));
-        else if (key == "bind") {  // "bind KEY LINE"
+        else if (key == "bind" || key == "bind_broadcast") {  // "bind KEY LINE"
             const size_t ks = value.find(' ');
             std::string k = value.substr(0, ks);
-            if (keyName(k)) s.binds[k] = ks == std::string::npos || value.find_first_not_of(' ', ks) == std::string::npos ? "" : value.substr(ks + 1);  // empty: a default key that does nothing
+            if (keyName(k)) (key == "bind" ? s.binds : s.castBinds)[k] = ks == std::string::npos || value.find_first_not_of(' ', ks) == std::string::npos ? "" : value.substr(ks + 1);  // empty: a default key that does nothing
         }
         else if (scriptDefaults().contains(key) && value.size() <= 4096)  // a variable written by hand without "set"
             s.vars[key] = value.size() >= 2 && value.front() == '"' && value.back() == '"' ? value.substr(1, value.size() - 2) : value;
@@ -355,7 +355,7 @@ const std::vector<std::pair<std::string, std::string>>& Settings::cfgParts() {
 size_t Settings::cfgPart(const std::string& line) {
     // The first that fits: a whole name, or the start of one when it ends in '*'.
     static const std::vector<std::pair<std::string, std::vector<const char*>>> kWhere = {
-        {"keys", {"bind"}}, {"scripts", {"alias", "msg_trigger"}}, {"servers", {"fav_server"}},
+        {"keys", {"bind", "bind_broadcast", "viewer_keys"}}, {"scripts", {"alias", "msg_trigger"}}, {"servers", {"fav_server"}},
         {"prediction", {"cl_predict_*", "_cl_predict_*", "cl_nopred*", "cl_csqc", "cl_pext_*"}},
         {"team", {"team", "teamcolor", "enemycolor", "teamskin", "enemyskin", "teamquadskin", "teampentskin", "teambothskin", "enemyquadskin", "enemypentskin", "enemybothskin", "teamforceskins", "enemyforceskins", "noskins", "r_skincolormode*", "r_teamskincolor", "r_enemyskincolor", "r_fullbrightskins"}},
         {"player", {"name", "skin", "color", "setinfo", "spectator", "ruleset", "rate", "cl_bestroute", "cl_portpingprobe*", "cl_proxyaddr", "cl_steadysend", "cl_chasecam", "cl_track_killer", "cl_fakename*", "allow_*", "cl_restrictions", "cl_timeout", "cl_c2s*"}},
@@ -443,6 +443,7 @@ std::string Settings::lines() const {
         for (const MsgTrigger& t : triggers) b += "msg_trigger " + t.alias + " \"" + t.text + "\" -l " + std::to_string(t.level) + "\n";
         for (const auto& [k, v] : info) b += "setinfo " + k + " \"" + v + "\"\n";
         for (const auto& [k, line] : binds) b += "bind " + k + " " + line + "\n";
+        for (const auto& [k, line] : castBinds) b += "bind_broadcast " + k + " " + line + "\n";
         for (const std::string& a : favourites) b += "fav_server " + a + "\n";
         return b;
     }();
@@ -557,6 +558,41 @@ bool qw::Settings::parseTheme(const std::string& text, std::string& out) {
         if (c < 'a' || c > 'z') return false;  // a folder name: no paths, no dots
     out = t;
     return true;
+}
+
+const std::vector<qw::Settings::CastAction>& qw::Settings::castActions() {
+    static const std::vector<CastAction> k = {
+        {"Player 1", "viewer_cam 1", "1"}, {"Player 2", "viewer_cam 2", "2"}, {"Player 3", "viewer_cam 3", "3"}, {"Player 4", "viewer_cam 4", "4"},
+        {"Player 5", "viewer_cam 5", "5"}, {"Player 6", "viewer_cam 6", "6"}, {"Player 7", "viewer_cam 7", "7"}, {"Player 8", "viewer_cam 8", "8"},
+        {"Next player", "track next", "e"}, {"Previous player", "track prev", "q"}, {"Who killed this player", "trackkiller", "k"},
+        {"Automatic camera", "autotrack", "a"}, {"Automatic, with split", "viewer_auto", "s"}, {"Free camera", "track off", "f"},
+        {"One view", "viewer_split off", "z"}, {"Two views", "viewer_split 2", "x"}, {"Four, both teams", "viewer_split mix", "c"}, {"Team 1", "viewer_split a", "v"}, {"Team 2", "viewer_split b", "b"},
+        {"Broadcast HUD", "viewer_broadcast", "h"}, {"Small map", "viewer_hud map", "m"}, {"Through walls", "toggle gl_spec_xray", "w"}, {"Scoreboard (hold)", "+showscores", "tab"},
+        {"Pause", "viewer_pause", "p"}, {"Previous kill", "demo_jump_kill back", "j"}, {"Next kill", "demo_jump_kill", "l"}, {"Screenshot", "screenshot", "f12"}};
+    return k;
+}
+
+std::string qw::Settings::castLine(const std::string& key) const {
+    if (const auto b = castBinds.find(key); b != castBinds.end()) return b->second;
+    for (const CastAction& a : castActions())
+        if (key == a.key) return castKeys(a.cmd) == key ? a.cmd : "";  // moved to another key: its first one is free
+    if (const auto b = binds.find(key); b != binds.end())  // what serves both worlds
+        for (const char* both : {"screenshot", "toggleconsole", "togglemenu", "+showscores"}) if (b->second == both) return both;
+    return "";
+}
+
+std::string qw::Settings::castKeys(const std::string& cmd) const {
+    std::string keys;
+    for (const auto& [k, line] : castBinds) if (line == cmd) keys += (keys.empty() ? "" : ", ") + k;
+    if (keys.empty())
+        for (const CastAction& a : castActions()) if (cmd == a.cmd && !castBinds.contains(a.key)) keys = a.key;
+    return keys;
+}
+
+void qw::Settings::bindCast(const std::string& cmd, const std::string& key) {
+    std::erase_if(castBinds, [&](const auto& b) { return b.second == cmd; });
+    if (!key.empty()) { castBinds[key] = cmd; return; }
+    for (const CastAction& a : castActions()) if (cmd == a.cmd && !castBinds.contains(a.key)) castBinds[a.key] = "";
 }
 
 const std::map<std::string, std::string>& qw::Settings::defaultBinds() {

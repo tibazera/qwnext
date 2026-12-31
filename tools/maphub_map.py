@@ -38,7 +38,7 @@ GROUPS = {
 }
 MATERIAL = {int(i): k for k, values in GROUPS.items() for i in values.split()}
 MATERIAL[26]='label'
-LABELS = {26:'QUAKEWORLD', 34:'ANDEH', 81:'QW', 82:'OBAY', 83:'SOHMA', 92:'2', 166:'SECURITY\nIS EVERYONE\'S RESPONSIBILITY',
+LABELS = {26:'QUAKEWORLD', 34:'QWNEXT', 81:'QW', 82:'OBAY', 83:'SOHMA', 92:'2', 166:'SECURITY\nIS EVERYONE\'S RESPONSIBILITY',
           196:'D-475KL', 239:'LEVEL 1', 278:'>', 292:'<', 295:'GARDEN', 308:'HUB', 312:'QUAKEWORLD',
           388:'EXIT', 396:'3', 401:'+', 447:'QUAKEWORLD', 461:'KENYA'}
 COLORS = {27:(244,244,240), 31:(170,18,24), 32:(230,201,30), 72:(230,234,235),
@@ -274,8 +274,8 @@ def verify(reference, output, names):
     a,b=entities(before[0]),entities(after[0])
     assert Counter(e.get('classname') for e in a)==Counter(e.get('classname') for e in b), 'entities changed'
     for old,new in zip(a[1:],b[1:]):
-        for key in ('classname','origin','angle','angles','target','targetname','speed','spawnflags','wait','lip','dmg'):
-            assert old.get(key)==new.get(key),(key,old,new)
+        expected={k:v.replace('andeh says: noob.','QWNext: keep practising.') if k=='message' else v for k,v in old.items()}
+        assert expected==new,('entity fields changed',old,new)
     assert len(before[14])==len(after[14]), 'brush model count changed'
     output_textures=textures(after[2],missing=True)
     assert set(n for n,_,_ in output_textures) <= set(names)|{''}, 'unexpected texture'
@@ -320,6 +320,7 @@ def main():
     exe=lambda n:a.ericw/(n+('.exe' if (a.ericw/(n+'.exe')).exists() else ''))
     run(exe('bsputil'),['--decompile','reference.bsp'],work)
     text=(work/'reference.decompile.map').read_text(encoding='latin1')
+    text=text.replace('andeh says: noob.','QWNext: keep practising.')
     rename={old:new for (old,_,_),new in zip(tex,names)}
     text=re.sub(r'(\)\s+)([^\s]+)(\s+\[)',lambda m:m[1]+rename.get(m[2],m[2])+m[3],text)
     text=re.sub(r'"wad" "[^"]*"','"wad" "maphub_next.wad"',text,count=1)

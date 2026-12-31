@@ -235,6 +235,7 @@ const char* optionHint(const std::string& cmd) {
         {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
         {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
         {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
+        {"viewer_keys", "Your binds rest while a broadcast is on screen, and the keys below control it. They come back when you play. The free camera still flies with your keys."},
         {"viewer_panel", "Time line, split screen, cameras and pieces of the screen, as buttons over the game while you watch."},
         {"gl_spec_xray", "Watching a demo or QTV: players behind walls show in the color of their shirt."},
         {"viewer_heat", "Over the small map of a demo: where the player on camera, their team or everyone was during the whole match."},
@@ -2073,6 +2074,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.push_back({"controles", m.t(label), waiting ? waitText : keysFor(cmd), "",
                          std::string("capture ") + cmd, id, waiting});
         }
+        o.push_back(toggle("assistir", "Keys of their own while broadcasting", "viewer_keys", var("viewer_keys") != "0", "On", "Off"));
+        for (const Settings::CastAction& a : Settings::castActions()) {
+            const std::string keys = settings.castKeys(a.cmd);
+            const bool waiting = m.capture == std::string("broadcast ") + a.cmd;
+            o.push_back({"assistir", m.t(a.label), waiting ? waitText : keys.empty() ? std::string("—") : keys, "", std::string("capture_broadcast ") + a.cmd, "", waiting});
+        }
         if (!m.cfgQuery.empty())  // any command at all: what was typed in the search
             o.push_back({"controles", m.t("Bind a key to this command"), m.capture == m.cfgQuery ? waitText : keysFor(m.cfgQuery), "", "capture " + m.cfgQuery, "bind-typed", m.capture == m.cfgQuery});
         for (const auto& [key, line] : settings.binds) {
@@ -2129,6 +2136,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
             {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
             {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
+            {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
             {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir"}},
             {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
@@ -2163,6 +2171,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 else if (row.cmd == "unbind") row.cmd = row.dec;
             }
             auto place = kPlaces.find(row.cmd);
+            if (row.cmd == "capture_broadcast") row.cmd = row.inc.substr(18);
             if (place == kPlaces.end()) place = kPlaces.find("*" + row.tab);
             if (place == kPlaces.end()) { std::fprintf(stderr, "qwnext: menu: no block for %s\n", row.cmd.c_str()); continue; }
             const Block& block = kBlocks[place->second.first];
