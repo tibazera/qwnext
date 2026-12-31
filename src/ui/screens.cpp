@@ -208,7 +208,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_socd", "Anything but Stop helps to strafe: the others are told in the chat, and it cannot change during a match."},
         {"cl_steadysend", "With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn."},
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
-        {"r_lowlatency", "Shortens the delay from the mouse to the screen, on any card. On costs some 3% of the FPS. Maximum has the least delay and costs up to half of them when nothing limits them."},
+        {"r_lowlatency", "Shortens the delay from the mouse to the screen, on any card. On costs some 1% of the FPS. Maximum has the least delay and costs up to half of them when nothing limits them."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
         {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},

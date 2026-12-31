@@ -629,6 +629,8 @@ Vale em qualquer placa. `inputPoint()`, logo antes de ler mouse e teclado, esper
 - **`cl_maxfps 1000`:** sem diferença (0,67 ms), a fila já está vazia.
 - **Anti-Lag 2:** ligar e desligar não mudou o atraso de forma clara nesta medida; quem reduz é a nossa espera. A janela estava sem foco, o que pode influir.
 
+**O custo do nível 1, depois:** boa parte dos 3% era o Windows demorando a acordar o cliente. Agora `inputPoint` pergunta sem dormir por até 0,5 ms antes de esperar dormindo. Sete rodadas alternadas, sem limite de fps: nível 0, 3588 fps e 0,50 ms; nível 1 dormindo, 3463 e 0,40; nível 1 agora, 3547 e 0,40 (1,2% dos fps).
+
 ### Anti-Lag 2 do driver
 
 - **O que faz:** usa a extensão `VK_AMD_anti_lag`, sem SDK. `inputPoint()` avisa o driver logo antes de ler teclado e mouse, e o driver pode esperar ali para que nenhum quadro fique na fila da GPU. Outro aviso, com o mesmo número de quadro, vai antes do `vkQueuePresentKHR`.

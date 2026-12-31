@@ -12,7 +12,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 **Changed**
 - The looks have shorter names, the same everywhere: Classic, nQuake, camQuake and QWNext.
 - Maps load much faster: about 20 ms with the original art and a quarter of a second with the new one, whose weapons and items now stay loaded from one map to the next.
-- Low latency works on any card and has a Maximum level. On, the default, takes a third off the delay between reading the mouse and the finished picture when nothing limits the FPS, for some 3% of them.
+- Low latency works on any card and has a Maximum level. On, the default, takes a third off the delay between reading the mouse and the finished picture when nothing limits the FPS, for some 1% of them.
 - Settings, Controls: a test tells how many reports a second your mouse really delivers, from 125 to 8000 Hz, and whether some are missing.
 - A model that shows up in the middle of a game no longer freezes the picture while it is read.
 - A demo starts at once, without the wait of the player who was connecting when it was recorded.

@@ -3125,7 +3125,7 @@ int main(int argc, char** argv) {
                 settings.lowLatency = v[0] - '0';
                 r->setLowLatency(timedemo ? 0 : settings.lowLatency);
                 saveSettings();
-            } else if (!blank(v)) console.print("r_lowlatency: 0 = off, 1 = less delay for some 3% of the frames per second, 2 = the least delay for many of them");
+            } else if (!blank(v)) console.print("r_lowlatency: 0 = off, 1 = less delay for some 1% of the frames per second, 2 = the least delay for many of them");
             console.print("r_lowlatency " + std::to_string(settings.lowLatency) + (settings.lowLatency && r->lowLatencyAvailable() ? " (with AMD Anti-Lag 2)" : ""));
         } else if (c == "r_msaa" || c == "r_anisotropy") {
             const bool ms = c == "r_msaa";

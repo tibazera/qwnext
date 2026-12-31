@@ -1230,8 +1230,13 @@ public:
     }
     void inputPoint() override {
         // At level 0 only the frame that still holds this one's buffers: waited for after the input, it would only make it older.
-        // Level 1 costs 3% of the frames: two in flight nearly always keep the GPU busy. An error shows up in beginFrame.
-        if (dev_ && !idleFailed_) vkWaitForFences(dev_, 1, &frames_[(frameIndex_ + static_cast<uint32_t>(lowLatency_)) % kFrames].fence, VK_TRUE, UINT64_MAX);
+        // Level 1 costs 1% of the frames: two in flight nearly always keep the GPU busy. An error shows up in beginFrame.
+        if (dev_ && !idleFailed_) {
+            const VkFence before = frames_[(frameIndex_ + static_cast<uint32_t>(lowLatency_)) % kFrames].fence;
+            // Asked over and over for a moment first: sleeping and being woken by Windows takes longer than most of these waits.
+            for (const double until = hostNs() + 500000; lowLatency_ && vkGetFenceStatus(dev_, before) == VK_NOT_READY && hostNs() < until;) {}
+            vkWaitForFences(dev_, 1, &before, VK_TRUE, UINT64_MAX);
+        }
         lagFrame_++;
         antiLagStage(VK_ANTI_LAG_STAGE_INPUT_AMD);
         inputAt_ = delays_ ? hostNs() : 0;
