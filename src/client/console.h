@@ -37,7 +37,7 @@ public:
     void insert(const std::string& text);
     void erase(bool forward);
     void move(int to);           // -1 and 1 a character, -2 the beginning, 2 the end
-    // The history as text, one command a line, without the ones that carry a password; and back.
+    // The history as text, one command a line, without the ones that carry a password or a token; and back.
     std::string history() const;
     void remember(const std::string& text);
     void historyUp();

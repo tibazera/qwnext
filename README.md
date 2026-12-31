@@ -17,7 +17,7 @@ You need your own Quake data files and a Vulkan 1.3 capable GPU with a current d
 
 ### Windows
 
-Download [QWNext-Setup.exe](https://github.com/tibazera/qwnext/releases/latest/download/QWNext-Setup.exe). Choose your Quake folder as the source and a new, empty folder as the destination. The installer copies the required PAK files and includes QWNext's essential art. The client downloads larger map textures on first launch; the download can be paused and resumed.
+Download [QWNext-Setup.exe](https://github.com/tibazera/qwnext/releases/latest/download/QWNext-Setup.exe). It looks for your Quake on its own and installs in a new folder; both can be changed. The installer copies the required PAK files and your maps, leaves your Quake as it was, and includes QWNext's essential art. The client downloads larger map textures on first launch; the download can be paused and resumed.
 
 For a manual install, extract [qwnext-win64.zip](https://github.com/tibazera/qwnext/releases/latest/download/qwnext-win64.zip) into your Quake folder and run `qwnext.exe` there. The client can download both optional art packs from the menu.
 

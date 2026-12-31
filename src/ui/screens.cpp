@@ -268,6 +268,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
+        {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, and joining a match found on the site."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -394,6 +395,8 @@ struct Screens::Impl {
     std::string demoQuery, demoSel;         // search text, path of the selected demo
     std::vector<JumpCourse> jumps, allJumps;  // the rows that match the search; every course
     std::vector<JumpRun> jumpRuns;
+    LeagueView league;
+    bool leagueTab = true;
     JumpCourse jumpNow;
     std::string jumpQuery;
     std::string& typed() { return page == "jump" ? jumpQuery : page == "settings" && !cfgNaming.empty() ? cfgName : page == "settings" ? cfgQuery : page == "demos" ? demoQuery : query; }
@@ -763,6 +766,54 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("jump_query", &m.jumpQuery);
     mc.Bind("recent", &m.recent);
     mc.RegisterArray<std::vector<std::string>>();
+    if (auto l = mc.RegisterStruct<LeaguePlayer>()) {
+        l.RegisterMember("place", &LeaguePlayer::place);
+        l.RegisterMember("name", &LeaguePlayer::name);
+        l.RegisterMember("country", &LeaguePlayer::country);
+        l.RegisterMember("rating", &LeaguePlayer::rating);
+        l.RegisterMember("record", &LeaguePlayer::record);
+        l.RegisterMember("rate", &LeaguePlayer::rate);
+        l.RegisterMember("form", &LeaguePlayer::form);
+        l.RegisterMember("me", &LeaguePlayer::me);
+    }
+    mc.RegisterArray<std::vector<LeaguePlayer>>();
+    if (auto l = mc.RegisterStruct<LeagueGame>()) {
+        l.RegisterMember("id", &LeagueGame::id);
+        l.RegisterMember("left", &LeagueGame::left);
+        l.RegisterMember("right", &LeagueGame::right);
+        l.RegisterMember("score", &LeagueGame::score);
+        l.RegisterMember("mode", &LeagueGame::mode);
+        l.RegisterMember("maps", &LeagueGame::maps);
+        l.RegisterMember("date", &LeagueGame::date);
+        l.RegisterMember("won", &LeagueGame::won);
+        l.RegisterMember("demo", &LeagueGame::demo);
+    }
+    mc.RegisterArray<std::vector<LeagueGame>>();
+    if (auto l = mc.RegisterStruct<LeagueCup>()) {
+        l.RegisterMember("name", &LeagueCup::name);
+        l.RegisterMember("mode", &LeagueCup::mode);
+        l.RegisterMember("state", &LeagueCup::state);
+        l.RegisterMember("teams", &LeagueCup::teams);
+    }
+    mc.RegisterArray<std::vector<LeagueCup>>();
+    if (auto l = mc.RegisterStruct<LeagueQueue>()) {
+        l.RegisterMember("mode", &LeagueQueue::mode);
+        l.RegisterMember("title", &LeagueQueue::title);
+        l.RegisterMember("waiting", &LeagueQueue::waiting);
+    }
+    mc.RegisterArray<std::vector<LeagueQueue>>();
+    mc.Bind("lg_tab", &m.leagueTab);
+    mc.Bind("lg_ladder", &m.league.news.ladder);
+    mc.Bind("lg_games", &m.league.news.games);
+    mc.Bind("lg_cups", &m.league.news.cups);
+    mc.Bind("lg_queues", &m.league.news.queues);
+    mc.Bind("lg_season", &m.league.news.season);
+    mc.Bind("lg_open", &m.league.news.open);
+    mc.Bind("lg_mode", &m.league.mode);
+    mc.Bind("lg_region", &m.league.region);
+    mc.Bind("lg_state", &m.league.state);
+    mc.Bind("lg_join", &m.league.join);
+    mc.Bind("lg_note", &m.league.note);
     mc.Bind("maps", &m.mapTiles);
     mc.Bind("map_set", &m.mapSet);
     mc.Bind("map_first", &m.mapFirst);
@@ -1829,6 +1880,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
+            toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
             pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
@@ -2144,7 +2196,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"predicao", "Other players", {"cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
-            {"interface", "Menu", {"language", "menu_theme", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
@@ -2204,8 +2256,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
     }
     if (m.page == "home") m.makeMaps(menu.input), m.showShots();
-    if (m.page == "servers" || m.page == "cast") {
-        const bool cast = m.page == "cast", home = cast;  // the broadcast page lists where people are playing, whatever the search says
+    if (m.page == "servers" || m.page == "cast" || m.page == "league") {
+        const bool league = m.page == "league", cast = m.page == "cast" || league, home = cast;  // the broadcast page lists where people are playing, whatever the search says
         auto favourite = [&](const std::string& a) { return std::find(settings.favourites.begin(), settings.favourites.end(), a) != settings.favourites.end(); };
         auto watching = [](const ServerInfo& s) { return std::count_if(s.people.begin(), s.people.end(), [](const auto& p) { return p.spectator; }); };
         struct Row { const ServerInfo* s; std::string addr; bool fav; };
@@ -2230,6 +2282,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         size_t answered = 0, playing = 0;
         for (const ServerInfo& s : servers) {
             if (s.pingMs < 0 || s.map.empty()) continue;  // no map: a QTV or a proxy, nowhere to play
+            if (league && lowerName(s.name + ' ' + s.named).find("qwleague") == std::string::npos) continue;
             ++answered;
             playing += static_cast<size_t>(s.players);
             Row row{&s, s.named.empty() ? s.addr.str() : s.named, false};
@@ -2355,6 +2408,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         if (!home && up.size() > kShown) browse += " (" + m.t("showing") + " " + std::to_string(kShown) + ")";
         sync(m.menuModel, "browse", m.browse, browse);
     }
+    sync(m.menuModel, "lg_tab", m.leagueTab, var("menu_league") != "0");
     sync(m.menuModel, "my_player", m.myPlayer, var("menu_player") != "0");
     sync(m.menuModel, "my_team", m.myTeam, settings.team);
     sync(m.menuModel, "me", m.me, settings.name + (settings.team.empty() ? "" : "  ·  " + settings.team));
@@ -2795,6 +2849,22 @@ void Screens::setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> run
     sync(impl_->menuModel, "jump_runs", impl_->jumpRuns, std::move(runs));
     impl_->allJumps = std::move(courses);
     impl_->filterJumps();
+}
+
+void Screens::setLeague(LeagueView v) {
+    LeagueView& now = impl_->league;
+    Rml::DataModelHandle& to = impl_->menuModel;
+    sync(to, "lg_ladder", now.news.ladder, std::move(v.news.ladder));
+    sync(to, "lg_games", now.news.games, std::move(v.news.games));
+    sync(to, "lg_cups", now.news.cups, std::move(v.news.cups));
+    sync(to, "lg_queues", now.news.queues, std::move(v.news.queues));
+    sync(to, "lg_season", now.news.season, std::move(v.news.season));
+    sync(to, "lg_open", now.news.open, bool{v.news.open});
+    sync(to, "lg_mode", now.mode, std::move(v.mode));
+    sync(to, "lg_region", now.region, std::move(v.region));
+    sync(to, "lg_state", now.state, std::move(v.state));
+    sync(to, "lg_join", now.join, std::move(v.join));
+    sync(to, "lg_note", now.note, std::move(v.note));
 }
 
 void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {

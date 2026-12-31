@@ -119,7 +119,7 @@ std::string Console::history() const {
     for (const std::string& h : history_) {
         std::string low = h;
         for (char& c : low) c = c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
-        if (low.find("pass") == std::string::npos && low.find("auth") == std::string::npos) text += h + "\n";
+        if (low.find("pass") == std::string::npos && low.find("auth") == std::string::npos && low.find("_token") == std::string::npos) text += h + "\n";
     }
     return text;
 }

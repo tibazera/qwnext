@@ -27,6 +27,7 @@
 #include "client/pacing.h"
 #include "render/camera.h"
 #include "client/hub.h"
+#include "client/league.h"
 #include "client/video.h"
 #include "demo/item_clock.h"
 #include "demo/moments.h"
@@ -964,6 +965,31 @@ static void testHub() {
         assert(qw::parseHubDemos("[" + bad + "]").empty());
     const std::string all = "[" + row(good, at + good) + "]";
     for (size_t n = 0; n < all.size() - 1; n++) assert(qw::parseHubDemos(all.substr(0, n)).empty());
+}
+
+static void testLeague() {
+    const auto ladder = qw::parseLadder(R"({"items":[{"username":"sn","country":"BR","elo":1536,"wins":5,"losses":0,"form":["W","W","X"]},{"elo":3},{"username":"b\u00e9","elo":1e99}],"total":3})");
+    assert(ladder.size() == 2 && ladder[0].name == "sn" && ladder[0].rating == "1536" && ladder[0].record == "5 - 0" && ladder[0].rate == "100%" && ladder[0].form.size() == 2);
+    assert(ladder[1].place == "2" && ladder[1].name == "b\xc3\xa9" && ladder[1].rating == "-" && ladder[1].rate.empty());
+    const std::string games = R"({"items":[{"id":7,"received_at":1798709239,"mode":"1on1","map":"skull","has_demo":true,"players":[{"name":"\u00c8o","frags":44,"team":2},{"name":"x","username":"13k","frags":13,"team":1}],"series":{"score":[0,2],"winner_team":2,"maps":[{"map":"aerowalk"},{"map":"skull"}]}},{"id":-1},{"id":8,"players":[]}]})";
+    const auto g = qw::parseLeagueGames(games);
+    assert(g.size() == 1 && g[0].id == "7" && g[0].left == "13k" && g[0].right == "Ho" && g[0].score == "0 - 2" && g[0].won == 2 && g[0].maps == "aerowalk, skull" && g[0].demo);
+    assert(qw::leagueDemo(g[0]).file == "qwleague_7.mvd" && qw::leagueDemo(g[0]).url == "https://qwleague.com/api/matches/7/demo");
+    for (size_t n = 0; n < games.size(); n++) assert(qw::parseLeagueGames(games.substr(0, n)).empty());
+    assert(qw::parseLadder(std::string(100000, '[')).empty());  // depth is limited
+    qw::LeagueNews news;
+    assert(qw::parseQueues(R"({"by_mode":{"1on1":2},"quick_play":{"by_mode":{"1on1":1}},"matchmaking_enabled":true})", news) && news.open && news.queues[0].waiting == 3 && !qw::parseQueues("{}", news));
+    assert(qw::parseCups(R"({"items":[{"name":"A","status":"completed","team_count":8},{"name":"B","status":"signup"},{"name":"C","status":"draft"}]})").at(0).name == "B");
+    assert(qw::parseSeason(R"({"season":{"name":"Season 1"}})") == "Season 1");
+    const auto j = qw::parseLeagueJoin("setinfo qwleague_token aB3-_.x; spectator 0; cl_proxyaddr \"\"; connect br.qwleague.com:28501\r\n");
+    assert(j && j->token == "aB3-_.x" && j->proxy.empty() && j->server == "br.qwleague.com:28501" && !j->spectator);
+    assert(qw::parseLeagueJoin("setinfo qwleague_token a; cl_proxyaddr \"1.2.3.4:30000\"; connect 5.6.7.8:27500")->proxy == "1.2.3.4:30000");
+    for (const char* bad : {"", "connect a:1", "setinfo qwleague_token a", "setinfo qwleague_token a; connect a:1; quit", "setinfo qwleague_token a\\b; connect a:1", "setinfo qwleague_token a; connect -x", "setinfo name a; connect a:1"})
+        assert(!qw::parseLeagueJoin(bad));
+    assert(qw::leaguePage("play") == "https://qwleague.com/play" && qw::leaguePage("//evil").empty());
+    qw::Console c;
+    c.remember("map dm6\nsetinfo qwleague_token a\n");
+    assert(c.history() == "map dm6\n");
 }
 
 static void testMoments() {
@@ -3954,6 +3980,7 @@ int main() {
     testLightstyle();
     testVideo();
     testHub();
+    testLeague();
     testMoments();
     testLinkedFolders();
     testViewParts();

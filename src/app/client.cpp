@@ -77,6 +77,7 @@
 #include "client/script.h"
 #include "client/updater.h"
 #include "client/hub.h"
+#include "client/league.h"
 #include "client/video.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
@@ -231,6 +232,10 @@ int main(int argc, char** argv) {
     const auto artChoice = ownFolder / "art-download.txt";
     bool artDialog = false, artWanted = false, artReady = false;
     qw::Hub hub(runHidden);
+    qw::League league(runHidden);
+    qw::LeagueJoin leagueMatch, leagueFound;  // the match being played: its token goes to its server only, and never to a file; and the one copied from the site
+    bool leagueAsked = false;                 // the site was opened from here: a match line may come by the clipboard
+    std::string leagueNote;
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
     bool updateAsked = false, updateHidden = false, updateNow = false, updateFailed = false;  // hidden: Later; now: Restart now
     qw::Updater::State updateSeen = qw::Updater::State::Idle;
@@ -561,7 +566,11 @@ int main(int argc, char** argv) {
         if (!settings.info.contains("qul")) lo.info += "\\qul\\1";  // MVDSV tells who watches over QTV
         weaponStatsAsked = false;
         if (!settings.info.contains("ti")) lo.info += "\\ti\\1";  // KTX sends //tinfo to clients that ask for it
-        for (const auto& [k, v] : settings.info) lo.info += "\\" + k + "\\" + v;
+        for (const auto& [k, v] : settings.info) if (k != "qwleague_token") lo.info += "\\" + k + "\\" + v;
+        if (leagueMatch.server.empty()) leagueMatch.server = what;  // setinfo typed by hand: the next server is the one
+        const bool ofLeague = !leagueMatch.token.empty() && what == leagueMatch.server;
+        if (!ofLeague) leagueMatch = {};
+        else lo.info += "\\qwleague_token\\" + leagueMatch.token;
         lo.newPlayers = settings.newPlayers && !qw::rulesetOf(settings.ruleset).ownPlayer;
         lo.topColor = settings.topColor;
         lo.bottomColor = settings.bottomColor;
@@ -575,6 +584,7 @@ int main(int argc, char** argv) {
         lo.proxies = own("cl_proxyaddr");
         lo.port = std::atoi(own("cl_net_clientport").c_str());
         lo.bestProxies = std::exchange(joinBestRoute, false) || std::atoi(own("cl_bestroute").c_str()) != 0;
+        if (ofLeague && leagueMatch.byLine) lo.proxies = leagueMatch.proxy, lo.bestProxies = false;  // the way the league measured, for this match only
         const auto patience = settings.vars.find("cl_timeout");
         const int seconds = patience != settings.vars.end() ? std::atoi(patience->second.c_str()) : 0;
         lo.timeout = seconds > 0 ? std::min(seconds, 86400) : 60;
@@ -778,6 +788,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
+        "league", "league_open", "league_list", "league_demo", "league_join",
         "ready", "notready", "break", "kill",
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
@@ -1445,6 +1456,13 @@ int main(int argc, char** argv) {
         match.over = ps.intermission;
     };
     std::function<void(const std::vector<std::string>&)> runCommand;
+    const auto joinLeague = [&](const qw::LeagueJoin& j) {
+        leagueMatch = j;
+        joinAsSpectator = j.spectator;
+        console.print("QWLeague: joining " + j.server);
+        runCommand({"connect", j.server});
+        joinAsSpectator.reset();
+    };
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
         auto rest = [&] {
@@ -2163,6 +2181,10 @@ int main(int argc, char** argv) {
         }
         if (c == "setinfo") {
             if (w.size() == 1) for (const auto& [k, v] : settings.info) console.print(k + " " + v);
+            else if (w[1] == "qwleague_token") {  // of one match: for the next server only, and not kept with the settings
+                leagueMatch = {};
+                if (w.size() == 3 && qw::Settings::infoText(w[2])) leagueMatch.token = w[2];
+            }
             else if (w.size() > 3 || !qw::Settings::scriptName(w[1]) || w[1][0] == '*' || (w.size() == 3 && !qw::Settings::infoText(w[2]))) console.print("usage: setinfo KEY \"VALUE\"");
             else if (qw::lowerName(w[1]) == "rate") setVar("rate", w.size() == 3 && !w[2].empty() ? w[2] : qw::scriptDefaults().at("rate"));
             else if (w[1] == "name" || w[1] == "team" || w[1] == "skin") runCommand({w[1], w.size() == 3 ? w[2] : ""});
@@ -2410,6 +2432,35 @@ int main(int argc, char** argv) {
             raceView.reset();
             jumpTo.map = map, jumpTo.route = route, jumpTo.tries = 0, jumpTo.next = 0;
             if (!here) jumpTo.now = 0;
+        }
+        else if (c == "league") {
+            menu.open = true;
+            screens->setPage("league");
+        }
+        else if (c == "league_open") {  // league_open [PAGE]: the site, in the browser
+            const std::string url = qw::leaguePage(w.size() > 1 ? w[1] : "");
+            if (url.empty()) { console.print("usage: league_open [play, ladder, tournaments, clans, clips, recent, schedule, settings]"); return; }
+            leagueAsked = true;
+            leagueNote = SDL_OpenURL(url.c_str()) ? "" : "Could not open the browser.";
+        }
+        else if (c == "league_list") {  // league_list MODE REGION: the ladder shown
+            if (w.size() != 3 || !qw::leagueMode(w[1]) || !qw::leagueRegion(w[2])) { console.print("usage: league_list 1on1|aim|2on2|4on4|4on4x eu|na|sa|oce"); return; }
+            settings.vars["league_mode"] = w[1], settings.vars["league_region"] = w[2];
+            scriptsChanged = true;
+        }
+        else if (c == "league_demo") {  // league_demo ID: a match of the list, fetched and played
+            for (const qw::LeagueGame& g : league.news().games)
+                if (w.size() == 2 && g.id == w[1] && g.demo) hub.fetch(qw::leagueDemo(g), hubFolder()), leagueNote = "Downloading the demo...";
+        }
+        else if (c == "league_join") {  // the line that the site copies, from the clipboard
+            if (w.size() > 1) leagueFound = qw::parseLeagueJoin(w[1]).value_or(qw::LeagueJoin{});  // or between quotes
+            else if (char* text = SDL_GetClipboardText()) {
+                if (const auto found = qw::parseLeagueJoin(text)) leagueFound = *found;
+                SDL_free(text);
+            }
+            if (leagueFound.token.empty()) { leagueNote = "No match line copied yet. On the site, use the button that copies the command."; return; }
+            leagueNote.clear();
+            joinLeague(std::exchange(leagueFound, {}));
         }
         else if (c == "race_pick") {  // the Speed Jump page: the course whose times are shown
             if (w.size() == 3) jumpPick = {w[1], w[2]}, jumpsListed = false;
@@ -3647,6 +3698,11 @@ int main(int argc, char** argv) {
         float movedX = 0, movedY = 0;  // the mouse, in this frame
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED && leagueAsked)  // back from the site: did a match line come along?
+                if (char* text = SDL_GetClipboardText()) {
+                    if (const auto found = qw::parseLeagueJoin(text); found && found->token != leagueMatch.token) leagueFound = *found, leagueNote.clear();
+                    SDL_free(text);
+                }
             if (ev.type == SDL_EVENT_QUIT) quit = true;
             if (keepsPlace && (ev.type == SDL_EVENT_WINDOW_MOVED || ev.type == SDL_EVENT_WINDOW_RESIZED)) windowMoved = SDL_GetTicks();
             if ((ev.type == SDL_EVENT_WINDOW_ENTER_FULLSCREEN || ev.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) &&
@@ -3744,6 +3800,7 @@ int main(int argc, char** argv) {
                     if (connected && !blank(line) && (ctrl || qw::Console::isChat(line, cvarInt("cl_chatmode"), known))) runCommand({ctrl ? "say_team" : "say", line});
                     else {
                         const size_t first = line.find_first_not_of(" \t");
+                        if (const auto found = qw::parseLeagueJoin(line)) { joinLeague(*found); continue; }
                         if (first != std::string::npos && (line[first] == '/' || line[first] == '\\') && line.compare(first, 2, "//")) line.erase(first, 1);
                         runText(line);
                     }
@@ -5206,16 +5263,24 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "home" ? mapsListed && demosListed && !figure.loading() && !logo.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "league" ? browsed && !browser.busy() && !league.busy() && ++settled > 60 : pageName == "home" ? mapsListed && demosListed && !figure.loading() && !logo.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
-        if (menu.open && (screens->page() == "servers" || screens->page() == "cast") && !browsed) act(qw::Menu::Action::Refresh);
+        if (menu.open && (screens->page() == "servers" || screens->page() == "cast" || screens->page() == "league") && !browsed) act(qw::Menu::Action::Refresh);
         if (menu.open && screens->page() == "home" && !mapsListed) {
             std::vector<std::string> here;
             for (const std::string& f : vfs->folders("maps", true))
                 if (f.size() > 4 && f.ends_with(".bsp") && f.rfind("b_", 0) != 0 && qw::LocalServer::safeMap(f.substr(0, f.size() - 4))) here.push_back(f.substr(0, f.size() - 4));  // b_*: ammunition boxes
             screens->setMaps(std::move(here));
             mapsListed = true;
+        }
+        if (menu.open && screens->page() == "league") {
+            const std::string mode = cvar("league_mode").value_or(""), region = cvar("league_region").value_or("");
+            league.refresh(mode, region, hubFolder());
+            league.poll();
+            qw::LeagueView v{league.news(), mode, region, league.busy() ? "loading" : league.failed() ? "failed" : "", leagueFound.server, leagueNote};
+            for (qw::LeaguePlayer& p : v.news.ladder) p.me = qw::lowerName(p.name) == qw::lowerName(qw::qwReadable(settings.name));
+            screens->setLeague(std::move(v));
         }
         if (!menu.open || screens->page() != "home") mapsListed = false;  // a map put there meanwhile
         if (!menu.open || screens->page() != "jump") jumpsListed = false;
@@ -5238,9 +5303,10 @@ int main(int argc, char** argv) {
         }
         if (hub.poll()) {
             demosListed = false;
-            menu.status = hub.error();
+            menu.status = leagueNote = hub.error();
             if (const std::string file = hub.takeFile(); !file.empty()) {
-                if (menu.open && screens->page() == "demos" && !playing()) {
+                leagueNote.clear();
+                if (menu.open && (screens->page() == "demos" || screens->page() == "league") && !playing()) {
                     if (openSource(file)) menu.open = false;
                 } else console.print("demo saved: " + file);
             }
@@ -6022,7 +6088,7 @@ int main(int argc, char** argv) {
                 if (screens->takeCommand().rfind("map ", 0) != 0) return fail("selftest-page: a map did not answer the click");
                 if (!screens->firstCentre(".hm-demos demo", cx, cy)) { pageChecked = quit = true; continue; }  // no demos on this computer
             }
-            if (!screens->firstCentre(pageName == "home" ? ".hm-demos demo" : "card", cx, cy)) return fail("selftest-page: no entry shown");
+            if (!screens->firstCentre(pageName == "home" ? ".hm-demos demo" : pageName == "league" ? ".lg-pick chip" : "card", cx, cy)) return fail("selftest-page: no entry shown");
             menu.status.clear();  // nothing stale from an earlier source may count as this click's outcome
             if (pageName == "servers") {  // a click selects the row; the Assistir button opens it
                 screens->click(cx, cy);
@@ -6042,6 +6108,11 @@ int main(int argc, char** argv) {
                 if (pageName == "cast") {
                     if (screens->takeCommand().rfind("broadcast ", 0) != 0) return fail("selftest-page: the live game did not answer the click");
                     pageChecked = quit = true;  // not joined: it is somebody's game
+                    continue;
+                }
+                if (pageName == "league") {
+                    if (screens->takeCommand().rfind("league_", 0) != 0) return fail("selftest-page: the ladder's modes did not answer the click");
+                    pageChecked = quit = true;
                     continue;
                 }
                 if (pageName == "jump") {

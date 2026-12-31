@@ -11,6 +11,7 @@
 #include "render/renderer.h"
 #include "client/arsenal.h"
 #include "client/console.h"
+#include "client/league.h"
 #include "client/pacing.h"
 #include "client/settings.h"
 #include "client/textures.h"
@@ -32,6 +33,11 @@ struct JumpCourse {
     std::string map, name, best, runs, pick, play, watch, speeds, last;  // pick, play, watch, last: command lines; last: the newest run, if not the record
     bool missing = false, sel = false;                             // the map is not on this computer; the chosen one
     bool operator==(const JumpCourse&) const = default;
+};
+// The QWLeague page. state: "", "loading" or "failed"; join: the server of a copied match line, "" when there is none.
+struct LeagueView {
+    LeagueNews news;
+    std::string mode, region, state, join, note;
 };
 struct JumpRun { std::string place, time, gap, date, top, cmd; bool operator==(const JumpRun&) const = default; };
 
@@ -122,6 +128,7 @@ public:
     void scrollConsole(int pages);  // PageUp -1, PageDown 1
     bool consoleShown() const;  // the console document is visible and in front (selftest)
     void setJumps(std::vector<JumpCourse> courses, std::vector<JumpRun> runs);  // every course, and the times on the chosen one
+    void setLeague(LeagueView view);
     void setDemos(std::vector<DemoFile> demos, bool hub = false);  // the Demos page list, newest first; hub: the ones of hub.quakeworld.nu
     // After click() returned Open from a server card: the address chosen ("" when the Open came from the field).
     std::string takeChosen();

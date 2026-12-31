@@ -1,0 +1,74 @@
+/* Layout and colours of the QWLeague page (rml/league.rml), the same in every theme: near-black cards, one accent. */
+#sv.lg { bottom: 0; }
+.lg-top { display: flex; flex: 0 0 76dp; height: 76dp; align-items: stretch; }
+.lg-title { flex: 0 0 auto; width: 210dp; }
+.lg-title b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 46dp; line-height: 48dp; text-transform: uppercase; color: #ffffff; }
+.lg-title span { display: block; margin-top: 4dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 3dp; text-transform: uppercase; color: #ff3b1f; }
+.lg-queues { display: flex; flex: 1; min-width: 0; }
+.lg-queue { position: relative; flex: 1; min-width: 0; margin-right: 8dp; padding: 12dp 14dp; overflow: hidden; white-space: nowrap; cursor: pointer; border-radius: 4dp; border: 1dp #36373e;
+            decorator: linear-gradient(110deg, #202127 55%, #2a2b32 55.2%, #1a1b20 100%); transition: transform border-color 0.12s cubic-out; }
+.lg-queue:hover { border-color: #ff3b1f; transform: scale(1.03); }
+.lg-queue b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 24dp; line-height: 26dp; text-transform: uppercase; color: #ffffff; }
+.lg-queue span { font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; color: #858590; margin-right: 5dp; }
+.lg-queue i { font-family: "Saira Condensed"; font-weight: bold; font-size: 12dp; letter-spacing: 2dp; text-transform: uppercase; color: #858590; }
+.lg-queue.busy { border-color: #ff5a3c; decorator: linear-gradient(110deg, #c92a14 55%, #ff3b1f 55.2%, #8f2413 100%); }
+.lg-queue.busy span, .lg-queue.busy i { color: #ffffff; }
+.lg button { font-family: "Saira Condensed"; font-weight: bold; text-transform: uppercase; }
+.lg button.primary { background-color: #ff3b1f; color: #ffffff; border-color: #ff5a3c; }
+.lg button.primary:hover { background-color: #ff5a3c; }
+#lg-find { flex: 0 0 190dp; width: 190dp; height: 74dp; line-height: 74dp; padding: 0; font-weight: 900; font-size: 24dp; letter-spacing: 1dp; border-radius: 4dp; }
+.lg-steps { display: flex; flex: 0 0 46dp; height: 46dp; margin-top: 12dp; padding: 0 6dp 0 18dp; align-items: center; white-space: nowrap; overflow: hidden; background-color: #141519f0; border: 1dp #2a2a33; border-radius: 4dp; font-size: 14dp; color: #babac2; }
+.lg-steps span { flex: 1; min-width: 0; overflow: hidden; }
+.lg-steps button { flex: 0 0 auto; height: 34dp; line-height: 34dp; padding: 0 18dp; font-size: 15dp; letter-spacing: 1dp; border-radius: 4dp; }
+.lg-steps.lg-ready { border-color: #34d977; background-color: #12301fe8; color: #ffffff; }
+.lg-steps.lg-ready span { flex: 0 0 auto; }
+.lg-steps.lg-ready b { flex: 1; min-width: 0; margin: 0 14dp; font-weight: normal; color: #34d977; }
+.lg .sv-alert { flex: 0 0 auto; margin-top: 8dp; }
+.lg .sv-main { margin-top: 16dp; }
+#page .lg .sv-list, .lg .sv-main .sv-list { background-color: transparent; border-width: 0; border-radius: 0; decorator: none; }
+.lg-pick { display: flex; flex: 0 0 34dp; height: 34dp; margin-bottom: 10dp; }
+.lg-pick gap { display: block; flex: 1; }
+.lg-pick chip { display: block; flex: 0 0 auto; height: 30dp; line-height: 30dp; margin: 0 6dp 0 0; padding: 0 14dp; white-space: nowrap; border-radius: 4dp; border: 1dp #36373e; background-color: #202127; color: #babac2; font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; letter-spacing: 1dp; text-transform: uppercase; }
+.lg-pick chip:hover { background-color: #2e2f36; color: #ffffff; }
+.lg-pick chip.on { background-color: #ff3b1f; border-color: #ff5a3c; color: #ffffff; }
+.lg-ladder { display: block; flex: 1; min-height: 0; overflow-y: auto; padding-right: 6dp; }
+lgrow { display: flex; height: 48dp; line-height: 48dp; margin-bottom: 4dp; white-space: nowrap; overflow: hidden; border-radius: 4dp; border: 1dp #2a2b31; background-color: #202127; color: #ededee; font-family: "Saira Condensed"; font-weight: bold; font-size: 18dp; }
+lgrow:hover { background-color: #2e2f36; }
+lgrow.me { border-color: #ff3b1f; }
+lgrow span { display: block; flex: 0 0 auto; }
+.lg-place { width: 50dp; text-align: center; font-weight: 900; font-size: 22dp; background-color: #ededee; color: #141519; }
+lgrow.first .lg-place { background-color: #f5b400; } lgrow.second .lg-place { background-color: #c3cad6; } lgrow.third .lg-place { background-color: #d08a52; }
+.lg-elo { width: 84dp; text-align: right; font-weight: 900; font-size: 22dp; }
+lgrow span.lg-name { flex: 1; min-width: 0; margin-left: 24dp; overflow: hidden; }
+.lg-land { width: 40dp; color: #858590; font-size: 14dp; }
+.lg-record { width: 90dp; text-align: right; }
+.lg-rate { width: 74dp; text-align: right; color: #babac2; }
+.lg-form { width: 142dp; text-align: right; padding-right: 12dp; }
+.lg-form u { display: inline-block; width: 20dp; height: 20dp; line-height: 20dp; margin-left: 4dp; text-align: center; text-decoration: none; font-size: 12dp; border-radius: 2dp; background-color: #4a1622; color: #ff5a73; }
+.lg-form u.win { background-color: #15402a; color: #34d977; }
+#page .lg .lg-side, .lg .lg-side { background-color: transparent; border-width: 0; padding: 0 6dp 0 0; margin-left: 20dp; decorator: none; }
+.lg-sec { flex: 0 0 auto; display: flex; height: 24dp; line-height: 24dp; margin: 18dp 0 8dp; border-bottom: 1dp #3a3a45; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 3dp; text-transform: uppercase; color: #ffffff; }
+.lg-sec:first-child { margin-top: 0; }
+.lg-sec span { flex: 1; }
+.lg-sec a { color: #ff5a3c; letter-spacing: 1dp; cursor: pointer; }
+.lg-sec a:hover { color: #ffffff; }
+lgcard { flex: 0 0 auto; display: block; position: relative; margin-bottom: 5dp; padding: 9dp 14dp; white-space: nowrap; overflow: hidden; border-radius: 4dp; border: 1dp #2a2b31; background-color: #202127; color: #858590; cursor: pointer; font-size: 13dp; }
+lgcard:hover { background-color: #2e2f36; border-color: #3a3a45; }
+lgcard b { display: block; overflow: hidden; font-family: "Saira Condensed"; font-weight: bold; font-size: 18dp; line-height: 22dp; color: #ededee; }
+lgcard i { font-family: "Saira Condensed"; font-weight: bold; font-size: 13dp; letter-spacing: 1dp; text-transform: uppercase; }
+lgcard > i { position: absolute; right: 14dp; bottom: 9dp; }
+lgcard.live > i, lgcard i.now { color: #34d977; }
+.lg-vs { display: flex; }
+.lg-vs b { flex: 1; min-width: 0; color: #babac2; }
+.lg-vs b:last-child { text-align: right; }
+.lg-vs b.won { color: #34d977; }
+.lg-vs em { flex: 0 0 64dp; text-align: center; font-style: normal; font-family: "Saira Condensed"; font-weight: 900; font-size: 19dp; line-height: 22dp; color: #ffffff; }
+.lg-facts { display: flex; margin-top: 3dp; }
+.lg-facts span { margin-right: 10dp; } .lg-facts i { flex: 1; text-align: right; color: #858590; }
+.lg-facts strong { margin-left: 10dp; color: #ff5a3c; font-family: "Saira Condensed"; font-weight: bold; font-size: 13dp; letter-spacing: 1dp; text-transform: uppercase; }
+@media (max-width: 1500dp) {
+  .lg-title { width: 170dp; } .lg-title b { font-size: 36dp; }
+  #lg-find { flex: 0 0 150dp; width: 150dp; font-size: 20dp; }
+  .lg-land, .lg-queue i { display: none; } .lg-pick chip { padding: 0 9dp; font-size: 14dp; }
+}
+@media (max-width: 1100dp) { .lg-queues, .lg-form { display: none; } .lg-top { justify-content: space-between; } .lg-pick { flex-wrap: wrap; flex: 0 0 68dp; height: 68dp; } }

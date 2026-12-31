@@ -10,6 +10,7 @@
 <link type="text/template" href="../../rml/jump.rml"/>
 <link type="text/template" href="../../rml/watch.rml"/>
 <link type="text/template" href="../../rml/cast.rml"/>
+<link type="text/template" href="../../rml/league.rml"/>
 <style>
 body { background-color: #0b0e13; color: #eef1f6; font-size: 15dp; }
 .layer { position: absolute; left: 0; top: 0; right: 0; bottom: 0; pointer-events: none; }
@@ -60,7 +61,7 @@ scrollbarvertical sliderbar { background-color: #586170; }
   tab { font-size: 11dp; }
 }
 /* Servidores (rml/servers.rml): this theme's accent */
-#svpage, #cfgpage, #dmpage, #jppage, #ctpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#svpage, #cfgpage, #dmpage, #jppage, #ctpage, #lgpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #sv card.sel { background-color: #ef513c38; color: #ffffff; }
 #sv card.sel .c-map, .sv-map { color: #ef513c; }
 #sv card.live .c-state { color: #ef513c; }
@@ -90,6 +91,7 @@ sec.on { background-color: #ef513c; color: #ffffff; }
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">⁡Demos</tab>
   <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">⁡Speed Jump</tab>
   <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">⁡Broadcast</tab>
+  <tab class="league" data-if="lg_tab" data-class-active="page == 'league'" data-event-click="page = 'league'">QWLeague</tab>
   <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">⁡Settings</tab>
   <tab id="quit" class="danger" data-event-click="action('quit')">⁡{{ quit_text }}</tab>
 </nav>
@@ -104,6 +106,7 @@ sec.on { background-color: #ef513c; color: #ffffff; }
   <div id="dmpage" data-if="page == 'demos'"><template src="demos"/></div>
   <div id="jppage" data-if="page == 'jump'"><template src="jump"/></div>
   <div id="ctpage" data-if="page == 'cast'"><template src="cast"/></div>
+  <div id="lgpage" data-if="page == 'league'"><template src="league"/></div>
   <div id="cfgpage" data-if="page == 'settings'"><template src="settings"/></div>
 </div>
 <div id="up"><template src="update"/></div>

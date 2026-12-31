@@ -1,0 +1,58 @@
+<template name="league" content="lg-body">
+<head>
+<link type="text/rcss" href="../rcss/servers.rcss"/>
+<link type="text/rcss" href="../rcss/home.rcss"/>
+<link type="text/rcss" href="../rcss/league.rcss"/>
+</head>
+<body>
+<!-- The QWLeague page of every theme: what qwleague.com tells without an account, and the way into a match found there. -->
+<div id="sv" class="hm lg">
+  <div class="lg-top">
+    <div class="lg-title"><b>QWLeague</b><span>{{ lg_season }}</span></div>
+    <div class="lg-queues">
+      <div class="lg-queue" data-for="q : lg_queues" data-class-busy="q.waiting > 0" data-event-click="action('cmd', 'league_open play')"><b>{{ q.title }}</b><span>{{ q.waiting }}</span><i>searching</i></div>
+    </div>
+    <button id="lg-find" class="primary" data-event-click="action('cmd', 'league_open play')">Find a match</button>
+  </div>
+  <div class="lg-steps" data-if="lg_join == ''"><span>1. Find a match on the site.</span><span>2. Copy its command there.</span><span>3. Come back here and join.</span><button data-event-click="action('cmd', 'league_join')">Join with the copied command</button></div>
+  <div class="lg-steps lg-ready" data-if="lg_join != ''"><span>Your match is ready:</span><b>{{ lg_join }}</b><button class="primary" data-event-click="action('cmd', 'league_join')">Join the match</button></div>
+  <div class="sv-alert" data-if="lg_note != ''">{{ lg_note }}</div>
+  <div class="sv-main">
+    <div class="sv-list">
+      <div class="lg-pick">
+        <chip data-class-on="lg_mode == '1on1'" data-event-click="action('cmd', 'league_list 1on1 ' + lg_region)">1on1</chip>
+        <chip data-class-on="lg_mode == 'aim'" data-event-click="action('cmd', 'league_list aim ' + lg_region)">Aim</chip>
+        <chip data-class-on="lg_mode == '2on2'" data-event-click="action('cmd', 'league_list 2on2 ' + lg_region)">2on2</chip>
+        <chip data-class-on="lg_mode == '4on4'" data-event-click="action('cmd', 'league_list 4on4 ' + lg_region)">4on4</chip>
+        <gap></gap>
+        <chip data-class-on="lg_region == 'sa'" data-event-click="action('cmd', 'league_list ' + lg_mode + ' sa')">South America</chip>
+        <chip data-class-on="lg_region == 'na'" data-event-click="action('cmd', 'league_list ' + lg_mode + ' na')">North America</chip>
+        <chip data-class-on="lg_region == 'eu'" data-event-click="action('cmd', 'league_list ' + lg_mode + ' eu')">Europe</chip>
+        <chip data-class-on="lg_region == 'oce'" data-event-click="action('cmd', 'league_list ' + lg_mode + ' oce')">Oceania</chip>
+      </div>
+      <div class="sv-none" data-if="lg_ladder.size == 0 &amp;&amp; lg_state == 'loading'">Asking qwleague.com...</div>
+      <div class="sv-none" data-if="lg_ladder.size == 0 &amp;&amp; lg_state == 'failed'">qwleague.com did not answer. It is asked again in a few seconds.</div>
+      <div class="sv-none" data-if="lg_ladder.size == 0 &amp;&amp; lg_state == ''">Nobody is ranked here yet.</div>
+      <div class="lg-ladder">
+        <lgrow data-for="p : lg_ladder" data-class-me="p.me" data-class-first="p.place == '1'" data-class-second="p.place == '2'" data-class-third="p.place == '3'">
+          <span class="lg-place">{{ p.place }}</span><span class="lg-elo">{{ p.rating }}</span><span class="lg-name">⁠{{ p.name }}</span><span class="lg-land">{{ p.country }}</span><span class="lg-record">{{ p.record }}</span><span class="lg-rate">{{ p.rate }}</span><span class="lg-form"><u data-for="f : p.form" data-class-win="f == 'W'">{{ f }}</u></span>
+        </lgrow>
+      </div>
+    </div>
+    <div class="sv-side hm-side lg-side">
+      <div class="lg-sec"><span>Live now</span><a data-event-click="action('cmd', 'league_open')">qwleague.com</a></div>
+      <div class="sv-none" data-if="crowd.size == 0">Nobody is playing on its servers right now.</div>
+      <lgcard class="live" data-for="s : crowd" data-if="s.addr != ''" data-event-click="action('cmd', 'broadcast ' + (s.qtv == '' ? s.addr : s.qtv))"><b>{{ s.roster == '' ? s.name : s.roster }}</b><span>{{ s.mode }} {{ s.map }}</span><i>{{ s.state }}</i></lgcard>
+      <div class="lg-sec"><span>Latest matches</span><a data-event-click="action('cmd', 'league_open recent')">All</a></div>
+      <lgcard data-for="g : lg_games" data-class-demo="g.demo" data-event-click="action('cmd', 'league_demo ' + g.id)">
+        <div class="lg-vs"><b data-class-won="g.won == 1">⁠{{ g.left }}</b><em>{{ g.score }}</em><b data-class-won="g.won == 2">⁠{{ g.right }}</b></div>
+        <div class="lg-facts"><span>{{ g.mode }}</span><span>⁠{{ g.maps }}</span><i>{{ g.date }}</i><strong data-if="g.demo">Watch</strong></div>
+      </lgcard>
+      <div class="lg-sec" data-if="lg_cups.size > 0"><span>Tournaments</span><a data-event-click="action('cmd', 'league_open tournaments')">All</a></div>
+      <lgcard data-for="c : lg_cups" data-event-click="action('cmd', 'league_open tournaments')"><b>⁠{{ c.name }}</b><span>{{ c.mode }}, {{ c.teams }} teams</span><i data-class-now="c.state != 'Finished'">{{ c.state }}</i></lgcard>
+    </div>
+  </div>
+</div>
+<div id="lg-body"></div>
+</body>
+</template>

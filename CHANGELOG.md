@@ -2,6 +2,17 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.7
+
+**New**
+- A QWLeague page in every menu theme: its ladder by mode and region, who is waiting in each queue, live games, latest matches with their demos a click away, and tournaments.
+- Join a QWLeague match found on the site: copy its command there and come back, and the menu offers to join. The token goes to that server only and is never saved.
+- The League theme has a new look: a ground of dark facets, our Q behind your player, flat cards, and pages that slide in.
+- A new installer: it finds your Quake on its own, shows each step, and can be removed from the Windows settings, keeping your configs and demos if you want.
+
+**Changed**
+- The empty New look is gone from the menu; a config that wore it gets QWNext remastered, and so do graphics presets chosen from the original art.
+
 ## 0.1.6
 
 **New**
@@ -25,7 +36,6 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 **Art and console**
 - QWLeague is the default menu; weapon appearance choices use names without thumbnails.
 - Original, nQuake and QWNext remastered model choices have separate sources. Missing nQuake assets fall back to the original instead of another art pack.
-- The empty New look is gone from the menu; a config that wore it gets QWNext remastered, and so do graphics presets chosen from the original art.
 - nQuake simple items and 90 selectable HUD/WAD sets are available in the optional complements pack.
 - Map-scoped `qwnext_complete` packs provide new procedural material interpretations for missing installed-map textures; source art remains untouched.
 - A broadcast has keys of its own (Settings, Watch and demos, Broadcast keys): your binds rest while it is on screen and come back when you play.
