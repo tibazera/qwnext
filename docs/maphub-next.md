@@ -37,11 +37,6 @@ O BSP recompilado tem aproximadamente 49 MB. O servidor local reserva 128 MB par
 carregá-lo; é necessário usar o cliente recompilado com esse ajuste em `local_server.h`.
 
 O comando no console é `map maphub_next`. O original `maphub_v2` continua separado.
-Os dois hubs usam a configuração local `configs/usermodes/maphub_NAME.cfg` com
-`srv_practice_mode 1`: o KTX ignora `trigger_multiple` durante o aquecimento normal,
-o que impedia a abertura da passagem à esquerda do respawn. Os outros mapas mantêm
-a configuração normal. O teste `tests/test_maphub_play.ps1 -Base PASTA` percorre essa
-passagem e confirma que o jogador alcança a parte inferior.
 
 ## Verificar
 
