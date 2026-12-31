@@ -27,7 +27,7 @@ struct ArtPack { const char* name; uintmax_t size; const char* sha256; };
 inline constexpr ArtPack kArtPacks[] = {
     {"qwnext-arte.zip", 767822623, "13e714942697833b7b773a2a7aa889e4e0c9c226e17b492a1be248d0ebd02dfc"},
     {"qwnext-texturas.zip", 1802566933, "957a85a4358e455c7e09b2f69bb17d7b0bb96cfef847bc3ec969b290f608f523"},
-    {"qwnext-complementos.zip", 868337291, "ba87f7bc629a871ba8ae905cb807d94433dd59622f3dcd20e029c5aca3525cc2"},
+    {"qwnext-complementos-r1.zip", 868330197, "0fd39f453b9a7c56a793797d296fc4652ffa5bb3b9f8276a65019e8c0c41f110"},
 };
 bool artInstalled(const std::filesystem::path& own);
 

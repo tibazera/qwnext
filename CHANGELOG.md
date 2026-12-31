@@ -18,6 +18,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Grenades predicted by EZCSQC follow the horizontal and vertical movement of the platform they rest on.
 - Sub-millisecond frame caps use an absolute deadline instead of a mandatory operating-system sleep; capped selftest timing includes the wait.
 - The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
+- Local Maphub sessions enable KTX practice so the descent doors open before a match starts; the portal label now reads QWNext.
 
 **Art and console**
 - QWLeague is the default menu; weapon appearance choices use names without thumbnails.
