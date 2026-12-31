@@ -38,34 +38,27 @@ seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: bor
 seg.on { background-color: #ff8c1a; }
 seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
+.cfg-row.wide .cfg-value.turn { flex: 0 0 400dp; width: 400dp; }
 .cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
 #cfg .cfg-ctl chip:hover { border-color: #ffffffa0; color: #ffffff; }
 #cfg .cfg-ctl chip.on { background-color: #ffffff; color: #101010; border-color: #ffffff; }
+tint { display: inline-block; width: 10dp; height: 10dp; margin-right: 8dp; border-radius: 5dp; }  /* the colour of a trail */
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
-#cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
+#cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; position: relative; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
 #cfg .cfg-ctl glyphs.letters { width: 328dp; height: 46dp; }
 #cfg .cfg-ctl glyphs.letters img { display: block; width: 324dp; height: 336dp; margin-top: -84dp; }
 #cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
 #cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
+/* A player's skin: the front, the left half of the sheet, over its name. */
+#cfg .cfg-ctl glyphs.skin { width: 104dp; height: 88dp; background-color: #24282e; }
+#cfg .cfg-ctl glyphs.skin img { display: block; width: 200dp; height: 130dp; margin-top: -6dp; }
+#cfg .cfg-ctl glyphs.skin b { display: block; position: absolute; left: 0; right: 0; bottom: 0; height: 20dp; line-height: 20dp; font-size: 12dp; text-align: center; white-space: nowrap; overflow: hidden; color: #ffffff; background-color: #000000c0; }
+.cfg-row.wide sw.skin { flex: 0 0 112dp; width: 112dp; min-width: 0; }
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
 .cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
-.cfg-row.wide sw.hud { flex: 0 0 336dp; width: 336dp; }
-hudset { display: block; box-sizing: border-box; width: 328dp; margin-left: 8dp; padding: 6dp; background-color: #3a3f46; border: 2dp #ffffff28; cursor: pointer; }
-hudset:hover { border-color: #ffffffa0; }
-hudset.on { border-color: #ff8c1a; }
-hudset pics { display: flex; justify-content: space-between; align-items: center; height: 32dp; overflow: hidden; }
-hudset piece { display: block; height: 32dp; }
-hudset img { height: 32dp; width: auto; }
-hudset.gun { width: 160dp; }
-hudset.gun pics { justify-content: center; height: 44dp; }
-hudset.gun piece { height: 44dp; }
-hudset.gun img { height: 44dp; max-width: 144dp; }
-hudset.locked { opacity: 0.45; }
-hudset b { display: block; margin-top: 4dp; font-size: 14dp; line-height: 18dp; text-align: center; color: #ffffffd0; }
-hudset.on b { color: #ffffff; font-weight: bold; }
 #cfg .cfg-ctl chip.font { font-size: 16dp; }
 #cfg .cfg-ctl glyphs:hover { border-color: #ffffffa0; }
 #cfg .cfg-ctl glyphs.on { border-color: #ff8c1a; }

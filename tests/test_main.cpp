@@ -3320,6 +3320,15 @@ static void testNewArt() {
     cleared.binds["w"] = "";
     const Settings kept = Settings::parse(cleared.serialize());
     assert(kept.binds.contains("w") && kept.binds.at("w").empty());  // a cleared key stays cleared
+    {  // the keys of a broadcast: their own list, the first choices until moved, and what serves both worlds
+        Settings k = Settings::parse("bind 1 impulse 5\nbind f5 screenshot\nbind g tp_msgpoint\n");
+        assert(k.castLine("1") == "viewer_cam 1" && k.castLine("f5") == "screenshot" && k.castLine("g").empty() && k.binds.at("1") == "impulse 5");
+        k.bindCast("viewer_broadcast", "f3");
+        k.bindCast("autotrack", "");
+        k = Settings::parse(k.serialize());
+        assert(k.castLine("f3") == "viewer_broadcast" && k.castLine("h").empty() && k.castKeys("viewer_broadcast") == "f3");
+        assert(k.castLine("a").empty() && k.castKeys("autotrack").empty() && k.binds.size() == 3);
+    }
     const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());
     assert(d.newWorld && d.newWeapons && d.newItems && d.newPlayers && Settings::parse("gfx_preset qwnext\nfov 100\n").newWorld);
     assert(!old.newWorld && !old.newWeapons && old.newItems && !old.newPlayers && !again.newWorld && again.newItems && !again.newPlayers);
@@ -3757,6 +3766,7 @@ static void testArsenal() {
     assert(o("me discovers blast radius") == ">rl>me!" && o("bob mows down a teammate") == "bob>team>=" && o("bob was telefragged by his teammate") == ">tele>bob=" && o("me cratered") == ">fall>me");
     const WeaponSkin s = parseSkin("rl", "x", "name Um Dois\r\nfrags 50\nauthor eu\nlixo\nfrags\n");
     assert(s.name == "Um Dois" && s.frags == 50 && s.author == "eu" && skinId("a_b-1") && !skinId("../a") && !skinId("A") && !skinId(""));
+    assert(Settings::parse("weapon_skin ng moderno-ouro\n").weaponSkins.at("ng") == "moderno");
     Settings c = Settings::parse("weapon_skin rl moderno\nweapon_skin zz a\nweapon_skin lg ../x\nruleset qcon\n");
     assert(c.weaponSkins.size() == 1 && Settings::parse(c.serialize()).weaponSkins == c.weaponSkins && Settings::parse(c.serialize()).ruleset == "qcon");
     assert(c.setWeaponSkin("rl qwnext") && c.weaponSkins.empty() && Settings::parse("ruleset nada").ruleset == "default");

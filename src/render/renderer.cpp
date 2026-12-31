@@ -980,6 +980,7 @@ public:
                 upload(t.img, rgba, size_t(w) * h * 4);
                 return keepOverlay(t);
             } catch (...) {
+                idle();  // its copy may be under way: freeing the image under the GPU lost the device
                 destroy(t.img);
                 throw;
             }
@@ -1394,6 +1395,7 @@ private:
     class UploadScope {  // cmd_ is the upload's while it lives
     public:
         UploadScope(VkRenderer& r, const void* data, VkDeviceSize bytes) : r_(r), up_(r.uploads_[r.uploadIndex_]), frame_(r.cmd_) {
+            if (r.idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             r.uploadIndex_ = (r.uploadIndex_ + 1) % kUploads;
             VK(vkWaitForFences(r.dev_, 1, &up_.fence, VK_TRUE, UINT64_MAX));
             if (!up_.staging.buf || up_.staging.size < bytes) {
@@ -1419,7 +1421,9 @@ private:
             si.pCommandBufferInfos = &cbi;
             VK(vkResetFences(r_.dev_, 1, &up_.fence));
             r_.settled_ = false;
-            VK(vkQueueSubmit2(r_.queue_, 1, &si, up_.fence));
+            const VkResult sent = vkQueueSubmit2(r_.queue_, 1, &si, up_.fence);
+            if (sent != VK_SUCCESS) r_.idleFailed_ = true;  // nothing will ever signal this fence: an error at the next use, not a wait without end
+            check(sent, "vkQueueSubmit2");
         }
     private:
         VkRenderer& r_;
@@ -2046,7 +2050,6 @@ private:
 
     // Uploads tightly packed pixels into a sampled image and leaves it in SHADER_READ_ONLY_OPTIMAL.
     void upload(Image& im, const void* data, size_t bytes, bool wasSampled = false) {
-        if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
         UploadScope up(*this, data, bytes);
         recordUpload(cmd_, im, up.staging().buf, 0, wasSampled);
         up.submit();

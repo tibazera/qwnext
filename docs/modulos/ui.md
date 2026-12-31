@@ -195,7 +195,7 @@ O HUD do jogador é guardado em `hud-mine.cfg`, ao lado da cfg, antes da primeir
 - **Medidas:** em unidades da tela 2D, que é a janela dividida por `vid_conscale` (0, o padrão, dá sempre 432 linhas). `_place` é uma área (`screen`, `top`, `sbar`, `ibar`, `hbar`...) ou outro elemento; `@NOME` conta também a moldura dele. Quem está preso num elemento escondido some junto; `_draw 0` esconde só o próprio.
 - **`EzHud`:** `configure` lê as cvars (só quando alguma muda) e `build` transforma um `EzHudState` em retângulos (`HudQuad`) e caixas (`HudBox`), sem tocar em arquivo nem em GPU. O cliente refaz o estado a cada pacote, ou 50 vezes por segundo, e só monta de novo se algo mudou.
 - **`HudPainter`:** desenha direto no overlay, sem RmlUi e abaixo dos menus. As figuras são reduzidas para perto do tamanho na tela; as letras têm o tamanho exato e vêm de `gl_consolefont` (`off` usa o `conchars` do jogo). Cada figura é lida e decodificada em outra thread e aparece quando fica pronta (`size` dá 0 até lá): lidas uma a uma no quadro, custavam 40 ms ao entrar no servidor. Reduzir a figura ao tamanho da tela e copiá-la para a memória da GPU também é feito fora do quadro (`Renderer::stagePicture`, `createOverlayTexture(Staged&)`): o primeiro quadro com HUD levava de 16 a 40 ms. Enquanto um tamanho novo não chega, vale outro da mesma figura. O que o carregador usa de `Settings` vai copiado, e `reload()` espera as leituras antes de o `Vfs` ser trocado.
-- **Figuras:** `hud_pictures` é a pasta dentro de `textures/`, com os nomes do ezQuake (`num_0`, `face1`, `inv_rlaunch`...). O que faltar sai de `textures/wad` e depois do `gfx.wad`. `original` usa só o `gfx.wad`. Ajustes > HUD oferece `wad`, `original` e toda pasta `textures/hud_*`, cada uma desenhada com oito das suas figuras (`Screens::setHudPictures`). As figuras só existem no estilo `ezquake`: escolher uma no menu troca também o `hud_style`; antes o clique, em outro estilo, não mudava nada na tela. O Arsenal faz o mesmo com cada aparência de arma: `arsenal/ARMA/ID/icon.png`, ou a figura do `gfx.wad` para a do Quake.
+- **Figuras:** `hud_pictures` é a pasta dentro de `textures/`, com os nomes do ezQuake (`num_0`, `face1`, `inv_rlaunch`...). O que faltar sai de `textures/wad` e depois do `gfx.wad`. `original` usa só o `gfx.wad`. Ajustes > HUD oferece `wad`, `original` e toda pasta `textures/hud_*`, só pelo nome (`setName` tira o prefixo e o código da pasta). Uma linha com mais de 16 nomes vira uma escolha com setas dos dois lados (`rowRml`). As figuras só existem no estilo `ezquake`: escolher uma no menu troca também o `hud_style`; antes o clique, em outro estilo, não mudava nada na tela. O Arsenal também é escolhido por nome; as skins de jogador mostram a frente da figura com o nome embaixo.
 - **Relógio da partida:** acertado pelo `status` do KTX (`N min left`) com o `timelimit`; quem entra no meio de um minuto fica certo na mudança seguinte.
 - **`teaminfo`:** ao vivo vem do `//tinfo` do KTX, que o cliente pede com `ti 1` no userinfo. Em MVD, das estatísticas de cada jogador.
 - **No aquecimento do KTX** a vida e a munição podem chegar como 1000 mais o dano causado: o HUD mostra os três últimos algarismos, como o ezQuake.
@@ -327,6 +327,16 @@ Vêm do demo viewer do unezQuake. Assistindo a uma demo ou a uma transmissão, m
 - **Girar a maquete:** `viewer_map left|right|up|down|reset` (com `viewer_map 2`). O ângulo não vai para a cfg. Cada desenho tem nome próprio, e o anterior é solto com `Screens::dropPicture`.
 - **Através das paredes (`gl_spec_xray`, padrão 0):** só em demo e QTV, nunca para quem joga nem num servidor ao vivo. `gl_spec_xray_distance` (1500; 0 sem limite). O desenho está em `render.md`.
 
+### Teclas da transmissão (`viewer_keys`, `bind_broadcast`)
+
+Com uma transmissão na tela (página Broadcast, `broadcast HOST`, ou o HUD de transmissão ligado numa demo), os binds de jogo descansam e valem os da transmissão; ao jogar, os de jogo voltam. Não há troca de cfg. `viewer_keys 0` desliga.
+
+- **Padrão:** 1 a 8 câmera do jogador, E e Q próximo e anterior, K quem matou, A automática, S automática com divisão, F livre, Z/X/C/V/B divisão da tela, H HUD, M mapa, W através das paredes, Tab placar, P pausa, J e L morte anterior e próxima, F12 captura. A lista é `Settings::castActions`. Ao vivo, Espaço e o botão esquerdo passam ao próximo jogador; numa demo, Espaço e as setas seguem como antes.
+- **Trocar:** Ajustes > Assistir e demos > Teclas da transmissão, ou `bind_broadcast TECLA COMANDO`; `unbind_broadcast TECLA` volta ao padrão. Fica na cfg em `castBinds`, separado de `binds`.
+- **Câmera livre:** voa com as teclas de jogo que começam com `+`; elas têm prioridade enquanto ela dura.
+- **Ainda valem dos binds de jogo:** captura, console, menu e placar (`Settings::castLine`).
+- **Soltar a tecla** roda o par do que foi apertado (`castHeld`), mesmo que a transmissão tenha acabado no meio.
+
 ### Vídeo de uma demo (`demo_capture`)
 
 `demo_capture start [SEGUNDOS] [NOME]` e `stop`, como no ezQuake, ou "Record video" no painel. Sem os segundos, vai até o fim da demo ou até o Esc. Grava em `demo_capture_dir` (`qwnext/capture`), sem escrever por cima de outro arquivo.
@@ -425,7 +435,7 @@ As linhas largas (`words` em `screens.cpp`) mostram todas as opções como botõ
 
 - **Vídeo:** predefinições (`gfx_preset`), toda a arte (`r_newart`) e resetar ou desfazer (`cfg_reset`).
 - **Mira:** desenho, figura (`crosshairimage`), tamanho e cor. Escolher uma figura com a mira desligada também a liga.
-- **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`.
+- **Fontes e charset:** a fonte de texto e o charset do console, do chat e do HUD (`gl_consolefont`; `off` volta à fonte de texto). As figuras vêm de `qw/textures/charsets`. Charsets, figuras de mira e skins de jogador mostram a imagem até 64 arquivos (`kMostPictures`); uma pasta maior vira nomes com setas, para não esgotar as 1024 texturas do menu.
 - **HUD:** as figuras dos elementos (`hud_pictures`).
 - **Cores do mapa:** a cor dentro dos líquidos tem o botão "Off" (`v_contentblend 0`).
 

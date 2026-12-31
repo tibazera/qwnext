@@ -119,7 +119,7 @@ int usage() {
 
 int fail(const std::string& what) {
     std::fprintf(stderr, "qwnext: %s\n", what.c_str());
-    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", what.c_str(), nullptr);
+    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", (what.find("returned -4") == std::string::npos ? what : "The graphics card stopped answering and Windows restarted its driver. Open QWNext again.\n\n" + what).c_str(), nullptr);  // -4: VK_ERROR_DEVICE_LOST
     return 1;
 }
 
@@ -770,6 +770,7 @@ int main(int argc, char** argv) {
     };
 
     bool showScores = selftestScores;  // Tab held (+showscores)
+    bool captureCast = false;  // the key is for bind_broadcast
     std::string captureCmd;  // Controles: the command waiting for a key, from the "capture" line
     // Console commands. ponytail: a fixed table, a command registry when cvars arrive (docs/decisoes-pendentes.md)
     static const std::map<std::string, std::string> kSameHere = {
@@ -782,7 +783,7 @@ int main(int argc, char** argv) {
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
-        "say_game", "messagemodeqtvtogame", "qtvusers", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
+        "say_game", "messagemodeqtvtogame", "qtvusers", "bind_broadcast", "unbind_broadcast", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "video_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
@@ -1831,7 +1832,8 @@ int main(int argc, char** argv) {
             if (w.size() > 1 && w[1] == "refresh") { packs = qw::texturePacks(*vfs); screens->setTexturePacks(packs); }
             else if (w.size() > 1 && !map.empty()) {
                 const std::string name = qw::lowerName(w[1]);
-                if (name != "off" && name != "default" && qw::packFolder(packs, map, name, "").empty()) console.print("texturepack: there is no textures/packs/" + map + "/" + name);
+                const auto has = [&](const qw::TexturePack& p) { return p.name == name && (map == "all" || p.map == map || p.map == "all"); };  // for every map: each one's own folder of that name
+                if (name != "off" && name != "default" && std::none_of(packs.begin(), packs.end(), has)) console.print("texturepack: there is no textures/packs/" + map + "/" + name);
                 else setVar("r_texturepack_" + map, name == "default" ? "" : name);
             } else {
                 console.print("usage: texturepack NAME|off|default [MAP|all]   (texturepack refresh looks for new ones)");
@@ -2331,9 +2333,10 @@ int main(int argc, char** argv) {
         }
         if (c == "+showscores" || c == "-showscores" || c == "+showteamscores" || c == "-showteamscores") { showScores = c[0] == '+'; return; }
         if (c == "+zoom" || c == "-zoom") { zoomed = c[0] == '+'; return; }  // held: fov 50 (common QW zoom script)
-        if (c == "capture") {  // menu only: the next key or mouse button gets bound to the rest of the line
+        if (c == "capture" || c == "capture_broadcast") {  // menu only: the next key or mouse button gets bound to the rest of the line
             captureCmd = rest();
-            screens->setCapture(captureCmd);
+            captureCast = c != "capture";
+            screens->setCapture((captureCast ? "broadcast " : "") + captureCmd);
             return;
         }
         if (c == "ui_font") {
@@ -2691,7 +2694,7 @@ int main(int argc, char** argv) {
         } else if (c == "cfg_menu") {
             menu.open = true;
             console.open = false;
-            screens->showSettings("cfgs");
+            screens->showSettings(w.size() > 1 ? w[1] : "cfgs");
         } else if (c == "cfg_import") {  // the system's window to choose a file; the answer comes later, from any thread
             static const SDL_DialogFileFilter kCfg[] = {{"Quake config", "cfg"}};
             SDL_ShowOpenFileDialog([](void* to, const char* const* files, int) {
@@ -2868,6 +2871,21 @@ int main(int argc, char** argv) {
             char b[32];
             std::snprintf(b, sizeof b, "volume %.2f", settings.volume);
             console.print(b);
+        }
+        else if (c == "bind_broadcast" || c == "unbind_broadcast") {  // the keys while a broadcast is on screen; unbind: back to the first choice
+            std::string k = w.size() > 1 ? w[1] : std::string();
+            if (w.size() < 2) {
+                for (const auto& a : qw::Settings::castActions()) console.print(settings.castKeys(a.cmd) + "  " + a.cmd);
+                console.print("usage: bind_broadcast KEY [COMMAND] / unbind_broadcast KEY");
+            } else if (!qw::Settings::keyName(k)) console.print(c + ": unknown key: " + w[1]);
+            else if (c[0] == 'u') { settings.castBinds.erase(k); saveSettings(); }
+            else if (w.size() == 2) console.print("bind_broadcast " + k + " \"" + settings.castLine(k) + "\"");
+            else {
+                std::string line;
+                for (size_t i = 2; i < w.size(); ++i) line += (i > 2 ? " " : "") + w[i];
+                settings.castBinds[k] = line;
+                saveSettings();
+            }
         }
         else if (c == "bind" || c == "unbind") {  // bind KEY [LINE]: no line shows the bind; LINE may hold "a; b"
             std::string k = w.size() > 1 ? w[1] : std::string();
@@ -3391,8 +3409,12 @@ int main(int argc, char** argv) {
     };
     // The line a key runs: the user's bind, else (only while playing) the QW default keys.
     // A release counts even while a map signs on (a portal walked into with W held), else the button would stay down.
-    auto bindFor = [&](const std::string& key, bool release = false) -> const std::string* {
-        if (key.empty()) return nullptr;
+    // A broadcast has keys of its own (viewer_keys), so that nobody changes configs to go from playing to showing. What a
+    // press ran is kept: its release belongs to it, whichever side is on screen by then.
+    std::map<std::string, std::string> castHeld;
+    auto castKeys = [&] { return watching() && (casting || castAsked || castHud()) && cvarInt("viewer_keys") != 0; };
+    std::function<const std::string*(const std::string&, bool)> bindFor;
+    auto gameBind = [&](const std::string& key, bool release) -> const std::string* {
         if (auto b = settings.binds.find(key); b != settings.binds.end()) return &b->second;
         const auto& kPlayKeys = qw::Settings::defaultBinds();
         if (!playing() && !release && (!watching() || (demo && !demo->live() && key == "space"))) return nullptr;  // Space pauses a demo; on QTV it is the next player
@@ -3401,6 +3423,23 @@ int main(int argc, char** argv) {
         for (const auto& [k, line] : settings.binds)  // a command the user moved to another key leaves its default key
             if (line == d->second) return nullptr;
         return &d->second;
+    };
+    std::string castNow;
+    bindFor = [&](const std::string& key, bool release) -> const std::string* {
+        if (key.empty()) return nullptr;
+        if (release) {
+            const auto held = castHeld.find(key);
+            if (held == castHeld.end()) return gameBind(key, true);
+            castNow = held->second;
+            castHeld.erase(held);
+            return &castNow;
+        }
+        if (!castKeys()) return gameBind(key, false);
+        if (const std::string* l = flying ? gameBind(key, false) : nullptr; l && (*l)[0] == '+') return l;  // the free camera flies with the keys of the game
+        castNow = settings.castLine(key);
+        if (castNow.empty() && !settings.castBinds.contains(key) && (key == "mouse1" || (key == "space" && !(demo && !demo->live())))) castNow = "track next";
+        castHeld[key] = castNow;
+        return castNow.empty() ? nullptr : &castNow;  // nothing: Space and the arrows still serve a demo
     };
     auto runBind = [&](const std::string& line, bool down) {  // a press runs the line, a release the "-" of each "+"
         for (const std::string& st : qw::Console::statements(line)) {
@@ -3669,9 +3708,9 @@ int main(int argc, char** argv) {
             }
             if (!menu.open && !console.open && !hudEditing && (playing() || watching())) {
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button <= 5)
-                    if (const std::string* l = bindFor(quakeMouseName(ev.button.button))) runBind(*l, true);
+                    if (const std::string* l = bindFor(quakeMouseName(ev.button.button), false)) runBind(std::string(*l), true);
                 if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0)
-                    if (const std::string* l = bindFor(ev.wheel.y > 0 ? "mwheelup" : "mwheeldown")) { runBind(*l, true); runBind(*l, false); }
+                    if (const std::string key = ev.wheel.y > 0 ? "mwheelup" : "mwheeldown"; const std::string* l = bindFor(key, false)) { const std::string line = *l; castHeld.erase(key); runBind(line, true); runBind(line, false); }
                 if (ev.type == SDL_EVENT_MOUSE_MOTION && steering()) {
                     movedX += ev.motion.xrel;
                     movedY += ev.motion.yrel;
@@ -3811,7 +3850,10 @@ int main(int argc, char** argv) {
                 if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) key.clear();  // cancel
                 else if (key.empty()) continue;  // a key with no Quake name: keep waiting
                 const bool clear = key == "backspace";  // no key for this action; its default key does nothing then
-                if (clear)
+                if (captureCast) {
+                    if (!key.empty()) settings.bindCast(captureCmd, clear ? "" : key), saveSettings();
+                    key.clear();
+                } else if (clear)
                     for (const auto& [k, line] : qw::Settings::defaultBinds())
                         if (line == captureCmd && !settings.binds.contains(k)) settings.binds[k] = "";
                 if (!key.empty()) {
@@ -3871,8 +3913,8 @@ int main(int argc, char** argv) {
                         if (const std::string map = screens->firstMap(); !map.empty()) menu.input.clear(), runBind("map " + map, true);
                         else act(qw::Menu::Action::Open);
                     }
-                } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key))) {
-                    if (!ev.key.repeat) runBind(*l, true);
+                } else if (const std::string* l = bindFor(quakeKeyName(ev.key.key), false)) {
+                    if (!ev.key.repeat) runBind(std::string(*l), true);
                 } else {
                     if (ev.key.key == SDLK_SPACE && demo && !demo->live()) demo->setPaused(!demo->paused());
                     if (demo && (ev.key.key == SDLK_RIGHT || ev.key.key == SDLK_LEFT))  // unbound arrows: 10 s jumps, x2 / /2 speed
@@ -6047,7 +6089,7 @@ int main(int argc, char** argv) {
         if (const double ms = std::chrono::duration<double, std::milli>(Clock::now() - f0).count(); selftest > 0 && ms > 8)
             std::printf("qwnext: slow frame at %.2f s: %.0f ms (loop %.0f, ui %.0f, present %.0f), page %s\n", wall, ms, std::chrono::duration<double, std::milli>(f1 - f0).count(),
                         std::chrono::duration<double, std::milli>(f2 - f1).count(), std::chrono::duration<double, std::milli>(f3 - f2).count(), menu.open ? screens->page().c_str() : "-");
-        if ((timedemo || selftest > 0) && worldUp) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
+        if ((timedemo || selftest > 0) && worldUp && !(capped && menu.open)) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
     if (session) session->finish();

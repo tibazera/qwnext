@@ -144,6 +144,12 @@ struct Settings {
     static bool parseTheme(const std::string& text, std::string& out);  // lower-case letters only, 1..24
     // Play defaults used when a key has no bind of its own (WASD, space, mouse1, 1-8, wheel).
     static const std::map<std::string, std::string>& defaultBinds();
+    // The keyboard of who broadcasts (viewer_keys): the binds of the game rest while a broadcast is on screen.
+    struct CastAction { const char *label, *cmd, *key; };  // the key it has until the player chooses another
+    static const std::vector<CastAction>& castActions();
+    std::string castLine(const std::string& key) const;       // what the key runs in a broadcast; empty: nothing
+    std::string castKeys(const std::string& cmd) const;       // "a, f3", empty when no key runs it
+    void bindCast(const std::string& cmd, const std::string& key);  // one key per action; no key: none at all
     // For scripts (client/script.h): set NAME VALUE, alias NAME COMMANDS (the player's own, not the server's), setinfo KEY VALUE.
     std::vector<MsgTrigger> triggers;  // msg_trigger
     // From the words of the command, "msg_trigger ALIAS TEXT [-l LEVEL]": made, or changed if the alias has one. False: not valid.
@@ -153,6 +159,7 @@ struct Settings {
     static bool scriptName(const std::string& s);   // no spaces, quotes, ';' or control characters, 1..63
     static bool infoText(const std::string& s);     // fit for the userinfo: no backslash, quote or line break, up to 63
     std::map<std::string, std::string> cvars() const;  // every setting as it is saved, by name
+    std::map<std::string, std::string> castBinds;  // the same for a broadcast (bind_broadcast)
     std::map<std::string, std::string> binds;  // Quake key name (lower case) -> console line, ';' separates commands
     // cl_csqc: run the game module a server offers. The rest is read by such a module (KTX's): what it predicts, where the gun is.
     std::map<std::string, std::string> module = {{"cl_csqc", "1"}, {"cl_nopred_weapon", "0"}, {"cl_predict_weaponsound", "1"}, {"cl_predict_projectiles", "1"},

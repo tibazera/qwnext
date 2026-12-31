@@ -17,6 +17,9 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Quad and pentagram outlines are thinner and stay clear of the bloom.
 - Grenades predicted by EZCSQC follow the horizontal and vertical movement of the platform they rest on.
 - Sub-millisecond frame caps use an absolute deadline instead of a mandatory operating-system sleep; capped selftest timing includes the wait.
+- Opening HUD and other Settings sections no longer freezes the client: previews of every HUD set filled the texture pool and lost the graphics device.
+- A folder with more than 64 charsets, crosshairs or player skins is listed by name, so it cannot fill the texture pool either.
+- Map and models opens without a pause of more than a second.
 - The installer imports loose maps and maps stored in PAK/PK3 archives, including lighting and location sidecars.
 - Local Maphub sessions enable KTX practice so the descent doors open before a match starts; the portal label now reads QWNext.
 
@@ -25,6 +28,10 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Original, nQuake, QWNext remastered and New model choices have separate sources. Missing New/nQuake assets fall back to the original instead of another art pack.
 - nQuake simple items and 90 selectable HUD/WAD sets are available in the optional complements pack.
 - Map-scoped `qwnext_complete` packs provide new procedural material interpretations for missing installed-map textures; source art remains untouched.
+- A broadcast has keys of its own (Settings, Watch and demos, Broadcast keys): your binds rest while it is on screen and come back when you play.
+- Your own skin and those of teammates and enemies are chosen by picture.
+- The Modern Gold weapon skins are gone; a config that wore one gets Modern.
+- Settings picks texture sets, HUD pictures and weapon looks by name: buttons for a few, arrows on both sides for more than 16. Off comes first, and each rocket and grenade trail shows its color. Extra map textures take one choice for every map and one for the map being played.
 - Console text automatically becomes chat when it is not a command (`cl_chatmode 2`); `/` forces a command and Ctrl+Enter sends team chat.
 - CSQC honours local sound channels, wire-quantized input angles and module changes to command duration, following the relevant ezQuake updates through December 30.
 
