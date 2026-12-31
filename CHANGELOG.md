@@ -11,6 +11,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - A new installer: it finds your Quake on its own, shows each step, and can be removed from the Windows settings, keeping your configs and demos if you want.
 
 **Changed**
+- Downloads, updates and the QWLeague page never show a terminal window over the game.
 - The empty New look is gone from the menu; a config that wore it gets QWNext remastered, and so do graphics presets chosen from the original art.
 
 ## 0.1.6

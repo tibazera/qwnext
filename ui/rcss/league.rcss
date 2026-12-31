@@ -5,9 +5,8 @@
 .lg-title b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 46dp; line-height: 48dp; text-transform: uppercase; color: #ffffff; }
 .lg-title span { display: block; margin-top: 4dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 3dp; text-transform: uppercase; color: #ff3b1f; }
 .lg-queues { display: flex; flex: 1; min-width: 0; }
-.lg-queue { position: relative; flex: 1; min-width: 0; margin-right: 8dp; padding: 12dp 14dp; overflow: hidden; white-space: nowrap; cursor: pointer; border-radius: 4dp; border: 1dp #36373e;
+.lg-queue { position: relative; flex: 1; min-width: 0; margin-right: 8dp; padding: 12dp 14dp; overflow: hidden; white-space: nowrap; border-radius: 4dp; border: 1dp #36373e;
             decorator: linear-gradient(110deg, #202127 55%, #2a2b32 55.2%, #1a1b20 100%); transition: transform border-color 0.12s cubic-out; }
-.lg-queue:hover { border-color: #ff3b1f; transform: scale(1.03); }
 .lg-queue b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 24dp; line-height: 26dp; text-transform: uppercase; color: #ffffff; }
 .lg-queue span { font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; color: #858590; margin-right: 5dp; }
 .lg-queue i { font-family: "Saira Condensed"; font-weight: bold; font-size: 12dp; letter-spacing: 2dp; text-transform: uppercase; color: #858590; }
@@ -50,10 +49,9 @@ lgrow span.lg-name { flex: 1; min-width: 0; margin-left: 24dp; overflow: hidden;
 .lg-sec { flex: 0 0 auto; display: flex; height: 24dp; line-height: 24dp; margin: 18dp 0 8dp; border-bottom: 1dp #3a3a45; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 3dp; text-transform: uppercase; color: #ffffff; }
 .lg-sec:first-child { margin-top: 0; }
 .lg-sec span { flex: 1; }
-.lg-sec a { color: #ff5a3c; letter-spacing: 1dp; cursor: pointer; }
-.lg-sec a:hover { color: #ffffff; }
 lgcard { flex: 0 0 auto; display: block; position: relative; margin-bottom: 5dp; padding: 9dp 14dp; white-space: nowrap; overflow: hidden; border-radius: 4dp; border: 1dp #2a2b31; background-color: #202127; color: #858590; cursor: pointer; font-size: 13dp; }
 lgcard:hover { background-color: #2e2f36; border-color: #3a3a45; }
+lgcard.still, lgcard.still:hover { background-color: #202127; border-color: #2a2b31; cursor: arrow; }
 lgcard b { display: block; overflow: hidden; font-family: "Saira Condensed"; font-weight: bold; font-size: 18dp; line-height: 22dp; color: #ededee; }
 lgcard i { font-family: "Saira Condensed"; font-weight: bold; font-size: 13dp; letter-spacing: 1dp; text-transform: uppercase; }
 lgcard > i { position: absolute; right: 14dp; bottom: 9dp; }

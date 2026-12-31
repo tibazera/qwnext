@@ -162,6 +162,16 @@ static std::string quakeKeyName(SDL_Keycode k) {
 // A program with its arguments, no window; waits for it. For the updater, on its own thread. Closing the client ends it.
 std::atomic<bool> leaving{false};
 bool runProcess(const std::vector<std::string>& args, const std::atomic<bool>* pause) {
+#ifdef _WIN32  // no terminal may show up over the game
+    void* p = qw::startHidden(args);
+    if (!p) return false;
+    int code = 1;
+    while (!qw::hiddenEnded(p, code)) {
+        if (leaving || (pause && *pause)) { qw::killHidden(p); return false; }
+        SDL_Delay(20);
+    }
+    return code == 0;
+#else
     std::vector<const char*> a;
     for (const std::string& s : args) a.push_back(s.c_str());
     a.push_back(nullptr);
@@ -174,6 +184,7 @@ bool runProcess(const std::vector<std::string>& args, const std::atomic<bool>* p
     }
     SDL_DestroyProcess(p);
     return code == 0;
+#endif
 }
 bool runHidden(const std::vector<std::string>& args) { return runProcess(args, nullptr); }
 
@@ -234,7 +245,7 @@ int main(int argc, char** argv) {
     qw::Hub hub(runHidden);
     qw::League league(runHidden);
     qw::LeagueJoin leagueMatch, leagueFound;  // the match being played: its token goes to its server only, and never to a file; and the one copied from the site
-    bool leagueAsked = false;                 // the site was opened from here: a match line may come by the clipboard
+    bool leagueAsked = false;                 // the address was copied from here: a match line may come by the clipboard
     std::string leagueNote;
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
     bool updateAsked = false, updateHidden = false, updateNow = false, updateFailed = false;  // hidden: Later; now: Restart now
@@ -2437,11 +2448,11 @@ int main(int argc, char** argv) {
             menu.open = true;
             screens->setPage("league");
         }
-        else if (c == "league_open") {  // league_open [PAGE]: the site, in the browser
+        else if (c == "league_open") {  // league_open [PAGE]: copies the address; the client opens nothing outside itself
             const std::string url = qw::leaguePage(w.size() > 1 ? w[1] : "");
             if (url.empty()) { console.print("usage: league_open [play, ladder, tournaments, clans, clips, recent, schedule, settings]"); return; }
             leagueAsked = true;
-            leagueNote = SDL_OpenURL(url.c_str()) ? "" : "Could not open the browser.";
+            leagueNote = SDL_SetClipboardText(url.c_str()) ? "Address copied. Paste it in your browser." : "Could not copy the address.";
         }
         else if (c == "league_list") {  // league_list MODE REGION: the ladder shown
             if (w.size() != 3 || !qw::leagueMode(w[1]) || !qw::leagueRegion(w[2])) { console.print("usage: league_list 1on1|aim|2on2|4on4|4on4x eu|na|sa|oce"); return; }

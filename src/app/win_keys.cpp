@@ -18,6 +18,46 @@ static LRESULT CALLBACK keys(int code, WPARAM what, LPARAM data) {
     return CallNextHookEx(nullptr, code, what, data);
 }
 
+// One argument the way CommandLineToArgvW and the C runtime read it back.
+static std::wstring quoted(const std::string& utf8) {
+    std::wstring s(static_cast<size_t>(MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0)), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), s.data(), static_cast<int>(s.size()));
+    std::wstring out = L"\"";
+    size_t slashes = 0;
+    for (const wchar_t c : s) {
+        if (c == L'"') out.append(slashes + 1, L'\\');  // those before a quote count twice
+        slashes = c == L'\\' ? slashes + 1 : 0;
+        out += c;
+    }
+    return out.append(slashes, L'\\') + L'"';
+}
+
+void* startHidden(const std::vector<std::string>& args) {
+    std::wstring line;
+    for (const std::string& a : args) line += (line.empty() ? L"" : L" ") + quoted(a);
+    STARTUPINFOW how{};
+    how.cb = sizeof how;
+    PROCESS_INFORMATION made{};
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &how, &made)) return nullptr;
+    CloseHandle(made.hThread);
+    return made.hProcess;
+}
+
+bool hiddenEnded(void* process, int& code) {
+    if (WaitForSingleObject(process, 0) == WAIT_TIMEOUT) return false;
+    DWORD end = 1;
+    GetExitCodeProcess(process, &end);
+    CloseHandle(process);
+    code = static_cast<int>(end);
+    return true;
+}
+
+void killHidden(void* process) {
+    TerminateProcess(process, 1);
+    WaitForSingleObject(process, 5000);
+    CloseHandle(process);
+}
+
 void holdWindowsKeys(bool on) {
     held = on;
     static bool started = false;
