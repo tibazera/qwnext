@@ -28,6 +28,8 @@ A arte é nossa. O gerador de imagens nunca recebe uma textura da id Software: r
 
 **`tools/art/seams.py BASE SAIDA MAPA...`** mostra onde as texturas nossas não encaixam como as do Quake: compara, nos dois conjuntos, as duas bordas de cada par de faces vizinhas do mesmo plano e a emenda da textura com ela mesma. `lines` alto é desenho que não continua (o que mais aparece); `tone` é salto de cor e dá alarme falso quando a emenda cai num rejunte. Cada linha traz o lugar e o ângulo para olhar com `qwnext-view`.
 
+**`tools/art/family.py BASE PECAS SAIDA`** monta as texturas que andam juntas a partir de uma parede só. As peças são paredes inteiras (que ele faz repetir sem emenda) e ornamentos soltos sobre magenta; janela, rosácea, cornija e pedras de canto são compostas sobre a parede onde ficam, na mesma posição e cor. Serve quando o mapa alinha as vizinhas, o que se confere com `seams.py`. Hoje cobre schloss (072, 073, 102 e as que dependem delas) e os painéis `techwall2`, `techflr2` e `techtrim3`.
+
 ## Estilo
 
 Metal, pedra e cabos com aparência real, envelhecidos e foscos; vista plana e de frente, luz só de cima e suave, sem sombra projetada; mesma disposição de chapas e rebites do original, para paredes vizinhas casarem.
