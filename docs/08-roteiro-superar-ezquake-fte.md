@@ -189,7 +189,24 @@ Repetida em 26/12/2026, depois do desenho direto na janela (`render.md`), mesma 
 | ezQuake 3.7.0-dev (23/12), config padrão | 3416, 3513, 3504 | 3504 |
 | QWNext, predefinição `competitivo` | 3678, 3414, 3388 | 3413 |
 
-O FTE e o ezQuake usam OpenGL. O nosso quadro tem uns 120 µs de placa e 50 de processador; o resto é espera dentro do driver Vulkan (`render.md`, "Onde vai o tempo").
+Em 31/12/2026, com o Ironwail e o QSS-M, que não tocam `.qwd`: a mesma demo foi convertida para `.dem` (mesma câmera, jogadores, itens e efeitos, um quadro por instante). RX 6800 XT, 1920x1080 sem borda no terceiro monitor, sem v-sync, cinco rodadas alternadas. Vale a mediana.
+
+| Cliente | Desenho | Mediana | Menor e maior |
+|---|---|---|---|
+| QWNext, visual `competitivo` | Vulkan | 3808 | 3533 a 3925 |
+| QWNext, visual `classico` | Vulkan | 3789 | 3542 a 3864 |
+| QWNext, visual `qwnext` | Vulkan | 3483 | 3452 a 3504 |
+| FTE git-30-c781d13 | Vulkan | 3177 | 2860 a 3408 |
+| FTE git-30-c781d13 | OpenGL | 3137 | 2968 a 3153 |
+| QSS-M 1.7.0 | OpenGL | 2991 | 2932 a 3175 |
+| ezQuake 3.7.0-dev | OpenGL | 2983 | 2874 a 3029 |
+| Ironwail 0.8.2 | OpenGL | 2934 | 2877 a 2965 |
+
+Controle, três rodadas com a `.qwd` original: ezQuake 2990, FTE 3103 (OpenGL) e 3083 (Vulkan). O formato da demo não muda o resultado.
+
+**Não prova que somos mais rápidos que o FTE:** em 26/12, com outra janela, ele fez 4358 e nós 3413. Os clientes de fora ficaram todos perto de 3000, o que sugere que quem limita é a entrega do quadro à janela, e não o desenho. Falta repetir em tela cheia exclusiva, num mapa pesado. Os clientes usam o visual padrão deles, sem MSAA no Ironwail e no QSS-M; o Ironwail rodou com uma `SDL2.dll` intermediária que só responde que a janela tem foco, porque sem foco ele dorme. O `gfx_preset` escrito numa cfg só guarda o nome: para medir, as opções vão por extenso.
+
+Nas medições de 24 e 26/12, o FTE e o ezQuake usaram OpenGL. O nosso quadro tem uns 120 µs de placa e 50 de processador; o resto é espera dentro do driver Vulkan (`render.md`, "Onde vai o tempo").
 
 Limites: cada cliente usa o próprio visual padrão, então a cena não é idêntica; o FTE desenha metade dos quadros, porque junta mensagens; o ezQuake precisou de `sys_inactivesleep 0` para não dormir sem foco; com a configuração de um jogador, os números do ezQuake e do FTE mudam.
 
