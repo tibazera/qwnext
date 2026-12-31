@@ -78,8 +78,14 @@ def even(a, radius, strength=0.8):
     return a * ((soft.mean() / np.maximum(soft, 1)) ** strength)[..., None]
 
 
-def wall(path, side, mean, tint=False):
-    a = even(repeat(Image.open(path), side, side), side // 8)
+def wall(path, side, mean, tint=False, whole=False, relief=1):
+    """whole: a drawing with a fixed number of plates, kept as it is but for its edges; relief: how much deeper it is made"""
+    if whole:
+        a = np.asarray(Image.open(path).convert("RGB").resize((side, side), Image.LANCZOS), np.float32)
+        a = meet(meet(a, 0), 1)
+    else:
+        a = even(repeat(Image.open(path), side, side), side // 8)
+    a = np.clip(a.mean() + (a - a.mean()) * relief, a * 0.3, 255)
     if tint:
         a = a.mean(2, keepdims=True) * np.ones(3, np.float32)
     pull = 1 if tint else PULL
@@ -142,14 +148,40 @@ def main():
         for name, w, h, px, *_ in read_map(files["maps/%s.bsp" % m]):
             if w * h:
                 mean[m, name] = mean[name] = pal[np.frombuffer(px, np.uint8)].mean(0)
+                if name == "026":
+                    mean["026 rows"] = pal[np.frombuffer(px, np.uint8)].reshape(h, w, 3).mean(1)
+    if not sys.argv[4:] or "base" in sys.argv[4:]:  # one piece serves every colour of a texture, whatever the map
+        for m in files:
+            if m.startswith("maps/") and m.endswith(".bsp"):
+                try:
+                    textures = read_map(files[m])
+                except Exception:  # a map of another format has nothing for us
+                    continue
+                for name, w, h, px, *_ in textures:
+                    if w == h and w and name.lower().startswith(tuple(BASE)):
+                        mean.setdefault(name.lower(), pal[np.frombuffer(px, np.uint8)].mean(0))
 
     def save(name, a, sharp=True):
         (out / name).parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray((crisp(a, name) if sharp else np.clip(a, 0, 255)).astype(np.uint8)).save(out / (name + ".jpg"), quality=93, subsampling=0)
 
     with ThreadPoolExecutor() as pool:
-        for job in [pool.submit(f, parts, mean, save) for f in (schloss, nova, skull, single, tech) if f.__name__ in sys.argv[4:] or not sys.argv[4:]]:
+        for job in [pool.submit(f, parts, mean, save) for f in (schloss, nova, skull, single, tech, base_maps) if f.__name__.split("_")[0] in sys.argv[4:] or not sys.argv[4:]]:
             job.result()
+
+
+# texture names that begin so: (piece, whether it is a drawing of whole plates, how deep)
+BASE = {"conc_c01_": ("concreto", False, 1.6), "conc_w07_": ("concreto_lajes", False, 1.6), "conc_f02_": ("concreto_piso", False, 1.5),
+        "stone_pink_c2": ("reboco", False, 1.6), "techflr5_": ("piso_placas", True, 1.5),
+        "twall3sm_": ("painel_nave", True, 1.4), "techpnl_": ("painel_oitavado", True, 1.8), "techwall1_": ("fachada_tech", True, 1.2)}
+
+
+def base_maps(parts, mean, save):
+    for kind, (part, whole, relief) in BASE.items():
+        for n in [n for n in mean if isinstance(n, str) and n.startswith(kind)]:
+            save(n, wall(parts / (part + ".png"), 2048, mean[n], tint=True, whole=whole, relief=relief))
+    a = meet(np.asarray(Image.open(parts / "latao.png").convert("RGB").resize((1024, 2048), Image.LANCZOS), np.float32), 1)
+    save("wtbb5_2", a * (mean["wtbb5_2"] / a.reshape(-1, 3).mean(0)))
 
 
 def full(a):
@@ -179,6 +211,9 @@ def pic_rail(parts):
 def skull(parts, mean, save):
     s, of = lambda n, a: save("skull/" + n, a), lambda n: mean["skull", n]
     w = wall(parts / "parede_92.png", 128 * K, of("92"))
+    iron = wall(parts / "metal_71.png", 128 * K, of("71"))
+    s("71", iron)
+    s("a02", lay(tiled(iron, 256, 256), ornament(parts / "orn_skull_a02.png"), 52, 52, 152, 152, of("a02")))
     dark = {n: w * (of(n) / of("92")) for n in ("72", "77")}
     for n, a in (("92", w), *dark.items()):
         s(n, a)
@@ -261,6 +296,18 @@ def nova(parts, mean, save):
 
 def schloss(parts, mean, save):
     s = lambda n, a: save("schloss/" + n, a)
+    # one plain stone: bare, rusty at its foot, cracked; and the rough cast beside it
+    stone = wall(parts / "pedra_065.png", 128 * K, mean["065"], tint=True, relief=1.5)
+    s("065", stone)
+    rows, rng = mean["026 rows"], np.random.default_rng(26)
+    wave = sum(np.sin(np.arange(128 * K) / (128 * K) * 2 * np.pi * f + rng.uniform(0, 6.3)) * 5 / f ** 0.6 for f in (1, 2, 3, 5, 8, 13, 21))
+    at = np.arange(128 * K)[:, None] / K + wave[None] + (stone.mean(2) / stone.mean() - 1) * 45 + rng.normal(0, 3, stone.shape[:2])
+    rust = np.clip((at - 100) / 16, 0, 1)[..., None]
+    foot = rows[112:].mean(0)
+    s("026", stone * (1 - rust) + stone / stone.mean() * foot * rust)
+    crack = Image.open(parts / "rachas.png").convert("L").filter(ImageFilter.GaussianBlur(1.5)).resize((128 * K, 128 * K), Image.LANCZOS)
+    s("128", stone * (mean["128"].mean() / stone.mean()) * (-0.6 + 1.6 * np.clip(np.asarray(crack, np.float32)[..., None] / 255, 0.5, 1)))
+    s("046", wall(parts / "pedra_046.png", 128 * K, mean["046"], tint=True, relief=1.5))
     w = {n: wall(parts / ("parede_%s.png" % n), 128 * K, mean[n]) for n in ("072", "073", "102")}
     for n, a in w.items():
         s(n, a)
