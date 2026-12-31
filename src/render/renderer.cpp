@@ -3005,6 +3005,8 @@ private:
                     for (int k = 0; k < 3; k++) level[k] += add / 127.5f * lights_[i].color[k];  // luxels to the lightmap scale (128 = normal light)
             }
             for (float& l : level) l = std::min(l, 1.5f);  // GLQuake caps shadelight at 192
+            if (e.inHand && e.shell >= 0)  // the weapon in hand takes the color of the powerup
+                for (int k = 0; k < 3; k++) level[k] *= 0.25f + 1.1f * float(e.shell >> (16 - 8 * k) & 255) / 255;
             pc.ambient = level[0];
             for (int k = 0; k < 3; k++) pc.tint[k] = level[k] - level[0];
             pc.shade[0] = pc.shade[1] = 0;
@@ -3023,13 +3025,15 @@ private:
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
             vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
-            if ((e.shell >= 0 || (e.outline >= 0 && outlineModels_ > 0)) && !seeThrough && !md.sprite && !e.inHand) {  // its far side, a little larger, in one colour
+            if ((e.shell >= 0 || (e.outline >= 0 && outlineModels_ > 0)) && !seeThrough && !md.sprite && (!e.inHand || e.shell >= 0)) {  // its far side, a little larger, in one colour
                 const float light = pc.ambient;
                 pc.kind = 8;
                 pc.shade[0] = pc.shade[1] = 0;
-                pc.ambient = (e.shell >= 0 ? float(h) / 540 : outlineModels_) * pixel;  // a shell: 2 pixels at 1080 lines
+                pc.ambient = (e.shell >= 0 ? float(h) / 540 * (e.inHand ? 3 : 1) : outlineModels_) * pixel;  // a shell: 2 pixels at 1080 lines
                 paint(e.shell >= 0 ? e.shell : e.outline);
-                vkCmdSetCullMode(cmd_, VK_CULL_MODE_FRONT_BIT);
+                // Many weapons in hand have no far side: all of it instead, a little deeper than the weapon.
+                vkCmdSetCullMode(cmd_, e.inHand ? VK_CULL_MODE_NONE : VK_CULL_MODE_FRONT_BIT);
+                if (e.inHand) setView(w, h, 0.33f);
                 vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
                 vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
                 pc.ambient = light;

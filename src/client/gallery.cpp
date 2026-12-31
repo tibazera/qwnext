@@ -51,7 +51,7 @@ const Rack* rackOf(const std::string& id) {
 }
 std::string skinsOf(const std::string& model) { return model == kPlayerModel ? "player" : weaponOf(model); }
 std::vector<int> looksOf(const std::string& model, const Gallery& g) {
-    std::vector<int> arts = model == kPlayerModel ? std::vector<int>{kArtQuake} : std::vector<int>{kArtQuake, kArtNquake, kArtRemaster};
+    std::vector<int> arts = model == kPlayerModel ? std::vector<int>{kArtQuake} : std::vector<int>{kArtQuake, kArtNquake, kArtCamquake, kArtRemaster};
     if (model == kBolt) arts.push_back(kArtNew);  // our own lightning
     if (const auto s = g.skins.find(skinsOf(model)); s != g.skins.end())
         for (size_t i = 0; i < std::min(kGallerySkins, s->second.size()); i++) arts.push_back(kArtSkin + static_cast<int>(i));
@@ -199,7 +199,7 @@ int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], cons
 }
 
 std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
-    return p.art == kArtQuake ? "Quake" : p.art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : p.art == kArtNquake ? "nQuake" : p.art == kArtNew ? (english ? "New" : "Novo")
+    return p.art == kArtQuake ? "Quake" : p.art == kArtRemaster ? (english ? "Remastered" : "Remodelado") : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? (english ? "New" : "Novo")
                               : g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).name;
 }
 
@@ -209,7 +209,7 @@ std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
     const std::string stem = p.model.substr(slash, p.model.find_last_of('.') - slash);
     const std::string skin = p.art >= kArtSkin ? g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).id : "";
     if (stem == "player" && !skin.empty()) return "r_playermodel " + skin;
-    const std::string word = p.art == kArtQuake ? " quake" : p.art == kArtRemaster ? " remastered" : p.art == kArtNew ? " new" : p.art == kArtNquake ? " nquake" : " off";
+    const std::string word = p.art == kArtQuake ? " quake" : p.art == kArtRemaster ? " remastered" : p.art == kArtNew ? " new" : p.art == kArtNquake ? " nquake" : p.art == kArtCamquake ? " camquake" : " off";
     std::string line = "model_art " + stem + word;
     if (stem == "player") line += "; model_art vwplayer" + word + "; r_playermodel \"\"";  // the same body with empty hands
     if (stem.rfind("v_", 0) == 0) line += "; model_art w_" + stem.substr(2) + word;  // and the same weapon in the hands of the others

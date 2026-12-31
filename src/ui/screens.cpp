@@ -476,6 +476,7 @@ struct Screens::Impl {
     std::string configLoaded;
     std::vector<std::string> bodies;
     bool museum = false;  // its map is here
+    bool camquake = false;  // its models are here
     bool testOffer = false;
     std::string versionHere, versionThere, versionState;
     std::string updState, updVersion, updText;
@@ -1227,6 +1228,7 @@ std::string Screens::presetName(const std::string& id) const {
         if (id == kPresets[k].first) return impl_->t(kPresets[k].second);
     return id;
 }
+void Screens::setCamquake(bool here) { impl_->camquake = here; }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
@@ -1487,7 +1489,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return step("time", label, now.empty() ? m.t("As without it") : now, "", "edit " + cmd + " " + now);
         };
         auto art = [&](const char* label, const std::string& cmd, int v) {
-            return pick("mundo", label, cmd, std::to_string(v), {{"Original Quake", "0"}, {"nQuake", "3"}, {"QWNext remastered", "1"}});
+            std::vector<std::pair<const char*, std::string>> all{{"Original Quake", "0"}, {"nQuake", "3"}, {"camQuake", "4"}, {"QWNext remastered", "1"}};
+            if (v != 4 && (!m.camquake || cmd == "r_newart_world")) all.erase(all.begin() + 2);  // it has models only
+            return pick("mundo", label, cmd, std::to_string(v), all);
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
             std::vector<Swatch> s;
@@ -1592,9 +1596,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
-                for (int n : {0, 3, 1})
-                    s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
-                                 m.t(n == 3 ? "nQuake" : n ? "QWNext remastered" : "Original Quake")});
+                for (int n : {0, 3, 4, 1})
+                    if (n != 4 || m.camquake) s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
+                                 m.t(n == 3 ? "nQuake" : n == 4 ? "camQuake" : n ? "QWNext remastered" : "Original Quake")});
                 return s;
             }()),
             mapColors("Water", 0),
@@ -1749,6 +1753,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             bar("efeitos", "Flash when you take damage", "v_damagecshift", real("v_damagecshift"), 0.5f, 0.5f),
             bar("efeitos", "Flash when you take an item", "cl_bonusflash", real("cl_bonusflash"), 1),
             toggle("efeitos", "Outline of quad and pentagram", "gl_powerupshells", var("gl_powerupshells") != "0", "On", "Off"),
+            toggle("efeitos", "The outline on my weapon too", "gl_powerupshells_weapon", var("gl_powerupshells_weapon") != "0", "On", "Off"),
             bar("efeitos", "Glow of quad and pentagram", "r_powerupglow_scale", real("r_powerupglow_scale"), 1, 1, "r_powerupglow", var("r_powerupglow") != "0"),
             toggle("efeitos", "Weapon recoil", "v_gunkick", var("v_gunkick") != "0", "On", "Off"),
             toggle("efeitos", "Dead bodies", "cl_deadbodyfilter", var("cl_deadbodyfilter") != "0", "Hidden", "Shown"),
@@ -1913,7 +1918,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("video", "Map in screenshot names", "sshot_autoname", var("sshot_autoname") != "0", "On", "Off"),
             pick("video", "When you switch window", "vid_minimize_on_focus_loss", var("vid_minimize_on_focus_loss"), {{"Automatic", ""}, {"Minimize", "1"}, {"Stay open", "0"}}),
             toggle("video", "Download the map a demo needs", "demo_getmaps", var("demo_getmaps") != "0", "On", "Off"),
-            pick("video", "Frames per second of a demo's video", "demo_capture_fps", var("demo_capture_fps"), {{"30", "30"}, {"60", "60"}, {"120", "120"}}),
+            pick("video", "Frames per second of a demo's video", "demo_capture_fps", var("demo_capture_fps"), {{"30", "30"}, {"60", "60"}, {"120", "120"}, {"240", "240"}, {"480", "480"}}),
             pick("video", "Screenshots saved as", "sshot_format", var("sshot_format"), {{"PNG", "png"}, {"JPG", "jpg"}, {"TGA", "tga"}}),
             pick("video", "Contrast", "v_contrast", var("v_contrast"), {{"Normal", "1"}, {"A little", "1.2"}, {"More", "1.5"}, {"Strong", "2"}}),
             pick("video", "Priority in Windows", "sys_highpriority", var("sys_highpriority"), {{"Normal", "0"}, {"High", "1"}, {"Below normal", "-1"}}),
@@ -2052,8 +2057,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // chosen; the hint says what is missing, and the common look shows until then.
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "", "nQuake"};
-            for (int i : {0, 3, 1}) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
+            const char* const kLooks[] = {"Original Quake", "QWNext remastered", "", "nQuake", "camQuake"};
+            for (int i : {0, 3, 4, 1}) if (i != 4 || m.camquake || settings.newWeapons == 4) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t("The look of every weapon. Below, one can have another.");
         }
@@ -2064,6 +2069,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Original Quake"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext remastered"), "", 0}};
+            if (m.camquake) all.insert(all.begin() + 3, {w.id, "camquake", "camQuake", "", 0});
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);
@@ -2172,7 +2178,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
             {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
             {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
-            {"efeitos", "Quad and pentagram", {"gl_powerupshells", "r_powerupglow_scale"}},
+            {"efeitos", "Quad and pentagram", {"gl_powerupshells", "gl_powerupshells_weapon", "r_powerupglow_scale"}},
             {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "cl_bob", "cl_rollangle", "v_viewheight"}},
             {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
             {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},

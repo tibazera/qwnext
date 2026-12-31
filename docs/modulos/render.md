@@ -211,6 +211,8 @@ Suaviza as bordas da cena 3D pronta, antes do HUD (`fxaa.frag`, escrito aqui sob
 
 `powerupShells` (scene.cpp) marca quem carrega o item e a arma na mão dele. O desenho é o mesmo casco do `gl_outline`, com 2 pixels em 1080 linhas, e a cor não passa de 1, para o bloom não a espalhar: com 4 pixels e brilho, um jogador distante virava um borrão (25/12/2026). Respeita a profundidade: não aparece através de parede.
 
+`gl_powerupshells_weapon` (padrão 1) põe o mesmo contorno na arma da própria mão, com 6 pixels em 1080 linhas, e tinge a arma com a cor; os itens vêm de `STAT_ITEMS`. Muitas armas de mão não têm o lado que não se vê, então o casco é o modelo inteiro desenhado um pouco mais fundo. `findNormals` (mdl.cpp) mede o volume a partir do centro do modelo: a partir da origem, três armas abertas saíam do avesso.
+
 ### Jogadores através das paredes (`gl_spec_xray`, padrão 0)
 
 `xrayPlayers` (scene.cpp) marca os vivos na cor da camisa. O renderizador os pinta com a mistura da água e a profundidade invertida (`GREATER`), logo depois do mundo e antes de todos os modelos: só a parede os esconde, e o próprio braço não mancha o corpo. A parte à vista continua normal.

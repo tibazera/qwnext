@@ -147,7 +147,11 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             bool have = look == kArtQuake;
             if (look == kArtRemaster) have = vfs_.read(artFolders(1)[0] + stem + ".md3", true).has_value();
             else if (look == kArtNew) have = findMd3(stem, 2, &folder) && folder != artFolders(1)[0];
-            else if (look == kArtNquake) have = vfs_.read("nquake/" + model, true).has_value() || vfs_.read("nquake/" + stem + ".md3", true).has_value();
+            else if (look == kArtNquake || look == kArtCamquake) {  // the camQuake set may have only a new picture for a model of nQuake
+                const std::string from = artFolders(look - kArtQuake)[0];
+                for (const std::string& n : {model, stem + ".md3"}) have = have || vfs_.read(from + n, true);
+                for (const char* end : {".png", ".tga", ".jpg"}) have = have || (look == kArtCamquake && vfs_.read(from + skinNames(model, 0)[0] + end, true));
+            }
             else if (look >= kArtSkin && isBody(model)) have = true;
             else if (look >= kArtSkin) {
                 const WeaponSkin& s = gallery.skins.at(weaponOf(model)).at(static_cast<size_t>(look - kArtSkin));
@@ -431,6 +435,7 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
     if (const auto s = art.skins.find(weaponOf(model)); s != art.skins.end()) {
         if (s->second == "quake") return 0;
         if (s->second == "nquake") return 3;
+        if (s->second == "camquake") return 4;
         if (s->second == "remastered") return 1;
         if (s->second == "new") return 2;
     }
@@ -456,7 +461,7 @@ bool Assets::hasNewBox(const std::string& name) const {
 // Files only, so several threads may read at once.
 Assets::NewArt Assets::artOf(int which) const {
     if (which == kArtDefault) return art;
-    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : which == kArtNquake ? 3 : 2;
+    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : which == kArtNquake ? 3 : which == kArtCamquake ? 4 : 2;
     NewArt a{n, n, n, n, true};
     for (const auto& [weapon, all] : gallery.skins)
         if (const size_t i = static_cast<size_t>(which - kArtSkin); which >= kArtSkin && i < all.size()) (weapon == "player" ? a.body : a.skins[weapon]) = all[i].id;
@@ -559,24 +564,30 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
     if (const auto bytes = vfs_.read(name, false)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
     const size_t skins = l.mdl ? l.mdl->moreSkins.size() : 0;
     if (!fresh) return l;
-    if (fresh == 3) {
+    if (fresh >= 3) {
+        const std::vector<std::string> folders = artFolders(fresh);
         Loaded imported;
-        if (const auto bytes = vfs_.read("nquake/" + name, true)) imported.mdl = loadMdl(*bytes);
         const std::string stem = name.substr(0, name.size() - 4);
         std::string texture;
-        if (const auto bytes = vfs_.read("nquake/" + stem + ".md3", true))
-            if (auto md3 = loadMd3(*bytes, texture)) imported.mdl = std::move(md3);
+        for (const std::string& f : folders) {
+            if (imported.mdl) break;
+            if (const auto bytes = vfs_.read(f + name, true)) imported.mdl = loadMdl(*bytes);
+            if (const auto bytes = vfs_.read(f + stem + ".md3", true))
+                if (auto md3 = loadMd3(*bytes, texture)) imported.mdl = std::move(md3);
+        }
         if (!imported.mdl) imported.mdl = l.mdl;
         if (!imported.mdl) return l;
         if (l.mdl) imported.mdl->flags = l.mdl->flags;
         for (int i = 0; i <= static_cast<int>(imported.mdl->moreSkins.size()); i++) {
             std::vector<std::string> names;
-            if (i == 0 && !texture.empty()) {
-                const std::string asked = texture.substr(0, texture.find_last_of('.'));
-                names.push_back("nquake/" + asked);
-                names.push_back("nquake/progs/" + asked.substr(asked.find_last_of('/') + 1));
+            for (const std::string& f : folders) {
+                if (i == 0 && !texture.empty()) {
+                    const std::string asked = texture.substr(0, texture.find_last_of('.'));
+                    names.push_back(f + asked);
+                    names.push_back(f + "progs/" + asked.substr(asked.find_last_of('/') + 1));
+                }
+                for (const std::string& n : skinNames(name, i)) names.push_back(f + n);
             }
-            for (const std::string& n : skinNames(name, i)) names.push_back("nquake/" + n);
             imported.skins.push_back(loadPicture(vfs_, names, art.lumas));
         }
         return imported;

@@ -321,12 +321,14 @@ static void findNormals(MdlModel& m) {
     float side = 0;
     for (size_t p = 0; p < m.poses.size(); p += n) {
         std::fill(sum.begin(), sum.end(), std::array<float, 3>{});
-        double volume = 0;
+        double volume = 0, mid[3] = {};  // from the middle: around the origin an open model (a weapon in hand) can come out inside out
+        for (uint32_t i = 0; i < n; i++)
+            for (int k = 0; k < 3; k++) mid[k] += double(m.poses[p + i].pos[k]) / n;
         for (size_t t = 0; t + 2 < m.indices.size(); t += 3) {
             const float *a = m.poses[p + m.indices[t]].pos, *b = m.poses[p + m.indices[t + 1]].pos, *c = m.poses[p + m.indices[t + 2]].pos;
             const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
             const float cross[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
-            volume += a[0] * cross[0] + a[1] * cross[1] + a[2] * cross[2];
+            volume += (a[0] - mid[0]) * cross[0] + (a[1] - mid[1]) * cross[1] + (a[2] - mid[2]) * cross[2];
             for (int q = 0; q < 3; q++)
                 for (int k = 0; k < 3; k++) sum[place[m.indices[t + q]]][k] += cross[k];
         }

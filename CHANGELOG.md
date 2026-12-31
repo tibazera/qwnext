@@ -2,6 +2,17 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.8
+
+**New**
+- A fourth look for weapons and items, camQuake, beside the original, nQuake and ours. It shows in the menu when its models are in `qwnext/camquake`.
+- With the outline of quad and pentagram on, your own weapon glows too. It has its own switch.
+- Demo videos can be recorded at up to 480 frames a second.
+
+**Fixed**
+- The outline of some weapons was drawn inside out.
+- The weapon's bob in a recorded video follows the video's time.
+
 ## 0.1.7
 
 **New**

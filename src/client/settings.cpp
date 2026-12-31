@@ -135,7 +135,7 @@ bool Settings::setModelArt(const std::string& text) {
     const std::string model = text.substr(0, sp), art = text.substr(sp + 1);
     if (!skinId(model)) return false;
     if (art == "off") modelArt.erase(model);
-    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake") modelArt[model] = art == "quake" ? 0 : art == "nquake" ? 3 : 1;  // "new" had no models: it is the remastered now
+    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake" || art == "camquake") modelArt[model] = art == "quake" ? 0 : art == "nquake" ? 3 : art == "camquake" ? 4 : 1;  // "new" had no models: it is the remastered now
     else return false;
     return true;
 }
@@ -223,7 +223,7 @@ Settings Settings::parse(const std::string& text) {
         } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
-        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3")) *art = value == "2" ? 1 : value[0] - '0';  // 2 was the empty "New"
+        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3" || value == "4")) *art = value == "2" ? 1 : value[0] - '0';  // 2 was the empty "New"
         else if (key == "r_lowlatency" && (value == "0" || value == "1")) s.lowLatency = value == "1";
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
@@ -365,7 +365,7 @@ size_t Settings::cfgPart(const std::string& line) {
         {"hud", {"hud*", "r_netgraph*", "r_tracker*", "scr_scoreboard*", "scr_autoid*", "scr_teaminfo*", "scr_damage*", "scr_clock*", "scr_gameclock*", "scr_viewsize", "scr_coloredfrags*", "scr_centertime", "show_*", "sb_*", "con_fragmessages", "cl_sbar"}},
         {"colors", {"r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_skyname", "r_fx_fog*", "r_underwatercolor", "r_wallcolor", "r_floorcolor", "v_contentblend", "gl_watershed*"}},
         {"world", {"weapon_skin", "model_art", "r_newart*", "r_texturepack*", "gl_simpleitems*", "r_drawviewmodel*", "r_viewmodel*", "r_viewpreselgun", "cl_gun*", "cl_r2g", "cl_model_*", "r_drawvweps", "cl_novweps", "r_sky3d", "r_fastsky", "r_fastturb", "r_drawflat*", "r_fullbright", "gl_outline*", "cl_nolerp", "gl_noinlinergb"}},
-        {"effects", {"fx_*", "gl_weather_rain", "gl_coronas", "gl_caustics", "gl_powerupshells", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash*", "cl_bonusflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
+        {"effects", {"fx_*", "gl_weather_rain", "gl_coronas", "gl_caustics", "gl_powerupshells*", "r_*", "v_*", "gl_custom_*", "gl_polyblend", "gl_cshiftpercent", "cl_bob*", "cl_roll*", "cl_muzzleflash*", "cl_bonusflash", "cl_fakeshaft*", "cl_deadbodyfilter", "cl_gibfilter", "cl_backpackfilter", "cl_hide*"}},
         {"sound", {"volume", "s_*", "cl_staticsounds", "sys_inactivesound"}},
         {"match", {"demo_dir", "demo_autoplay", "qtv_buffertime", "log_dir", "sshot_dir", "sshot_format", "image_jpeg_quality_level", "match_*", "cl_demospeed", "demo_capture_*", "demo_getmaps", "mvd_*", "scr_autotrack*"}},
         {"interface", {"cl_update", "cl_savehistory", "race_save", "race_speeds", "race_guide", "scr_netwarning", "sys_disable_alt_enter", "cl_window_caption", "cfg_autosave", "cfg_backup", "cl_confirmquit", "language", "menu_*", "ui_*", "gl_consolefont", "scr_con*", "con_*", "_con_*", "scr_coloredtext"}},
@@ -435,7 +435,7 @@ std::string Settings::lines() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
-        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : art == 3 ? " nquake\n" : " new\n");
+        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : art == 3 ? " nquake\n" : " camquake\n");
         b += "ruleset " + ruleset + "\ngl_simpleitems " + (simpleItems ? "1" : "0") + "\ngl_simpleitems_size " + std::to_string(simpleSize) + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";

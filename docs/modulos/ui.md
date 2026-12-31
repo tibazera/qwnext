@@ -273,7 +273,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_colorlights 0|1`** (Vídeo, "Luzes coloridas"): cor nas luzes dinâmicas (`render.md`). Precisa de `r_dynamic 1`.
 - **`r_msaa 0|2|4|8`** (Vídeo, "Antisserrilhado (MSAA)") e **`r_anisotropy 1|2|4|8|16`** (Vídeo, "Nitidez das texturas"): `render.md`, "Nitidez". O importador traduz `gl_multisamples`, `vid_framebuffer_multisample` e `gl_anisotropy`.
 - **`r_sky3d 0|1`** (Vídeo, "Céu 3D"): nuvens com volume nas cores do céu do mapa (`render.md`). `r_fastsky 1` tem prioridade.
-- **`r_newart_world|weapons|items|players 0|1|3`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): a arte do Quake, a remodelada ou a do nQuake (`client.md`, "Arte nova"). `r_newart 0|1|3` muda as quatro. O 2 era a "New", que não tinha modelos: saiu do menu e vira 1 ao ler a cfg.
+- **`r_newart_world|weapons|items|players 0|1|3|4`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): a arte do Quake, a remodelada, a do nQuake ou a do camQuake, esta só quando está instalada (`client.md`, "Arte nova"). `r_newart 0|1|3|4` muda as quatro. O 2 era a "New", que não tinha modelos: saiu do menu e vira 1 ao ler a cfg.
 - **`r_bloom 0|1`** (Vídeo, "Brilho (bloom)"): brilho em volta de fogo, faíscas e texels fullbright.
 
 ### Som sem foco e sempre correr
@@ -341,7 +341,8 @@ Com uma transmissão na tela (página Broadcast, `broadcast HOST`, ou o HUD de t
 
 `demo_capture start [SEGUNDOS] [NOME]` e `stop`, como no ezQuake, ou "Record video" no painel. Sem os segundos, vai até o fim da demo ou até o Esc. Grava em `demo_capture_dir` (`qwnext/capture`), sem escrever por cima de outro arquivo.
 
-- **Relógio:** durante a gravação cada volta do laço vale um quadro do vídeo (`demo_capture_fps`, 60), demore o que demorar. Nenhum quadro se perde, nem em 4K. Com menu ou console aberto, ou o mapa carregando, a demo espera e nada é gravado. `clockAhead` guarda a diferença para o relógio real, para o tempo do jogo nunca voltar.
+- **Relógio:** durante a gravação cada volta do laço vale um quadro do vídeo (`demo_capture_fps`, 60), demore o que demorar. Nenhum quadro se perde, nem em 4K. Com menu ou console aberto, ou o mapa carregando, a demo espera e nada é gravado. `clockAhead` guarda a diferença para o relógio real, para o tempo do jogo nunca voltar; o balanço da arma (`cl_bob`) segue esse mesmo relógio. O limite é 480 quadros por segundo.
+- **`QWNEXT_UNATTENDED=1`** (variável de ambiente, para gravar por script): o cliente ignora teclado e mouse, não toma o foco e escreve `capture from SEGUNDOS [PAUSED]` na saída quando a captura começa.
 - **Som:** o alto-falante para, e o misturador é chamado pelo laço com as amostras exatas de cada quadro.
 - **Arquivo (`src/client/video.*`):** AVI com um JPEG por quadro (`demo_capture_quality`, 90) e som PCM, sem biblioteca nova. O JPEG sai de várias threads e entra na ordem. Acima de 1,9 GB continua em `NOME_2.avi`.
 - **Imagem:** o que está na janela, no tamanho dela, sem o painel de botões. Mudar o tamanho encerra a gravação.

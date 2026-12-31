@@ -108,6 +108,7 @@ public:
     void setArtDownload(const std::string& state, int percent, bool visible);
     void setTestOffer(bool on);                          // the Home page asks whether to choose the graphics for this PC (video_test)
     std::string presetName(const std::string& id) const;  // "7/8  High eyecandy"
+    void setCamquake(bool here);                         // its models are there: without them the menu does not offer them
     void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it
     void setBodies(std::vector<std::string> names);       // progs/players, for r_playermodel
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin

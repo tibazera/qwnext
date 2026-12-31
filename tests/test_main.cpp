@@ -1726,6 +1726,7 @@ static void testGallery() {
                 if (full[i].yaw == 180 && full[j].yaw == 180 && std::abs(full[i].at[2] - full[j].at[2]) < 40) assert(std::hypot(full[i].at[0] - full[j].at[0], full[i].at[1] - full[j].at[1]) >= 64 && full[i].wide >= 100);
         assert(std::any_of(turning.begin(), turning.end(), [](const auto& e) { return e.turns && e.turned == 135; }));
     }
+    assert(qw::galleryCommand({"progs/g_rock2.mdl", qw::kArtCamquake}, g) == "model_art g_rock2 camquake" && qw::galleryArt({"progs/g_rock2.mdl", qw::kArtCamquake}, g, true) == "camQuake");
     qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
     assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);
 }
@@ -3357,6 +3358,9 @@ static void testNewArt() {
     }
     {  // the empty "New" look became the remastered
         const Settings n = Settings::parse("r_newart_world 2\nr_newart_items 3\nmodel_art armor new\nweapon_skin rl new\n");
+        const Settings cam = Settings::parse("r_newart_weapons 4\nmodel_art armor camquake\nr_newart_items 5\n"), kept = Settings::parse(cam.serialize());
+        assert(kept.newWeapons == 4 && kept.modelArt.at("armor") == 4 && kept.newItems == 1);
+        assert(artFolders(4) == (std::vector<std::string>{"camquake/", "nquake/"}) && artFolders(3).size() == 1);
         assert(n.newWorld == 1 && n.newItems == 3 && n.modelArt.at("armor") == 1 && n.weaponSkins.at("rl") == "remastered");
     }
     const Settings d, old = Settings::parse("gfx_preset classico\nr_newart_items 1\n"), again = Settings::parse(old.serialize());

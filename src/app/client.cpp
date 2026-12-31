@@ -268,7 +268,8 @@ int main(int argc, char** argv) {
     }
     if (std::error_code ec; !sized && gMessageBox && !std::filesystem::exists(qw::utf8Path(settingsPath), ec))
         settings.fullscreen = true;  // first run: the desktop's own resolution, not a small window
-    if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");  // a test must not take the keyboard from whoever uses the PC
+    const bool unattended = SDL_getenv("QWNEXT_UNATTENDED") != nullptr;  // a script records: a key of whoever uses the PC would pause the demo
+    if (selftest > 0 || !pageOut.empty() || timedemo || unattended) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");  // a test must not take the keyboard from whoever uses the PC
     const bool keepsPlace = !sized && selftest <= 0 && pageOut.empty() && !timedemo;  // the window comes back where and as large as it was
     const auto winVar = [&](const char* n) {
         const auto it = settings.vars.find(n);
@@ -283,7 +284,7 @@ int main(int argc, char** argv) {
     SDL_Window* win = SDL_CreateWindow("QWNext", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | (settings.fullscreen ? SDL_WINDOW_FULLSCREEN : 0) | (testAt ? SDL_WINDOW_HIDDEN | SDL_WINDOW_NOT_FOCUSABLE : 0));
     if (!win) return fail(std::string("SDL_CreateWindow: ") + SDL_GetError());
     if (testAt) SDL_SetWindowPosition(win, testX, testY), SDL_ShowWindow(win);
-    if (selftest > 0 || !pageOut.empty() || timedemo) SDL_SetEventFilter(onlyOwn, nullptr);
+    if (selftest > 0 || !pageOut.empty() || timedemo || unattended) SDL_SetEventFilter(onlyOwn, nullptr);
     if (keepsPlace && winVar("vid_win_save_pos") != "0" && !winVar("vid_xpos").empty() && !winVar("vid_ypos").empty()) {
         const SDL_Point at{std::atoi(winVar("vid_xpos").c_str()), std::atoi(winVar("vid_ypos").c_str())}, title{at.x + 100, at.y + 20};
         int n = 0;
@@ -417,6 +418,7 @@ int main(int argc, char** argv) {
         screens->setCrosshairs(std::move(cross));
         const std::vector<std::string> maps = vfs->folders("maps", true);
         screens->setMuseum(std::find(maps.begin(), maps.end(), "museum.bsp") != maps.end());
+        screens->setCamquake(!vfs->folders("camquake/progs", true).empty());
         screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));
@@ -1676,8 +1678,9 @@ int main(int argc, char** argv) {
             for (int n = 1; std::filesystem::exists(qw::utf8Path(filmPath), ec); n++) filmPath = dir + "/" + stem + "-" + std::to_string(n) + ".avi";  // never over another
             int wide = 0, high = 0;
             SDL_GetWindowSizeInPixels(win, &wide, &high);
-            film = std::make_unique<qw::VideoFile>(filmPath, static_cast<uint32_t>(wide), static_cast<uint32_t>(high), static_cast<uint32_t>(std::clamp(cvarInt("demo_capture_fps"), 10, 240)), 44100u, std::clamp(cvarInt("demo_capture_quality"), 30, 100));
+            film = std::make_unique<qw::VideoFile>(filmPath, static_cast<uint32_t>(wide), static_cast<uint32_t>(high), static_cast<uint32_t>(std::clamp(cvarInt("demo_capture_fps"), 10, 480)), 44100u, std::clamp(cvarInt("demo_capture_quality"), 30, 100));
             filmFor = length;
+            if (unattended) std::printf("capture from %.3f%s\n", demo->time(), demo->paused() ? " PAUSED" : ""), std::fflush(stdout);
             if (audio) SDL_PauseAudioStreamDevice(audio);
             viewerShown = false;
             console.print("capturing to " + filmPath + " (Esc stops)");
@@ -2999,11 +3002,11 @@ int main(int argc, char** argv) {
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "r_newart" || settings.newArt(c)) {  // all four at once, or one
             const std::string v = rest();
-            if (v == "0" || v == "1" || v == "2" || v == "3") {
+            if (v == "0" || v == "1" || v == "2" || v == "3" || v == "4") {
                 for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
                     if (c == "r_newart" || c == k) *settings.newArt(k) = v == "2" ? 1 : v[0] - '0';  // 2, the empty "New", is the remastered now
                 saveSettings();
-            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality) or 3 (nQuake)");
+            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality), 3 (nQuake) or 4 (camQuake)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
@@ -3020,8 +3023,8 @@ int main(int argc, char** argv) {
         } else if (c == "model_art") {  // what the museum writes: one model with a look of its own
             const std::string v = rest();
             if (v == "off" ? (settings.modelArt.clear(), true) : settings.setModelArt(v)) saveSettings();
-            else console.print("model_art MODEL quake | nquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
-            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : " nquake"));
+            else console.print("model_art MODEL quake | nquake | camquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
+            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : a == 4 ? " camquake" : " nquake"));
         } else if (c == "gl_simpleitems_size") {
             const float v = std::strtof(rest().c_str(), nullptr);
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
@@ -4656,7 +4659,7 @@ int main(int argc, char** argv) {
                 else if (playing() && !own.onground) cam.origin[2] += bob;  // in the air and swimming it stays as it was
                 else {
                     const auto v = walking(ps, scene.tracked);
-                    const double t = SDL_GetTicksNS() / 1e9, kCycle = cvarFloat("cl_bobcycle"), kUp = std::clamp(cvarFloat("cl_bobup"), 0.01f, 0.99f);
+                    const double t = wall, kCycle = cvarFloat("cl_bobcycle"), kUp = std::clamp(cvarFloat("cl_bobup"), 0.01f, 0.99f);
                     double c = std::fmod(t, kCycle) / kCycle;
                     c = c < kUp ? 3.14159265 * c / kUp : 3.14159265 + 3.14159265 * (c - kUp) / (1 - kUp);
                     const double b = std::sqrt(v[0] * v[0] + v[1] * v[1]) * settings.viewBob;
@@ -4715,6 +4718,8 @@ int main(int argc, char** argv) {
                     const int best = qw::bestWeapon(weaponOrder, stats(), qw::heldWeapon(stats()));
                     if (const auto it = std::find(ps.models.begin(), ps.models.end(), kViews[std::clamp(best, 0, 8)]); best && it != ps.models.end()) wm = static_cast<int>(it - ps.models.begin());
                 }
+                const int held = ownStats && cvarInt("gl_powerupshells") && cvarInt("gl_powerupshells_weapon") ? ps.stats[15] >> 20 & 5 : 0;  // STAT_ITEMS: 1 = pentagram, 4 = quad
+                const int handShell = held == 4 ? 0x3070ff : held == 1 ? 0xff2818 : held ? 0xd040ff : -1;
                 if (settings.drawViewModel > 0 && !(settings.chaseCam && !playing()) && ownStats && wm > 0 && static_cast<size_t>(wm) < ps.models.size() && ps.stats[0] > 0 && (!view->drawn || view->engineWeapon))  // STAT_HEALTH: none when dead
                 {
                     const float yaw = cam.angles[1] * 3.14159265f / 180, pitch = cam.angles[0] * 3.14159265f / 180, f = bob * 0.4f;
@@ -4723,6 +4728,7 @@ int main(int argc, char** argv) {
                                                cam.origin[2] - std::sin(pitch) * f},
                                               {-cam.angles[0], cam.angles[1], cam.angles[2]}});
                     scene.entities.back().inHand = true;
+                    scene.entities.back().shell = handShell;
                 }
                 for (qw::SceneEntity gun : view->weapons) {  // the module's own: placed from the eye, bobbing with it
                     float fw[3], rt[3], up[3];
@@ -4733,6 +4739,7 @@ int main(int argc, char** argv) {
                     gun.angles[1] += cam.angles[1];
                     gun.angles[2] += cam.angles[2];
                     gun.inHand = true;
+                    if (gun.shell < 0) gun.shell = handShell;
                     scene.entities.push_back(std::move(gun));
                 }
                 if (const float shaft = std::clamp(cvarFloat("r_shaftalpha"), 0.0f, 1.0f); shaft < 1)
