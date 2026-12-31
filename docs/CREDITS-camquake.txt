@@ -1,0 +1,4 @@
+camQuake look (art/camquake)
+  Weapon, item and ammunition models and textures from a camQuake video installation, gathered by its players over the years.
+  They are community files and are not QWNext's work; the program's GPL does not cover them, and all rights stay with their authors.
+  The files name no author. If one of them is yours, open an issue: it will be credited, or taken out.

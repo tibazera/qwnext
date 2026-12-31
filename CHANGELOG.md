@@ -5,7 +5,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 ## 0.1.8
 
 **New**
-- A fourth look for weapons and items, camQuake, beside the original, nQuake and ours. It shows in the menu when its models are in `qwnext/camquake`.
+- A fourth look for weapons and items, camQuake, beside the original, nQuake and ours. It comes with the client.
 - With the outline of quad and pentagram on, your own weapon glows too. It has its own switch.
 - Demo videos can be recorded at up to 480 frames a second.
 

@@ -40,7 +40,7 @@ out="$work/pack/qwnext-linux64"
 rm -rf "$work/pack"
 mkdir -p "$out/qwnext/configs" "$out/qwnext/textures" "$out/qwnext/progs" "$out/qwnext/demos" "$out/qwnext/screenshots" dist
 strip -o "$out/qwnext.x86_64" "$work/b_qwnext/qwnext"
-cp -r ui "$out/qwnext/"
+cp -r ui art/camquake docs/CREDITS-camquake.txt "$out/qwnext/"
 mkdir -p "$out/qwnext/textures/charsets"
 cp ui/charsets/*.png "$out/qwnext/textures/charsets/"
 mkdir -p "$out/qwnext/arte-v2"

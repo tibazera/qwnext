@@ -10,7 +10,7 @@ Files are kept separate:
 | Content | Folder below `qwnext/` |
 |---|---|
 | nQuake models/textures | `nquake/progs/`, `nquake/textures/` |
-| camQuake models/textures (not distributed; what it lacks comes from nQuake) | `camquake/progs/`, `camquake/textures/` |
+| camQuake models/textures (in the program's package, from `art/camquake`; `docs/CREDITS-camquake.txt`; what it lacks comes from nQuake) | `camquake/progs/`, `camquake/textures/` |
 | QWNext (remastered) | `remaster/`, with existing QWNext assets at the legacy root |
 | New | `new/` |
 | User weapon sets | `arsenal/WEAPON/SET/` |
