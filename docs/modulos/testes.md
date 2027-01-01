@@ -109,3 +109,7 @@ Gera `dist/qwnext-linux64.tar.gz` com o programa, os menus, os mapas e o KTX do 
 ## Partida de verdade no ezquakesv
 
 Os servidores em uso rodam `ezquakesv`, não o mvdsv embutido: reclamação de partida se testa nele (`ezquakesv -progtype 1 -game ktx`, com o `qwprogs.so` e o `csprogs.dat` de produção). Roteiro: `connect`, `cmd 1on1`, `cmd botcmd addbot`, `cmd ready`; a contagem leva 10 s. Com a janela sem foco ou o menu aberto o cliente se marca como ausente e o servidor, mvdsv ou ezquakesv, recusa o tiro: o teste precisa de `cl_chatstatus 0`.
+
+## Cfg de outro cliente
+
+Reclamação de crash ao carregar uma cfg se testa pelos três caminhos, com mapa aberto e depois reabrindo o cliente: `importcfg ARQUIVO apply` (o botão Importar), `exec ARQUIVO` e a cfg crua copiada para `qwnext/configs` e escolhida na lista (`cfg_load`). Em 31/12/2026 passaram 58 cfgs de ezQuake e unezQuake, também em 4K, e cfgs feitas para quebrar. Caiu com `nan` num tamanho do HUD: `std::clamp` deixa `nan` passar e o FreeType morre com essa letra. Por isso todo número de texto do jogador é lido por `numberOf`/`realOf` (`src/client/number.h`), nunca por `atof`/`strtof` direto.

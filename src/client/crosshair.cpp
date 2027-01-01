@@ -1,4 +1,5 @@
 #include "client/crosshair.h"
+#include "client/number.h"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,7 @@ static constexpr const char* kPrefix = "crossvec/";
 std::string vectorCrossName(const std::function<std::string(const std::string&)>& cvar, int size, bool rim) {
     std::string name = kPrefix + std::to_string(std::clamp(size, 8, 512)) + (rim ? "/1" : "/0");
     for (const Part& p : kParts) {
-        const float v = std::strtof(cvar(std::string("crosshairvec_") + p.name).c_str(), nullptr);
+        const float v = qw::realOf(cvar(std::string("crosshairvec_") + p.name).c_str());
         char b[32];
         std::snprintf(b, sizeof b, "/%.4g", std::isfinite(v) ? std::clamp(v, p.most > 64 ? -p.most : 0.0f, p.most) : 0.0f);
         name += b;

@@ -1,6 +1,7 @@
 // What the renderer needs from the protocol state: map, camera eye and the visible entities.
 // Shared by demo playback and the live spectator.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <string>
 #include <vector>
@@ -12,6 +13,8 @@ namespace qw {
 class Motion;
 class Collision;
 
+// r_shaftalpha as it is drawn. 0 is a solid bolt, as in ezQuake, whose files carry it; and no value hides the bolt.
+inline float boltAlpha(float v) { return v > 0 ? std::clamp(v, 0.25f, 1.0f) : 1.0f; }
 inline constexpr const char* kOwnBolt = "progs/bolt of ours.mdl";  // no file: lightning made here (r_shaftlook 1)
 enum : int { kArtDefault = 0, kArtQuake, kArtRemaster, kArtNew, kArtNquake, kArtCamquake, kArtSkin };  // SceneEntity::art: as the settings say, or always this one (the gallery); kArtSkin + n: the n-th skin of the weapon
 

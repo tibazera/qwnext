@@ -1,4 +1,5 @@
 #include "client/teamplay.h"
+#include "client/number.h"
 
 #include <algorithm>
 #include <cmath>
@@ -169,7 +170,7 @@ void Teamplay::taken(uint32_t flag, const std::string& what, std::vector<std::st
     if (deathmatch_ == 4) flag &= ~(kAmmo | kWeapons);
     if (!((tells.flags | keeps.flags) & flag)) return;
     const int rank = tells.rankOf(flag), old = tells.rankOf(tookFlag_);
-    const bool fresh = now_ - tookAt_ <= std::atof(cvar_("tp_tooktimeout").value_or("15").c_str());
+    const bool fresh = now_ - tookAt_ <= qw::numberOf(cvar_("tp_tooktimeout").value_or("15").c_str());
     if (!fresh || !number("tp_tookpriorities") || !old || (rank && rank <= old)) {  // else the better thing taken before stays
         tookFlag_ = flag;
         took_ = what;
@@ -385,7 +386,7 @@ std::optional<std::string> Teamplay::macro(const std::string& n) {
         return 0;
     };
     const auto ammoOf = [&](int gun) { return gun < 2 ? "0" : stat(gun <= 3 ? kStatShells : gun <= 5 ? kStatNails : gun <= 7 ? kStatRockets : kStatCells); };
-    const auto within = [&](double at, const char* timeout) { return now_ - at <= std::atof(cvar_(timeout).value_or("15").c_str()); };
+    const auto within = [&](double at, const char* timeout) { return now_ - at <= qw::numberOf(cvar_(timeout).value_or("15").c_str()); };
     const bool took = within(tookAt_, "tp_tooktimeout"), justDied = now_ - diedAt_ <= 5;
     const auto say = [&](const std::string& s) { reported_ = s; return coloredLocation(s); };
     const auto pointLoc = [&] { look(); return pointLoc_.empty() ? say(location(at_)) : coloredLocation(pointLoc_); };
@@ -532,7 +533,7 @@ std::optional<std::string> Teamplay::message(const std::string& c) {
     }
     if (c == "tp_msgquaddead") return quadNear ? enemyPower() : say(name("quad") + " dead/over");
     if (c == "tp_msgtook") {
-        if (now_ - tookAt_ > std::atof(cvar_("tp_tooktimeout").value_or("15").c_str())) return none;
+        if (now_ - tookAt_ > qw::numberOf(cvar_("tp_tooktimeout").value_or("15").c_str())) return none;
         if (!(tookFlag_ & (kQuad | kPent | kRing))) return say(powerup + "took " + took_ + " $[{%Y}$]");
         if (dead) return say(name("quad") + " dead/over");
         return say(power ? std::string("{&c0b0team&cfff} $tp_powerups") + (wants ? " need %u" : "") + " $[{%Y}$]" : "need %u $[{%Y}$]");

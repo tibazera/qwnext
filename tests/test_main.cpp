@@ -1,4 +1,5 @@
 #include "net/browser.h"
+#include "client/number.h"
 #include "client/arsenal.h"
 #include "client/matchstrip.h"
 #include "client/settings.h"
@@ -3138,6 +3139,9 @@ static void testOwnView() {
 
 // A bolt of ours stands for the server's only while it is renewed: with a low ping the answer may come before the shot is played.
 static void testOwnBeam() {
+    for (const char* bad : {"nan", "-nan", "inf", "1e999", ""}) assert(qw::realOf(bad) == 0 && qw::numberOf(bad) == 0);  // what a broken config may say
+    assert(qw::realOf("0.5x") == 0.5f);
+    assert(qw::boltAlpha(0) == 1 && qw::boltAlpha(-1) == 1 && qw::boltAlpha(0.01f) == 0.25f && qw::boltAlpha(0.5f) == 0.5f && qw::boltAlpha(5) == 1);  // the bolt is never hidden
     using S = qw::WeaponStep;
     const auto world = Collision::load(boxMap());
     SvcParser p{SvcEvents{}};

@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <map>
 
+#include "client/number.h"
 #include "client/arsenal.h"  // rulesetNames
 #include "client/console.h"
 #include "client/settings.h"
@@ -60,7 +61,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             std::string key = w[0];
             std::transform(key.begin(), key.end(), key.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
             const std::string v = w.size() > 1 ? w[1] : std::string();
-            const bool on = std::atof(v.c_str()) != 0;
+            const bool on = qw::numberOf(v.c_str()) != 0;
             if (key == "con_notifylines") key = "_con_notifylines";  // its name in newer ezQuakes
             if (key == "r_fastturb") flatTurb = on;
             if (w.size() == 2 && (key.rfind("scr_teaminfo", 0) == 0 || key == "hud_teaminfo_show" || key == "scr_newhud" || key == "gl_textureless" || key == "r_drawflat")) team[key] = v;
@@ -105,7 +106,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "viewsize" && w.size() == 2) r.commands.push_back("set scr_viewsize " + quote(v));
             else if (key == "gl_contrast" && w.size() == 2) r.commands.push_back("set v_contrast " + quote(v));
             else if (key == "gl_colorlights" && w.size() == 2) r.commands.push_back(std::string("r_colorlights ") + (on ? "1" : "0"));
-            else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (std::atof(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
+            else if (key == "cl_fakeshaft" && w.size() == 2) r.commands.push_back("cl_fakeshaft " + (qw::numberOf(v.c_str()) > 1 ? "1" : v));  // 2 is one more kind of its own
             else if (key == "ruleset" && w.size() == 2 && std::count(rulesetNames().begin(), rulesetNames().end(), lowerName(v))) r.commands.push_back("ruleset " + lowerName(v));
             else if (key == "cl_chasecam" && w.size() == 2) r.commands.push_back(std::string("cl_chasecam ") + (on ? "0" : "1"));  // the other way round there: 1 is through the eyes
             else if (key == "crosshairsize" && w.size() == 2) r.commands.push_back("crosshairsize " + v);
@@ -117,23 +118,23 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             else if (key == "default_fov" && w.size() > 1) startFov = v;
             else if (key == "fov" && w.size() > 1) {
                 sawFov = true;
-                const int f = static_cast<int>(std::atof(v.c_str()) + 0.5), c = std::clamp(f, 60, 140);
+                const int f = static_cast<int>(qw::numberOf(v.c_str()) + 0.5), c = std::clamp(f, 60, 140);
                 if (c != f) r.notes.push_back("fov " + v + " -> " + std::to_string(c));
                 r.commands.push_back("fov " + std::to_string(c));
             } else if (key == "vid_vsync" && w.size() > 1) r.commands.push_back(std::string("vsync ") + (on ? "1" : "0"));
             else if (key == "gl_gamma" && w.size() > 1) {
                 char b[16];
-                std::snprintf(b, sizeof b, "gamma %.2f", std::clamp(std::atof(v.c_str()), 0.3, 1.0));
+                std::snprintf(b, sizeof b, "gamma %.2f", std::clamp(qw::numberOf(v.c_str()), 0.3, 1.0));
                 r.commands.push_back(b);
             } else if (key == "vid_fullscreen" && w.size() > 1) r.commands.push_back(std::string("fullscreen ") + (on ? "1" : "0"));
             else if ((key == "volume" || key == "s_volume") && w.size() > 1) {
-                const float f = std::clamp(static_cast<float>(std::atof(v.c_str())), 0.0f, 1.0f);
+                const float f = std::clamp(static_cast<float>(qw::numberOf(v.c_str())), 0.0f, 1.0f);
                 char b[16];
                 std::snprintf(b, sizeof b, "%.2f", f);
                 r.commands.push_back(std::string("volume ") + b);
             } else if (key == "gl_turbalpha" && w.size() > 1) {
                 char b[24];
-                std::snprintf(b, sizeof b, "r_wateralpha %.2f", std::clamp(std::atof(v.c_str()), 0.1, 1.0));
+                std::snprintf(b, sizeof b, "r_wateralpha %.2f", std::clamp(qw::numberOf(v.c_str()), 0.1, 1.0));
                 r.commands.push_back(b);
             } else if ((key == "gl_anisotropy" || key == "gl_multisamples" || key == "vid_framebuffer_multisample") && w.size() > 1) {
                 const bool ani = key == "gl_anisotropy";
@@ -158,7 +159,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
             } else if (std::find(r.ignored.begin(), r.ignored.end(), key) == r.ignored.end()) r.ignored.push_back(key);
         }
     }
-    const auto is = [&](const char* k) { const auto it = team.find(k); return it != team.end() && std::atof(it->second.c_str()) != 0; };
+    const auto is = [&](const char* k) { const auto it = team.find(k); return it != team.end() && qw::numberOf(it->second.c_str()) != 0; };
     if (is("scr_newhud") && is("hud_teaminfo_show")) r.commands.push_back("set hud_team \"3\"");
     else if (is("scr_teaminfo") && is("scr_newhud")) {  // the list that is not an element: the element in its place
         r.commands.push_back("set hud_team \"3\"");
@@ -176,7 +177,7 @@ CfgImport importEzCfg(const std::string& text, const std::vector<std::string>& k
         for (const char* c : {"set r_drawflat \"1\"", "set r_floorcolor \"\"", "set r_wallcolor \"\""}) r.commands.push_back(c);
     for (const std::string& f : flat)
         if (f.rfind("r_skycolor", 0) == 0 ? flatSky : flatTurb) r.commands.push_back(f);
-    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(std::atof(startFov.c_str()) + 0.5), 60, 140)));
+    if (!sawFov && !startFov.empty()) r.commands.push_back("fov " + std::to_string(std::clamp(static_cast<int>(qw::numberOf(startFov.c_str()) + 0.5), 60, 140)));
     if (own[0] >= 0 || own[1] >= 0) r.commands.push_back("color " + std::to_string(own[0] < 0 ? own[1] : own[0]) + " " + std::to_string(own[1] < 0 ? own[0] : own[1]));
     for (int k = 0; k < 2; ++k) {
         if (!sawColors[k]) continue;

@@ -1,4 +1,5 @@
 #include "client/colors.h"
+#include "client/number.h"
 #include "client/settings.h"
 
 #include <algorithm>
@@ -218,7 +219,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "model_art") s.setModelArt(value);
         else if (key == "gl_simpleitems") s.simpleItems = std::strtod(value.c_str(), nullptr) != 0;
         else if (key == "gl_simpleitems_size") {
-            const float v = std::strtof(value.c_str(), nullptr);
+            const float v = qw::realOf(value.c_str());
             if (std::isfinite(v)) s.simpleSize = std::clamp(v, 1.0f, 16.0f);
         } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
@@ -264,14 +265,14 @@ Settings Settings::parse(const std::string& text) {
             (key == "cl_run" ? s.alwaysRun : s.inactiveSound) = value == "1";
         else if (key == "cl_bob") s.viewBob = bobSize(value);
         else if (key == "cl_nolerp") s.noLerp = std::strtod(value.c_str(), nullptr) != 0;
-        else if (key == "cl_fakeshaft") { const float f = std::strtof(value.c_str(), nullptr); if (f >= 0 && f <= 1) s.fakeShaft = f; }
+        else if (key == "cl_fakeshaft") { const float f = qw::realOf(value.c_str()); if (f >= 0 && f <= 1) s.fakeShaft = f; }
         else if (key == "scr_clock" && (value == "0" || value == "1")) s.showClock = value == "1";
         else if (key == "scr_consize" || key == "scr_conalpha") parseConsole(key, value, s);
-        else if (key == "r_drawviewmodel") { const float f = std::strtof(value.c_str(), nullptr); if (f >= 0 && f <= 1) s.drawViewModel = f; }
+        else if (key == "r_drawviewmodel") { const float f = qw::realOf(value.c_str()); if (f >= 0 && f <= 1) s.drawViewModel = f; }
         else if (key == "invertmouse" && (value == "0" || value == "1")) s.invertMouse = value == "1";
         else if (key == "cl_maxfps") parseMaxFps(value, s.maxFps);
         else if (key == "crosshairsize") {
-            const float f = std::strtof(value.c_str(), nullptr);
+            const float f = qw::realOf(value.c_str());
             if (value.find('.') == std::string::npos) { if (f >= 1 && f <= 4) s.crossSize = f / 2; }  // files of before: steps of 50%
             else if (f >= 0.1f && f <= 20) s.crossSize = f;
         }

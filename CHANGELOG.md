@@ -4,6 +4,10 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 ## 0.1.9
 
+**Fixed**
+- The lightning bolt was invisible with an ezQuake config that had `r_shaftalpha 0`, which there means solid. No setting hides the bolt any more.
+- A config with a broken number, such as `nan`, closed the client when it was loaded and each time it was opened again.
+
 **Changed**
 - The installer suggests C:\QWNext, and both folders can be typed or pasted.
 - The installer goes over a QWNext that is already there, or over the configs and demos that uninstalling left: only the program's files are replaced.

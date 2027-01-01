@@ -16,6 +16,7 @@
 #include <string>
 #include <vector>
 
+#include "client/number.h"
 #include "client/assets.h"
 #include "client/textures.h"
 #include "ui/font.h"
@@ -115,31 +116,31 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--map") && need(1)) map = argv[++i];
         else if (!std::strcmp(argv[i], "--out") && need(1)) out = argv[++i];
         else if (!std::strcmp(argv[i], "--refraction") && need(1)) refraction = std::atoi(argv[++i]);
-        else if (!std::strcmp(argv[i], "--caustics") && need(1)) caustics = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--caustics") && need(1)) caustics = qw::realOf(argv[++i]);
         else if (!std::strcmp(argv[i], "--shadows") && need(1)) shadows = std::atoi(argv[++i]);
-        else if (!std::strcmp(argv[i], "--pos") && need(3)) { for (float& v : cam.origin) v = std::strtof(argv[++i], nullptr); havePos = true; }
-        else if (!std::strcmp(argv[i], "--angles") && need(3)) { for (float& v : cam.angles) v = std::strtof(argv[++i], nullptr); }
-        else if (!std::strcmp(argv[i], "--fov") && need(1)) cam.fovX = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--pos") && need(3)) { for (float& v : cam.origin) v = qw::realOf(argv[++i]); havePos = true; }
+        else if (!std::strcmp(argv[i], "--angles") && need(3)) { for (float& v : cam.angles) v = qw::realOf(argv[++i]); }
+        else if (!std::strcmp(argv[i], "--fov") && need(1)) cam.fovX = qw::realOf(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { if (std::sscanf(argv[++i], "%ux%u", &w, &h) != 2) return usage(); }
         else if (!std::strcmp(argv[i], "--validation")) opt.validation = true;
         else if (!std::strcmp(argv[i], "--scale") && need(1)) scale = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--demo") && need(1)) demo = argv[++i];
-        else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--time") && need(1)) demoTime = qw::realOf(argv[++i]);
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--hud")) hud = true;
         else if (!std::strcmp(argv[i], "--fx")) fx = true;
-        else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = std::strtof(argv[++i], nullptr); }
+        else if (!std::strcmp(argv[i], "--te") && need(2)) { te = std::atoi(argv[++i]); teAge = qw::realOf(argv[++i]); }
         else if (!std::strcmp(argv[i], "--trail") && need(1)) trail = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--explosion") && need(1)) explosion = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--fsr") && need(1)) fsr = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--frames") && need(1)) frames = std::atoi(argv[++i]);
-        else if (!std::strcmp(argv[i], "--pan") && need(1)) pan = static_cast<float>(std::atof(argv[++i]));
+        else if (!std::strcmp(argv[i], "--pan") && need(1)) pan = static_cast<float>(qw::numberOf(argv[++i]));
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
-        else if (!std::strcmp(argv[i], "--water") && need(1)) water = std::strtof(argv[++i], nullptr);
+        else if (!std::strcmp(argv[i], "--water") && need(1)) water = qw::realOf(argv[++i]);
         else if (!std::strcmp(argv[i], "--dye") && need(4) && std::atoi(argv[i + 1]) >= 0 && std::atoi(argv[i + 1]) < 5) {  // 0 water, 1 slime, 2 lava, 3 teleporter, 4 sky, then R G B 0-255
             auto& d = dyes[std::atoi(argv[++i])];
-            for (float& c : d) c = std::atof(argv[++i]) / 255.0f;
+            for (float& c : d) c = qw::numberOf(argv[++i]) / 255.0f;
         }
         else if (!std::strcmp(argv[i], "--sky3d")) sky3d = true;
         else if (!std::strcmp(argv[i], "--sky") && i + 1 < argc) sky = argv[++i];
@@ -151,15 +152,15 @@ int main(int argc, char** argv) {
             art.world = has("world"), art.weapons = has("weapons"), art.items = has("items"), art.players = has("players");
         }
         else if (!std::strcmp(argv[i], "--skin") && need(2)) { art.skins[argv[i + 1]] = argv[i + 2]; i += 2; }  // WEAPON ID, after client/arsenal.h
-        else if (!std::strcmp(argv[i], "--item-height") && need(1)) itemHeight = std::strtof(argv[++i], nullptr);  // cl_model_height; below 0: cl_model_bobbing
+        else if (!std::strcmp(argv[i], "--item-height") && need(1)) itemHeight = qw::realOf(argv[++i]);  // cl_model_height; below 0: cl_model_bobbing
         else if (!std::strcmp(argv[i], "--bench")) bench = true;
         else if (!std::strcmp(argv[i], "--nova")) nova = true;  // the new look (without it: fire and smoke)
         else if (!std::strcmp(argv[i], "--color") && need(1)) playerColor = std::clamp(std::atoi(argv[++i]), 0, qw::kLastColor);  // of the next --model progs/player.mdl
         else if (!std::strcmp(argv[i], "--model") && need(6)) {  // NAME X Y Z YAW FRAME: a model standing in the map, to look at new art
             qw::SceneEntity e;
             e.model = argv[++i];
-            for (float& v : e.origin) v = std::strtof(argv[++i], nullptr);
-            e.angles[1] = std::strtof(argv[++i], nullptr);
+            for (float& v : e.origin) v = qw::realOf(argv[++i]);
+            e.angles[1] = qw::realOf(argv[++i]);
             e.frame = std::atoi(argv[++i]);
             if (e.model == "progs/player.mdl") {
                 static constexpr int kSome[] = {4, 13, 22};

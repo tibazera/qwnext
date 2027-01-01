@@ -9,6 +9,7 @@
 #include <ctime>
 #include <set>
 
+#include "client/number.h"
 #include "client/script.h"
 #include "demo/qwd.h"
 #include "fs/vfs.h"
@@ -27,7 +28,7 @@ bool Options::parse(int argc, const char* const* argv) {
         else if (!std::strcmp(argv[i], "--track") && need(1)) track = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--size") && need(1)) { sized = true; if (std::sscanf(argv[++i], "%dx%d", &w, &h) != 2) return false; }
         else if (!std::strcmp(argv[i], "--validation")) validation = true;
-        else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = std::atof(argv[++i]);
+        else if (!std::strcmp(argv[i], "--selftest") && need(1)) selftest = qw::numberOf(argv[++i]);
         else if (!std::strcmp(argv[i], "--timedemo")) timedemo = true;
         else if (!std::strcmp(argv[i], "--capped")) capped = true;  // the selftest obeys cl_maxfps
         else if (!std::strcmp(argv[i], "--selftest-eof")) selftestEof = true;
@@ -46,7 +47,7 @@ bool Options::parse(int argc, const char* const* argv) {
         else if (!std::strcmp(argv[i], "--selftest-do") && need(1)) {
             const char* line = std::strchr(argv[++i], ':');
             if (!line) return false;
-            selftestDo.push_back({std::atof(argv[i]), line + 1});
+            selftestDo.push_back({qw::numberOf(argv[i]), line + 1});
         }
         else if (const std::string go = qw::linkCommand(argv[i]); !go.empty()) startLines += (startLines.empty() ? "" : "\n") + go;  // a link clicked in the browser
         else if (!std::strncmp(argv[i], "qw:", 3)) std::fprintf(stderr, "qwnext: this link names no server\n");

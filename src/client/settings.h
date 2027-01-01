@@ -1,6 +1,7 @@
 // Client settings (Ajustes page), saved as "key value" lines in <basedir>/qwnext/configs/qwnext.cfg. Our own file: the ezQuake
 // cfg import comes later (docs/decisoes-pendentes.md). Unknown keys and bad values are ignored on load.
 #pragma once
+#include "client/number.h"
 #include "client/chatfilter.h"
 
 #include <atomic>
@@ -14,7 +15,7 @@ namespace qw {
 
 // cl_bob in Quake's numbers, 0 to 0.1; from 0.5 up it was an on/off switch of ours: Quake's own 0.02.
 inline float bobSize(const std::string& v) {
-    const float f = std::strtof(v.c_str(), nullptr);
+    const float f = qw::realOf(v.c_str());
     return !(f > 0) ? 0.0f : f >= 0.5f ? 0.02f : f > 0.1f ? 0.1f : f;
 }
 inline std::string bobText(float f) {

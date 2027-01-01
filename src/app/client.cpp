@@ -45,6 +45,7 @@
 #include <vector>
 
 #include "app/local_server.h"
+#include "client/number.h"
 #include "client/crosshair.h"
 #include "client/minimap.h"
 #include "client/ezhud.h"
@@ -555,7 +556,7 @@ int main(int argc, char** argv) {
             const auto to = qw::QtvAddress::parse(what.substr(4));
             if (!to) { menu.status = "QTV: [STREAM@]HOST[:PORT]"; return false; }
             const auto kept = settings.vars.find("qtv_buffertime");
-            demo = std::make_unique<qw::DemoPlayer>(std::make_unique<qw::QtvStream>(*to, settings.sendName(), qtvPasswords[what.substr(4)]), std::clamp(kept == settings.vars.end() ? 1.0 : std::atof(kept->second.c_str()), 0.5, 10.0));
+            demo = std::make_unique<qw::DemoPlayer>(std::make_unique<qw::QtvStream>(*to, settings.sendName(), qtvPasswords[what.substr(4)]), std::clamp(kept == settings.vars.end() ? 1.0 : qw::numberOf(kept->second.c_str()), 0.5, 10.0));
             sourceLabel = "qtv " + what.substr(4);
             demoFile = what;
             demoSpeed = 1;
@@ -890,7 +891,7 @@ int main(int argc, char** argv) {
         Known k{std::nullopt, 0, 0};
         if (const auto it = settings.vars.find(name); it != settings.vars.end()) k.text = it->second;
         else if (const auto d = qw::scriptDefaults().find(name); d != qw::scriptDefaults().end()) k.text = d->second;
-        if (k.text) k.whole = std::atoi(k.text->c_str()), k.real = std::strtof(k.text->c_str(), nullptr);
+        if (k.text) k.whole = std::atoi(k.text->c_str()), k.real = qw::realOf(k.text->c_str());
         return known.emplace(name, std::move(k)).first->second;
     };
     auto cvar = [&](std::string_view n) { return read(n).text; };
@@ -922,10 +923,10 @@ int main(int argc, char** argv) {
         float most = 1;
         if (session && !session->parser().spectator) {
             const auto& info = session->parser().serverinfo;
-            if (const auto it = info.find("fbskins"); it != info.end() && !it->second.empty()) most = std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f);
+            if (const auto it = info.find("fbskins"); it != info.end() && !it->second.empty()) most = std::clamp(qw::realOf(it->second.c_str()), 0.0f, 1.0f);
             else if (const auto dir = info.find("*gamedir"); dir != info.end() && dir->second == "fortress") most = 0;
         }
-        return std::clamp(std::strtof(cvar("r_fullbrightskins").value_or("1").c_str(), nullptr), 0.0f, most);
+        return std::clamp(qw::realOf(cvar("r_fullbrightskins").value_or("1").c_str()), 0.0f, most);
     };
     // The server's fpd: what it asks clients not to do. ezQuake's cap on turning by keys and scripts.
     // How far up and down one can look: 70 and 80 degrees, or what the server says (sv_minpitch, sv_maxpitch).
@@ -1555,7 +1556,7 @@ int main(int argc, char** argv) {
             for (size_t i = 1; i + step <= w.size(); i += step) {
                 std::string file = w[i];
                 if (const size_t slash = file.find_last_of('/'); file.find('.', slash == std::string::npos ? 0 : slash) == std::string::npos) file += ".wav";
-                const float loud = step == 1 ? 1 : std::clamp(static_cast<float>(std::atof(w[i + 1].c_str())), 0.0f, 1.0f);
+                const float loud = step == 1 ? 1 : std::clamp(static_cast<float>(qw::numberOf(w[i + 1].c_str())), 0.0f, 1.0f);
                 if (const qw::Wav* s = vfs ? wav(file) : nullptr) mixer.start(-1, 0, s, loud, 0, here), ++soundsStarted;
                 else console.print(c + ": cannot play sound/" + file);
             }
@@ -1670,7 +1671,7 @@ int main(int argc, char** argv) {
         if (c == "demo_capture") {  // ezQuake's: start [SECONDS] [NAME] | stop
             if (w.size() == 2 && w[1] == "stop") { console.print(film ? stopFilm() : "demo_capture: not capturing"); return; }
             const bool timed = w.size() > 2;
-            const double length = timed ? std::atof(w[2].c_str()) : 0;
+            const double length = timed ? qw::numberOf(w[2].c_str()) : 0;
             const std::string name = w.size() > 3 ? w[3] : "";
             if (w.size() < 2 || w.size() > 4 || w[1] != "start" || (timed && !(length > 0)) || name.find_first_of("/\\:*?\"<>|") != std::string::npos) {
                 console.print("demo_capture start [SECONDS] [NAME] | stop: a video of the demo, demo_capture_fps frames a second, into demo_capture_dir");
@@ -1929,7 +1930,7 @@ int main(int argc, char** argv) {
             for (const auto& [n, v] : settings.vars) vars[n] = v;
             const auto matches = qw::matchingNames(w.size() == 2 ? w[1] : "", vars);
             if (!matches) console.print("usage: toggle_re PATTERN");
-            else for (const auto& n : *matches) setVar(n, std::atof(vars.at(n).c_str()) != 0 ? "0" : "1");
+            else for (const auto& n : *matches) setVar(n, qw::numberOf(vars.at(n).c_str()) != 0 ? "0" : "1");
             return;
         }
         if (c == "demo_setspeed") {
@@ -1994,10 +1995,10 @@ int main(int argc, char** argv) {
             const bool element = !n.empty() && valueOf(h + "_show").has_value();
             if (c == "togglehud") {
                 if (w.size() != 2 || (!element && !valueOf(n))) console.print(w.size() == 2 ? "togglehud: there is no " + w[1] : "usage: togglehud ELEMENT");
-                else setVar(element ? h + "_show" : n, std::atof(valueOf(element ? h + "_show" : n)->c_str()) != 0 ? "0" : "1");
+                else setVar(element ? h + "_show" : n, qw::numberOf(valueOf(element ? h + "_show" : n)->c_str()) != 0 ? "0" : "1");
             } else if (!element || (w.size() != 2 && w.size() != 4)) console.print(n.empty() || element ? "usage: move ELEMENT [X Y]" : "move: there is no " + w[1]);
             else if (w.size() == 2) console.print(n + " " + valueOf(h + "_pos_x").value_or("0") + " " + valueOf(h + "_pos_y").value_or("0"));
-            else setVar(h + "_pos_x", qw::numberText(std::atof(w[2].c_str()))), setVar(h + "_pos_y", qw::numberText(std::atof(w[3].c_str())));
+            else setVar(h + "_pos_x", qw::numberText(qw::numberOf(w[2].c_str()))), setVar(h + "_pos_y", qw::numberText(qw::numberOf(w[3].c_str())));
             return;
         }
         if (c == "hud_fps_min_reset") { ezSeen.minFps = 0; return; }
@@ -2045,7 +2046,7 @@ int main(int argc, char** argv) {
             std::vector<std::string> sum(w.begin() + 2, w.end());
             if (c != "set_calc") {
                 const std::string now = valueOf(n).value_or("0");
-                sum = c == "inc" ? std::vector<std::string>{now, "+", w.size() == 3 ? w[2] : "1"} : std::vector<std::string>{std::atof(now.c_str()) != 0 ? "0" : "1"};
+                sum = c == "inc" ? std::vector<std::string>{now, "+", w.size() == 3 ? w[2] : "1"} : std::vector<std::string>{qw::numberOf(now.c_str()) != 0 ? "0" : "1"};
             }
             if (const auto v = qw::calculate(sum, valueOf)) setVar(n, *v);
             else console.print(c + ": invalid sum");
@@ -2109,7 +2110,7 @@ int main(int argc, char** argv) {
         }
         if (c == "rotate") {  // turns the view, where scripts and the server (fpd) allow it
             if (w.size() != 2) console.print("usage: rotate DEGREES");
-            else if (const float by = static_cast<float>(std::atof(w[1].c_str())); std::isfinite(by) && !yawLimited()) play.angles[1] = std::fmod(play.angles[1] + by, 360.0f);
+            else if (const float by = static_cast<float>(qw::numberOf(w[1].c_str())); std::isfinite(by) && !yawLimited()) play.angles[1] = std::fmod(play.angles[1] + by, 360.0f);
             return;
         }
         if (c == "togglespec") {
@@ -2117,7 +2118,7 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "calc_fov") {
-            const double old = w.size() == 2 ? std::atof(w[1].c_str()) : 0;
+            const double old = w.size() == 2 ? qw::numberOf(w[1].c_str()) : 0;
             char b[48];
             std::snprintf(b, sizeof b, "use fov %.0f", std::atan(std::tan(old / 2 * 3.14159265358979 / 180) / 1.2) * 360 / 3.14159265358979);
             console.print(old > 0 && old < 180 ? b : "usage: calc_fov OLD_FOV");
@@ -2839,13 +2840,13 @@ int main(int argc, char** argv) {
             else if (!told.empty()) notifyLines.push_back({(SDL_GetTicksNS() - started) / 1e9, told});
             console.print(!named.empty() ? "settings of " + qw::lowerName(w[1]) + " (cfg_reset undo brings the last ones back)" : c == "cfg_discard" ? "back to what your cfg says" : undo ? "your settings are back" : "all settings at their defaults (cfg_reset undo brings yours back)");
         } else if (c == "cl_demospeed") {
-            if (w.size() == 2) { const double v = std::atof(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
+            if (w.size() == 2) { const double v = qw::numberOf(w[1].c_str()); if (v >= 0.1 && v <= 16) demoSpeed = v; else console.print("cl_demospeed: 0.1-16"); }
             char b[40];
             std::snprintf(b, sizeof b, "cl_demospeed %g", demoSpeed);
             console.print(b);
         } else if (c == "demo_jump") {  // demo_jump +S / -S (relative) or S (absolute seconds)
             if (!demo || w.size() != 2) { console.print("usage: demo_jump [+|-]SECONDS (during a demo)"); return; }
-            const double v = std::atof(w[1].c_str());
+            const double v = qw::numberOf(w[1].c_str());
             double target = w[1][0] == '+' || w[1][0] == '-' ? demo->time() + v : v;
             if (target < 0) target = 0;
             if (target < demo->time()) {  // back: reopen and run forward
@@ -3006,7 +3007,7 @@ int main(int argc, char** argv) {
             else if (!blank(v)) console.print(c + ": 0 nothing, 1 names, 2 bars, 3 armor, 4 rocket launchers, 5 best weapon");
             console.print(c + " " + std::to_string(settings.autoId));
         } else if (c == "r_drawviewmodel") {
-            if (w.size() > 1) { settings.drawViewModel = std::clamp(std::strtof(w[1].c_str(), nullptr), 0.0f, 1.0f); saveSettings(); }
+            if (w.size() > 1) { settings.drawViewModel = std::clamp(qw::realOf(w[1].c_str()), 0.0f, 1.0f); saveSettings(); }
             console.print("r_drawviewmodel " + qw::bobText(settings.drawViewModel));
         } else if (c == "cl_bob") {
             if (w.size() > 1) { settings.viewBob = qw::bobSize(w[1]); saveSettings(); }
@@ -3049,7 +3050,7 @@ int main(int argc, char** argv) {
             else console.print("model_art MODEL quake | nquake | camquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
             for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : a == 4 ? " camquake" : " nquake"));
         } else if (c == "gl_simpleitems_size") {
-            const float v = std::strtof(rest().c_str(), nullptr);
+            const float v = qw::realOf(rest().c_str());
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }
             console.print("gl_simpleitems_size " + std::to_string(static_cast<int>(settings.simpleSize)));
         } else if (c == "hud_preset") {  // a ready HUD; the player's own one is kept beside the cfg and comes back with "mine"
@@ -3116,7 +3117,7 @@ int main(int argc, char** argv) {
         } else if (c == "m_pitch") {  // negative = inverted look
             const std::string v = rest();
             if (!blank(v)) {
-                const float f = std::strtof(v.c_str(), nullptr);
+                const float f = qw::realOf(v.c_str());
                 if (std::fabs(f) >= 0.0001f && std::fabs(f) <= 1) { settings.invertMouse = f < 0; settings.mPitch = std::fabs(f); saveSettings(); }
                 else console.print(c + ": value out of range");
             }
@@ -3170,7 +3171,7 @@ int main(int argc, char** argv) {
             console.print("r_particles " + std::to_string(settings.particles));
         } else if (c == "crosshairsize") {  // times its own size
             const std::string v = rest();
-            if (const float f = std::strtof(v.c_str(), nullptr); f >= 0.1f && f <= 20) { settings.crossSize = f; saveSettings(); }
+            if (const float f = qw::realOf(v.c_str()); f >= 0.1f && f <= 20) { settings.crossSize = f; saveSettings(); }
             else if (!blank(v)) console.print("crosshairsize: 0.1-20");
             char b[32];
             std::snprintf(b, sizeof b, "crosshairsize %g", settings.crossSize);
@@ -3227,7 +3228,7 @@ int main(int argc, char** argv) {
         else if (const auto same = kSameHere.find(c); same != kSameHere.end()) {  // an ezQuake graphics name in the player's own aliases
             const std::string v = rest(), now = valueOf(same->second).value_or("");
             if (blank(v)) console.print(c + ": here it is " + same->second + " " + now);
-            else if (const bool on = std::atof(v.c_str()) != 0; same->second == "r_anisotropy") {
+            else if (const bool on = qw::numberOf(v.c_str()) != 0; same->second == "r_anisotropy") {
                 int n = 1;
                 while (n * 2 <= std::min(std::atoi(v.c_str()), 16)) n *= 2;
                 runCommand({"r_anisotropy", std::to_string(n)});
@@ -3255,7 +3256,7 @@ int main(int argc, char** argv) {
         } else console.print("unknown command: " + c + " (help lists the commands)");
     };
     auto wantedScale = [&](int ph) {
-        const double wanted = std::atof(cvar("vid_conscale").value_or("0").c_str());
+        const double wanted = qw::numberOf(cvar("vid_conscale").value_or("0").c_str());
         return wanted > 0 ? std::clamp(wanted, 0.5, 20.0) : std::max(ph / 432.0, 0.5);
     };
     // hud_style ezquake: what the elements show, then their quads, under the menus.
@@ -3321,7 +3322,7 @@ int main(int argc, char** argv) {
             s.counts = {st[6], st[7], st[8], st[9]};
             s.pain = hs.pain;
             const auto lose = [&](int now, int& before, int& lost, int& fade, double& until, const char* element) {
-                const double keep = 2 * std::clamp(std::atof(cvar(std::string("hud_") + element + "_duration").value_or("0.8").c_str()), 0.05, 30.0);
+                const double keep = 2 * std::clamp(qw::numberOf(cvar(std::string("hud_") + element + "_duration").value_or("0.8").c_str()), 0.05, 30.0);
                 if (until > wall + keep) until = 0;
                 if (now < before && before > 0) { lost = (until > wall ? lost : 0) + before - std::max(now, 0); until = wall + keep; }
                 before = now;
@@ -3928,8 +3929,8 @@ int main(int argc, char** argv) {
                         auto list = hudEdit.key(ezHud, k == SDLK_LEFT ? "left" : k == SDLK_RIGHT ? "right" : k == SDLK_UP ? "up" : "down");
                         for (auto& [n, v] : list) {
                             char b[32];
-                            const double was = std::atof(cvar(n).value_or("0").c_str());
-                            std::snprintf(b, sizeof b, "%g", was + (std::atof(v.c_str()) - was) * times);
+                            const double was = qw::numberOf(cvar(n).value_or("0").c_str());
+                            std::snprintf(b, sizeof b, "%g", was + (qw::numberOf(v.c_str()) - was) * times);
                             v = b;
                         }
                         change(list);
@@ -4522,7 +4523,7 @@ int main(int argc, char** argv) {
             const qw::SvcParser& ps = *parser();
             if (!assets->map().empty() && !assets->animateLights(ps.lightstyles, demo ? demo->time() : wall, settings.fullbright && (!playing() || session->parser().serverinfo.contains("*cheats")), err)) return fail(err);
             // Everything moves on every frame, not only when a packet comes.
-            const auto number = [&](const char* name) { return std::strtof(settings.module[name].c_str(), nullptr); };
+            const auto number = [&](const char* name) { return qw::realOf(settings.module[name].c_str()); };
             motion.frame(ps, demo ? std::max(demo->time(), ps.now) : session->clock(), {playing(), collision ? &*collision : nullptr, settings.noLerp,
                                   number("cl_predict_players") != 0, number("cl_predict_half") != 0, number("cl_predict_scale") != 0, static_cast<int>(number("cl_predict_lerp")), number("_cl_predict_lerp_time") / 1000,
                                   playing() && session->active() && session->csqc() ? session->csqc()->lifts() : std::vector<qw::Collision::Physent>{}});
@@ -4582,7 +4583,7 @@ int main(int argc, char** argv) {
                 smoothEye.step(0, motion.player(ps.playernum, ps.playerStates[ps.playernum]).origin, own.velocity, motion.now());
             float shaft = settings.fakeShaft;
             for (const char* key : {"truelightning", "fakeshaft"})  // the server may limit it
-                if (const auto it = ps.serverinfo.find(key); it != ps.serverinfo.end() && !it->second.empty()) shaft = std::min(shaft, std::clamp(std::strtof(it->second.c_str(), nullptr), 0.0f, 1.0f));
+                if (const auto it = ps.serverinfo.find(key); it != ps.serverinfo.end() && !it->second.empty()) shaft = std::min(shaft, std::clamp(qw::realOf(it->second.c_str()), 0.0f, 1.0f));
             qw::buildScene(ps, flying ? qw::kNobody : track, scene, {(settings.chaseCam && !playing()) || splitCount() > 1, &motion, collision ? &*collision : nullptr, shaft,
                                                                               cvarInt("cl_muzzleflash"), cvarInt("r_powerupglow"), cvarFloat("r_explosionlight"),
                                                                               cvarInt("r_drawvweps") && !cvarInt("cl_novweps") && !(assets && !assets->art.body.empty()) ? &vwep : nullptr, [&] { const int k = cvarInt("r_explosiontype"); return k == 0 || k == 1 || k == 7 || k == 8; }(), cvarInt("r_explosiontype") == 8, std::clamp(cvarFloat("cl_muzzleflash_scale"), 0.0f, 1.0f), std::clamp(cvarFloat("r_powerupglow_scale"), 0.0f, 1.0f)});
@@ -4794,7 +4795,7 @@ int main(int argc, char** argv) {
                     if (gun.shell < 0) gun.shell = handShell;
                     scene.entities.push_back(std::move(gun));
                 }
-                if (const float shaft = std::clamp(cvarFloat("r_shaftalpha"), 0.0f, 1.0f); shaft < 1)
+                if (const float shaft = qw::boltAlpha(cvarFloat("r_shaftalpha")); shaft < 1)
                     for (qw::SceneEntity& e : scene.entities) if (e.model.rfind("progs/bolt", 0) == 0) e.alpha = shaft;
                 {  // ezQuake's r_viewmodelsize (0 to 1: half to all of its length) and r_viewmodeloffset (right, down, forward)
                     for (qw::SceneEntity& gun : scene.entities) if (gun.inHand) holdGun(gun, cam);
@@ -4878,7 +4879,7 @@ int main(int argc, char** argv) {
                 notifyLines.pop_front();
             for (const auto& [t, l] : notifyLines) hs.notify.push_back(l);
             const int most = std::clamp(cvarInt("r_tracker_messages"), 0, 30);
-            const double keep = std::atof(cvar("r_tracker_time").value_or("4").c_str());
+            const double keep = qw::numberOf(cvar("r_tracker_time").value_or("4").c_str());
             while (!kills.empty() && (kills.size() > static_cast<size_t>(most) || wall - kills.front().first > keep || wall < kills.front().first)) kills.pop_front();
             for (const auto& [t, k] : kills) {
                 hs.kills.push_back(k);
@@ -5805,7 +5806,7 @@ int main(int argc, char** argv) {
         const float tints = cvarInt("gl_polyblend") && split.empty() ?  // they would colour every view
                             std::clamp(cvarFloat("gl_cshiftpercent"), 0.0f, 100.0f) / 100 : 0;
         if (const qw::SvcParser* ps = hasSource() ? parser() : nullptr; ps && !ps->mvd) {  // V_ParseDamage, V_BonusFlash_f, V_CalcPowerupCshift
-            const auto strength = [&](const char* n) { return std::atof(cvar(n).value_or("0").c_str()); };
+            const auto strength = [&](const char* n) { return qw::numberOf(cvar(n).value_or("0").c_str()); };
             const double past = std::max(0.0, wall - hurtAt);
             hurtAt = wall;
             hurt = std::max(0.0, hurt - 150 * past);
@@ -5912,7 +5913,7 @@ int main(int argc, char** argv) {
             if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
                 const auto& si = parser()->serverinfo;
                 const auto it = si.find("watervis");
-                const float vis = it != si.end() ? std::strtof(it->second.c_str(), nullptr) : 0.0f;
+                const float vis = it != si.end() ? qw::realOf(it->second.c_str()) : 0.0f;
                 water = std::max(water, vis > 0 ? 1 - std::min(vis, 1.0f) : 1.0f);  // nan and negative count as 0
             }
             r->setWater(water);

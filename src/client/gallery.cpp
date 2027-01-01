@@ -1,4 +1,5 @@
 #include "client/gallery.h"
+#include "client/number.h"
 
 #include <algorithm>
 #include <cmath>
@@ -100,7 +101,7 @@ void galleryPlaces(const std::string& text, Gallery& g) {
                 GalleryRack r;
                 if (id == pairs.end() || std::sscanf(pairs["origin"].c_str(), "%f %f %f", &r.at[0], &r.at[1], &r.at[2]) != 3) continue;
                 r.id = id->second;
-                r.yaw = std::strtof(pairs["angle"].c_str(), nullptr);
+                r.yaw = qw::realOf(pairs["angle"].c_str());
                 list->push_back(r);
             }
     }

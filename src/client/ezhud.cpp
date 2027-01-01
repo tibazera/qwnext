@@ -1,4 +1,5 @@
 #include "client/ezhud.h"
+#include "client/number.h"
 
 #include <sstream>
 #include <algorithm>
@@ -210,7 +211,7 @@ void EzHud::configure(const Lookup& cvar) {
                 break;
             }
     }
-    for (Element& e : elements_) e.order = std::floor(std::atof(e.v["order"].c_str()));
+    for (Element& e : elements_) e.order = std::floor(qw::numberOf(e.v["order"].c_str()));
     std::stable_sort(elements_.begin(), elements_.end(), [](const Element& a, const Element& b) { return a.order < b.order; });
 }
 
@@ -296,7 +297,7 @@ std::vector<HudQuad> nameTags(const std::vector<NameTag>& tags, int level, const
     if (tags.empty()) return out;
     const auto text = [&](const std::string& n) { return cvar("scr_autoid" + n).value_or(""); };
     const auto num = [&](const std::string& n) { return std::atoi(text(n).c_str()); };
-    const double wanted = std::atof(text("_scale").c_str());
+    const double wanted = qw::numberOf(text("_scale").c_str());
     const float k = wanted > 0 ? static_cast<float>(std::min(wanted, 8.0)) : 1;
     const auto fill = [&](float x, float y, float w, Rgba c) { if (w > 0 && c[3]) out.push_back({"", x, y, w, 4 * k, {0, 0, 1, 1}, c, {}}); };
     const auto write = [&](const std::string& t, float x, float y) { writeText(out, t, x, y, k); };
@@ -380,10 +381,10 @@ struct EzHud::Painter {
         const auto it = e.v.find(key);
         return it == e.v.end() ? none : it->second;
     }
-    double num(const Element& e, std::string_view key) const { return std::atof(str(e, key).c_str()); }
+    double num(const Element& e, std::string_view key) const { return qw::numberOf(str(e, key).c_str()); }
     int whole(const Element& e, std::string_view key) const { return static_cast<int>(std::clamp(num(e, key), -1e6, 1e6)); }
     float scale(const Element& e) const { return static_cast<float>(std::clamp(num(e, "scale"), 0.01, 100.0)); }
-    double wide(const char* name) const { const auto it = hud.other_.find(name); return it == hud.other_.end() ? 0 : std::atof(it->second.c_str()); }
+    double wide(const char* name) const { const auto it = hud.other_.find(name); return it == hud.other_.end() ? 0 : qw::numberOf(it->second.c_str()); }
 
     // drawing
     Rgba faded(Rgba c, double by = 1) const { c[3] = static_cast<uint8_t>(std::clamp(c[3] * alpha * by, 0.0, 255.0) + 0.5); return c; }
@@ -1279,8 +1280,8 @@ std::vector<HudEdit::Change> HudEdit::press(const EzHud& hud, float x, float y) 
     selected = hit;
     dragging_ = !hit.empty();
     fromX_ = x; fromY_ = y;
-    startX_ = std::atof(hud.value(hit, "pos_x").c_str());
-    startY_ = std::atof(hud.value(hit, "pos_y").c_str());
+    startX_ = qw::numberOf(hud.value(hit, "pos_x").c_str());
+    startY_ = qw::numberOf(hud.value(hit, "pos_y").c_str());
     return {};
 }
 
@@ -1292,18 +1293,18 @@ std::vector<HudEdit::Change> HudEdit::drag(const EzHud& hud, float x, float y) {
 }
 
 std::vector<HudEdit::Change> HudEdit::wheel(const EzHud& hud, float dy, bool other) const {
-    if (const std::string s = hud.value(selected, "scale"); !s.empty()) return {{name(selected, "scale"), tidy(std::clamp(std::atof(s.c_str()) + (dy > 0 ? 0.1 : -0.1), 0.2, 10.0))}};
+    if (const std::string s = hud.value(selected, "scale"); !s.empty()) return {{name(selected, "scale"), tidy(std::clamp(qw::numberOf(s.c_str()) + (dy > 0 ? 0.1 : -0.1), 0.2, 10.0))}};
     const char* key = other ? "height" : "width";
     if (const std::string s = hud.value(selected, key); !s.empty()) {
         const bool percent = s.ends_with('%');
-        return {{name(selected, key), tidy(std::clamp(std::atof(s.c_str()) + (dy > 0 ? 2 : -2), 2.0, percent ? 100.0 : 2000.0)) + (percent ? "%" : "")}};
+        return {{name(selected, key), tidy(std::clamp(qw::numberOf(s.c_str()) + (dy > 0 ? 2 : -2), 2.0, percent ? 100.0 : 2000.0)) + (percent ? "%" : "")}};
     }
     return {};
 }
 
 std::vector<HudEdit::Change> HudEdit::key(const EzHud& hud, const std::string& what) {
     if (selected.empty()) return {};
-    const auto move = [&](const char* key, int by) { return std::vector<Change>{{name(selected, key), tidy(std::atof(hud.value(selected, key).c_str()) + by)}}; };
+    const auto move = [&](const char* key, int by) { return std::vector<Change>{{name(selected, key), tidy(qw::numberOf(hud.value(selected, key).c_str()) + by)}}; };
     if (what == "left" || what == "right") return move("pos_x", what == "left" ? -1 : 1);
     if (what == "up" || what == "down") return move("pos_y", what == "up" ? -1 : 1);
     if (what == "hide" || what == "show") return {{name(selected, "show"), what == "show" ? "1" : "0"}};

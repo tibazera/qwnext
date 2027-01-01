@@ -1,3 +1,4 @@
+#include "client/number.h"
 #include "client/colors.h"
 #include "ui/screens.h"
 
@@ -18,6 +19,7 @@
 #include "client/sbar.h"
 #include "client/crosshair.h"
 #include "client/script.h"
+#include "client/scene.h"  // boltAlpha
 #include "ui/font.h"
 #include "ui/rml.h"
 
@@ -1456,7 +1458,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.wide = o.bar = true;
             return o;
         };
-        const auto real = [&](const char* name) { return std::strtof(var(name).c_str(), nullptr); };
+        const auto real = [&](const char* name) { return qw::realOf(var(name).c_str()); };
         auto presetRow = [&] {  // one row: the button of each, and below the name what the one in use does
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
@@ -1579,7 +1581,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("jogador", "Join servers as", "spectator", settings.spectator, "Spectator", "Player"),
             colors("time", "Team model color", "teamcolor", teamColors("teamcolor", settings.teamColor)),
             colors("time", "Enemy model color", "enemycolor", teamColors("enemycolor", settings.enemyColor)),
-            pick("time", "Fullbright skins", "r_fullbrightskins", num(std::strtof(var("r_fullbrightskins").c_str(), nullptr), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
+            pick("time", "Fullbright skins", "r_fullbrightskins", num(qw::realOf(var("r_fullbrightskins").c_str()), "%g"), {{"Off", "0"}, {"50%", "0.5"}, {"Full", "1"}}),
             toggle("time", "Team message with nothing taken", "tp_tooksilent", var("tp_tooksilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Team message with nothing in sight", "tp_pointsilent", var("tp_pointsilent") == "0", "Sent", "Kept quiet"),
             toggle("time", "Places in color", "tp_loc_color", var("tp_loc_color") != "0", "On", "Off"),
@@ -1646,7 +1648,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 for (const ScreenMode& d : m.display.modes) {
                     const std::string rate = std::to_string(std::lround(d.hz)) + " Hz";
                     if (d.w == wide && d.h == high && s.size() < 8 && std::none_of(s.begin(), s.end(), [&](const Swatch& o) { return o.text == rate; }))
-                        s.push_back({"transparent", screenMode(d), std::lround(d.hz) == std::lround(desk ? m.display.now.hz : std::atof(var("vid_displayfrequency").c_str())), rate});
+                        s.push_back({"transparent", screenMode(d), std::lround(d.hz) == std::lround(desk ? m.display.now.hz : qw::numberOf(var("vid_displayfrequency").c_str())), rate});
                 }
                 return s;
             }()),
@@ -1731,13 +1733,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "Marks on walls and floors", "fx_marks", var("fx_marks") != "0", "On", "Off"),
             bar("efeitos", "Weapon in hand", "r_drawviewmodel", settings.drawViewModel, 1),
             pick("efeitos", "Eye height", "v_viewheight", var("v_viewheight"), {{"Lower", "-4"}, {"As in Quake", "0"}, {"Higher", "4"}}),
-            step("efeitos", "Weapon length", num(std::strtof(var("r_viewmodelsize").c_str(), nullptr), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) - 0.1f), "%.1f"),
-                 "r_viewmodelsize " + num(std::min(1.f, std::strtof(var("r_viewmodelsize").c_str(), nullptr) + 0.1f), "%.1f")),
+            step("efeitos", "Weapon length", num(qw::realOf(var("r_viewmodelsize").c_str()), "%.1f"), "r_viewmodelsize " + num(std::max(0.f, qw::realOf(var("r_viewmodelsize").c_str()) - 0.1f), "%.1f"),
+                 "r_viewmodelsize " + num(std::min(1.f, qw::realOf(var("r_viewmodelsize").c_str()) + 0.1f), "%.1f")),
             toggle("efeitos", "Weapon shown in demos", "r_viewmodellastfired", var("r_viewmodellastfired") != "0", "Last one fired", "The one held"),
             pick("efeitos", "My lightning bolt follows", "cl_fakeshaft", num(settings.fakeShaft, "%g"), {{"The server", "0"}, {"In between", "0.5"}, {"My crosshair", "1"}}),
             pick("efeitos", "Lightning bolt", "r_shaftlook", var("r_shaftlook"), {{"Thick, the first one", "0"}, {"Thin, the new one", "1"}}),
             bar("efeitos", "Glow of the lightning gun", "r_shaftglow", real("r_shaftglow"), 1),
-            bar("efeitos", "Lightning opacity", "r_shaftalpha", real("r_shaftalpha"), 1),
+            pick("efeitos", "Lightning opacity", "r_shaftalpha", num(std::round(boltAlpha(real("r_shaftalpha")) * 4) / 4, "%g"), {{"25%", "0.25"}, {"50%", "0.5"}, {"75%", "0.75"}, {"100%", "1"}}),  // never off: the bolt must be seen
             tints("efeitos", "Color of rockets", "gl_custom_rocket_color"),
             tints("efeitos", "Color of grenades", "gl_custom_grenade_color"),
             tints("efeitos", "Color of nails", "gl_custom_spike_color"),
@@ -1747,7 +1749,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             bar("efeitos", "Blood", "r_blood", real("r_blood"), 3),
             words("efeitos", "Lean when strafing", "cl_rollangle", [&] {
                 std::vector<Swatch> s;
-                for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), std::strtof(var("cl_rollangle").c_str(), nullptr) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
+                for (int v : {0, 1, 2, 5}) s.push_back({"transparent", "cl_rollangle " + std::to_string(v), qw::realOf(var("cl_rollangle").c_str()) == static_cast<float>(v), v ? std::to_string(v) + "°" : m.t("Off")});
                 return s;
             }()),
             words("efeitos", "Jolt when hurt", "v_kicktime", {
@@ -1987,7 +1989,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                     const std::string file = "wad:" + vectorCrossName([&](const std::string& n) { return v[n.substr(13)]; }, 96, false);
                     std::string cmd = "crosshairvec 1";
                     bool on = built;
-                    for (const auto& [n, value] : v) if (n != "outline") cmd += "; crosshairvec_" + n + " " + value, on = on && std::atof(var("crosshairvec_" + n).c_str()) == std::atof(value.c_str());
+                    for (const auto& [n, value] : v) if (n != "outline") cmd += "; crosshairvec_" + n + " " + value, on = on && qw::numberOf(var("crosshairvec_" + n).c_str()) == qw::numberOf(value.c_str());
                     known = known || on;
                     s.push_back({"transparent", std::move(cmd), on, "", false, file, "mark"});
                 }
@@ -2041,7 +2043,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         }
         if (built) {  // its numbers, only while it is the one in use
             const auto part = [&](const char* label, const std::vector<std::string>& names, float by, float most, bool whole = false) {
-                const float v = std::strtof(var("crosshairvec_" + names[0]).c_str(), nullptr);
+                const float v = qw::realOf(var("crosshairvec_" + names[0]).c_str());
                 const auto to = [&](float next) {
                     std::string cmd;
                     for (const std::string& n : names) cmd += (cmd.empty() ? "" : "; ") + ("crosshairvec_" + n) + " " + num(std::clamp(next, 0.0f, most), "%.3g");
