@@ -28,7 +28,7 @@
 #include "world/pmove.h"
 
 namespace {
-const char* const kKinds[] = {".bsp", ".mdl", ".spr", ".md3", ".pcx", ".wav", ".loc", ".cfg", ".gz", ".mvd", ".qwd"};
+const char* const kKinds[] = {".bsp", ".mdl", ".spr", ".md3", ".pcx", ".wav", ".loc", ".cfg", ".gz", ".mvd", ".qwd", ".mvdz"};
 
 void useMap(const std::vector<uint8_t>& f) {
     const bool valid = qw::validBsp(f);
@@ -98,6 +98,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
             case 8: (void)qw::gunzip(f); break;
             case 9: useDemo(f, ".mvd"); break;
             case 10: useDemo(f, ".qwd"); break;
+            case 11: useDemo(f, ".mvdz"); break;
         }
     } catch (const std::exception&) {
         // Refusing is the expected outcome; crashes are the bugs.

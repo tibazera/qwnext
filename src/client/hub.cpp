@@ -1,5 +1,7 @@
 #include "client/hub.h"
 
+#include "demo/mvdz.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -131,17 +133,26 @@ void Hub::refresh(const std::string& folder) {
     });
 }
 
-void Hub::fetch(const HubDemo& d, const std::string& folder) {
+std::string hubSaved(const std::string& folder, const std::string& file) {
+    std::error_code ec;
+    for (const std::string& name : {file, file + "z"}) if (fs::exists(utf8Path(folder) / name, ec)) return folder + "/" + name;
+    return "";
+}
+
+void Hub::fetch(const HubDemo& d, const std::string& folder, bool pack) {
     if (file_.valid()) return;
-    file_ = std::async(std::launch::async, [run = run_, d, folder]() -> std::string {
+    file_ = std::async(std::launch::async, [run = run_, d, folder, pack]() -> std::string {
         std::error_code ec;
         const fs::path to = utf8Path(folder) / d.file, part = utf8Path(folder) / (d.file + ".part");
         const std::string whole = folder + "/" + d.file;
-        if (fs::exists(to, ec)) return whole;
+        if (const std::string here = hubSaved(folder, d.file); !here.empty()) return here;
         fs::create_directories(utf8Path(folder), ec);
         const bool got = run(downloadArgs(d.url, part, "300", kMostDemo)) && fs::file_size(part, ec) > 0 && !ec;
         if (got) fs::rename(part, to, ec);
-        if (got && !ec) return whole;
+        if (got && !ec) {
+            static const std::atomic<bool> never{false};
+            return pack && d.file.ends_with(".mvd") && packDemo(whole, never).empty() ? whole + "z" : whole;  // not packed: the demo as it came
+        }
         fs::remove(part, ec);
         return "";
     });

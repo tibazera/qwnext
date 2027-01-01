@@ -18,6 +18,7 @@ std::vector<HubDemo> parseHubDemos(const std::string& json);
 // A map that a demo needs and the player does not have ("maps/dm6.bsp"), from maps.quakeworld.nu into qw/maps.
 // Give it to a thread. "" when it is there, otherwise what went wrong.
 std::string fetchMap(const std::function<bool(const std::vector<std::string>&)>& run, const std::string& map, const std::string& basedir);
+std::string hubSaved(const std::string& folder, const std::string& file);  // where this demo already is, packed or not; "" if nowhere
 bool plainMapName(const std::string& map);  // safe to ask for and to write
 
 class Hub {
@@ -25,7 +26,7 @@ public:
     using Run = std::function<bool(const std::vector<std::string>&)>;  // a program with its arguments; true when it ended well
     explicit Hub(Run run) : run_(std::move(run)) {}
     void refresh(const std::string& folder);  // asks for the list, at most once a minute; the files go through `folder`
-    void fetch(const HubDemo& d, const std::string& folder);
+    void fetch(const HubDemo& d, const std::string& folder, bool pack);  // pack: kept as .mvdz
     bool poll();                              // every frame: true when the list or a file has just come, or failed
     bool busy() const { return list_.valid() || file_.valid(); }
     const std::vector<HubDemo>& demos() const { return demos_; }

@@ -76,6 +76,7 @@
 #include "client/csqc_host.h"
 #include "client/ezpredict.h"
 #include "demo/moments.h"
+#include "demo/mvdz.h"
 #include "demo/player.h"
 
 using namespace qw;
@@ -2789,6 +2790,48 @@ static void testGunzip() {
     assert(gunzip(cut) == cut && gunzip({1, 2, 3}).size() == 3);
 }
 
+static void testMvdz() {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("qwnext-mvdz-" + std::to_string(::getpid()));
+    fs::create_directories(dir);
+    std::vector<uint8_t> demo;
+    for (int i = 0; i < 4000; i++) for (const uint8_t b : {13, 6, 3, 0, 0, 0, 1, 1, 1}) demo.push_back(b);  // svc_nop to everyone
+    const std::string mvd = (dir / "a b.mvd").string(), small = mvd + "z";
+    const auto read = [](const std::string& p) { std::ifstream f(p, std::ios::binary); return std::vector<uint8_t>((std::istreambuf_iterator<char>(f)), {}); };
+    const auto write = [](const std::string& p, const std::vector<uint8_t>& b) { std::ofstream(p, std::ios::binary).write(reinterpret_cast<const char*>(b.data()), static_cast<std::streamsize>(b.size())); };
+    write(mvd, demo);
+    std::atomic<bool> stop{true};
+    assert(packDemo(mvd, stop) == "stopped" && read(mvd) == demo && !fs::exists(small));
+    stop = false;
+    assert(hubSaved(dir.string(), "a b.mvd") == dir.string() + "/a b.mvd");
+    assert(packDemo(mvd, stop).empty() && !fs::exists(mvd) && fs::file_size(small) < demo.size() / 4);
+    assert(hubSaved(dir.string(), "a b.mvd") == dir.string() + "/a b.mvdz" && hubSaved(dir.string(), "b.mvd").empty());
+    {
+        DemoPlayer p(small);
+        assert(p.advance(1) && p.ok() && std::abs(p.length() - 52) < 0.01);
+    }
+    std::vector<uint8_t> packed = read(small), cut(packed.begin(), packed.end() - 30);
+    std::string why;
+    assert(isMvdz(packed) && unpackMvdz(packed, why) == demo && why.empty());
+    assert(unpackMvdz(cut, why).empty() && !why.empty());
+    packed[packed.size() / 2] ^= 0x40;
+    write((dir / "bad.mvdz").string(), packed);
+    {
+        DemoPlayer bad((dir / "bad.mvdz").string());
+        assert(!bad.advance(1) && bad.error().find(".mvdz") != std::string::npos);
+    }
+    assert(!unpackDemo((dir / "bad.mvdz").string(), stop).empty() && fs::exists(dir / "bad.mvdz") && !fs::exists(dir / "bad.mvd"));
+    write(mvd, {1, 2, 3});  // a file in the way: neither is touched
+    assert(!unpackDemo(small, stop).empty() && fs::exists(small) && read(mvd).size() == 3);
+    fs::remove(mvd);
+    DemoPacker all;
+    all.start({small, (dir / "none.mvdz").string()}, true);
+    DemoPacker::Result r;
+    while (!all.poll(r)) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    assert(r.files == 1 && r.failed == 1 && r.after == demo.size() && read(mvd) == demo && !fs::exists(small));
+    fs::remove_all(dir);
+}
+
 static void testMvdPlayerinfo() {
     SvcParser p{SvcEvents{}};
     p.mvd = true;
@@ -4361,6 +4404,7 @@ int main() {
     testCsqcStream();
     testCsqcHost();
     testGunzip();
+    testMvdz();
     testMvdPlayerinfo();
     testBinds();
     testLights();

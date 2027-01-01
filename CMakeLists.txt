@@ -29,6 +29,9 @@ if(NOT CMAKE_VERSION VERSION_LESS 3.24)  # older ones always do so and do not kn
 endif()
 FetchContent_Declare(stb GIT_REPOSITORY https://github.com/nothings/stb.git GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
 FetchContent_MakeAvailable(stb)
+# MVDZ (MIT, C99, no dependencies): demos in a fifth of the size. v1.0.0-rc.7: before moving the pin, see docs/modulos/demo.md.
+FetchContent_Declare(mvdz GIT_REPOSITORY https://github.com/galfthan/mvdz.git GIT_TAG 49547f167131bc00583781ce58b592159a043a5f SOURCE_SUBDIR not-built)
+FetchContent_MakeAvailable(mvdz)
 find_package(Threads REQUIRED)
 
 add_library(qwcore STATIC
@@ -37,11 +40,12 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp src/net/qtv.cpp src/net/browser.cpp src/net/route.cpp src/net/https.cpp src/net/signin.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp src/client/texcache.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/hub.cpp src/client/league.cpp src/client/league_account.cpp src/client/share.cpp src/client/gallery.cpp src/client/race.cpp src/client/director.cpp src/client/control.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/mvdz.cpp ${mvdz_SOURCE_DIR}/mvdz_c/mvdz.c src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/hub.cpp src/client/league.cpp src/client/league_account.cpp src/client/share.cpp src/client/gallery.cpp src/client/race.cpp src/client/director.cpp src/client/control.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
 target_include_directories(qwcore SYSTEM PUBLIC ${stb_SOURCE_DIR})
+target_include_directories(qwcore SYSTEM PRIVATE ${mvdz_SOURCE_DIR}/mvdz_c)
 target_link_libraries(qwcore PUBLIC Threads::Threads)
 if(WIN32)
   target_link_libraries(qwcore PUBLIC ws2_32 ntdll synchronization winhttp crypt32 bcrypt)

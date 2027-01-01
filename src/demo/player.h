@@ -1,4 +1,4 @@
-// Plays a QWD or an MVD (by extension) in demo time: advance(dt) feeds every record up to the clock into the svc parser.
+// Plays a QWD or an MVD, packed (.mvdz) or not (by extension) in demo time: advance(dt) feeds every record up to the clock into the svc parser.
 #pragma once
 #include "client/chatfilter.h"
 #include <future>
@@ -58,8 +58,14 @@ private:
     bool qtvMatch_ = false;  // Standby alone can also mean someone joined before the match
     bool advanceMvd();  // MVD: the whole file is in mvdData_; records up to clock_
     bool mvd_ = false;
-    void land() { if (loading_.valid()) mvdData_ = loading_.get(); }
-    std::future<std::vector<uint8_t>> loading_;
+    struct Loaded { std::vector<uint8_t> demo; std::string error; };
+    void land() {
+        if (!loading_.valid()) return;
+        Loaded l = loading_.get();
+        mvdData_ = std::move(l.demo);
+        if (!l.error.empty()) error_ = "cannot open this .mvdz: " + l.error;
+    }
+    std::future<Loaded> loading_;
     std::vector<uint8_t> mvdData_;
     size_t mvdPos_ = 0;
     double mvdTime_ = 0;  // time of the last record read (MVD times are milliseconds since the previous record)

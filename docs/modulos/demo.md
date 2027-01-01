@@ -83,6 +83,11 @@ Com `SvcParser::mvd` ligado: `svc_serverdata` traz um float de tempo no lugar do
 - Um `.mvd` que é na verdade um arquivo gzip (sites de demos servem assim) é aberto direto: `gunzip` em `player.cpp`, com o inflate do `stb_image`.
 - A leitura e o inflate do `.mvd` correm em outra thread (`loading_`); `arriving()` diz se ainda falta. O cliente só chama `advance` depois; quem chamar antes (`qwnext-view`, testes) espera. No quadro em que a demo abre, 81 ms caíram para 9.
 - `fullserverinfo` é o único comando de texto da gravação que o player aplica: é dele que o placar tira nome do servidor, modo e `teamplay`.
+- **`.mvdz`** (`src/demo/mvdz.{h,cpp}`): a mesma MVD em cerca de um quinto do tamanho, sem perder um byte. Quem codifica é a biblioteca C de [galfthan/mvdz](https://github.com/galfthan/mvdz) (MIT, `docs/LICENSE-mvdz.txt`), fixada num commit no `CMakeLists.txt`; o formato é reconhecido pelo começo do arquivo. Abre em outra thread, como o resto. Um arquivo estragado dá erro, com o motivo.
+  - `demo_pack [NOME|all]` (botão "Diminuir as .mvd" na página Demos) troca as `.mvd` da pasta de demos por `.mvdz`; `demo_unpack [NOME|all]` faz o caminho de volta. O arquivo novo é escrito ao lado, lido de novo e comparado; só então o antigo sai. Qualquer problema deixa o antigo como estava. A demo que está tocando é pulada. `.qwd` não entra: o formato só conhece MVD.
+  - `demo_mvdz 1` (Ajustes, "Demos baixadas em arquivos pequenos"; desligado por padrão) guarda assim o que vem do hub e da QWLeague.
+  - Medido em 01/01/2027, oito demos de 4 a 13 MB: ficaram com 20 a 28% do tamanho; a maior abre em 0,23 s em vez de 0,01 s, fora do quadro; mortes, itens e posições iguais. A ferramenta oficial da rc.7 abre os nossos arquivos.
+  - **Antes de trocar o commit fixado:** o formato ainda é candidato (rc.7) e um leitor recusa outra versão. Se a versão nova não abrir arquivos da rc.7, o leitor antigo tem de ficar junto, ou as demos dos jogadores deixam de abrir.
 - MVDs com o bit de chat de voz (`VOICECHAT`) são aceitos; a mensagem de voz é pulada.
 
 ## Linha do tempo (`moments.{h,cpp}`)

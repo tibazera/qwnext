@@ -1,6 +1,7 @@
 #include "demo/player.h"
 
 #include "client/script.h"
+#include "demo/mvdz.h"
 
 #include <algorithm>
 #include <cctype>
@@ -104,14 +105,17 @@ bool DemoPlayer::hear(double dt) {
 DemoPlayer::DemoPlayer(const std::string& path) : reader_(path), path_(path) {
     listen();
     if (!reader_.ok()) { error_ = "cannot open " + path; return; }
-    std::string ext = path.size() >= 4 ? path.substr(path.size() - 4) : "";
+    std::string ext = path.substr(std::min(path.size(), path.find_last_of('.')));
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    if (ext == ".mvd") {
-        loading_ = std::async(std::launch::async, [path] {
+    if (ext == ".mvd" || ext == ".mvdz") {
+        loading_ = std::async(std::launch::async, [path]() -> Loaded {
             std::ifstream f(utf8Path(path), std::ios::binary | std::ios::ate);
             std::vector<uint8_t> all(static_cast<size_t>(std::max<std::streamoff>(f.tellg(), 0)));  // in one read: byte by byte took 20 ms
             f.seekg(0).read(reinterpret_cast<char*>(all.data()), static_cast<std::streamsize>(all.size()));
-            return gunzip(std::move(all));
+            Loaded l;
+            if (isMvdz(all)) l.demo = unpackMvdz(all, l.error);
+            else l.demo = gunzip(std::move(all));
+            return l;
         });
         mvd_ = true;
         asMvd(*parser_);
@@ -256,6 +260,7 @@ bool DemoPlayer::advance(double dt) {
     if (!ok()) return false;
     if (finished_) return true;
     land();
+    if (!ok()) return false;
     if (stream_) return hear(dt) && advanceMvd();
     if (!paused_) clock_ += dt;
     if (mvd_) return advanceMvd();

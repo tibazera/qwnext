@@ -79,10 +79,11 @@ bool blank(std::string s) {  // only ASCII whitespace and no-break spaces (U+00A
 }
 
 bool isQwd(const std::string& path) {  // case-insensitive, shared by the Demos list and openSource
-    if (path.size() <= 4) return false;
-    std::string ext = path.substr(path.size() - 4);
+    const size_t dot = path.find_last_of('.');
+    if (dot == std::string::npos || !dot) return false;
+    std::string ext = path.substr(dot);
     for (char& c : ext) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return ext == ".qwd" || ext == ".mvd";
+    return ext == ".qwd" || ext == ".mvd" || ext == ".mvdz";
 }
 
 std::string utf8(const std::filesystem::path& p) {

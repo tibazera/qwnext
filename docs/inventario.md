@@ -25,7 +25,7 @@ HUDs da comunidade: 90. Charsets: 112. Céus: forge, maphub_next, museum, undert
 
 ## Paredes dos mapas do Quake, por área
 
-dm1 100%, dm2 100%, dm3 100%, dm4 100%, dm5 100%, dm6 100%, e1m1 100%, e1m5 100%, e1m7 100%, e2m1 100%, e2m2 100%, e3m2 100%, e3m3 100%, e3m4 100%, e3m6 100%, e3m7 100%, e4m7 100%, end 100%, e1m4 100%, e1m8 100%, e4m5 100%, e4m6 100%, start 100%, e1m2 100%, e1m3 100%, e2m4 100%, e2m7 100%, e4m4 100%, e4m8 100%, e1m6 100%, e2m5 100%, e2m3 100%, e2m6 99%, e4m2 99%, e4m1 99%, e4m3 98%, e3m5 94%, e3m1 87%.
+dm1 100%, dm2 100%, dm3 100%, dm4 100%, dm5 100%, dm6 100%, e1m1 100%, e1m5 100%, e1m7 100%, e2m1 100%, e2m2 100%, e2m6 100%, e3m2 100%, e3m3 100%, e3m4 100%, e3m5 100%, e3m6 100%, e3m7 100%, e4m1 100%, e4m7 100%, end 100%, e1m4 100%, e1m8 100%, e4m5 100%, e4m6 100%, start 100%, e1m2 100%, e1m3 100%, e2m4 100%, e2m7 100%, e4m3 100%, e4m4 100%, e4m8 100%, e1m6 100%, e2m5 100%, e2m3 100%, e4m2 99%, e3m1 87%.
 
 ## O que falta
 
@@ -35,4 +35,4 @@ dm1 100%, dm2 100%, dm3 100%, dm4 100%, dm5 100%, dm6 100%, e1m1 100%, e1m5 100%
 
 **QWNext (46):** `bolt`, `bolt2`, `bolt3`, `k_spike`, `laser`, `player`, `v_spike`, `w_spike`, `b_exbox2/+0_box_top`, `b_explob/+0_box_side`, `b_explob/+0_box_top`, `boss`, `demon`, `dog`, `enforcer`, `fish`, `flame`, `flame2`, `gib1`, `gib2`, `gib3`, `h_demon`, `h_dog`, `h_guard`, `h_hellkn`, `h_knight`, `h_mega`, `h_ogre`, `h_player`, `h_shal`, `h_shams`, `h_wizard`, `h_zombie`, `hknight`, `knight`, `ogre`, `oldone`, `s_light`, `shalrath`, `shambler`, `soldier`, `tarbaby`, `teleport`, `wizard`, `zom_gib`, `zombie`
 
-**Paredes (17):** `tech08_2`, `lgmetal4`, `black`, `stone1_5`, `wbrick1_4`, `tech14_2`, `elwall1_1`, `dopeback`, `mswtch_4`, `quake`, `raven`, `dopefish`, `tech02_2`, `metalt2_2`, ``, `tlight01_2`, `wizmet1_4`
+**Paredes (12):** `tech08_2`, `black`, `elwall1_1`, `dopeback`, `mswtch_4`, `quake`, `raven`, `dopefish`, `metalt2_2`, ``, `tlight01_2`, `wizmet1_4`

@@ -49,6 +49,7 @@ echo '13e714942697833b7b773a2a7aa889e4e0c9c226e17b492a1be248d0ebd02dfc  '"$out/q
 printf 'download\n' > "$out/qwnext/art-download.txt"
 cp -r "$work/b_qwnext/server" "$out/qwnext/server"
 cp docs/LEIAME-pasta.txt "$out/qwnext/LEIAME.txt"
+cp docs/LICENSE-mvdz.txt "$out/qwnext/"
 cp docs/README-linux.txt "$out/README.txt"
 cp tools/import_maps.py "$out/qwnext/import-maps.py"
 tar czf "$root/dist/qwnext-linux64.tar.gz" -C "$work/pack" qwnext-linux64
