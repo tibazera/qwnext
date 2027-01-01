@@ -21,6 +21,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - The museum is easier to read: plates on the walls say what each room, board and column is, instead of words floating over everything. Columns stand closer together, with no empty one between them, and boxes get the white line too when you aim at them.
 - In the museum, shooting a weapon changes all of it: in your hand, on the floor and in the hands of others. Before, the one on the floor left the one in your hand as it was.
 - Pieces in the museum keep their proportions. They were stretched along one side only.
+- `topcolor` and `bottomcolor` can be typed in the console, as in ezQuake.
 - Our new Ranger stands on the Home page, when its files are installed. Settings, Interface, "Who stands on Home" goes back to the one you play with.
 - The museum runs at about twice the frame rate: only what can be seen from your room is drawn.
 - Fast textures: after the first visit to a map, its new textures are kept ready for the card. In our test maps changed in a tenth of a second instead of a quarter, and dm3 took 0.8 GB of video memory instead of 2.7. On by default, up to 4 GB of disk; Settings, Video turns it off.
