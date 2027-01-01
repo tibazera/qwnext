@@ -1452,7 +1452,18 @@ static void testChatFilter() {
     f = {};
     v["ignore_opponents"] = 1;
     assert(hides("bob: hi") && !hides("bob: x: hi") && !hides("bob: hi", 0, -1));
-    v["ignore_opponents"] = 0, v["ignore_spec"] = 1;
+    v["ignore_opponents"] = 0;
+    f.players.clear();
+    v["msg_filter"] = 1;
+    assert(hides("bob: hi") && hides("[SPEC] spec: hi") && !hides("(bob): hi") && !hides("bob died"));
+    v["msg_filter"] = 2;
+    assert(!hides("bob: hi") && hides("(bob): hi"));
+    v["msg_filter"] = 0;
+    assert(!hides("[someone]: hi"));
+    v["ignore_qizmo_spec"] = 1;
+    assert(hides("[someone]: hi") && !hides("[QTV] someone: hi") && !hides("bob: [x]: hi"));
+    v["ignore_qizmo_spec"] = 0;
+    v["ignore_spec"] = 1;
     assert(hides("[SPEC] spec: hi") && !hides("[SPEC] spec: hi", 0, -1));
     v["ignore_flood"] = 1;
     assert(!hides("bob: a", 10) && hides("bob: a", 13) && !hides("bob: a", 14.5) && !hides("bob: b", 14.6));
@@ -1763,6 +1774,11 @@ static void testVisualCvars() {
     assert(s.entities[0].tint == 0x778899 && s.entities[1].tint == 0x778899 && s.entities[2].tint == 0x445566 && s.entities[2].shines && s.entities[3].tint == 0x112233 && !s.entities[3].shines && s.entities[4].tint == -1);
     qw::SceneFilter hide;
     hide.nails = hide.rockets = true;
+    {
+        qw::Scene r = s;
+        qw::rocketsAsGrenades(r);
+        assert(r.entities[2].model == "progs/grenade.mdl" && r.entities[2].tint == 0x445566 && r.entities[0].model == "progs/spike.mdl");
+    }
     qw::filterScene(hide, s);
     assert(s.entities.size() == 2);
 

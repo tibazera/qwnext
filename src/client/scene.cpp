@@ -430,4 +430,8 @@ void colorProjectiles(const ProjectileColors& c, Scene& s) {
     }
 }
 
+void rocketsAsGrenades(Scene& s) {
+    for (SceneEntity& e : s.entities) if (e.model == "progs/missile.mdl") e.model = "progs/grenade.mdl";
+}
+
 }  // namespace qw

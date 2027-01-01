@@ -260,6 +260,12 @@ const char* optionHint(const std::string& cmd) {
         {"cl_rollspeed", "The speed to the side at which the view leans all the way."},
         {"scr_viewsize", "Elements placed on the bar or above it go along. In the console: sizeup and sizedown."},
         {"scr_coloredtext", "Off, colored messages come in plain letters."},
+        {"msg_filter", "Your own lines are always shown, and so is what the server says."},
+        {"s_desiredsamples", "Takes effect at once, and the console says the delay you got. If the sound crackles, choose a later one."},
+        {"s_khz", "The same as the sound card saves it a conversion. Takes effect at once."},
+        {"mvd_autotrack_lockteam", "The automatic camera changes player only inside the team you are watching."},
+        {"log_readable", "Plain text opens well in any program."},
+        {"cl_r2g", "Only the drawing changes: it flies and hits as a rocket."},
         {"exec", "Type the name of the file and press Enter. It is looked for in qwnext/configs, qwnext, qw and id1."},
         {"vid_flashonactivity", "While you are in another program: somebody wrote, or your match began."},
         {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
@@ -533,6 +539,7 @@ struct Screens::Impl {
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
+    std::string conText;  // con_textsize in use
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;
@@ -1332,6 +1339,7 @@ bool Screens::setLanguage(const std::string& lang) {
     reload(m.menuDoc, m.theme == "classico" ? m.uiDir + "/rml/menu.rml" : m.uiDir + "/themes/" + m.theme + "/menu.rml");
     reload(m.conDoc, m.uiDir + "/rml/console.rml");
     m.conSize = -1;
+    m.conText.clear();
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
     reload(m.viewerDoc, m.uiDir + "/rml/viewer.rml");
     m.settle();
@@ -1400,6 +1408,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const auto it = scriptDefaults().find(n);
         return it == scriptDefaults().end() ? std::string() : it->second;
     };
+    if (const std::string size = var("con_textsize"); size != m.conText) {
+        m.conText = size;
+        if (Rml::Element* con = m.conDoc->GetElementById("con")) con->SetProperty("font-size", std::to_string(15 * std::clamp(qw::realOf(size.c_str()), 50.0f, 300.0f) / 100) + "dp");
+    }
      if (m.page == "settings" && m.optsDue()) {
        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
        const bool desk = var("vid_usedesktopres") != "0";  // the fullscreen mode is the desktop's
@@ -1952,6 +1964,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             pick("interface", "The same message counts as again within", "ignore_flood_duration", var("ignore_flood_duration"), {{"2 s", "2"}, {"4 s", "4"}, {"10 s", "10"}, {"30 s", "30"}}),
             toggle("interface", "Colors in messages I read", "scr_coloredtext", var("scr_coloredtext") != "0", "On", "Off"),
+            pick("interface", "Silence", "msg_filter", var("msg_filter"), {{"Off", "0"}, {"Only my team talks", "1"}, {"Nobody talks", "3"}, {"Hide my team", "2"}}),
+            toggle("interface", "Messages of who watches through a proxy", "ignore_qizmo_spec", var("ignore_qizmo_spec") != "0", "Hidden", "Shown"),
+            pick("interface", "Console opens", "scr_conspeed", var("scr_conspeed"), {{"At once", "9999"}, {"Sliding, fast", "1400"}, {"Sliding, slow", "500"}}),
+            pick("interface", "Size of the console letters", "con_textsize", var("con_textsize"), {{"Small", "80"}, {"Normal", "100"}, {"Large", "130"}, {"Huge", "170"}}),
+#ifndef _WIN32  // Windows hands out its shortest, 10 ms, whatever is asked
+            pick("som", "Sound reaches you", "s_desiredsamples", var("s_desiredsamples"), {{"As the system asks", "0"}, {"Soonest", "128"}, {"Soon", "256"}, {"Safer", "1024"}}),
+#endif
+            pick("som", "Sound quality", "s_khz", var("s_khz"), {{"44 kHz", "44"}, {"48 kHz", "48"}, {"96 kHz", "96"}}),
+            toggle("hud", "Automatic camera stays with one team", "mvd_autotrack_lockteam", var("mvd_autotrack_lockteam") != "0", "On", "Off"),
+            toggle("interface", "Saved consoles", "log_readable", var("log_readable") != "0", "Plain text", "With color codes"),
+            toggle("hud", "Side of the frag list", "r_tracker_align_right", var("r_tracker_align_right") != "0", "Right", "Left"),
+            toggle("efeitos", "My rockets look like", "cl_r2g", mod("cl_r2g") != "0", "Grenades", "Rockets"),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
             toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
             pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
@@ -2247,7 +2271,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"arsenal", "Look of the weapons", {"*"}},
             {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "r_viewmodeloffset", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
             {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
-            {"arsenal", "Shots in flight", {"cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
+            {"arsenal", "Shots in flight", {"cl_r2g", "cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
             {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
             {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
             {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
@@ -2259,25 +2283,25 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
             {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
             {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
-            {"placar", "Frag list", {"r_tracker_frags", "r_tracker_messages", "r_tracker_time", "r_tracker_scale", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
+            {"placar", "Frag list", {"r_tracker_frags", "r_tracker_messages", "r_tracker_time", "r_tracker_scale", "r_tracker_align_right", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
             {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
-            {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood", "ignore_flood_duration"}},
+            {"chat", "Whose messages you see", {"msg_filter", "ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_qizmo_spec", "ignore_flood", "ignore_flood_duration"}},
             {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "scr_coloredtext", "ignore_no_weapon", "ignore_not_enough_ammo"}},
             {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
-            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
+            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "mvd_autotrack_lockteam", "cl_multiview", "gl_spec_xray"}},
             {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
-            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir", "log_dir"}},
+            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir", "log_dir", "log_readable"}},
             {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
-            {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "*"}},
+            {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "s_desiredsamples", "s_khz", "*"}},
             {"predicao", "Shown at once, without waiting for the server", {"cl_nopred", "cl_nopred_weapon", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_explosions", "cl_predict_weaponsound", "cl_predict_sound", "cl_predict_knockback", "cl_predict_teleport", "cl_predict_hook"}},
             {"predicao", "Other players", {"cl_nolerp", "cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "rate", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
             {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
-            {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
+            {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
             {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update", "repair"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};
@@ -2698,7 +2722,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         newLines = tail != m.conLines;
         sync(m.conModel, "lines", m.conLines, tail);
     }
-    if (console.open && !m.conDoc->IsVisible()) m.conDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    if (opening) {
+        if (Rml::Element* con = m.conDoc->GetElementById("con")) {  // scr_conspeed, in ezQuake's measure: 320 is a whole screen in a second
+            const float speed = qw::realOf(var("scr_conspeed").c_str()), seconds = speed > 0 ? std::min(static_cast<float>(settings.conSize) / 100 * 320 / speed, 1.0f) : 0;
+            con->RemoveProperty("transform");
+            if (seconds > 0.03f) {
+                const auto up = Rml::Transform::MakeProperty({Rml::Transforms::TranslateY(-100, Rml::Unit::PERCENT)}), down = Rml::Transform::MakeProperty({Rml::Transforms::TranslateY(0, Rml::Unit::PERCENT)});
+                con->SetProperty("transform", up.ToString());
+                con->Animate("transform", down, seconds, Rml::Tween(Rml::Tween::Cubic, Rml::Tween::Out), 1, false, 0, &up);
+            }
+        }
+        m.conDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    }
     if (console.open) m.conDoc->PullToFront();  // over the menu, which Show() may have raised this frame
     // Follow the newest line when the console opens, or when output arrives while already at the bottom; otherwise
     // leave the user's scroll alone. The model and layout update first, so the height includes the new lines.

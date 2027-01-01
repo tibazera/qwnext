@@ -454,19 +454,28 @@ int main(int argc, char** argv) {
     uint64_t hitBeeps = 0, damageShown = 0;  // for the selftest
     auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = tempSeen = 0; staticsKey.clear(); };
     SDL_AudioStream* audio = nullptr;
-    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 44100};
+    static std::atomic<int> soundRate{44100};
+    std::string soundFor;  // the s_khz and s_desiredsamples in use
+    const auto openSound = [&] {  // s_khz, and s_desiredsamples: how much sound the card asks for at a time, which is how late it is heard
+        if (audio) SDL_DestroyAudioStream(audio);
+        const auto own = [&](const char* n) { const auto it = settings.vars.find(n); return it == settings.vars.end() ? 0 : std::atoi(it->second.c_str()); };
+        const int khz = own("s_khz"), block = own("s_desiredsamples");
+        soundRate = khz >= 96 ? 96000 : khz >= 48 ? 48000 : 44100;
+        if (block > 0) SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, std::to_string(std::clamp(block, 64, 8192)).c_str());
+        else SDL_ResetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+        const SDL_AudioSpec spec{SDL_AUDIO_F32, 2, soundRate};
         audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec,
             [](void* user, SDL_AudioStream* s, int additional, int) {
                 static thread_local std::vector<float> buf;
                 const int frames = additional / 8;
                 if (frames <= 0) return;
                 buf.assign(static_cast<size_t>(frames) * 2, 0.0f);
-                static_cast<qw::Mixer*>(user)->mix(buf.data(), frames, 44100);
+                static_cast<qw::Mixer*>(user)->mix(buf.data(), frames, soundRate);
                 SDL_PutAudioStreamData(s, buf.data(), frames * 8);
             }, &mixer);
         if (audio) SDL_ResumeAudioStreamDevice(audio);
-    }
+    };
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) openSound();
     if (!audio) std::fprintf(stderr, "qwnext: no sound: %s\n", SDL_GetError());
     struct AudioClose { SDL_AudioStream*& a; ~AudioClose() { if (a) SDL_DestroyAudioStream(a); } } audioClose{audio};  // stops the callback before mixer goes
     // demo_capture: the game's clock goes one frame of the video at a time, however long each takes, and the sound is mixed to match.
@@ -1429,7 +1438,14 @@ int main(int argc, char** argv) {
         }
         if (console.log) {
             console.log = nullptr;
-            if (const std::string to = keep ? matchFile(gameFolder("log_dir", "qwnext/logs"), "log") : ""; !to.empty()) std::ofstream(qw::utf8Path(to), std::ios::binary) << match.log;
+            if (const std::string to = keep ? matchFile(gameFolder("log_dir", "qwnext/logs"), "log") : ""; !to.empty()) {
+                std::ofstream out(qw::utf8Path(to), std::ios::binary);
+                if (!cvarInt("log_readable")) out << match.log;
+                else {  // without the color codes and the letters that only Quake has
+                    std::istringstream all(match.log);
+                    for (std::string l; std::getline(all, l);) out << qw::plainText(l) << '\n';
+                }
+            }
         }
     };
     const auto matchFrame = [&] {
@@ -4237,8 +4253,17 @@ int main(int argc, char** argv) {
         }
         if (autoTrack && watching() && parser() && wall - directedAt >= 0.25) {
             directedAt = wall;
+            const auto candidates = [&] {  // mvd_autotrack_lockteam: only the team of who is on camera
+                auto all = watchedNow();
+                const int now = track >= 0 ? track : scene.tracked;
+                const auto at = std::find_if(all.begin(), all.end(), [&](const qw::Watched& p) { return p.slot == now; });
+                if (!cvarInt("mvd_autotrack_lockteam") || at == all.end() || at->team.empty()) return all;
+                const std::string side = at->team;
+                std::erase_if(all, [&](const qw::Watched& p) { return p.team != side; });
+                return all;
+            };
             if (const double at = demo ? demo->time() : wall; autoViews && parser()->mvd) {
-                const auto players = watchedNow();
+                const auto players = candidates();
                 autoViews = director.layout(at, players);
                 if (autoViews > 1 && scene.tracked >= 0 && !split.empty()) {
                     std::vector<int> all = split;
@@ -4247,7 +4272,7 @@ int main(int argc, char** argv) {
                     track = all[0];
                     split.assign(all.begin() + 1, all.end());
                 } else if (const int to = director.pick(at, track >= 0 ? track : scene.tracked, players); to >= 0) track = to;
-            } else if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, watchedNow()); to >= 0) track = to;
+            } else if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, candidates()); to >= 0) track = to;
         }
         if (session) {
             drive();
@@ -4629,6 +4654,8 @@ int main(int argc, char** argv) {
                     return qw::ProjectileColor{qw::Settings::parseRgb(cvar("gl_custom_" + what + "_color").value_or(""), rgb) ? rgb : -1, cvarInt("gl_custom_" + what + "_fullbright") != 0};
                 };
                 qw::colorProjectiles({flies("lg"), flies("rocket"), flies("grenade"), flies("spike")}, scene);
+                if (const auto it = settings.module.find("cl_r2g"); it != settings.module.end() && it->second != "0" && parser() && std::find(parser()->models.begin(), parser()->models.end(), "progs/grenade.mdl") != parser()->models.end())
+                    qw::rocketsAsGrenades(scene);
             }
             if (assets && !assets->art.body.empty())  // its layout is not that of the skins
                 for (qw::SceneEntity& e : scene.entities) if (qw::isBody(e.model)) e.skin.clear();
@@ -5995,6 +6022,18 @@ int main(int argc, char** argv) {
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;
             const float right[3] = {std::sin(yaw), -std::cos(yaw), 0};
+            if (const std::string want = cvar("s_khz").value_or("") + " " + cvar("s_desiredsamples").value_or(""); want != soundFor) {
+                if (!std::exchange(soundFor, want).empty() && SDL_WasInit(SDL_INIT_AUDIO)) {
+                    openSound();
+                    int got = 0;
+                    SDL_AudioSpec card{};
+                    if (audio && SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(audio), &card, &got) && card.freq > 0) {
+                        char b[96];
+                        std::snprintf(b, sizeof b, "sound: %g kHz, %.1f ms at a time", soundRate / 1000.0, got * 1000.0 / card.freq);
+                        console.print(b);
+                    } else if (!audio) console.print(std::string("no sound: ") + SDL_GetError());
+                }
+            }
             {  // sys_inactivesound 0: silent while the window is not focused
                 static float applied = -1;
                 const float want = muted || (!film && !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;

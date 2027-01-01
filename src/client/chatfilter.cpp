@@ -46,7 +46,9 @@ ChatLine readChat(const std::string& plain, const std::vector<std::string>& name
 bool ChatFilter::hides(const std::string& plain, const std::vector<std::string>& names, const std::vector<std::string>& teamOf, int me, bool teamGame,
                        double now, const std::function<double(const char*)>& var) {
     const ChatLine c = readChat(plain, names);
+    if (c.kind == ChatLine::kNone && var("ignore_qizmo_spec") != 0 && plain.starts_with("[") && plain.find("]: ") != std::string::npos) return true;  // who watches through a proxy
     if (c.kind == ChatLine::kNone || c.slot == me) return false;
+    if (const int quiet = static_cast<int>(var("msg_filter")); quiet & (c.kind == ChatLine::kTeam ? 2 : 1)) return true;
     const auto slot = static_cast<size_t>(c.slot);
     const std::string team = slot < teamOf.size() ? teamOf[slot] : "";
     if (c.kind != ChatLine::kTeam || var("ignore_mode") != 0) {  // the team is heard unless ignore_mode says otherwise

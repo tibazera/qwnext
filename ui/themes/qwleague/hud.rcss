@@ -67,7 +67,7 @@
 .league #con { background-color: #08080af4; border-bottom: 2dp #ff3b1f; }
 .league #con .accent { color: #ff3b1f; }
 .league #log .ln { color: #babac2; }
-.league.plain #log .ln, .league.plain #in { font-family: JetBrainsMono; font-size: 13dp; }
+.league.plain #log .ln, .league.plain #in { font-family: JetBrainsMono; font-size: 0.87em; }
 .league #con scrollbarvertical sliderbar { background-color: #3a3a45; }
 
 /* The buttons over a demo or a broadcast */

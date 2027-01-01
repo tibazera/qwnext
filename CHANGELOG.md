@@ -2,6 +2,17 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## Unreleased
+
+**New**
+
+- Settings, Sound: the quality of the sound, and on Linux how soon it reaches you. They change at once, and the console says the delay you got. On Windows it is already the shortest there is, 10 ms.
+- Settings, Messages: Silence hides everybody, everybody but your team, or only your team. Your own lines and the server's always show.
+- Settings, Interface: size of the console letters, and a console that slides in.
+- The automatic camera can stay with one team.
+- Saved consoles are plain text, without color codes. The old way is an option.
+- The side of the frag list and rockets drawn as grenades have a row in Settings.
+
 ## 0.1.10
 
 **New**

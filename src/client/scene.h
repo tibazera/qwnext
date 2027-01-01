@@ -146,6 +146,7 @@ struct ProjectileColors {
     ProjectileColor lightning, rocket, grenade, spike;
 };
 void colorProjectiles(const ProjectileColors& c, Scene& s);
+void rocketsAsGrenades(Scene& s);  // cl_r2g: only what is drawn
 
 // Fills the scene from the parser. track >= 0 follows that slot if current; otherwise (or if it is gone) the first
 // current player. Without any current player, tracked stays -1 and the caller keeps its free camera.
