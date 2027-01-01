@@ -37,7 +37,7 @@ add_library(qwcore STATIC
   src/net/netchan.cpp
   src/net/udp.cpp src/net/qtv.cpp src/net/browser.cpp src/net/route.cpp src/net/https.cpp src/net/signin.cpp
   src/fs/vfs.cpp src/fs/stb_image.cpp src/client/textures.cpp
-  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/hub.cpp src/client/league.cpp src/client/league_account.cpp src/client/gallery.cpp src/client/race.cpp src/client/director.cpp src/client/control.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
+  src/demo/qwd.cpp src/demo/stuff_filter.cpp src/demo/player.cpp src/demo/item_clock.cpp src/demo/moments.cpp src/client/scene.cpp src/client/motion.cpp src/client/settings.cpp src/client/arsenal.cpp src/client/console.cpp src/client/script.cpp src/client/updater.cpp src/client/match.cpp src/client/teamplay.cpp src/client/sbar.cpp src/client/ezhud.cpp src/client/crosshair.cpp src/client/minimap.cpp src/client/video.cpp src/client/hub.cpp src/client/league.cpp src/client/league_account.cpp src/client/share.cpp src/client/gallery.cpp src/client/race.cpp src/client/director.cpp src/client/control.cpp src/client/mouse.cpp src/client/chatfilter.cpp src/client/fchecks.cpp src/client/obituary.cpp src/client/cfgimport.cpp src/client/particles.cpp src/client/effects.cpp src/client/sound.cpp src/world/pmove.cpp
   src/csqc/vm.cpp src/csqc/builtins.cpp src/csqc/module.cpp
   src/world/bsp.cpp src/world/lightmap.cpp src/world/mdl.cpp src/render/sky.cpp)
 target_include_directories(qwcore PUBLIC src)
@@ -194,7 +194,7 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
       set_source_files_properties(${CMAKE_BINARY_DIR}/qwnext.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/qwnext.ico)
       set_target_properties(qwnext PROPERTIES WIN32_EXECUTABLE ON)  # no terminal behind the game; output still goes to a file or pipe
     endif()
-    target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}")
+    target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}" QWNEXT_CLOUD="")  # the address of cloud/ once it is online
     target_link_libraries(qwnext PRIVATE qwrender qwserver SDL3::SDL3)
     # The UI documents and the shipped font go next to the executable, where the client looks for ui/.
     add_custom_command(TARGET qwnext POST_BUILD

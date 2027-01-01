@@ -21,6 +21,10 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 .hm #field { display: block; flex: 1; min-width: 0; height: 24dp; line-height: 24dp; padding: 10dp 14dp; font-size: 18dp; white-space: nowrap; overflow: hidden; background-color: #000000a8; border: 1dp #ffffff40; border-radius: 0; }
 #hm-test { margin: 10dp 0 0; padding: 0 0 0 14dp; background-color: #ffffff18; align-items: center; }
 #hm-test span { flex: 1 1 auto; font-size: 15dp; white-space: nowrap; overflow: hidden; }
+#hm-share { margin: 10dp 0 0; padding: 6dp 6dp 6dp 14dp; background-color: #ffffff18; align-items: center; }
+#hm-share p { flex: 1 1 0; font-size: 15dp; }
+#hm-share span { display: block; }
+#hm-share button { flex: 0 0 auto; margin-left: 8dp; }
 .sv-tools button#hm-play { flex: 0 0 auto; width: auto; padding: 10dp 18dp; }
 #hm-play b, .hm-more b { font-weight: bold; margin-left: 6dp; }
 #sv card.hm-map { height: 222dp; }

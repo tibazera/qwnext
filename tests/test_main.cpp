@@ -31,6 +31,8 @@
 #include "render/camera.h"
 #include "client/hub.h"
 #include "client/league_account.h"
+#include "client/share.h"
+#include "client/json.h"
 #include "net/signin.h"
 #include "client/video.h"
 #include "demo/item_clock.h"
@@ -1079,6 +1081,38 @@ static void testLeagueAccount() {
         a.signOut();
         assert(until(a, [](const auto& s) { return !s.signedIn; }) && !std::filesystem::exists(file));
     }
+}
+
+static void testShare() {
+    qw::SpeedMeter m;
+    for (int i = 0; i < 990; i++) m.frame(1.0);
+    for (int i = 0; i < 10; i++) m.frame(10.0);
+    m.frame(5000), m.frame(-1), m.frame(std::nan(""));
+    qw::SpeedReport r{"1", "Linux", "C\"PU\n\xe9", std::string(200, 'g'), "maximo", "dm3", 32000, 1920, 1080};
+    assert(!m.worth());
+    m.fill(r);
+    assert(r.fps == 917 && r.seconds == 1 && r.low >= 98 && r.low <= 100);
+    const auto j = qw::readJson(qw::speedJson("ab", r));
+    assert(j && (*j)["cpu"].str() == "C\"PU" && (*j)["gpu"].str().size() == 80 && (*j)["fps"].num() == 917 && (*j)["width"].num() == 1920);
+
+    const std::string file = "share.test";
+    std::filesystem::remove(file);
+    std::mutex lock;
+    std::vector<std::string> asked;
+    int status = 200;
+    const auto web = [&](std::function<bool()>) -> qw::Web { return [&](const qw::WebAsk& a) { const std::lock_guard l(lock); asked.push_back(a.path + a.body); return qw::WebAnswer{status, "{}", "", ""}; }; };
+    const auto told = [](qw::Sharing& s) { for (;;) if (const std::string n = s.news(); !n.empty()) return n; };
+    { qw::Sharing s(file, web); assert(s.said() == qw::Sharing::Say::Unasked); s.send(r); s.answer(false); s.send(r); }
+    assert(asked.empty());  // nothing before a yes
+    { qw::Sharing s(file, web); assert(s.said() == qw::Sharing::Say::No); s.answer(true); s.send(r); }
+    assert(asked.size() == 1 && asked[0].rfind("/v1/report{\"id\":\"", 0) == 0);
+    const std::string id = asked[0].substr(17, 32);
+    status = 0;
+    { qw::Sharing s(file, web); assert(s.said() == qw::Sharing::Say::Yes); s.forget(); assert(told(s).find("could not") != std::string::npos); s.send(r); }
+    status = 200;
+    { qw::Sharing s(file, web); assert(s.said() == qw::Sharing::Say::No); s.forget(); assert(told(s).find("was deleted") != std::string::npos); s.answer(true); s.send(r); }
+    assert(asked.size() == 4 && asked[2] == "/v1/forget{\"id\":\"" + id + "\"}" && asked[3].find(id) == std::string::npos);
+    std::filesystem::remove(file);
 }
 
 static void testMoments() {
@@ -4278,6 +4312,7 @@ int main() {
     testHub();
     testLeague();
     testLeagueAccount();
+    testShare();
     testMoments();
     testLinkedFolders();
     testViewParts();

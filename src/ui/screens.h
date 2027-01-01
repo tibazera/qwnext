@@ -116,6 +116,7 @@ public:
     void setUpdate(const std::string& state, const std::string& version, const std::string& text, int percent);
     void setArtDownload(const std::string& state, int percent, bool visible, const std::string& size);  // size: of what is missing
     void setTestOffer(bool on);                          // the Home page asks whether to choose the graphics for this PC (video_test)
+    void setShare(int said);                             // hardware and fps sent to us: -1 no service, 0 not asked yet (Home asks), 1 yes, 2 no
     std::string presetName(const std::string& id) const;  // "7/8  High eyecandy"
     void setCamquake(bool here);                         // its models are there: without them the menu does not offer them
     void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it

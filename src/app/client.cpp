@@ -8,6 +8,7 @@
 // --timedemo plays --demo as fast as it can, one frame per distinct record time (ezQuake's and FTE's rule), then prints
 // the frame rate and the slowest frames and exits. --selftest is no benchmark: it resizes the window half way.
 #include <SDL3/SDL.h>
+#include "client/share.h"
 #include <SDL3/SDL_main.h>  // UTF-8 argv on Windows
 #include <SDL3/SDL_vulkan.h>
 #ifndef _WIN32
@@ -263,6 +264,12 @@ int main(int argc, char** argv) {
     };
     qw::LeagueAccount account(leagueSite, [leagueSite](std::function<bool()> stop) { return qw::webSite(leagueSite, std::move(stop)); }, leagueFile(), qw::measurePings);
     std::string leagueWho, leaguePass;  // typed on the page
+    // Hardware and fps, if the player agrees. Nothing is offered while there is no service to send it to.
+    const char* const shareTest = selftest > 0 || !pageName.empty() ? std::getenv("QWNEXT_CLOUD_TEST") : nullptr;
+    const std::string shareSite = shareTest ? shareTest : selftest > 0 || timedemo || !pageName.empty() ? "" : QWNEXT_CLOUD;
+    qw::Sharing sharing(shareTest ? configPath + ".share" : std::filesystem::path(leagueFile()).replace_filename("share.txt").string(), [shareSite](std::function<bool()> stop) { return qw::webSite(shareSite, std::move(stop)); });
+    qw::SpeedMeter speedMeter;
+    std::string speedMap;
     int leagueField = 1;
     unsigned accountSeen = 0;
     qw::LeagueState accountNow;
@@ -846,7 +853,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "league", "league_open", "league_list", "league_demo", "league_join", "league_login", "league_logout", "league_field", "league_want", "league_pool", "league_home", "league_cap", "league_search", "league_leave", "league_accept", "league_decline", "league_vote", "league_enter",
+        "share", "share_forget", "league", "league_open", "league_list", "league_demo", "league_join", "league_login", "league_logout", "league_field", "league_want", "league_pool", "league_home", "league_cap", "league_search", "league_leave", "league_accept", "league_decline", "league_vote", "league_enter",
         "ready", "notready", "break", "kill",
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
@@ -2626,6 +2633,11 @@ int main(int argc, char** argv) {
             else account.signInBy(w[1]);
         }
         else if (c == "league_logout") account.signOut();
+        else if (c == "share" && !shareSite.empty()) {  // share 0|1
+            if (w.size() == 2) sharing.answer(w[1] == "1"), screens->setShare(static_cast<int>(sharing.said()));
+            else console.print(sharing.said() == qw::Sharing::Say::Yes ? "Your hardware and fps are sent. \"share 0\" stops it, \"share_forget\" deletes it." : "Nothing is sent.");
+        }
+        else if (c == "share_forget" && !shareSite.empty()) sharing.forget(), screens->setShare(static_cast<int>(sharing.said()));
         else if (c == "league_field") leagueField = w.size() == 2 && w[1] == "2" ? 2 : 1;
         else if (c == "league_want") {  // league_want MODE: in or out of the search; one at least
             std::istringstream in(cvar("league_modes").value_or(""));
@@ -3920,6 +3932,7 @@ int main(int argc, char** argv) {
         std::error_code ec;
         screens->setTestOffer(!std::filesystem::exists(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", ec));
     }
+    if (!shareSite.empty()) screens->setShare(static_cast<int>(sharing.said()));
     std::optional<qw::FreezeWatch> freeze;
     if (selftest <= 0 && !timedemo && pageOut.empty()) freeze.emplace(qw::utf8Path(settingsPath).parent_path() / "freeze.txt");
     while (!quit) {
@@ -6627,6 +6640,20 @@ int main(int argc, char** argv) {
             const Now said = hasSource() ? trial->frame(SDL_GetTicksNS() / 1e9, worldUp && !assets->loading() && playing() && session->active()) : Now::Failed;
             if (said == Now::Try) runCommand({"gfx_preset", trial->preset()}), r->setVsync(false);
             else if (said != Now::Waiting) endTrial(said == Now::Failed);
+        }
+        if (!shareSite.empty()) {  // the speed of play, sent when it stops: with the menu open, or on another map
+            static uint64_t last = 0;
+            const uint64_t now = SDL_GetTicksNS();
+            const bool live = sharing.said() == qw::Sharing::Say::Yes && worldUp && !menu.open && !timedemo && (selftest > 0 || SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS);
+            if (live && last && assets->map() == speedMap) speedMeter.frame(static_cast<double>(now - last) / 1e6);
+            else if ((menu.open || !worldUp || assets->map() != speedMap) && speedMeter.worth()) {
+                qw::SpeedReport s{QWNEXT_VERSION, SDL_GetPlatform(), qw::cpuName(), r->gpuName(), settings.gfxPreset, speedMap, SDL_GetSystemRAM(), pw, ph, settings.renderScale, settings.maxFps, settings.vsync};
+                speedMeter.fill(s), speedMeter.clear(), speedMap.clear();
+                if (s.fps) sharing.send(s);
+            }
+            if (live && assets->map() != speedMap) speedMeter.clear(), speedMap = assets->map();
+            last = live ? now : 0;
+            if (const std::string told = sharing.news(); !told.empty()) menu.status = screens->translated(told), console.print(menu.status);
         }
         if (selftest <= 0 || capped) {  // under 600 fps for five seconds of play: a line in configs/slow-fps.txt says where the time went
             static struct { double at = 0, loop = 0, ui = 0, present = 0; unsigned n = 0; int lines = 0; } seen;

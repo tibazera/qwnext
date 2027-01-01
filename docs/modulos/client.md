@@ -560,3 +560,11 @@ Movimento da tela (`viewkick.h`, nomes e contas do ezQuake): `cl_rollangle`, `cl
 Aliases como `eyecandy` e `originalquake` usam nomes do ezQuake. Os que têm um igual aqui são traduzidos (`kSameHere`): `gl_externaltextures_world` (`r_newart_world`), `gl_loadlitfiles` (`r_colorlights`), `gl_anisotropy`, `gl_part_explosions|trails|gunshots|blood|telesplash` e `gl_lightning` (`fx_*`). Ligar algo que já está ligado não troca o visual escolhido.
 
 Os demais nomes `gl_`, `vid_`, `r_`, `scr_`, `hud_`, `con_`, `sys_` e `cl_` que não existem aqui (`graphicsName`) são ignorados em silêncio. Antes iam para o servidor como comando, e um alias mandava uns vinte de uma vez, o que conta como flood.
+
+## Hardware e fps enviados com permissão (`src/client/share.{h,cpp}`)
+
+`Sharing` guarda a resposta do jogador e faz os envios; `SpeedMeter` conta os quadros do jogo em 2000 faixas de 0,05 ms, sem pedir memória. Nada sai antes de um "Enviar" na Home. O trecho é enviado depois de pelo menos 1 minuto jogado, quando o menu abre ou o mapa muda, por outra linha. Vão: versão, sistema, processador, placa, memória, resolução, escala, gráficos, mapa, limite de fps, vsync, segundos, fps e 1% low.
+
+A resposta e o identificador sorteado ficam em `share.txt`, na pasta da sessão da QWLeague, e não na cfg: uma cfg é passada a outros, e a permissão não. Ajustes > Interface: "Ajudar com meu hardware e fps" e "Apagar o que já enviei". Comandos: `share [0|1]`, `share_forget`. Se não der para apagar na hora, o identificador fica guardado para tentar de novo.
+
+Sem endereço em `QWNEXT_CLOUD` nada disso aparece. O serviço está em `cloud/`. Testes: `testShare` e `cloud/test.mjs`.

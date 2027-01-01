@@ -299,6 +299,8 @@ const char* optionHint(const std::string& cmd) {
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, your account and its queue."},
+        {"share", "Graphics card, processor, memory, system, resolution, graphics, map and fps. No name, no server, no config. It helps us make the game faster."},
+        {"share_forget", "Deletes it from our service and sends nothing more."},
         {"league_alert", "With a sound, over whatever you are doing: a match not accepted in time counts against you."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
@@ -508,7 +510,8 @@ struct Screens::Impl {
     std::vector<std::string> bodies;
     bool museum = false;  // its map is here
     bool camquake = false;  // its models are here
-    bool testOffer = false;
+    bool testOffer = false, shareAsk = false;
+    int share = -1;
     std::string versionHere, versionThere, versionState;
     std::string updState, updVersion, updText;
     int updPercent = 0;
@@ -693,6 +696,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("watches", &m.watches);
     mc.Bind("game_row", &m.gameRow);
     mc.Bind("test_offer", &m.testOffer);
+    mc.Bind("share_ask", &m.shareAsk);
     mc.Bind("version_here", &m.versionHere);
     mc.Bind("version_there", &m.versionThere);
     mc.Bind("version_state", &m.versionState);
@@ -1306,6 +1310,10 @@ void Screens::setArtDownload(const std::string& state, int percent, bool visible
 void Screens::setTestOffer(bool on) {
     impl_->testOffer = on;
     impl_->menuModel.DirtyVariable("test_offer");
+}
+void Screens::setShare(int said) {
+    impl_->share = said;
+    sync(impl_->menuModel, "share_ask", impl_->shareAsk, said == 0);
 }
 std::string Screens::presetName(const std::string& id) const {
     for (size_t k = 0; k < std::size(kPresets); k++)
@@ -2094,6 +2102,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("cfgs", "Run a script (.cfg)", m.t("Type the name"), "", "edit exec"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
+            toggle("interface", "Help with my hardware and fps", "share", m.share == 1, "Sent", "Not sent"),
+            step("interface", "Delete what I have sent", m.t("Delete"), "", "share_forget"),
             step("interface", "Something is missing? Check the files", m.t("Repair"), "", "repair"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             pick("video", "How far the map is drawn", "r_farclip", qw::realOf(var("r_farclip").c_str()) >= 65536 ? "65536" : qw::realOf(var("r_farclip").c_str()) >= 32768 ? "32768" : "16384", {{"Normal", "16384"}, {"Huge maps", "32768"}, {"Farthest", "65536"}}),
@@ -2398,7 +2408,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
-            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cfg_folder", "cl_update", "update", "repair"}},
+            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cfg_folder", "cl_update", "update", "repair", "share", "share_forget"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};
         static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
             std::unordered_map<std::string, std::pair<size_t, size_t>> at;
@@ -2411,6 +2421,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"mundo", "Map and models"}, {"arsenal", "Weapons"}, {"efeitos", "Effects"}, {"hud", "HUD"}, {"placar", "Frags and scores"}, {"chat", "Messages"}, {"assistir", "Watch and demos"}, {"som", "Sound"},
             {"predicao", "Connection"}, {"interface", "Interface"}};
         std::vector<std::pair<std::pair<size_t, size_t>, Opt>> shown;
+        if (m.share < 0) std::erase_if(o, [](const Opt& row) { return row.cmd == "share" || row.inc.rfind("share", 0) == 0; });
         for (Opt& row : o) {
             if (row.cmd.empty()) {  // from the line it runs: "r_bloom 1", "edit team x", "capture +jump"
                 std::istringstream line(row.inc.empty() ? row.dec : row.inc);
