@@ -4234,6 +4234,14 @@ int main() {
     testSight();
     {  // the logo: always onward, once around, slower in front than at its edge
         for (int p = 0; p < 360; p++) assert(qw::logoTurn(static_cast<float>(p + 1)) > qw::logoTurn(static_cast<float>(p)));
+        float face[3] = {1, 0, 22}, foot[3] = {2, 3, -20}, hilt[3] = {-5, 9, 22}, ahead[3] = {1, 0, 0}, other[3] = {1, 0, 0};  // the head that looks at the mouse
+        assert(qw::headShare(face) > 0.99f && qw::headShare(foot) == 0 && qw::headShare(hilt) == 0);
+        qw::turnHead({90, 0}, face, ahead);
+        qw::turnHead({90, 30}, foot, other);
+        assert(std::abs(ahead[1] - 1) < 0.01f && std::abs(face[0] + 4) < 0.1f && std::abs(face[1] - 5) < 0.1f && foot[2] == -20 && other[0] == 1);
+        float down[3] = {1, 0, 0}, nose[3] = {1, 0, 22};
+        qw::turnHead({0, 30}, nose, down);
+        assert(down[2] < -0.49f && down[1] == 0);
         assert(qw::logoTurn(0) == 0 && std::abs(qw::logoTurn(360) - 360) < 0.01f && qw::logoTurn(10) < 5 && qw::logoTurn(95) - qw::logoTurn(85) > 12);
     }
     {  // a message in parts, each in the player's language; what is not known stays

@@ -121,7 +121,7 @@ std::optional<FigureBody> loadFigure(const Vfs& vfs, Renderer& r, const FigureLo
     return b;
 }
 
-void drawFigure(Overlay& out, const FigureBody& b, const std::vector<int>& textures, float x, float y, float w, float h, float turn, double time) {
+void drawFigure(Overlay& out, const FigureBody& b, const std::vector<int>& textures, float x, float y, float w, float h, float turn, double time, const Gaze& gaze) {
     const double at = std::fmod(std::max(time, 0.0) * 5, static_cast<double>(b.stands));
     const size_t f = std::min(static_cast<size_t>(at), b.stands - 1), g = (f + 1) % b.stands;
     const float mix = static_cast<float>(at - static_cast<double>(f)), a = turn * 3.14159265f / 180, c = std::cos(a), s = std::sin(a);
@@ -135,10 +135,12 @@ void drawFigure(Overlay& out, const FigureBody& b, const std::vector<int>& textu
         const uint32_t first = static_cast<uint32_t>(out.vertices.size());
         for (size_t i = 0; i < n; i++) {
             const MdlVertex& p = m.poses[f * n + i], &q = m.poses[g * n + i];
-            const float px = p.pos[0] + (q.pos[0] - p.pos[0]) * mix, py = p.pos[1] + (q.pos[1] - p.pos[1]) * mix, pz = p.pos[2] + (q.pos[2] - p.pos[2]) * mix;
-            const float near = px * c - py * s, side = px * s + py * c, size = scale * eye / (eye - near);
-            float k[3];
+            float at3[3], k[3];
+            for (int e = 0; e < 3; e++) at3[e] = p.pos[e] + (q.pos[e] - p.pos[e]) * mix;
             unpackNormal(p.normal, k);
+            if (!part && (gaze.left != 0 || gaze.down != 0)) turnHead(gaze, at3, k);
+            const float px = at3[0], py = at3[1], pz = at3[2];
+            const float near = px * c - py * s, side = px * s + py * c, size = scale * eye / (eye - near);
             const float nx = k[0] * c - k[1] * s, ny = k[0] * s + k[1] * c, nz = k[2];
             // A warm lamp in front, above and to the left; a cold one behind, for the edge; a little from everywhere.
             const float warm = std::max(0.0f, nx * 0.62f - ny * 0.45f + nz * 0.64f), cold = std::max(0.0f, -nx * 0.55f + ny * 0.75f + nz * 0.35f);
@@ -192,8 +194,22 @@ void Figure::draw(Overlay& out, const Vfs& vfs, Renderer& r, const FigureLook& l
         coming_ = std::async(std::launch::async, [vfs, &r, look] { return loadFigure(vfs, r, look); });  // a copy: the game's folder may change
     }
     const bool logo = !look.model.empty();
+    const float passed = static_cast<float>(std::clamp(time - last_, 0.0, 0.1));
     angle_ = turning ? std::fmod(angle_ + std::clamp(time - last_, 0.0, 0.1) * (logo ? 45 : 24), 360.0) : logo ? 0 : 25;
     last_ = time;
+    if (target_ && !logo) {
+        const float headX = x + w / 2, headY = y + h * 0.16f, away = h * 0.45f;  // how far before him the glass is
+        if (std::hypot((*target_)[0] - seen_[0], (*target_)[1] - seen_[1]) > 1) seen_ = *target_, still_ = time;
+        const bool idle = time - still_ > 6;  // nobody moves it: back to looking ahead
+        const float right = idle ? 0 : std::clamp(std::atan2((*target_)[0] - headX, away) * 57.29578f, -46.0f, 52.0f);
+        const float down = idle ? 0 : std::clamp(std::atan2((*target_)[1] - headY, away) * 57.29578f, -28.0f, 30.0f);
+        const auto ease = [&](float& v, float to, float speed) { v += (to - v) * (1 - std::exp(-speed * passed)); };
+        const float body = kRest + right * (right < 0 ? 0.6f : 0.3f);  // he stands turned to the right: to the left the body helps more
+        ease(yaw_, right, 9), ease(pitch_, down, 9), ease(body_yaw_, body, 3.5f);
+        arrived_ = body_ && std::abs(yaw_ - right) + std::abs(pitch_ - down) + std::abs(body_yaw_ - body) < 1;
+        if (body_) drawFigure(out, *body_, textures_, x, y, w, h, body_yaw_, time, {std::clamp(yaw_ - body_yaw_, -70.0f, 70.0f), pitch_});
+        return;
+    }
     if (body_) drawFigure(out, *body_, textures_, x, y, w, h, logo ? logoTurn(static_cast<float>(angle_)) : static_cast<float>(angle_), time);
 }
 

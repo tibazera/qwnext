@@ -928,6 +928,7 @@ int main(int argc, char** argv) {
     int hudFontSize = 0;
     std::vector<std::vector<qw::HudEdit::Change>> hudUndo;  // what each step replaced
     float mouseX = 0, mouseY = 0, hudScale = 1;             // the pointer in pixels; pixels of a 2D unit
+    if (const char* at = std::getenv("QWNEXT_TEST_POINTER")) std::sscanf(at, "%f,%f", &mouseX, &mouseY);  // a test window has no mouse of its own
     struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1, frameTime = 0, slowest = 0; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
     qw::WeaponOrder weaponOrder{2, 1};  // the last `weapon` list
     auto stats = [&]() -> const std::array<int, 32>& { static const std::array<int, 32> none{}; return session ? session->parser().stats : none; };
@@ -5744,7 +5745,7 @@ int main(int argc, char** argv) {
                 if (l.rfind("unknown command: bogus", 0) == 0) return true;
             return false;
         }();
-        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "league" ? browsed && !browser.busy() && !league.busy() && ++settled > 60 : pageName == "home" ? mapsListed && demosListed && !figure.loading() && !logo.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
+        const bool pageDone = !pageOut.empty() && (pageName == "servers" || pageName == "cast" ? browsed && !browser.busy() : pageName == "league" ? browsed && !browser.busy() && !league.busy() && ++settled > 60 : pageName == "home" ? mapsListed && demosListed && !figure.loading() && figure.settled() && !logo.loading() && ++settled > 30 : pageName == "jump" ? jumpsListed && ++settled > 3 : pageName == "demos" ? demosListed && (!demo || (seeker.of(demoFile) && ++settled > 3))
                                                        : pageName == "console" ? consoleDone && screens->consoleShown() : screens->page() == "settings" && (!settingsLook || (pageQuery.empty() && ++settled > 30)));
         if (settingsLook && settled == 5) screens->moveOption(1);  // as the down arrow does: selects the first row  // the colours of buttons fade in
         if (menu.open && (screens->page() == "servers" || screens->page() == "cast" || screens->page() == "league") && !browsed) act(qw::Menu::Action::Refresh);
@@ -6169,9 +6170,14 @@ int main(int argc, char** argv) {
                        overlay);
         if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h)) {
             qw::Assets::NewArt worn = art;
-            if (cvarInt("menu_player_ours") && !worn.body.starts_with("ranger-"))  // one of our new ones, whatever body the matches show
-                for (const char* ours : {"ranger-rune", "ranger-forge", "ranger-arena"})
-                    if (!worn.body.starts_with("ranger-") && std::any_of(bodies.begin(), bodies.end(), [&](const qw::WeaponSkin& b) { return b.id == ours; })) worn.body = ours;
+            if (const int who = cvarInt("menu_player_ours"); who > 0)  // one of ours, whatever body the matches show
+                for (const char* ours : {std::array{"ranger-rune", "ranger-rune", "ranger-forge", "ranger-arena", "ranger-remaster"}[std::min(who, 4)], "ranger-rune"})
+                    if (std::any_of(bodies.begin(), bodies.end(), [&](const qw::WeaponSkin& b) { return b.id == ours; })) {
+                        worn.body = ours;
+                        break;
+                    }
+            if (cvarInt("menu_player") == 3) figure.lookAt(ownPointer ? pointX * mouseScale : mouseX, ownPointer ? pointY * mouseScale : mouseY);
+            else figure.lookAhead();
             figure.draw(overlay, *vfs, *r, {worn, qw::colorPair(settings.topColor, settings.bottomColor), worn.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);
         }
