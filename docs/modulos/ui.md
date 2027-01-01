@@ -500,4 +500,4 @@ Os botões de uma linha ficam em colunas de 168dp, quatro por linha (`settings.r
 
 ## Comparação com o menu do ezQuake
 
-Em 31/12/2026, contra `src/menu_options.c` do unezQuake, sem contar 25 itens que não se aplicam (reiniciar o vídeo, Qizmo, modos do OpenGL antigo): 187 de 254 no menu (74
+Em 31/12/2026, contra `src/menu_options.c` do unezQuake, sem contar 25 itens que não se aplicam (reiniciar o vídeo, Qizmo, modos do OpenGL antigo): 187 de 254 no menu (74%), 29 só pelo console e 38 que não existem.
