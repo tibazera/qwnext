@@ -252,6 +252,15 @@ const char* optionHint(const std::string& cmd) {
         {"cl_weaponpreselect", "With the shot: the key only chooses, and the weapon comes when you fire. Dying before that drops the smaller one."},
         {"cl_weaponhide", "The shotgun or the axe comes back by itself, so a death does not drop your rocket launcher."},
         {"ignore_flood", "Hides a line that somebody repeats within ignore_flood_duration seconds."},
+        {"cl_fakename", "A short name that only your team reads before what you write. To go back to your own: cl_fakename \"\""},
+        {"w_switch", "The server does it, for weapons on the floor and in backpacks. Off, you choose with the keys."},
+        {"allow_scripts", "Keys and scripts that turn the view by themselves. Simple ones: no quick turns. Off: no quick looking up and down either."},
+        {"rate", "For a slow connection. Each server has its own limit too."},
+        {"cl_nolerp", "As it arrives shows each packet raw, in steps. Filled in moves smoothly from one to the next."},
+        {"cl_rollspeed", "The speed to the side at which the view leans all the way."},
+        {"scr_viewsize", "Elements placed on the bar or above it go along. In the console: sizeup and sizedown."},
+        {"scr_coloredtext", "Off, colored messages come in plain letters."},
+        {"exec", "Type the name of the file and press Enter. It is looked for in qwnext/configs, qwnext, qw and id1."},
         {"vid_flashonactivity", "While you are in another program: somebody wrote, or your match began."},
         {"texturepack", "Put each set in its own folder: qwnext/textures/packs/MAP/NAME, or packs/all/NAME for every map. What a set lacks comes from the choice above."},
         {"r_skyname", "A sky of pictures in place of clouds. More of them go in qwnext/env, six files each: NAMErt, NAMEbk, NAMElf, NAMEft, NAMEup and NAMEdn."},
@@ -1526,6 +1535,24 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (int rgb = -1; !known && Settings::parseRgb(now, rgb) && rgb >= 0) s.push_back({rgbCss(rgb), cmd + " \"" + now + "\"", true});
             return colors(tab, label, cmd.c_str(), std::move(s));
         };
+        const auto jolt = [&](const char* label, const char* cmd) {  // 100% is Quake's 0.6; any strength also turns the jolt on
+            const bool on = var("v_kicktime") != "0";
+            Opt b = bar("efeitos", label, cmd, on ? real(cmd) : 0, 1.2f, 0.6f);
+            if (!on) for (size_t i = 1; i < b.swatches.size(); i++) b.swatches[i].cmd += "; v_kicktime 0.5";
+            return b;
+        };
+        const auto gunPlace = [&](const char* label, int axis) {  // r_viewmodeloffset "right down forward"; shown with up as the positive side
+            float at[3] = {0, 0, 0};
+            std::sscanf(var("r_viewmodeloffset").c_str(), "%f %f %f", &at[0], &at[1], &at[2]);
+            for (float& v : at) v = v > -50 && v < 50 ? v : 0;
+            const float sign = axis == 1 ? -1.f : 1.f;
+            const auto to = [&](float by) {
+                float v[3] = {at[0], at[1], at[2]};
+                v[axis] = std::clamp(v[axis] + by * sign, -20.0f, 20.0f);
+                return "r_viewmodeloffset \"" + num(v[0], "%g") + " " + num(v[1], "%g") + " " + num(v[2], "%g") + "\"";
+            };
+            return step("efeitos", label, num(at[axis] * sign + 0.f, "%g"), to(-1), to(1));
+        };
         const std::string none = "transparent";  // drawn as an empty box: no colour of our own
         auto teamColors = [&](const std::string& cmd, int now) {
             std::vector<Swatch> s = quakeColors(now >= 0 && topOf(now) == bottomOf(now) ? topOf(now) : -1, [&](int c) { return cmd + " " + std::to_string(c); });
@@ -1555,6 +1582,25 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             colors("jogador", "Shirt color", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
             colors("jogador", "Pants color", "color", quakeColors(settings.bottomColor, [&](int c) { return "color " + std::to_string(settings.topColor) + " " + std::to_string(c); })),
             step("jogador", "Rules (ruleset)", settings.ruleset, "ruleset " + cycle(rulesetNames(), settings.ruleset, -1), "ruleset " + cycle(rulesetNames(), settings.ruleset, 1)),
+            step("jogador", "Name in team messages", var("cl_fakename").empty() ? m.t("My own name") : var("cl_fakename"), "", "edit cl_fakename " + var("cl_fakename")),
+            pick("jogador", "After that name", "cl_fakename_suffix", "\"" + var("cl_fakename_suffix") + "\"", {{"name: text", "\": \""}, {"name> text", "\"> \""}, {"name - text", "\" - \""}, {"name text", "\" \""}}),
+            [&] {
+                const auto info = [&](const char* n) { const auto it = settings.info.find(n); return it == settings.info.end() ? std::string() : it->second; };
+                Opt g = pick("jogador", "How death messages speak of me", "setinfo gender", info("gender"), {{"Not said", "\"\""}, {"He", "m"}, {"She", "f"}, {"It", "n"}});
+                if (info("gender").empty()) g.swatches[0].on = true;
+                g.cmd = "gender";
+                return g;
+            }(),
+            [&] {  // the same two values as ezQuake's menu, for a weapon found and for one in a backpack
+                const auto most = [&](const char* n) { const auto it = settings.info.find(n); return it == settings.info.end() ? 8 : std::atoi(it->second.c_str()); };
+                const int gun = most("w_switch"), pack = most("b_switch");
+                const bool on = gun > 2 || !gun || pack > 2 || !pack;
+                return words("controles", "Switch to a better weapon when I take it", "w_switch", {{"transparent", "w_switch 8; b_switch 8", on, m.t("On")}, {"transparent", "w_switch 1; b_switch 1", !on, m.t("Off")}});
+            }(),
+            pick("controles", "Movement scripts", "allow_scripts", var("allow_scripts"), {{"Off", "0"}, {"Simple ones", "1"}, {"All", "2"}}),
+            step("controles", "Mouse left and right", num(settings.mYaw, "%.3g"), "m_yaw " + num(std::max(0.001f, settings.mYaw - 0.001f), "%.3g"), "m_yaw " + num(settings.mYaw + 0.001f, "%.3g")),
+            pick("jogador", "Most the server may send a second", "rate", var("rate"), {{"10 KB", "10000"}, {"25 KB", "25000"}, {"50 KB", "50000"}, {"100 KB", "100000"}}),
+            toggle("predicao", "Movement between two packets", "cl_nolerp", settings.noLerp, "As it arrives", "Filled in"),
             toggle("jogador", "Look for the best route when connecting", "cl_portpingprobe_enable", var("cl_portpingprobe_enable") != "0", "On", "Off"),
             pick("jogador", "Network port of this computer", "cl_net_clientport", var("cl_net_clientport"), {{"Automatic", "0"}, {"27001", "27001"}, {"27005", "27005"}}),
             toggle("jogador", "Go through proxies when that is faster", "cl_bestroute", var("cl_bestroute") != "0", "On", "Off"),
@@ -1596,6 +1642,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             power("Enemy skin with quad", "enemyquadskin"),
             power("Team skin with pentagram", "teampentskin"),
             power("Enemy skin with pentagram", "enemypentskin"),
+            power("Team skin with both", "teambothskin"),
+            power("Enemy skin with both", "enemybothskin"),
             toggle("time", "Player skins", "noskins", settings.noSkins, "Off (noskins)", "On"),
             // from the prettiest to the plainest
             step("video", "Choose for this PC", m.t("Test"), "", "video_test"),
@@ -1755,6 +1803,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("efeitos", "Jolt when hurt", "v_kicktime", {
                 {"transparent", "v_kicktime 0", var("v_kicktime") == "0", m.t("Off")},
                 {"transparent", "v_kicktime 0.5; v_kickroll 0.6; v_kickpitch 0.6", var("v_kicktime") != "0", m.t("As in Quake")}}),
+            pick("efeitos", "Lean: how soon", "cl_rollspeed", var("cl_rollspeed"), {{"At a slow step", "100"}, {"As in Quake", "200"}, {"At full speed", "320"}}),
+            jolt("Jolt when hurt: up and down", "v_kickpitch"),
+            jolt("Jolt when hurt: to the sides", "v_kickroll"),
+            gunPlace("Weapon: left and right", 0),
+            gunPlace("Weapon: down and up", 1),
+            gunPlace("Weapon: back and forward", 2),
             pick("efeitos", "Explosions", "r_explosiontype", var("r_explosiontype"), {{"Full", "0"}, {"Big", "7"}, {"Green", "8"}, {"Fireball only", "1"}, {"Sparks only", "9"}, {"Teleport splash", "2"}, {"Small", "3"}, {"Blood", "4"}, {"Gunshots", "5"}, {"Blob", "6"}, {"None", "10"}}),
             bar("efeitos", "Flash when you take damage", "v_damagecshift", real("v_damagecshift"), 0.5f, 0.5f),
             bar("efeitos", "Flash when you take an item", "cl_bonusflash", real("cl_bonusflash"), 1),
@@ -1835,6 +1889,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Teammate in the crosshair", "cl_autoshownick", var("cl_autoshownick"), {{"Off", "0"}, {"Name and health", "1"}, {"Short", "2"}}),
             toggle("hud", "Over teammates in a match", "scr_autoid_ingame", var("scr_autoid_ingame") == "1", "Shown", "Hidden"),
             pick("hud", "Size of the frag list", "r_tracker_scale", var("r_tracker_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.4"}, {"Huge", "2"}}),
+            pick("hud", "Frags in the list", "r_tracker_frags", var("r_tracker_frags"), {{"None", "0"}, {"Only mine", "1"}, {"Everyone's", "2"}}),
+            pick("hud", "Most lines in the frag list", "r_tracker_messages", var("r_tracker_messages"), {{"4", "4"}, {"8", "8"}, {"12", "12"}, {"20", "20"}}),
+            pick("hud", "Each frag stays for", "r_tracker_time", var("r_tracker_time"), {{"2 s", "2"}, {"4 s", "4"}, {"6 s", "6"}, {"10 s", "10"}}),
+            pick("hud", "Room for Quake's bar (ezQuake elements)", "scr_viewsize", var("scr_viewsize").empty() ? "100" : var("scr_viewsize"), {{"Whole bar", "100"}, {"Without ammo", "110"}, {"None", "120"}}),
             toggle("hud", "Newest frag", "r_tracker_reverse", var("r_tracker_reverse") != "0", "On top", "At the bottom"),
             toggle("hud", "Weapon in the frag list", "r_tracker_weapon_first", var("r_tracker_weapon_first") != "0", "Before the names", "Between the names"),
             tints("hud", "Color of our frags", "r_tracker_color_myfrag"),
@@ -1892,6 +1950,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Messages of spectators", "ignore_spec", var("ignore_spec"), {{"Shown", "0"}, {"Hidden when I play", "1"}, {"Always hidden", "2"}}),
             pick("interface", "Messages of opponents", "ignore_opponents", var("ignore_opponents"), {{"Shown", "0"}, {"Hidden", "1"}}),
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
+            pick("interface", "The same message counts as again within", "ignore_flood_duration", var("ignore_flood_duration"), {{"2 s", "2"}, {"4 s", "4"}, {"10 s", "10"}, {"30 s", "30"}}),
+            toggle("interface", "Colors in messages I read", "scr_coloredtext", var("scr_coloredtext") != "0", "On", "Off"),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
             toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
             pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
@@ -1917,6 +1977,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("cfgs", "Import from ezQuake or unezQuake", m.t("Choose the file"), "", "cfg_import"),
             [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
             step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
+            step("cfgs", "Run a script (.cfg)", m.t("Type the name"), "", "edit exec"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             step("interface", "Something is missing? Check the files", m.t("Repair"), "", "repair"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
@@ -1940,6 +2001,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Save the console of each match", "match_auto_logconsole", var("match_auto_logconsole") != "0", "On", "Off"),
             toggle("interface", "Also when spectating", "match_auto_spectating", var("match_auto_spectating") != "0", "On", "Off"),
             step("interface", "Folder for the demos", var("demo_dir").empty() ? "qwnext/demos" : var("demo_dir"), "", "edit demo_dir " + var("demo_dir")),
+            step("interface", "Folder for the screenshots", var("sshot_dir").empty() ? "qwnext/screenshots" : var("sshot_dir"), "", "edit sshot_dir " + var("sshot_dir")),
+            step("interface", "Folder for the saved consoles", var("log_dir").empty() ? "qwnext/logs" : var("log_dir"), "", "edit log_dir " + var("log_dir")),
             step("interface", "On-screen messages (seconds)", std::to_string(settings.notifyTime), "con_notifytime " + std::to_string(std::max(1, settings.notifyTime - 1)),
                  "con_notifytime " + std::to_string(std::min(20, settings.notifyTime + 1))),
             step("interface", "On-screen messages (lines)", std::to_string(settings.notifyLines), "_con_notifylines " + std::to_string(std::max(0, settings.notifyLines - 1)),
@@ -1973,6 +2036,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 for (const int n : {50, 75, 100, 150, 200, 300}) s.push_back({"transparent", "crosshairsize " + num(static_cast<float>(n) / 100, "%.2f"), std::lround(settings.crossSize * 100) == n, std::to_string(n) + "%"});
                 return s;
             }()),
+            bar("mira", "Crosshair opacity", "crosshairalpha", real("crosshairalpha"), 1),
             words("mira", "Built crosshair", "crosshairvec", [&] {  // the shapes to start from; the rows below change any of them
                 static const std::pair<const char*, std::vector<const char*>> kShapes[] = {  // lines, gap, thickness, dot, ring, inner ring, rotate, segments, segment gap, segment rotate
                     {"", {"0.4", "0.2", "0.125", "0", "0", "0", "0", "0", "0.4", "0"}}, {"", {"0.4", "0.3", "0.125", "0.2", "0", "0", "0", "0", "0.4", "0"}},
@@ -2102,7 +2166,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"Rocket launcher", "impulse 7"}, {"Lightning gun", "impulse 8"}, {"Next weapon", "impulse 10"}, {"Previous weapon", "impulse 12"},
             {"Zoom (hold)", "+zoom"}, {"Walk (hold)", "+speed"}, {"Turning keys and mouse go sideways (hold)", "+strafe"}, {"Scoreboard (hold)", "+showscores"}, {"Chat", "messagemode"}, {"Team chat", "messagemode2"},
             {"Turn left", "+left"}, {"Turn right", "+right"}, {"Look up", "+lookup"}, {"Look down", "+lookdown"}, {"Look straight ahead", "centerview"}, {"Jump / swim up", "+moveup"}, {"Swim down", "+movedown"},
-            {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
+            {"Console", "toggleconsole"}, {"Screenshot", "screenshot"}, {"Reconnect", "reconnect"}, {"Pause", "pause"}, {"Leave the server or the demo", "disconnect"}, {"Quit the game", "quit"}, {"Sound on and off", "mutesound"}, {"Respawn (kill)", "kill"}, {"Ready", "ready"}, {"Break", "break"},
             {"Team: report status", "tp_msgreport"}, {"Team: item taken", "tp_msgtook"}, {"Team: lost the place", "tp_msglost"}, {"Team: point at", "tp_msgpoint"},
             {"Team: safe", "tp_msgsafe"}, {"Team: help", "tp_msghelp"}, {"Team: coming", "tp_msgcoming"}, {"Team: I need", "tp_msgneed"}, {"Team: enemy powerup", "tp_msgenemypwr"},
             {"Team: yes", "tp_msgyesok"}, {"Team: get quad", "tp_msggetquad"}, {"Team: get pentagram", "tp_msggetpent"}, {"Team: quad is dead", "tp_msgquaddead"},
@@ -2157,15 +2221,15 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // its command, whatever section it was made for; "*" takes those of the section that are named nowhere.
         struct Block { const char *tab, *title; std::vector<std::string> cmds; };
         static const std::vector<Block> kBlocks = {
-            {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "*"}},
-            {"jogador", "", {"name", "team", "color", "skin", "*"}},
-            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_pitch", "m_accel", "mouse_test", "m_hz"}},
+            {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "exec", "*"}},
+            {"jogador", "", {"name", "team", "color", "skin", "cl_fakename", "cl_fakename_suffix", "*"}},
+            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_yaw", "m_pitch", "m_accel", "mouse_test", "m_hz"}},
             {"controles", "Moving", {"cl_run", "+forward", "+back", "+moveleft", "+moveright", "+jump", "+speed", "+moveup", "+movedown"}},
-            {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe"}},
-            {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "kill", "reconnect", "screenshot", "toggleconsole"}},
+            {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe", "w_switch"}},
+            {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "pause", "kill", "reconnect", "disconnect", "quit", "screenshot", "toggleconsole", "mutesound"}},
             {"controles", "Messages to the team", {"tp_msgreport", "tp_msgtook", "tp_msglost", "tp_msgpoint", "tp_msgsafe", "tp_msghelp", "tp_msgcoming", "tp_msgneed", "tp_msgenemypwr", "tp_msgyesok", "tp_msggetquad", "tp_msggetpent", "tp_msgquaddead", "tp_msgutake", "tp_msgwaiting", "tp_msgslipped", "tp_msgreplace", "tp_msgtrick"}},
             {"controles", "Other keys", {"*", "+left", "+right", "+lookup", "+lookdown", "centerview", "+strafe"}},
-            {"controles", "Fine points", {"cl_smartjump", "cl_smartspawn", "cl_socd", "cl_safestrafe", "sys_disablewinkeys", "sys_disable_alt_enter"}},
+            {"controles", "Fine points", {"cl_smartjump", "cl_smartspawn", "cl_socd", "cl_safestrafe", "allow_scripts", "sys_disablewinkeys", "sys_disable_alt_enter"}},
             {"mira", "", {"*"}},
             {"time", "Model colors", {"teamcolor", "enemycolor", "r_teamskincolor", "r_enemyskincolor", "r_skincolormode", "r_fullbrightskins"}},
             {"time", "Skins", {"noskins", "teamforceskins", "enemyforceskins", "*"}},
@@ -2181,42 +2245,42 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"mundo", "Water, sky and fog", {"r_refraction", "r_wateralpha", "v_contentblend", "r_fastturb", "gl_caustics", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_underwatercolor", "r_sky3d", "r_skyname", "r_fastsky", "r_skycolor", "gl_weather_rain", "r_fx_fog", "r_fx_fog_density", "r_fx_fog_color_air"}},
             {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
             {"arsenal", "Look of the weapons", {"*"}},
-            {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
+            {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "r_viewmodeloffset", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
             {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
             {"arsenal", "Shots in flight", {"cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
             {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
             {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
             {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
             {"efeitos", "Quad and pentagram", {"gl_powerupshells", "gl_powerupshells_weapon", "r_powerupglow_scale"}},
-            {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "cl_bob", "cl_rollangle", "v_viewheight"}},
+            {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "v_kickpitch", "v_kickroll", "cl_bob", "cl_rollangle", "cl_rollspeed", "v_viewheight"}},
             {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
             {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},
-            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "hud_pictures", "hud_editor"}},
+            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "hud_pictures", "hud_editor", "scr_viewsize"}},
             {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
             {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
             {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
-            {"placar", "Frag list", {"r_tracker_scale", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
+            {"placar", "Frag list", {"r_tracker_frags", "r_tracker_messages", "r_tracker_time", "r_tracker_scale", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
             {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
-            {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood"}},
-            {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "ignore_no_weapon", "ignore_not_enough_ammo"}},
+            {"chat", "Whose messages you see", {"ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_flood", "ignore_flood_duration"}},
+            {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "scr_coloredtext", "ignore_no_weapon", "ignore_not_enough_ammo"}},
             {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
             {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "cl_multiview", "gl_spec_xray"}},
             {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
-            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir"}},
+            {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir", "log_dir"}},
             {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
             {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "*"}},
             {"predicao", "Shown at once, without waiting for the server", {"cl_nopred", "cl_nopred_weapon", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_explosions", "cl_predict_weaponsound", "cl_predict_sound", "cl_predict_knockback", "cl_predict_teleport", "cl_predict_hook"}},
-            {"predicao", "Other players", {"cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
-            {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "cl_delay_packet_target", "cl_net_clientport"}},
+            {"predicao", "Other players", {"cl_nolerp", "cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
+            {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "rate", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
             {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
             {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update", "repair"}},
-            {"interface", "Files and links", {"sshot_format", "sshot_autoname", "register_qwurl_protocol", "*"}}};
+            {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};
         static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
             std::unordered_map<std::string, std::pair<size_t, size_t>> at;
             for (size_t i = 0; i < kBlocks.size(); i++)
@@ -2449,7 +2513,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "rtc", m.rtc, rtc);
         static const char* const kCross[] = {"", "+", "\u2022", "\u25CB"};
         sync(m.hudModel, "crosssize", m.crossSize, std::to_string(std::lround(22 * std::clamp(settings.crossSize, 0.2f, 10.0f))) + "dp");
-        sync(m.hudModel, "crosscolor", m.crossColor, settings.crossColor > 5 ? rgbCss(settings.crossColor) : std::string(kCrossColor[settings.crossColor]));
+        {
+            std::string css = settings.crossColor > 5 ? rgbCss(settings.crossColor) : std::string(kCrossColor[settings.crossColor]);
+            const float own = css.size() == 9 ? static_cast<float>(std::strtol(css.c_str() + 7, nullptr, 16)) : 255.0f;  // #rrggbbaa
+            char seen[4];
+            std::snprintf(seen, sizeof seen, "%02x", static_cast<unsigned>(own * std::clamp(qw::realOf(var("crosshairalpha").c_str()), 0.0f, 1.0f) + 0.5f) & 255u);
+            sync(m.hudModel, "crosscolor", m.crossColor, css.substr(0, 7) + seen);
+        }
         sync(m.hudModel, "cross", m.cross, std::string(menu.open || hud->crossDrawn ? "" : kCross[std::clamp(settings.crosshair, 0, 3)]));
         sync(m.hudModel, "state", m.state, hud->state);
         {

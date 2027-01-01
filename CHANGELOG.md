@@ -2,7 +2,12 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
-## Unreleased
+## 0.1.10
+
+**New**
+
+- Settings: what only the console could change now has a row. Among them: the name in team messages, skins with quad and pentagram together, the place of the weapon in hand, the opacity of the crosshair, what the frag list shows and for how long, the connection rate, weapon switching, the folders of screenshots and logs, and keys to pause, leave, quit and mute.
+- The opacity of the crosshair works on the simple crosshairs too, not only on pictures.
 
 **Fixed**
 

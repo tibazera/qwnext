@@ -2884,7 +2884,7 @@ int main(int argc, char** argv) {
             swallowText = true;  // the key's own character
         } else if (c == "edit") {  // menu rows for text values: open the console with the command and its value typed
             console.open = true;
-            console.write(rest());
+            console.write(rest() + (w.size() == 2 ? " " : ""));
         } else if (c == "fullscreen") { if (toggleWanted(settings.fullscreen)) act(qw::Menu::Action::ToggleFullscreen); }
         else if (c == "hud") { if (toggleWanted(settings.showHud)) act(qw::Menu::Action::ToggleHud); }
         else if (c == "vid_framebuffer_scale") {  // ezQuake: a factor (0.25 .. 2); QWNext keeps 25 .. 200 percent

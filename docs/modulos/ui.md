@@ -500,4 +500,4 @@ Os botões de uma linha ficam em colunas de 168dp, quatro por linha (`settings.r
 
 ## Comparação com o menu do ezQuake
 
-Em 31/12/2026, contra `src/menu_options.c` do unezQuake, sem contar 25 itens que não se aplicam (reiniciar o vídeo, Qizmo, modos do OpenGL antigo): 187 de 254 no menu (74%), 29 só pelo console e 38 que não existem.
+Contra `src/menu_options.c` do unezQuake, sem contar 25 itens que não se aplicam (reiniciar o vídeo, Qizmo, modos do OpenGL antigo), são 254 itens. Em 31/12/2026: 187 no menu (74%), 29 só pelo console e 38 que não existem. Na 0.1.10 os 29 do console entraram no menu: 216 de 254 (85%). `gl_textureless` não ganhou linha própria: é "Without textures: All" com a primeira cor de pisos e paredes. A meta é cobrir os 254, refeitos do nosso jeito.
