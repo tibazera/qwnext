@@ -20,7 +20,6 @@ body { background-color: #05070d; color: #eaf6ff; font-size: 15dp; }
 #floor { decorator: linear-gradient(to bottom, #04060c86 0%, #04060c00 16%, #04060c36 42%, #04060ce5 100%); }
 
 #brand { position: absolute; left: 3.33%; top: 13dp; width: 162dp; height: 62dp; decorator: image(../../logo.png contain); }
-#brand.model { decorator: image(../../logo-next.png contain); }
 nav { display: flex; position: absolute; left: 3.33%; margin-left: 212dp; top: 19dp; }
 tab { display: block; padding: 10dp 18dp; margin-right: 6dp; cursor: pointer; border-radius: 4dp;
       font: bold 17dp Oxanium; letter-spacing: 1dp; text-transform: uppercase; color: #9bb2c5; }
@@ -87,7 +86,7 @@ sec.on { background-color: #00e5ff; color: #041820; }
 <div id="glow" class="layer"></div>
 <div id="shade" class="layer"></div>
 
-<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<div id="brand" aria-label="QWNEXT"></div>
 
 <nav>
   <tab data-class-active="page == 'home'" data-event-click="page = 'home'">⁡Home</tab>

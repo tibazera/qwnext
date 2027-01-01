@@ -267,7 +267,6 @@ const char* optionHint(const std::string& cmd) {
         {"scr_scoreboard_afk", "In the scoreboard: (chat) has the console, the menu or a message open, (afk) is in another window."},
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
-        {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, and joining a match found on the site."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
@@ -515,7 +514,7 @@ struct Screens::Impl {
     std::string conInput, conAfter;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    bool myPlayer = true, logoModel = false;
+    bool myPlayer = true;
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
@@ -820,7 +819,6 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("maps_more", &m.mapsMore);
     mc.Bind("me", &m.me);
     mc.Bind("my_player", &m.myPlayer);
-    mc.Bind("logo_model", &m.logoModel);
     mc.Bind("my_team", &m.myTeam);
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
@@ -1881,7 +1879,6 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "The same message again and again", "ignore_flood", var("ignore_flood"), {{"Shown", "0"}, {"Hidden", "1"}, {"Hidden, team too", "2"}}),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
             toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
-            pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
                  {{"Axe", "axe"}, {"SG", "sg"}, {"SSG", "ssg"}, {"NG", "ng"}, {"SNG", "sng"}, {"GL", "gl"}, {"RL", "rl"}, {"LG", "lg"}}),
@@ -2196,7 +2193,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"predicao", "Other players", {"cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
-            {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
@@ -3101,20 +3098,6 @@ bool centre(Rml::Element* e, float& x, float& y) {
     return true;
 }
 }  // namespace
-
-bool Screens::logoBox(float& x, float& y, float& side) const {
-    if (!impl_->menuDoc->IsVisible() || impl_->artVisible || !impl_->updState.empty()) return false;
-    Rml::Element* e = impl_->menuDoc->GetElementById("brand");
-    if (!e) e = impl_->menuDoc->GetElementById("logo");
-    if (!e || !e->IsVisible(true)) return false;
-    const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
-    constexpr float kAspect = 2.6f;  // of logo.png and logo-next.png (tools/art/logo.py)
-    side = std::min(size.y, size.x / kAspect);
-    x = p.x + (size.x - side * kAspect) / 2, y = p.y + (size.y - side) / 2;
-    return side > 8;
-}
-
-void Screens::setLogoModel(bool on) { sync(impl_->menuModel, "logo_model", impl_->logoModel, on); }
 
 bool Screens::figureBox(float& x, float& y, float& w, float& h) const {
     if (impl_->artVisible || !impl_->updState.empty()) return false;

@@ -22,7 +22,6 @@ body { font-size: 16dp; color: #eef1f6; }
 #floor { decorator: linear-gradient(to bottom, #05060800 55%, #050608e8 100%); }
 
 #brand { position: absolute; left: 72dp; top: 24dp; width: 234dp; height: 90dp; decorator: image(../../logo.png contain); }
-#brand.model { decorator: image(../../logo-next.png contain); }
 
 nav { position: absolute; left: 48dp; top: 150dp; width: 290dp; display: block; }
 tab { display: block; position: relative; padding: 6dp 16dp 6dp 22dp; margin-bottom: 4dp; font-family: Oxanium; font-weight: bold;
@@ -58,7 +57,9 @@ card { display: block; position: relative; padding: 12dp 16dp 12dp 20dp; margin-
        background-color: #ffffff0c; border: 1dp #ffffff10; transition: background-color 0.12s linear-in-out; }
 card:hover { background-color: #ff8c1a1c; border-color: #ff8c1a70; }
 card.live { border-color: #ff3b3b60; }
-
+
+
+
 
 /* Servidores (rml/servers.rml): this theme's accent */
 #svpage, #cfgpage, #dmpage, #jppage, #ctpage, #lgpage, #hmpage { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
@@ -84,7 +85,7 @@ sec.on { background-color: #ff8c1a; color: #140800; }
 <div id="shade" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<div id="brand" aria-label="QWNEXT"></div>
 
 
 <nav>

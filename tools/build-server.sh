@@ -22,6 +22,8 @@ done
 cp -r ktx/resources/example-configs/ktx/. "$out/qwnext-ktx/"
 cp b_ktx/qwprogs.* "$out/qwnext-ktx/"
 cp "$here/server.cfg" "$out/qwnext-ktx/server.cfg"
+mkdir -p "$out/qwnext-ktx/configs/usermodes"
+for map in maphub_next maphub_v2; do cp "$here/server-maphub.cfg" "$out/qwnext-ktx/configs/usermodes/$map.cfg"; done
 cp ktx/LICENSE.md "$out/LICENSE-ktx.md"
 printf 'KTX https://github.com/QW-Group/ktx %s\nBuilt by tools/build-server.sh of QWNext. The server, MVDSV, is inside qwnext.exe.\n' $ktx > "$out/SOURCE.txt"
 ls -la "$out"

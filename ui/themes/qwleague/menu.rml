@@ -37,8 +37,7 @@ body { background-color: #08080a80; color: #ededee; font-size: 15dp; }
 
 /* The bar at the top */
 #top { position: absolute; left: 0; right: 0; top: 0; height: 64dp; background-color: #09090af4; }
-#brand { position: absolute; left: 28dp; top: 9dp; width: 118dp; height: 46dp; decorator: image(../../logo.png contain); }
-#brand.model { decorator: image(../../logo-next.png contain); }
+#brand { position: absolute; left: 28dp; top: 3dp; width: 150dp; height: 58dp; decorator: image(../../logo.png contain); }
 nav { position: absolute; left: 0; right: 0; top: 0; height: 80dp; display: flex; }
 .nl, .nr { display: flex; flex: 1 1 0; min-width: 0; height: 64dp; }
 .nl { justify-content: flex-end; }
@@ -222,7 +221,7 @@ icon.i-down { decorator: image(i-down contain); }
 <div id="floor" class="layer"></div>
 
 <div id="top"></div>
-<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<div id="brand" aria-label="QWNEXT"></div>
 <nav>
   <div class="nl">
     <tab data-class-active="page == 'home'" data-event-click="page = 'home'">Home</tab>

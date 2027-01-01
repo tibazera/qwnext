@@ -18,9 +18,8 @@ body { background-color: #0b0e13; color: #eef1f6; font-size: 15dp; }
 #shade { background-color: #080b12ec; }
 #glow { decorator: radial-gradient(ellipse at 48% 52%, #81392950 0%, #10131a00 54%); }
 #floor { decorator: linear-gradient(to bottom, #070910c0 0%, #07091000 40%, #070910c8 100%); }
-#brand { position: absolute; left: 3%; top: 11dp; width: 134dp; height: 52dp; decorator: image(../../logo.png contain); }
-#brand.model { decorator: image(../../logo-next.png contain); }
-nav { position: absolute; left: 3%; right: 3%; top: 0; margin-left: 168dp; height: 74dp; display: flex; }
+#brand { position: absolute; left: 3%; top: 8dp; width: 150dp; height: 58dp; decorator: image(../../logo.png contain); }
+nav { position: absolute; left: 3%; right: 3%; top: 0; margin-left: 184dp; height: 74dp; display: flex; }
 tab { flex: 1; display: block; text-align: center; white-space: nowrap; font: bold 17dp Oxanium; line-height: 72dp;
       color: #acb2be; cursor: pointer; border-bottom: 2dp #ffffff15; }
 tab:hover { color: white; background-color: #ffffff08; }
@@ -84,7 +83,7 @@ sec.on { background-color: #ef513c; color: #ffffff; }
 <div id="glow" class="layer"></div>
 <div id="floor" class="layer"></div>
 
-<div id="brand" data-class-model="logo_model" aria-label="QWNEXT"></div>
+<div id="brand" aria-label="QWNEXT"></div>
 <nav>
   <tab data-class-active="page == 'home'" data-event-click="page = 'home'">⁡Home</tab>
   <tab data-class-active="page == 'servers'" data-event-click="page = 'servers'">⁡Play</tab>
