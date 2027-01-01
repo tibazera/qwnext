@@ -52,7 +52,8 @@ const Rack* rackOf(const std::string& id) {
 }
 std::string skinsOf(const std::string& model) { return model == kPlayerModel ? "player" : weaponOf(model); }
 std::vector<int> looksOf(const std::string& model, const Gallery& g) {
-    std::vector<int> arts = model == kPlayerModel ? std::vector<int>{kArtQuake} : std::vector<int>{kArtQuake, kArtNquake, kArtCamquake, kArtRemaster};
+    std::vector<int> arts = {kArtQuake, kArtNquake, kArtCamquake};
+    if (model != kPlayerModel && model != kBolt) arts.push_back(kArtRemaster);  // our player is one of the bodies
     if (model == kBolt) arts.push_back(kArtNew);  // our own lightning
     if (const auto s = g.skins.find(skinsOf(model)); s != g.skins.end())
         for (size_t i = 0; i < std::min(kGallerySkins, s->second.size()); i++) arts.push_back(kArtSkin + static_cast<int>(i));
@@ -62,20 +63,33 @@ bool there(const Gallery& g, const std::string& model, int art) {
     if (model == kBolt) return art == kArtQuake || art == kArtNew;
     return art == kArtQuake || g.have.contains(model + "|" + std::to_string(art));
 }
-// What hangs side by side: the looks of one thing, Quake's, remastered and new above, the skins of the arsenal under them.
-struct Line { const Item* item; std::vector<int> columns; };
+// What hangs side by side. The looks are always in the same columns, there or not: Quake's, nQuake, camQuake and ours (of the
+// player: our bodies). The skins of the arsenal hang under them, in the same columns.
+constexpr size_t kColumns = 4;
+struct Line { const Item* item; std::vector<int> columns; size_t first = 0; };  // first: the column it starts at
 std::vector<Line> linesOf(const Rack& r, const Gallery& g) {
-    std::vector<int> looks[2];  // a look that no row has takes no place
+    std::vector<int> skins;  // one that no row has takes no place
     for (const Item& it : r.rows)
         for (const int art : looksOf(it.model, g))
-            if (auto& l = looks[art >= kArtSkin && it.model != std::string(kPlayerModel)]; there(g, it.model, art) && std::find(l.begin(), l.end(), art) == l.end()) l.push_back(art);
+            if (art >= kArtSkin && there(g, it.model, art) && std::find(skins.begin(), skins.end(), art) == skins.end()) skins.push_back(art);
+    std::sort(skins.begin(), skins.end());
     std::vector<Line> out;
-    for (const Item& it : r.rows)
-        for (const int skins : {1, 0}) {
-            std::sort(looks[skins].begin(), looks[skins].end());
-            if (std::any_of(looks[skins].begin(), looks[skins].end(), [&](int art) { return there(g, it.model, art) && (art < kArtSkin || g.skins.contains(skinsOf(it.model))); })) out.push_back({&it, looks[skins]});
-        }
+    for (const Item& it : r.rows) {
+        const bool body = it.model == std::string(kPlayerModel);
+        if (!body && std::any_of(skins.begin(), skins.end(), [&](int art) { return g.skins.contains(skinsOf(it.model)) && there(g, it.model, art); })) out.push_back({&it, skins, kColumns - std::min(kColumns, skins.size())});  // they are ours: to the right, under QWNext
+        std::vector<int> looks{kArtQuake, kArtNquake, kArtCamquake};
+        if (body) looks.insert(looks.end(), skins.begin(), skins.end());
+        else looks.push_back(it.model == kBolt ? kArtNew : kArtRemaster);
+        out.push_back({&it, looks});
+    }
     return out;
+}
+float cellWidth(const GalleryRack& place, const Line& l) { return place.wide / static_cast<float>(std::max(kColumns, l.columns.size())); }
+// Where column c of a row is: from the front, the first on the left.
+void cellAt(const GalleryRack& place, const Line& l, size_t c, float off, float height, float out[3]) {
+    const float yaw = place.yaw * 3.14159265f / 180, front[2] = {std::cos(yaw), std::sin(yaw)};
+    const float side = cellWidth(place, l) * (static_cast<float>(l.first + c) - (static_cast<float>(std::max(kColumns, l.columns.size())) - 1) / 2);
+    out[0] = place.at[0] + front[0] * off - front[1] * side, out[1] = place.at[1] + front[1] * off + front[0] * side, out[2] = place.at[2] + height;
 }
 float rowHeight(size_t rows, size_t row) { return kLow + (rows > 3 ? 2 * kCell / static_cast<float>(rows - 1) : kCell) * static_cast<float>(row + (rows < 3)); }
 }  // namespace
@@ -102,6 +116,7 @@ void galleryPlaces(const std::string& text, Gallery& g) {
                 if (id == pairs.end() || std::sscanf(pairs["origin"].c_str(), "%f %f %f", &r.at[0], &r.at[1], &r.at[2]) != 3) continue;
                 r.id = id->second;
                 r.yaw = qw::realOf(pairs["angle"].c_str());
+                if (const auto w = pairs.find("wide"); w != pairs.end()) r.wide = std::clamp(static_cast<float>(qw::realOf(w->second.c_str())), 256.0f, 1024.0f);
                 list->push_back(r);
             }
     }
@@ -121,17 +136,15 @@ std::vector<GalleryPiece> galleryPieces(const Gallery& g) {
         const Rack* r = rackOf(place.id);
         if (!r) continue;
         const std::vector<Line> lines = linesOf(*r, g);
-        const float yaw = place.yaw * 3.14159265f / 180, front[2] = {std::cos(yaw), std::sin(yaw)};
         for (size_t row = 0; row < lines.size(); row++)
             for (size_t c = 0; c < lines[row].columns.size(); c++) {
                 const Item& it = *lines[row].item;
-                const std::vector<int>& columns = lines[row].columns;
-                const float wide = std::clamp(400 / static_cast<float>(columns.size()), kCell, 130.0f);
-                if (!there(g, it.model, columns[c])) continue;
+                const int art = lines[row].columns[c];
+                if (!there(g, it.model, art)) continue;
                 const bool body = it.model == std::string(kPlayerModel);  // stands on the floor
-                const float side = wide * (static_cast<float>(c) - (static_cast<float>(columns.size()) - 1) / 2), off = body ? 22.0f : 60.0f;  // seen from the front: Quake's on the left
-                out.push_back({it.model, columns[c], {place.at[0] + front[0] * off - front[1] * side, place.at[1] + front[1] * off + front[0] * side, place.at[2] + (body ? 28 : rowHeight(lines.size(), row))},
-                               place.yaw, it.skin, wide, it.name, it.english});
+                GalleryPiece piece{it.model, art, {}, place.yaw, it.skin, cellWidth(place, lines[row]), it.name, it.english};
+                cellAt(place, lines[row], c, body ? 22.0f : 60.0f, body ? 28 : rowHeight(lines.size(), row), piece.at);
+                out.push_back(std::move(piece));
             }
     }
     return out;
@@ -153,7 +166,8 @@ std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed, 
         e.shell = looked ? 0xffffff : inUse && inUse(p) ? 0xff8a1e : -1;
         if (p.model == kPlayerModel) {  // stands for 6 s, then every frame it has, ten a second; in two colours
             const int hands = g.vwep && p.art < kArtSkin ? 240 : 0;  // before that, 3 s with each weapon; a body of the player's own carries its own
-            int step = static_cast<int>(t * 10) % (hands + 203);
+            const bool empty = p.art == kArtNquake || p.art == kArtCamquake;  // theirs has the body with empty hands only
+            int step = static_cast<int>(t * 10) % (hands + (empty && hands ? 0 : 203));
             e.origin[2] -= 4;
             e.colors = colorPair(4, 13);
             e.slot = kMaxClients - 1;
@@ -199,9 +213,14 @@ int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], cons
     return best;
 }
 
-std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
-    return p.art == kArtQuake ? (english ? "Classic" : "Clássico") : p.art == kArtRemaster ? "QWNext" : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? (english ? "New" : "Novo")
+static std::string lookName(const GalleryPiece& p, const Gallery& g, bool english) {
+    return p.art == kArtQuake ? (english ? "Classic" : "Clássico") : p.art == kArtRemaster ? "QWNext" : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? "QWNext"
                               : g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).name;
+}
+
+std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
+    const auto s = g.same.find(p.model + "|" + std::to_string(p.art));
+    return lookName(p, g, english) + (s == g.same.end() ? "" : " = " + lookName({p.model, s->second}, g, english));
 }
 
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
@@ -220,7 +239,8 @@ std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
 
 std::vector<GalleryLabel> gallerySigns(const Gallery& g, bool english) {
     static const std::map<std::string, std::pair<const char*, const char*>> kAreas = {
-        {"weapons", {"ARMAS", "WEAPONS"}}, {"projectiles", {"PROJÉTEIS", "PROJECTILES"}}, {"armour", {"ARMADURAS E PODERES", "ARMOUR AND POWER-UPS"}},
+        {"shotguns", {"MACHADO E SHOTGUNS", "AXE AND SHOTGUNS"}}, {"nailguns", {"NAILGUNS E GRANADAS", "NAILGUNS AND GRENADES"}}, {"rockets", {"FOGUETES E RAIO", "ROCKETS AND LIGHTNING"}},
+        {"ammo", {"MUNIÇÃO", "AMMO"}}, {"weapons", {"ARMAS", "WEAPONS"}}, {"projectiles", {"PROJÉTEIS", "PROJECTILES"}}, {"armour", {"ARMADURAS E PODERES", "ARMOUR AND POWER-UPS"}},
         {"supplies", {"VIDA E MUNIÇÃO", "HEALTH AND AMMO"}}, {"players", {"JOGADORES", "PLAYERS"}}, {"keys", {"CHAVES", "KEYS"}}};
     std::vector<GalleryLabel> out;
     for (const GalleryRack& a : g.areas)
@@ -228,6 +248,16 @@ std::vector<GalleryLabel> gallerySigns(const Gallery& g, bool english) {
     for (const GalleryRack& place : g.racks)
         if (const Rack* r = rackOf(place.id)) {
             const float yaw = place.yaw * 3.14159265f / 180, top = [&] { const size_t n = linesOf(*r, g).size(); return n ? rowHeight(n, n - 1) : kLow; }() + 48;
+            const std::vector<Line> lines = linesOf(*r, g);
+            for (size_t row = 0; row < lines.size(); row++)  // an empty place says why
+                for (size_t c = 0; c < lines[row].columns.size(); c++) {
+                    const GalleryPiece p{lines[row].item->model, lines[row].columns[c]};
+                    if (p.art >= kArtSkin || there(g, p.model, p.art)) continue;
+                    const bool any = std::any_of(g.have.begin(), g.have.end(), [&](const std::string& h) { return h.ends_with("|" + std::to_string(p.art)); });
+                    GalleryLabel l{lookName(p, g, english) + (any ? english ? " = Classic" : " = Clássico" : english ? ": not installed" : ": não instalado"), {}, 330, "plain", place.yaw};
+                    cellAt(place, lines[row], c, 60, rowHeight(lines.size(), row), l.at);
+                    out.push_back(std::move(l));
+                }
             out.push_back({english ? r->english : r->name, {place.at[0] + 16 * std::cos(yaw), place.at[1] + 16 * std::sin(yaw), place.at[2] + top}, 700, "rack", place.yaw});
         }
     return out;

@@ -278,12 +278,13 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
     std::atomic<size_t> found{0};
     auto one = [&](size_t i) {
         WorldTexture& t = textures[i];
-        if ((t.name.empty() && t.item) || !(t.item ? items : world || !pack.empty()) || isSky(t.name)) return;
+        const int box = t.look ? t.look : items;
+        if ((t.name.empty() && t.item) || !(t.item ? box : world || !pack.empty()) || isSky(t.name)) return;
         std::string name = t.name.empty() ? "unnamed_" + std::to_string(i) : t.name;  // some maps have them: by place in the file
         if (name[0] == '*') name[0] = '#';
         std::vector<std::string> names;
         if (!t.item && !pack.empty()) names.push_back(pack + "/" + name);
-        if (t.item || world) for (const std::string& folder : artFolders(t.item ? items : world)) {
+        if (t.item || world) for (const std::string& folder : artFolders(t.item ? box : world)) {
             names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
             names.push_back(folder + "textures/" + name);
         }

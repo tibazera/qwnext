@@ -31,6 +31,7 @@ struct WorldTexture {
     std::string name;
     uint32_t width = 0, height = 0;
     std::vector<uint8_t> pixels;  // mip level 0, palette indices; empty if the BSP holds no pixels (external WAD)
+    int look = 0;                 // of a box of the museum: whose picture (artFolders), 0 = as the settings say
     uint32_t item = 0;            // the brush model (pickup BSP) it was joined with, 0 = the map's own
     Picture picture;              // drawn in its place when not empty; width and height above still scale the coordinates
 };

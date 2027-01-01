@@ -652,7 +652,7 @@ public:
             // Descriptor sets: one per texture (set 0) and one for the lightmap (set 1).
             // ponytail: fixed room for 2048 model skins (every precached model, sprite frame and player colour); a model past
             // that fails to load (raise it or add a second pool).
-            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 2048)};
+            VkDescriptorPoolSize ps{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, static_cast<uint32_t>(textures_.size() + 1 + 8192)};
             VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
             dpi.maxSets = ps.descriptorCount;
             dpi.poolSizeCount = 1;

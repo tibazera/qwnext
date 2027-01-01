@@ -8,6 +8,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 - An old config that names a file with accents (`exec configuração.cfg`, saved by another client) closed the game. Now the file is found.
 - An alias that repeats its own words until memory ran out, and an `if` with a search pattern that never ended, no longer freeze or close the game.
+- Museum: every board has the same four columns, Classic, nQuake, camQuake and QWNext. Health and ammo boxes of nQuake and camQuake were missing. The new building, a straight hall with four rooms on each side, comes in the art package.
 - Players with color codes in the name show without the codes everywhere: scoreboard, frag list, name over the player, menus, servers. Their frags and deaths are counted again.
 - A graphics card that stops answering no longer leaves a frozen picture for ever: after 10 seconds the game closes and says why. When the system gives no image for the window, the game goes on and stays connected.
 

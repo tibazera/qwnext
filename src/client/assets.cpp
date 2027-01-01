@@ -94,6 +94,11 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
         if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
+        if (gallery) for (const int look : {kArtNquake, kArtCamquake}) {  // these collections have pictures for the boxes, and no models: one more box with each
+            const size_t first = p.world->textures.size();
+            p.itemBrushes[name + "|" + std::to_string(look)] = static_cast<int>(appendBspModel(*p.world, *item));
+            for (size_t i = first; i < p.world->textures.size(); i++) p.world->textures[i].look = look - kArtQuake;
+        }
     }
     if (stop_) return p;
     p.ready.resize(p.world->textures.size());
@@ -180,7 +185,8 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
         if (n.size() > 4 && (n.compare(n.size() - 4, 4, ".mdl") == 0 || hasNewBox(n)) && std::find(names_.begin(), names_.end(), n) == names_.end()) names_.push_back(n);
     if (map == kGalleryMap) {
         gallery.vwep = vfs_.read(kEmptyHands).has_value();
-        gallery.have.clear();
+        gallery.have.clear(), gallery.same.clear();
+        std::set<int> installed;
         if (const auto b = vfs_.read(map); b && b->size() >= 12) {
             uint32_t at = 0, size = 0;
             std::memcpy(&at, &(*b)[4], 4), std::memcpy(&size, &(*b)[8], 4);
@@ -190,12 +196,18 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             const std::string stem = model.substr(0, model.size() - 4), name = stem.substr(stem.find_last_of('/') + 1);
             std::string folder;
             bool have = look == kArtQuake;
-            if (look == kArtRemaster) have = vfs_.read(artFolders(1)[0] + stem + ".md3", true).has_value();
+            if (look == kArtRemaster) have = findMd3(stem, 1).has_value();
             else if (look == kArtNew) have = findMd3(stem, 2, &folder) && folder != artFolders(1)[0];
             else if (look == kArtNquake || look == kArtCamquake) {  // the camQuake set may have only a new picture for a model of nQuake
                 const std::string from = artFolders(look - kArtQuake)[0];
                 for (const std::string& n : {model, stem + ".md3"}) have = have || vfs_.read(from + n, true);
                 for (const char* end : {".png", ".tga", ".jpg"}) have = have || (look == kArtCamquake && vfs_.read(from + skinNames(model, 0)[0] + end, true));
+                if (isBody(model)) have = have || vfs_.read(from + "progs/vwplayer.mdl", true);
+                if (model.rfind("maps/", 0) == 0)
+                    if (const auto b = vfs_.read(model))
+                        if (const auto box = loadBspWorld(*b))
+                            for (const WorldTexture& t : box->textures)
+                                for (const char* end : {".png", ".tga", ".jpg"}) have = have || (!t.name.empty() && vfs_.read(from + "textures/bmodels/" + t.name + end, true));
             }
             else if (look >= kArtSkin && isBody(model)) have = true;
             else if (look >= kArtSkin) {
@@ -203,11 +215,16 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
                 const std::string own = "arsenal/" + s.weapon + "/" + s.id + "/" + name;
                 for (const char* end : {".md3", ".mdl", "_0.png", "_0.tga", "_0.jpg"}) have = have || vfs_.read(own + end);
             }
-            if (have) gallery.have.insert(model + "|" + std::to_string(look));
+            if (have) gallery.have.insert(model + "|" + std::to_string(look)), installed.insert(look);
         }
+        for (const auto& [model, look] : galleryWanted(gallery))  // what a collection lacks is shown as the game would: with the one under it
+            if (const std::string key = model + "|"; look < kArtSkin && installed.contains(look) && !gallery.have.contains(key + std::to_string(look))) {
+                gallery.same[key + std::to_string(look)] = look == kArtCamquake && gallery.have.contains(key + std::to_string(kArtNquake)) && !gallery.same.contains(key + std::to_string(kArtNquake)) ? kArtNquake : kArtQuake;
+                gallery.have.insert(key + std::to_string(look));
+            }
         for (int second = 0; second <= 24; second += 3)  // every weapon that the player there shows
             for (const SceneEntity& e : galleryEntities(second, gallery))
-                if (e.art != kArtQuake || e.model.rfind("maps/", 0) != 0)
+                if (e.model.rfind("maps/", 0) != 0 || (e.art != kArtQuake && e.art != kArtNquake && e.art != kArtCamquake))
                     if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
     }
     std::vector<std::string> wanted;
@@ -806,7 +823,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
                 continue;
             }
         }
-        if (auto ib = itemBrushes_.find(se.model); ib != itemBrushes_.end() && se.art <= kArtQuake) {  // pickup BSP joined to the world
+        if (auto ib = itemBrushes_.find(se.art <= kArtQuake ? se.model : se.model + "|" + std::to_string(se.art)); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
             de.brush = ib->second;
             de.pose = static_cast<uint32_t>(se.frame);
             static constexpr float kBox[6] = {0, 0, 0, 32, 32, 32};

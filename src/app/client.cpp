@@ -520,6 +520,7 @@ int main(int argc, char** argv) {
         return told;
     };
     bool menuSeen = false, menuDrawn = false;
+    std::string lookRack;  // of a self-test: the rack the camera stands at
     int galleryAt = -1;  // the piece of the museum in the crosshair, no wall between
     std::vector<qw::GalleryPiece> galleryAll;  // built once for each map
     bool galleryTake = false, galleryHeld = false;
@@ -4415,6 +4416,8 @@ int main(int argc, char** argv) {
                     e.button.windowID = SDL_GetWindowID(win);
                     if (line != "mouse-") { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; pushOwn(e); }
                     if (line != "mouse+") { e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; pushOwn(e); }
+                } else if (line.rfind("look ", 0) == 0) {  // look RACK: from in front of it, in the museum; look X Y Z YAW: from there
+                    lookRack = line.substr(5);
                 } else if (line.rfind("type ", 0) == 0) {  // type TEXT: as the keyboard would
                     static std::deque<std::string> typed;  // SDL keeps the pointer only
                     typed.push_back(line.substr(5));
@@ -5166,6 +5169,14 @@ int main(int argc, char** argv) {
             const qw::RaceStep s = raceView->run().at(raceView->t);
             for (int k = 0; k < 3; k++) cam.origin[k] = s.at[k] + (k == 2 ? 22.0f : 0.0f);
             cam.angles[0] = s.pitch, cam.angles[1] = s.yaw, cam.angles[2] = 0;
+        }
+        if (float at[4]; std::sscanf(lookRack.c_str(), "%f %f %f %f", at, at + 1, at + 2, at + 3) == 4) {
+            std::copy(at, at + 3, cam.origin);
+            cam.angles[0] = 0, cam.angles[1] = at[3], cam.angles[2] = 0;
+        } else if (!lookRack.empty() && assets) for (const qw::GalleryRack& k : assets->gallery.racks) if (k.id == lookRack) {
+            const float yaw = k.yaw * 3.14159265f / 180;
+            cam.origin[0] = k.at[0] + 290 * std::cos(yaw), cam.origin[1] = k.at[1] + 290 * std::sin(yaw), cam.origin[2] = k.at[2] + 115;
+            cam.angles[0] = 0, cam.angles[1] = k.yaw + 180, cam.angles[2] = 0;
         }
         int pw = 0, ph = 0, ww = 0, wh = 0;
         SDL_GetWindowSizeInPixels(win, &pw, &ph);

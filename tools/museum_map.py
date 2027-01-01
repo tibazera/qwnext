@@ -1,4 +1,5 @@
-"""Builds the museum (map `museum`), the round hall where the player chooses what the game looks like. All original, by QWNext:
+"""Builds the museum (map `museum`), where the player chooses what the game looks like: a straight nave, four rooms on each side,
+three boards in each room, and on every board the same four columns: Quake's own, nQuake, camQuake, QWNext. All original, by QWNext:
 geometry, textures and sky come out of this file.   python tools/museum_map.py OUTDIR [map|textures|sky ...]
 Writes OUTDIR/maps/museum.{bsp,lit}, OUTDIR/textures/museum/*.png and OUTDIR/env/museum_*.png. Needs numpy, Pillow,
 id1/pak0.pak for the palette (--pak FILE) and ericw-tools 0.18.1 (--ericw DIR; under Windows they run in WSL).
@@ -842,13 +843,14 @@ def skylight(texture, power, color, wait=1.0): ENTS.append(dict(classname='light
 
 # ---------------------------------------------------------------- the museum
 
-H = 850                  # from the middle of the rotunda to its portals
+H = 850                  # every way and room is built in a frame of its own, in which the wall of the nave is at x = H
+BAY, LONG, HALL = 750, 1500, 288  # the nave: a room every BAY, half its length, half its width
 GATE, DOOR = 128, 160    # how long and half how wide the ways to the areas are; the two large rooms lie farther out
 SPRING, RISE = 190, 106  # their arches
-SIDE = 256.5             # half a side of every room
+SIDE = 320.0             # half a side of every room
+WIDE = 264               # half a board: four columns of 120 and some air
 T = 48                   # walls
 BOARD = 24               # how deep the display boards lie in the walls
-RAYS = [0, 52, 104, 156, 204, 256, 308]  # where the ways go: 0 is the weapon hall, towards the sun
 
 
 def apothem(n): return SIDE / math.tan(math.pi / n)
@@ -856,19 +858,19 @@ def apothem(n): return SIDE / math.tan(math.pi / n)
 
 def rack(f, a, name, look):
     """A display wall on a side of a room: f looks at the side, whose face is at x = a."""
-    x, trim, strip = a + BOARD, look['metal'], look['strip']
-    ent('info_null', f(x, 0, 0), rack=name, angle='%d' % round((f.yaw + 180) % 360))
+    x, trim, strip, w = a + BOARD, look['metal'], look['strip'], WIDE
+    ent('info_null', f(x, 0, 0), rack=name, wide='480', angle='%d' % round((f.yaw + 180) % 360))
     RACKS.append((name, f, x))
-    WORLD.box(f, x, x + T, -EDGE, EDGE, -16, look['wall'], {'A': (look['board'], dict(w=228, h=228)), '*': look['board']})
-    for y0, y1 in ((-EDGE, -216), (216, EDGE)): WORLD.box(f, a, x, y0, y1, -16, look['wall'], look['stone'])
-    WORLD.box(f, a, x, -216, 216, 236, look['wall'], look['stone'])
+    WORLD.box(f, x, x + T, -EDGE, EDGE, -16, look['wall'], {'A': (look['board'], dict(w=264, h=236)), '*': look['board']})
+    for y0, y1 in ((-EDGE, -w), (w, EDGE)): WORLD.box(f, a, x, y0, y1, -16, look['wall'], look['stone'])
+    WORLD.box(f, a, x, -w, w, 236, look['wall'], look['stone'])
     # frame, standing out a little; ledges under the upper rows; light all around the board
-    for y0, y1 in ((-230, -216), (216, 230)): TRIM.box(f, a - 5, a, y0, y1, 0, 250, trim)
-    TRIM.box(f, a - 5, a, -216, 216, 236, 250, trim)
-    for z in (72, 136): TRIM.box(f, x - 1.5, x, -214, 214, z - 2, z, trim)
-    TRIM.box(f, a + 3, a + 17, -206, 206, 230, 236, {'dn': (strip, dict(w=32, polar=1)), '*': trim})
-    for y0, y1 in ((-216, -211), (211, 216)): TRIM.box(f, a + 8, a + 18, y0, y1, 4, 226, {'*': (strip, dict(w=32, h=32, mid=1)), 'up': trim, 'dn': trim})
-    for y in (-150, 0, 150): spot(f(a - 92, y, look['wall'] - 26), f(x, y, 70), look['lamp'], look['white'], 80, 44, 0.7)
+    for y0, y1 in ((-w - 14, -w), (w, w + 14)): TRIM.box(f, a - 5, a, y0, y1, 0, 250, trim)
+    TRIM.box(f, a - 5, a, -w, w, 236, 250, trim)
+    for z in (72, 136): TRIM.box(f, x - 1.5, x, -w + 2, w - 2, z - 2, z, trim)
+    TRIM.box(f, a + 3, a + 17, -w + 10, w - 10, 230, 236, {'dn': (strip, dict(w=32, polar=1)), '*': trim})
+    for y0, y1 in ((-w, -w + 5), (w - 5, w)): TRIM.box(f, a + 8, a + 18, y0, y1, 4, 226, {'*': (strip, dict(w=32, h=32, mid=1)), 'up': trim, 'dn': trim})
+    for y in (-180, -60, 60, 180): spot(f(a - 92, y, look['wall'] - 26), f(x, y, 70), look['lamp'] * 0.85, look['white'], 80, 44, 0.7)
 
 
 def window(f, a, look, half=136, sill=40, spring=196):
@@ -950,10 +952,9 @@ def dome(c, n, look, r0, z0, high, eye, rings=4, turn=0.5, ribs=True, lantern=48
     return z
 
 
-def room(yaw, n, look, sides, area, gate):
+def room(ray, n, look, sides, area, gate):
     """A many-sided room at the end of a way; sides: turn -> what is on that wall."""
-    a = apothem(n)
-    ray = Frame(yaw=yaw)
+    a, yaw = apothem(n), ray.yaw
     c = ray.at(H + gate + a, 0)
     wall = look['wall']
     zone(); columns = TRIM
@@ -971,7 +972,7 @@ def room(yaw, n, look, sides, area, gate):
             elif what is None: plain(g, a, look)
             else: rack(g, a, what, look)
         # skirting left and right of what is on the wall
-        inner = {None: 94, 'window': 0}.get(sides.get(turn), 230) if turn != -180 else DOOR + 14
+        inner = {None: 94, 'window': 0}.get(sides.get(turn), WIDE + 14) if turn != -180 else DOOR + 14
         for y0, y1 in ((-SIDE, -inner), (inner, SIDE)): TRIM.box(g, a - 4, a, y0, y1, 0, 14, look['base'])
         side, globals()['TRIM'] = TRIM, columns
         column(c.at(0, 0, 0, 360 * (i + 0.5) / n).at(a / math.cos(math.pi / n) - 8, 0), look, wall - 22)
@@ -1008,14 +1009,13 @@ def room(yaw, n, look, sides, area, gate):
     return c
 
 
-def way(yaw, look, gate=GATE):
-    """The passage between the rotunda and an area."""
-    f = Frame(yaw=yaw)
+def way(f, look, gate=GATE):
+    """The passage between the nave and a room, or the terrace."""
     x1 = H + gate
-    for s in (-1, 1): WORLD.box(f, H, x1 - 16, *sorted((s * DOOR, s * 300)), -40, 420, {'*': look['stone'], 3: 'mb_cream'})
-    WORLD.box(f, H, x1 - 16, -DOOR, DOOR, 300, 420, 'mb_cream')
+    for s in (-1, 1): WORLD.box(f, H, x1 - 16, *sorted((s * DOOR, s * 300)), -40, 420, {'*': look['stone'], 3: ('mb_cream', dict(side=Frame()))})
+    WORLD.box(f, H, x1 - 16, -DOOR, DOOR, 300, 420, ('mb_cream', dict(side=Frame())))
     WORLD.box(f, H - 60, x1 + 40, -DOOR - 40, DOOR + 40, -48, -16, 'mb_nero')
-    TRIM.arch(f, H, x1, DOOR, SPRING, RISE, 300, {'*': look['stone'], 'A': 'mb_cream'}, 14, ('mt_gold', 14, 4))
+    TRIM.arch(f, H, x1, DOOR, SPRING, RISE, 300, {'*': look['stone'], 'A': ('mb_cream', dict(side=Frame()))}, 14, ('mt_gold', 14, 4))
     m = 24
     DETAIL.box(f, H + 6, x1 + 6, -DOOR, DOOR, -16, 0, 'mb_nero')
     for y in (-1, 1):  # a line of light in the floor on both sides, and lamps at the portal
@@ -1054,93 +1054,85 @@ LOOK = dict(  # every area has its own stone, metal, light and vault
 )
 
 
-def rotunda():
+def nave():
+    """The long hall: a pier, a column and something to pick up between the rooms, windows above, a barrel vault, the sun at its end."""
+    f, n = Frame(), HALL
+    gold, look = 'mt_gold', dict(stone='mb_cream', base='mb_nero', metal='mt_gold', wall=940)
+    edges = range(-LONG, LONG + 1, BAY)
+    # floor: a dark aisle with a line of light on both sides, diamonds beside it, a medallion where the middle is
+    WORLD.box(f, -LONG - 60, LONG + 60, -n - 60, n + 60, -48, -16, 'mb_nero')
+    for x0 in range(-LONG, LONG, 250):
+        for s in (-1, 1):
+            DETAIL.box(f, x0, x0 + 250, *sorted((s * 96, s * 128)), -16, 0, {'*': 'mb_nero', 'up': ('bd_hub', dict(w=62.5, h=32, mid=1))})
+            DETAIL.box(f, x0, x0 + 250, *sorted((s * 128, s * (n + 8))), -16, 0, {'*': 'mb_nero', 'up': 'fl_hub'})
+        if not -250 <= x0 < 250: DETAIL.box(f, x0, x0 + 250, -96, 96, -16, 0, 'mb_nero')
+    DETAIL.box(f, -250, -96, -96, 96, -16, 0, 'mb_nero'); DETAIL.box(f, 96, 250, -96, 96, -16, 0, 'mb_nero')
+    DETAIL.box(f, -96, 96, -96, 96, -16, 0, {'*': 'mb_nero', 'up': ('md_hub', dict(w=192))})
+    for s in (-1, 1):
+        g = f.at(0, 0, 0, 90 * s)  # looks at the wall of this side; its y runs along the nave
+        for e in edges:  # what stands between two portals
+            zone()
+            y0, y1 = max(e - 85, -LONG - 60), min(e + 85, LONG + 60)
+            WORLD.box(g, n, n + T, y0, y1, -40, 420, 'mb_cream')
+            y0, y1 = max(y0, -LONG), min(y1, LONG)
+            TRIM.box(g, n - 8, n, y0, y1, 0, 18, 'mb_nero')
+            TRIM.box(g, n - 5, n, y0, y1, 18, 24, gold)
+            if abs(e) < LONG: column(g.at(n - 14, e), dict(metal=gold, base='mb_nero', shaft='mb_green'), 384, 24)
+            else: tree(g.at(n - 64, e - math.copysign(64, e)), look)
+        for x0 in range(-LONG, LONG, BAY):
+            x1, m = x0 + BAY, x0 + BAY / 2
+            zone()
+            # entablature with hidden light, then a wall with a window over every portal
+            TRIM.box(g, n - 14, n, x0, x1, 384, 402, {'*': ('tr_gold', dict(w=75, h=18, mid=1)), 'up': gold, 'dn': gold})
+            TRIM.box(g, n - 22, n, x0, x1, 402, 420, {'*': 'mb_cream', 'dn': gold})
+            TRIM.box(g, n - 16, n - 8, x0, x1, 420, 426, ('gl_warm', dict(w=32, h=32, mid=1)))
+            out = lambda y: y + math.copysign(12, y) if abs(y) == LONG else y
+            for y0, y1 in ((out(x0), m - 90), (m + 90, out(x1))): WORLD.box(g, n, n + T, y0, y1, 420, 640, 'mb_cream')
+            WORLD.box(g, n, n + T, m - 90, m + 90, 420, 446, 'mb_cream')
+            WORLD.box(g, n, n + T, m - 90, m + 90, 622, 640, 'mb_cream')
+            TRIM.arch(g.at(0, m, 446), n, n + T, 90, 84, 88, 176, 'mb_cream', 12, (gold, 8, 3))
+            for y in (-30, 30): TRIM.box(g, n + 26, n + 32, m + y - 2, m + y + 2, 446, 614, gold)
+            WORLD.box(g, n + T, n + T + 16, out(x0), out(x1), 420, 640, 'sky_museum')
+            TRIM.box(g, n - 10, n, x0, x1, 626, 640, {'*': ('tr_gold', dict(w=75, h=14, mid=1)), 'up': gold, 'dn': gold})
+    # the vault, and a rib over every column
     zone()
-    c = Frame()
-    look = dict(stone='mb_cream', base='mb_nero', metal='mt_gold', dome='cf_hub', strip='gl_warm')
-    R = H / math.cos(math.radians(13.75))
-    corner = lambda t: (R * math.cos(math.radians(t)), R * math.sin(math.radians(t)))
-    rays = RAYS
-    for i, ray in enumerate(rays):  # rounded walls between the portals
-        zone()
-        t0, t1 = ray + 13.75, (rays[i + 1] if i < 6 else 360) - 13.75
-        k = 4 if i != 3 else 3
-        for j in range(k):
-            a0, a1 = t0 + (t1 - t0) * j / k, t0 + (t1 - t0) * (j + 1) / k
-            g, half = Frame(yaw=(a0 + a1) / 2), R * math.sin(math.radians((a1 - a0) / 2))
-            x = R * math.cos(math.radians((a1 - a0) / 2))
-            WORLD.box(g, x, x + T, -half - 8, half + 8, -40, 420, ('mb_cream', dict(w=2 * half * 2, h=192)))
-            TRIM.box(g, x - 8, x, -half, half, 0, 18, 'mb_nero')
-            TRIM.box(g, x - 5, x, -half, half, 18, 24, 'mt_gold')
-        for t in (t0, t1): column(Frame(yaw=t).at(R - 12, 0), dict(metal='mt_gold', base='mb_nero', shaft='mb_green'), 384, 24)
-        # between two portals: a tree in a bay of light, and what one may pick up
-        g = Frame(yaw=(t0 + t1) / 2)
-        tree(g.at(R - 64, 0), look)
-        for y in (-1, 1): lamp(Frame(yaw=(t0 + t1) / 2 + y * 6.2).at(R - 3, 0, 190), 100)
-    n = 28
-    # entablature, a drum with windows, the dome
+    steps, rise = 12, 230
+    at = lambda r, k: (r * math.cos(math.pi * k / steps), 640 + (rise + r - n) * math.sin(math.pi * k / steps))
+    for k in range(steps):
+        o = [at(n, k), at(n + 60, k), at(n + 60, k + 1), at(n, k + 1)]
+        l = math.dist(o[0], o[3])
+        for x0 in range(-LONG, LONG, BAY):
+            a, b = x0 - (12 if x0 == -LONG else 0), x0 + BAY + (12 if x0 + BAY == LONG else 0)
+            SMOOTH.loft(f, [(a, y, z) for y, z in o], [(b, y, z) for y, z in o], ('cf_hub', dict(w=75, h=l, mid=1)))
+        o = [at(n - 12, k), at(n, k), at(n, k + 1), at(n - 12, k + 1)]
+        for e in edges: TRIM.loft(f, [(e - 9, y, z) for y, z in o], [(e + 9, y, z) for y, z in o], gold)
+    for s in (-1, 1): WORLD.box(f, -LONG - 72, LONG + 72, *sorted((s * (n + T), s * (n + T + 16))), 636, 960, 'mt_dark')
+    WORLD.box(f, -LONG - 72, LONG + 72, -n - 64, n + 64, 944, 960, 'mt_dark')
+    # its ends: a tall window with the evening sun, and over the way to the terrace a plain wall
     zone()
-    WORLD.ring(c, n, [(H - 34, 384), (H + 110, 384), (H + 110, 420), (H - 40, 420)], {'*': 'mb_cream', 'A': 'mb_cream'}, 0.5)
-    k = math.tan(math.pi / n)
-    TRIM.ring(c, n, [(H - 34, 384), (H - 37, 402), (H - 50, 402), (H - 40, 384)], {'*': ('tr_gold', dict(w=2 * (H - 45) * k / 8, h=20, mid=1)), 'up': 'mt_gold', 'dn': 'mt_gold'}, 0.5)
-    TRIM.ring(c, n, [(H - 38, 402), (H - 39, 420), (H - 56, 420), (H - 52, 402)], {'*': 'mb_cream', 'dn': 'mt_gold'}, 0.5)
-    TRIM.ring(c, n, [(H - 40, 420), (H - 48, 420), (H - 48, 426), (H - 40, 426)], {'*': ('gl_warm', dict(w=32, h=32, mid=1)), 'up': ('gl_warm', dict(w=32, h=32, polar=1))}, 0.5)
-    r, z0, z1 = H - 10, 420, 570
-    zone()
-    half = r * k
-    for i in range(n):
-        g = Frame(yaw=360 * i / n)
-        if i % 2:  # a window
-            for y0, y1 in ((-half - 9, -56), (56, half + 9)): WORLD.box(g, r, r + T, y0, y1, z0, z1, 'mb_cream')
-            WORLD.box(g, r, r + T, -56, 56, z0, z0 + 20, 'mb_cream')
-            WORLD.box(g, r, r + T, -56, 56, 556, z1, 'mb_cream')
-            TRIM.arch(g, r, r + T, 56, 496, 56, 556, 'mb_cream', 10)
-            TRIM.box(g, r + 26, r + 32, -3, 3, 440, 552, 'mt_gold')
-            WORLD.box(g, r + T, r + T + 16, -half - 12, half + 12, z0, z1, 'sky_museum')
-        else: WORLD.box(g, r, r + T, -half - 9, half + 9, z0, z1, 'mb_cream')
-        p = Frame(yaw=360 * (i + .5) / n).at(r / math.cos(math.pi / n) - 4, 0)
-        TRIM.box(p, -8, 8, -13, 13, z0, z1, 'mb_white')
-        for a, b in ((z0, z0 + 12), (z1 - 14, z1)): TRIM.box(p, -12, 8, -17, 17, a, b, 'mt_gold')
-    WORLD.ring(c, n, [(r - 2, z1), (r + T + 40, z1), (r + T + 40, z1 + 24), (r - 2, z1 + 24)], 'mb_cream', 0.5)
-    TRIM.ring(c, n, [(r, z1), (r - 24, z1), (r - 32, z1 + 24), (r, z1 + 24)], {'*': ('tr_gold', dict(w=2 * r * k / 8, h=26, mid=1)), 'up': 'mt_gold', 'dn': 'mb_cream'}, 0.5)
-    TRIM.ring(c, n, [(r - 4, z1 + 24), (r - 16, z1 + 24), (r - 16, z1 + 30), (r - 4, z1 + 30)], {'*': ('gl_warm', dict(w=32, h=32, mid=1)), 'up': ('gl_warm', dict(w=32, h=32, polar=1))}, 0.5)
-    dome(c, n, look, r - 2, z1 + 24, 400, 230, 6, lantern=60)
-    # floor and pool: an island in a ring of water, a bridge to every way
-    r0, r1 = 176, 400
-    WORLD.disc(c, H + 80, -96, -32, {'*': 'pl_tile', 'up': 'pl_tile'}, n)
-    WORLD.disc(c, r1, -32, -6, '*museum', n)
-    r_ = r0 / math.cos(math.pi / n)
-    DETAIL.disc(c, r0, -32, 0, {'*': 'mb_nero', 'up': ('md_hub', dict(w=2 * r_))}, n)
-    DETAIL.ring(c, n, [(r0, -32), (r0 + 26, -32), (r0 + 26, -16), (r0, -16)], 'mb_white', 0.5)
-    DETAIL.ring(c, n, [(r1 - 26, -32), (r1, -32), (r1, -16), (r1 - 26, -16)], 'mb_white', 0.5)
-    for ray in rays:
-        g = Frame(yaw=ray)
-        DETAIL.box(g, r0 - 8, r1 + 8, -52, 52, -20, 0, {'*': 'mb_nero', 'up': ('mb_white', {})})
-        for y in (-1, 1): TRIM.box(g, r0 + 2, r1, *sorted((y * 52, y * 58)), -14, -8, {'*': ('gl_cool', dict(w=32, h=32, mid=1))})
-    for a, b, m in ((r1, r1 + 28, 'mb_nero'), (r1 + 28, 660, 'fl_hub'), (660, 700, None), (700, H + 50, 'fl_hub')):
-        w = 2 * 680 * k
-        o = {'*': m, 'A': m} if m else ('bd_hub', dict(w=w / 3, h=40, polar=1, mid=1))
-        if m == 'fl_hub': o = ('fl_hub', dict(side=c))
-        DETAIL.ring(c, n, [(a, -32), (a, 0), (b, 0), (b, -32)], o, 0.5)
-    # a gilt ring over the pool
-    items = ['item_armor2', 'weapon_lightning', 'weapon_supershotgun', 'weapon_nailgun', 'weapon_supernailgun', 'weapon_grenadelauncher', 'weapon_rocketlauncher']
-    ammo = ['item_health', 'item_cells', 'item_shells', 'item_spikes', 'item_spikes', 'item_rockets', 'item_rockets']
-    for i in range(7):
-        t = [334, 26, 78, 130, 180, 230, 282][i]
-        g = Frame(yaw=t)
-        pedestal(g.at(500, 0), items[i])
-        ent(ammo[i], g(600, 0, 8) - np.array([16, 16, 0]))
-        light(g(560, 0, 330), 330, (255, 226, 190), 0.7)
-        ent('info_player_deathmatch', g(700, 0, 24), angle='%d' % ((t + 180) % 360))
-    ent('info_player_start', (0, 0, 24), angle='0')
-    ent('info_player_deathmatch', (0, 0, 24), angle='0')
-    light((0, 0, 420), 500, (255, 224, 190), 0.5)
-    for i in range(7): light(Frame(yaw=RAYS[i] + 26)(300, 0, 22), 90, (120, 200, 230), 1.6)
+    e = Frame(); e.k = n / LONG
+    window(e, LONG, look, 190, 70, 400)
+    w = Frame(yaw=180)
+    WORLD.box(w, LONG, LONG + T, -n - 60, n + 60, 420, 944, 'mb_cream')
+    for y in (-1, 1): TRIM.box(w, LONG - 14, LONG, *sorted((y * 20, y * n)), 384, 402, {'*': ('tr_gold', dict(w=75, h=18, mid=1)), 'up': gold, 'dn': gold})
+    # what one may pick up stands by the columns, so that the aisle is free
+    things = [('weapon_supershotgun', 'item_shells'), ('weapon_nailgun', 'item_spikes'), ('weapon_supernailgun', 'item_spikes'), ('weapon_grenadelauncher', 'item_rockets'), ('weapon_rocketlauncher', 'item_rockets'), ('weapon_lightning', 'item_cells')]
+    for i, (gun, ammo) in enumerate(things):
+        g = f.at((i % 3 - 1) * BAY, 0, 0, 90 if i < 3 else -90)
+        pedestal(g.at(n - 84, 0), gun)
+        ent(ammo, g(n - 150, 0, 8) - np.array([16, 16, 0]))
+    pedestal(f.at(LONG - 90, 0), 'item_armor2')
+    ent('item_health', (LONG - 190, -16, 8))
+    for x0 in range(-LONG, LONG, BAY):
+        light((x0 + BAY / 2, 0, 520), 430, (255, 226, 190), 0.55)
+        light((x0 + BAY / 2, 0, 250), 200, (255, 226, 190), 0.9)
+    ent('info_player_start', (-LONG + 130, 0, 24), angle='0')
+    for x, a in ((-LONG + 130, 0), (-BAY * 1.5, 0), (-BAY / 2, 0), (BAY / 2, 180), (BAY * 1.5, 180)): ent('info_player_deathmatch', (x, 0, 24), angle=str(a))
 
 
-def terrace(yaw):
+def terrace(f):
     """Outside, over the sea: a round terrace with a parapet, and targets that float far out."""
-    f = Frame(yaw=yaw)
+    yaw = f.yaw
     look = LOOK['weapons'] | dict(base='fc_stone')
     x0, D, r = H + GATE, 1598, 600
     top, roof, deep = 448, 1500, -900
@@ -1210,22 +1202,21 @@ def terrace(yaw):
     for x, y in ((0, 0), (0, 380), (0, -380), (380, 0)): light(c(x, y, 330), 335, (255, 214, 190), 0.55)
 
 
+ROOMS = [('shotguns', 'weapons', ('axe', 'sg', 'ssg')), ('nailguns', 'weapons', ('ng', 'sng', 'gl')), ('rockets', 'weapons', ('rl', 'lg', 'bolt')), ('projectiles', 'projectiles', ('nails', 'grenade', 'rocket')),
+         ('armour', 'armour', ('armor', 'power', 'magic')), ('supplies', 'supplies', ('health', 'backpack', 'shells')), ('ammo', 'supplies', ('nailbox', 'rocketbox', 'cells')), ('players', 'players', ('goldkeys', 'player', 'silverkeys'))]
+OUT = Frame((H - LONG, 0, 0), 180)  # to the terrace
+
+
 def build():
-    rotunda()
-    plan = [('weapons', 0, 10, {144: 'axe', 108: 'sg', 72: 'ssg', 36: 'ng', -36: 'sng', -72: 'gl', -108: 'rl', -144: 'lg', 0: 'window'}),
-            ('armour', 1, 6, {60: 'armor', 0: 'power', -60: 'magic'}),
-            ('supplies', 2, 8, {135: 'health', 90: 'shells', 45: 'nailbox', -45: 'rocketbox', -90: 'cells', -135: 'backpack', 0: 'window'}),
-            ('keys', 3, 6, {60: 'goldkeys', -60: 'silverkeys'}),
-            ('players', 5, 6, {0: 'player', 60: 'window', -60: 'window'}),
-            ('projectiles', 6, 6, {120: 'rocket', 60: 'grenade', -60: 'nails', -120: 'bolt', 0: 'window'})]
-    for area, i, n, sides in plan:
-        gate = dict(weapons=240, supplies=184).get(area, GATE)
+    nave()
+    for i, (area, look, sides) in enumerate(ROOMS):  # four on the left from the entrance on, four on the right; its boards: left, back, right
+        ray = Frame(((i % 4 - 1.5) * BAY, (HALL - H) * (1 if i < 4 else -1), 0), 90 if i < 4 else -90)
         zone()
-        way(RAYS[i], LOOK[area], gate)
-        room(RAYS[i], n, LOOK[area], sides, area, gate)
+        way(ray, LOOK[look])
+        room(ray, 4, LOOK[look], dict(zip((90, 0, -90), sides)), area, GATE)
     zone()
-    way(RAYS[4], dict(stone='fc_stone', strip='gl_warm', white=(255, 224, 180)))
-    terrace(RAYS[4])
+    way(OUT, dict(stone='fc_stone', strip='gl_warm', white=(255, 224, 180)))
+    terrace(OUT)
     skylight('gl_warm', 95, (255, 206, 150))
     skylight('gl_cool', 95, (150, 190, 255))
     skylight('gl_orange', 95, (255, 160, 80))
@@ -1245,7 +1236,7 @@ def check():
     """The contract with the client: every rack and area once, nothing in front of a board, nobody in a wall."""
     want = 'axe sg ssg ng sng gl rl lg rocket grenade nails bolt armor power magic health backpack shells nailbox rocketbox cells player goldkeys silverkeys'.split()
     assert sorted(r[0] for r in RACKS) == sorted(want), sorted(r[0] for r in RACKS)
-    assert sorted(e['area'] for e in ENTS if 'area' in e) == sorted(LOOK)
+    assert sorted(e['area'] for e in ENTS if 'area' in e) == sorted(r[0] for r in ROOMS)
     N, Dd = [np.array([p[0] for p in b]) for b in SOLIDS], [np.array([p[1] for p in b]) for b in SOLIDS]
     def hits(lo, hi, f):  # a box of f against every brush: separated if all its corners are outside one plane
         c = np.array([f(x, y, z) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
@@ -1256,9 +1247,9 @@ def check():
             w = f.o + pts[:, :1] * f.x + pts[:, 1:2] * f.y + pts[:, 2:] * UP
             if ((w @ n.T - d).max(1) < 0).any(): near.append(i)
         return near
-    f = Frame(yaw=RAYS[4])  # the way back from the terrace, for a player: clip counts too
+    f = OUT  # the way back from the terrace, for a player: clip counts too
     assert not hits((H + 20, -60, 1), (H + GATE + 200, 60, 70), f), 'the way out of the terrace is closed'
-    for name, f, x in RACKS: assert not hits((x - 110, -208, 0), (x - 2, 208, 216), f), ('something in front of the board', name)
+    for name, f, x in RACKS: assert not hits((x - 110, -248, 0), (x - 3, 248, 216), f), ('something in front of the board', name)
     for e in ENTS:
         if e['classname'].startswith(('info_player', 'weapon_', 'item_')):
             o = np.array([float(v) for v in e['origin'].split()])
