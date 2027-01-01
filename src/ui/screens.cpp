@@ -510,6 +510,7 @@ struct Screens::Impl {
     std::vector<std::string> bodies;
     bool museum = false;  // its map is here
     bool camquake = false;  // its models are here
+    bool faithful = false;  // and the pictures of the remaster
     bool testOffer = false, shareAsk = false;
     int share = -1;
     std::string versionHere, versionThere, versionState;
@@ -1321,6 +1322,7 @@ std::string Screens::presetName(const std::string& id) const {
     return id;
 }
 void Screens::setCamquake(bool here) { impl_->camquake = here; }
+void Screens::setFaithful(bool here) { impl_->faithful = here; }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
 void Screens::setSkins(std::vector<std::string> names) {
@@ -1596,6 +1598,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto art = [&](const char* label, const std::string& cmd, int v) {
             std::vector<std::pair<const char*, std::string>> all{{"Classic", "0"}, {"nQuake", "3"}, {"camQuake", "4"}, {"QWNext", "1"}};
             if (v != 4 && (!m.camquake || cmd == "r_newart_world")) all.erase(all.begin() + 2);  // it has models only
+            if (cmd != "r_newart_world" && cmd != "r_newart_players" && (v == 5 || m.faithful)) all.insert(all.begin() + 1, {"Remaster", "5"});
             return pick("mundo", label, cmd, std::to_string(v), all);
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {
@@ -1740,9 +1743,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             presetRow(),
             words("video", "All the art", "r_newart", [&] {
                 std::vector<Swatch> s;
-                for (int n : {0, 3, 4, 1})
-                    if (n != 4 || m.camquake) s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == n && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == n,
-                                 m.t(n == 3 ? "nQuake" : n == 4 ? "camQuake" : n ? "QWNext" : "Classic")});
+                for (int n : {0, 5, 3, 4, 1})
+                    if ((n != 4 || m.camquake) && (n != 5 || m.faithful)) s.push_back({"transparent", "r_newart " + std::to_string(n), settings.newWorld == (n == 5 ? 1 : n) && settings.newWeapons == n && settings.newItems == n && settings.newPlayers == (n == 5 ? 1 : n),
+                                 m.t(n == 3 ? "nQuake" : n == 4 ? "camQuake" : n == 5 ? "Remaster" : n ? "QWNext" : "Classic")});
                 return s;
             }()),
             mapColors("Water", 0),
@@ -2258,8 +2261,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         // chosen; the hint says what is missing, and the common look shows until then.
         {
             std::vector<Swatch> s;
-            const char* const kLooks[] = {"Classic", "QWNext", "", "nQuake", "camQuake"};
-            for (int i : {0, 3, 4, 1}) if (i != 4 || m.camquake || settings.newWeapons == 4) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
+            const char* const kLooks[] = {"Classic", "QWNext", "", "nQuake", "camQuake", "Remaster"};
+            for (int i : {0, 5, 3, 4, 1}) if ((i != 4 || m.camquake || settings.newWeapons == 4) && (i != 5 || m.faithful || settings.newWeapons == 5)) s.push_back({"transparent", "r_newart_weapons " + std::to_string(i), settings.newWeapons == i, m.t(kLooks[i])});
             o.push_back(words("arsenal", "All weapons", "", std::move(s)));
             o.back().hint = m.t("The look of every weapon. Below, one can have another.");
         }
@@ -2271,6 +2274,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         for (const WeaponSet& w : weapons()) {
             std::vector<WeaponSkin> all = {{w.id, "qwnext", m.t("Same as all"), "", 0}, {w.id, "quake", m.t("Classic"), "", 0}, {w.id, "nquake", "nQuake", "", 0}, {w.id, "remastered", m.t("QWNext"), "", 0}};
             if (m.camquake) all.insert(all.begin() + 3, {w.id, "camquake", "camQuake", "", 0});
+            if (m.faithful) all.insert(all.begin() + 2, {w.id, "faithful", m.t("Remaster"), "", 0});
             for (const WeaponSkin& s : m.skins)
                 if (s.weapon == w.id) all.push_back(s);
             const auto worn = settings.weaponSkins.find(w.id);

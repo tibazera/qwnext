@@ -1370,6 +1370,7 @@ Select a map = Escolha um mapa
 QWNext = QWNext
 nQuake = nQuake
 camQuake = camQuake
+Remaster = Remaster
 Console text = Texto no console
 Automatic chat = Chat automático
 Always chat = Sempre chat

@@ -53,6 +53,7 @@ const Rack* rackOf(const std::string& id) {
 std::string skinsOf(const std::string& model) { return model == kPlayerModel ? "player" : weaponOf(model); }
 std::vector<int> looksOf(const std::string& model, const Gallery& g) {
     std::vector<int> arts = {kArtQuake, kArtNquake, kArtCamquake};
+    if (model != kPlayerModel && model != kBolt) arts.push_back(kArtFaithful);
     if (model != kPlayerModel && model != kBolt) arts.push_back(kArtRemaster);  // our player is one of the bodies
     if (model == kBolt) arts.push_back(kArtNew);  // our own lightning
     if (const auto s = g.skins.find(skinsOf(model)); s != g.skins.end())
@@ -63,9 +64,9 @@ bool there(const Gallery& g, const std::string& model, int art) {
     if (model == kBolt) return art == kArtQuake || art == kArtNew;
     return art == kArtQuake || g.have.contains(model + "|" + std::to_string(art));
 }
-// What hangs side by side. The looks are always in the same columns, there or not: Quake's, nQuake, camQuake and ours (of the
+// What hangs side by side. The looks are always in the same columns, there or not: Quake's, its remaster, nQuake, camQuake and ours (of the
 // player: our bodies). The skins of the arsenal hang under them, in the same columns.
-constexpr size_t kColumns = 4;
+constexpr size_t kColumns = 5;
 struct Line { const Item* item; std::vector<int> columns; size_t first = 0; };  // first: the column it starts at
 std::vector<Line> linesOf(const Rack& r, const Gallery& g) {
     std::vector<int> skins;  // one that no row has takes no place
@@ -77,7 +78,7 @@ std::vector<Line> linesOf(const Rack& r, const Gallery& g) {
     for (const Item& it : r.rows) {
         const bool body = it.model == std::string(kPlayerModel);
         if (!body && std::any_of(skins.begin(), skins.end(), [&](int art) { return g.skins.contains(skinsOf(it.model)) && there(g, it.model, art); })) out.push_back({&it, skins, kColumns - std::min(kColumns, skins.size())});  // they are ours: to the right, under QWNext
-        std::vector<int> looks{kArtQuake, kArtNquake, kArtCamquake};
+        std::vector<int> looks{kArtQuake, kArtFaithful, kArtNquake, kArtCamquake};
         if (body) looks.insert(looks.end(), skins.begin(), skins.end());
         else looks.push_back(it.model == kBolt ? kArtNew : kArtRemaster);
         out.push_back({&it, looks});
@@ -214,7 +215,7 @@ int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], cons
 }
 
 static std::string lookName(const GalleryPiece& p, const Gallery& g, bool english) {
-    return p.art == kArtQuake ? (english ? "Classic" : "Clássico") : p.art == kArtRemaster ? "QWNext" : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? "QWNext"
+    return p.art == kArtQuake ? (english ? "Classic" : "Clássico") : p.art == kArtRemaster ? "QWNext" : p.art == kArtNquake ? "nQuake" : p.art == kArtCamquake ? "camQuake" : p.art == kArtNew ? "QWNext" : p.art == kArtFaithful ? "Remaster"
                               : g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).name;
 }
 
@@ -229,7 +230,7 @@ std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
     const std::string stem = p.model.substr(slash, p.model.find_last_of('.') - slash);
     const std::string skin = p.art >= kArtSkin ? g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).id : "";
     if (stem == "player" && !skin.empty()) return "r_playermodel " + skin;
-    const std::string word = p.art == kArtQuake ? " quake" : p.art == kArtRemaster ? " remastered" : p.art == kArtNew ? " new" : p.art == kArtNquake ? " nquake" : p.art == kArtCamquake ? " camquake" : " off";
+    const std::string word = p.art == kArtQuake ? " quake" : p.art == kArtRemaster ? " remastered" : p.art == kArtNew ? " new" : p.art == kArtNquake ? " nquake" : p.art == kArtCamquake ? " camquake" : p.art == kArtFaithful ? " faithful" : " off";
     std::string line = "model_art " + stem + word;
     if (stem == "player") line += "; model_art vwplayer" + word + "; r_playermodel \"\"";  // the same body with empty hands
     if (stem.rfind("v_", 0) == 0) line += "; model_art w_" + stem.substr(2) + word;  // and the same weapon in the hands of the others

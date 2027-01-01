@@ -274,7 +274,7 @@ A arma em primeira pessoa aparece quando jogamos e também como espectador ao vi
 - **`r_colorlights 0|1`** (Vídeo, "Luzes coloridas"): cor nas luzes dinâmicas (`render.md`). Precisa de `r_dynamic 1`.
 - **`r_msaa 0|2|4|8`** (Vídeo, "Antisserrilhado (MSAA)") e **`r_anisotropy 1|2|4|8|16`** (Vídeo, "Nitidez das texturas"): `render.md`, "Nitidez". O importador traduz `gl_multisamples`, `vid_framebuffer_multisample` e `gl_anisotropy`.
 - **`r_sky3d 0|1`** (Vídeo, "Céu 3D"): nuvens com volume nas cores do céu do mapa (`render.md`). `r_fastsky 1` tem prioridade.
-- **`r_newart_world|weapons|items|players 0|1|3|4`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): a arte do Quake, a remodelada, a do nQuake ou a do camQuake, esta só quando está instalada (`client.md`, "Arte nova"). `r_newart 0|1|3|4` muda as quatro. O 2 era a "New", que não tinha modelos: saiu do menu e vira 1 ao ler a cfg.
+- **`r_newart_world|weapons|items|players 0|1|3|4|5`** (Vídeo, "Texturas do mapa", "Armas", "Itens" e "Jogadores"): a arte do Quake, a remodelada, a do nQuake ou a do camQuake, esta só quando está instalada; em armas e itens, também a Remaster (5), os modelos do jogo com pintura nova (`client.md`, "Arte nova"). `r_newart 0|1|3|4|5` muda as quatro. O 2 era a "New", que não tinha modelos: saiu do menu e vira 1 ao ler a cfg.
 - **`r_bloom 0|1`** (Vídeo, "Brilho (bloom)"): brilho em volta de fogo, faíscas e texels fullbright.
 
 ### Som sem foco e sempre correr

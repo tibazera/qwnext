@@ -63,6 +63,7 @@ uint32_t textureLimit(int wanted, uint64_t videoMemory) {  // dm3 in the new art
 std::vector<std::string> artFolders(int art) {
     if (art == 3) return {"nquake/"};
     if (art == 4) return {"camquake/", "nquake/"};  // it was made over nQuake: what it lacks is there
+    if (art == 5) return {"faithful/"};  // pictures only: the models are the game's own
     if (art == 2) return {"new/"};
     return {"remaster/", ""};
 }

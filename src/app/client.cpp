@@ -450,6 +450,7 @@ int main(int argc, char** argv) {
         const std::vector<std::string> maps = vfs->folders("maps", true);
         screens->setMuseum(std::find(maps.begin(), maps.end(), "museum.bsp") != maps.end());
         screens->setCamquake(!vfs->folders("camquake/progs", true).empty());
+        screens->setFaithful(!vfs->folders("faithful/textures/models", true).empty());
         screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
         screens->setSkies(qw::skyNames(*vfs));
@@ -3219,11 +3220,11 @@ int main(int argc, char** argv) {
             console.print(c + (b ? " 1" : " 0"));
         } else if (c == "r_newart" || settings.newArt(c)) {  // all four at once, or one
             const std::string v = rest();
-            if (v == "0" || v == "1" || v == "2" || v == "3" || v == "4") {
-                for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
-                    if (c == "r_newart" || c == k) *settings.newArt(k) = v == "2" ? 1 : v[0] - '0';  // 2, the empty "New", is the remastered now
-                saveSettings();
-            } else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (remastered: the same look, in high quality), 3 (nQuake) or 4 (camQuake)");
+            bool set = false;
+            for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
+                if (c == "r_newart" || c == k) set = settings.setNewArt(k, v) || set;
+            if (set) saveSettings();
+            else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (QWNext), 3 (nQuake), 4 (camQuake) or 5 (remaster: Quake's own models with new pictures)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();
@@ -3240,8 +3241,8 @@ int main(int argc, char** argv) {
         } else if (c == "model_art") {  // what the museum writes: one model with a look of its own
             const std::string v = rest();
             if (v == "off" ? (settings.modelArt.clear(), true) : settings.setModelArt(v)) saveSettings();
-            else console.print("model_art MODEL quake | nquake | camquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
-            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : a == 4 ? " camquake" : " nquake"));
+            else console.print("model_art MODEL quake | faithful | nquake | camquake | remastered | off   (v_axe, s_spike, armor...); model_art off forgets them all");
+            for (const auto& [n, a] : settings.modelArt) console.print("  " + n + (a == 0 ? " quake" : a == 1 ? " remastered" : a == 4 ? " camquake" : a == 5 ? " faithful" : " nquake"));
         } else if (c == "gl_simpleitems_size") {
             const float v = qw::realOf(rest().c_str());
             if (v >= 1 && std::isfinite(v)) { settings.simpleSize = std::min(v, 16.0f); saveSettings(); }

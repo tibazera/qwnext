@@ -136,7 +136,7 @@ bool Settings::setModelArt(const std::string& text) {
     const std::string model = text.substr(0, sp), art = text.substr(sp + 1);
     if (!skinId(model)) return false;
     if (art == "off") modelArt.erase(model);
-    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake" || art == "camquake") modelArt[model] = art == "quake" ? 0 : art == "nquake" ? 3 : art == "camquake" ? 4 : 1;  // "new" had no models: it is the remastered now
+    else if (art == "quake" || art == "remastered" || art == "new" || art == "nquake" || art == "camquake" || art == "faithful") modelArt[model] = art == "quake" ? 0 : art == "nquake" ? 3 : art == "camquake" ? 4 : art == "faithful" ? 5 : 1;  // "new" had no models: it is the remastered now
     else return false;
     return true;
 }
@@ -169,6 +169,13 @@ bool Settings::setTrigger(const std::vector<std::string>& w) {
     }
     it->text = w[2];
     if (w.size() == 5) it->level = w[4][0] - '0';
+    return true;
+}
+
+bool Settings::setNewArt(const std::string& key, const std::string& value) {
+    int* art = newArt(key);
+    if (!art || value.size() != 1 || value[0] < '0' || value[0] > '5') return false;
+    *art = value == "2" || (value == "5" && (art == &newWorld || art == &newPlayers)) ? 1 : value[0] - '0';
     return true;
 }
 
@@ -224,7 +231,7 @@ Settings Settings::parse(const std::string& text) {
         } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
-        else if (int* art = s.newArt(key); art && (value == "0" || value == "1" || value == "2" || value == "3" || value == "4")) *art = value == "2" ? 1 : value[0] - '0';  // 2 was the empty "New"
+        else if (s.newArt(key)) s.setNewArt(key, value);
         else if (key == "r_lowlatency" && (value == "0" || value == "1" || value == "2")) s.lowLatency = value[0] - '0';
         else if (key == "fav_server" && address(value) && s.favourites.size() < 128 && std::find(s.favourites.begin(), s.favourites.end(), value) == s.favourites.end())
             s.favourites.push_back(value);
@@ -436,7 +443,7 @@ std::string Settings::lines() const {
     }() + "\n" + [&] {
         std::string b;
         for (const auto& [w, id] : weaponSkins) b += "weapon_skin " + w + " " + id + "\n";
-        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : art == 3 ? " nquake\n" : " camquake\n");
+        for (const auto& [n, art] : modelArt) b += "model_art " + n + (art == 0 ? " quake\n" : art == 1 ? " remastered\n" : art == 3 ? " nquake\n" : art == 5 ? " faithful\n" : " camquake\n");
         b += "ruleset " + ruleset + "\ngl_simpleitems " + (simpleItems ? "1" : "0") + "\ngl_simpleitems_size " + std::to_string(simpleSize) + "\nhud_style " + hudStyle + "\ngl_consolefont " + charset + "\n";
         for (const auto& [k, v] : module) b += k + " " + v + "\n";
         for (const auto& [k, v] : vars) b += "set " + k + " \"" + v + "\"\n";

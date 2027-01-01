@@ -99,11 +99,12 @@ struct Settings {
     bool colorLights = true;               // r_colorlights: warm explosions, blue quad, red pent
     bool sky3d = true;                     // r_sky3d: clouds with volume, in the colours of the map's sky
     // r_newart_*: what takes new art (texture packs, .md3) in place of Quake's own. newArt gives the switch of a key, or null.
-    // Which art: 0 Quake's own, 1 remastered (the same look in high quality), 3 nQuake, 4 camQuake. r_newart_world and so on.
+    // Which art: 0 Quake's own, 1 remastered (the same look in high quality), 3 nQuake, 4 camQuake, 5 faithful (Quake's own models with new pictures; of the map that is 1). r_newart_world and so on.
     int newWorld = 1, newWeapons = 1, newItems = 1, newPlayers = 1;
     int* newArt(const std::string& key);
+    bool setNewArt(const std::string& key, const std::string& value);  // 2 was the empty "New": 1; the map and the players have no 5: 1
     std::map<std::string, std::string> weaponSkins;  // weapon_skin: weapon -> skin id, "quake" = the original; none = our own set
-    std::map<std::string, int> modelArt;  // model_art: one model alone (v_axe, s_spike, armor) -> 0 Quake's, 1 remastered, 3 nQuake, 4 camQuake
+    std::map<std::string, int> modelArt;  // model_art: one model alone (v_axe, s_spike, armor) -> 0 Quake's, 1 remastered, 3 nQuake, 4 camQuake, 5 faithful
     bool setModelArt(const std::string& text);      // "s_spike new"; "s_spike off" follows the others again
     bool setWeaponSkin(const std::string& text);     // "rl moderno"; "rl qwnext" goes back to ours
     bool simpleItems = false;                         // gl_simpleitems: a picture in place of each item, as in ezQuake

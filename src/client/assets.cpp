@@ -94,7 +94,7 @@ Assets::Prepared Assets::prepare(const std::string& map, const std::vector<std::
         if (auto bytes = vfs_.read(name)) item = loadBspWorld(*bytes);
         if (!item || item->faces.empty()) { std::fprintf(stderr, "assets: skipping %s: missing or not a valid BSP\n", name.c_str()); continue; }
         p.itemBrushes[name] = static_cast<int>(appendBspModel(*p.world, *item));
-        if (gallery) for (const int look : {kArtNquake, kArtCamquake}) {  // these collections have pictures for the boxes, and no models: one more box with each
+        if (gallery) for (const int look : {kArtNquake, kArtCamquake, kArtFaithful}) {  // these collections have pictures for the boxes, and no models: one more box with each
             const size_t first = p.world->textures.size();
             p.itemBrushes[name + "|" + std::to_string(look)] = static_cast<int>(appendBspModel(*p.world, *item));
             for (size_t i = first; i < p.world->textures.size(); i++) p.world->textures[i].look = look - kArtQuake;
@@ -198,10 +198,10 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             bool have = look == kArtQuake;
             if (look == kArtRemaster) have = findMd3(stem, 1).has_value();
             else if (look == kArtNew) have = findMd3(stem, 2, &folder) && folder != artFolders(1)[0];
-            else if (look == kArtNquake || look == kArtCamquake) {  // the camQuake set may have only a new picture for a model of nQuake
+            else if (look == kArtNquake || look == kArtCamquake || look == kArtFaithful) {  // the camQuake set may have only a new picture for a model of nQuake, and the remaster has nothing else
                 const std::string from = artFolders(look - kArtQuake)[0];
                 for (const std::string& n : {model, stem + ".md3"}) have = have || vfs_.read(from + n, true);
-                for (const char* end : {".png", ".tga", ".jpg"}) have = have || (look == kArtCamquake && vfs_.read(from + skinNames(model, 0)[0] + end, true));
+                for (const char* end : {".png", ".tga", ".jpg"}) have = have || (look != kArtNquake && vfs_.read(from + skinNames(model, 0)[0] + end, true));
                 if (isBody(model)) have = have || vfs_.read(from + "progs/vwplayer.mdl", true);
                 if (model.rfind("maps/", 0) == 0)
                     if (const auto b = vfs_.read(model))
@@ -224,7 +224,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
             }
         for (int second = 0; second <= 24; second += 3)  // every weapon that the player there shows
             for (const SceneEntity& e : galleryEntities(second, gallery))
-                if (e.model.rfind("maps/", 0) != 0 || (e.art != kArtQuake && e.art != kArtNquake && e.art != kArtCamquake))
+                if (e.model.rfind("maps/", 0) != 0 || (e.art != kArtQuake && e.art != kArtNquake && e.art != kArtCamquake && e.art != kArtFaithful))
                     if (const std::string key = e.model + "|" + std::to_string(e.art); std::find(names_.begin(), names_.end(), key) == names_.end()) names_.push_back(key);
     }
     std::vector<std::string> wanted;
@@ -490,7 +490,7 @@ int Assets::bodySkin(int colors) {
 std::vector<std::string> Assets::ownBodies(const Vfs& vfs) {
     std::vector<std::string> out;
     for (const std::string& f : vfs.folders("progs/players", true))
-        if (f.ends_with(".mdl") && skinId(f.substr(0, f.size() - 4))) out.push_back(f.substr(0, f.size() - 4));
+        if ((f.ends_with(".mdl") || f.ends_with(".md3")) && skinId(f.substr(0, f.size() - 4))) out.push_back(f.substr(0, f.size() - 4));
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
@@ -509,6 +509,7 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
         if (s->second == "quake") return 0;
         if (s->second == "nquake") return 3;
         if (s->second == "camquake") return 4;
+        if (s->second == "faithful") return 5;
         if (s->second == "remastered") return 1;
         if (s->second == "new") return 2;
     }
@@ -534,7 +535,7 @@ bool Assets::hasNewBox(const std::string& name) const {
 // Files only, so several threads may read at once.
 Assets::NewArt Assets::artOf(int which) const {
     if (which == kArtDefault) return art;
-    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : which == kArtNquake ? 3 : which == kArtCamquake ? 4 : 2;
+    const int n = which == kArtQuake ? 0 : which == kArtRemaster ? 1 : which == kArtNquake ? 3 : which == kArtCamquake ? 4 : which == kArtFaithful ? 5 : 2;
     NewArt a{n, n, n, n, true};
     for (const auto& [weapon, all] : gallery.skins)
         if (const size_t i = static_cast<size_t>(which - kArtSkin); which >= kArtSkin && i < all.size()) (weapon == "player" ? a.body : a.skins[weapon]) = all[i].id;
@@ -630,9 +631,18 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
     const std::string name = key.substr(0, bar);
     const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');
     Loaded l;
-    if (!art.body.empty() && isBody(name))  // the player's own file; one that cannot do every frame of the server's is left alone
-        if (const auto bytes = vfs_.read("progs/players/" + art.body + ".mdl", true))
+    if (!art.body.empty() && isBody(name)) {  // the player's own file; one that cannot do every frame of the server's is left alone
+        const std::string own = "progs/players/" + art.body;
+        std::string asked;
+        if (const auto bytes = vfs_.read(own + ".md3", true))  // a fine one, with a picture and the two grey layers of the team colours
+            if ((l.mdl = loadMd3(*bytes, asked)) && l.mdl->frameFirstPose.size() >= 143) {
+                for (const char* layer : {"", "_shirt", "_pants"}) l.skins.push_back(loadPicture(vfs_, {own + "_0" + layer}, false));
+                if (l.skins[0]) return l;
+                l.skins.clear();
+            }
+        if (const auto bytes = vfs_.read(own + ".mdl", true))
             if ((l.mdl = loadMdl(*bytes)) && l.mdl->frameFirstPose.size() >= 143) return l;
+    }
     l.mdl.reset();
     const int fresh = newArt(name, art);
     if (const auto bytes = vfs_.read(name, false)) l.mdl = loadMdl(*bytes);  // of a pickup BSP: none
