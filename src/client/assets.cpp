@@ -523,6 +523,7 @@ int Assets::newArt(const std::string& model, const NewArt& art) {
         if (s->second == "remastered") return 1;
         if (s->second == "new") return 2;
     }
+    if (is({"h_player.", "gib"}) && art.items == 5) return 5;  // the Remaster has pictures for them, on the game's own models
     if (is({"player.", "vwplayer.", "h_player.", "gib"})) return 0;  // shortcut: the new body is parked until it is rebuilt
     return is({"v_", "g_", "w_", "missile.", "grenade.", "spike.", "s_spike.", "bolt"}) ? art.weapons : art.items;
 }
