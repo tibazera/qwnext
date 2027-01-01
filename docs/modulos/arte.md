@@ -65,7 +65,8 @@ Estado em 24/12/2026: as texturas do dm3 completas (só o céu é o original), a
 O Q é o nosso Quad (anel azul com quatro luzes e um cristal na perna) e a palavra é NEXT, na fonte dos títulos do menu. Ideia do usuário, 26/12/2026; substitui o "Rocket jump" de 24/12.
 
 - **No menu o Q é o modelo de verdade, girando** (`Figure` com `model = "quaddama"`): passa rápido pelo perfil, onde vira um risco, e devagar de frente (`logoTurn`). `menu_logo` 1 gira (padrão), 2 parado, 0 desenho plano. Sem `progs/quaddama.md3` e `textures/models/quaddama_0`, que ficam fora do repositório, aparece o plano.
-- `python tools/art/logo.py` refaz `ui/logo.svg` (o Q), `ui/logo.png` (Q plano e nome), `ui/logo-next.png` (o mesmo com o lugar do Q vazio, para o modelo) e `src/app/qwnext.ico` (programa, janela e atalho; até 32 px sem detalhes).
+- `python tools/art/logo.py` refaz `ui/logo.svg` (o Q) e `src/app/qwnext.ico` (programa, janela e atalho; até 32 px sem detalhes).
+- `ui/logo.png` (1010x205) é o nome completo, usado em todos os temas e no README. `ui/logo-next.png` é o mesmo sem o Q: o nosso Quad gira no lugar dele (`menu_logo`). Quem trocar um refaz o outro; a proporção está em `Screens::logoBox`.
 - **Ícones do menu:** a folha com 16 está em `qwnext-arte/logo/icones_ui.png`; ainda não entrou no cliente.
 
 ## Mapas da comunidade
@@ -94,3 +95,13 @@ Dentro da pasta, cada imagem (`.png`, `.tga` ou `.jpg`) tem o nome da textura no
 **Menu:** Mapa e modelos, "Extra textures, on every map" e, com um mapa carregado, "Extra textures: dm3". A escolha geral usa a pasta de mesmo nome de cada mapa ou a de `packs/all`; "Look again" acha pastas novas sem reiniciar. **Console:** `texturepack NOME|off|default [MAPA|all]`, `texturepack` lista. Fica salvo em `r_texturepack_MAPA` e `r_texturepack_all`; o do mapa vence.
 
 O que o conjunto não tem vem da escolha normal (`r_newart_world`), inclusive a original do Quake. Trocar carrega o mapa de novo, sem sair do servidor.
+
+## Catálogo: o que temos e o que falta
+
+`python tools/art/catalog.py PASTA_DO_JOGO SAIDA` refaz, em 20 segundos, folhas lado a lado com Classic, Remaster, nQuake, camQuake e QWNext: `weapons.jpg` (armas, projéteis, itens e caixas), `others.jpg` (monstros, pedaços, tochas), `hud.jpg` (as figuras da barra), `rest.jpg` (Rangers, céus, charsets, HUDs da comunidade) e `maps.jpg` (quanto de cada mapa do Quake tem arte nova). O que falta aparece em vermelho e em `missing.txt`. As folhas mostram a arte original da id: ficam em `qwnext-arte/catalogo`, nunca no repositório nem nos pacotes. `mdl_view.py` desenha `.mdl` e `.md3` sem abrir o jogo.
+
+## Céu, charset e barra remaster
+
+- `sky_from.py PANORAMA NOME SAIDA`: um panorama pintado vira as seis imagens do `r_skyname`.
+- `charset_hd.py ENTRADA SAIDA`: redesenha um charset com o dobro do tamanho, contorno por igual e luz suave. `ui/charsets/21_remaster.png` saiu daqui.
+- **HUD Remaster:** figuras em `textures/hud_remaster`, montadas por `qwnext-arte/hud_fiel/monta.py`. Rostos, números, itens e barras foram repintados pelo Codex; as armas são os modelos da Remaster vistos de lado.

@@ -228,7 +228,7 @@ Settings Settings::parse(const std::string& text) {
         else if (key == "gl_simpleitems_size") {
             const float v = qw::realOf(value.c_str());
             if (std::isfinite(v)) s.simpleSize = std::clamp(v, 1.0f, 16.0f);
-        } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "original" || value == "ezquake")) s.hudStyle = value;
+        } else if (key == "hud_style" && (value == "placas" || value == "league" || value == "simples" || value == "remaster" || value == "original" || value == "ezquake")) s.hudStyle = value;
         else if (key == "gl_consolefont" && !value.empty() && value.size() <= 40 && value.find_first_of("\\/\" ") == std::string::npos) s.charset = value;
         else if (key == "ruleset" && std::count(rulesetNames().begin(), rulesetNames().end(), value)) s.ruleset = value;
         else if (s.newArt(key)) s.setNewArt(key, value);

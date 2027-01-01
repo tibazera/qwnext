@@ -1827,7 +1827,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
             pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
-            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake remastered", "simples"}, {"Classic", "original"}}),
+            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, [&] {
+                std::vector<std::pair<const char*, std::string>> all = {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake, new art", "simples"}, {"Classic", "original"}};
+                if (std::find(m.hudPictures.begin(), m.hudPictures.end(), "hud_remaster") != m.hudPictures.end()) all.insert(all.end() - 1, {"Remaster", "remaster"});
+                return all;
+            }()),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
@@ -1849,7 +1853,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Classic") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : setName(p)});
+                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Classic") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p == "hud_remaster" ? m.t("Remaster") : setName(p)});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -2770,7 +2774,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (size_t k = 0; k < m.since.size(); k++) s.since[k] = hud->now - m.since[k];
             auto dp = [](int units) { return std::to_string(units * 5 / 2) + (units & 1 ? ".5dp" : "dp"); };
             for (const SbarPiece& p : classicBar(s))
-                pieces.push_back({(settings.hudStyle == "original" ? "wad0:" : "wad:") + p.pic, dp(p.x), dp(p.y), dp(p.w), dp(p.h)});
+                pieces.push_back({(settings.hudStyle == "original" ? "wad0:" : settings.hudStyle == "remaster" ? "wad:remaster/" : "wad:") + p.pic, dp(p.x), dp(p.y), dp(p.w), dp(p.h)});
         }
         sync(m.hudModel, "pieces", m.pieces, pieces);
         sync(m.hudModel, "best", m.best, hud->best);
@@ -3401,7 +3405,7 @@ bool Screens::logoBox(float& x, float& y, float& side) const {
     if (!e) e = impl_->menuDoc->GetElementById("logo");
     if (!e || !e->IsVisible(true)) return false;
     const Rml::Vector2f p = e->GetAbsoluteOffset(Rml::BoxArea::Content), size = e->GetBox().GetSize(Rml::BoxArea::Content);
-    constexpr float kAspect = 2.6f;  // of logo.png and logo-next.png (tools/art/logo.py)
+    constexpr float kAspect = 1010.0f / 205;  // of logo.png and logo-next.png
     side = std::min(size.y, size.x / kAspect);
     x = p.x + (size.x - side * kAspect) / 2, y = p.y + (size.y - side) / 2;
     return side > 8;

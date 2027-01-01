@@ -435,6 +435,7 @@ int main(int argc, char** argv) {
         if (name == "@glow") return qw::miniMapCone(128, 180);
         if (const auto it = mapPictures.find(name); it != mapPictures.end()) return it->second;
         if (auto p = qw::vectorCross(name)) return p;
+        if (name.rfind("remaster/", 0) == 0) return qw::loadWadPicture(*vfs, name.substr(9), packed, "hud_remaster");
         return qw::loadWadPicture(*vfs, name, packed);
     });
     std::vector<qw::TexturePack> packs;
@@ -3283,8 +3284,8 @@ int main(int argc, char** argv) {
             settings.showHud = true;
             saveSettings();
         } else if (c == "hud_style") {
-            if (const std::string v = rest(); v == "placas" || v == "league" || v == "simples" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas (plates), league (flat panels), simples (simple), original or ezquake");
+            if (const std::string v = rest(); v == "placas" || v == "league" || v == "simples" || v == "remaster" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
+            else if (!blank(v)) console.print("hud_style: placas (plates), league (flat panels), simples (simple), remaster (Quake's bar repainted), original or ezquake");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();

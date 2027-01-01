@@ -4065,6 +4065,12 @@ static void testCharset() {
     assert(p && p->w == 128 && p->rgba[5 * 4] == 90 && p->rgba[5 * 4 + 3] == 255 && p->rgba[3] == 0);
     assert(!loadCharset(vfs, "2") && !loadCharset(vfs, "nada"));
     assert(loadWadPicture(vfs, "digit_9", true)->rgba.size() == 64 * 64 * 4 && !loadWadPicture(vfs, "sbar", true));
+    for (const auto& [folder, name] : {std::pair{"wad", "inv_rlaunch"}, std::pair{"hud_remaster", "num_0"}}) {  // a picture of one white point
+        std::filesystem::create_directories(dir / "id1/textures" / folder);
+        std::ofstream(dir / "id1/textures" / folder / (std::string(name) + ".tga"), std::ios::binary) << std::string("\0\0\2\0\0\0\0\0\0\0\0\0\1\0\1\0\30\0\377\377\377", 21);
+    }
+    const Vfs pictures(dir.string(), "id1");  // the remade bar never borrows a gun of another shape
+    assert(loadWadPicture(pictures, "num_0", true, "hud_remaster") && !loadWadPicture(pictures, "inv_rlaunch", true, "hud_remaster") && loadWadPicture(pictures, "inv_rlaunch", true, "hud_simples"));
     wad.resize(5000);  // cut short: refused, not read past the end
     std::ofstream(dir / "id1/gfx.wad", std::ios::binary) << wad;
     assert(!loadCharset(Vfs(dir.string(), "id1"), "original"));

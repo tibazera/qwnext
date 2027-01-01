@@ -164,7 +164,7 @@ A aba Controles tem uma linha por ação: atacar, pular, movimento, as 8 armas, 
 
 #### Estilo do HUD (`hud_style`)
 
-`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `league` tem as mesmas peças das placas (precisa da mesma arte), como painéis lisos e escuros de borda fina, com números em Saira Condensed: regras `.flat` do `hud.rml`, ligadas pelo dado `flat`. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
+`placas` (padrão) usa placas de aço com ícones dos nossos modelos: vida e armadura à esquerda, as oito armas no centro, munição à direita e os poderes acima da vida. `simples` é a barra do Quake remodelada: tudo no lugar de sempre, com a nossa arte. `remaster` é a mesma barra com as figuras originais repintadas em alta resolução (`textures/hud_remaster`; o que faltar ali vem do `gfx.wad`, nunca das armas modernas de `textures/wad`) e só aparece no menu quando a pasta existe. `original` é a mesma barra com as imagens do `gfx.wad` do jogador. `league` tem as mesmas peças das placas (precisa da mesma arte), como painéis lisos e escuros de borda fina, com números em Saira Condensed: regras `.flat` do `hud.rml`, ligadas pelo dado `flat`. `ezquake` é o HUD por elementos, descrito abaixo. Troca em Ajustes > HUD.
 
 #### HUDs prontos (`hud_preset`)
 

@@ -16,7 +16,7 @@
 body { background-color: #000000a0; }
 #topbar { position: absolute; left: 0; right: 0; top: 0; height: 52dp; padding: 0 20dp; display: flex; align-items: center;
           background-color: #0a0e14f0; border-bottom: 1dp #28aae6; }
-#logo { display: inline-block; width: 120dp; height: 46dp; margin-right: 18dp; decorator: image(../logo.png contain); }
+#logo { display: inline-block; width: 190dp; height: 46dp; margin-right: 18dp; decorator: image(../logo.png contain); }
 #logo.model { decorator: image(../logo-next.png contain); }
 #topbar gap { flex: 1; }
 nav { display: flex; }

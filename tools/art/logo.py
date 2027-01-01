@@ -1,14 +1,12 @@
-"""Draws the QWNext logo: a Q made after our Quad, and NEXT. Writes logo.svg (the outlines of the Q), the menu's logo.png,
-logo-next.png (the same with the place of the Q empty: the model turns there) and the program's icon.
+"""Draws the QWNext Q mark and program icon. The menu uses the complete artwork in ui/logo.png.
 
 usage: python tools/art/logo.py      (run from the repository root)
 """
 import math
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
 
 DEEP, BLUE, LIGHT, WHITE, DARK = (18, 44, 190), (38, 92, 255), (128, 226, 255), (244, 246, 250), (11, 13, 16)
-ASPECT = 2.6  # Screens::logoBox knows it too
 CX, CY, R, W = 470, 440, 410, 180  # centre, outer radius and width of the ring, in a square of 1000
 
 
@@ -49,25 +47,6 @@ def mark(size, back=(0, 0, 0, 0), small=False):
     return im.convert("RGBa").resize((size, size), Image.LANCZOS).convert("RGBA")
 
 
-def lockup(h, with_q):
-    im = Image.new("RGBA", (round(h * ASPECT), h), (0, 0, 0, 0))
-    if with_q:
-        im.alpha_composite(mark(h))
-    big = 4
-    font = ImageFont.truetype("ui/fonts/Oxanium.ttf", 1000)
-    font.set_variation_by_axes([800])
-    word = Image.new("L", (4200, 1400), 0)
-    x = 40
-    for ch in "NEXT":
-        ImageDraw.Draw(word).text((x, 1100), ch, font=font, fill=255, anchor="ls")
-        x += font.getlength(ch) + 30
-    word = word.crop(word.getbbox())
-    room = im.width - round(h * 1.02)
-    word = word.resize((room, round(word.height * room / word.width)), Image.LANCZOS)
-    im.paste(WHITE + (255,), (im.width - room, round(h * CY / 1000 - word.height / 2)), word)
-    return im
-
-
 def svg():
     ring = lambda r, w, c: '<circle cx="%d" cy="%d" r="%d" fill="none" stroke="#%02x%02x%02x" stroke-width="%d"/>' % ((CX, CY, r) + c + (w,))
     fill = lambda p, c: '<polygon points="%s" fill="#%02x%02x%02x"/>' % ((" ".join("%.0f,%.0f" % q for q in p),) + c)
@@ -77,8 +56,6 @@ def svg():
 
 if __name__ == "__main__":
     open("ui/logo.svg", "w", newline="\n").write(svg())
-    lockup(320, True).save("ui/logo.png", optimize=True)
-    lockup(320, False).save("ui/logo-next.png", optimize=True)
     sizes = (16, 24, 32, 48, 64, 128, 256)
     icons = [mark(n, small=n <= 32) for n in sizes]
     icons[-1].save("src/app/qwnext.ico", sizes=[(n, n) for n in sizes], append_images=icons[:-1])

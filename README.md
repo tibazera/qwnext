@@ -1,4 +1,4 @@
-# QWNext
+<p align="center"><img src="docs/images/logo.png" alt="QWNext" width="720"></p>
 
 QWNext is an experimental QuakeWorld client for Windows and Linux. It combines a Vulkan 1.3 renderer with tools for playing, watching, and reviewing QuakeWorld.
 
@@ -10,6 +10,12 @@ QWNext is an experimental QuakeWorld client for Windows and Linux. It combines a
 - Built-in client updates and optional downloadable art packs.
 
 QWNext is not yet a drop-in replacement for established clients in serious competitive play. Performance and input feel depend on the system. Feedback and bug reports are welcome.
+
+## Performance
+
+<p align="center"><img src="docs/images/benchmark.png" alt="Frames per second, map change and start time of QWNext, FTE, QSS-M, ezQuake and Ironwail" width="820"></p>
+
+Measured on one computer, each client with its own default look. Your results depend on your hardware and settings. In frames per second, the clients come close to what the window system can take, and FTE was ahead of us in an earlier run. [How it was measured](docs/08-roteiro-superar-ezquake-fte.md) (in Portuguese).
 
 ## Install
 

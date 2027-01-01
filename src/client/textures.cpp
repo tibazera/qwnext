@@ -234,7 +234,8 @@ std::optional<Picture> loadCharset(const Vfs& vfs, const std::string& name) {
 std::optional<Picture> loadWadPicture(const Vfs& vfs, const std::string& name, bool packed, const std::string& folder) {
     if (packed)
         for (const std::string& f : {folder, std::string("wad")})
-            if (auto p = decode(vfs, "textures/" + f + "/" + name)) return p;
+            if (folder != "hud_remaster" || f == folder)  // what the remade bar lacks is the game's own, never a gun of another shape
+                if (auto p = decode(vfs, "textures/" + f + "/" + name)) return p;
     if (name.size() == 7 && name.rfind("digit_", 0) == 0) {  // letters 18 to 27 of conchars
         const auto all = wadPicture(vfs, "conchars", 8);
         if (!all) return std::nullopt;
