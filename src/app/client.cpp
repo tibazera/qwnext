@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
     std::future<std::optional<qw::Collision>> hulls;  // the same, being read
     qw::Motion motion;  // everything between packets
     qw::Mouse mouse;
-    std::vector<std::string> bodies;  // r_playermodel: progs/players/*.mdl
+    std::vector<qw::WeaponSkin> bodies;  // r_playermodel: progs/players
     std::vector<std::string> vwep;  // of this map, those with a file
     qw::OwnView own;    // our own player, predicted
     std::unique_ptr<qw::RaceView> raceView;  // a run being seen again
@@ -1395,7 +1395,11 @@ int main(int argc, char** argv) {
             const int now = ++frags[o->weapon];
             qw::saveFrags(fragsPath, frags);
             for (const qw::WeaponSkin& s : skins)
-                if (s.weapon == o->weapon && s.frags == now) notifyLines.push_back({wall, "Skin liberada: " + s.name});
+                if (s.weapon == o->weapon && s.frags == now) notifyLines.push_back({wall, screens->translated("Unlocked") + ": " + s.name});
+            const int all = qw::fragsFor(frags, "player");
+            if (qw::playerLevel(all) > qw::playerLevel(all - 1)) notifyLines.push_back({wall, screens->translated("Level") + " " + std::to_string(qw::playerLevel(all))});
+            for (const qw::WeaponSkin& b : bodies)
+                if (b.frags == all) notifyLines.push_back({wall, screens->translated("Unlocked") + ": " + b.name});
             screens->setArsenal(skins, frags);
         }
     };
@@ -4777,12 +4781,14 @@ int main(int argc, char** argv) {
         art.playerMip = std::clamp(cvarInt("gl_playermip"), 0, 8);
         if (rules.ownPlayer) std::erase_if(art.models, [](const auto& m) { return qw::isBody("progs/" + m.first + ".mdl"); });
         if (rules.ownPack) art.models.erase("backpack");
-        if (const std::string own = cvar("r_playermodel").value_or(""); !rules.ownPlayer && std::find(bodies.begin(), bodies.end(), own) != bodies.end()) art.body = own;
         if (hasSource() && !packs.empty() && parser()->models.size() > 1) {
             const std::string map = qw::lowerName(std::filesystem::path(parser()->models[1]).stem().string());
             art.texturePack = qw::packFolder(packs, map, cvar("r_texturepack_" + map).value_or(""), cvar("r_texturepack_all").value_or(""));
         }
         if (!playing()) counted = frags;  // a skin earned in a match shows after it: the change loads the map again
+        if (const std::string own = cvar("r_playermodel").value_or(""); !rules.ownPlayer)
+            for (const qw::WeaponSkin& b : bodies)
+                if (b.id == own && qw::fragsFor(counted, "player") >= b.frags) art.body = own;
         std::erase_if(art.skins, [&](const auto& worn) {  // not here, or not earned yet: our own
             const qw::WeaponSkin* s = skinOf(worn.first, worn.second);
             return worn.second != "quake" && (!s || (counted.contains(worn.first) ? counted.at(worn.first) : 0) < s->frags);
@@ -4836,7 +4842,7 @@ int main(int argc, char** argv) {
                     assets->gallery = {};
                     galleryAll.clear();
                     for (const qw::WeaponSkin& s : skins) assets->gallery.skins[s.weapon].push_back(s);
-                    for (const std::string& b : bodies) assets->gallery.skins["player"].push_back({"player", b, static_cast<char>(std::toupper(static_cast<unsigned char>(b[0]))) + b.substr(1), ""});
+                    if (!bodies.empty()) assets->gallery.skins["player"] = bodies;
                     vwep = assets->vwepFiles(ps.vwep);
                     std::vector<std::string> names = ps.models;
                     names.insert(names.end(), vwep.begin(), vwep.end());
@@ -5891,9 +5897,9 @@ int main(int argc, char** argv) {
                 galleryAt = qw::galleryAim(galleryAll, cam.origin, fw);
                 if (galleryAt >= 0 && !clear(galleryAll[static_cast<size_t>(galleryAt)].at)) galleryAt = -1;
                 const auto locked = [&](const qw::GalleryPiece& p) {  // frags still missing
-                    if (p.art < qw::kArtSkin || qw::isBody(p.model)) return 0;
-                    const qw::WeaponSkin& s = assets->gallery.skins.at(qw::weaponOf(p.model)).at(static_cast<size_t>(p.art - qw::kArtSkin));
-                    return std::max(0, s.frags - (frags.contains(s.weapon) ? frags.at(s.weapon) : 0));
+                    if (p.art < qw::kArtSkin) return 0;
+                    const qw::WeaponSkin& s = assets->gallery.skins.at(qw::isBody(p.model) ? "player" : qw::weaponOf(p.model)).at(static_cast<size_t>(p.art - qw::kArtSkin));
+                    return std::max(0, s.frags - qw::fragsFor(frags, s.weapon));
                 };
                 if (std::exchange(galleryTake, false) && galleryAt >= 0) {
                     const qw::GalleryPiece& p = galleryAll[static_cast<size_t>(galleryAt)];

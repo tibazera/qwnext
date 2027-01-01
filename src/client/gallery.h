@@ -15,6 +15,7 @@ namespace qw {
 
 inline constexpr const char* kGalleryMap = "maps/museum.bsp";
 inline constexpr size_t kGallerySkins = 3;  // of a weapon
+inline constexpr size_t kGalleryBodies = 6;
 
 // info_null with "rack" (the middle of its foot, facing yaw) or "area" (where its sign floats) in the map.
 struct GalleryRack { std::string id; float at[3] = {0, 0, 0}; float yaw = 0; float wide = 400; };  // wide: of its columns

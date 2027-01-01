@@ -171,7 +171,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     simple_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
     moreSkins_.clear();
-    body_ = {};
+    body_ = {}, hung_.clear();
     pcxSkins_.clear();
     pictureSkins_.clear();
     itemBrushes_.clear();
@@ -483,16 +483,26 @@ Picture dressBody(Picture p, const std::optional<Picture>& shirt, const std::opt
     return p;
 }
 
-int Assets::bodySkin(int colors) {
-    return skinOf("/body/" + std::to_string(colors), true, [this, colors]() -> std::optional<Picture> { return dressBody(*body_.base, body_.shirt, body_.pants, colors, palette_); });
+int Assets::bodySkin(int colors, int model) {
+    const auto hung = hung_.find(model);
+    const Body* b = hung == hung_.end() ? &body_ : &hung->second;
+    if (!b->base) return -1;
+    return skinOf("/body/" + (hung == hung_.end() ? "" : std::to_string(model) + "/") + std::to_string(colors), true, [this, b, colors]() -> std::optional<Picture> { return dressBody(*b->base, b->shirt, b->pants, colors, palette_); });
 }
 
-std::vector<std::string> Assets::ownBodies(const Vfs& vfs) {
-    std::vector<std::string> out;
+std::vector<WeaponSkin> Assets::ownBodies(const Vfs& vfs) {
+    std::vector<std::string> names;
     for (const std::string& f : vfs.folders("progs/players", true))
-        if ((f.ends_with(".mdl") || f.ends_with(".md3")) && skinId(f.substr(0, f.size() - 4))) out.push_back(f.substr(0, f.size() - 4));
-    std::sort(out.begin(), out.end());
-    out.erase(std::unique(out.begin(), out.end()), out.end());
+        if ((f.ends_with(".mdl") || f.ends_with(".md3")) && skinId(f.substr(0, f.size() - 4))) names.push_back(f.substr(0, f.size() - 4));
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    std::vector<WeaponSkin> out;
+    for (const std::string& n : names) {
+        const auto text = vfs.read("progs/players/" + n + ".txt", true);
+        out.push_back(parseSkin("player", n, text ? std::string(text->begin(), text->end()) : ""));
+        if (out.back().name == n) out.back().name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(n[0])));
+    }
+    std::stable_sort(out.begin(), out.end(), [](const WeaponSkin& a, const WeaponSkin& b) { return a.frags < b.frags; });
     return out;
 }
 
@@ -629,7 +639,7 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
     if (key.rfind(kOwnBolt, 0) == 0) return {ownBolt(), {Picture{2, 1, {176, 218, 255, 255, 88, 168, 255, 255}}}};
     const size_t bar = key.find('|');
     const std::string name = key.substr(0, bar);
-    const NewArt art = artOf(bar == std::string::npos ? kArtDefault : key[bar + 1] - '0');
+    const NewArt art = artOf(bar == std::string::npos ? kArtDefault : std::atoi(key.c_str() + bar + 1));
     Loaded l;
     if (!art.body.empty() && isBody(name)) {  // the player's own file; one that cannot do every frame of the server's is left alone
         const std::string own = "progs/players/" + art.body;
@@ -747,7 +757,9 @@ const std::pair<int, std::optional<MdlModel>>& Assets::addModel(const std::strin
             moreSkins_[{handle, static_cast<int>(i) + 1}] = skin;
         }
     if ((key.rfind(kPlayer, 0) == 0 || key.rfind(kEmptyHands, 0) == 0) && handle >= 0 && from.skins.size() == 3) {
-        if (!body_.base && from.skins[0]) body_.base = std::move(from.skins[0]), body_.shirt = std::move(from.skins[1]), body_.pants = std::move(from.skins[2]);
+        if (key.find('|') != std::string::npos) {  // the museum has several, each with its own pictures
+            if (from.skins[0]) hung_[handle] = {std::move(from.skins[0]), std::move(from.skins[1]), std::move(from.skins[2]), {}};
+        } else if (!body_.base && from.skins[0]) body_.base = std::move(from.skins[0]), body_.shirt = std::move(from.skins[1]), body_.pants = std::move(from.skins[2]);
         body_.models.insert(handle);
     }
     if (from.mdl && handle >= 0) {  // the GPU has them; the first pose stays for padSkin
@@ -915,7 +927,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         const bool tinted = se.tint >= 0 && se.tintMode != 1 && se.tintMode != 3;  // those two leave the skin as it is
         if (const int worn = tinted ? tintedSkin(se, *it->second.second, remade) : -1; worn != -1) de.skin = std::max(worn, -1);
         else if (const int worn = isBody(se.model) && !se.skin.empty() ? pictureSkin(se.skin, remade) : -1; worn != -1) de.skin = std::max(worn, -1);
-        else if (se.colors >= 0 && remade) de.skin = std::max(bodySkin(se.colors), -1);
+        else if (se.colors >= 0 && remade) de.skin = std::max(bodySkin(se.colors, de.model), -1);
         else if (se.colors >= 0 && se.slot >= 0) de.skin = playerSkin(se.slot, de.model, *it->second.second, se.colors, se.skin);
         // R_AliasModelStandardLighting: the light of the floor below. Fire and lightning shine; nothing goes fully dark.
         const bool shines = se.model.rfind("progs/bolt", 0) == 0 || se.model.rfind("progs/flame", 0) == 0;

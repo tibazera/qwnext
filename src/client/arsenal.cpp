@@ -34,6 +34,13 @@ bool skinId(const std::string& s) {
     return !s.empty() && s.size() <= 24 && s.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-") == std::string::npos;
 }
 
+int levelFrags(int level) { return 25 * level * (level - 1); }
+int playerLevel(int frags) {
+    int level = 1;
+    while (level < 100 && frags >= levelFrags(level + 1)) level++;
+    return level;
+}
+
 WeaponSkin parseSkin(const std::string& weapon, const std::string& id, const std::string& text) {
     WeaponSkin s{weapon, id, id, "", 0};
     std::istringstream in(text);
@@ -47,6 +54,7 @@ WeaponSkin parseSkin(const std::string& weapon, const std::string& id, const std
         if (key == "name") s.name = value;
         else if (key == "author") s.author = value;
         else if (key == "frags") s.frags = static_cast<int>(std::clamp(std::strtol(value.c_str(), nullptr, 10), 0L, 1000000L));
+        else if (key == "level") s.frags = levelFrags(static_cast<int>(std::clamp(std::strtol(value.c_str(), nullptr, 10), 1L, 100L)));
     }
     return s;
 }
@@ -138,6 +146,13 @@ std::map<std::string, int> loadFrags(const std::string& path) {
         for (const WeaponSet& w : weapons())
             if (weapon == w.id && n > 0) out[weapon] = n;
     return out;
+}
+
+int fragsFor(const std::map<std::string, int>& frags, const std::string& weapon) {
+    if (weapon != "player") return frags.contains(weapon) ? frags.at(weapon) : 0;
+    int64_t all = 0;
+    for (const auto& [w, n] : frags) all += n;
+    return static_cast<int>(std::min<int64_t>(all, 1000000000));
 }
 
 bool saveFrags(const std::string& path, const std::map<std::string, int>& frags) {

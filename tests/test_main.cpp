@@ -4149,6 +4149,10 @@ static void testArsenal() {
     assert(o("me discovers blast radius") == ">rl>me!" && o("bob mows down a teammate") == "bob>team>=" && o("bob was telefragged by his teammate") == ">tele>bob=" && o("me cratered") == ">fall>me");
     const WeaponSkin s = parseSkin("rl", "x", "name Um Dois\r\nfrags 50\nauthor eu\nlixo\nfrags\n");
     assert(s.name == "Um Dois" && s.frags == 50 && s.author == "eu" && skinId("a_b-1") && !skinId("../a") && !skinId("A") && !skinId(""));
+    // levels: the frags of every weapon together open the bodies
+    assert(levelFrags(1) == 0 && playerLevel(0) == 1 && playerLevel(49) == 1 && playerLevel(50) == 2 && playerLevel(levelFrags(8)) == 8 && playerLevel(levelFrags(8) - 1) == 7 && playerLevel(1 << 30) == 100);
+    assert(parseSkin("player", "x", "level 3\n").frags == 150 && parseSkin("player", "x", "level -4\n").frags == 0 && parseSkin("player", "x", "").frags == 0);
+    assert(fragsFor({{"rl", 12}, {"sg", 9}}, "player") == 21 && fragsFor({{"rl", 12}}, "rl") == 12 && fragsFor({}, "lg") == 0);
     assert(Settings::parse("weapon_skin ng moderno-ouro\n").weaponSkins.at("ng") == "moderno");
     Settings c = Settings::parse("weapon_skin rl moderno\nweapon_skin zz a\nweapon_skin lg ../x\nruleset qcon\n");
     assert(c.weaponSkins.size() == 1 && Settings::parse(c.serialize()).weaponSkins == c.weaponSkins && Settings::parse(c.serialize()).ruleset == "qcon");

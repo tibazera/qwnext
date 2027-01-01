@@ -507,7 +507,7 @@ struct Screens::Impl {
     std::vector<std::string> charsets = {"off"}, hudPictures = {"wad"};
     std::vector<Screens::Config> configs;
     std::string configLoaded;
-    std::vector<std::string> bodies;
+    std::vector<WeaponSkin> bodies;
     bool museum = false;  // its map is here
     bool camquake = false;  // its models are here
     bool faithful = false;  // and the pictures of the remaster
@@ -1324,7 +1324,7 @@ std::string Screens::presetName(const std::string& id) const {
 void Screens::setCamquake(bool here) { impl_->camquake = here; }
 void Screens::setFaithful(bool here) { impl_->faithful = here; }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
-void Screens::setBodies(std::vector<std::string> names) { impl_->bodies = std::move(names); }
+void Screens::setBodies(std::vector<WeaponSkin> bodies) { impl_->bodies = std::move(bodies); }
 void Screens::setSkins(std::vector<std::string> names) {
     impl_->skinFiles.clear();
     std::vector<std::pair<std::string, std::vector<uint8_t>>> ahead;
@@ -1973,7 +1973,10 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             words("mundo", "Player model of my own", "r_playermodel", [&] {
                 const std::string now = var("r_playermodel");
                 std::vector<Swatch> s{{"transparent", "r_playermodel \"\"", now.empty(), m.t("None")}};
-                for (const std::string& n : m.bodies) s.push_back({"transparent", "r_playermodel " + n, n == now, n});
+                for (const WeaponSkin& b : m.bodies) {
+                    const bool locked = fragsFor(m.frags, "player") < b.frags;
+                    s.push_back({"transparent", "r_playermodel " + b.id, b.id == now, b.name + (locked ? "  " + m.t("Lv") + " " + std::to_string(playerLevel(b.frags)) : ""), locked});
+                }
                 return s;
             }()),
             toggle("mundo", "Simple sky", "r_fastsky", settings.fastSky, "On", "Off"),
@@ -2258,6 +2261,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             part("Rotation of the ring", {"segmentrotate"}, 15, 360, true);
             part("Outline of the crosshair", {"outline"}, 0.0125f, 0.5f);
         }
+        for (Opt& row : o)
+            if (row.cmd == "r_playermodel") {
+                const int have = fragsFor(m.frags, "player"), level = playerLevel(have);
+                row.hint = m.t("Your level") + ": " + std::to_string(level) + "   (" + std::to_string(have) + " / " + std::to_string(levelFrags(level + 1)) + " frags)";
+            }
         // Arsenal: the look of all the weapons, then a row for each with every skin it has in sight. One not earned yet can be
         // chosen; the hint says what is missing, and the common look shows until then.
         {
@@ -2441,7 +2449,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (place == kPlaces.end()) { std::fprintf(stderr, "qwnext: menu: no block for %s\n", row.cmd.c_str()); continue; }
             const Block& block = kBlocks[place->second.first];
             if (m.cfgQuery.empty() && m.stab != block.tab) continue;
-            if (const char* h = optionHint(row.cmd)) row.hint = m.t(h);
+            if (const char* h = optionHint(row.cmd); h && row.hint.empty()) row.hint = m.t(h);
             if (row.cmd.starts_with("fx_") && row.cmd != "fx_marks")  // chosen in a preset with Quake's dots: our effects come on with it
                 for (Swatch& w : row.swatches) w.on = w.on && settings.particles == 2, w.cmd += "; r_particles 2";
             if (!m.cfgQuery.empty()) {

@@ -41,7 +41,7 @@ seg.on { background-color: #ff8c1a; }
 seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
 /* The arrows begin and end where a row of four words does. */
-.cfg-row.wide .cfg-value.turn { flex: 0 0 572dp; width: 572dp; }
+.cfg-row.wide .cfg-value.turn { flex: 1 1 480dp; width: 480dp; }
 #cfg .cfg-row.wide .cfg-value.turn { line-height: 34dp; }
 #cfg .cfg-row.wide .cfg-ctl button.step { margin: 3dp 0; }
 #cfg .cfg-row.wide .cfg-ctl button.step:first-child { margin-left: 8dp; }

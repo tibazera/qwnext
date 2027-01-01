@@ -16,9 +16,12 @@ const std::vector<WeaponSet>& weapons();
 std::string weaponOf(const std::string& model);  // "progs/missile.mdl" -> "rl"; "" = no weapon's
 
 struct WeaponSkin {
-    std::string weapon, id, name, author;
-    int frags = 0;  // how many frags with the weapon open it; 0 = open
+    std::string weapon, id, name, author;  // weapon "player": a body of r_playermodel
+    int frags = 0;  // how many frags with the weapon (a body: with them all) open it; 0 = open
 };
+// The level of the player, from the frags of every weapon together: 1 at the start, and each asks for a little more than the last.
+int levelFrags(int level);
+int playerLevel(int frags);
 bool skinId(const std::string& s);  // a-z 0-9 _ -, at most 24
 WeaponSkin parseSkin(const std::string& weapon, const std::string& id, const std::string& text);
 std::vector<WeaponSkin> findSkins(const Vfs& vfs);  // by weapon, then the easiest first
@@ -31,6 +34,7 @@ bool fitModel(const MdlModel& original, MdlModel& m);
 // for real needs a server that keeps the count.
 std::map<std::string, int> loadFrags(const std::string& path);
 bool saveFrags(const std::string& path, const std::map<std::string, int>& frags);
+int fragsFor(const std::map<std::string, int>& frags, const std::string& weapon);  // "player" = all of them
 
 // What ezQuake's rulesets forbid and this client has. They bind while playing; watching and demos are free.
 struct Ruleset {

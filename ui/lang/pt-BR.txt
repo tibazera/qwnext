@@ -1644,3 +1644,7 @@ Deletes it from our service and sends nothing more. = Apaga do nosso serviço e 
 What you had sent was deleted. = O que você tinha enviado foi apagado.
 Your data could not be deleted now. Try again later. = Não deu para apagar seus dados agora. Tente de novo mais tarde.
 Send = Enviar
+Level = Nível
+Your level = Seu nível
+Unlocked = Liberado
+Lv = Nv

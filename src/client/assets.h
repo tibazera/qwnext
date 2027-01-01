@@ -133,7 +133,8 @@ public:
 private:
     // The remade player (progs/player.md3): a picture, and two grey ones for what takes the shirt's and the trousers' colour.
     struct Body { std::optional<Picture> base, shirt, pants; std::set<int> models; } body_;
-    int bodySkin(int colors);
+    std::map<int, Body> hung_;  // by model: the bodies on the wall of the museum
+    int bodySkin(int colors, int model);
     std::vector<uint8_t> dressed(const MdlModel& md, const std::string& name);  // the original skin or skins/NAME.pcx, in those colours
     int tintedSkin(const SceneEntity& e, const MdlModel& md, bool ownLayout);  // e.tint over what they wear
     int pictureSkin(const std::string& name, bool ownLayout);  // skins/NAME.png, .tga or .jpg, -1 = none; ownLayout: for the remade body
@@ -152,7 +153,7 @@ public:
     bool wear(const NewArt& next);
     int lookOf(const std::string& model, bool shown = true) const;  // the kArt of what the settings give it; SHOWN: of those the museum has
     static int newArt(const std::string& model, const NewArt& a);
-    static std::vector<std::string> ownBodies(const Vfs& vfs);  // names for NewArt::body
+    static std::vector<WeaponSkin> ownBodies(const Vfs& vfs);  // for NewArt::body, the easiest first; NAME.txt beside one is its skin.txt
 private:
     bool hasNewBox(const std::string& name) const;
     std::optional<std::vector<uint8_t>> findMd3(const std::string& stem, int which, std::string* folder = nullptr) const;  // artFolders

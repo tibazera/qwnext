@@ -121,7 +121,7 @@ public:
     void setFaithful(bool here);                         // the pictures of the remaster are there, the same
     void setCamquake(bool here);                         // its models are there: without them the menu does not offer them
     void setMuseum(bool here);                           // maps/museum.bsp is there: without it the menu does not offer it
-    void setBodies(std::vector<std::string> names);       // progs/players, for r_playermodel
+    void setBodies(std::vector<WeaponSkin> bodies);      // progs/players, for r_playermodel
     void setSkins(std::vector<std::string> names);        // the pictures of skins/, for teamskin and enemyskin
     void setTexturePacks(std::vector<TexturePack> packs);  // the player's sets of map textures
     void setSkies(std::vector<std::string> names);        // the values of r_skyname
