@@ -11,7 +11,15 @@ namespace qw {
 
 // Paths inside QWNext are UTF-8 (SDL hands UTF-8 argv and text input on Windows too).
 // Every path the client gets as text (basedir, demos, cfg files) is UTF-8 and goes through this.
-inline std::filesystem::path utf8Path(const std::string& s) { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
+// The line of an old config may not be: its bytes are then Latin-1, which is what Windows wrote. Windows throws on them.
+inline std::filesystem::path utf8Path(const std::string& s) {
+    try { return std::filesystem::path(std::u8string(s.begin(), s.end())); }
+    catch (const std::exception&) {
+        std::u32string wide;
+        for (const char c : s) wide += static_cast<char32_t>(static_cast<unsigned char>(c));
+        return std::filesystem::path(wide);
+    }
+}
 
 class QwdWriter {
 public:

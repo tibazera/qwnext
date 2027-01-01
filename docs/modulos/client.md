@@ -344,7 +344,7 @@ Testado no KTX local: o alias `ready` chegou (`cmd 012`) e o servidor registrou 
 Os cfgs do ezQuake funcionam como lá. `client.cpp` tem uma fila de comandos (o Cbuf do Quake): uma tecla ou o console põe no fim, um alias, um `if` ou um `exec` põe no começo, e **`wait`** deixa o resto para o próximo quadro. Um alias que chama a si mesmo sem `wait` para em 50 mil comandos.
 
 - **`$NOME`** fora de aspas vira o valor na hora de rodar: macros (`Teamplay::macro`, `$weaponnum`, `$mapname`, `$serverip`, `$ping`), variáveis do jogador, as padrão (`scriptDefaults`) e os ajustes pelo nome. Vale o maior começo que existe, e nome desconhecido fica como está.
-- **`if A OPERADOR B then COMANDO else COMANDO`**, com `= == != <> > < >= <= isin !isin =~ !~`, encadeável; também `if ('$mapname' =~ 'a|b' and A = B) then ...`. `if_exists alias|cvar NOME COMANDO`.
+- **`if A OPERADOR B then COMANDO else COMANDO`**, com `= == != <> > < >= <= isin !isin =~ !~`, encadeável; também `if ('$mapname' =~ 'a|b' and A = B) then ...`. `if_exists alias|cvar NOME COMANDO`. O padrão de `=~` roda no modo polinomial da libstdc++ (sem `\1`): `(a+)+$` dobrava de tempo a cada letra e travava o cliente. Um alias expandido tem no máximo 8192 bytes (`aliasArguments`). Nome de arquivo que não é UTF-8, comum em cfg antiga, é lido como Latin-1 (`utf8Path`).
 - **`set`, `unset`, `inc`, `toggle`, `set_calc NOME A + B`** (`+ - * / div % and or`). O nome de um ajuste passa pelo comando dele, que confere o valor. As variáveis ficam em `qwnext.cfg`, gravadas ao sair.
 - **`echo`, `setinfo`, `w_switch`, `b_switch`, `reconnect`, `serverinfo`, `users`, `toggleconsole`, `togglemenu`.** `name`, `team`, `skin` e `color` agora valem na hora, por `setinfo`.
 

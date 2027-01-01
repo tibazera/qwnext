@@ -60,7 +60,8 @@ static std::optional<bool> compare(const std::string& a, const std::string& op, 
     else if (op == "!isin") yes = b.find(a) == std::string::npos;
     else if (op == "=~" || op == "!~") {
         if (a.size() > 512 || b.size() > 128) return std::nullopt;  // std::regex recurses with the length
-        try { yes = std::regex_search(a, std::regex(b)) == (op == "=~"); } catch (const std::regex_error&) { return std::nullopt; }
+        // __polynomial (libstdc++): "(a+)+$" takes the plain matcher twice as long with each letter. It has no \1.
+        try { yes = std::regex_search(a, std::regex(b, std::regex::ECMAScript | std::regex_constants::__polynomial)) == (op == "=~"); } catch (const std::regex_error&) { return std::nullopt; }
     } else return std::nullopt;
     return yes;
 }
@@ -385,6 +386,8 @@ std::string aliasArguments(const std::string& body, const std::vector<std::strin
         else if (n == '*' || n == '0') for (size_t k = 1; k < w.size(); ++k) out += (k > 1 ? " " : "") + w[k];
         else { out += body[i]; continue; }
         ++i;
+        // alias a "a %0 %0" doubles itself on every turn: gigabytes before the limit of commands sees it
+        if (out.size() > 8192) return "echo alias: the line got too long. Does an alias call itself?";
     }
     return out;
 }

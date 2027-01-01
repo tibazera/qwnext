@@ -2,6 +2,13 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## Unreleased
+
+**Fixed**
+
+- An old config that names a file with accents (`exec configuração.cfg`, saved by another client) closed the game. Now the file is found.
+- An alias that repeats its own words until memory ran out, and an `if` with a search pattern that never ended, no longer freeze or close the game.
+
 ## 0.1.11
 
 **New**

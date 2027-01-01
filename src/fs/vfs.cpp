@@ -205,7 +205,7 @@ std::optional<std::vector<uint8_t>> Vfs::read(const std::string& path, bool pack
     for (auto& src : sources_) {
         if (src.pakFile.empty()) {
             fs::path f = src.dir / utf8Path(path);
-            if (fs::is_regular_file(f) && (inside(base_, f) || inside(src.dir, f)) && copy-- <= 0) return slurp(f);
+            if (std::error_code ec; fs::is_regular_file(f, ec) && (inside(base_, f) || inside(src.dir, f)) && copy-- <= 0) return slurp(f);
             continue;
         }
         for (auto& e : src.entries)

@@ -3540,6 +3540,13 @@ static void testScript() {
     assert(linkCommand("qw://3@qtv.se:28000/qtvplay") == "qtvplay 3@qtv.se:28000" && linkCommand("qw://a.b/spectate/") == "observe a.b" && linkCommand("qw://a.b:1/join/") == "join a.b:1");
     for (const char* bad : {"qw://", "http://a.b", "qw://a.b;quit", "qw://a b", "qw://a.b/exec", "qw://-x", "qw://a.b/qtv/x;quit", "qw://a\"b", "qw://a.b/qtv/x y"}) assert(linkCommand(bad).empty());
     assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
+    {  // an alias that doubles its own words stays short
+        std::string line = "a x";
+        for (int i = 0; i < 40; i++) line = aliasArguments("a %0 %0", Console::split(line)), assert(line.size() < 20000);
+    }
+    assert(!ifCommand(Console::split("if " + std::string(200, 'a') + "! =~ (a+)+$ then echo x")).value_or("").size());  // at once, not in years
+    assert(ifCommand(Console::split("if dm3 =~ ^(dm2|dm3)$ then echo x")) == "echo x");
+    assert(!utf8Path("configura\xE7\xE3o.cfg").empty());  // Latin-1: Windows used to throw
 
     const auto full = [](const char*) { return 1.0; };
     assert(screenTint(0, 0, false, 0, full)[3] == 0 && screenTint(4194304, 0, false, 0, full)[2] == 1);
