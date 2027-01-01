@@ -53,7 +53,7 @@ int flameKind(const SceneEntity& e);
 
 // The userinfo "skin" if it is a safe file name (letters, digits, - _ ., no "..", up to 32 bytes); else empty.
 std::string playerSkinName(const std::string& userinfo);
-std::string infoStr(const std::string& info, const std::string& key);  // a \\key\\value userinfo field, "" if absent
+std::string infoStr(const std::string& info, const std::string& key);  // a \\key\\value userinfo field, "" if absent; a name comes without its colour codes
 std::string safeSkinName(std::string name);  // the same rules for any name: the name, or empty
 
 // QW userinfo colours of a player: colorPair. Above the ones we know: 13, like the original client.

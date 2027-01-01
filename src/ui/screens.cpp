@@ -20,6 +20,7 @@
 #include "client/crosshair.h"
 #include "client/script.h"
 #include "client/scene.h"  // boltAlpha
+#include "proto/qwchar.h"
 #include "ui/font.h"
 #include "ui/rml.h"
 
@@ -1617,7 +1618,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         };
         const float sens = settings.sensitivity, gam = settings.gamma, vol = settings.volume;
         std::vector<Opt> o = {
-            step("jogador", "Name", settings.sendName(), "", "edit name " + settings.name),
+            step("jogador", "Name", plainName(settings.sendName()), "", "edit name " + settings.name),
             step("jogador", "Team", settings.team.empty() ? m.t("None") : settings.team, "", "edit team " + settings.team),
             wear("Skin", "skin", settings.skin),
             colors("jogador", "Shirt color", "color", quakeColors(settings.topColor, [&](int c) { return "color " + std::to_string(c) + " " + std::to_string(settings.bottomColor); })),
@@ -2567,7 +2568,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "lg_tab", m.leagueTab, var("menu_league") != "0");
     sync(m.menuModel, "my_player", m.myPlayer, var("menu_player") != "0");
     sync(m.menuModel, "my_team", m.myTeam, settings.team);
-    sync(m.menuModel, "me", m.me, settings.name + (settings.team.empty() ? "" : "  ·  " + settings.team));
+    sync(m.menuModel, "me", m.me, plainName(settings.name) + (settings.team.empty() ? "" : "  ·  " + settings.team));
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);

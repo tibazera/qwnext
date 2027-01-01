@@ -30,8 +30,13 @@ double log1pExp(double x) { return x > 0 ? x + std::log1p(std::exp(-x)) : std::l
 
 }  // namespace
 
+static double numberOf(const std::string& s) {  // "nan" and "inf" are 0
+    const double v = std::strtod(s.c_str(), nullptr);
+    return std::isfinite(v) ? v : 0;
+}
+
 double mouseAccel(double v, const MouseVar& var) {
-    auto n = [&](const char* name) { return std::strtod(var(name).c_str(), nullptr); };
+    auto n = [&](const char* name) { return numberOf(var(name)); };
     auto old = [&](const char* now, const char* before) { const double x = n(now); return x > 0 ? x : n(before); };
     const bool capInput = n("m_accel_cap_type") == 1, legacy = n("m_accel_legacy") != 0;
     auto cap = [&](double limit, auto&& curve) {  // on the speed that goes in, or on the multiplier that comes out
@@ -93,7 +98,7 @@ double mouseAccel(double v, const MouseVar& var) {
 }
 
 Mouse::Move Mouse::step(float dx, float dy, double seconds, float sensitivity, const MouseVar& var) {
-    auto n = [&](const char* name) { return std::strtod(var(name).c_str(), nullptr); };
+    auto n = [&](const char* name) { return numberOf(var(name)); };
     const float part = static_cast<float>(std::clamp(n("m_filter"), 0.0, 1.0)) / 2;
     const float x = dx * (1 - part) + oldX_ * part, y = dy * (1 - part) + oldY_ * part;
     oldX_ = dx;

@@ -27,6 +27,7 @@
 #include "client/nettrace.h"
 #include "net/route.h"
 #include "client/pacing.h"
+#include "app/freeze.h"
 #include "render/camera.h"
 #include "client/hub.h"
 #include "client/league.h"
@@ -3540,6 +3541,26 @@ static void testScript() {
     assert(linkCommand("qw://3@qtv.se:28000/qtvplay") == "qtvplay 3@qtv.se:28000" && linkCommand("qw://a.b/spectate/") == "observe a.b" && linkCommand("qw://a.b:1/join/") == "join a.b:1");
     for (const char* bad : {"qw://", "http://a.b", "qw://a.b;quit", "qw://a b", "qw://a.b/exec", "qw://-x", "qw://a.b/qtv/x;quit", "qw://a\"b", "qw://a.b/qtv/x y"}) assert(linkCommand(bad).empty());
     assert(aliasArguments("say %1 e %2 %l %*", {"x", "a", "b"}) == "say a e b %l a b");
+    assert(plainName("&cf00ti&cfffba&r") == "tiba" && plainName("{ra} b&w &cx") == "{ra} b&w &cx" && plainName("&cf00") == "unnamed" && plainName("").empty());
+    assert(plainName("\xa6\xe3\xe6\xb0\xb0\xf4ib") == "\xf4ib");  // the codes in bronze letters
+    assert(infoStr("\\name\\&c0f0rl&r\\team\\&cf00", "name") == "rl" && infoStr("\\name\\x\\team\\&cf00", "team") == "&cf00");
+    {  // a main loop that stops is written down, with what it was at; one that runs is not
+        const auto note = std::filesystem::temp_directory_path() / "qwnext-freeze-test.txt";
+        std::filesystem::remove(note);
+        {
+            FreezeWatch watch(note, 5);
+            for (int i = 0; i < 20; i++) watch.beat(), std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            const Doing doing("the test");
+            std::this_thread::sleep_for(std::chrono::milliseconds(400));
+            watch.beat();
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        }
+        std::ifstream f(note);
+        const std::string said{std::istreambuf_iterator<char>(f), {}};
+        assert(said.find("stopped while: the test") != std::string::npos && said.find("it went on after") != std::string::npos);
+        f.close();
+        std::filesystem::remove(note);
+    }
     {  // an alias that doubles its own words stays short
         std::string line = "a x";
         for (int i = 0; i < 40; i++) line = aliasArguments("a %0 %0", Console::split(line)), assert(line.size() < 20000);

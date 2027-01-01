@@ -16,6 +16,7 @@
 
 #include "app/win_keys.h"
 #include "app/frame_wait.h"
+#include "app/freeze.h"
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
@@ -122,7 +123,7 @@ int usage() {
 
 int fail(const std::string& what) {
     std::fprintf(stderr, "qwnext: %s\n", what.c_str());
-    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", (what.find("returned -4") == std::string::npos ? what : "The graphics card stopped answering and Windows restarted its driver. Open QWNext again.\n\n" + what).c_str(), nullptr);  // -4: VK_ERROR_DEVICE_LOST
+    if (gMessageBox) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "QWNext", (what.find("returned -4") == std::string::npos && what.find("stopped answering") == std::string::npos ? what : "The graphics card stopped answering and Windows restarted its driver. Open QWNext again.\n\n" + what).c_str(), nullptr);  // -4: VK_ERROR_DEVICE_LOST
     return 1;
 }
 
@@ -1099,7 +1100,7 @@ int main(int argc, char** argv) {
     const auto raceDone = [&](qw::RaceRun run) {
         if (!assets || run.steps.size() < 2 || !cvarInt("race_save")) return;
         run.map = raceMap.empty() ? utf8(qw::utf8Path(assets->map()).stem()) : raceMap;
-        run.player = settings.name;
+        run.player = qw::plainName(settings.name);
         const auto routes = routesOf(run.map);
         const qw::RaceRoute* route = qw::raceRouteOf(routes, run);
         const auto known = racesOf(run.map);
@@ -3793,8 +3794,12 @@ int main(int argc, char** argv) {
         std::error_code ec;
         screens->setTestOffer(!std::filesystem::exists(qw::utf8Path(settingsPath).parent_path() / "video-test.txt", ec));
     }
+    std::optional<qw::FreezeWatch> freeze;
+    if (selftest <= 0 && !timedemo && pageOut.empty()) freeze.emplace(qw::utf8Path(settingsPath).parent_path() / "freeze.txt");
     while (!quit) {
         const auto loopBegin = Clock::now();
+        if (freeze) freeze->beat();
+        qw::gDoing = "the start of a frame";
         followArt();
         if (updater) followUpdate();
         int most = settings.maxFps;
@@ -3825,6 +3830,7 @@ int main(int argc, char** argv) {
         }
         const auto f0 = Clock::now();
         waiting = false;
+        qw::gDoing = "console commands";
         if (!commands.empty()) runCommands();
         if (menu.status != lastStatus) {  // messages for the user also land in the console
             if (!menu.status.empty()) console.print(menu.status);
@@ -3854,6 +3860,7 @@ int main(int argc, char** argv) {
         }
         if (!sendOnly) r->inputPoint();
         float movedX = 0, movedY = 0;  // the mouse, in this frame
+        qw::gDoing = "keys, mouse and window";
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
             if (ownPointer && ev.type == SDL_EVENT_MOUSE_MOTION) {
@@ -4402,6 +4409,7 @@ int main(int argc, char** argv) {
             } else if (const int to = director.pick(demo ? demo->time() : wall, track >= 0 ? track : scene.tracked, candidates()); to >= 0) track = to;
         }
         if (session) {
+            qw::gDoing = "the network and the game";
             drive();
             // Until the socket is empty; 64 packets are more than any sane rate brings in a frame.
             for (int k = 0; k < 64 && session; k++) {
@@ -4547,6 +4555,7 @@ int main(int argc, char** argv) {
                 else runCommand({"demo_next"});
                 continue;
             }
+            qw::gDoing = "the demo and the game";
             const bool held = !timedemo && assets && assets->loading();  // it waits for its map, or it would play on unseen
             // A recording starts with its player connecting, and each map with its models named in several messages: that wait is
             // not worth seeing again, so the clock goes from record to record until all are known. At most 5 s, and once for each map.
@@ -5014,8 +5023,7 @@ int main(int argc, char** argv) {
             }
             if (ready && scene.tracked >= 0) {
                 const std::string& ui = parser()->players[scene.tracked].userinfo;
-                size_t n = ui.find("\\name\\");
-                if (n != std::string::npos) hs.player = qw::qwReadable(ui.substr(n + 6, ui.find('\\', n + 6) - (n + 6)));
+                hs.player = qw::qwReadable(qw::infoStr(ui, "name"));
             }
             if (parser() && parser()->centerprintCount != centerSeen) {  // scr_centertime 2: shown from now for 2 s
                 centerSeen = parser()->centerprintCount;
@@ -5549,7 +5557,7 @@ int main(int argc, char** argv) {
             league.refresh(mode, region, hubFolder());
             league.poll();
             qw::LeagueView v{league.news(), mode, region, league.busy() ? "loading" : league.failed() ? "failed" : "", leagueFound.server, leagueNote};
-            for (qw::LeaguePlayer& p : v.news.ladder) p.me = qw::lowerName(p.name) == qw::lowerName(qw::qwReadable(settings.name));
+            for (qw::LeaguePlayer& p : v.news.ladder) p.me = qw::lowerName(p.name) == qw::lowerName(qw::plainName(settings.name));
             screens->setLeague(std::move(v));
         }
         if (!menu.open || screens->page() != "home") mapsListed = false;  // a map put there meanwhile
@@ -5626,6 +5634,7 @@ int main(int argc, char** argv) {
         }
         if (std::string c = screens->takeCommand(); !c.empty()) runBind(c, true);
         const auto f1 = Clock::now();
+        qw::gDoing = "the menu and the HUD";
         const bool gallery = assets && assets->map() == qw::kGalleryMap;
         const qw::Wide bent(cvarInt("fov_natural") && split.empty() ? std::clamp(cvarFloat("fov_natural_scale"), 0.0f, 1.0f) : 0.0f, static_cast<float>(zoomed ? 50 : settings.fov));
         const auto project = [&, d2r = 3.14159265f / 180](const float at[3], float& sx, float& sy, float side = 0) {  // to pixels; SIDE: units to the right. The depth
@@ -6253,8 +6262,10 @@ int main(int argc, char** argv) {
             mixer.setListener(cam.origin, right, hasSource() && scene.tracked >= 0 ? scene.tracked + 1 : -1);
         }
         const auto f2 = Clock::now();
+        qw::gDoing = "drawing";
         if (!r->present(cam, draw, static_cast<uint32_t>(pw), static_cast<uint32_t>(ph), err, &overlay)) return fail(err);
         const auto f3 = Clock::now();
+        qw::gDoing = "the end of a frame";
         if (!shotPath.empty() && (!shotDone.valid() || shotDone.wait_for(std::chrono::seconds(0)) == std::future_status::ready)) {
             std::vector<uint8_t> rgba;
             std::error_code ec;
@@ -6486,6 +6497,7 @@ int main(int argc, char** argv) {
         if ((timedemo || selftest > 0) && worldUp && !(capped && menu.open)) frameMs.push_back(std::chrono::duration<float, std::milli>(Clock::now() - (capped ? loopBegin : f0)).count());
         if (!draw.empty() || (assets && !assets->map().empty())) ++sourceFrames;
     }
+    freeze.reset();
     if (session) session->finish();
     if (std::string err; updater && updater->poll() == qw::Updater::State::Ready && !installUpdate(err)) std::fprintf(stderr, "qwnext: update: %s\n", err.c_str());  // the next start is the new one
 

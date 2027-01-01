@@ -131,7 +131,7 @@ bool parseStatusReply(const uint8_t* d, size_t len, ServerInfo& out) {
         if (q != 0 && !quoted.empty() && out.people.size() < 64) {
             ServerInfo::Person p;
             p.spectator = quoted[0].rfind("\\s\\", 0) == 0;
-            p.name = printable(p.spectator ? quoted[0].substr(3) : quoted[0]);
+            p.name = printable(plainName(p.spectator ? quoted[0].substr(3) : quoted[0]));
             if (quoted.size() > 2) p.team = printable(quoted[2]);
             const std::string head(line.substr(0, q));
             std::sscanf(head.c_str(), "%*d %d %*d %d", &p.frags, &p.ping);  // a spectator's frags may be an "S": both stay 0

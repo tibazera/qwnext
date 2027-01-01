@@ -58,7 +58,8 @@ std::string infoStr(const std::string& info, const std::string& key) {
     for (size_t at = 0; (at = info.find(k, at)) != std::string::npos; at += 1)
         if (std::count(info.begin(), info.begin() + static_cast<std::ptrdiff_t>(at), '\\') % 2 == 0) {
             const size_t v = at + k.size();
-            return info.substr(v, info.find('\\', v) - v);
+            const std::string value = info.substr(v, info.find('\\', v) - v);
+            return key == "name" ? plainName(value) : value;
         }
     return {};
 }

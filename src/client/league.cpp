@@ -141,7 +141,7 @@ std::string gameName(const std::string& utf) {
         else if ((c == 0xC2 || c == 0xC3) && i + 1 < utf.size()) raw += static_cast<char>((c & 3) << 6 | (static_cast<unsigned char>(utf[++i]) & 63));
         else return utf;
     }
-    return qwReadable(raw);
+    return qwReadable(plainName(raw));
 }
 std::string localDate(double t) {
     if (t <= 0 || t > 4e9) return "";

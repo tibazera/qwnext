@@ -2,6 +2,7 @@
 #include "client/scene.h"
 #include "proto/svc.h"
 #include "csqc/module.h"
+#include "proto/qwchar.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1043,7 +1044,7 @@ bool SvcParser::readTeamInfo(const std::string& line) {
     if (std::sscanf(line.c_str(), "//tinfo %d %f %f %f %d %d %d \"%n", &slot, &t.at[0], &t.at[1], &t.at[2], &t.health, &t.armor, &t.items, &used) != 7 || !used || slot < 0 || slot >= kMaxClients) return false;
     const size_t end = line.find('"', static_cast<size_t>(used));
     if (end == std::string::npos) return false;
-    t.nick = line.substr(static_cast<size_t>(used), std::min<size_t>(end - static_cast<size_t>(used), 32));
+    t.nick = plainName(line.substr(static_cast<size_t>(used), std::min<size_t>(end - static_cast<size_t>(used), 32)));
     std::sscanf(line.c_str() + end + 1, "%d %d %d %d", &t.counts[0], &t.counts[1], &t.counts[2], &t.counts[3]);  // older servers send none
     t.when = now;
     teamInfo[static_cast<size_t>(slot)] = std::move(t);
@@ -1069,7 +1070,7 @@ bool SvcParser::readQtvUser(const std::string& line) {
     if (!name.empty() && name.front() == '"') name = name.substr(1, name.find('"', 1) - 1);
     while (!name.empty() && (name.back() == '\n' || name.back() == '\r')) name.pop_back();
     if (name.empty() || (qtvUsers.size() >= 256 && !qtvUsers.contains(id))) return false;
-    qtvUsers[id] = name;
+    qtvUsers[id] = plainName(name);
     return true;
 }
 

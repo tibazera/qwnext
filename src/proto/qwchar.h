@@ -32,4 +32,17 @@ inline std::string qwGlyphs(std::string_view s) {
     return o;
 }
 
+// A player's name without the colour codes some write in it (&cRGB, &r), in the bytes it came in. Only codes: "unnamed".
+inline std::string plainName(std::string_view s) {
+    const auto at = [&](size_t i) { return i < s.size() ? static_cast<char>(s[i] & 0x7f) : '\0'; };
+    const auto hex = [&](size_t i) { const char c = at(i); return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); };
+    std::string o;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (at(i) == '&' && at(i + 1) == 'c' && hex(i + 2) && hex(i + 3) && hex(i + 4)) i += 4;
+        else if (at(i) == '&' && at(i + 1) == 'r') ++i;
+        else o += s[i];
+    }
+    return o.empty() && !s.empty() ? "unnamed" : o;
+}
+
 }  // namespace qw

@@ -9,6 +9,7 @@
 #include <map>
 
 #include "client/updater.h"
+#include "proto/qwchar.h"
 #include "demo/qwd.h"
 
 namespace qw {
@@ -80,6 +81,7 @@ std::vector<HubDemo> parseHubDemos(const std::string& s) {  // [{"filename": "..
                 if (const size_t vs = d.players.find("_vs_"); vs != std::string::npos) d.players.replace(vs, 4, " vs ");
                 d.match = d.file.substr(0, bar) + ", " + d.file.substr(open + 1, close - open - 1);
             } else d.players = d.file;
+            d.players = plainName(d.players);
             out.push_back(std::move(d));
         }
     }

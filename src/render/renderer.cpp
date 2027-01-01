@@ -1121,6 +1121,7 @@ public:
                  const Overlay* overlay) override {
         try {
             if (!surface_) throw VkError("no surface attached");
+            if (stalled_) throw VkError(kStalled);
             if (idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             if (!width || !height) return true;  // minimised
             if (!swapchain_ || reqW_ != width || reqH_ != height || swapVsync_ != vsync_ || swapTearFree_ != tearFree_ || swapCopied_ != (refraction_ > 0)) {
@@ -1136,7 +1137,7 @@ public:
             if (direct_ && !reserved_) {  // the first frame of a swapchain
                 takePresent();
                 reserveImage();
-                if (!swapchain_ || !reserved_) { destroySwapchain(); return true; }
+                if (!reserved_) { if (!noImage_) destroySwapchain(); return true; }
             }
             Borrowed onScreen(*this);  // color_ is the window's own image until the end of this frame
             if (direct_) {
@@ -1154,11 +1155,11 @@ public:
             recordScene(cam, entities, width, height, overlay);
             // The scene was recorded while the frame before was still being presented; from here on the swapchain is needed.
             takePresent();
-            const VkResult ar = !swapchain_ ? VK_ERROR_OUT_OF_DATE_KHR : direct_ ? VK_SUCCESS : hook_.acquire(dev_, swapchain_, UINT64_MAX, acquired_, VK_NULL_HANDLE, &idx);
-            if (ar == VK_ERROR_OUT_OF_DATE_KHR) {  // this frame is dropped, and with it the lightmap rows it carried
+            const VkResult ar = !swapchain_ ? VK_ERROR_OUT_OF_DATE_KHR : direct_ ? VK_SUCCESS : acquire(acquired_, idx);
+            if (ar == VK_ERROR_OUT_OF_DATE_KHR || ar == VK_TIMEOUT) {  // this frame is dropped, and with it the lightmap rows it carried
                 lmFirst_ = 0;
                 lmLast_ = lmPixels_.empty() ? 0 : lightmap_.w;
-                destroySwapchain();
+                if (ar != VK_TIMEOUT) destroySwapchain();
                 return true;
             }
             if (ar != VK_SUCCESS && ar != VK_SUBOPTIMAL_KHR) check(ar, "vkAcquireNextImageKHR");
@@ -1244,7 +1245,7 @@ public:
             const VkFence before = frames_[(frameIndex_ + static_cast<uint32_t>(lowLatency_)) % kFrames].fence;
             // Asked over and over for a moment first: sleeping and being woken by Windows takes longer than most of these waits.
             for (const double until = hostNs() + 500000; lowLatency_ && vkGetFenceStatus(dev_, before) == VK_NOT_READY && hostNs() < until;) breathe();
-            vkWaitForFences(dev_, 1, &before, VK_TRUE, UINT64_MAX);
+            try { waitFor(before); } catch (const VkError&) {}  // present tells it
         }
         lagFrame_++;
         antiLagStage(VK_ANTI_LAG_STAGE_INPUT_AMD);
@@ -1605,7 +1606,7 @@ private:
         UploadScope(VkRenderer& r, const void* data, VkDeviceSize bytes) : r_(r), up_(r.uploads_[r.uploadIndex_]), frame_(r.cmd_) {
             if (r.idleFailed_) throw VkError("device did not go idle; command buffer not reusable");
             r.uploadIndex_ = (r.uploadIndex_ + 1) % kUploads;
-            VK(vkWaitForFences(r.dev_, 1, &up_.fence, VK_TRUE, UINT64_MAX));
+            VK(r.waitFor(up_.fence));
             if (!up_.staging.buf || up_.staging.size < bytes) {
                 r.destroy(up_.staging);
                 up_.staging = r.createBuffer(std::max<VkDeviceSize>(bytes, 1 << 20), VK_BUFFER_USAGE_TRANSFER_SRC_BIT);
@@ -1768,9 +1769,21 @@ private:
     void idleOrThrow() {
         if (!idle()) throw VkError("device did not go idle");
     }
+    // Never for ever: after 10 s without an answer the driver is gone, and the client ends with a message instead of a
+    // frozen picture. In parts of a second, so a computer that slept does not count. idleFailed_: nothing waits for it again.
+    static constexpr const char* kStalled = "the graphics card stopped answering for 10 s";
+    bool stalled_ = false;
+    VkResult waitFor(VkFence fence) {
+        const Doing doing("waiting for the graphics card to finish a frame");
+        VkResult r = VK_TIMEOUT;
+        for (int k = 0; k < 10 && r == VK_TIMEOUT; k++) r = vkWaitForFences(dev_, 1, &fence, VK_TRUE, 1'000'000'000);
+        if (r != VK_TIMEOUT) return r;
+        idleFailed_ = stalled_ = true;
+        throw VkError(kStalled);
+    }
     // A submit's fence: if the wait fails the work may still be pending, so fall back to idle() (and its latch).
     void waitFence() {
-        const VkResult r = vkWaitForFences(dev_, 1, &fence_, VK_TRUE, UINT64_MAX);
+        const VkResult r = waitFor(fence_);
         if (r == VK_SUCCESS) {
             settled_ = true;  // every submit goes through fence_ and is waited: nothing of ours is left on the GPU
             return;
@@ -2785,10 +2798,19 @@ private:
 
     // Takes the image of the next frame. No image (the window changed): reserved_ stays false and that frame starts over.
     void reserveImage() {
+        noImage_ = false;
         if (!swapchain_) return;
-        const VkResult r = hook_.acquire(dev_, swapchain_, UINT64_MAX, reserveSems_[reserveAt_], VK_NULL_HANDLE, &reservedImage_);
+        const VkResult r = acquire(reserveSems_[reserveAt_], reservedImage_);
+        noImage_ = r == VK_TIMEOUT;
         reserved_ = r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR;
-        if (!reserved_ && r != VK_ERROR_OUT_OF_DATE_KHR) check(r, "vkAcquireNextImageKHR");
+        if (!reserved_ && !noImage_ && r != VK_ERROR_OUT_OF_DATE_KHR) check(r, "vkAcquireNextImageKHR");
+    }
+    // The system may give no image for as long as it likes (a covered window on some desktops): that frame is dropped, and
+    // the game goes on and stays connected.
+    VkResult acquire(VkSemaphore sem, uint32_t& image) {
+        const Doing doing("waiting for the system to give an image of the window");
+        const VkResult r = hook_.acquire(dev_, swapchain_, 500'000'000, sem, VK_NULL_HANDLE, &image);
+        return r == VK_NOT_READY ? VK_TIMEOUT : r;
     }
     struct Borrowed {  // color_ stands for an image of the swapchain while this lives
         explicit Borrowed(VkRenderer& r) : r_(r) {}
@@ -3499,6 +3521,7 @@ private:
     // flight: the one used again belonged to a frame whose fence has been waited for.
     bool swapCopied_ = false;
     bool direct_ = false, reserved_ = false, lent_ = false;
+    bool noImage_ = false;  // the last reserveImage ran out of time, the swapchain is good
     uint32_t reservedImage_ = 0;
     size_t reserveAt_ = 0;
     std::array<VkSemaphore, kFrames + 1> reserveSems_{};
@@ -3511,7 +3534,7 @@ private:
     uint64_t tickMask_ = 0, gpuFrames_ = 0;
     void beginFrame() {
         Frame& f = frames_[frameIndex_];
-        const VkResult r = vkWaitForFences(dev_, 1, &f.fence, VK_TRUE, UINT64_MAX);
+        const VkResult r = waitFor(f.fence);
         if (r != VK_SUCCESS) { idle(); check(r, "vkWaitForFences"); }
         freeLanded();
         uint64_t t[2];
@@ -3552,7 +3575,10 @@ private:
         presentJob_ = std::move(job);
         setState(presentState_, 1);
     }
-    void finishPresent() { waitWhile(presentState_, 1); }
+    void finishPresent() {
+        const Doing doing("waiting for the system to show a frame");
+        waitWhile(presentState_, 1);
+    }
     void stopPresenter() {
         finishPresent();
         if (!presenter_.joinable()) return;

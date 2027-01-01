@@ -1,6 +1,7 @@
 // Vulkan 1.3 world renderer (M2). Offscreen for now: renders into its own colour/depth target and reads it back.
 // The window path (SDL3 swapchain) reuses the same draw code later.
 #pragma once
+#include <atomic>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -13,6 +14,15 @@
 #include "world/mdl.h"
 
 namespace qw {
+
+// What the main thread is at, for the note of a freeze (app/freeze.h). Always a literal.
+inline std::atomic<const char*> gDoing{"starting"};
+struct Doing {  // for as long as this lives
+    explicit Doing(const char* what) : before(gDoing.exchange(what, std::memory_order_relaxed)) {}
+    ~Doing() { gDoing.store(before, std::memory_order_relaxed); }
+    Doing(const Doing&) = delete;
+    const char* before;
+};
 
 // One alias model instance to draw this frame.
 struct DrawEntity {
