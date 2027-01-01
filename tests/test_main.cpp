@@ -65,6 +65,7 @@
 #include "world/mdl.h"
 #include "client/scene.h"
 #include "client/cfgimport.h"
+#include "client/texcache.h"
 #include "client/textures.h"
 #include "client/particles.h"
 #include "client/effects.h"
@@ -4184,7 +4185,25 @@ static void testArsenal() {
     assert(fitModel(gun, same) && same.poses[0].pos[0] == 1 && !fitModel(gun, odd));
 }
 
+// BC7: every size is there, a slope and its transparency come back close to what they were, and the cache gives back what it was given.
+static void testTextureCache() {
+    qw::Picture p{64, 16, {}};
+    for (int y = 0; y < 16; y++) for (int x = 0; x < 64; x++) for (const int v : {x * 4, 200 - x * 2, 60 + y, x < 32 ? 0 : 255}) p.rgba.push_back(static_cast<uint8_t>(v));
+    const std::vector<uint8_t> packed = qw::packBc7(p);
+    assert(packed.size() == qw::bc7Size(64, 16) && qw::bc7Size(1, 1) == 16 && qw::bc7Size(5, 3) == 32 + 16 + 16);
+    for (uint32_t by = 0; by < 4; by++) for (uint32_t bx = 0; bx < 16; bx++) {
+        uint8_t px[64];
+        qw::unpackBc7Block(&packed[(by * 16 + bx) * 16], px);
+        for (uint32_t t = 0; t < 16; t++) for (uint32_t k = 0; k < 4; k++) assert(std::abs(px[t * 4 + k] - p.rgba[((by * 4 + t / 4) * 64 + bx * 4 + t % 4) * 4 + k]) <= 6);
+    }
+    const auto a = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>(40, 7)), b = std::make_shared<const std::vector<uint8_t>>(std::vector<uint8_t>(41, 7));
+    using Cache = qw::TextureCache;
+    assert(Cache::keyOf({a, nullptr, 2048}) == Cache::keyOf({a, nullptr, 2048}) && Cache::keyOf({a, nullptr, 2048}) != Cache::keyOf({a, nullptr, 1024}));
+    assert(Cache::keyOf({a, nullptr, 2048}) != Cache::keyOf({b, nullptr, 2048}) && Cache::keyOf({a, nullptr, 2048}) != Cache::keyOf({a, b, 2048}));
+}
+
 int main() {
+    testTextureCache();
     {  // the logo: always onward, once around, slower in front than at its edge
         for (int p = 0; p < 360; p++) assert(qw::logoTurn(static_cast<float>(p + 1)) > qw::logoTurn(static_cast<float>(p)));
         assert(qw::logoTurn(0) == 0 && std::abs(qw::logoTurn(360) - 360) < 0.01f && qw::logoTurn(10) < 5 && qw::logoTurn(95) - qw::logoTurn(85) > 12);

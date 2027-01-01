@@ -321,6 +321,7 @@ public:
         want.synchronization2 = VK_TRUE;
         VkPhysicalDeviceFeatures base{};
         base.samplerAnisotropy = f2.features.samplerAnisotropy;
+        bc7_ = base.textureCompressionBC = f2.features.textureCompressionBC;
         if ((canTemporal_ = f2.features.shaderStorageImageExtendedFormats && f2.features.shaderStorageImageWriteWithoutFormat && Temporal::supported(pd_)))
             base.shaderStorageImageExtendedFormats = base.shaderStorageImageWriteWithoutFormat = VK_TRUE;
         float prio = 1;
@@ -744,6 +745,7 @@ public:
         bool ahead = false;  // sendAhead
         Buffer staging;            // vertices, indices and, from `picture` on, the pixels; gone once submit() took it
         VkDeviceSize picture = 0;
+        bool packed = false;  // BC7, with all its sizes
         Model md;   // no buffers: only a picture
         Image img;
     };
@@ -755,9 +757,10 @@ public:
             if (m->flags & kMdlSpriteFlag)
                 for (size_t i = 0; i < m->skin.size(); i++) own[i * 4 + 3] = m->skin[i] == 255 ? 0 : 255;
         }
-        const std::vector<uint8_t>& rgba = skin ? skin->rgba : own;
-        const uint32_t w = skin ? skin->w : m->skinWidth, h = skin ? skin->h : m->skinHeight;
-        if (!w || !h || rgba.size() != size_t(w) * h * 4) throw VkError("picture of a wrong size");
+        const bool packed = bc7_ && skin && !skin->packed.empty();
+        const std::vector<uint8_t>& rgba = packed ? skin->packed : skin ? skin->rgba : own;
+        const uint32_t w = packed ? skin->packedW : skin ? skin->w : m->skinWidth, h = packed ? skin->packedH : skin ? skin->h : m->skinHeight;
+        if (!w || !h || rgba.size() != (packed ? packedSize(w, h) : size_t(w) * h * 4)) throw VkError("picture of a wrong size");
         std::vector<uint32_t> index;
         VkDeviceSize vertices = 0;
         if (m) {
@@ -789,7 +792,8 @@ public:
             up->md.ibuf = deviceBuffer(indices, VK_BUFFER_USAGE_INDEX_BUFFER_BIT, ofMap);
         }
         std::memcpy(to + picture, rgba.data(), rgba.size());
-        up->img = createImage(w, h, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h), 1, 1, 1, ofMap);
+        up->img = createImage(w, h, packed ? VK_FORMAT_BC7_UNORM_BLOCK : VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, mipCount(w, h), 1, 1, 1, ofMap);
+        up->packed = packed;
         up->picture = picture;
         return up;
     }
@@ -872,7 +876,7 @@ public:
             recordCopy(batch_.cmd, up.staging.buf, 0, up.md.vbuf);
             recordCopy(batch_.cmd, up.staging.buf, up.md.vbuf.size, up.md.ibuf);
         }
-        recordUpload(batch_.cmd, up.img, up.staging.buf, up.picture, false);
+        up.packed ? recordPacked(batch_.cmd, up.img, up.staging.buf, up.picture) : recordUpload(batch_.cmd, up.img, up.staging.buf, up.picture, false);
         batch_.staging.push_back(std::exchange(up.staging, {}));
     }
     // Before anything else goes to the queue, and before a wait for it.
@@ -1215,6 +1219,7 @@ public:
         }
     }
 
+    bool readsBc7() const override { return bc7_; }
     uint64_t videoMemory() const override {
         VkPhysicalDeviceMemoryProperties m;
         vkGetPhysicalDeviceMemoryProperties(pd_, &m);
@@ -2289,6 +2294,28 @@ private:
         UploadScope up(*this, data, bytes);
         recordUpload(cmd_, im, up.staging().buf, 0, wasSampled);
         up.submit();
+    }
+    static VkDeviceSize packedLevel(uint32_t w, uint32_t h) { return VkDeviceSize{(w + 3) / 4} * ((h + 3) / 4) * 16; }
+    static size_t packedSize(uint32_t w, uint32_t h) {
+        size_t all = 0;
+        for (uint32_t i = 0; i < mipCount(w, h); i++) all += packedLevel(std::max(w >> i, 1u), std::max(h >> i, 1u));
+        return all;
+    }
+    // A picture whose smaller sizes come with it: copied as it is.
+    void recordPacked(VkCommandBuffer cmd, const Image& im, VkBuffer staging, VkDeviceSize at) {
+        barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_NONE,
+                VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        std::vector<VkBufferImageCopy> parts(im.mips);
+        for (uint32_t i = 0; i < im.mips; i++) {
+            const uint32_t w = std::max(im.w >> i, 1u), h = std::max(im.h >> i, 1u);
+            parts[i].bufferOffset = at;
+            parts[i].imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, i, 0, 1};
+            parts[i].imageExtent = {w, h, 1};
+            at += packedLevel(w, h);
+        }
+        vkCmdCopyBufferToImage(cmd, staging, im.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, im.mips, parts.data());
+        barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, 0, im.mips);
     }
     void recordUpload(VkCommandBuffer cmd, const Image& im, VkBuffer staging, VkDeviceSize at, bool wasSampled) {
         barrier(cmd, im.img, VK_IMAGE_ASPECT_COLOR_BIT, wasSampled ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED,
@@ -3471,6 +3498,7 @@ private:
         PFN_vkQueuePresentKHR present = vkQueuePresentKHR;
         PFN_vkDeviceWaitIdle idle = vkDeviceWaitIdle;
     } hook_;
+    bool bc7_ = false;  // the card reads BC7
     bool canTemporal_ = false, failedTemporal_ = false, seen_ = false;
     std::unique_ptr<Temporal> temporal_;
     Image motion_, opaque_, reactive_, large_;

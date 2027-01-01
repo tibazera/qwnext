@@ -662,3 +662,14 @@ O `gpl_maps` do nQuake traz os mapas da id com texturas de uma cor só; um `dm3.
 - `setBloom(força, keeps)`: com `r_bloom_tonemap 1` o modo 4 de `post.frag` comprime pelo canal maior, então a cor se mantém; sem ele, o modo 3 estoura no branco.
 - `DrawEntity::stands` só vale para as figuras dos itens simples; os sprites do jogo seguem de frente para a câmera.
 - `gl_flashblend 1`: `setLights` recebe lista vazia e cada luz vira uma partícula `Glow`, renovada a cada 25 ms.
+
+**Texturas rápidas (`r_texturecache`, 01/01/2027).** Abrir JPG era quase todo o tempo de uma troca de mapa com a arte nova. `TextureCache` (`client/texcache`) guarda em `qwnext/cache/textures` cada imagem grande (512 ou mais de largura) já em BC7, com todos os tamanhos menores, e a placa a recebe como está (`recordPacked`).
+
+- **Na primeira vez** a imagem é aberta como antes, e até quatro threads de prioridade ociosa fazem a cópia depois (`want`), cerca de 1 s por imagem de 2048. Quem fecha o jogo no meio perde só a que estava sendo feita (`.tmp`).
+- **A chave** é o conteúdo dos arquivos (imagem e `_luma`) mais o `gl_max_size`: trocar a textura no disco faz outra cópia sozinho. Mudar o formato ou o empacotador pede outro `kMagic`.
+- **`Picture::packed`** vai junto de uma miniatura de até 256 em `rgba`, que é o que `brightColor` lê para as lâmpadas. Quem só conhece `rgba` continua funcionando.
+- **Ficam de fora:** texturas com furos (`{`), corpos dos jogadores e skins (são pintados na CPU), céu e menu.
+- **Disco:** no máximo 4 GB (`kLargest`), saem as menos usadas; nada é gravado com menos de 2 GB livres. Apagar a pasta é seguro.
+- **Qualidade:** só o modo 6 do BC7. De 38 a 44 dB em sete texturas; na mesma vista do dm3, diferença média de 0,5 em 255.
+
+Medido na RX 6800 XT, 1920x1080, visual `qwnext`, rodadas alternadas: primeira carga do dm3 de 630 a 811 para 193 a 213 ms; trocas (e1m2, dm6, e1m5, dm3), mediana de 267 para 102 ms; memória de vídeo no dm3 de 2750 para 833 MB; fps na demo do benchmark, mediana de três, 3937 sem e 4039 com (dentro da variação).

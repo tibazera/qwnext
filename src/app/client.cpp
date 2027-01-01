@@ -85,6 +85,7 @@
 #include "client/video.h"
 #include "client/settings.h"
 #include "client/teamplay.h"
+#include "client/texcache.h"
 #include "client/textures.h"
 #include "client/sound.h"
 #include "client/match.h"
@@ -242,6 +243,7 @@ int main(int argc, char** argv) {
     std::string settingsPath = configPath;  // cfg_folder moves it
     std::optional<qw::Updater> updater;
     const auto ownFolder = qw::anyCase(qw::utf8Path(basedir), qw::kOwnFolder);
+    qw::TextureCache::get().open(ownFolder / "cache" / "textures");
     qw::ArtDownload artDownload(ownFolder, std::string("https://github.com/tibazera/qwnext/releases/download/") + qw::kArtFolder + "/",
         [](const auto& args, const auto& pause) { return runProcess(args, &pause); });
     using ArtState = qw::ArtDownload::State;
@@ -4779,6 +4781,7 @@ int main(int argc, char** argv) {
                                  qw::textureLimit(cvarInt("gl_max_size"), r->videoMemory()), {}, settings.modelArt};
         art.colorLight = cvarInt("gl_loadlitfiles") != 0;
         art.lumas = cvarInt("gl_lumatextures") != 0;
+        art.cached = cvarInt("r_texturecache") != 0 && r->readsBc7();
         art.playerMip = std::clamp(cvarInt("gl_playermip"), 0, 8);
         if (rules.ownPlayer) std::erase_if(art.models, [](const auto& m) { return qw::isBody("progs/" + m.first + ".mdl"); });
         if (rules.ownPack) art.models.erase("backpack");

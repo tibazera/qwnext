@@ -8,8 +8,8 @@ BACK, CARD, INK, SOFT, OURS, THEIRS = (13, 17, 23), (22, 27, 34), (240, 243, 246
 CHARTS = [
     ("Frames per second", "one recorded match, 1920x1080, more is better", "%d", [
         ("QWNext, competitive look", 3808, 1), ("QWNext, full look", 3483, 1), ("FTE (Vulkan)", 3177, 0), ("FTE (OpenGL)", 3137, 0), ("QSS-M", 2991, 0), ("ezQuake", 2983, 0), ("Ironwail", 2934, 0)]),
-    ("Changing the map", "until the last texture is in, less is better; QWNext measured again after its last speed-up, the same night", "%d ms", [
-        ("QWNext", 18, 1), ("FTE (OpenGL)", 45, 0), ("QSS-M", 51, 0), ("Ironwail", 80, 0), ("ezQuake", 121, 0), ("QWNext, new textures", 243, 1), ("FTE (Vulkan)", 262, 0)]),
+    ("Changing the map", "less is better. Quake's own textures in every client, except in \"new textures\": ours in 2048, from the second visit to a map on", "%d ms", [
+        ("QWNext", 18, 1), ("FTE (OpenGL)", 45, 0), ("QSS-M", 51, 0), ("Ironwail", 80, 0), ("QWNext, new textures", 102, 1), ("ezQuake", 121, 0), ("FTE (Vulkan)", 262, 0)]),
     ("Starting the game on dm3", "from the click to the map, less is better", "%d ms", [
         ("QSS-M", 473, 0), ("QWNext", 549, 1), ("Ironwail", 730, 0), ("FTE (OpenGL)", 1117, 0), ("FTE (Vulkan)", 1426, 0), ("ezQuake", 2069, 0)]),
 ]
@@ -39,7 +39,7 @@ def main():
             d.rounded_rectangle([260 * k, (at + 2) * k, end * k, (at + 22) * k], 4 * k, OURS if ours else THEIRS)
             d.text(((end + 10) * k, (at + 12) * k), unit % v, INK, font(15, True), anchor="lm")
         y += head + len(rows) * row + 30
-    d.text((48 * k, (y + 14) * k), "31 December 2026, one computer with a Radeon RX 6800 XT, no v-sync, medians. Each client with its own default look.", SOFT, font(13), anchor="lm")
+    d.text((48 * k, (y + 14) * k), "31 December 2026, one computer with a Radeon RX 6800 XT, no v-sync, medians. QWNext's map changes: measured later, new textures on 1 January.", SOFT, font(13), anchor="lm")
     d.text((48 * k, (y + 36) * k), "Results change with the computer and the settings: in another run, on 26 December, FTE was the fastest in frames per second.", SOFT, font(13), anchor="lm")
     out = ROOT / "docs/images"
     out.mkdir(exist_ok=True)

@@ -159,6 +159,7 @@ public:
     virtual unsigned validationMessages() const = 0;
     // Mean time the GPU spent drawing a frame so far, in microseconds; 0 = the device cannot tell.
     virtual double gpuMicros() const = 0;
+    virtual bool readsBc7() const = 0;  // Picture::packed may be used
     virtual uint64_t videoMemory() const = 0;  // bytes the card has
     // V-sync on: FIFO (always supported). Off: MAILBOX, else IMMEDIATE, else FIFO. Takes effect on the next present.
     virtual void setVsync(bool on) = 0;

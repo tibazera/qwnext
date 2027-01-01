@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "client/texcache.h"
 #include "client/textures.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
@@ -179,6 +180,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     world_.reset();
     next_ = map;
     pictureLimit = art.maxSize;
+    TextureCache::get().on = art.cached;
     // Every model the server may show, so none stops the game when it first appears.
     names_.clear();
     for (const std::string& n : precache)
@@ -683,7 +685,7 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
                 }
                 for (const std::string& n : skinNames(name, i)) names.push_back(f + n);
             }
-            imported.skins.push_back(loadPicture(vfs_, names, art.lumas));
+            imported.skins.push_back(loadPicture(vfs_, names, art.lumas, !isBody(name)));
         }
         return imported;
     }
@@ -695,7 +697,7 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
         std::optional<MdlModel> m;
         if (const auto b = vfs_.read(own + ".md3")) m = loadMd3(*b, file);
         else if (const auto d = vfs_.read(own + ".mdl")) m = loadMdl(*d);
-        auto picture = loadPicture(vfs_, {own + "_0"}, art.lumas);
+        auto picture = loadPicture(vfs_, {own + "_0"}, art.lumas, true);
         if (m && l.mdl && !fitModel(*l.mdl, *m)) {
             std::fprintf(stderr, "assets: %s has %zu frames and the game's has %zu: not used\n", own.c_str(), m->frameNumPoses.size(), l.mdl->frameNumPoses.size());
             m.reset();
@@ -739,7 +741,7 @@ Assets::Loaded Assets::readArt(const std::string& key) const {
         if (!file.empty()) folders.insert(folders.begin(), folder);  // the model's own come first
         for (const std::string& f : folders)
             for (const std::string& n : own) names.push_back(f + n);
-        l.skins.push_back(loadPicture(vfs_, names, glow));
+        l.skins.push_back(loadPicture(vfs_, names, glow, true));
     }
     return l;
 }

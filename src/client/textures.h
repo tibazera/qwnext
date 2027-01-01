@@ -25,7 +25,7 @@ Picture shrink(const Picture& p, uint32_t width);
 std::vector<std::string> artFolders(int art);
 inline std::atomic<uint32_t> pictureLimit{8192};  // gl_max_size: what is larger is halved until it fits
 uint32_t textureLimit(int wanted, uint64_t videoMemory);  // no more than a card with that memory holds
-std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow = true);
+std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow = true, bool packed = false);  // packed: may come from TextureCache
 
 // The six pictures of a sky (r_skyname), env/ or gfx/env/ NAMErt, bk, lf, ft, up, dn with or without a _ between, as in
 // ezQuake: one size x size after the other, in the order of a cube's faces. Nothing when one is missing. skyNames: what there is.

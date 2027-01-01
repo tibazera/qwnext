@@ -10,25 +10,37 @@
 #include <stb_image.h>
 
 #include "client/script.h"  // lowerName
+#include "client/texcache.h"
 #include "render/sky.h"  // isSky
 
 namespace qw {
 
 namespace {
+std::optional<std::pair<int, int>> sizeOf(const std::vector<uint8_t>& bytes) {
+    int w = 0, h = 0, n = 0;
+    if (!stbi_info_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n) || w < 1 || h < 1 || w > 8192 || h > 8192) return std::nullopt;
+    return std::pair(w, h);
+}
+std::optional<Picture> decode(const std::vector<uint8_t>& bytes) {
+    int w = 0, h = 0, n = 0;
+    stbi_uc* px = sizeOf(bytes) ? stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4) : nullptr;
+    if (!px) return std::nullopt;
+    Picture p{static_cast<uint32_t>(w), static_cast<uint32_t>(h), {px, px + static_cast<size_t>(w) * h * 4}};
+    stbi_image_free(px);
+    return p;
+}
 std::optional<Picture> decode(const Vfs& vfs, const std::string& name) {
-    for (const char* ext : {".tga", ".png", ".jpg"}) {
-        const auto bytes = vfs.read(name + ext, true);
-        if (!bytes) continue;
-        int w = 0, h = 0, n = 0;
-        if (!stbi_info_from_memory(bytes->data(), static_cast<int>(bytes->size()), &w, &h, &n) || w < 1 || h < 1 || w > 8192 || h > 8192) continue;
-        stbi_uc* px = stbi_load_from_memory(bytes->data(), static_cast<int>(bytes->size()), &w, &h, &n, 4);
-        if (!px) continue;
-        Picture p{static_cast<uint32_t>(w), static_cast<uint32_t>(h), {px, px + static_cast<size_t>(w) * h * 4}};
-        stbi_image_free(px);
-        return p;
-    }
+    for (const char* ext : {".tga", ".png", ".jpg"})
+        if (const auto bytes = vfs.read(name + ext, true))
+            if (auto p = decode(*bytes)) return p;
     return std::nullopt;
 }
+TextureCache::Bytes fileOf(const Vfs& vfs, const std::string& name) {
+    for (const char* ext : {".tga", ".png", ".jpg"})
+        if (auto bytes = vfs.read(name + ext, true); bytes && sizeOf(*bytes)) return std::make_shared<const std::vector<uint8_t>>(std::move(*bytes));
+    return nullptr;
+}
+}  // namespace
 
 Picture halved(const Picture& from) {
     Picture p{from.w / 2, from.h / 2, {}};
@@ -42,7 +54,6 @@ Picture halved(const Picture& from) {
     }
     return p;
 }
-}  // namespace
 
 void parallel(size_t n, const std::function<void(size_t)>& work) {
     std::atomic<size_t> next{0};
@@ -84,12 +95,11 @@ Picture shrink(const Picture& p, uint32_t width) {
     return out;
 }
 
-std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow) {
-    for (const std::string& name : names) {
-        auto p = decode(vfs, name);
-        if (!p) continue;
+std::optional<Picture> openPicture(const std::vector<uint8_t>& file, const std::vector<uint8_t>* lumaFile, uint32_t limit) {
+        auto p = decode(file);
+        if (!p) return p;
         for (size_t i = 3; i < p->rgba.size(); i += 4) p->rgba[i] = 0;
-        if (const auto luma = glow ? decode(vfs, name + "_luma") : std::nullopt)
+        if (const auto luma = lumaFile ? decode(*lumaFile) : std::nullopt)
             for (uint32_t y = 0; y < p->h; y++)
                 for (uint32_t x = 0; x < p->w; x++) {  // ezQuake adds the luma to the lit texture: colour = both, a = the luma's share
                     const uint8_t* l = &luma->rgba[(size_t{y} * luma->h / p->h * luma->w + size_t{x} * luma->w / p->w) * 4];
@@ -103,7 +113,24 @@ std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string
                     }
                     t[3] = static_cast<uint8_t>(all ? 255 * glow / all : 0);
                 }
-        while (std::max(p->w, p->h) > pictureLimit && std::min(p->w, p->h) > 1) *p = halved(*p);
+        while (std::max(p->w, p->h) > limit && std::min(p->w, p->h) > 1) *p = halved(*p);
+        return p;
+}
+
+std::optional<Picture> loadPicture(const Vfs& vfs, const std::vector<std::string>& names, bool glow, bool packed) {
+    for (const std::string& name : names) {
+        TextureCache::Source s{fileOf(vfs, name), nullptr, pictureLimit};
+        if (!s.file) continue;
+        if (glow) s.luma = fileOf(vfs, name + "_luma");
+        const auto size = sizeOf(*s.file);
+        TextureCache& cache = TextureCache::get();
+        const bool keep = packed && cache.on && size->first >= 512 && size->second >= 64;  // a small one opens fast enough
+        const uint64_t key = keep ? TextureCache::keyOf(s) : 0;
+        if (keep)
+            if (auto p = cache.find(key)) return p;
+        auto p = openPicture(*s.file, s.luma.get(), s.limit);
+        if (!p) continue;
+        if (keep) cache.want(key, std::move(s));
         return p;
     }
     return std::nullopt;
@@ -290,7 +317,7 @@ size_t replaceTextures(const Vfs& vfs, const std::string& map, std::vector<World
             names.push_back(folder + (t.item ? "textures/bmodels/" : "textures/" + mapName + "/") + name);
             names.push_back(folder + "textures/" + name);
         }
-        if (auto p = loadPicture(vfs, names, glow)) {
+        if (auto p = loadPicture(vfs, names, glow, name[0] != '{')) {
             t.picture = std::move(*p);
             found++;
         }
