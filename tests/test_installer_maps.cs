@@ -15,16 +15,31 @@ class TestInstallerMaps {
         for (int all=0; all<2; all++) {
             last=0; step=0;
             Check(Setup.CopyGame(quake,to,tell)==to && step==2 && File.Exists(Path.Combine(to,"uninstall.exe")) && File.Exists(Path.Combine(to,"id1/pak0.pak")));
-            bool again=false; try { Setup.CopyGame(quake,to,(s,d,t)=>{}); } catch(IOException) { again=true; } Check(again);
+            string exe=Path.Combine(to,"qwnext.exe"), cfg=Path.Combine(to,"qwnext/player.cfg"), pak=Path.Combine(to,"id1/pak0.pak"), menu=Path.Combine(to,"qwnext/ui/rml/menu.rml");
+            long size=new FileInfo(exe).Length;
+            File.WriteAllText(exe,"an old program"); File.WriteAllText(cfg,"cfg"); File.AppendAllText(pak,"mine"); long paks=new FileInfo(pak).Length; File.Delete(menu);
+            bool again=false; using(File.OpenRead(exe)) { try { Setup.CopyGame(quake,to,(s,d,t)=>{}); } catch(IOException) { again=true; } } Check(again && File.ReadAllText(exe)=="an old program");
+            using(File.Open(Path.Combine(to,"uninstall.exe"),FileMode.Open,FileAccess.Read,FileShare.None)) { again=false; try { Setup.CopyGame(quake,to,(s,d,t)=>{}); } catch(IOException) { again=true; } }
+            Check(again && File.ReadAllText(exe)=="an old program" && !File.Exists(menu) && File.Exists(Path.Combine(to,"qwnext/installed.txt")));  // one file would not go: all as before
+            Check(Setup.CopyGame(all==0?quake:to,to,(s,d,t)=>{})==to && new FileInfo(exe).Length==size && File.Exists(menu) && File.ReadAllText(cfg)=="cfg" && new FileInfo(pak).Length==paks);
+            File.Delete(cfg); Check(Directory.GetDirectories(root,"new.setup-*").Length==0);
             string mine=Path.Combine(to,"qwnext/mine.cfg"); File.WriteAllText(mine,"mine");
             using(File.OpenRead(Path.Combine(to,"qwnext.exe"))) { bool open=false; try { Setup.RemoveGame(to,all==1,d=>{}); } catch(IOException) { open=true; } Check(open && File.Exists(mine)); }
             Setup.RemoveGame(to,all==1,d=>{});
             if (all==1) Check(!Directory.Exists(to));
-            else { Check(File.ReadAllText(mine)=="mine" && Directory.GetFileSystemEntries(to,"*",SearchOption.AllDirectories).Length==2); Directory.Delete(to,true); }
+            else { Check(File.ReadAllText(mine)=="mine" && Directory.GetFileSystemEntries(to,"*",SearchOption.AllDirectories).Length==2);
+                // what uninstalling left takes a new install, and then not even "delete everything" takes what was not ours
+                string other1=Path.Combine(to,"photo.txt"); File.WriteAllText(other1,"photo");
+                Setup.CopyGame(quake,to,(s,d,t)=>{}); Check(File.Exists(exe) && File.ReadAllText(mine)=="mine");
+                Setup.RemoveGame(to,true,d=>{}); Check(File.ReadAllText(other1)=="photo" && Directory.GetFileSystemEntries(to).Length==1); Directory.Delete(to,true); }
         }
+        string named=Path.Combine(root,"QWNext"); Directory.CreateDirectory(named); File.WriteAllText(Path.Combine(named,"qwnext.txt"),"x");
+        Setup.CopyGame(quake,named,(s,d,t)=>{}); Check(File.Exists(Path.Combine(named,"qwnext.exe")) && File.Exists(Path.Combine(named,"qwnext.txt")));
+        string foreign=Path.Combine(root,"photos"); Directory.CreateDirectory(foreign); File.WriteAllText(Path.Combine(foreign,"a.jpg"),"x");
+        bool no=false; try { Setup.CopyGame(quake,foreign,(s,d,t)=>{}); } catch(IOException) { no=true; } Check(no && Directory.GetFileSystemEntries(foreign).Length==1);
         bool other=false; try { Setup.RemoveGame(quake,true,d=>{}); } catch(IOException) { other=true; } Check(other && File.Exists(Path.Combine(quake,"id1/pak0.pak")));
         bool windows=false; try { Setup.CopyGame(quake,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"QWNext-test"),(s,d,t)=>{}); } catch(IOException) { windows=true; } Check(windows);
-        Console.WriteLine("INSTALLER: PASS (install, progress, busy game, keep and wipe, foreign folder, Program Files)");
+        Console.WriteLine("INSTALLER: PASS (install, install over, undo, leftovers, progress, busy game, keep and wipe, foreign folder, Program Files)");
     }
     static void Main() {
         string root=Path.Combine(Path.GetTempPath(),"qwnext-map-test-"+Guid.NewGuid().ToString("N"));

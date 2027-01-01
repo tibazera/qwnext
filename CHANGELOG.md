@@ -2,6 +2,14 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## 0.1.9
+
+**Changed**
+- The installer suggests C:\QWNext, and both folders can be typed or pasted.
+- The installer goes over a QWNext that is already there, or over the configs and demos that uninstalling left: only the program's files are replaced.
+- When the antivirus stops the game, the installer says so instead of showing a program error.
+- qwnext.exe says what it is and its version in the Windows file properties.
+
 ## 0.1.8
 
 **New**

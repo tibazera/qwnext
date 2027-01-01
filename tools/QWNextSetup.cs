@@ -50,6 +50,9 @@ sealed class Setup : Form
     int slide;
     bool desktop = true, menu = true, wipe, dragging;
     Point grabbed;
+    TextBox sourceBox, targetBox;
+    string seenSource, seenTarget, id1, room = "";  // what the first screen says of the two folders
+    bool full, here;
 
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr window, int what, ref int value, int size);
@@ -80,7 +83,7 @@ sealed class Setup : Form
     {
         this.small = small;
         phase = small ? Phase.Uninstall : Phase.Welcome;
-        target = small ? root : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "QWNext");
+        target = small ? root : Path.Combine(Path.GetPathRoot(Environment.SystemDirectory), "QWNext");
         Text = small ? T("Uninstall QWNext", "Desinstalar o QWNext") : T("Install QWNext", "Instalar o QWNext");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
@@ -97,7 +100,16 @@ sealed class Setup : Form
             using (var g = Graphics.FromImage(fit)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(raw, 0, 0, fit.Width, fit.Height); }
             slides.Add(fit);
         }
-        if (!small) source = FindQuake();
+        if (!small) {
+            source = FindQuake();
+            try { using (var k = Registry.CurrentUser.OpenSubKey(Entry)) { var at = k == null ? null : k.GetValue("InstallLocation") as string; if (!String.IsNullOrEmpty(at) && HasGame(at)) target = at; } } catch (Exception) { }  // where it already is
+            if (source.Length == 0 && Id1Of(target) != null) source = target;
+        }
+        if (!small) {
+            sourceBox = Typed(source, s => source = s);
+            targetBox = Typed(target, s => target = s);
+            PlaceBoxes();
+        }
         clock.Tick += delegate { Step(); };
         clock.Start();
     }
@@ -185,14 +197,37 @@ sealed class Setup : Form
         if (focus == id) Box(g, r, White, 7);
         Say(g, text, "t", 20, White, r.X + (r.Width - Wide(g, text, "t", 20)) / 2, r.Y + r.Height / 2 - 14);
     }
+    // A folder is typed or pasted in a real text box laid over the drawn field.
+    TextBox Typed(string value, Action<string> typed)
+    {
+        var box = new TextBox { BorderStyle = BorderStyle.None, BackColor = Field, ForeColor = White, Font = F("s", 13.5f * scale), Text = value, TabStop = false, Visible = false, AutoCompleteMode = AutoCompleteMode.Suggest, AutoCompleteSource = AutoCompleteSource.FileSystemDirectories };
+        box.TextChanged += delegate { typed(Plain(box.Text)); };
+        box.GotFocus += delegate { focus = ""; };
+        Controls.Add(box);
+        return box;
+    }
+    static bool Whole(string folder) { return folder.Length > 2 && folder[1] == ':' && folder[2] == '\\'; }  // not half typed, nor a network one that may take long to answer
+    static string Plain(string folder)  // as Explorer copies it ("C:\a b"), or with characters no path has
+    {
+        folder = folder.Trim().Trim('"').Trim();
+        return folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ? "" : folder;
+    }
+    void PlaceBoxes()
+    {
+        foreach (var box in new[] { sourceBox, targetBox }) {
+            if (box == null) continue;
+            string value = box == sourceBox ? source : target;
+            if (Plain(box.Text) != value) box.Text = value;  // chosen with the button
+            box.SetBounds((int)((X + 12) * scale), (int)(((box == sourceBox ? 180 : 262) + 29) * scale), (int)((Right - X - 110) * scale), box.PreferredHeight);
+            if (box.Visible != (phase == Phase.Welcome)) box.Visible = phase == Phase.Welcome;
+        }
+    }
     void FolderRow(Graphics g, string id, string label, string note, Color noteColor, string value, float y, Action choose)
     {
         Spaced(g, label, Dim, X, y);
         Say(g, note, "s", 12, noteColor, Right - Wide(g, note, "s", 12), y - 1);
         var r = new RectangleF(X, y + 20, Right - X, 38);
         Fill(g, r, Field, 6); Box(g, r, Line, 6);
-        string say = value.Length > 0 ? value : T("Choose the folder that has id1\\pak0.pak", "Escolha a pasta que tem id1\\pak0.pak");
-        Say(g, say, "s", 13.5f, value.Length > 0 ? White : Dim, r.X + 12, r.Y + 9, r.Width - 110, true);
         string text = T("CHANGE", "TROCAR");
         var a = Area(id, r.Right - 84, r.Y + 5, 79, 28, choose);
         Fill(g, a.At, Mix(Color.FromArgb(32, 33, 39), Color.FromArgb(58, 58, 69), a.Glow), 5);
@@ -232,12 +267,12 @@ sealed class Setup : Form
         switch (phase) {
         case Phase.Welcome: {
             Head(g, version, T("INSTALL QWNEXT", "INSTALAR O QWNEXT"), T("Your Quake stays as it is: its files are copied, never changed.", "Seu Quake fica como está: os arquivos são copiados, nunca alterados."));
-            string id1 = Id1Of(source);
-            bool full = id1 != null && File.Exists(Path.Combine(id1, "pak1.pak"));
+            if (source != seenSource) { seenSource = source; id1 = Whole(source) ? Id1Of(source) : null; full = id1 != null && File.Exists(Path.Combine(id1, "pak1.pak")); }  // once for each text, not in every frame
+            if (target != seenTarget) { seenTarget = target; here = Whole(target) && HasGame(target); room = Whole(target) ? FreeText(target) : ""; }
             FolderRow(g, "source", T("YOUR QUAKE", "SEU QUAKE"), source.Length == 0 ? T("not found on its own", "não encontrado sozinho") : id1 == null ? T("no pak0.pak here", "sem pak0.pak aqui") : full ? T("full game found", "jogo completo encontrado") : T("shareware: no pak1.pak", "shareware: sem pak1.pak"),
                 id1 == null ? (source.Length == 0 ? Dim : Bad) : full ? Good : Color.FromArgb(245, 180, 0), source, 180, delegate { Choose(ref source, false); });
-            FolderRow(g, "target", T("INSTALL IN", "INSTALAR EM"), FreeText(target), Dim, target, 262, delegate {
-                if (Choose(ref target, true) && Directory.Exists(target) && Directory.GetFileSystemEntries(target).Length != 0) target = Path.Combine(target, "QWNext");
+            FolderRow(g, "target", T("INSTALL IN", "INSTALAR EM"), here ? T("QWNext is here: it will be updated", "o QWNext está aqui: será atualizado") : room, here ? Good : Dim, target, 262, delegate {
+                if (Choose(ref target, true) && Directory.Exists(target) && Directory.GetFileSystemEntries(target).Length != 0 && !Ours(target)) target = Path.Combine(target, "QWNext");
             });
             Check(g, "desktop", T("Desktop shortcut", "Atalho na área de trabalho"), desktop, X, 350, delegate { desktop = !desktop; });
             Check(g, "menu", T("Start menu", "Menu Iniciar"), menu, X + 225, 350, delegate { menu = !menu; });
@@ -338,6 +373,7 @@ sealed class Setup : Form
         double now = time.Elapsed.TotalSeconds, dt = Math.Min(0.1, now - last);
         last = now;
         if (WindowState == FormWindowState.Minimized) return;
+        PlaceBoxes();
         if (slides.Count > 0 && now - slideAt > 6) { slide = (slide + 1) % slides.Count; slideAt = now; }
         shownDone += (done - shownDone) * (1 - Math.Exp(-8 * dt));
         foreach (var h in hits) {
@@ -359,6 +395,7 @@ sealed class Setup : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         focus = "";
+        ActiveControl = null;
         if (e.Button == MouseButtons.Left && At(e.Location) == null) { dragging = true; grabbed = e.Location; }
     }
     protected override void OnMouseUp(MouseEventArgs e)
@@ -374,7 +411,7 @@ sealed class Setup : Form
         int at = stops.FindIndex(h => h.Id == focus);
         if (key == Keys.Escape) { Close(); return true; }
         if (stops.Count == 0) return base.ProcessCmdKey(ref m, key);
-        if (key == Keys.Tab || key == (Keys.Tab | Keys.Shift)) { focus = stops[key == Keys.Tab ? (at + 1) % stops.Count : (Math.Max(at, 0) + stops.Count - 1) % stops.Count].Id; return true; }
+        if (key == Keys.Tab || key == (Keys.Tab | Keys.Shift)) { ActiveControl = null; focus = stops[key == Keys.Tab ? (at + 1) % stops.Count : (Math.Max(at, 0) + stops.Count - 1) % stops.Count].Id; return true; }
         if (key == Keys.Enter || (key == Keys.Space && at >= 0)) {
             var main = stops.Find(h => h.Id == "go" || h.Id == "play" || h.Id == "again") ?? (small && phase == Phase.Uninstall ? null : stops[stops.Count - 1]);  // Enter alone never uninstalls
             if (at >= 0) stops[at].Run(); else if (main != null) main.Run();
@@ -443,7 +480,14 @@ sealed class Setup : Form
     // ---- the work ----
     void Play()
     {
-        Process.Start(new ProcessStartInfo(Path.Combine(target, "qwnext.exe")) { WorkingDirectory = target });
+        try { Process.Start(new ProcessStartInfo(Path.Combine(target, "qwnext.exe")) { WorkingDirectory = target }); }
+        catch (Exception ex) {  // 225 and 226: the antivirus stopped it
+            var w = ex as System.ComponentModel.Win32Exception;
+            why = w != null && (w.NativeErrorCode == 225 || w.NativeErrorCode == 226)
+                ? T("The antivirus stopped qwnext.exe. Windows Security, Protection history, shows the name it gave: send it to us.", "O antivírus barrou o qwnext.exe. Em Segurança do Windows, Histórico de proteção, aparece o nome que ele deu: mande para nós.")
+                : T("QWNext did not open: ", "O QWNext não abriu: ") + ex.Message;
+            return;
+        }
         Close();
     }
     async void Install()
@@ -509,6 +553,53 @@ sealed class Setup : Form
     }
 
     const string Marker = "qwnext\\installed.txt";
+    const string Shared = "*shared";  // first line of the marker when the folder had files before: then it is never deleted whole
+    static bool HasGame(string root) { return File.Exists(Path.Combine(root, "qwnext.exe")) || Directory.Exists(Path.Combine(root, "qwnext")); }  // the folder alone is what uninstalling leaves: configs, demos
+    static bool Ours(string root) { return HasGame(root) || Path.GetFileName(root.TrimEnd('\\')).Equals("qwnext", StringComparison.OrdinalIgnoreCase); }
+    static void CheckClosed(string root)
+    {
+        try { using (File.Open(Path.Combine(root, "qwnext.exe"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
+        catch (FileNotFoundException) { }
+        catch (IOException) { throw new IOException(T("QWNext is open. Close it and try again.", "O QWNext está aberto. Feche-o e tente de novo.")); }
+    }
+    // Puts what was prepared in `stage` into a folder that is in use. Of the files already there only the program's own are
+    // replaced: PAKs, maps and the answer about the art stay. If one fails, all go back to what they were.
+    static void Merge(string stage, string root)
+    {
+        bool had = HasGame(root);
+        string marker = Path.Combine(root, Marker), old = stage + ".old";
+        var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (File.Exists(marker)) listed.UnionWith(File.ReadAllLines(marker)); else listed.Add(Shared);
+        var placed = new List<string>();
+        try {
+            foreach (string file in Directory.GetFiles(stage, "*", SearchOption.AllDirectories)) {
+                string name = file.Substring(stage.Length + 1), dest = Path.Combine(root, name), low = name.ToLowerInvariant();
+                if (File.Exists(dest)) {
+                    if (!had || low.StartsWith("id1\\") || low.StartsWith("qw\\") || low == "qwnext\\art-download.txt") continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(old, name)));
+                    File.Move(dest, Path.Combine(old, name));
+                }
+                placed.Add(name);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                File.Move(file, dest);
+                listed.Add(name);
+            }
+            var lines = new List<string>(listed);
+            if (lines.Remove(Shared)) lines.Insert(0, Shared);
+            File.WriteAllLines(marker + ".new", lines);
+            File.Delete(marker);
+            File.Move(marker + ".new", marker);
+        } catch (Exception) {
+            foreach (string name in placed) {
+                string dest = Path.Combine(root, name), before = Path.Combine(old, name);
+                if (File.Exists(dest)) File.Delete(dest);
+                if (File.Exists(before)) File.Move(before, dest);
+            }
+            if (Directory.Exists(old)) Directory.Delete(old, true);
+            throw;
+        }
+        try { if (Directory.Exists(old)) Directory.Delete(old, true); } catch (Exception) { }  // it is installed: a leftover is no failure
+    }
     // Only a folder that this installer made has the marker: the list of the files it put there. With `all` the whole folder
     // goes; without, only the listed files, so what the player added or saved stays.
     public static void RemoveGame(string root, bool all, Action<double> tell)
@@ -517,17 +608,17 @@ sealed class Setup : Form
         string marker = Path.Combine(root, Marker);
         if (Path.GetDirectoryName(root) == null || !File.Exists(marker) || !File.Exists(Path.Combine(root, "uninstall.exe")))
             throw new IOException(T("This folder was not made by the QWNext installer, so nothing was deleted: ", "Esta pasta não foi criada pelo instalador do QWNext, então nada foi apagado: ") + root);
-        try { using (File.Open(Path.Combine(root, "qwnext.exe"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { } }
-        catch (FileNotFoundException) { }
-        catch (IOException) { throw new IOException(T("QWNext is open. Close it and try again.", "O QWNext está aberto. Feche-o e tente de novo.")); }
-        string[] files = File.ReadAllLines(marker);
-        for (int i = 0; i < files.Length; i++) {
+        CheckClosed(root);
+        var files = new List<string>(File.ReadAllLines(marker));
+        bool shared = files.Remove(Shared);
+        for (int i = 0; i < files.Count; i++) {
             string path = Path.GetFullPath(Path.Combine(root, files[i]));
             if (path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) && File.Exists(path)) File.Delete(path);
-            tell((double)i / files.Length);
+            tell((double)i / files.Count);
         }
-        if (all) { Directory.Delete(root, true); return; }
+        if (all && !shared) { Directory.Delete(root, true); return; }
         File.Delete(marker);
+        if (all) Directory.Delete(Path.Combine(root, "qwnext"), true);
         var folders = new List<string>(Directory.GetDirectories(root, "*", SearchOption.AllDirectories));
         folders.Sort((a, b) => b.Length - a.Length);
         folders.Add(root);
@@ -550,6 +641,8 @@ sealed class Setup : Form
         tell(0, 0, T("Checking your Quake", "Conferindo o seu Quake"));
         if (String.IsNullOrWhiteSpace(source) || String.IsNullOrWhiteSpace(target))
             throw new IOException(T("Choose your Quake folder and where to install.", "Escolha a pasta do Quake e o destino."));
+        if (!Path.IsPathRooted(source) || !Path.IsPathRooted(target.Trim()))
+            throw new IOException(T("Write the whole path, such as C:\\QWNext.", "Escreva o caminho completo, como C:\\QWNext."));
         string id1 = Path.Combine(source, "id1");
         if (!Directory.Exists(id1)) id1 = source;
         string first = Path.Combine(id1, "pak0.pak");
@@ -559,11 +652,10 @@ sealed class Setup : Form
         if (File.Exists(second)) CheckPak(second);
 
         string root = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar);
-        if (Path.GetDirectoryName(root) == null || File.Exists(root) ||
-            (Directory.Exists(root) && Directory.GetFileSystemEntries(root).Length != 0))
-            throw new IOException(File.Exists(Path.Combine(root, "qwnext.exe"))
-                ? T("QWNext is already in this folder. Open it: it updates itself.", "O QWNext já está nesta pasta. Abra-o: ele se atualiza sozinho.")
-                : T("Choose a new or empty folder for QWNext.", "Escolha uma pasta nova ou vazia para o QWNext."));
+        bool used = Directory.Exists(root) && Directory.GetFileSystemEntries(root).Length != 0;
+        if (Path.GetDirectoryName(root) == null || File.Exists(root) || (used && !Ours(root)))
+            throw new IOException(T("This folder has other files. Choose a new one, an empty one, or the one where QWNext is.", "Esta pasta tem outros arquivos. Escolha uma nova, uma vazia ou a pasta onde o QWNext está."));
+        if (used) CheckClosed(root);
         foreach (var no in new[] { Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.Windows })
             if ((root + "\\").StartsWith(Environment.GetFolderPath(no) + "\\", StringComparison.OrdinalIgnoreCase))
                 throw new IOException(T("Windows does not let a game write in this folder, and QWNext keeps its configs and updates beside itself. Choose another, such as C:\\QWNext.", "O Windows não deixa um jogo gravar nesta pasta, e o QWNext guarda configs e atualizações junto dele. Escolha outra, como C:\\QWNext."));
@@ -614,11 +706,12 @@ sealed class Setup : Form
             if (File.Exists(second)) File.Copy(second, Path.Combine(data, "pak1.pak"));
             var ours = new List<string>();  // what uninstalling takes away
             tell(2, 0.8, T("Looking for maps", "Procurando mapas"));
-            ImportMaps(Path.GetFileName(id1).Equals("id1", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Path.GetFullPath(id1)) : source, stage, n => tell(2, 0.8 + 0.19 * n / (n + 200.0), n + T(" map files", " arquivos de mapas")));
+            if (!Path.GetFullPath(source).TrimEnd('\\').Equals(root, StringComparison.OrdinalIgnoreCase)) ImportMaps(Path.GetFileName(id1).Equals("id1", StringComparison.OrdinalIgnoreCase) ? Path.GetDirectoryName(Path.GetFullPath(id1)) : source, stage, n => tell(2, 0.8 + 0.19 * n / (n + 200.0), n + T(" map files", " arquivos de mapas")));
             File.WriteAllText(Path.Combine(stage, "qwnext", "art-download.txt"), "download\n");
             using (var small = Resource("uninstall.exe")) if (small != null) using (var file = File.Create(Path.Combine(stage, "uninstall.exe"))) small.CopyTo(file);
             foreach (string f in Directory.GetFiles(stage, "*", SearchOption.AllDirectories)) ours.Add(f.Substring(stage.Length + 1));
             File.WriteAllLines(Path.Combine(stage, Marker), ours);
+            if (used) { File.Delete(Path.Combine(stage, Marker)); Merge(stage, root); return root; }
             if (Directory.Exists(root)) Directory.Delete(root, false);
             Directory.Move(stage, root);
             return root;

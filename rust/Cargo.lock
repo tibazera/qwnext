@@ -227,7 +227,7 @@ checksum = "740e594f0899d249fa3a476bb2bdb6e1854ab64aa7729113a19b16db138a0a1c"
 
 [[package]]
 name = "qwcore"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "image",
  "md4",
@@ -238,7 +238,7 @@ dependencies = [
 
 [[package]]
 name = "qwnext"
-version = "0.1.8"
+version = "0.1.9"
 dependencies = [
  "qwcore",
 ]

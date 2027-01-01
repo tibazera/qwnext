@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(qwnext VERSION 0.1.8 LANGUAGES C CXX)  # the version: tools/release.sh and the updater go by it
+project(qwnext VERSION 0.1.9 LANGUAGES C CXX)  # the version: tools/release.sh and the updater go by it
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -189,8 +189,9 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
     add_executable(qwnext src/app/client.cpp src/app/startup.cpp src/app/win_keys.cpp)
     if(WIN32)  # the icon of the program and of its window
       enable_language(RC)
-      target_sources(qwnext PRIVATE src/app/qwnext.rc)
-      set_source_files_properties(src/app/qwnext.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/qwnext.ico)
+      configure_file(src/app/qwnext.rc.in ${CMAKE_BINARY_DIR}/qwnext.rc @ONLY)  # with the version
+      target_sources(qwnext PRIVATE ${CMAKE_BINARY_DIR}/qwnext.rc)
+      set_source_files_properties(${CMAKE_BINARY_DIR}/qwnext.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_SOURCE_DIR}/src/app/qwnext.ico)
       set_target_properties(qwnext PROPERTIES WIN32_EXECUTABLE ON)  # no terminal behind the game; output still goes to a file or pipe
     endif()
     target_compile_definitions(qwnext PRIVATE QWNEXT_VERSION="${PROJECT_VERSION}")
