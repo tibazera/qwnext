@@ -283,7 +283,7 @@ def main():
         cv2.putText(im, "%.0f%%" % v, (x + 318, y + 15), FONT, .45, INK, 1, cv2.LINE_AA)
     worst = sorted(gone.items(), key=lambda g: -g[1][0])
     save("maps", stack(im, grid("Missing the most: %d in all, the first 40, in their original" % len(worst),
-                                [(t, s.pal[np.frombuffer(g[1], np.uint8).reshape(g[3], g[2])] if g[1] is not None else None) for t, g in worst[:40]], 10, 113, 113)))
+                                [(t, s.pal[np.frombuffer(g[1], np.uint8).reshape(g[3], g[2])] if g[1] else None) for t, g in worst[:40]], 10, 113, 113)))
     lack += ["Walls: %s (%s)" % (t, " ".join(sorted(g[4]))) for t, g in worst]
     if len(sys.argv) > 3:
         write_list(Path(sys.argv[3]), lack, rows, {"HUD": len(wad)}, len(names), len(boxes), skies, bodies, len(chars), len(packs))
