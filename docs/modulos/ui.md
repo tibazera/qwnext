@@ -493,3 +493,11 @@ A linha de uma ação mostra também a tecla que chega nela por um alias do joga
 - Antes era um `data-for` com todos os tipos de controle escondidos em cada botão. Trocar de aba levava até 299 ms (Time e inimigo), 234 (HUD) e 197 (Vídeo); agora fica em 1 a 4 ms (dm3, 1920x1080, uma execução).
 - As linhas só são recalculadas a cada 100 ms, ou nos 4 quadros seguintes a um clique ou tecla: montar todas custa 3 ms e era feito em todo quadro.
 - `RmlUi::prefetch` decodifica em outra thread as imagens de skins, miras, HUD e charsets, e reduz as grandes. A primeira abertura da aba Time caiu de 277 para 30 ms.
+
+## Grade dos ajustes
+
+Os botões de uma linha ficam em colunas de 168dp, quatro por linha (`settings.rcss`). Palavra que não cabe ocupa duas colunas: `showRows` mede a linha depois de desenhada e põe a classe `two`. Ligado/desligado, campo e −/+ têm a largura de duas colunas; setas e barras começam na primeira. `optionsShown` reprova botão fora da coluna ou com texto cortado, e `tests/menu_tabs.sh` roda isso em todas as abas, em inglês e português.
+
+## Comparação com o menu do ezQuake
+
+Em 31/12/2026, contra `src/menu_options.c` do unezQuake, sem contar 25 itens que não se aplicam (reiniciar o vídeo, Qizmo, modos do OpenGL antigo): 187 de 254 no menu (74

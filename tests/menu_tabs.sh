@@ -1,17 +1,20 @@
 #!/bin/sh
-# Opens every section of the settings page and fails if one is empty or does not show its values.
+# Opens every section of the settings page and fails if one is empty, does not show its values or has a button out of its column.
 # menu_tabs.sh QWNEXT BASEDIR CONFIG OUTDIR   (pictures go to OUTDIR/TAB.ppm; three at a time, about half a minute)
 exe=$1 base=$2 cfg=$3 out=$4
 one() {
-    cp "$cfg" "$out/$1.cfg"
-    timeout 40 "$exe" --basedir "$base" --config "$out/$1.cfg" --selftest-page "settings:tab-$1" "$out/$1.ppm" --size 1920x1080 </dev/null >"$out/$1.log" 2>&1
-    grep -m 1 'no block for' "$out/$1.log" && : >"$out/failed"  # a setting that no section shows
-    grep -q 'SELFTEST: PASS' "$out/$1.log" || { echo "FAIL $1: $(grep -i fail "$out/$1.log" | tail -1)"; : >"$out/failed"; }
+    { grep -v "^language " "$cfg"; echo "language ${2:-en}"; } >"$out/$1$2.cfg"
+    timeout 40 "$exe" --basedir "$base" --config "$out/$1$2.cfg" --selftest-page "settings:tab-$1" "$out/$1$2.ppm" --size 1920x1080 </dev/null >"$out/$1$2.log" 2>&1
+    grep -m 1 'no block for' "$out/$1$2.log" && : >"$out/failed"  # a setting that no section shows
+    grep 'out of its column' "$out/$1$2.log"
+    grep -q 'SELFTEST: PASS' "$out/$1$2.log" || { echo "FAIL $1 $2: $(grep -i fail "$out/$1$2.log" | tail -1)"; : >"$out/failed"; }
 }
 mkdir -p "$out"; rm -f "$out/failed"
 set -- cfgs jogador controles mira time video mundo arsenal efeitos hud placar chat assistir som predicao interface
 while [ $# -gt 0 ]; do
     for t in "$1" "$2" "$3"; do [ -n "$t" ] && one "$t" & done
+    wait
+    for t in "$1" "$2" "$3"; do [ -n "$t" ] && one "$t" pt-BR & done  # longer words
     wait
     shift; [ $# -gt 0 ] && shift; [ $# -gt 0 ] && shift
 done

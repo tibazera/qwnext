@@ -91,7 +91,7 @@ sec.on { background-color: #ef513c; color: #ffffff; }
   <tab data-class-active="page == 'demos'" data-event-click="page = 'demos'">⁡Demos</tab>
   <tab data-class-active="page == 'jump'" data-event-click="page = 'jump'">⁡Speed Jump</tab>
   <tab data-class-active="page == 'cast'" data-event-click="page = 'cast'">⁡Broadcast</tab>
-  <tab class="league" data-if="lg_tab" data-class-active="page == 'league'" data-event-click="page = 'league'">QWLeague</tab>
+  <tab class="league" data-if="lg_tab" data-class-active="page == 'league'" data-event-click="page = 'league'">QWLEAGUE</tab>
   <tab data-class-active="page == 'settings'" data-event-click="page = 'settings'">⁡Settings</tab>
   <tab id="quit" class="danger" data-event-click="action('quit')">⁡{{ quit_text }}</tab>
 </nav>

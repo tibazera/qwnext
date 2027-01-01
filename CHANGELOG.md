@@ -2,6 +2,13 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## Unreleased
+
+**Fixed**
+
+- Settings: every button stands in the same columns on every page, in both languages. A long word takes two columns instead of pushing its neighbours.
+- Settings, Letters: the pictures of the charsets are no longer cut at the top, with a piece of the next row below. The font names are all of one size. With more than 64 charsets, the chosen one is shown under the arrows, and none chosen shows a dash instead of the first.
+
 ## 0.1.9
 
 **Fixed**

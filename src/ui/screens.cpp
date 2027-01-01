@@ -2015,7 +2015,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 std::vector<Swatch> s;
                 const bool many = m.charsets.size() > kMostPictures;
                 for (const std::string& c : m.charsets)
-                    if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, many ? c : "", false, many ? "" : "game:textures/charsets/" + c + ".png", many ? "" : "letters"});
+                    if (c != "off" && c != "original") s.push_back({"transparent", "gl_consolefont " + c, settings.charset == c, many ? c : "", false, "game:textures/charsets/" + c + ".png", "letters"});
                 return s;
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),
@@ -2747,8 +2747,17 @@ const std::string& Screens::firstMap() const { return impl_->mapFirst; }
 
 // The names of a folder, too many to show together: one at a time, with an arrow on each side.
 static bool turns(const Opt& o) {
-    return o.swatches.size() > 16 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.look.empty() && s.img.empty() && !s.text.empty(); });
+    return o.swatches.size() > 16 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return (s.look.empty() && s.img.empty() && !s.text.empty()) || (s.look == "letters" && !s.text.empty()); });
 }
+
+// What stands between the arrows: none chosen is a dash, not the first of the list.
+static std::string turnText(const Opt& o) {
+    const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
+    return on == o.swatches.end() ? "—  (" + std::to_string(o.swatches.size()) + ")" : on->text + "  (" + std::to_string(on - o.swatches.begin() + 1) + "/" + std::to_string(o.swatches.size()) + ")";
+}
+
+// Two rows of a charset in a frame of their own, so that no piece of the third one shows.
+static std::string strip(const std::string& img) { return "<strip><img src=\"" + img + "\"/></strip>"; }
 
 // A row as RML. What was clicked is found by its place in the page and by "n": inc, dec or the number of the button.
 static std::string rowRml(const Opt& o) {
@@ -2774,17 +2783,18 @@ static std::string rowRml(const Opt& o) {
     const bool turn = turns(o);
     if (turn) {
         const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
-        const size_t at = on == o.swatches.end() ? 0 : static_cast<size_t>(on - o.swatches.begin());
-        r += "<button n=\"" + std::to_string((at + count - 1) % count) + "\" class=\"step\">◀</button><span class=\"cfg-value turn\">" + e(o.swatches[at].text) + "  (" + std::to_string(at + 1) + "/" +
-             std::to_string(count) + ")</span><button n=\"" + std::to_string((at + 1) % count) + "\" class=\"step\">▶</button>";
+        const size_t at = on - o.swatches.begin();
+        r += "<button n=\"" + std::to_string((at < count ? at + count - 1 : count - 1) % count) + "\" class=\"step\">◀</button><span class=\"cfg-value turn\">" + e(turnText(o)) + "</span><button n=\"" +
+             std::to_string(at < count ? (at + 1) % count : 0) + "\" class=\"step\">▶</button>";
+        if (at < count && !o.swatches[at].img.empty()) r += "<glyphs class=\"letters shown\">" + strip(e(o.swatches[at].img)) + "</glyphs>";
     }
     for (size_t i = 0; i < count && !turn; i++) {
         const Swatch& s = o.swatches[i];
         const std::string n = " n=\"" + std::to_string(i) + "\"";
         r += "<sw" + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"skin", s.look == "skin"}, {"seg", s.look == "seg"}}) + ">";
         if (s.look == "seg") r += "<seg" + n + cls({{"none", i == 0}, {"on", s.on}}) + "></seg>";
-        if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"skin", s.look == "skin"}, {"on", s.on}}) + "><img src=\"" + e(s.img) + "\"/>" + (s.look == "skin" ? "<b>" + e(s.text) + "</b>" : "") + "</glyphs>";
-        if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + " style=\"font-family: " + e(s.font) + ";\">" + e(s.font) + "</chip>";
+        if (!s.img.empty()) r += "<glyphs" + n + cls({{"letters", s.look == "letters"}, {"mark", s.look == "mark"}, {"skin", s.look == "skin"}, {"on", s.on}}) + ">" + (s.look == "letters" ? strip(e(s.img)) : "<img src=\"" + e(s.img) + "\"/>") + (s.look == "skin" ? "<b>" + e(s.text) + "</b>" : "") + "</glyphs>";
+        if (s.look == "font") r += "<chip" + n + cls({{"font", true}, {"on", s.on}}) + ">" + e(s.font) + "</chip>";
         if (s.look.empty() && !s.text.empty()) r += "<chip" + n + cls({{"on", s.on}, {"locked", s.locked}}) + ">" + (s.css.empty() || s.css == "transparent" ? "" : "<tint style=\"background-color: " + e(s.css) + ";\"></tint>") + e(s.text) + "</chip>";
         if (s.look.empty() && s.text.empty())
             r += "<swatch" + n + cls({{"on", s.on}}) + " style=\"background-color: " + (s.css.empty() ? "transparent" : e(s.css)) + ";\">" + (s.css == "transparent" ? "×" : "") + "</swatch>";
@@ -2851,6 +2861,18 @@ void Screens::Impl::showRows(std::vector<Opt> now) {
             }
         }
         item->SetInnerRML(rowRml(now[i]));
+        item->RemoveAttribute("fitted");
+    }
+    // A word too long for its button takes two columns, so that the others stay in theirs. Known once the row was laid out, and again with another font.
+    const float column = 168 * menuDoc->GetContext()->GetDensityIndependentPixelRatio();
+    for (int i = 0; i < host->GetNumChildren(); i++) {
+        Rml::Element* item = host->GetChild(i);
+        if (!now[i].wide || item->GetAttribute<Rml::String>("fitted", "") == font) continue;
+        Rml::ElementList words;
+        item->GetElementsByTagName(words, "sw");
+        if (!words.empty() && words[0]->GetOffsetWidth() <= 0) continue;  // made in this frame
+        for (Rml::Element* w : words) if (!w->IsClassSet("seg") && w->GetFirstChild() && w->GetFirstChild()->GetTagName() == "chip") w->SetClass("two", w->GetFirstChild()->GetScrollWidth() > column - 8 + 0.5f || w->GetOffsetWidth() > column + 0.5f);
+        item->SetAttribute("fitted", font);
     }
     opts = std::move(now);
     sync(menuModel, "no_opts", noOpts, opts.empty());
@@ -3004,19 +3026,26 @@ bool Screens::searchBack(bool all) {
 bool Screens::optionsShown() const {
     Rml::Element* host = impl_->menuDoc->GetElementById("cfg-rows");
     if (!host || host->GetNumChildren() != static_cast<int>(impl_->opts.size()) || impl_->opts.empty()) return false;
+    bool straight = true;
     for (size_t i = 0; i < impl_->opts.size(); i++) {
         const Opt& o = impl_->opts[i];
         Rml::Element* row = host->GetChild(static_cast<int>(i));
         Rml::ElementList all;
+        if (o.wide) row->GetElementsByTagName(all, "chip");  // the words of every row stand in the same columns, 168dp apart
+        const float column = 168 * host->GetContext()->GetDensityIndependentPixelRatio();
+        for (Rml::Element* c : all) {
+            const float at = (c->GetAbsoluteLeft() - c->GetParentNode()->GetParentNode()->GetAbsoluteLeft()) / column - 8 / 168.f;
+            if (std::abs(at - std::round(at)) * column > 1.5f || c->GetScrollWidth() > c->GetClientWidth() + 1) std::printf("qwnext: out of its column: %s: %s\n", o.label.c_str(), c->GetInnerRML().c_str()), straight = false;
+        }
+        all.clear();
         row->GetElementsByTagName(all, turns(o) ? "button" : "sw");
         if (all.size() != (turns(o) ? 2 : o.swatches.size())) return false;
         const Rml::Element* v = row->QuerySelector(".cfg-value, .toggle, .cfg-edit");
         if (turns(o)) {
-            const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
-            if (!v || v->GetInnerRML().rfind(Rml::StringUtilities::EncodeRml((on == o.swatches.end() ? o.swatches.front() : *on).text), 0) != 0) return false;
+            if (!v || v->GetInnerRML() != Rml::StringUtilities::EncodeRml(turnText(o))) return false;
         } else if (v ? v->GetInnerRML() != Rml::StringUtilities::EncodeRml(o.value) : !o.value.empty()) return false;
     }
-    return true;
+    return straight;
 }
 void Screens::moveOption(int by) {
     Impl& m = *impl_;

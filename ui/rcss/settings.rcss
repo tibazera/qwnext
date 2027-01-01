@@ -19,10 +19,10 @@ sec:hover { background-color: #ffffff14; color: #ffffff; }
 .cfg-row:hover .cfg-cmd, .cfg-row.sel .cfg-cmd { visibility: visible; }  /* the console's name for it: only on the row looked at */
 .cfg-ctl { flex: 0 0 420dp; width: 420dp; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; }
 #cfg .cfg-ctl button { height: 20dp; line-height: 20dp; padding: 6dp 0; margin: 0; font-family: "DejaVu Sans"; font-weight: normal; font-size: 15dp; letter-spacing: 0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; }
-#cfg .cfg-ctl button.toggle, #cfg .cfg-ctl button.cfg-edit { flex: 0 0 268dp; width: 268dp; }
-#cfg .cfg-ctl button.cfg-edit { flex: 0 0 244dp; width: 244dp; padding: 6dp 12dp; text-align: left; background-color: #00000070; decorator: none; }
+#cfg .cfg-ctl button.toggle, #cfg .cfg-ctl button.cfg-edit { flex: 0 0 326dp; width: 326dp; }  /* as wide as two columns of words */
+#cfg .cfg-ctl button.cfg-edit { flex: 0 0 302dp; width: 302dp; padding: 6dp 12dp; text-align: left; background-color: #00000070; decorator: none; }
 #cfg .cfg-ctl button.step { flex: 0 0 44dp; width: 44dp; }
-.cfg-value { flex: 0 0 180dp; width: 180dp; text-align: center; color: #ffffff; white-space: nowrap; overflow: hidden; }
+.cfg-value { flex: 0 0 236dp; width: 236dp; text-align: center; color: #ffffff; white-space: nowrap; overflow: hidden; }
 sw { display: block; flex: 0 0 28dp; width: 28dp; }
 swatch { display: block; width: 20dp; height: 20dp; margin: 2dp 0 2dp 4dp; line-height: 20dp; font-size: 15dp; text-align: center; color: #ffffffc0; border: 2dp #ffffff30; cursor: pointer; }
 swatch:hover { border-color: #ffffffa0; }
@@ -30,15 +30,21 @@ swatch.on { border-color: #ffffff; }
 /* Words to pick from, all in sight (Arsenal). */
 .cfg-row.wide { min-height: 52dp; align-items: flex-start; padding: 8dp 20dp; }
 .cfg-row.wide .cfg-ctl { flex: 0 0 672dp; width: 672dp; justify-content: flex-start; flex-wrap: wrap; }
-.cfg-row.wide sw { flex: 0 0 auto; width: auto; min-width: 168dp; margin: 3dp 0; }  /* wider for a long word */
+.cfg-row.wide sw { flex: 0 0 auto; width: auto; min-width: 168dp; margin: 3dp 0; }
+.cfg-row.wide sw.two { flex: 0 0 336dp; width: 336dp; }  /* a long word: two columns */
 /* A bar as a volume control: 21 steps side by side, the first one is nothing. */
 .cfg-row.wide sw.seg { flex: 0 0 24dp; width: 24dp; min-width: 0; margin: 0; }
+.cfg-row.wide sw.seg:first-child { margin-left: 8dp; }
 seg { display: block; width: 22dp; height: 16dp; margin: 10dp 2dp 10dp 0; background-color: #ffffff1c; cursor: pointer; }
 seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: border-box; }
 seg.on { background-color: #ff8c1a; }
 seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
-.cfg-row.wide .cfg-value.turn { flex: 0 0 400dp; width: 400dp; }
+/* The arrows begin and end where a row of four words does. */
+.cfg-row.wide .cfg-value.turn { flex: 0 0 572dp; width: 572dp; }
+#cfg .cfg-row.wide .cfg-value.turn { line-height: 34dp; }
+#cfg .cfg-row.wide .cfg-ctl button.step { margin: 3dp 0; }
+#cfg .cfg-row.wide .cfg-ctl button.step:first-child { margin-left: 8dp; }
 .cfg-row.wide .cfg-value { flex: 0 0 96dp; width: 96dp; line-height: 36dp; }
 .cfg-icon { flex: 0 0 88dp; width: 88dp; height: 40dp; margin-right: 16dp; }
 #cfg .cfg-ctl chip { display: block; box-sizing: border-box; min-width: 160dp; margin: 0 0 0 8dp; height: 36dp; line-height: 34dp; padding: 0 8dp; font-size: 14dp; text-align: center; color: #ffffffd0; border: 1dp #ffffff28; white-space: nowrap; overflow: hidden; cursor: pointer; }
@@ -47,8 +53,10 @@ seg.none.on { background-color: #ffffff60; }
 tint { display: inline-block; width: 10dp; height: 10dp; margin-right: 8dp; border-radius: 5dp; }  /* the colour of a trail */
 /* A charset: rows 4 and 5 of its 16, the capital letters. A crosshair: the whole picture. */
 #cfg .cfg-ctl glyphs { display: block; box-sizing: border-box; position: relative; margin-left: 8dp; overflow: hidden; background-color: #000000; border: 2dp #ffffff28; cursor: pointer; }
-#cfg .cfg-ctl glyphs.letters { width: 328dp; height: 46dp; }
-#cfg .cfg-ctl glyphs.letters img { display: block; width: 324dp; height: 336dp; margin-top: -84dp; }
+#cfg .cfg-ctl glyphs.letters { width: 328dp; height: 52dp; }
+#cfg .cfg-ctl glyphs.shown { margin-top: 5dp; margin-bottom: 3dp; cursor: auto; }
+strip { display: block; position: absolute; left: 50%; top: 50%; width: 304dp; height: 38dp; margin: -19dp 0 0 -152dp; overflow: hidden; }
+#cfg .cfg-ctl glyphs.letters img { display: block; width: 304dp; height: 304dp; margin-top: -76dp; }
 #cfg .cfg-ctl glyphs.mark { width: 56dp; height: 56dp; background-color: #3a3f46; }
 #cfg .cfg-ctl glyphs.mark img { display: block; width: 40dp; height: 40dp; margin: 6dp; }
 /* A player's skin: the front, the left half of the sheet, over its name. */
@@ -59,7 +67,6 @@ tint { display: inline-block; width: 10dp; height: 10dp; margin-right: 8dp; bord
 .cfg-row.wide sw.letters { flex: 0 0 336dp; width: 336dp; }
 .cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
-#cfg .cfg-ctl chip.font { font-size: 16dp; }
 #cfg .cfg-ctl glyphs:hover { border-color: #ffffffa0; }
 #cfg .cfg-ctl glyphs.on { border-color: #ff8c1a; }
 #cfg .cfg-ctl chip.locked { color: #ffffff60; }
