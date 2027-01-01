@@ -8,16 +8,20 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - A fourth look for weapons and items, camQuake, beside the original, nQuake and ours. It comes with the client.
 - With the outline of quad and pentagram on, your own weapon glows too. It has its own switch.
 - Demo videos can be recorded at up to 480 frames a second.
+- Settings, Interface: "Something is missing? Check the files" finds missing or damaged textures, models and menu files and downloads them again. In the console: `repair`.
 
 **Changed**
 - The looks have shorter names, the same everywhere: Classic, nQuake, camQuake and QWNext.
 - Maps load much faster: about 20 ms with the original art and a quarter of a second with the new one, whose weapons and items now stay loaded from one map to the next.
-- Low latency works on any card and has a Maximum level. On, the default, takes a third off the delay between reading the mouse and the finished picture when nothing limits the FPS, for some 1% of them.
+- Low latency works on any card and has a Maximum level. On, the default, takes a fifth off the delay between reading the mouse and the finished picture when nothing limits the FPS, with no loss of FPS that we could measure.
 - Settings, Controls: a test tells how many reports a second your mouse really delivers, from 125 to 8000 Hz, and whether some are missing.
 - A model that shows up in the middle of a game no longer freezes the picture while it is read.
 - A demo starts at once, without the wait of the player who was connecting when it was recorded.
 
 **Fixed**
+- Your own lightning bolt could vanish for a moment while shooting on servers with a low ping.
+- After an update that brought more art, the menu asked for all of it again. Now it says how much is missing and gets only that, and goes on by itself when the connection drops.
+- Maps of the art packs did not open in a local game when one of the packs was missing.
 - The outline of some weapons was drawn inside out.
 - The weapon's bob in a recorded video follows the video's time.
 

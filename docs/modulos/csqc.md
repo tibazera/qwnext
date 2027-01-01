@@ -78,3 +78,7 @@ Só para servidores que oferecem a extensão EZCSQC em vez de um módulo (`cl_pe
 
 - **Conferido:** teste unitário da tabela e do ritmo das armas; ao vivo com 80 ms de ping, a espingarda soa no próprio comando e o eco chega 70 a 90 ms depois, calado.
 - **Falta conferir ao vivo:** foguetes, granadas, pregos e raio. ponytail: o empurrão da própria explosão não é previsto, nem há EZCSQC em demos.
+
+## O raio que sumia com ping baixo
+
+Com `cl_predict_beam` o cliente desenha o próprio raio e descarta o do servidor (`ownBeam`). Com ping menor que o intervalo entre dois comandos, a resposta do servidor chegava antes de o tiro ser desenhado aqui: a previsão pulava o tiro e o raio do servidor era descartado do mesmo jeito. Em simulação (ping de 2 a 250 ms, com variação, perda, 60 a 500 fps, segurando e em toques), faltava raio em até 6,8% do tempo com 10 ms de ping, em buracos de até 183 ms. Agora, com o botão apertado, um raio nosso que não se renova em 0,1 s dá lugar ao do servidor: nenhum buraco nos 80 casos. Ao soltar o botão, o eco atrasado continua descartado. Teste: `testOwnBeam`.

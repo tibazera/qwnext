@@ -53,7 +53,7 @@ struct Settings {
     bool fullscreen = false;
     bool showHud = true;
     bool vsync = false;  // off: the answer to the mouse comes first
-    int lowLatency = 1;  // r_lowlatency: 0 off, 1 for some 1% of the frames per second, 2 the least delay for many of them
+    int lowLatency = 1;  // r_lowlatency: 0 off, 1 less delay at no measurable cost in frames, 2 the least delay for many of them
     int fov = 90;  // horizontal, degrees, kFovMin..kFovMax
     static constexpr int kFovMin = 60, kFovMax = 140;
     static bool parseFov(const std::string& text, int& out);  // whole text an integer in range

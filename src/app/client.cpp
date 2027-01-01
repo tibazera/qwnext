@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
         [](const auto& args, const auto& pause) { return runProcess(args, &pause); });
     using ArtState = qw::ArtDownload::State;
     const auto artChoice = ownFolder / "art-download.txt";
-    bool artDialog = false, artWanted = false, artReady = false;
+    bool artDialog = false, artWanted = false, artReady = false, repairing = false;  // repairing: what is installed is read again too
     qw::Hub hub(runHidden);
     qw::League league(runHidden);
     qw::LeagueJoin leagueMatch, leagueFound;  // the match being played: its token goes to its server only, and never to a file; and the one copied from the site
@@ -812,7 +812,7 @@ int main(int argc, char** argv) {
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
-        "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
+        "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "repair", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "bind_broadcast", "unbind_broadcast", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "video_test", "mouse_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
@@ -1849,11 +1849,23 @@ int main(int argc, char** argv) {
             } else if (w[1] == "start" && !artReady) {
                 artWanted = true;
                 std::ofstream(artChoice) << "download\n";
-                artDownload.start();
+                artDownload.start(repairing);
             }
             return;
         }
-        if (c == "update") {  // looks now, and installs what it finds; "update later": not now
+        if (c == "repair") {  // reads the art again, gets what is missing or damaged, then puts the files of this version back
+            if (hasSource()) { console.print("repair: leave the game first (disconnect)"); return; }
+            if (artDownload.poll() == ArtState::Downloading) { runCommand({"art_download"}); return; }
+            if (artDownload.some()) {
+                repairing = artWanted = true, artReady = false;
+                std::ofstream(artChoice) << "download\n";
+                runCommand({"art_download"});
+                artDownload.start(true);
+            } else runCommand({"update", "again"});
+            return;
+        }
+        if (c == "update") {  // looks now, and installs what it finds; "update later": not now; "update again": our own version too
+            if (w.size() > 1 && w[1] == "again" && updater) updater->again();
             if (w.size() > 1 && w[1] == "later") { updateHidden = true; return; }
             if (selftest > 0 && w.size() > 2 && w[1] == "show") { screens->setUpdate(w[2], "9.9.9", "What is new in it, in one line that is long enough to need a second one", w.size() > 3 ? std::atoi(w[3].c_str()) : -1); return; }
             updateAsked = true, updateHidden = false;
@@ -3125,7 +3137,7 @@ int main(int argc, char** argv) {
                 settings.lowLatency = v[0] - '0';
                 r->setLowLatency(timedemo ? 0 : settings.lowLatency);
                 saveSettings();
-            } else if (!blank(v)) console.print("r_lowlatency: 0 = off, 1 = less delay for some 1% of the frames per second, 2 = the least delay for many of them");
+            } else if (!blank(v)) console.print("r_lowlatency: 0 = off, 1 = less delay, with no measurable loss of frames, 2 = the least delay for many of them");
             console.print("r_lowlatency " + std::to_string(settings.lowLatency) + (settings.lowLatency && r->lowLatencyAvailable() ? " (with AMD Anti-Lag 2)" : ""));
         } else if (c == "r_msaa" || c == "r_anisotropy") {
             const bool ms = c == "r_msaa";
@@ -3574,6 +3586,7 @@ int main(int argc, char** argv) {
             logo.refresh();
             mapsListed = false;
             menu.status = screens->translated("The new art is available on the next map.");
+            if (std::exchange(repairing, false)) artDialog = false, runCommand({"update", "again"});
         }
         if (state == ArtState::Failed && artWanted) {
             artWanted = false;
@@ -3581,13 +3594,15 @@ int main(int argc, char** argv) {
             artDialog = true;
         }
         if (hasSource() && state == ArtState::Downloading) artDownload.pause();
-        if (!hasSource() && artWanted && (state == ArtState::Idle || state == ArtState::Paused)) artDownload.start();
+        if (!hasSource() && artWanted && (state == ArtState::Idle || state == ArtState::Paused)) artDownload.start(repairing);
         const bool busy = artWanted || state == ArtState::Downloading;
         int percent = 0;
         if (!artReady && (busy || artDialog)) percent = artDownload.progress();
         const char* label = artReady ? "ready" : busy ? "busy" : state == ArtState::Failed ? "failed" :
-                            state == ArtState::Paused || percent > 0 ? "paused" : "offer";
-        screens->setArtDownload(label, percent, artDialog && !hasSource());
+                            state == ArtState::Paused || percent > 0 ? "paused" : artDownload.some() ? "part" : "offer";
+        char size[16] = "";
+        if (artDialog && !artReady) std::snprintf(size, sizeof size, "%.2f GB", static_cast<double>(artDownload.missing()) / 1e9);
+        screens->setArtDownload(label, percent, artDialog && !hasSource(), size);
     };
     if (!updatedTo.empty()) menu.status = "Updated to QWNext " + updatedTo;
     // A new version: found when the client opens or by the command "update", fetched beside the menu, and put in place when

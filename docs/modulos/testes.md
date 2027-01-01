@@ -105,3 +105,7 @@ Ver `docs/06-relatorio-piloto-m1.md`.
 ## Pacote para Linux (`tools/package-linux.sh`)
 
 Gera `dist/qwnext-linux64.tar.gz` com o programa, os menus, os mapas e o KTX do servidor local. SDL3, FreeType e a biblioteca do C++ vão dentro do programa; do sistema ele só pede glibc e o carregador do Vulkan, e o SDL procura som e janela ao abrir. O script falha se aparecer outra dependência. A glibc só é compatível para a frente, então ele deve rodar no sistema mais antigo que se quer atender: Ubuntu 22.04 (glibc 2.35), que cobre o Steam Deck e as distribuições desde 2022. O CI faz isso a cada envio, no trabalho `linux-package`, sem guardar o arquivo. Ainda sem teste num Steam Deck de verdade. O cliente não se atualiza sozinho no Linux.
+
+## Partida de verdade no ezquakesv
+
+Os servidores em uso rodam `ezquakesv`, não o mvdsv embutido: reclamação de partida se testa nele (`ezquakesv -progtype 1 -game ktx`, com o `qwprogs.so` e o `csprogs.dat` de produção). Roteiro: `connect`, `cmd 1on1`, `cmd botcmd addbot`, `cmd ready`; a contagem leva 10 s. Com a janela sem foco ou o menu aberto o cliente se marca como ausente e o servidor, mvdsv ou ezquakesv, recusa o tiro: o teste precisa de `cl_chatstatus 0`.

@@ -208,7 +208,7 @@ const char* optionHint(const std::string& cmd) {
         {"cl_socd", "Anything but Stop helps to strafe: the others are told in the chat, and it cannot change during a match."},
         {"cl_steadysend", "With an FPS limit, your moves leave every 13 ms, not only when a frame is drawn."},
         {"fps_match", "Rates where the 77 steps a second of QuakeWorld and your monitor fall together. Pick one that your PC always reaches. The last one is for monitors with G-Sync or FreeSync turned on."},
-        {"r_lowlatency", "Shortens the delay from the mouse to the screen, on any card. On costs some 1% of the FPS. Maximum has the least delay and costs up to half of them when nothing limits them."},
+        {"r_lowlatency", "Shortens the delay from the mouse to the screen, on any card. On does not lower the FPS in our tests. Maximum has the least delay and costs up to half of them when nothing limits them."},
         {"renderscale", "Below 100%: drawn smaller and enlarged by FSR, for older cards. Above: drawn larger, for a low resolution at a high refresh rate. HUD always sharp."},
         {"r_fsr", "FSR 1 sharpens the enlargement when the 3D resolution is below 100%. FSR 2 builds each picture from several frames: fewer jagged edges, at 100% too, for more work of the card. It takes the place of MSAA and FXAA."},
         {"vid_framebuffer_fxaa", "Much lighter than MSAA, a little softer. The HUD stays sharp."},
@@ -483,7 +483,7 @@ struct Screens::Impl {
     std::string versionHere, versionThere, versionState;
     std::string updState, updVersion, updText;
     int updPercent = 0;
-    std::string artState;
+    std::string artState, artSize;
     int artPercent = 0;
     bool artVisible = false;
     std::vector<std::pair<std::string, std::string>> skinFiles;   // the same of skins/
@@ -665,6 +665,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("upd_text", &m.updText);
     mc.Bind("upd_percent", &m.updPercent);
     mc.Bind("art_state", &m.artState);
+    mc.Bind("art_size", &m.artSize);
     mc.Bind("art_percent", &m.artPercent);
     mc.Bind("art_visible", &m.artVisible);
     mc.Bind("unsaved", &m.unsaved);
@@ -1216,7 +1217,8 @@ void Screens::setUpdate(const std::string& state, const std::string& version, co
     sync(impl_->menuModel, "upd_text", impl_->updText, text);
     sync(impl_->menuModel, "upd_percent", impl_->updPercent, percent);
 }
-void Screens::setArtDownload(const std::string& state, int percent, bool visible) {
+void Screens::setArtDownload(const std::string& state, int percent, bool visible, const std::string& size) {
+    sync(impl_->menuModel, "art_size", impl_->artSize, size);
     sync(impl_->menuModel, "art_state", impl_->artState, state);
     sync(impl_->menuModel, "art_percent", impl_->artPercent, percent);
     sync(impl_->menuModel, "art_visible", impl_->artVisible, visible);
@@ -1790,7 +1792,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Texture sharpness", settings.anisotropy > 1 ? std::to_string(settings.anisotropy) + "x" : m.t("Off"), "r_anisotropy " + std::to_string(std::max(settings.anisotropy / 2, 1)),
                  "r_anisotropy " + std::to_string(std::clamp(settings.anisotropy * 2, 2, 16))),
             step("mundo", "The Museum (old and new models side by side)", m.t("Open"), "", "map museum"),
-            step("mundo", "QWNext art", m.artState == "ready" ? m.t("Installed") : m.artState == "busy" ? std::to_string(m.artPercent) + "%" : m.t("Download"), "", "art_download"),
+            step("mundo", "QWNext art", m.artState == "ready" ? m.t("Installed") : m.artState == "busy" ? std::to_string(m.artPercent) + "%" : m.artState == "part" ? m.t("Get what is missing") : m.t("Download"), "", "art_download"),
             toggle("mundo", "Simple liquids", "r_fastturb", settings.fastTurb, "On", "Off"),
             pick("mundo", "Outlines", "gl_outline", var("gl_outline"), {{"Off", "0"}, {"Models", "1"}, {"Map edges", "2"}, {"Both", "3"}}),
             toggle("mundo", "Outline of players in their shirt color", "gl_outline_use_player_color", var("gl_outline_use_player_color") != "0", "On", "Off"),
@@ -1914,6 +1916,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             [&] { Opt o = step("cfgs", "Undo the last load", m.t("Undo"), "", "cfg_reset undo"); o.cmd = "cfg_reset undo"; return o; }(),
             step("cfgs", "All settings at their defaults", m.t("Reset"), "", "cfg_reset"),
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
+            step("interface", "Something is missing? Check the files", m.t("Repair"), "", "repair"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
             pick("video", "Light of the map", "gl_modulate", var("gl_modulate"), {{"Darker", "0.7"}, {"As the map is", "1"}, {"Brighter", "1.5"}, {"Much brighter", "2"}, {"Brightest", "3"}}),
             pick("mundo", "Fog", "r_fx_fog", var("r_fx_fog"), {{"Off", "0"}, {"Under water only", "2"}, {"Everywhere", "1"}}),
@@ -2210,7 +2213,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
-            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update"}},
+            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update", "repair"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "register_qwurl_protocol", "*"}}};
         static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
             std::unordered_map<std::string, std::pair<size_t, size_t>> at;

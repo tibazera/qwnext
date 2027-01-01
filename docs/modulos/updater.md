@@ -12,6 +12,13 @@ O cliente procura uma versão nova quando abre. Se houver, baixa e confere ao la
 - **O que muda:** `qwnext.exe`, `qwnext/ui`, `qwnext/server` e os textos de ajuda. `qwnext/configs`, mapas, texturas, demos e o resto da pasta do Quake ficam como estão.
 - **Sem internet ou sem versão nova:** nada aparece; só o comando `update` mostra o motivo.
 
+## Arte e reparo
+
+- **A atualização não traz arte.** As texturas e modelos vêm em pacotes separados (`kArtPacks` em `src/fs/vfs.h`), presos por tamanho e SHA-256. Quando uma versão passa a conhecer mais um pacote, quem atualiza fica com parte da arte: a caixa diz isso (`part`), mostra quantos GB faltam e baixa só o que falta. O que já está instalado continua valendo.
+- **Queda de conexão:** o download continua de onde parou enquanto ainda vier algo; desiste depois de três tentativas seguidas sem receber nada.
+- **`repair`** (Settings, Interface, "Something is missing? Check the files"): lê de novo cada pacote instalado, apaga e baixa o que estiver danificado ou faltando, e depois repõe os arquivos da versão (`update again`: programa, `qwnext/ui`, `qwnext/server`). Configs, demos e mapas ficam como estão. Quem não tem nenhum pacote só tem os arquivos da versão repostos. Se a versão publicada for mais velha que a do cliente, o programa não é trocado.
+- **Mapas da arte no servidor local:** o comando `map` os copia para o servidor com qualquer conjunto de pacotes instalado. Antes exigia todos, e o mapa "sumia" depois da atualização.
+
 ## Como funciona
 
 1. `curl.exe` do Windows (10 em diante) busca `update.txt` (no Linux, `curl` e `update-linux.txt`) da última release do GitHub: `version`, `file`, `size` (para a barra), `sha256` e `notes`, um por linha. O programa é chamado pelo caminho completo do System32, e só por HTTPS.

@@ -629,7 +629,7 @@ Vale em qualquer placa. `inputPoint()`, logo antes de ler mouse e teclado, esper
 - **`cl_maxfps 1000`:** sem diferença (0,67 ms), a fila já está vazia.
 - **Anti-Lag 2:** ligar e desligar não mudou o atraso de forma clara nesta medida; quem reduz é a nossa espera. A janela estava sem foco, o que pode influir.
 
-**O custo do nível 1, depois:** boa parte dos 3% era o Windows demorando a acordar o cliente. Agora `inputPoint` pergunta sem dormir por até 0,5 ms antes de esperar dormindo. Sete rodadas alternadas, sem limite de fps: nível 0, 3588 fps e 0,50 ms; nível 1 dormindo, 3463 e 0,40; nível 1 agora, 3547 e 0,40 (1,2% dos fps).
+**O custo do nível 1, depois:** boa parte dos 3% era o Windows demorando a acordar o cliente. Agora `inputPoint` pergunta sem dormir por até 0,5 ms antes de esperar dormindo. Sete rodadas alternadas, sem limite de fps: nível 0, 3588 fps e 0,50 ms; nível 1 dormindo, 3463 e 0,40; nível 1 agora, 3547 e 0,40 (1,2% dos fps). Repetido em nove rodadas pareadas com a pausa do processador no laço: 3534 sem e 3549 com o nível 1, diferença menor que a variação entre rodadas (6%), e 0,50 contra 0,40 ms.
 
 ### Anti-Lag 2 do driver
 

@@ -175,6 +175,15 @@ struct Model {
     bool sprite = false;  // kMdlSpriteFlag: faces the camera, index 255 see-through, fullbright
 };
 
+// Between two questions of a loop that does not sleep: spares the processor and the driver.
+inline void breathe() {
+#if defined(__x86_64__) || defined(__i386__)
+    __builtin_ia32_pause();
+#else
+    std::this_thread::yield();
+#endif
+}
+
 // Sleeping on a word. MinGW's own atomic wait goes through winpthreads semaphores, some 40 us a frame.
 void waitWhile(std::atomic<uint32_t>& state, uint32_t value) {
 #ifdef _WIN32
@@ -1230,11 +1239,11 @@ public:
     }
     void inputPoint() override {
         // At level 0 only the frame that still holds this one's buffers: waited for after the input, it would only make it older.
-        // Level 1 costs 1% of the frames: two in flight nearly always keep the GPU busy. An error shows up in beginFrame.
+        // Level 1 costs no frames that could be measured: two in flight nearly always keep the GPU busy. An error shows up in beginFrame.
         if (dev_ && !idleFailed_) {
             const VkFence before = frames_[(frameIndex_ + static_cast<uint32_t>(lowLatency_)) % kFrames].fence;
             // Asked over and over for a moment first: sleeping and being woken by Windows takes longer than most of these waits.
-            for (const double until = hostNs() + 500000; lowLatency_ && vkGetFenceStatus(dev_, before) == VK_NOT_READY && hostNs() < until;) {}
+            for (const double until = hostNs() + 500000; lowLatency_ && vkGetFenceStatus(dev_, before) == VK_NOT_READY && hostNs() < until;) breathe();
             vkWaitForFences(dev_, 1, &before, VK_TRUE, UINT64_MAX);
         }
         lagFrame_++;

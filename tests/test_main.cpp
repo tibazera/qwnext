@@ -2080,6 +2080,42 @@ static void testUpdater() {
     assert(get(to / kProgram) == "new" && get(to / (std::string(kProgram) + ".old")) == "old" && get(to / "qwnext/ui/b.rml") == "new" && get(to / "qwnext/configs/qwnext.cfg") == "mine" && !fs::exists(to / "qwnext/update"));
     removeOld(to);
     assert(!fs::exists(to / (std::string(kProgram) + ".old")) && !fs::exists(to / "qwnext/ui/a.rml.old") && fs::exists(to / "qwnext/ui/a.rml"));
+    // our own version again, only when asked: a file that was lost comes back
+    fs::remove(to / "qwnext/ui/b.rml");
+    Updater same(to, site.string() + "/", "0.2.0", run);
+    same.check();
+    assert(wait(same) == Updater::State::Current);
+    same.again(), same.check();
+    assert(wait(same) == Updater::State::Found);
+    same.fetch();
+    assert(wait(same) == Updater::State::Ready && same.install(err) && get(to / "qwnext/ui/b.rml") == "new");
+    // the art: a version that knows one more pack asks for that one only, and a damaged one is found and replaced
+    {
+        const std::string one = hash("one"), two = hash("two!");
+        const std::vector<ArtPack> packs = {{"one.zip", 3, one.c_str()}, {"two.zip", 4, two.c_str()}};
+        put(site / "one.zip", "one"), put(site / "two.zip", "two!"), put(to / kArtFolder / "one.zip", "one");
+        int fetched = 0, drops = 1;
+        const auto get1 = [&](const std::vector<std::string>& a, const std::atomic<bool>&) {
+            fetched++;
+            fs::path out;
+            for (size_t i = 0; i + 1 < a.size(); i++) if (a[i] == "-o") out = a[i + 1];
+            if (drops-- > 0) { put(out, get(a.back()).substr(0, 2)); return false; }  // the line dropped half way
+            return run(a);
+        };
+        const auto done = [](ArtDownload& d) { ArtDownload::State s; while ((s = d.poll()) == ArtDownload::State::Downloading) std::this_thread::sleep_for(std::chrono::milliseconds(1)); return s; };
+        ArtDownload d(to, site.string() + "/", get1, packs);
+        assert(!d.installed() && d.some() && d.missing() == 4 && d.progress() == 0);
+        d.start();
+        assert(done(d) == ArtDownload::State::Ready && d.installed() && !d.missing() && fetched == 2 && get(to / kArtFolder / "two.zip") == "two!");
+        put(to / kArtFolder / "one.zip", "0ne");
+        d.start();
+        assert(d.installed() && fetched == 2);  // the size says nothing about it
+        d.start(true);
+        assert(done(d) == ArtDownload::State::Ready && fetched == 3 && get(to / kArtFolder / "one.zip") == "one");
+        put(to / kArtFolder / "one.zip", "0ne"), fs::remove(site / "one.zip");
+        d.start(true);
+        assert(done(d) == ArtDownload::State::Failed && !d.installed() && d.missing() == 3);
+    }
     // half way through something cannot be written: all as before
     put(base / "from/a.txt", "2"), put(base / "from/b/c.txt", "2"), put(base / "dest/a.txt", "1"), put(base / "dest/b", "a file where a folder goes");
     assert(!installFiles(base / "from", base / "dest", err) && get(base / "dest/a.txt") == "1" && !err.empty());
@@ -3100,6 +3136,48 @@ static void testOwnView() {
     }
 }
 
+// A bolt of ours stands for the server's only while it is renewed: with a low ping the answer may come before the shot is played.
+static void testOwnBeam() {
+    using S = qw::WeaponStep;
+    const auto world = Collision::load(boxMap());
+    SvcParser p{SvcEvents{}};
+    p.models = {"", "maps/test.bsp"};
+    p.stats[0] = 100, p.stats[15] = 64;
+    p.serverinfo["sv_antilag"] = "1";
+    p.validSequence = p.lastSequence = 1;
+    const Vfs files(".", "qw");
+    qw::EzPredictor ez(p, files, &*world, [](const std::string& n) { return std::string(n == "cl_nopred_weapon" || n == "cl_predict_debug" || n == "cl_predict_legacy" || n == "cl_predict_buffer" ? "0" : "1"); });
+    const std::vector<uint8_t> rules{1, 1, 4, 7, 8, 100, 0, 50, 0, 8, 6, 2, 127, S::Default | S::Attack, 1, 0, 128, S::Beam | S::Attack | S::Branch, 1, 0, 10};
+    MsgReader r(rules.data(), rules.size());
+    ez.setup(r);
+    ez.packet(1, 1);
+    MsgWriter w;
+    w.u8(1), w.u8(255), w.u8(0), w.u8(8 | 16), w.u8(0), w.u8(0), w.u8(0), w.u8(100), w.f32(0), w.f32(0), w.u8(0), w.f32(1), w.u8(0), w.u8(0), w.u8(0);
+    MsgReader state(w.buf.data(), w.size());
+    ez.updateEntity(100, state);
+    Motion motion;
+    qw::PendingMoves moves;
+    const auto shoot = [&](int sequence, bool held, double now) {
+        Usercmd c;
+        c.buttons = held;
+        ez.command(sequence, c, 13, now);
+        moves.sequence = sequence;
+        p.now = now;
+        motion.frame(p, now, {});
+        qw::CsqcFrame f;
+        f.motion = &motion;
+        ez.frame(f, moves);
+    };
+    shoot(2, true, 1.01);
+    Beam theirs;
+    theirs.entity = 1, theirs.type = 2;
+    assert(p.beams[0].entity == 1 && p.beams[0].endTime > 1.2 && ez.ownBeam(theirs));  // ours is new: theirs is its echo
+    ez.packet(2, 1.13);
+    assert(!ez.ownBeam(theirs));  // still held and not renewed: theirs shows
+    shoot(3, false, 1.14);
+    assert(ez.ownBeam(theirs));  // let go: a late echo does not bring it back
+}
+
 static void testGrenadeMover() {
     const auto world = Collision::load(boxMap());
     assert(world);
@@ -3984,6 +4062,7 @@ int main() {
     testNetTrace();
     testProxyRoute();
     testWeaponSim();
+    testOwnBeam();
     testEvaluate();
     testCfgParts();
     testUpdater();

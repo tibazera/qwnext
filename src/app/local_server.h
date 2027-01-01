@@ -46,7 +46,7 @@ public:
         if (const fs::path ours = utf8Path(basedir) / kOwnFolder / "maps" / utf8Path(map + ".bsp"); fs::is_regular_file(ours, ec)) {
             fs::create_directories((mod / "maps" / utf8Path(map)).parent_path(), ec);
             fs::copy_file(ours, mod / "maps" / utf8Path(map + ".bsp"), fs::copy_options::update_existing, ec);
-        } else if (artInstalled(utf8Path(basedir) / kOwnFolder)) {
+        } else {
             // MVDSV cannot see the client's art archives. Only materialize maps that came from the pack.
             const std::string path = "maps/" + map + ".bsp";
             Vfs files(basedir, "");

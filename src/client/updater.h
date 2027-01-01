@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "fs/vfs.h"
 
 namespace qw {
 
@@ -42,6 +43,7 @@ public:
     Updater(std::filesystem::path program, std::string url, std::string here, Run run);
     void check();                 // looks for a release
     void fetch();                 // State::Found: gets it and checks it
+    void again() { again_ = true; }  // the next check() offers our own version too: its files are put back
     bool install(std::string& err);  // State::Ready: puts it in place; the caller then starts the program again
     State poll();                 // call it every frame
     int progress() const;         // State::Fetching: percent of the package that is here, -1 = not known
@@ -54,6 +56,7 @@ private:
     Run run_;
     Release release_;
     State state_ = State::Idle;
+    bool again_ = false;
     std::future<std::string> job_;  // "" = done, otherwise what went wrong
 };
 
@@ -62,18 +65,22 @@ class ArtDownload {
 public:
     using Run = std::function<bool(const std::vector<std::string>&, const std::atomic<bool>&)>;
     enum class State { Idle, Downloading, Paused, Failed, Ready };
-    ArtDownload(std::filesystem::path own, std::string url, Run run);
-    void start();
+    ArtDownload(std::filesystem::path own, std::string url, Run run, std::vector<ArtPack> packs = {std::begin(kArtPacks), std::end(kArtPacks)});
+    void start(bool check = false);  // check: also reads what is installed, and gets again what is damaged
     void pause();
     State poll();
     int progress() const;
-    bool installed() const;
+    bool installed() const;       // every pack this version knows of
+    bool some() const;            // at least one of them
+    uintmax_t missing() const;    // bytes of the packs that are not installed
 
 private:
-    State download();
+    State download(bool check);
+    bool has(const ArtPack& pack) const;
     std::filesystem::path own_, work_;
     std::string url_;
     Run run_;
+    std::vector<ArtPack> packs_;
     State state_ = State::Idle;
     std::atomic<bool> stop_{false};
     std::future<State> job_;

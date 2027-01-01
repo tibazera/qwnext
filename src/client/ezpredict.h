@@ -124,7 +124,8 @@ private:
     int fired_ = 0;              // the newest command whose effects were shown
     float lastShot_ = -1, loopUntil_ = 0;
     std::map<std::string, double> played_, echoed_;  // sounds of ours, and the server's: which came first is not to be heard twice
-    double beamUntil_ = 0;
+    double beamUntil_ = 0, beamShown_ = -1;  // the server's bolts are ours until then; when our newest one was made
+    bool attacking_ = false;                 // in the newest command
     std::vector<std::pair<Vec, double>> bursts_;     // explosions shown before the server told
     std::vector<Flight> flights_;
     int nextKey_ = 1 << 24;

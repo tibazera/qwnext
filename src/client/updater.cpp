@@ -222,7 +222,7 @@ Updater::State Updater::poll() {
     error_ = job_.get();
     if (!error_.empty()) state_ = State::Failed;
     else if (state_ == State::Fetching) state_ = State::Ready;
-    else state_ = newerVersion(release_.version, here_) ? State::Found : State::Current;
+    else state_ = newerVersion(release_.version, here_) || (again_ && release_.version == here_) ? State::Found : State::Current, again_ = false;
     std::error_code ec;
     if (state_ == State::Failed || state_ == State::Current) fs::remove_all(work_, ec);
     return state_;
@@ -244,18 +244,33 @@ bool Updater::install(std::string& err) {
     return ok;
 }
 
-ArtDownload::ArtDownload(fs::path own, std::string url, Run run)
-    : own_(std::move(own)), work_(own_ / (std::string(kArtFolder) + ".download")), url_(std::move(url)), run_(std::move(run)) {}
+ArtDownload::ArtDownload(fs::path own, std::string url, Run run, std::vector<ArtPack> packs)
+    : own_(std::move(own)), work_(own_ / (std::string(kArtFolder) + ".download")), url_(std::move(url)), run_(std::move(run)), packs_(std::move(packs)) {}
 
-bool ArtDownload::installed() const {
-    return artInstalled(own_);
+bool ArtDownload::has(const ArtPack& pack) const {
+    std::error_code ec;
+    return fs::file_size(own_ / kArtFolder / pack.name, ec) == pack.size && !ec;
 }
 
-void ArtDownload::start() {
-    if (job_.valid() || installed()) return;
+bool ArtDownload::installed() const {
+    return std::all_of(packs_.begin(), packs_.end(), [&](const ArtPack& p) { return has(p); });
+}
+
+bool ArtDownload::some() const {
+    return std::any_of(packs_.begin(), packs_.end(), [&](const ArtPack& p) { return has(p); });
+}
+
+uintmax_t ArtDownload::missing() const {
+    uintmax_t n = 0;
+    for (const ArtPack& p : packs_) n += has(p) ? 0 : p.size;
+    return n;
+}
+
+void ArtDownload::start(bool check) {
+    if (job_.valid() || (installed() && !check)) return;
     stop_ = false;
     state_ = State::Downloading;
-    job_ = std::async(std::launch::async, [this] { return download(); });
+    job_ = std::async(std::launch::async, [this, check] { return download(check); });
 }
 
 void ArtDownload::pause() {
@@ -268,41 +283,55 @@ ArtDownload::State ArtDownload::poll() {
     return state_;
 }
 
-int ArtDownload::progress() const {
+int ArtDownload::progress() const {  // of what is not installed yet
     uintmax_t total = 0, received = 0;
-    for (const auto& pack : kArtPacks) {
+    for (const ArtPack& pack : packs_) {
+        if (has(pack)) continue;
         total += pack.size;
         std::error_code ec;
-        auto bytes = fs::file_size(own_ / kArtFolder / pack.name, ec);
-        if (ec) bytes = fs::file_size(work_ / pack.name, ec);
+        auto bytes = fs::file_size(work_ / pack.name, ec);
         if (ec) bytes = fs::file_size(work_ / (std::string(pack.name) + ".part"), ec);
         if (!ec) received += std::min(bytes, pack.size);
     }
-    return static_cast<int>(100 * received / total);
+    return total ? static_cast<int>(100 * received / total) : 100;
 }
 
-ArtDownload::State ArtDownload::download() {
+ArtDownload::State ArtDownload::download(bool check) {
     std::error_code ec;
     fs::create_directories(work_, ec);
     if (ec) return State::Failed;
-    for (const auto& pack : kArtPacks) {
+    const auto digest = [&](const fs::path& file) {
+        std::ifstream stream(file, std::ios::binary);
+        return hashStream(stream, &stop_);
+    };
+    for (const ArtPack& pack : packs_) {
         if (stop_) return State::Paused;
-        if (fs::file_size(own_ / kArtFolder / pack.name, ec) == pack.size && !ec) continue;
+        if (has(pack)) {
+            if (!check) continue;
+            const bool good = digest(own_ / kArtFolder / pack.name) == pack.sha256;
+            if (stop_) return State::Paused;
+            if (good) continue;
+            fs::remove(own_ / kArtFolder / pack.name, ec);  // right size, wrong bytes: only a new copy helps
+            if (ec) return State::Failed;
+        }
         const auto zip = work_ / pack.name;
         const auto part = work_ / (std::string(pack.name) + ".part");
-        if (fs::file_size(zip, ec) == pack.size && !ec) continue;
-        if (fs::file_size(part, ec) != pack.size || ec) {
+        const auto here = [&](const fs::path& p) { std::error_code e; const auto n = fs::file_size(p, e); return e ? uintmax_t{0} : n; };
+        if (here(zip) == pack.size) continue;
+        for (int idle = 0; here(part) != pack.size;) {  // a line that drops goes on from where it was, while something still comes
+            const uintmax_t before = here(part);
             auto args = downloadArgs(url_ + pack.name, part, "0", pack.size);
             args.insert(args.end() - 1, {"--continue-at", "-", "--speed-limit", "1024", "--speed-time", "60"});
-            if (!run_(args, stop_)) return stop_ ? State::Paused : State::Failed;
+            const bool ok = run_(args, stop_);
+            if (stop_) return State::Paused;
+            if (here(part) == pack.size) break;
+            if (here(part) > pack.size) fs::remove(part, ec);
+            if (ok || (idle = here(part) > before ? 0 : idle + 1) >= 3) return State::Failed;
         }
         if (stop_) return State::Paused;
-        if (fs::file_size(part, ec) != pack.size || ec) return State::Failed;
-        std::ifstream stream(part, std::ios::binary);
-        const auto digest = hashStream(stream, &stop_);
-        stream.close();
+        const auto found = digest(part);
         if (stop_) return State::Paused;
-        if (digest != pack.sha256) {
+        if (found != pack.sha256) {
             fs::remove(part, ec);
             return State::Failed;
         }
@@ -312,7 +341,7 @@ ArtDownload::State ArtDownload::download() {
     if (stop_) return State::Paused;
     fs::create_directories(own_ / kArtFolder, ec);
     if (ec) return State::Failed;
-    for (const auto& pack : kArtPacks) {
+    for (const ArtPack& pack : packs_) {
         const fs::path from = work_ / pack.name;
         if (!fs::exists(from)) continue;
         fs::rename(from, own_ / kArtFolder / pack.name, ec);

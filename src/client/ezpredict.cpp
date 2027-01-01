@@ -329,7 +329,12 @@ bool EzPredictor::heard(int entity, int, const std::string& name, float, float, 
     return false;
 }
 
-bool EzPredictor::ownBeam(const Beam& b) { return b.entity == p_.playernum + 1 && clock_ <= beamUntil_ && predicts(); }
+// The server's word of a bolt that we already show is dropped. With a low ping its answer can come before the shot was played
+// here, which then never is: while the trigger is held, a bolt of ours not renewed for a whole shot (0.1 s) gives way to it.
+bool EzPredictor::ownBeam(const Beam& b) {
+    if (b.entity != p_.playernum + 1 || clock_ > beamUntil_ || !predicts()) return false;
+    return !attacking_ || clock_ < beamShown_ + 0.1;
+}
 
 bool EzPredictor::exploded(const float pos[3]) {
     std::erase_if(bursts_, [&](const auto& b) { return clock_ - b.second > trip_ + 1; });
@@ -361,6 +366,7 @@ void EzPredictor::packet(int acknowledged, double now) {
 
 void EzPredictor::command(int sequence, Usercmd& c, int msec, double now) {
     commands_[static_cast<size_t>(sequence & kUpdateMask)] = {sequence, c, static_cast<float>(msec) / 1000, now};
+    attacking_ = c.buttons & 1;
 }
 
 void EzPredictor::play(const WeaponStep& a, const WeaponState& s, const Command& c, const PendingMoves& moves) {
@@ -390,6 +396,7 @@ void EzPredictor::play(const WeaponStep& a, const WeaponState& s, const Command&
         std::copy(t.endpos, t.endpos + 3, b.end);
         b.endTime = clock_ + 0.2;
         p_.addBeam(b);
+        beamShown_ = clock_;
         beamUntil_ = clock_ + std::max(trip_ + 0.25, 0.35);
     }
     if (!a.has(WeaponStep::Projectile) || !antilag("cl_predict_projectiles")) return;
