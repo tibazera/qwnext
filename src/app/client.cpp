@@ -237,7 +237,7 @@ int main(int argc, char** argv) {
         configPath = utf8(selftestDir / "qwnext.cfg");
     }
     if (configPath.empty()) configPath = settingsFile(basedir);
-    const std::string settingsPath = configPath;
+    std::string settingsPath = configPath;  // cfg_folder moves it
     std::optional<qw::Updater> updater;
     const auto ownFolder = qw::anyCase(qw::utf8Path(basedir), qw::kOwnFolder);
     qw::ArtDownload artDownload(ownFolder, std::string("https://github.com/tibazera/qwnext/releases/download/") + qw::kArtFolder + "/",
@@ -362,6 +362,9 @@ int main(int argc, char** argv) {
         uint64_t setSeen = 0;  // svc_setangle messages already applied
     } play;
     bool grabbed = false;  // relative mouse mode is on
+    bool ownPointer = false;    // scr_cursor_sensitivity: in the menu we move and draw the pointer ourselves
+    float pointX = 0, pointY = 0;
+    bool funTyping = false;     // con_funchars_mode 1, after Ctrl+Y
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     std::future<std::optional<qw::Collision>> hulls;  // the same, being read
     qw::Motion motion;  // everything between packets
@@ -398,7 +401,7 @@ int main(int argc, char** argv) {
     float flySpeed[3] = {0, 0, 0};
     auto playing = [&] { return session && session->active() && !session->parser().spectator; };
     std::vector<qw::WeaponSkin> skins = qw::findSkins(*vfs);  // those found in the game dirs
-    const std::string fragsPath = utf8(qw::utf8Path(settingsPath).parent_path() / "arsenal.txt");
+    std::string fragsPath = utf8(qw::utf8Path(settingsPath).parent_path() / "arsenal.txt");
     std::map<std::string, int> frags = qw::loadFrags(fragsPath), counted = frags;  // with each weapon, the count that opens skins; counted: as of the last time we did not play
     screens->setArsenal(skins, frags);
     auto useCharset = [&] { screens->setCharset(settings.charset == "off" ? std::nullopt : qw::loadCharset(*vfs, settings.charset)); };
@@ -699,7 +702,7 @@ int main(int argc, char** argv) {
     std::function<void(bool)> endTrial;  // video_test: true = stopped before its end
     qw::Console console;
     console.print("QWNext: console. Type help for the commands.");
-    const std::filesystem::path historyFile = qw::utf8Path(settingsPath).parent_path() / "console_history.txt";
+    std::filesystem::path historyFile = qw::utf8Path(settingsPath).parent_path() / "console_history.txt";
     const bool keepsHistory = selftest <= 0 && !timedemo && pageOut.empty();
     if (std::ifstream in(historyFile, std::ios::binary); keepsHistory && in) console.remember({std::istreambuf_iterator<char>(in), {}});
     std::string lastStatus;
@@ -722,10 +725,17 @@ int main(int argc, char** argv) {
     // stands is no change of theirs, so it does not count as one.
     const auto asText = [&] {
         qw::Settings s = settings;
-        for (const char* k : {"vid_xpos", "vid_ypos", "vid_win_width", "vid_win_height", "cfg_current"}) s.vars.erase(k);
+        for (const char* k : {"vid_xpos", "vid_ypos", "vid_win_width", "vid_win_height", "cfg_current", "cfg_folder"}) s.vars.erase(k);
         return s.serialize();
     };
     std::string savedText = asText();
+    const auto cfgPlace = [&] {  // where they are, not what the file says: it may have come from elsewhere
+        std::error_code ec;
+        const auto home = homeConfigs();
+        if (!home.empty() && std::filesystem::equivalent(qw::utf8Path(settingsPath).parent_path(), home, ec)) settings.vars["cfg_folder"] = "home";
+        else settings.vars.erase("cfg_folder");
+    };
+    cfgPlace();
     // The named config in use ("" = none): kept in qwnext.cfg, which is what the next start reads. Saving writes both.
     const auto cfgNow = [&] { const auto it = settings.vars.find("cfg_current"); return it == settings.vars.end() || it->second == "." ? std::string() : it->second; };  // ".": its file was deleted
     const auto cfgFile = [&](const std::string& name) { return utf8(qw::utf8Path(settingsPath).parent_path() / qw::utf8Path(name + ".cfg")); };
@@ -827,7 +837,7 @@ int main(int argc, char** argv) {
         "demo_hub", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "repair", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "bind_broadcast", "unbind_broadcast", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
         "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
-        "video_test", "mouse_test", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
+        "video_test", "mouse_test", "cfg_folder", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
         const auto it = settings.vars.find("sshot_format");
@@ -1605,6 +1615,26 @@ int main(int argc, char** argv) {
                         return;
                     }
             console.print("usage: user NUMBER or NAME (see users)");
+            return;
+        }
+        if (c == "cfg_folder") {
+            std::error_code ec;
+            const auto now = qw::utf8Path(settingsPath).parent_path(), game = gameConfigs(basedir), home = homeConfigs(), mark = game / "in-home.txt";
+            const std::string want = w.size() > 1 ? w[1] : "";
+            const auto say = [&](const std::string& s) { if (menu.open) menu.status = s; console.print(s); };
+            if (want != "game" && want != "home") { console.print("cfg_folder game|home: " + utf8(now)); return; }
+            const auto to = want == "home" ? home : game;
+            if (to.empty() || (!std::filesystem::equivalent(now, game, ec) && (home.empty() || !std::filesystem::equivalent(now, home, ec)))) { say(screens->translated("This QWNext was told where its config is, so it stays there.")); return; }
+            if (std::filesystem::equivalent(now, to, ec)) return;
+            bool good = copyConfigs(now, to);
+            if (good && want == "home") good = static_cast<bool>(std::ofstream(mark) << "The configs of this QWNext are in the folder of the user (cfg_folder home).\n" << std::flush);
+            if (good && want == "game") std::filesystem::remove(mark, ec), good = !std::filesystem::exists(mark, ec);
+            if (!good) { say(screens->translated("The configs could not be copied, so they stay where they were.")); return; }
+            settingsPath = utf8(to / "qwnext.cfg");
+            fragsPath = utf8(to / "arsenal.txt");
+            historyFile = to / "console_history.txt";
+            cfgPlace();
+            say(screens->translated("Your configs are now in") + " " + utf8(to));
             return;
         }
         if (c == "cvarlist") {  // cvarlist [TEXT]: the script variables, with that in the name
@@ -2945,7 +2975,7 @@ int main(int argc, char** argv) {
             std::string text;
             bool found = false;
             if (w.size() == 2)
-                for (const std::string& dir : {std::string(), basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/id1/", basedir + "/"}) {
+                for (const std::string& dir : {std::string(), utf8(qw::utf8Path(settingsPath).parent_path()) + "/", basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/id1/", basedir + "/"}) {
                     std::ifstream f(qw::utf8Path(dir + w[1]), std::ios::binary);
                     if (f) { text.assign(std::istreambuf_iterator<char>(f), {}); found = text.size() <= (1u << 20); break; }
                 }
@@ -3273,7 +3303,11 @@ int main(int argc, char** argv) {
                     }
                     flood.sent(now);
                 }
-                if (cvarInt("cl_sayfilter_coloredtext")) r = qw::withoutColors(r);
+                if (const std::string plain = qw::withoutColors(r); c == "say_team" && cvarInt("cl_sayfilter_sendboth") && plain != r) {  // once for each filter
+                    session->forward(c + " \"" + qw::withMark(r, 'c') + "\"");
+                    flood.sent(static_cast<double>(SDL_GetTicks()) / 1000);
+                    r = qw::withMark(plain, 'u');
+                } else if (cvarInt("cl_sayfilter_coloredtext")) r = plain;
             }
             session->forward(blank(r) ? w[0] : (c == "say" || c == "say_team") ? w[0] + " \"" + r + "\"" : w[0] + " " + r);
         } else console.print("unknown command: " + c + " (help lists the commands)");
@@ -3629,7 +3663,7 @@ int main(int argc, char** argv) {
     // --selftest: where a frame's time goes (main loop, UI, present), printed at the end.
     using Clock = std::chrono::steady_clock;
     double tLoop = 0, tUi = 0, tPresent = 0;
-    for (const std::string& dir : {basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
+    for (const std::string& dir : {utf8(qw::utf8Path(settingsPath).parent_path()) + "/", basedir + "/qwnext/configs/", basedir + "/qwnext/", basedir + "/qw/", basedir + "/"})  // autoexec.cfg, as Quake runs it after the config
         if (std::ifstream(qw::utf8Path(dir + "autoexec.cfg"))) { runText("exec \"" + dir + "autoexec.cfg\""); break; }
     if (!startLines.empty()) runText(startLines);
     if (const std::string first = qw::lowerName(cvar("cl_onload").value_or("menu")); !goodPending && !hasSource() && pageOut.empty() && first != "menu") {  // where the client opens
@@ -3822,6 +3856,15 @@ int main(int argc, char** argv) {
         float movedX = 0, movedY = 0;  // the mouse, in this frame
         SDL_Event ev;
         while (SDL_PollEvent(&ev)) {
+            if (ownPointer && ev.type == SDL_EVENT_MOUSE_MOTION) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(win, &ww, &wh);
+                const float by = std::clamp(cvarFloat("scr_cursor_sensitivity"), 0.1f, 5.0f);
+                pointX = std::clamp(pointX + ev.motion.xrel * by, 0.0f, static_cast<float>(std::max(ww - 1, 0)));
+                pointY = std::clamp(pointY + ev.motion.yrel * by, 0.0f, static_cast<float>(std::max(wh - 1, 0)));
+                ev.motion.x = pointX, ev.motion.y = pointY;
+            }
+            if (ownPointer && (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP)) ev.button.x = pointX, ev.button.y = pointY;
             if (ev.type == SDL_EVENT_MOUSE_MOTION && grabbed) mouseRate.add(ev.motion.timestamp, ev.motion.xrel, ev.motion.yrel);
             if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED && leagueAsked)  // back from the site: did a match line come along?
                 if (char* text = SDL_GetClipboardText()) {
@@ -3912,6 +3955,10 @@ int main(int argc, char** argv) {
                 if (ev.key.key == SDLK_PAGEUP) screens->scrollConsole(-1);
                 if (ev.key.key == SDLK_PAGEDOWN) screens->scrollConsole(1);
                 if (ctrl && ev.key.key == SDLK_U) console.write("");
+                if (ctrl && cvarInt("con_funchars_mode")) {
+                    if (ev.key.key == SDLK_Y && !ev.key.repeat) funTyping = !funTyping, console.print(screens->translated(funTyping ? "Colored symbols: on" : "Colored symbols: off"));
+                } else if (ctrl && ev.key.key != SDLK_C && ev.key.key != SDLK_V && ev.key.key != SDLK_U)
+                    if (const SDL_Keycode k = SDL_GetKeyFromScancode(ev.key.scancode, static_cast<SDL_Keymod>(ev.key.mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS)), false); k > 32 && k < 127) console.insert(qw::funKey(static_cast<char>(k)));
                 if (ctrl && ev.key.key == SDLK_C && !console.input.empty()) SDL_SetClipboardText(console.input.c_str());
                 if ((ctrl && ev.key.key == SDLK_V) || ((ev.key.mod & SDL_KMOD_SHIFT) && ev.key.key == SDLK_INSERT))
                     if (char* text = SDL_GetClipboardText()) { console.insert(text); SDL_free(text); }
@@ -3965,7 +4012,8 @@ int main(int argc, char** argv) {
                 continue;
             }
             if (console.open && ev.type == SDL_EVENT_TEXT_INPUT) {
-                if (!swallowText) console.insert(ev.text.text);
+                const std::string typed = ev.text.text, fun = funTyping && cvarInt("con_funchars_mode") && typed.size() == 1 ? qw::funKey(typed[0]) : "";
+                if (!swallowText) console.insert(fun.empty() ? typed : fun);
                 swallowText = false;
                 continue;
             }
@@ -4464,9 +4512,20 @@ int main(int argc, char** argv) {
                 else if (got.full < 80) menu.status += " " + screens->translated("Reports are missing. Try a USB port of the motherboard, without a hub, with the receiver close to the mouse.");
             }
         }
-        if (const bool grab = mouseTestEnd || (steering() && !menu.open && !console.open && !hudEditing && !raceView); grab != grabbed) {
-            SDL_SetWindowRelativeMouseMode(win, grab);
-            grabbed = grab;
+        if (const bool grab = mouseTestEnd || (steering() && !menu.open && !console.open && !hudEditing && !raceView); true) {
+            const float speed = cvarFloat("scr_cursor_sensitivity");
+            const bool point = !grab && menu.open && speed > 0 && speed != 1 && (SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS);
+            if (grab != grabbed || point != ownPointer) {
+                if (point && !ownPointer) {
+                    SDL_GetMouseState(&pointX, &pointY);
+                    int ww = 0, wh = 0;
+                    if (grabbed && SDL_GetWindowSize(win, &ww, &wh)) pointX = static_cast<float>(ww) / 2, pointY = static_cast<float>(wh) / 2;  // it was held: the middle
+                }
+                if ((grab || point) != (grabbed || ownPointer)) SDL_SetWindowRelativeMouseMode(win, grab || point);
+                if (ownPointer && !point && !grab) SDL_WarpMouseInWindow(win, pointX, pointY);
+                grabbed = grab;
+                ownPointer = point;
+            }
         }
         static bool keysHeld = false;
         static int priority = 0;
@@ -5001,6 +5060,25 @@ int main(int argc, char** argv) {
             hs.killsIcons = std::clamp(cvarFloat("r_tracker_images_scale"), 0.3f, 3.0f);
             hs.killsRight = cvarInt("r_tracker_align_right") != 0;
             hs.killsWeaponFirst = cvarInt("r_tracker_weapon_first") != 0;
+            hs.killsNamed = !cvarInt("r_tracker_images");
+            hs.swapped = cvarInt("cl_hudswap") != 0;
+            if (const int who = scene.tracked; cvarInt("mvd_status") && ready && demo && !demoFile.empty() && parser()->mvd && settings.showHud && !flying && !parser()->intermission && who >= 0)
+                if (const qw::DemoMoments* all = seeker.of(demoFile)) {
+                    hs.took[0] = qw::qwReadable(qw::infoStr(parser()->players[static_cast<size_t>(who)].userinfo, "name"));
+                    const qw::PlayerTally t = qw::tallyOf(*all, hs.took[0], demo->time());
+                    for (const int k : {11, 10, 9, 12, 4, 5}) {
+                        std::string name = qw::kItemKinds[k].key;
+                        for (char& ch : name) ch = static_cast<char>(ch - 32);
+                        if (t.took[static_cast<size_t>(k)] || k != 9) hs.took[1] += (hs.took[1].empty() ? "" : ", ") + name + " " + std::to_string(t.took[static_cast<size_t>(k)]);
+                    }
+                    for (const auto& [name, n] : {std::pair{"quad", t.quads}, {"pent", t.pents}, {"ring", t.rings}})
+                        if (n) hs.took[1] += std::string(", ") + name + " " + std::to_string(n);
+                    char b[160];
+                    const auto word = [&](const char* s) { return screens->translated(s); };
+                    std::snprintf(b, sizeof b, "%s: %d. %s %d s, %d %s.", word("Deaths").c_str(), t.deaths, word("Alive for").c_str(), static_cast<int>(t.life), t.lifeFrags, word("frags").c_str());
+                    hs.took[2] = b;
+                    if (t.deaths) std::snprintf(b, sizeof b, " %s: %d s, %.1f %s.", word("Usual life").c_str(), static_cast<int>(t.usualLife), t.usualFrags, word("frags").c_str()), hs.took[2] += b;
+                }
             hs.cast.on = ready && !parser()->intermission && castWanted();
             hs.cast.off.clear();
             for (auto [in, piece] = std::pair{std::istringstream(cvar("viewer_hud_off").value_or("")), std::string()}; in >> piece;) hs.cast.off += "no-" + piece + " ";
@@ -5409,6 +5487,8 @@ int main(int argc, char** argv) {
             lastHud = hs;
         }
         menu.canResume = hasSource();
+        menu.inServer = session && session->active();
+        menu.watches = menu.inServer && !playing();
         if (menu.open && SDL_GetTicks() - unsavedAt > 250) unsavedAt = SDL_GetTicks(), menu.unsaved = asText() != savedText;
         // --selftest-page: the page's list is complete in this frame (servers: the refresh ended; demos: listed a frame ago)
         if (!pageOut.empty() && pageName != "console" && screens->page() != pageName) screens->setPage(pageName);
@@ -5907,6 +5987,23 @@ int main(int argc, char** argv) {
             for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
             overlay.draws.insert(overlay.draws.begin(), d);
         };
+        if (ownPointer) {  // an arrow: dark, and white inside
+            for (const auto& [x, y, size, shade] : {std::array{0.f, 0.f, 20.f, 0.f}, {1.6f, 3.6f, 13.f, 255.f}}) {
+                const float k = std::max(static_cast<float>(ph) / 1080, 0.7f), at[3][2] = {{0, 0}, {0, size}, {size * 0.72f, size * 0.7f}};
+                qw::OverlayDraw d;
+                d.firstIndex = static_cast<uint32_t>(overlay.indices.size());
+                d.indexCount = 3;
+                for (const auto& p : at) {
+                    qw::OverlayVertex v{};
+                    v.pos[0] = pointX * mouseScale + (x + p[0]) * k, v.pos[1] = pointY * mouseScale + (y + p[1]) * k;
+                    for (int i = 0; i < 3; i++) v.color[i] = static_cast<uint8_t>(shade);
+                    v.color[3] = 255;
+                    overlay.indices.push_back(static_cast<uint32_t>(overlay.vertices.size()));
+                    overlay.vertices.push_back(v);
+                }
+                overlay.draws.push_back(d);
+            }
+        }
         if (const int mode = cvarInt("r_netgraph"); mode > 0 && session && session->active() && !menu.open && !hudEditing && !raceView) {
             const float scale = static_cast<float>(ph) / 1080 * std::clamp(cvarFloat("r_netgraph_scale"), 0.5f, 3.0f);
             if (const int px = std::max(static_cast<int>(std::lround(15 * scale)), 9); px != netFontSize) netFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), netFontSize = px;
@@ -5949,7 +6046,7 @@ int main(int argc, char** argv) {
         }
         if (menu.open && menuSeen) menuDrawn = true;
         const int simpleOurs = cvarInt("gl_simpleitems_ours");
-        if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
+        if (assets) assets->itemBob = cvarInt("cl_model_bobbing") != 0, assets->itemHeight = cvarFloat("cl_model_height"), assets->ownFire = fxMode() == 2, assets->simpleStands = std::array{1, 2, 0, 3}[static_cast<size_t>(std::clamp(cvarInt("gl_simpleitems_orientation"), 0, 3))], assets->simpleItems = settings.simpleItems ? settings.simpleSize : 0, assets->simpleOurs = simpleOurs, assets->skinLight = fullSkins();
         {  // every bolt, the ones a server's module draws too
             const float shine = std::clamp(cvarFloat("r_shaftglow"), 0.0f, 1.0f);
             const bool ours = cvarInt("r_shaftlook") != 0;
@@ -5961,6 +6058,7 @@ int main(int argc, char** argv) {
                     if (ours) e.model = qw::kOwnBolt, e.angles[2] = static_cast<float>((turn + 137 * n++) % 360);
                 }
         }
+        cam.reach = cvarFloat("r_farclip") >= 65536 ? 65536.0f : cvarFloat("r_farclip") >= 32768 ? 32768.0f : 16384.0f;  // only ever farther
         cam.fovX = static_cast<float>(zoomed ? 50 : settings.fov);
         cam.time = static_cast<float>(wall);  // ponytail: wall clock, so water keeps moving while a demo is paused
         std::vector<qw::Renderer::View> others;
@@ -6023,11 +6121,23 @@ int main(int argc, char** argv) {
                 if (collision) effects.rain(*collision, assets->skyFaces(), cam.origin, scene.now, cvarFloat("gl_weather_rain"));
             }
             bool fxClear = false;
-            const std::vector<qw::FxParticle> fresh = effects.take(fxClear, collision ? &*collision : nullptr);
+            std::vector<qw::FxParticle> fresh = effects.take(fxClear, collision ? &*collision : nullptr);
+            static float ballsAt = 0;
+            if (const float clock = effects.clock(scene.now); fxOn && cvarInt("gl_flashblend") && settings.dynamicLights && (clock < ballsAt || clock - ballsAt >= 0.025f)) {  // a ball in the place of each light; each fades under the next
+                ballsAt = clock;
+                for (const qw::DrawLight& l : assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail"), std::clamp(cvarFloat("r_dynamic_scale"), 0.0f, 1.0f))) {
+                    qw::FxParticle p;
+                    for (int k = 0; k < 3; k++) p.org[k] = l.origin[k], p.color0[k] = p.color1[k] = static_cast<uint8_t>(std::clamp(l.color[k], 0.0f, 1.0f) * 255);
+                    p.born = clock, p.life = 0.08f;
+                    p.size0 = p.size1 = l.radius * 0.35f;
+                    p.color0[3] = 50, p.color1[3] = 0;
+                    fresh.push_back(p);
+                }
+            }
             r->addFx(fresh, effects.clock(scene.now), fxClear);
             const float natural = cvarInt("fov_natural") ? std::clamp(cvarFloat("fov_natural_scale"), 0.0f, 1.0f) : 0.0f;
             r->setWide(natural, std::min(qw::Wide(natural, static_cast<float>(settings.fov)).zoom(), 1.6f));  // of the setting, not of +zoom: nothing is made anew when it is pressed
-            r->setBloom(settings.bloom ? 0.55f * std::clamp(cvarFloat("r_bloom_scale"), 0.02f, 1.0f) : 0.0f);
+            r->setBloom(settings.bloom ? 0.55f * std::clamp(cvarFloat("r_bloom_scale"), 0.02f, 1.0f) : 0.0f, cvarInt("r_bloom_tonemap") != 0);
             float water = settings.waterAlpha < 100 ? settings.waterAlpha / 100.0f : 0.0f;
             if (water > 0 && playing()) {  // ezQuake's rule: a player sees through water only as far as the server's watervis allows
                 const auto& si = parser()->serverinfo;
@@ -6109,7 +6219,7 @@ int main(int argc, char** argv) {
             r->setRefraction(static_cast<int>(cvarFloat("r_refraction")));
             r->setModelShade(cvarInt("gl_smoothmodels") == 1 ? 1 : cvarInt("gl_smoothmodels") == 0 ? 2 : 0);
             r->setCaustics(settings.fastTurb ? 0.0f : cvarFloat("gl_caustics"));
-            r->setLights(assets && hasSource() && settings.dynamicLights ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail"), std::clamp(cvarFloat("r_dynamic_scale"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
+            r->setLights(assets && hasSource() && settings.dynamicLights && !cvarInt("gl_flashblend") ? assets->lights(scene, settings.colorLights, std::clamp(cvarFloat("r_rocketlight"), 0.0f, 1.0f), cvarInt("r_rockettrail"), std::clamp(cvarFloat("r_dynamic_scale"), 0.0f, 1.0f)) : std::vector<qw::DrawLight>{});
         }
         {  // the listener is the camera: right vector from yaw (and pitch-free like Quake's AngleVectors right)
             const float yaw = cam.angles[1] * 3.14159265f / 180;

@@ -654,3 +654,10 @@ Esses 17 ms caíram para menos de 9 (abaixo do que o aviso de quadro lento mostr
 ## Mapas livres (GPL) sem textura
 
 O `gpl_maps` do nQuake traz os mapas da id com texturas de uma cor só; um `dm3.bsp` desses solto em `qw/maps` passa na frente do que está no `pak1.pak`. `fillBlankTextures` procura as outras cópias do mesmo mapa (`Vfs::read(..., copy)`) e pega delas os pixels, por nome e tamanho. Geometria, luz e checksum continuam os do mapa usado. Sem outra cópia (Quake sem `pak1.pak`), as paredes seguem lisas.
+
+## Distância, luz forte e itens simples
+
+- `Camera::reach` (`r_farclip`) é o plano distante de `viewProjection`, `fromPicture`, das partículas e dos ampliadores de imagem. Todos leem dela.
+- `setBloom(força, keeps)`: com `r_bloom_tonemap 1` o modo 4 de `post.frag` comprime pelo canal maior, então a cor se mantém; sem ele, o modo 3 estoura no branco.
+- `DrawEntity::stands` só vale para as figuras dos itens simples; os sprites do jogo seguem de frente para a câmera.
+- `gl_flashblend 1`: `setLights` recebe lista vazia e cada luz vira uma partícula `Glow`, renovada a cada 25 ms.

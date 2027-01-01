@@ -1365,7 +1365,7 @@ public:
     }
     void setParticles(std::vector<DrawParticle> particles) override { particles_ = std::move(particles); }
     void setWide(float strength, float larger) override { wide_ = std::clamp(strength, 0.0f, 1.0f), larger_ = std::clamp(larger, 1.0f, 2.0f); }
-    void setBloom(float strength) override { bloom_ = strength; }
+    void setBloom(float strength, bool keeps) override { keepsColor_ = keeps; bloom_ = strength; }
     void addFx(const std::vector<FxParticle>& fresh, float clock, bool clear) override {
         if (clear) fxTail_ = fxHead_;
         fxClock_ = clock;
@@ -2180,7 +2180,7 @@ private:
         f.jitter[1] = aside_[1];
         f.milliseconds = std::clamp(std::chrono::duration<float, std::milli>(now - seenAt_).count(), 0.05f, 200.0f);
         f.nearest = 4;  // viewProjection's own
-        f.farthest = 16384;
+        f.farthest = cam.reach;
         f.fovY = 2 * std::atan(std::tan(cam.fovX * 3.14159265358979f / 360) * float(sh) / float(sw));
         f.reset = fresh;
         const bool done = temporal_->record(cmd_, f);
@@ -2642,7 +2642,7 @@ private:
         for (int k = 0; k < 3; k++) pc.eye[k] = cam.origin[k];
         pc.clock = fxClock_;
         // Read the depth mapping back from viewProjection's own numbers: depth = depthA + depthB / distance.
-        const float zn = 4, zf = 16384;
+        const float zn = 4, zf = cam.reach;
         pc.depthA = zf / (zf - zn);
         pc.depthB = -zn * zf / (zf - zn);
         pc.boost = hdr ? 1 + 0.7f * std::min(bloom_ / 0.55f, 1.0f) : 1.0f;
@@ -3052,7 +3052,7 @@ private:
         }
         vkCmdBeginRendering(cmd_, &ri);
         setView(w, h);
-        if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, 3, bloom_ * 1.14f);  // the weight of the level that is not there
+        if (pass == Pass::Composite) drawPost(finalPipeline_, hdrSet_, hdr_, keepsColor_ ? 4 : 3, bloom_ * 1.14f);  // the weight of the level that is not there
         else if (pass == Pass::Sharpen) drawPost(rcasPipeline_, easuSet_, large_.img ? large_ : easu_, 1, large_.img ? 0.4f : 0.2f);  // AMD's own defaults, for FSR 2 and FSR 1
         else if (pass == Pass::Smooth) drawPost(fxaaPipeline_[1], sceneSet_, scene_, 0, kSmoothSpots);
         else if (pass == Pass::Wide) {
@@ -3228,6 +3228,11 @@ private:
             if (e.pose >= md.poses) continue;
             DrawEntity facing = e;
             if (md.sprite) facing.angles[0] = -cam.angles[0], facing.angles[1] = cam.angles[1], facing.angles[2] = cam.angles[2];
+            if (md.sprite && e.stands) {
+                facing.angles[0] = facing.angles[2] = 0;
+                if (e.stands == 2) facing.angles[1] = std::atan2(e.origin[1] - cam.origin[1], e.origin[0] - cam.origin[0]) * 180 / 3.14159265f;
+                if (e.stands == 3) facing.angles[1] = e.angles[1];
+            }
             const Mat4 mvp = mul(m, entityMatrix(facing));
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             pc.texSize[0] = md.texSize[0];
@@ -3386,6 +3391,7 @@ private:
 
     std::vector<View> views_;                  // setViews
     SplitLook splitLook_;
+    bool keepsColor_ = false;                  // setBloom
     size_t viewAt_ = 0;                        // the one being drawn, 0 = the camera of the frame
     uint32_t partX_ = 0, partY_ = 0;           // where its part of the picture begins
     std::vector<std::function<void()>> cleanup_;  // device-lifetime objects, destroyed in reverse order

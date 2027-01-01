@@ -57,6 +57,15 @@ private:
     std::vector<Held> held_;
 };
 
+// What a player did up to a moment of the demo (mvd_status).
+struct PlayerTally {
+    std::array<int, 13> took{};  // by kItemKinds
+    int quads = 0, pents = 0, rings = 0;
+    int deaths = 0, frags = 0, lifeFrags = 0;
+    double life = 0, usualLife = 0, usualFrags = 0;  // seconds alive now; of the lives that ended, on average
+};
+PlayerTally tallyOf(const DemoMoments& all, const std::string& who, double now);
+
 // Reads the whole file; seconds of work for a long match, so on another thread. Leaves early when `stop` turns true.
 DemoMoments demoMoments(const std::string& path, const std::atomic<bool>& stop);
 

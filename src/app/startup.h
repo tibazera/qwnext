@@ -38,6 +38,11 @@ std::string utf8(const std::filesystem::path& p);
 std::string demoBeside(const std::string& path, int by);
 std::vector<qw::DemoFile> listDemos(const std::string& basedir, const std::string& demoDir);
 // Where the settings are: qwnext/configs/ in the Quake folder. The files of before, loose in the Quake folder, are copied there once and stay.
+// With in-home.txt there (cfg_folder home), in the folder of the user instead.
 std::string settingsFile(const std::string& basedir);
+std::filesystem::path gameConfigs(const std::string& basedir);
+std::filesystem::path homeConfigs();  // empty: the system tells of no such folder
+// Copies what is in FROM to TO; a file of another content there is kept as NAME.old. False if something could not be copied.
+bool copyConfigs(const std::filesystem::path& from, const std::filesystem::path& to);
 // Without --basedir: the folder that has id1/pak0.pak, the working directory first, then the executable's folder.
 std::string findBasedir();

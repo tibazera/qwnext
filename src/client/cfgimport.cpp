@@ -19,7 +19,8 @@ namespace qw {
 static std::string quote(const std::string& s) { return "\"" + s + "\""; }
 
 // Settings with the name and the values they have in ezQuake.
-static const char* const kSame[] = {"sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
+static const char* const kSame[] = {"cl_hudswap", "gl_flashblend", "gl_simpleitems_orientation", "r_farclip", "con_funchars_mode", "cl_sayfilter_sendboth", "scr_cursor_sensitivity", "mvd_status",
+    "sensitivity", "m_yaw", "m_pitch", "cl_maxfps", "cl_bob", "cl_nolerp", "r_dynamic", "r_fastsky",
                                     "r_fastturb", "scr_clock", "scr_autoid", "con_notifytime", "_con_notifylines", "scr_consize", "scr_conalpha", "team", "skin", "r_drawviewmodel",
                                     "sys_inactivesound", "gl_simpleitems", "gl_simpleitems_size", "gl_consolefont", "v_contentblend", "show_fps", "show_speed", "cl_r2g", "cl_safeswitch",
                                     "cl_nopred_weapon", "cl_predict_weaponsound", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_buffer", "cl_predict_smoothview"};

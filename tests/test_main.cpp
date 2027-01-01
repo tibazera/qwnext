@@ -3574,6 +3574,19 @@ static void testSbar() {
     assert(at("anum_6") == 24 && at("face_invul2") == 112 && at("anum_7") == 184 && at("sb_invuln") == 240);
 }
 
+static void testLastSettings() {
+    assert(funKey('g') == "$G" && funKey('7') == "$7" && funKey('[') == "$[" && funKey('z').empty() && funKey(0).empty());
+    assert(funChars(funKey('g') + funKey('5'), true) == "\x86\x17");
+    assert(withMark("go", 'c') == "go #c" && withMark("go #a", 'u') == "go #au" && withMark("#1 here", 'u') == "#1 here #u");
+    DemoMoments d;
+    d.taken = {{5, "a", 11}, {6, "b", 11}, {70, "a", 11}, {80, "a", 12}};
+    d.deaths = {{10, {"a", "b", "rl"}}, {20, {"b", "a", "rl"}}, {30, {"a", "b", "rl"}}, {60, {"", "a", "lava", true}}, {90, {"a", "b", "sg"}}};
+    d.moments = {{15, 'q', "a", 1}, {16, 'q', "b", 0}, {80, 'p', "a", 0}};
+    const PlayerTally t = tallyOf(d, "a", 75);
+    assert(t.quads == 1 && !t.pents && t.took[11] == 2 && !t.took[12] && t.deaths == 2 && t.frags == 2 && !t.lifeFrags && t.life == 15 && t.usualLife == 30 && t.usualFrags == 1);
+    assert(tallyOf(d, "a", 95).lifeFrags == 1 && tallyOf(d, "nobody", 95).deaths == 0);
+}
+
 static void testMapControl() {
     MapControl c;
     assert(heldShare(c.held()) == -1);
@@ -4087,6 +4100,7 @@ int main() {
     testSbar();
     testEzHud();
     testMapControl();
+    testLastSettings();
     testTeamplay();
     testCharset();
     testPlayerPresent();

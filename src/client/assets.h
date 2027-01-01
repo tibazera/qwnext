@@ -72,6 +72,7 @@ public:
     Gallery gallery;  // its skins are set before its map loads, the rest is found then
     bool itemBob = false;    // cl_model_bobbing: what spins also rises and falls; if not, it stands itemHeight higher (cl_model_height)
     float itemHeight = 0;
+    int simpleStands = 0;    // DrawEntity::stands of them (gl_simpleitems_orientation)
     float simpleItems = 0;  // gl_simpleitems: half the side of the pictures that stand for the items, 0 = models
     float skinLight = 1;     // r_fullbrightSkins: 0 players lit by the place, 1 fully lit
     int simpleOurs = 1;      // gl_simpleitems_ours: 0 the player's own pictures, even while our art is on, 1 our signs, 2 our little models

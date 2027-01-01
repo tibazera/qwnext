@@ -16,6 +16,7 @@ struct Camera {
     float angles[3] = {0, 0, 0};  // pitch, yaw, roll
     float fovX = 90;              // horizontal field of view, degrees
     float time = 0;               // seconds, animates water and sky
+    float reach = 16384;          // how far it draws (r_farclip)
     bool wet = false;             // under water: effects outside it are the ones dimmed by its surface
 };
 
@@ -67,7 +68,8 @@ inline void angleVectors(const float a[3], float f[3], float r[3], float u[3]) {
     u[0] = cr * sp * cy + sr * sy; u[1] = cr * sp * sy - sr * cy; u[2] = cr * cp;
 }
 
-inline Mat4 viewProjection(const Camera& c, float aspect, float zNear = 4, float zFar = 16384) {
+inline Mat4 viewProjection(const Camera& c, float aspect) {
+    const float zNear = 4, zFar = c.reach;
     float f[3], r[3], u[3];
     angleVectors(c.angles, f, r, u);
     auto dot = [](const float* a, const float* b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
@@ -82,7 +84,8 @@ inline Mat4 viewProjection(const Camera& c, float aspect, float zNear = 4, float
 
 // The way back, for an eye at the middle of the world: a point of the picture (-1 to 1) and its depth, to a point of the world
 // (to be divided by its last number).
-inline Mat4 fromPicture(const Camera& c, float aspect, float zNear = 4, float zFar = 16384) {
+inline Mat4 fromPicture(const Camera& c, float aspect) {
+    const float zNear = 4, zFar = c.reach;
     float f[3], r[3], u[3];
     angleVectors(c.angles, f, r, u);
     const float tx = std::tan(c.fovX * 3.14159265358979f / 360), ty = tx / aspect;

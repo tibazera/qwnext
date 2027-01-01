@@ -27,6 +27,7 @@ struct DrawEntity {
     bool fullLight = false;  // that level whatever lights are near (fullbright skins)
     int skin = -1;       // alias models: a skin from createSkin in place of the model's own, -1 = own
     bool inHand = false;  // the weapon of the view: squeezed into the nearest 0.3 of the depth range, so no wall cuts it
+    uint8_t stands = 0;   // pictures of items: 0 flat to the camera, 1 upright, 2 upright and turned to the eye, 3 upright with its own yaw
     float length = 1;     // stretches the model along its own x
     int outline = -1;     // 0xRRGGBB of the line around it (setOutline says how wide), -1 = none
     int xray = -1;        // 0xRRGGBB, blended over the world where the world hides it, -1 = none
@@ -184,7 +185,8 @@ public:
     // so that its middle, which grows, stays sharp. Not with several views.
     virtual void setWide(float strength, float larger) = 0;
     // r_bloom: the 3D scene in floating point, with light above 1 (fire, sparks, fullbright texels) glowing. 0 = off.
-    virtual void setBloom(float strength) = 0;
+    // keeps: what is brighter than the screen stays in its color instead of burning to white (r_bloom_tonemap).
+    virtual void setBloom(float strength, bool keeps = false) = 0;
     // Dynamic lights for the next present/renderOffscreen (kept until replaced); the first 32 are used (MAX_DLIGHTS).
     virtual void setLights(std::vector<DrawLight> lights) = 0;
     virtual void setGamma(float g) = 0;

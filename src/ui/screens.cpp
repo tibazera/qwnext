@@ -236,6 +236,13 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
         {"hud_teamholdbar_show", "In demos and QTV, with the broadcast HUD or ezQuake's: a place is of the team that passed there last, for ten seconds. In a duel, of the player."},
+        {"con_funchars_mode", "g r y b w: colored lights. Numbers: yellow. Also brackets, bars and arrows. For messages, in the console."},
+        {"cl_sayfilter_sendboth", "Each teammate reads the one that their ezQuake filter asks for. Two messages count twice for the server's flood limit."},
+        {"cl_hudswap", "With the steel plates and the League style. The ezQuake elements go anywhere with the editor."},
+        {"cfg_folder", "In the user folder they stay when the game is deleted, and every QWNext of this user has the same ones. All of them are copied; what was there stays as .old."},
+        {"gl_flashblend", "The ball needs QWNext's own effects."},
+        {"r_bloom_tonemap", "Needs Bloom."},
+        {"mvd_status", "Armors, mega healths, rocket launchers and lightning guns, deaths, and how long and how good their lives were. For .mvd demos."},
         {"freelook", "Walking: the mouse only turns; pushing it forward or back walks, as in the first years of Quake."},
         {"cl_mvinset", "Small windows: one player fills the screen and the others stay in a corner over it. Four players side by side are four quarters."},
         {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
@@ -582,6 +589,8 @@ struct Screens::Impl {
     std::string matchTime, matchNote, matchWatching;
     int heldItems = -1;  // to see which weapons are new
     std::array<double, 7> since{};
+    bool swapped = false, inServer = false, watches = false, gameRow = true;
+    std::array<std::string, 3> took;
     bool art = false, hasArt = false, flat = false;  // the HUD of steel plates; whether its pictures are there; hud_style league: the same pieces as flat panels
     std::string healthIcon, armorIcon, ammoIcon;
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
@@ -678,6 +687,9 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("input", &m.input);
     mc.Bind("status", &m.status);
     mc.Bind("can_resume", &m.canResume);
+    mc.Bind("in_server", &m.inServer);
+    mc.Bind("watches", &m.watches);
+    mc.Bind("game_row", &m.gameRow);
     mc.Bind("test_offer", &m.testOffer);
     mc.Bind("version_here", &m.versionHere);
     mc.Bind("version_there", &m.versionThere);
@@ -1173,6 +1185,10 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
     hc.Bind("flat", &m.flat);
+    hc.Bind("swapped", &m.swapped);
+    hc.Bind("took_name", &m.took[0]);
+    hc.Bind("took_items", &m.took[1]);
+    hc.Bind("took_lives", &m.took[2]);
     hc.Bind("health_icon", &m.healthIcon);
     hc.Bind("armor_icon", &m.armorIcon);
     hc.Bind("ammo_icon", &m.ammoIcon);
@@ -1898,6 +1914,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             }()),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
             toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
+            pick("mundo", "Simple items stand", "gl_simpleitems_orientation", var("gl_simpleitems_orientation"), {{"Flat to the screen", "2"}, {"Upright", "0"}, {"Upright, turned to you", "1"}, {"Upright, spinning", "3"}}),
             pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}, {"nQuake", "3"}}),
             art("Items", "r_newart_items", settings.newItems),
             words("mundo", "Player model of my own", "r_playermodel", [&] {
@@ -1934,6 +1951,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Size of the weapons in it", "r_tracker_images_scale", var("r_tracker_images_scale"), {{"Small", "0.8"}, {"Normal", "1"}, {"Large", "1.3"}}),
             toggle("hud", "Flags in the frag list (CTF)", "r_tracker_flags", var("r_tracker_flags") != "0", "Shown", "Hidden"),
             toggle("hud", "Items taken in the frag list (demos)", "r_tracker_pickups", var("r_tracker_pickups") != "0", "Shown", "Hidden"),
+            toggle("hud", "Weapons in the frag list", "r_tracker_images", var("r_tracker_images") != "0", "Pictures", "Names"),
+            toggle("hud", "Health and ammo", "cl_hudswap", var("cl_hudswap") == "0", "Health on the left", "Health on the right"),
+            toggle("hud", "What the player on camera took, in demos", "mvd_status", var("mvd_status") != "0", "Shown", "Hidden"),
             toggle("hud", "Damage numbers", "scr_damage_floating", var("scr_damage_floating") != "0", "Over whom you hit", "Off"),
             pick("hud", "Size of the damage numbers", "scr_damage_scale", var("scr_damage_scale"), {{"Small", "0.75"}, {"Normal", "1"}, {"Large", "1.5"}, {"Huge", "2"}}),
             toggle("som", "Sound when you hit somebody", "scr_damage_hitbeep", var("scr_damage_hitbeep") != "0", "On", "Off"),
@@ -2018,6 +2038,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Speed at each jump, while I run", "race_speeds", var("race_speeds") != "0", "On", "Off"),
             toggle("interface", "Remember what I type in the console", "cl_savehistory", var("cl_savehistory") != "0", "On", "Off"),
             toggle("interface", "Alt+Enter changes full screen", "sys_disable_alt_enter", var("sys_disable_alt_enter") == "0", "On", "Off"),
+            pick("interface", "My configs are kept in", "cfg_folder", var("cfg_folder"), {{"The game's folder", "game"}, {"My user folder", "home"}}),
+            toggle("interface", "Ready, join and leave on the first page", "menu_ingame", var("menu_ingame") != "0", "Shown", "Hidden"),
+            pick("interface", "Pointer speed in the menu", "scr_cursor_sensitivity", var("scr_cursor_sensitivity"), {{"Slow", "0.5"}, {"Of the system", "1"}, {"Fast", "1.5"}, {"Very fast", "2"}}),
+            pick("interface", "Colored symbols in what I type", "con_funchars_mode", var("con_funchars_mode"), {{"Ctrl and the key", "0"}, {"Ctrl+Y turns them on", "1"}}),
+            toggle("interface", "Team messages with colors", "cl_sayfilter_sendboth", var("cl_sayfilter_sendboth") != "0", "Also without them", "Sent once"),
             toggle("interface", "Save my settings", "cfg_autosave", var("cfg_autosave") != "0", "At every change", "Only when I ask"),
             toggle("interface", "Daily copy of my settings", "cfg_backup", var("cfg_backup") != "0", "On", "Off"),
             pick("interface", "Quit asks again", "cl_confirmquit", var("cl_confirmquit"), {{"Never", "0"}, {"During a match", "2"}, {"Always", "1"}}),
@@ -2029,6 +2054,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("interface", "Look for a new version now", m.t("Update"), "", "update"),
             step("interface", "Something is missing? Check the files", m.t("Repair"), "", "repair"),
             pick("interface", "Time beside messages", "con_timestamps", var("con_timestamps"), {{"Off", "0"}, {"12:30", "1"}, {"12:30:59", "2"}}),
+            pick("video", "How far the map is drawn", "r_farclip", qw::realOf(var("r_farclip").c_str()) >= 65536 ? "65536" : qw::realOf(var("r_farclip").c_str()) >= 32768 ? "32768" : "16384", {{"Normal", "16384"}, {"Huge maps", "32768"}, {"Farthest", "65536"}}),
+            pick("efeitos", "Very bright light", "r_bloom_tonemap", var("r_bloom_tonemap"), {{"Burns to white", "0"}, {"Keeps its color", "1"}}),
+            pick("efeitos", "Light of shots and explosions", "gl_flashblend", var("gl_flashblend") == "0" ? "0" : "1", {{"On walls and floors", "0"}, {"A ball of light, cheaper", "1"}}),
             pick("video", "Light of the map", "gl_modulate", var("gl_modulate"), {{"Darker", "0.7"}, {"As the map is", "1"}, {"Brighter", "1.5"}, {"Much brighter", "2"}, {"Brightest", "3"}}),
             pick("mundo", "Fog", "r_fx_fog", var("r_fx_fog"), {{"Off", "0"}, {"Under water only", "2"}, {"Everywhere", "1"}}),
             pick("mundo", "Fog: how thick", "r_fx_fog_density", var("r_fx_fog_density"), {{"Light", "0.05"}, {"Medium", "0.125"}, {"Thick", "0.25"}, {"Very thick", "0.5"}}),
@@ -2284,37 +2312,37 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"time", "Messages to the team", {"tp_tooksilent", "tp_pointsilent", "tp_loc_color"}},
             {"video", "Graphics", {"gfx_preset", "video_test", "r_newart"}},
             {"video", "Screen", {"fullscreen", "vid_width", "vid_displayfrequency", "vsync", "vid_displaynumber", "vid_win_borderless"}},
-            {"video", "Picture", {"fov", "fov_natural_scale", "gamma", "v_contrast", "gl_modulate"}},
+            {"video", "Picture", {"fov", "fov_natural_scale", "gamma", "v_contrast", "gl_modulate", "r_farclip"}},
             {"video", "FPS", {"cl_maxfps", "fps_match", "renderscale", "r_fsr", "r_lowlatency", "vid_vulkan_device", "sys_highpriority", "sys_inactivesleep"}},
             {"video", "Sharpness", {"r_msaa", "vid_framebuffer_fxaa", "r_anisotropy", "gl_texturemode", "gl_max_size", "*"}},
             {"video", "Window", {"vid_win_save_pos", "vid_win_save_size", "vid_minimize_on_focus_loss", "vid_flashonactivity", "cl_window_caption"}},
             {"mundo", "Textures", {"art_download", "gl_miptexlevel", "gl_lumatextures", "gl_loadlitfiles", "texturepack", "*"}},
             {"mundo", "To see better", {"r_fullbright", "gl_outline", "gl_outline_use_player_color", "r_drawflat", "r_drawflat_mode", "r_floorcolor", "r_wallcolor"}},
             {"mundo", "Water, sky and fog", {"r_refraction", "r_wateralpha", "v_contentblend", "r_fastturb", "gl_caustics", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_underwatercolor", "r_sky3d", "r_skyname", "r_fastsky", "r_skycolor", "gl_weather_rain", "r_fx_fog", "r_fx_fog_density", "r_fx_fog_color_air"}},
-            {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
+            {"mundo", "Items and players", {"gl_simpleitems", "gl_simpleitems_ours", "gl_simpleitems_orientation", "cl_model_bobbing", "r_playermodel", "gl_smoothmodels", "gl_playermip", "map"}},
             {"arsenal", "Look of the weapons", {"*"}},
             {"arsenal", "Weapon in hand", {"r_drawviewmodel", "r_viewmodelsize", "r_viewmodeloffset", "v_gunkick", "r_viewpreselgun", "r_viewmodellastfired"}},
             {"arsenal", "Lightning gun", {"cl_fakeshaft", "r_shaftlook", "r_shaftglow", "r_shaftalpha", "gl_custom_lg_color"}},
             {"arsenal", "Shots in flight", {"cl_r2g", "cl_hiderockets", "cl_hidenails", "gl_custom_rocket_color", "gl_custom_grenade_color", "gl_custom_spike_color"}},
             {"efeitos", "Look", {"r_particles", "fx_*", "fx_explosions", "fx_trails", "fx_impacts", "fx_blood", "fx_teleports", "fx_lightning"}},
             {"efeitos", "How strong", {"fx_alpha", "fx_explosions_alpha", "fx_amount", "fx_size", "fx_time", "fx_marks", "fx_explosion_color", "fx_trail_color", "fx_blood_color"}},
-            {"efeitos", "Light and shadow", {"r_bloom_scale", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
+            {"efeitos", "Light and shadow", {"r_bloom_scale", "r_bloom_tonemap", "gl_flashblend", "r_dynamic_scale", "r_colorlights", "r_rocketlight", "r_explosionlight", "cl_muzzleflash_scale", "gl_coronas", "r_drawflame", "r_shadows", "r_shadows_scale"}},
             {"efeitos", "Quad and pentagram", {"gl_powerupshells", "gl_powerupshells_weapon", "r_powerupglow_scale"}},
             {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "v_kickpitch", "v_kickroll", "cl_bob", "cl_rollangle", "cl_rollspeed", "v_viewheight"}},
             {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
             {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},
-            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "hud_pictures", "hud_editor", "scr_viewsize"}},
+            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "cl_hudswap", "hud_pictures", "hud_editor", "scr_viewsize"}},
             {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
             {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
             {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
-            {"placar", "Frag list", {"r_tracker_frags", "r_tracker_messages", "r_tracker_time", "r_tracker_scale", "r_tracker_align_right", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
+            {"placar", "Frag list", {"r_tracker_frags", "r_tracker_messages", "r_tracker_time", "r_tracker_scale", "r_tracker_align_right", "r_tracker_reverse", "r_tracker_weapon_first", "r_tracker_images", "r_tracker_images_scale", "r_tracker_streaks", "r_tracker_flags", "r_tracker_pickups", "r_tracker_color_myfrag", "r_tracker_color_fragonme", "r_tracker_color_quadfrag", "scr_coloredfrags"}},
             {"placar", "Scoreboard", {"scr_scoreboard_scale", "scr_scoreboard_showfrags", "scr_scoreboard_fillcolored", "scr_scoreboard_forcecolors", "scr_scoreboard_fadescreen", "scr_scoreboard_showclock", "scr_scoreboard_login_names", "scr_scoreboard_login_color", "scr_scoreboard_showtracking", "scr_scoreboard_showqtvusers", "scr_scoreboard_afk"}},
             {"chat", "Whose messages you see", {"msg_filter", "ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_qizmo_spec", "ignore_flood", "ignore_flood_duration"}},
             {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "scr_coloredtext", "ignore_no_weapon", "ignore_not_enough_ammo"}},
-            {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
+            {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext", "cl_sayfilter_sendboth", "con_funchars_mode"}},
             {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "mvd_autotrack_lockteam", "gl_spec_xray"}},
             {"assistir", "Split screen", {"cl_multiview", "cl_mvinset", "cl_mvinset_corner", "cl_mvinset_size", "cl_mvdisplayhud", "cl_mvinsethud", "cl_mvinsetcrosshair"}},
-            {"assistir", "Broadcast", {"hud_broadcast", "hud_teamholdbar_show", "hud_teamholdinfo_show", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
+            {"assistir", "Broadcast", {"hud_broadcast", "hud_teamholdbar_show", "hud_teamholdinfo_show", "mvd_status", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
             {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir", "log_dir", "log_readable"}},
@@ -2328,7 +2356,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
-            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update", "repair"}},
+            {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cfg_folder", "cl_update", "update", "repair"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};
         static const auto kPlaces = [] {  // command, or "*" and the section, to its block and its turn there
             std::unordered_map<std::string, std::pair<size_t, size_t>> at;
@@ -2543,6 +2571,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
     sync(m.menuModel, "input", m.input, menu.input);
     sync(m.menuModel, "status", m.status, menu.status);
     sync(m.menuModel, "can_resume", m.canResume, menu.canResume);
+    sync(m.menuModel, "in_server", m.inServer, menu.inServer);
+    sync(m.menuModel, "watches", m.watches, menu.watches);
+    sync(m.menuModel, "game_row", m.gameRow, var("menu_ingame") != "0");
     sync(m.menuModel, "unsaved", m.unsaved, menu.unsaved);
     sync(m.menuModel, "quit_text", m.quitText, std::string(m.t(menu.quitAsked ? "Really quit?" : "Quit")));
     if (!hud) sync(m.hudModel, "notify", m.notify, {}), sync(m.hudModel, "cross", m.cross, std::string());
@@ -2622,11 +2653,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             for (const HudState::Kill& k : hud->kills) {
                 const auto w = m.weaponIcons.find(k.weapon);
                 const auto how = kHow.find(k.weapon);
-                const bool pic = m.hasArt && w != m.weaponIcons.end();
+                const bool pic = m.hasArt && !hud->killsNamed && w != m.weaponIcons.end();
                 const bool last = hud->killsWeaponFirst && k.look.find("streak") == std::string::npos;  // the weapon, then both names
                 kills.push_back({last ? "" : k.killer, pic ? w->second : "", pic ? "" : m.t(how != kHow.end() ? how->second : k.weapon), last ? k.killer : "", k.victim, k.look, k.left, k.right});
             }
         sync(m.hudModel, "kills", m.kills, kills);
+        sync(m.hudModel, "swapped", m.swapped, hud->swapped);
+        static constexpr const char* kTook[] = {"took_name", "took_items", "took_lives"};
+        for (size_t k = 0; k < 3; k++) sync(m.hudModel, kTook[k], m.took[k], menu.open ? std::string() : hud->took[k]);
         sync(m.hudModel, "kills_size", m.killsSize, std::to_string(static_cast<int>(15 * hud->killsScale + 0.5f)) + "dp");
         const auto em = [](float v) { char t[16]; std::snprintf(t, sizeof t, "%.2fem", v); return std::string(t); };
         sync(m.hudModel, "kills_gap", m.killsGap, em(0.2f + hud->killsGap));

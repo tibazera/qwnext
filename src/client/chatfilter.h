@@ -39,6 +39,12 @@ inline std::string withoutColors(const std::string& s) {
     return out;
 }
 
+// cl_sayfilter_sendboth: the message with one of ezQuake's marks at its end, "#c" with colours and "#u" without.
+inline std::string withMark(const std::string& s, char mark) {
+    const size_t at = s.rfind('#');
+    return s + (at != std::string::npos && at && s[at - 1] == ' ' && at + 1 < s.size() && s.find(' ', at) == std::string::npos ? "" : " #") + mark;
+}
+
 struct ServerPrint {
     int level = 2;  // 0 pickups, 1 deaths, 2 important, 3 chat
     std::string text;

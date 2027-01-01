@@ -1,6 +1,7 @@
 // In-game HUD (M2 A5): a bottom bar with map, source, playback state and time, plus the tracked player.
 // Builds overlay geometry only; the renderer draws it over the scene.
 #pragma once
+#include <array>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,9 @@ struct HudState {
     bool killsRight = true;
     float killsScale = 1, killsIcons = 1, killsGap = 0;  // gap: more room between the rows, in letters
     bool killsWeaponFirst = false;
+    bool killsNamed = false;  // r_tracker_images 0: weapons by name
+    bool swapped = false;     // cl_hudswap: health on the right, ammo on the left
+    std::array<std::string, 3> took;  // mvd_status: the player on camera, what they took, their lives; the first "" = not shown
     bool pain = false;    // hurt in the last 0.2 s
     double now = 0;       // seconds, for the weapons that flash when taken
     struct Frags {  // the four best, on Quake's bar: "[12]" for our own

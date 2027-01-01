@@ -25,6 +25,12 @@ void main() {
         c *= pc.strength / 16.0;
     } else {
         c = texture(src, uv).rgb + texture(bloom, uv).rgb * pc.strength;
+        if (pc.mode > 3.5) {  // kept in its color: the last quarter holds all that is brighter
+            float m = max(c.r, max(c.g, c.b));
+            if (m > 0.75) c *= (1.0 - 0.25 * exp(-(m - 0.75) * 4.0)) / m;
+            color = vec4(c, 1.0);
+            return;
+        }
         // light above 1 leaks into the other channels: a very hot orange goes yellow, then white
         vec3 over = max(c - 1.0, 0.0);
         c += (over.r + over.g + over.b) * 0.12;

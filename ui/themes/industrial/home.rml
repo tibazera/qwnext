@@ -9,6 +9,7 @@
 #sv.hm #hm-test { margin-top: 8dp; background-color: #1c222c; }
 #sv.hm #hm-test span { font-size: 14dp; }
 #sv.hm .sv-main { margin-top: 18dp; }
+#sv.hm #hm-game { margin: 12dp 0 0; }
 #sv.hm .local { display: flex; flex-direction: column; flex: 0 0 31%; min-width: 0; min-height: 0; }
 #sv.hm .sv-filters { margin: 0 0 10dp; }
 #sv.hm .sv-filters chip { font-size: 13dp; padding: 0 10dp; }
@@ -68,6 +69,14 @@
   </div>
   <div id="status" class="sv-alert" data-if="status != ''">{{ status }}</div>
   <div id="hm-test" class="sv-tools" data-if="test_offer"><span>New here? QWNext can choose the graphics for this PC. It takes about 20 seconds.</span><button id="hm-test-go" class="primary" data-event-click="action('cmd', 'video_test')">Test</button><button data-event-click="action('cmd', 'video_test no')">No</button></div>
+  <div class="sv-filters" id="hm-game" data-if="game_row &amp;&amp; can_resume">
+    <chip data-if="in_server &amp;&amp; !watches" data-event-click="action('cmd', 'ready'); action('resume')">Ready</chip>
+    <chip data-if="in_server &amp;&amp; !watches" data-event-click="action('cmd', 'break'); action('resume')">Not ready</chip>
+    <chip data-if="in_server &amp;&amp; watches" data-event-click="action('cmd', 'join'); action('resume')">Join the game</chip>
+    <chip data-if="in_server &amp;&amp; !watches" data-event-click="action('cmd', 'observe'); action('resume')">Watch only</chip>
+    <chip data-event-click="action('cmd', 'disconnect')">Leave</chip>
+    <span class="sv-count">The game you are in</span>
+  </div>
   <div class="sv-main">
     <div class="local">
       <div class="sv-filters">

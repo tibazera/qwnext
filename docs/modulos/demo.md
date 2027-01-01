@@ -105,3 +105,7 @@ Um proxy QTV manda por TCP o MVD que o servidor está gravando. `QtvStream` cone
 - **Reserva:** `qtv_buffertime` (1 s, de 0.5 a 10; Interface, "QTV delay"). O relógio anda até 5% mais rápido ou devagar para manter essa distância, e a 4x quando passa de 5 s dela, como depois de uma pausa. Se a reserva acaba, a imagem espera ela encher de novo.
 - **Limites:** só registros inteiros vão ao player; tipo ou tamanho inválido encerra com mensagem; 8 s sem resposta ou 30 s sem dados também. Saltos, velocidade e vídeo da demo não valem ao vivo.
 - **Teste local:** `python tests/live/fake_qtv.py DEMO.mvd PORTA [drop=S] [stall=EM:SEGUNDOS]` e `qwnext --demo qtv:1@127.0.0.1:PORTA --selftest 12`. Conferido em 26/12/2026 com queda, travada de 3 s, porta fechada e nome inexistente, e num duelo real em `1@copenhagen.qwsv.net:28000`.
+
+## O que o jogador na câmera pegou (`mvd_status`)
+
+`tallyOf` (moments.h) conta, até o instante da demo, o que `DemoMoments` já sabe: armaduras, mega, RL e LG, quad, pentagrama e anel, mortes, frags da vida atual e a média das vidas que terminaram. Aparece à esquerda em demos `.mvd` abertas de arquivo; em QTV não, porque o início da partida não é conhecido. Não conta a GL.

@@ -68,6 +68,23 @@ DemoMoments MomentFinder::finish() {
     return std::move(found_);
 }
 
+PlayerTally tallyOf(const DemoMoments& all, const std::string& who, double now) {
+    PlayerTally t;
+    for (const DemoTaken& k : all.taken)
+        if (k.time <= now && k.who == who && k.item >= 0 && k.item < static_cast<int>(t.took.size())) t.took[static_cast<size_t>(k.item)]++;
+    for (const DemoMoment& m : all.moments)
+        if (m.time <= now && m.who == who) t.quads += m.kind == 'q', t.pents += m.kind == 'p', t.rings += m.kind == 'r';
+    double born = 0;
+    for (const DemoDeath& d : all.deaths) {
+        if (d.time > now) break;
+        if (d.how.killer == who && !d.how.suicide && !d.how.teamkill && d.how.victim != who) t.frags++, t.lifeFrags++;
+        if (d.how.victim == who) t.deaths++, t.lifeFrags = 0, born = d.time;
+    }
+    t.life = std::max(now - born, 0.0);
+    if (t.deaths) t.usualLife = born / t.deaths, t.usualFrags = static_cast<double>(t.frags - t.lifeFrags) / t.deaths;
+    return t;
+}
+
 DemoMoments demoMoments(const std::string& path, const std::atomic<bool>& stop) {
     DemoPlayer d(path);
     MomentFinder find;

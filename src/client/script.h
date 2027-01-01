@@ -39,6 +39,8 @@ std::string numberText(double v);  // as Quake prints a cvar: no zeros at the en
 
 // Quake's own characters: $x8d, $R and friends; ^x (not in chat) for x in the second colour.
 std::string funChars(const std::string& s, bool chat);
+// The "$" code that a key with Ctrl types (con_funchars_mode): leds, brackets, yellow numbers. "" = none.
+std::string funKey(char key);
 
 // The text without its colour codes: &cRGB, &r and the {} around coloured words. For what cannot show them.
 std::string plainText(const std::string& s);

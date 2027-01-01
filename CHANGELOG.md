@@ -9,6 +9,14 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Tab in the console shows the value of each name it finds, and the default of those you changed.
 - The picture of the map behind the console, and a mouse that walks instead of looking up and down (`freelook 0`), for who wants them. Both in Settings.
 - Split screen in demos and QTV: two players one above the other, or one on the whole screen with up to three small windows in the corner you choose. The name and health of each view can go to the top or away, and each view can have a crosshair. In Settings, Watch and demos.
+- Back from the game, the first page has Ready, Not ready, Join, Watch only and Leave.
+- Settings, Interface: your configs can live in your user folder, so they stay when the game is deleted. They are copied, and nothing is erased. Also there, the speed of the pointer in the menu.
+- What the player on camera took, in .mvd demos: armors, mega healths, weapons and powerups, deaths, and how long their lives last.
+- Simple items can stand upright, turned to you or spinning.
+- Health on the right and ammo on the left, and weapons by name in the frag list, for who prefers them.
+- Very bright light can keep its color instead of burning to white, the light of shots can be a cheaper ball of light, and huge maps can be drawn farther.
+- Ctrl and a key writes the colored symbols in the console, and a team message with colors can go out without them too, for the filter of ezQuake.
+- With these, the menu covers 253 of the 254 settings of ezQuake's that apply here.
 - Who holds the map, in demos and QTV: a bar with the part of each team, and one for each important item. In the broadcast HUD and in ezQuake's, in a duel too. Off until you turn it on in Settings, Watch and demos, Broadcast.
 
 ## 0.1.10

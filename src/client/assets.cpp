@@ -798,6 +798,8 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (simpleItems > 0 && !se.inHand && !se.art) {
             if (const auto& [sprite, middle] = simple(se.model, std::max(0, se.skinnum)); sprite >= 0) {
                 de.model = sprite;
+                de.stands = static_cast<uint8_t>(simpleStands);
+                if (simpleStands == 3) de.angles[1] = static_cast<float>(turn);
                 for (int k = 0; k < 2; k++) de.origin[k] += middle[k];
                 if (se.model.rfind("maps/", 0) != 0) de.origin[2] += lift;  // boxes do not spin
                 draw.push_back(de);

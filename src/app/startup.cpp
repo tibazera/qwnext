@@ -1,5 +1,6 @@
 #include "app/startup.h"
 
+#include <fstream>
 #include <SDL3/SDL.h>
 
 #include <algorithm>
@@ -141,6 +142,42 @@ std::vector<qw::DemoFile> listDemos(const std::string& basedir, const std::strin
     return out;
 }
 
+std::filesystem::path gameConfigs(const std::string& basedir) { return qw::utf8Path(basedir) / qw::kOwnFolder / "configs"; }
+
+std::filesystem::path homeConfigs() {
+#ifdef _WIN32
+    const wchar_t* at = _wgetenv(L"APPDATA");
+    return at && *at ? std::filesystem::path(at) / "QWNext" / "configs" : std::filesystem::path();
+#else
+    if (const char* at = std::getenv("XDG_CONFIG_HOME"); at && *at == '/') return std::filesystem::path(at) / "qwnext" / "configs";
+    const char* home = std::getenv("HOME");
+    return home && *home ? std::filesystem::path(home) / ".config" / "qwnext" / "configs" : std::filesystem::path();
+#endif
+}
+
+bool copyConfigs(const std::filesystem::path& from, const std::filesystem::path& to) {
+    namespace fs = std::filesystem;
+    const auto text = [](const fs::path& p) { std::ifstream f(p, std::ios::binary); return std::string(std::istreambuf_iterator<char>(f), {}); };
+    std::error_code ec;
+    fs::create_directories(to, ec);
+    if (ec) return false;
+    for (fs::directory_iterator it(from, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e;
+        if (!it->is_regular_file(e) || it->path().extension() == ".old" || it->path().filename() == "in-home.txt") continue;
+        const fs::path there = to / it->path().filename();
+        if (fs::exists(there, e)) {
+            if (text(there) == text(it->path())) continue;
+            fs::path old = there;
+            old += ".old";
+            fs::copy_file(there, old, fs::copy_options::overwrite_existing, e);
+            if (e) return false;
+        }
+        fs::copy_file(it->path(), there, fs::copy_options::overwrite_existing, e);
+        if (e) return false;
+    }
+    return !ec;
+}
+
 std::string settingsFile(const std::string& basedir) {
     namespace fs = std::filesystem;
     const fs::path base = qw::utf8Path(basedir), dir = base / qw::kOwnFolder / "configs";
@@ -148,6 +185,7 @@ std::string settingsFile(const std::string& basedir) {
     fs::create_directories(dir, ec);
     if (!fs::exists(dir / "qwnext.cfg", ec))
         for (const char* f : {"arsenal.txt", "qwnext.cfg"}) fs::copy_file(base / f, dir / f, fs::copy_options::skip_existing, ec);
+    if (const fs::path home = homeConfigs(); !home.empty() && fs::exists(dir / "in-home.txt", ec) && (fs::exists(home / "qwnext.cfg", ec) || copyConfigs(dir, home))) return utf8(home / "qwnext.cfg");
     return utf8(dir / "qwnext.cfg");
 }
 

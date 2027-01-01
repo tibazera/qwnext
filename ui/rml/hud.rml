@@ -17,6 +17,9 @@
        border-radius: 4dp; font-size: 14dp; }
 
 /* The match at a glance (hud_match): two sides, their frags and the time that is left. */
+#took { display: block; position: absolute; left: 10dp; top: 26%; padding: 8dp 12dp; background-color: #0a0d13c0; }
+#took b { display: block; font-size: 16dp; line-height: 22dp; color: #f4f6fa; }
+#took span { display: block; font-size: 14dp; line-height: 20dp; color: #c3cad5; white-space: nowrap; }
 #match { position: absolute; top: 6dp; left: 50%; width: 560dp; margin-left: -280dp; }
 #match strip { display: flex; height: 40dp; line-height: 40dp; background-color: #0a0d13d8; border-bottom: 2dp #ff8c1a; }
 #match side { display: flex; flex: 1 1 0; min-width: 0; }
@@ -93,6 +96,8 @@ slot .q { position: absolute; right: 8dp; bottom: 5dp; font-family: Oxanium; fon
 slot.owned .k { color: #d2bfa4; }
 slot.owned .q { color: #fff3df; }
 slot.active .k { color: #ffc894; }
+.swap #pvida, .swap #ppoder { left: auto; right: 20dp; }
+.swap #pmun { right: auto; left: 20dp; }
 #ppoder { position: absolute; left: 20dp; bottom: 108dp; display: flex; }
 #ppoder pw { display: flex; align-items: center; height: 60dp; padding: 0 16dp 0 8dp; margin-right: 8dp; decorator: ninepatch(painel, painel-m); }
 #ppoder img { height: 46dp; width: auto; }
@@ -213,6 +218,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
     <span class="st"><span class="ln h"><span class="fill" data-style-width="t.bar"></span><b>{{ t.health }}</b></span><span class="ln a"><span data-attr-class="'fill ' + t.armor_kind" data-style-width="t.armor_bar"></span><b>{{ t.armor }}</b></span></span>
   </mt></tw>
 </div>
+<div id="took" data-if="took_name != '' &amp;&amp; !scores"><b>{{ took_name }}</b><span>{{ took_items }}</span><span>{{ took_lives }}</span></div>
 <div id="match" data-if="match &amp;&amp; !scores">
   <strip>
     <side><span class="nm l">{{ side_a.name }}</span><span class="tr" data-style-background-color="side_a.top == '' ? 'transparent' : side_a.top"></span><span class="fr">{{ side_a.frags }}</span></side>
@@ -229,7 +235,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
   <span id="player" data-if="player != ''">{{ player }}</span>
   <span id="clock" data-if="clock != ''">{{ clock }}</span>
 </div>
-<div data-if="bar &amp;&amp; art &amp;&amp; health > -1" data-class-flat="flat">
+<div data-if="bar &amp;&amp; art &amp;&amp; health > -1" data-class-flat="flat" data-class-swap="swapped">
   <div id="ppoder"><pw data-for="p : powers"><img data-attr-src="p.icon"/><span>{{ p.name }}</span></pw></div>
   <div id="pvida" class="plate">
     <span class="pic"><img data-attr-src="health_icon"/></span>
