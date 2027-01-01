@@ -1598,6 +1598,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         auto art = [&](const char* label, const std::string& cmd, int v) {
             std::vector<std::pair<const char*, std::string>> all{{"Classic", "0"}, {"nQuake", "3"}, {"camQuake", "4"}, {"QWNext", "1"}};
             if (v != 4 && (!m.camquake || cmd == "r_newart_world")) all.erase(all.begin() + 2);  // it has models only
+            if (cmd == "r_newart_players") std::erase_if(all, [&](const auto& a) { return (a.second == "3" || a.second == "4") && a.second != std::to_string(v); });  // the same man as Quake's
             if (cmd != "r_newart_world" && cmd != "r_newart_players" && (v == 5 || m.faithful)) all.insert(all.begin() + 1, {"Remaster", "5"});
             return pick("mundo", label, cmd, std::to_string(v), all);
         };

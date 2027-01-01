@@ -1850,12 +1850,12 @@ static void testGallery() {
     assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180);
     const auto signs = qw::gallerySigns(g, true);
     const auto said = [&](const char* text) { return std::count_if(signs.begin(), signs.end(), [&](const auto& l) { return l.text == text; }); };
-    assert(said("nQuake: not installed") == 3 && said("QWNext = Classic") == 1 && said("QWNext: not installed") == 0);  // an empty place says why
+    assert(said("nQuake: not installed") == 2 && said("QWNext = Classic") == 1 && said("QWNext: not installed") == 0);  // an empty place says why
     const auto all = qw::galleryPieces(g);
     assert(all.size() == 2 + 2 + 1 + 2);  // on the floor: Quake's and ours; in hand: the two skins on a row of their own, and Quake's; the player: Quake's and Ranger
     for (const qw::GalleryPiece& p : all) {  // five columns, always the same, whatever is missing between them
         const float side = p.yaw == 180 ? p.at[1] : -p.at[0];  // from the left of who looks at it
-        const int column = p.art == qw::kArtQuake ? 0 : p.art == qw::kArtSkin && p.model != "progs/player.mdl" ? 3 : 4;
+        const int column = p.model == "progs/player.mdl" ? (p.art == qw::kArtQuake ? 1 : 2) : p.art == qw::kArtQuake ? 0 : p.art == qw::kArtSkin ? 3 : 4;
         assert(std::abs(side - (160 - 80 * static_cast<float>(column))) < 0.01f);
     }
     assert(std::none_of(all.begin(), all.end(), [](const auto& p) { return p.model == "progs/player.mdl" && (p.art == qw::kArtNew || p.art == qw::kArtRemaster); }));
@@ -1881,6 +1881,12 @@ static void testGallery() {
     assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
     assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", qw::kArtSkin)], g) == "r_playermodel ranger");
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
+    {  // a look that would only repeat another is not hung, and nothing is written in its place
+        qw::Gallery twice = g;
+        twice.have.insert("progs/g_rock2.mdl|3"), twice.same["progs/g_rock2.mdl|3"] = qw::kArtQuake;
+        const auto labels = qw::gallerySigns(twice, true);
+        assert(qw::galleryPieces(twice).size() == all.size() && std::none_of(labels.begin(), labels.end(), [](const auto& l) { return l.text == "nQuake = Classic"; }));
+    }
     // no rack holds more than it has room for
     for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
     for (const auto& p : qw::galleryPieces(g)) assert(std::abs(p.yaw == 180 ? p.at[1] : p.at[0]) + p.wide / 2 < 208 && p.at[2] < 8 + 200);

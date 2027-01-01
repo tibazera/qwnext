@@ -62,10 +62,11 @@ std::vector<int> looksOf(const std::string& model, const Gallery& g) {
 }
 bool there(const Gallery& g, const std::string& model, int art) {
     if (model == kBolt) return art == kArtQuake || art == kArtNew;
-    return art == kArtQuake || g.have.contains(model + "|" + std::to_string(art));
+    const std::string key = model + "|" + std::to_string(art);
+    return art == kArtQuake || (g.have.contains(key) && !g.same.contains(key));  // a look with nothing of its own is not hung twice
 }
 // What hangs side by side. The looks are always in the same columns, there or not: Quake's, its remaster, nQuake, camQuake and ours (of the
-// player: our bodies). The skins of the arsenal hang under them, in the same columns.
+// player: Quake's and our bodies, in the middle). The skins of the arsenal hang under them, in the same columns.
 constexpr size_t kColumns = 5;
 struct Line { const Item* item; std::vector<int> columns; size_t first = 0; };  // first: the column it starts at
 std::vector<Line> linesOf(const Rack& r, const Gallery& g) {
@@ -78,10 +79,9 @@ std::vector<Line> linesOf(const Rack& r, const Gallery& g) {
     for (const Item& it : r.rows) {
         const bool body = it.model == std::string(kPlayerModel);
         if (!body && std::any_of(skins.begin(), skins.end(), [&](int art) { return g.skins.contains(skinsOf(it.model)) && there(g, it.model, art); })) out.push_back({&it, skins, kColumns - std::min(kColumns, skins.size())});  // they are ours: to the right, under QWNext
-        std::vector<int> looks{kArtQuake, kArtFaithful, kArtNquake, kArtCamquake};
-        if (body) looks.insert(looks.end(), skins.begin(), skins.end());
-        else looks.push_back(it.model == kBolt ? kArtNew : kArtRemaster);
-        out.push_back({&it, looks});
+        std::vector<int> looks{kArtQuake, kArtFaithful, kArtNquake, kArtCamquake, it.model == kBolt ? kArtNew : kArtRemaster};
+        if (body) looks = skins, looks.insert(looks.begin(), kArtQuake);  // the collections have the same man as Quake: he stands there once, then our bodies
+        out.push_back({&it, looks, body ? (kColumns - std::min(kColumns, looks.size())) / 2 : 0});
     }
     return out;
 }
@@ -253,7 +253,7 @@ std::vector<GalleryLabel> gallerySigns(const Gallery& g, bool english) {
             for (size_t row = 0; row < lines.size(); row++)  // an empty place says why
                 for (size_t c = 0; c < lines[row].columns.size(); c++) {
                     const GalleryPiece p{lines[row].item->model, lines[row].columns[c]};
-                    if (p.art >= kArtSkin || there(g, p.model, p.art)) continue;
+                    if (p.art >= kArtSkin || there(g, p.model, p.art) || g.same.contains(p.model + "|" + std::to_string(p.art))) continue;
                     const bool any = std::any_of(g.have.begin(), g.have.end(), [&](const std::string& h) { return h.ends_with("|" + std::to_string(p.art)); });
                     GalleryLabel l{lookName(p, g, english) + (any ? english ? " = Classic" : " = Clássico" : english ? ": not installed" : ": não instalado"), {}, 330, "plain", place.yaw};
                     cellAt(place, lines[row], c, 60, rowHeight(lines.size(), row), l.at);
