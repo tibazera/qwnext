@@ -2,7 +2,7 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
-## Unreleased
+## 0.1.11
 
 **New**
 

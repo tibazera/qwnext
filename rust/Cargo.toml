@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/qwcore", "crates/qwnext"]
 
 [workspace.package]
-version = "0.1.10"  # the same as project() in CMakeLists.txt; a test compares them
+version = "0.1.11"  # the same as project() in CMakeLists.txt; a test compares them
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-2.0-or-later"
