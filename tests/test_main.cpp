@@ -4185,6 +4185,33 @@ static void testArsenal() {
     assert(fitModel(gun, same) && same.poses[0].pos[0] == 1 && !fitModel(gun, odd));
 }
 
+// Two rooms, x above and below 0, that do not see each other.
+static void testSight() {
+    std::vector<uint8_t> b(124, 0);
+    std::memcpy(b.data(), "BSP2", 4);
+    auto put32 = [&](uint32_t v) { for (int k = 0; k < 4; k++) b.push_back(static_cast<uint8_t>(v >> (8 * k))); };
+    auto lump = [&](size_t i, const std::vector<uint32_t>& words) {
+        const uint32_t at = static_cast<uint32_t>(b.size()), len = static_cast<uint32_t>(words.size() * 4);
+        std::memcpy(&b[4 + i * 8], &at, 4), std::memcpy(&b[8 + i * 8], &len, 4);
+        for (const uint32_t w : words) put32(w);
+    };
+    lump(1, {0x3f800000, 0, 0, 0, 0});                                                      // the plane x = 0
+    lump(4, {0x00000201});                                                                  // leaf 1 sees itself, leaf 2 itself
+    lump(5, {0, static_cast<uint32_t>(-2), static_cast<uint32_t>(-3), 0, 0, 0, 0, 0, 0, 0, 0});
+    lump(10, {0, 0xffffffff, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+    qw::Sight s(b);
+    const float right[3] = {100, 0, 0}, left[3] = {-100, 0, 0}, half[3] = {50, 50, 50}, big[3] = {150, 50, 50};
+    assert(s.sees(left, half));  // nobody looked yet
+    s.look(right);
+    assert(s.sees(right, half) && !s.sees(left, half) && s.sees(left, big));
+    s.look(left);
+    assert(!s.sees(right, half) && s.sees(left, half));
+    b.resize(200);  // cut short: everything is seen
+    qw::Sight cut(b);
+    cut.look(right);
+    assert(cut.sees(left, half));
+}
+
 // BC7: every size is there, a slope and its transparency come back close to what they were, and the cache gives back what it was given.
 static void testTextureCache() {
     qw::Picture p{64, 16, {}};
@@ -4204,6 +4231,7 @@ static void testTextureCache() {
 
 int main() {
     testTextureCache();
+    testSight();
     {  // the logo: always onward, once around, slower in front than at its edge
         for (int p = 0; p < 360; p++) assert(qw::logoTurn(static_cast<float>(p + 1)) > qw::logoTurn(static_cast<float>(p)));
         assert(qw::logoTurn(0) == 0 && std::abs(qw::logoTurn(360) - 360) < 0.01f && qw::logoTurn(10) < 5 && qw::logoTurn(95) - qw::logoTurn(85) > 12);

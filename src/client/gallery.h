@@ -10,6 +10,7 @@
 
 #include "client/arsenal.h"
 #include "client/scene.h"
+#include "world/bsp.h"
 
 namespace qw {
 
@@ -24,6 +25,7 @@ struct Gallery {
     std::map<std::string, std::vector<WeaponSkin>> skins = {};  // of the arsenal, by weapon; "player": the bodies of r_playermodel
     std::set<std::string> have = {};  // "model|art" of the looks there are; Quake's own is always there
     std::map<std::string, int> same = {};  // of `have`: looks with nothing of their own for that model, and the one that stands in
+    Sight sight = {};                 // what is seen from each room
     bool vwep = false;                // the player shows the weapons in his hands too, one after the other
 };
 void galleryPlaces(const std::string& entities, Gallery& g);  // racks and areas from the entities of the map
@@ -39,7 +41,8 @@ struct GalleryPiece {
     const char *name = "", *english = "";  // of the thing itself, the same for all its looks
 };
 std::vector<GalleryPiece> galleryPieces(const Gallery& g);
-std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed = -1, const std::function<bool(const GalleryPiece&)>& inUse = {});
+std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed = -1, const std::function<bool(const GalleryPiece&)>& inUse = {},
+                                         const std::vector<GalleryPiece>* kept = nullptr);  // kept: galleryPieces, when the caller has them
 int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], const float forward[3]);  // which one a shot would hit, walls apart; -1 = none
 std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Classic", "QWNext", "nQuake" or the name of the skin
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g);  // what puts it in the game

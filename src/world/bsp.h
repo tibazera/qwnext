@@ -42,6 +42,23 @@ struct TextureAnim { std::vector<int32_t> own, other; };
 std::vector<TextureAnim> textureAnims(const std::vector<WorldTexture>& textures);
 int32_t animatedTexture(const TextureAnim& a, int32_t self, bool pressed, double time);
 
+// What can be seen from where, as the map's own list says. Of a BSP2 file (the museum); of any other, or without the list, everything.
+class Sight {
+public:
+    Sight() = default;
+    explicit Sight(const std::vector<uint8_t>& bsp);
+    void look(const float eye[3]);                                   // from here
+    bool sees(const float middle[3], const float half[3]) const;     // some part of the box may show
+
+private:
+    struct Node { float normal[3], dist; int32_t kids[2]; };         // below 0: leaf -1 - n
+    int32_t leafAt(const float p[3]) const;
+    std::vector<Node> nodes_;
+    std::vector<int32_t> lists_;                                     // by leaf, where its list starts in vis_; -1 none
+    std::vector<uint8_t> vis_, seen_;                                // seen_: by leaf; empty = all
+    int32_t from_ = -1;
+};
+
 using SkyTriangle = std::array<float, 9>;
 struct BspWorld;
 struct Lamp { float pos[3], normal[3], size; uint32_t rgb; };  // a light drawn in a wall's texture: 0xRRGGBB, half width of its halo

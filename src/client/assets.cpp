@@ -189,7 +189,9 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
         gallery.vwep = vfs_.read(kEmptyHands).has_value();
         gallery.have.clear(), gallery.same.clear();
         std::set<int> installed;
+        gallery.sight = {};
         if (const auto b = vfs_.read(map); b && b->size() >= 12) {
+            gallery.sight = Sight(*b);
             uint32_t at = 0, size = 0;
             std::memcpy(&at, &(*b)[4], 4), std::memcpy(&size, &(*b)[8], 4);
             if (at <= b->size() && size <= b->size() - at) galleryPlaces(std::string(b->begin() + at, b->begin() + at + size), gallery);

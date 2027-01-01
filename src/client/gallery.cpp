@@ -151,18 +151,21 @@ std::vector<GalleryPiece> galleryPieces(const Gallery& g) {
     return out;
 }
 
-std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed, const std::function<bool(const GalleryPiece&)>& inUse) {
+std::vector<SceneEntity> galleryEntities(double t, const Gallery& g, int aimed, const std::function<bool(const GalleryPiece&)>& inUse, const std::vector<GalleryPiece>* kept) {
     std::vector<SceneEntity> out;
-    const std::vector<GalleryPiece> pieces = galleryPieces(g);
+    const std::vector<GalleryPiece> own = kept ? std::vector<GalleryPiece>{} : galleryPieces(g);
+    const std::vector<GalleryPiece>& pieces = kept ? *kept : own;
+    constexpr float kHalf[3] = {72, 72, 72};
     for (size_t i = 0; i < pieces.size(); i++) {
         const GalleryPiece& p = pieces[i];
+        if (!g.sight.sees(p.at, kHalf)) continue;  // some 200 of them, and only a room or two in view
         SceneEntity e;
         e.model = p.model == kBolt && p.art == kArtNew ? kOwnBolt : p.model;
         e.art = p.art;
         e.skinnum = p.skin;
         std::copy_n(p.at, 3, e.origin);
         e.angles[1] = p.yaw;
-        e.number = kRdMaxEdicts + 17 * (1 + static_cast<int>(out.size()));  // one number each, all at the same moment of their animation
+        e.number = kRdMaxEdicts + 17 * (1 + static_cast<int>(i));  // one number each, all at the same moment of their animation
         const bool looked = static_cast<int>(i) == aimed;
         e.shell = looked ? 0xffffff : inUse && inUse(p) ? 0xff8a1e : -1;
         if (p.model == kPlayerModel) {  // stands for 6 s, then every frame it has, ten a second; in two colours

@@ -455,4 +455,77 @@ std::vector<Lamp> lamps(const BspWorld& w, const uint8_t* palette) {
     return out;
 }
 
+Sight::Sight(const std::vector<uint8_t>& bsp) {
+    Reader r{bsp};
+    if (bsp.size() < 4 + 15 * 8 || std::memcmp(bsp.data(), "BSP2", 4) != 0) return;
+    size_t at[15], len[15];
+    for (size_t i = 0; i < 15; i++) {
+        at[i] = r.u32(4 + i * 8), len[i] = r.u32(8 + i * 8);
+        if (at[i] > bsp.size() || len[i] > bsp.size() - at[i]) return;
+    }
+    const size_t planes = len[1] / 20, nodes = len[5] / 44, leaves = len[10] / 44;  // lumps: 1 planes, 4 what is seen, 5 nodes, 10 leaves
+    auto real = [&](size_t o) { float f; std::memcpy(&f, &bsp[o], 4); return f; };
+    if (!len[4] || !nodes || !leaves) return;
+    std::vector<Node> all(nodes);
+    for (size_t i = 0; i < nodes; i++) {
+        const size_t n = at[5] + i * 44, plane = r.u32(n);
+        if (plane >= planes) return;
+        for (size_t k = 0; k < 3; k++) all[i].normal[k] = real(at[1] + plane * 20 + k * 4);
+        all[i].dist = real(at[1] + plane * 20 + 12);
+        for (size_t k = 0; k < 2; k++) {
+            const int32_t kid = all[i].kids[k] = r.i32(n + 4 + k * 4);
+            if (kid >= 0 ? static_cast<size_t>(kid) <= i || static_cast<size_t>(kid) >= nodes : static_cast<size_t>(-1 - int64_t{kid}) >= leaves) return;  // children come later, so no walk is endless
+        }
+    }
+    for (size_t i = 0; i < leaves; i++) lists_.push_back(r.i32(at[10] + i * 44 + 4));
+    vis_.assign(bsp.begin() + static_cast<std::ptrdiff_t>(at[4]), bsp.begin() + static_cast<std::ptrdiff_t>(at[4] + len[4]));
+    nodes_ = std::move(all);
+}
+int32_t Sight::leafAt(const float p[3]) const {
+    int32_t n = 0;
+    while (n >= 0) {
+        const Node& k = nodes_[static_cast<size_t>(n)];
+        n = k.kids[p[0] * k.normal[0] + p[1] * k.normal[1] + p[2] * k.normal[2] < k.dist];
+    }
+    return -1 - n;
+}
+void Sight::look(const float eye[3]) {
+    if (nodes_.empty()) return;
+    const int32_t leaf = leafAt(eye);
+    if (leaf == from_) return;
+    from_ = leaf;
+    seen_.clear();
+    const int32_t list = lists_[static_cast<size_t>(leaf)];
+    if (!leaf || list < 0 || static_cast<size_t>(list) >= vis_.size()) return;  // in a wall: everything
+    std::vector<uint8_t> seen(lists_.size(), 0);
+    size_t i = static_cast<size_t>(list);
+    for (size_t at = 1; at < seen.size(); i++) {  // a bit for each leaf from 1 on; 0 is followed by how many bytes of zeros
+        if (i >= vis_.size()) return;
+        if (!vis_[i]) {
+            if (++i >= vis_.size() || !vis_[i]) return;
+            at += size_t{vis_[i]} * 8;
+        } else for (int b = 0; b < 8; b++, at++) if (at < seen.size()) seen[at] = vis_[i] >> b & 1;
+    }
+    seen_ = std::move(seen);
+}
+bool Sight::sees(const float middle[3], const float half[3]) const {
+    if (seen_.empty()) return true;
+    thread_local std::vector<int32_t> open;
+    open.assign(1, 0);
+    while (!open.empty()) {
+        const int32_t n = open.back();
+        open.pop_back();
+        if (n < 0) {
+            if (seen_[static_cast<size_t>(-1 - n)]) return true;
+            continue;
+        }
+        const Node& k = nodes_[static_cast<size_t>(n)];
+        float d = -k.dist, reach = 0;
+        for (size_t a = 0; a < 3; a++) d += middle[a] * k.normal[a], reach += half[a] * std::abs(k.normal[a]);
+        if (d >= -reach) open.push_back(k.kids[0]);
+        if (d <= reach) open.push_back(k.kids[1]);
+    }
+    return false;
+}
+
 }  // namespace qw

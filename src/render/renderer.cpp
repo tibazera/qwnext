@@ -172,6 +172,7 @@ struct Model {
     uint32_t vertsPerPose = 0, poses = 0, indices = 0;
     int texture = -1;  // index into modelTextures_
     float texSize[2] = {1, 1};
+    float low[3] = {}, high[3] = {};  // the box around it in every pose
     bool sprite = false;  // kMdlSpriteFlag: faces the camera, index 255 see-through, fullbright
 };
 
@@ -774,6 +775,9 @@ public:
             up->md.texSize[0] = static_cast<float>(m->skinWidth);
             up->md.texSize[1] = static_cast<float>(m->skinHeight);
             vertices = m->poses.size() * sizeof(WorldVertex);
+            for (int k = 0; k < 3; k++) up->md.low[k] = up->md.high[k] = m->poses[0].pos[k];
+            for (const MdlVertex& p : m->poses)
+                for (int k = 0; k < 3; k++) up->md.low[k] = std::min(up->md.low[k], p.pos[k]), up->md.high[k] = std::max(up->md.high[k], p.pos[k]);
         }
         const VkDeviceSize indices = index.size() * 4, picture = (vertices + indices + 15) / 16 * 16;
         up->staging = createBuffer(picture + rgba.size(), VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true);
@@ -2058,6 +2062,18 @@ private:
                      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         toSampled(opaque_.img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     }
+    // The whole box of a model is beyond one side of the picture (with some room, for its outline).
+    static bool outside(const Mat4& mvp, const Model& md) {
+        int beyond[4] = {};
+        for (int i = 0; i < 8; i++) {
+            const float p[3] = {i & 1 ? md.high[0] : md.low[0], i & 2 ? md.high[1] : md.low[1], i & 4 ? md.high[2] : md.low[2]};
+            float c[4];
+            for (size_t k = 0; k < 4; k++) c[k] = mvp[k] * p[0] + mvp[4 + k] * p[1] + mvp[8 + k] * p[2] + mvp[12 + k];
+            const float side = c[3] + 0.05f * std::abs(c[3]);
+            beyond[0] += c[0] < -side, beyond[1] += c[0] > side, beyond[2] += c[1] < -side, beyond[3] += c[1] > side;
+        }
+        return std::any_of(beyond, beyond + 4, [](int n) { return n == 8; });
+    }
     Mat4 clipOf(const Camera& cam, uint32_t w, uint32_t h) const {
         Mat4 m = viewProjection(cam, float(w) / float(h));
         for (int c = 0; c < 4; c++)
@@ -3283,6 +3299,7 @@ private:
                 if (e.stands == 3) facing.angles[1] = e.angles[1];
             }
             const Mat4 mvp = mul(m, entityMatrix(facing));
+            if (!md.sprite && !e.inHand && outside(mvp, md)) continue;
             std::memcpy(pc.mvp, mvp.data(), sizeof pc.mvp);
             pc.texSize[0] = md.texSize[0];
             pc.texSize[1] = md.texSize[1];
