@@ -1,6 +1,7 @@
 // Quake camera to a Vulkan clip-space matrix. Quake axes: x forward, y left, z up; angles in degrees
 // (pitch down positive, yaw left positive, roll). Vulkan clip: x right, y down, depth 0..1.
 #pragma once
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -18,9 +19,28 @@ struct Camera {
     bool wet = false;             // under water: effects outside it are the ones dimmed by its surface
 };
 
-// Where view k of n goes in a picture of w x h, as x y width height: the whole, two halves side by side, or four quarters.
-inline std::array<uint32_t, 4> viewPart(size_t k, size_t n, uint32_t w, uint32_t h) {
+// How a split screen is cut: side by side, one above the other (two views; four are always quarters), or the first view over
+// the whole picture with the others in small windows on top of it, one under the other from a corner.
+struct SplitLook {
+    enum Kind { Beside, Small, Above } kind = Beside;
+    bool left = false, top = false;  // the corner of the small windows
+    float size = 0.25f;              // of a small window, as a part of the picture
+};
+
+// Where view k of n goes in a picture of w x h, as x y width height.
+inline std::array<uint32_t, 4> viewPart(size_t k, size_t n, uint32_t w, uint32_t h, const SplitLook& look = {}) {
     if (n < 2 || w < 8 || h < 8) return {0, 0, w, h};
+    if (look.kind == SplitLook::Small) {
+        if (!k) return {0, 0, w, h};
+        const uint32_t edge = h / 50, room = (h - edge * static_cast<uint32_t>(n)) / static_cast<uint32_t>(n - 1);
+        const uint32_t ch = std::max(std::min(static_cast<uint32_t>(static_cast<float>(h) * std::clamp(look.size, 0.1f, 0.5f)), room), 1u), cw = std::max(static_cast<uint32_t>(static_cast<uint64_t>(ch) * w / h), 1u);
+        const uint32_t down = edge + static_cast<uint32_t>(k - 1) * (ch + edge);
+        return {look.left ? edge : w - edge - cw, look.top ? down : h - down - ch, cw, ch};
+    }
+    if (look.kind == SplitLook::Above && n == 2) {
+        const uint32_t gap = 1 + h / 720, ch = (h - gap) / 2;
+        return {0, k ? h - ch : 0, w, ch};
+    }
     const uint32_t gap = 1 + h / 720, cw = (w - gap) / 2, ch = n > 2 ? (h - gap) / 2 : h;
     return {k % 2 ? w - cw : 0, k / 2 ? h - ch : 0, cw, ch};
 }

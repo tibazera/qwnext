@@ -1030,6 +1030,16 @@ static void testViewParts() {
     assert((qw::viewPart(0, 1, 1920, 1080) == P{0, 0, 1920, 1080}));
     assert((qw::viewPart(0, 2, 1920, 1080) == P{0, 0, 959, 1080}) && (qw::viewPart(1, 2, 1920, 1080) == P{961, 0, 959, 1080}));
     assert((qw::viewPart(3, 4, 1920, 1080) == P{961, 541, 959, 539}) && (qw::viewPart(2, 3, 1920, 1080) == P{0, 541, 959, 539}));
+    qw::SplitLook how{qw::SplitLook::Above};
+    assert((qw::viewPart(0, 2, 1920, 1080, how) == P{0, 0, 1920, 539}) && (qw::viewPart(1, 2, 1920, 1080, how) == P{0, 541, 1920, 539}) && (qw::viewPart(1, 4, 1920, 1080, how) == P{961, 0, 959, 539}));
+    how = {qw::SplitLook::Small, false, true, 0.25f};
+    assert((qw::viewPart(0, 2, 1920, 1080, how) == P{0, 0, 1920, 1080}) && (qw::viewPart(1, 2, 1920, 1080, how) == P{1419, 21, 480, 270}) && (qw::viewPart(2, 4, 1920, 1080, how) == P{1419, 312, 480, 270}));
+    for (const bool left : {false, true})
+        for (const bool top : {false, true})
+            for (size_t k = 1; k < 4; k++) {  // however large, none leaves the picture or covers another
+                const P p = qw::viewPart(k, 4, 641, 361, {qw::SplitLook::Small, left, top, 0.5f}), q = qw::viewPart(k + 1, 5, 641, 361, {qw::SplitLook::Small, left, top, 0.5f});
+                assert(p[0] + p[2] <= 641 && p[1] + p[3] <= 361 && q[1] != p[1]);
+            }
     for (size_t k = 0; k < 4; k++) { const P p = qw::viewPart(k, 4, 641, 361); assert(p[0] + p[2] <= 641 && p[1] + p[3] <= 361); }
     for (const float d : {0.0f, 0.5f, 1.0f}) {  // the edge and the corner stay where they are; the middle grows; nothing passes the edge
         const qw::Wide w(d, 130);

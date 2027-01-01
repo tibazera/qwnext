@@ -134,7 +134,7 @@ public:
         Camera cam;
         std::vector<DrawEntity> entities;
     };
-    virtual void setViews(std::vector<View> others) = 0;
+    virtual void setViews(std::vector<View> others, const SplitLook& look = {}) = 0;
     virtual void* vkInstance() const = 0;  // VkInstance
     virtual bool attachSurface(uint64_t surface, std::string& err) = 0;  // VkSurfaceKHR
     virtual bool present(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t width, uint32_t height,

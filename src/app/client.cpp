@@ -925,6 +925,11 @@ int main(int argc, char** argv) {
         for (int k = 0; k < 3; k++) gun.origin[k] += rt[k] * off[0] - up[k] * off[1] + fw[k] * off[2];
     };
     std::vector<int> split;  // the slots of the other views, with cl_multiview
+    auto splitLook = [&] {  // cl_mvinset
+        const int how = cvarInt("cl_mvinset");
+        const std::string corner = cvar("cl_mvinset_corner").value_or("");
+        return qw::SplitLook{how == 1 ? qw::SplitLook::Small : how == 2 ? qw::SplitLook::Above : qw::SplitLook::Beside, corner.ends_with("left"), corner.starts_with("top"), std::clamp(cvarFloat("cl_mvinset_size"), 0.1f, 0.5f)};
+    };
     auto castHud = [&] { return castAsked.value_or(demo && !demo->live() ? cvarInt("hud_broadcast") >= 2 : casting && cvarInt("hud_broadcast") >= 1); };
     auto castWanted = [&] { return watching() && parser() && settings.showHud && (castHud() || splitCount() > 1); };
     auto powerSkin = [&](const char* n) { return qw::safeSkinName(cvar(n).value_or("")); };
@@ -5103,13 +5108,19 @@ int main(int argc, char** argv) {
                     seen.insert(seen.begin(), who);
                     for (size_t k = 0; k < seen.size(); k++) {
                         const auto at = static_cast<size_t>(seen[k]);
-                        const auto part = qw::viewPart(k, split.size() + 1, 1000, 1000);
-                        const auto share = [](uint32_t v) { return std::to_string(v / 10) + "." + std::to_string(v % 10) + "%"; };
+                        const qw::SplitLook how = splitLook();
+                        const auto wide = static_cast<uint32_t>(std::max(pw, 1)), high = static_cast<uint32_t>(std::max(ph, 1));
+                        const auto part = qw::viewPart(k, split.size() + 1, wide, high, how);
+                        const bool small = k && how.kind == qw::SplitLook::Small;
+                        const int caption = small && !cvarInt("cl_mvinsethud") ? 0 : cvarInt("cl_mvdisplayhud");
+                        const std::string look = std::string(small ? "small " : "") + (!caption ? "bare " : caption == 2 && (k || how.kind == qw::SplitLook::Beside) ? "high " : "") + (cvarInt("cl_mvinsetcrosshair") ? "aim" : "");
+                        const auto share = [](uint32_t v, uint32_t all) { return std::to_string(v * 100.0 / all) + "%"; };
                         static constexpr std::pair<int, const char*> kGuns[] = {{4096, "AXE"}, {1, "SG"}, {2, "SSG"}, {4, "NG"}, {8, "SNG"}, {16, "GL"}, {32, "RL"}, {64, "LG"}};
                         std::string gun;
                         for (const auto& [bit, name] : kGuns) if (ps.playerStats[at][10] == bit) gun = name;  // STAT_ACTIVEWEAPON
-                        cast.views.push_back({rows[at], gun, colorCss(qw::topOf(qw::playerColors(ps.players[at].userinfo))), share(part[0]), share(part[1]), share(part[2]), share(part[3])});
+                        cast.views.push_back({rows[at], gun, colorCss(qw::topOf(qw::playerColors(ps.players[at].userinfo))), share(part[0], wide), share(part[1], high), share(part[2], wide), share(part[3], high), look});
                     }
+                    if (const qw::SplitLook how = splitLook(); how.kind == qw::SplitLook::Small && !how.left) cast.off += "windows-right ";  // the frags give way
                     cast.teams.clear();
                     cast.mapImage.clear();
                     cast.heatImage.clear();
@@ -5907,7 +5918,7 @@ int main(int argc, char** argv) {
             nothing.origin[2] = 100000, nothing.angles[0] = -89;
             for (int k = 0; k < 3; k++) others.push_back({nothing, {}});
         }
-        r->setViews(std::move(others));
+        r->setViews(std::move(others), raceView ? qw::SplitLook{} : splitLook());
         qw::leaveOutAround(cam.origin, scene);
         if (xray) qw::xrayPlayers(scene, cam.origin, cvarFloat("gl_spec_xray_distance"));
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};

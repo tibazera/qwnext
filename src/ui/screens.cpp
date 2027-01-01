@@ -235,6 +235,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"cl_mvinset", "Small windows: one player fills the screen and the others stay in a corner over it. Four players side by side are four quarters."},
         {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
         {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
         {"viewer_follow", "Entering a server to watch: behind a player at once, with their HUD, or with the camera free as in ezQuake. Attack changes between the two."},
@@ -1141,7 +1142,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     if (auto v = hc.RegisterStruct<HudState::Cast::View>()) {
         using V = HudState::Cast::View;
         v.RegisterMember("p", &V::player);
-        for (const auto& [name, member] : {std::pair{"gun", &V::gun}, {"color", &V::color}, {"left", &V::left}, {"top", &V::top}, {"width", &V::width}, {"height", &V::height}})
+        for (const auto& [name, member] : {std::pair{"gun", &V::gun}, {"color", &V::color}, {"left", &V::left}, {"top", &V::top}, {"width", &V::width}, {"height", &V::height}, {"look", &V::look}})
             v.RegisterMember(name, member);
     }
     hc.RegisterArray<std::vector<HudState::Cast::View>>();
@@ -1750,6 +1751,12 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
             pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            pick("hud", "Split screen: how", "cl_mvinset", var("cl_mvinset"), {{"Side by side", "0"}, {"One above the other", "2"}, {"Small windows", "1"}}),
+            pick("hud", "Small windows: where", "cl_mvinset_corner", var("cl_mvinset_corner"), {{"Bottom right", "bottomright"}, {"Top right", "topright"}, {"Top left", "topleft"}, {"Bottom left", "bottomleft"}}),
+            pick("hud", "Small windows: size", "cl_mvinset_size", var("cl_mvinset_size"), {{"Small", "0.2"}, {"Normal", "0.25"}, {"Large", "0.33"}}),
+            pick("hud", "Player's name and health in each view", "cl_mvdisplayhud", var("cl_mvdisplayhud"), {{"Off", "0"}, {"At the bottom", "1"}, {"At the top", "2"}}),
+            toggle("hud", "The same in the small windows", "cl_mvinsethud", var("cl_mvinsethud") != "0", "On", "Off"),
+            toggle("hud", "Crosshair in each view", "cl_mvinsetcrosshair", var("cl_mvinsetcrosshair") != "0", "On", "Off"),
             pick("hud", "Watching a server starts", "viewer_follow", var("viewer_follow"), {{"Behind a player", "1"}, {"Free camera", "0"}}),
             pick("hud", "Buttons over a demo or a broadcast", "viewer_panel", var("viewer_panel"), {{"Never", "0"}, {"On mouse move", "1"}, {"Always", "2"}}),
             pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
@@ -2288,7 +2295,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"chat", "Whose messages you see", {"msg_filter", "ignore_opponents", "ignore_spec", "ignore_qtv", "ignore_qizmo_spec", "ignore_flood", "ignore_flood_duration"}},
             {"chat", "On the screen", {"con_notifytime", "_con_notifylines", "con_timestamps", "scr_coloredtext", "ignore_no_weapon", "ignore_not_enough_ammo"}},
             {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
-            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "mvd_autotrack_lockteam", "cl_multiview", "gl_spec_xray"}},
+            {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "mvd_autotrack_lockteam", "gl_spec_xray"}},
+            {"assistir", "Split screen", {"cl_multiview", "cl_mvinset", "cl_mvinset_corner", "cl_mvinset_size", "cl_mvdisplayhud", "cl_mvinsethud", "cl_mvinsetcrosshair"}},
             {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},

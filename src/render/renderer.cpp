@@ -1104,7 +1104,7 @@ public:
         uiTextures_[handle] = UiTexture{};
     }
 
-    void setViews(std::vector<View> others) override { views_ = std::move(others); if (views_.size() > 3) views_.resize(3); }
+    void setViews(std::vector<View> others, const SplitLook& look) override { splitLook_ = look; views_ = std::move(others); if (views_.size() > 3) views_.resize(3); }
     void* vkInstance() const override { return instance_; }
 
     bool attachSurface(uint64_t surface, std::string& err) override {
@@ -2624,7 +2624,7 @@ private:
         vkCmdBindDescriptorSets(cmd_, VK_PIPELINE_BIND_POINT_GRAPHICS, fxLayout_, 0, 1, &depthSet_, 0, nullptr);
         const VkDeviceSize zero = 0;
         vkCmdBindVertexBuffers(cmd_, 0, 1, &fxBuf_.buf, &zero);
-        eachView(cam, {}, w, h, [&](const Camera& c, const auto&, uint32_t vw, uint32_t vh) { drawFxOf(c, vw, vh, hdr); });
+        eachView(cam, {}, w, h, [&](const Camera& c, const auto&, uint32_t vw, uint32_t vh) { drawFxOf(c, vw, vh, hdr); }, true);
         if (overlay && !overlay->draws.empty() && !solidIn(overlay)) drawOverlay(*overlay, w, h);
         vkCmdEndRendering(cmd_);
         imageBarrier(depth_.img, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL,
@@ -2658,13 +2658,30 @@ private:
 
     // Runs draw(camera, entities, width, height) for each view, with setView moved to its part of the picture.
     template <class F>
-    void eachView(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, const F& draw) {
+    void eachView(const Camera& cam, const std::vector<DrawEntity>& entities, uint32_t w, uint32_t h, const F& draw, bool over = false) {  // over: a second pass on the same picture
         for (viewAt_ = 0; viewAt_ <= views_.size(); viewAt_++) {
-            const auto [x, y, pw, ph] = viewPart(viewAt_, views_.size() + 1, w, h);
+            const auto [x, y, pw, ph] = viewPart(viewAt_, views_.size() + 1, w, h, splitLook_);
             Camera c = viewAt_ ? views_[viewAt_ - 1].cam : cam;
             if (!views_.empty()) c.fovX = partFov(c.fovX, float(w) / float(h), float(pw) / float(ph));
             partX_ = x, partY_ = y;
             setView(pw, ph);
+            const bool small = splitLook_.kind == SplitLook::Small && !views_.empty();
+            if (small && over && !viewAt_) {  // the small windows are there already: around them, in three pieces
+                const auto a = viewPart(1, views_.size() + 1, w, h, splitLook_), b = viewPart(views_.size(), views_.size() + 1, w, h, splitLook_);
+                const uint32_t top = std::min(a[1], b[1]), end = std::max(a[1], b[1]) + a[3];
+                for (const VkRect2D& r : {VkRect2D{{int32_t(splitLook_.left ? a[0] + a[2] : 0), 0}, {splitLook_.left ? w - a[0] - a[2] : a[0], h}}, VkRect2D{{int32_t(splitLook_.left ? 0 : a[0]), 0}, {splitLook_.left ? a[0] + a[2] : w - a[0], top}},
+                                          VkRect2D{{int32_t(splitLook_.left ? 0 : a[0]), int32_t(end)}, {splitLook_.left ? a[0] + a[2] : w - a[0], h - end}}}) {
+                    vkCmdSetScissor(cmd_, 0, 1, &r);
+                    draw(c, entities, pw, ph);
+                }
+                continue;
+            }
+            if (small && !over && viewAt_) {  // on top of the first view
+                VkClearAttachment none[2] = {{VK_IMAGE_ASPECT_DEPTH_BIT, 0, {}}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, {}}};
+                none[0].clearValue.depthStencil = {1, 0};
+                const VkClearRect at{{{int32_t(x), int32_t(y)}, {pw, ph}}, 0, 1};
+                vkCmdClearAttachments(cmd_, 2, none, 1, &at);
+            }
             draw(c, viewAt_ ? views_[viewAt_ - 1].entities : entities, pw, ph);
         }
         viewAt_ = 0;
@@ -3368,6 +3385,7 @@ private:
     }
 
     std::vector<View> views_;                  // setViews
+    SplitLook splitLook_;
     size_t viewAt_ = 0;                        // the one being drawn, 0 = the camera of the frame
     uint32_t partX_ = 0, partY_ = 0;           // where its part of the picture begins
     std::vector<std::function<void()>> cleanup_;  // device-lifetime objects, destroyed in reverse order

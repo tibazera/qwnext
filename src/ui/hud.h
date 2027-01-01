@@ -68,6 +68,7 @@ struct HudState {
         struct View {  // cl_multiview: the caption of one view
             Player player;
             std::string gun, color, left, top, width, height;  // its part of the screen, in percent
+            std::string look;  // classes: small (a window over the first view), bare (no caption), high (caption at the top), aim (a crosshair)
             bool operator==(const View&) const = default;
         };
         std::vector<View> views;

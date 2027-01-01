@@ -2,6 +2,12 @@
 
 What is new in each version, newest first. The client updates itself: `tools/release.sh` publishes the part of the version.
 
+## Unreleased
+
+**New**
+
+- Split screen in demos and QTV: two players one above the other, or one on the whole screen with up to three small windows in the corner you choose. The name and health of each view can go to the top or away, and each view can have a crosshair. In Settings, Watch and demos.
+
 ## 0.1.10
 
 **New**
