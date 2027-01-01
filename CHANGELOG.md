@@ -6,6 +6,8 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **New**
 
+- Tab in the console shows the value of each name it finds, and the default of those you changed.
+- The picture of the map behind the console, and a mouse that walks instead of looking up and down (`freelook 0`), for who wants them. Both in Settings.
 - Split screen in demos and QTV: two players one above the other, or one on the whole screen with up to three small windows in the corner you choose. The name and health of each view can go to the top or away, and each view can have a crosshair. In Settings, Watch and demos.
 - Who holds the map, in demos and QTV: a bar with the part of each team, and one for each important item. In the broadcast HUD and in ezQuake's, in a duel too. Off until you turn it on in Settings, Watch and demos, Broadcast.
 

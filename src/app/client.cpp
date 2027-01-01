@@ -353,6 +353,7 @@ int main(int argc, char** argv) {
         uint8_t tapped = 0;  // jump or attack pressed since the last frame, even if already released (a wheel notch)
         bool walk = false, strafe = false;  // +speed: the other pace; +strafe: turning goes sideways
         float slide = 0;                    // the mouse, with +strafe
+        float pace = 0;                     // the mouse up and down, with freelook 0
         bool left = false, right = false, lookup = false, lookdown = false;  // turning with keys
         uint8_t impulse = 0, after = 0;  // after: the impulse of the next frame
         bool swimUp = false;  // jump, held under water
@@ -3948,7 +3949,18 @@ int main(int argc, char** argv) {
                             if (f.size() > 4 && f.ends_with(".bsp") && f.rfind("b_", 0) != 0) names.push_back(f.substr(0, f.size() - 4));
                     std::sort(names.begin(), names.end());
                     names.erase(std::unique(names.begin(), names.end()), names.end());
-                    console.complete(names);
+                    const int format = cvarInt("con_completion_format");  // 1 value and default, 2 value, 3 default, 4 the default of a changed one, 5 no values
+                    if (!format) { console.complete(names); continue; }
+                    console.complete(names, [&](const std::string& n) {
+                        const auto value = cvar(n);
+                        const auto it = qw::scriptDefaults().find(n);
+                        const bool known = it != qw::scriptDefaults().end(), changed = value && known && *value != it->second;
+                        std::string line = (changed ? "&cfb4" : "&c8cf") + n + "&r";
+                        if (!value || format == 5 || n.find("password") != std::string::npos) return line;
+                        if (format != 3) line += "  \"" + *value + "\"";
+                        if (known && (format == 1 || format == 3 || (format == 4 && changed))) line += "  (" + it->second + ")";
+                        return line;
+                    });
                 }
                 continue;
             }
@@ -4143,7 +4155,9 @@ int main(int argc, char** argv) {
             // a move is sent some 77 times a second, not every frame: what the mouse did since the last one counts
             play.slide = play.strafe ? play.slide * static_cast<float>(std::max(0.0, 1 - dt * 77)) + d.x * cvarFloat("m_side") : 0;
             if (d.x != 0 && !play.strafe) play.angles[1] = std::fmod(play.angles[1] - d.x * settings.mYaw, 360.0f);
-            if (d.y != 0) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));  // cl_minpitch / cl_maxpitch
+            const bool walks = !cvarInt("freelook") && playing();  // up and down walks, as the first mice did
+            play.pace = walks ? play.pace * static_cast<float>(std::max(0.0, 1 - dt * 77)) - d.y * cvarFloat("m_forward") : 0;
+            if (d.y != 0 && !walks) play.angles[0] = std::clamp(play.angles[0] + d.y * (settings.invertMouse ? -settings.mPitch : settings.mPitch), pitchLimit("minpitch", -70), pitchLimit("maxpitch", 80));  // cl_minpitch / cl_maxpitch
         }
 
         if (selftest > 0 && badQueue.empty() && badCurrent.empty() && !goodPending) {  // scripted checks (good source)
@@ -4266,7 +4280,7 @@ int main(int argc, char** argv) {
         auto keys = [&](qw::Usercmd& c) {
             // cl_forwardspeed/sidespeed/upspeed: 400 with cl_run (always run), else 200
             const auto speed = [&](const char* n) { return std::clamp(cvarInt(n), 0, 4000) / (settings.alwaysRun != play.walk ? 1 : 2); };
-            c.forward = static_cast<int16_t>((play.forward ? speed("cl_forwardspeed") : 0) - (play.back ? speed("cl_backspeed") : 0));
+            c.forward = static_cast<int16_t>(std::clamp(static_cast<float>((play.forward ? speed("cl_forwardspeed") : 0) - (play.back ? speed("cl_backspeed") : 0)) + play.pace, -32000.f, 32000.f));
             c.side = static_cast<int16_t>(std::clamp(static_cast<float>(qw::sideOf(play.moveleft || (play.strafe && play.left), play.moveright || (play.strafe && play.right), play.rightLast, cvarInt("cl_socd")) * speed("cl_sidespeed")) + play.slide, -4000.0f, 4000.0f));
             c.up = static_cast<int16_t>(((play.moveup || play.swimUp || (flying && play.jump)) - play.movedown) * speed("cl_upspeed"));
         };

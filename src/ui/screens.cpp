@@ -236,6 +236,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
         {"hud_teamholdbar_show", "In demos and QTV, with the broadcast HUD or ezQuake's: a place is of the team that passed there last, for ten seconds. In a duel, of the player."},
+        {"freelook", "Walking: the mouse only turns; pushing it forward or back walks, as in the first years of Quake."},
         {"cl_mvinset", "Small windows: one player fills the screen and the others stay in a corner over it. Four players side by side are four quarters."},
         {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
         {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
@@ -542,6 +543,7 @@ struct Screens::Impl {
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
     std::string conText;  // con_textsize in use
+    std::string conBack;  // the picture behind the console
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
     bool scores = false;
@@ -1415,6 +1417,14 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         m.conText = size;
         if (Rml::Element* con = m.conDoc->GetElementById("con")) con->SetProperty("font-size", std::to_string(15 * std::clamp(qw::realOf(size.c_str()), 50.0f, 300.0f) / 100) + "dp");
     }
+    if (console.open) {  // scr_conback 2: the map being played, behind the text
+        const std::string shot = var("scr_conback") == "2" && hud ? m.shotOf(std::filesystem::path(hud->map).stem().string()) : "";
+        if (shot != m.conBack)
+            if (Rml::Element* back = m.conDoc->GetElementById("back")) {
+                m.conBack = shot;
+                back->SetInnerRML(shot.empty() ? "" : "<img src=\"" + shot + "\"/>");
+            }
+    }
      if (m.page == "settings" && m.optsDue()) {
        const std::string pictures = var("hud_pictures"), crossImage = var("crosshairimage");
        const bool desk = var("vid_usedesktopres") != "0";  // the fullscreen mode is the desktop's
@@ -1942,6 +1952,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Time of day", "scr_clock", settings.showClock ? "1; scr_clock_place " + var("scr_clock_place") : "0", {{"Off", "0"}, {"Beside the FPS", "1; scr_clock_place fps"}, {"Top left", "1; scr_clock_place topleft"},
                  {"Top right", "1; scr_clock_place topright"}, {"Bottom left", "1; scr_clock_place bottomleft"}, {"Bottom right", "1; scr_clock_place bottomright"}}),
             toggle("controles", "Always run", "cl_run", settings.alwaysRun, "On", "Off"),
+            pick("controles", "Mouse up and down does", "freelook", var("freelook"), {{"Looks", "1"}, {"Walks", "0"}}),
             toggle("controles", "Invert mouse", "invertmouse", settings.invertMouse, "On", "Off"),
             toggle("controles", "Windows key while playing", "sys_disablewinkeys", var("sys_disablewinkeys") != "0", "Blocked", "Works"),
             pick("controles", "Weapon keys", "cl_weaponpreselect", var("cl_weaponpreselect"), {{"Switch at once", "0"}, {"With the shot", "1"}, {"At once if firing", "2"}, {"Shot, only 1on1", "3"}, {"1on1, or if firing", "4"}}),
@@ -1978,6 +1989,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Silence", "msg_filter", var("msg_filter"), {{"Off", "0"}, {"Only my team talks", "1"}, {"Nobody talks", "3"}, {"Hide my team", "2"}}),
             toggle("interface", "Messages of who watches through a proxy", "ignore_qizmo_spec", var("ignore_qizmo_spec") != "0", "Hidden", "Shown"),
             pick("interface", "Console opens", "scr_conspeed", var("scr_conspeed"), {{"At once", "9999"}, {"Sliding, fast", "1400"}, {"Sliding, slow", "500"}}),
+            pick("interface", "Picture of the map behind the console", "scr_conback", var("scr_conback") == "2" ? "2" : "1", {{"Off", "1"}, {"On", "2"}}),
+            pick("interface", "Names that Tab finds in the console", "con_completion_format", var("con_completion_format"), {{"Names only", "0"}, {"With their values", "2"}, {"And the default, if changed", "4"}, {"And the default, always", "1"}}),
             pick("interface", "Size of the console letters", "con_textsize", var("con_textsize"), {{"Small", "80"}, {"Normal", "100"}, {"Large", "130"}, {"Huge", "170"}}),
 #ifndef _WIN32  // Windows hands out its shortest, 10 ms, whatever is asked
             pick("som", "Sound reaches you", "s_desiredsamples", var("s_desiredsamples"), {{"As the system asks", "0"}, {"Soonest", "128"}, {"Soon", "256"}, {"Safer", "1024"}}),
@@ -2258,7 +2271,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         static const std::vector<Block> kBlocks = {
             {"cfgs", "From another Quake, or from the start", {"cfg_import", "cfg_reset undo", "cfg_reset", "exec", "*"}},
             {"jogador", "", {"name", "team", "color", "skin", "cl_fakename", "cl_fakename_suffix", "*"}},
-            {"controles", "Mouse", {"sensitivity", "invertmouse", "m_yaw", "m_pitch", "m_accel", "mouse_test", "m_hz"}},
+            {"controles", "Mouse", {"sensitivity", "invertmouse", "freelook", "m_yaw", "m_pitch", "m_accel", "mouse_test", "m_hz"}},
             {"controles", "Moving", {"cl_run", "+forward", "+back", "+moveleft", "+moveright", "+jump", "+speed", "+moveup", "+movedown"}},
             {"controles", "Weapons", {"+attack", "impulse 1", "impulse 2", "impulse 3", "impulse 4", "impulse 5", "impulse 6", "impulse 7", "impulse 8", "impulse 10", "impulse 12", "+zoom", "cl_weaponpreselect", "cl_weaponhide", "cl_weaponhide_axe", "w_switch"}},
             {"controles", "Talking, and the match", {"messagemode", "messagemode2", "+showscores", "ready", "break", "pause", "kill", "reconnect", "disconnect", "quit", "screenshot", "toggleconsole", "mutesound"}},
@@ -2313,7 +2326,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
             {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
-            {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "cl_savehistory"}},
+            {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
             {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cl_update", "update", "repair"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};

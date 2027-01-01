@@ -7,6 +7,8 @@
 /* Drop-down console (` key). Newest line at the bottom, input line under it. */
 #con { position: absolute; left: 0; right: 0; top: 0; height: 45%; background-color: #070a0ef2;
        border-bottom: 2dp #28aae6; font-size: 15dp; }
+#back { position: absolute; left: 0; right: 0; top: 0; bottom: 0; overflow: hidden; display: flex; align-items: center; }
+#back img { display: block; width: 100%; opacity: 0.28; }
 #log { position: absolute; left: 12dp; right: 12dp; top: 8dp; bottom: 2.3em; overflow-y: auto; }
 scrollbarvertical { width: 6dp; }
 scrollbarvertical sliderbar { background-color: #2a3442; }
@@ -16,6 +18,7 @@ scrollbarvertical sliderbar { background-color: #2a3442; }
 </head>
 <body data-model="console">
 <div id="con">
+  <div id="back"></div>
   <div id="log"><div class="ln" data-for="l : lines"><span data-for="r : l"><span data-style-color="r.css">{{ r.text }}</span></span></div></div>
   <div id="in"><span class="accent">] </span>{{ input }}<span class="accent">|</span>{{ after }}</div>
 </div>

@@ -67,7 +67,7 @@ std::string Console::submit() {
     return line;
 }
 
-void Console::complete(const std::vector<std::string>& names) {
+void Console::complete(const std::vector<std::string>& names, const std::function<std::string(const std::string&)>& tell) {
     if (after) return;
     const size_t space = input.rfind(' ');
     const std::string before = space == std::string::npos ? "" : input.substr(0, space + 1), word = input.substr(before.size());
@@ -80,6 +80,7 @@ void Console::complete(const std::vector<std::string>& names) {
         while (h.compare(0, common.size(), common) != 0) common.pop_back();
     if (hits.size() == 1) input = before + common + " ";
     else if (common.size() > word.size()) input = before + common;
+    else if (tell && hits.size() <= 20) for (const std::string& h : hits) print("  " + tell(h));
     else {
         std::string all;
         for (size_t i = 0; i < hits.size() && i < 60; ++i) all += (all.empty() ? "" : "  ") + hits[i];

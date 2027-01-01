@@ -44,7 +44,8 @@ public:
     void historyDown();
     // Tab on the last word, with the cursor at the end: extends it to the longest common prefix of the matching names (a space after a single
     // match); when that adds nothing and several match, prints them.
-    void complete(const std::vector<std::string>& names);
+    // TELL writes the line of one of several that fit, its value and all; "" = names only. With more than 20 it is names anyway.
+    void complete(const std::vector<std::string>& names, const std::function<std::string(const std::string&)>& tell = nullptr);
 
     static std::vector<std::string> split(const std::string& line);
     static bool isChat(const std::string& line, int mode, const std::function<bool(const std::string&)>& known);

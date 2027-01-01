@@ -1956,6 +1956,9 @@ static void testConsole() {
     const size_t before = c.lines().size();
     c.complete(names);
     assert(c.input == "f" && c.lines().size() == before + 1 && c.lines().back() == "fov  fullscreen  fps");
+    c.input = "f";
+    c.complete(names, [](const std::string& n) { return n + "=1"; });
+    assert(c.input == "f" && c.lines().size() == before + 4 && c.lines().back() == "  fps=1");
     c.input = "x";
     c.complete(names);
     assert(c.input == "x");
