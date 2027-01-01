@@ -11,7 +11,7 @@
 #include "render/renderer.h"
 #include "client/arsenal.h"
 #include "client/console.h"
-#include "client/league.h"
+#include "client/league_account.h"
 #include "client/pacing.h"
 #include "client/settings.h"
 #include "client/textures.h"
@@ -38,6 +38,15 @@ struct JumpCourse {
 struct LeagueView {
     LeagueNews news;
     std::string mode, region, state, join, note;
+    // The account. step: "out", "idle", "search", "ready", "maps", "server" or "play"; busy: what is on its way, "" for nothing.
+    struct Mode { std::string id, title; bool on = false; bool operator==(const Mode&) const = default; };
+    struct Map { std::string name, picks, bans, shot; int mine = 0; bool operator==(const Map&) const = default; };
+    std::string step = "out", busy, who, pass, me, rating, home, cap, clock, what, left;  // who, pass: as typed, pass already in dots
+    int field = 0;  // 1 who, 2 pass: where the keys go
+    bool quick = false, accepted = false;
+    std::vector<Mode> modes;
+    std::vector<LeagueSeat> seats;
+    std::vector<Map> pool;
 };
 struct JumpRun { std::string place, time, gap, date, top, cmd; bool operator==(const JumpRun&) const = default; };
 

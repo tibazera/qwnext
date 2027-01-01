@@ -13,6 +13,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 
 **New**
 
+- QWLeague inside the game: sign in with your e-mail and password, or with Google or Discord, and search for a match without leaving the menu. Choose ranked or quick play, the modes, where you play from and the highest ping. When a match is found the page opens with a sound: accept, pick and ban maps, and the game joins the server by itself. Your password is never saved, only the session, outside the game folder. Google and Discord finish in your browser, which opens only when you click their button. Friends, chat, teams and tournaments are still on the site.
 - If the game stops for 3 seconds or more, `freeze.txt`, in the folder of your configs, says when and what it was doing. Send it with your report.
 
 ## 0.1.11

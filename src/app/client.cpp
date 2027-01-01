@@ -251,6 +251,22 @@ int main(int argc, char** argv) {
     qw::LeagueJoin leagueMatch, leagueFound;  // the match being played: its token goes to its server only, and never to a file; and the one copied from the site
     bool leagueAsked = false;                 // the address was copied from here: a match line may come by the clipboard
     std::string leagueNote;
+    // The account. A test may put a site of its own at 127.0.0.1 in its place; the session of the player is not touched then.
+    const char* const leagueTest = selftest > 0 || !pageName.empty() ? std::getenv("QWNEXT_LEAGUE_TEST") : nullptr;
+    const std::string leagueSite = leagueTest ? leagueTest : "https://qwleague.com";
+    const auto leagueFile = [&]() -> std::string {  // outside the game's folder: people give copies of that one
+        if (leagueTest) return configPath + ".league";
+        char* p = SDL_GetPrefPath(nullptr, "qwnext");
+        const std::string at = p ? std::string(p) + "league.session" : "";
+        SDL_free(p);
+        return at;
+    };
+    qw::LeagueAccount account(leagueSite, [leagueSite](std::function<bool()> stop) { return qw::webSite(leagueSite, std::move(stop)); }, leagueFile(), qw::measurePings);
+    std::string leagueWho, leaguePass;  // typed on the page
+    int leagueField = 1;
+    unsigned accountSeen = 0;
+    qw::LeagueState accountNow;
+    struct { int id = 0, told = 0, tries = 0; double at = 0; } leagueEnter;  // the match entered, and the one told of
     struct Leave { ~Leave() { leaving = true; } } leave;  // goes before the updater, which waits for its thread
     bool updateAsked = false, updateHidden = false, updateNow = false, updateFailed = false;  // hidden: Later; now: Restart now
     qw::Updater::State updateSeen = qw::Updater::State::Idle;
@@ -830,7 +846,7 @@ int main(int argc, char** argv) {
         {"gl_part_explosions", "fx_explosions"}, {"gl_part_trails", "fx_trails"}, {"gl_part_gunshots", "fx_impacts"},
         {"gl_part_blood", "fx_blood"}, {"gl_part_telesplash", "fx_teleports"}, {"gl_lightning", "fx_lightning"}};
     static const std::vector<std::string> kCommands = {
-        "league", "league_open", "league_list", "league_demo", "league_join",
+        "league", "league_open", "league_list", "league_demo", "league_join", "league_login", "league_logout", "league_field", "league_want", "league_pool", "league_home", "league_cap", "league_search", "league_leave", "league_accept", "league_decline", "league_vote", "league_enter",
         "ready", "notready", "break", "kill",
         "qtvplay", "qtvreconnect", "set_alias_str", "set_bind_str", "ignore_id", "unignore_id", "broadcast", "demo_capture", "viewer_auto", "viewer_split", "viewer_hud", "viewer_pause", "demo_viewer_next", "demo_viewer_prev", "unignoreall", "unignoreall_team", "aliasedit", "bindedit", "cvaredit", "togglehud", "move", "hud_fps_min_reset", "cfg_save", "cfg_load", "cfg_import", "describe", "serverexec", "demo_jump_status", "demo_jump_mark", "macrolist", "find", "find_and_follow", "cam_pos", "cam_angles", "eval", "set_eval", "clipboard", "cmdlist_re", "cvarlist_re", "unalias_re", "unset_re", "cvar_reset_re", "sizeup", "sizedown", "dns", "connectbr", "observebr",
         "play", "playvol", "stopsound", "mutesound", "trackkiller", "trackteam", "set_ex", "set_ex2", "centerview", "user", "version", "cvarlist", "vid_restart", "s_restart", "menu_main", "menu_slist", "menu_demos", "menu_options", "menu_quit",
@@ -1516,6 +1532,79 @@ int main(int argc, char** argv) {
         console.print("QWLeague: joining " + j.server);
         runCommand({"connect", j.server});
         joinAsSpectator.reset();
+    };
+    const auto enterLeague = [&] {  // the match that the account says is ours
+        const qw::LeagueMatch& m = accountNow.match;
+        if (m.stage != qw::LeagueMatch::On || m.join.server.empty() || m.join.token.empty()) return;
+        if (leagueEnter.id != m.id) leagueEnter.id = m.id, leagueEnter.tries = 0;
+        qw::LeagueJoin j = m.join;
+        if (leagueEnter.tries++ > 0) j.proxy.clear();  // the proxy may be what is down
+        leagueEnter.at = qw::leagueClock();
+        menu.open = false;
+        joinLeague(j);
+    };
+    const auto leagueFrame = [&] {  // whatever is on the screen: a match found does not wait
+        if (const std::string url = account.takeUrl(); !url.empty() && !leagueTest && !SDL_OpenURL(url.c_str())) leagueNote = "The browser did not open.";  // Google and Discord take a password nowhere else; only after the player's click
+        else if (!url.empty() && leagueTest) {  // the site of the test plays the browser's part too
+            static std::future<bool> browser;
+            browser = std::async(std::launch::async, [url] { return runHidden({"curl", "-s", "-m", "20", url}); });
+        }
+        if (accountSeen != account.changes()) accountSeen = account.changes(), accountNow = account.state();
+        const qw::LeagueMatch& m = accountNow.match;
+        if (accountNow.phase != qw::LeagueState::Found) return;
+        if (m.stage == qw::LeagueMatch::Ready && leagueEnter.told != m.id) {
+            leagueEnter.told = m.id;
+            console.print("QWLeague: a match was found. Accept it on the QWLeague page.");
+            if (cvarInt("league_alert")) {
+                static const float here[3] = {0, 0, 0};
+                if (const qw::Wav* w = wav("misc/talk.wav")) mixer.start(-1, 0, w, 1, 0, here);
+                SDL_FlashWindow(win, SDL_FLASH_UNTIL_FOCUSED);
+                console.open = false, menu.open = true;
+                screens->setPage("league");
+            }
+        }
+        // in by itself when it was accepted here; again when the way failed, a few times
+        if (m.stage == qw::LeagueMatch::On && m.seenEarly && !session && (leagueEnter.id != m.id || (leagueEnter.tries < 3 && qw::leagueClock() - leagueEnter.at > 10))) enterLeague();
+        else if (m.stage == qw::LeagueMatch::On && m.seenEarly && leagueEnter.id != m.id) enterLeague();
+    };
+    const auto leagueShown = [&](qw::LeagueView& v) {  // the account's part of the page
+        const qw::LeagueState& s = accountNow;
+        const qw::LeagueMatch& m = s.match;
+        const bool found = s.phase == qw::LeagueState::Found;
+        v.step = !s.signedIn ? "out" : s.phase == qw::LeagueState::Searching ? "search" : !found ? "idle" : m.stage == qw::LeagueMatch::Ready ? "ready" : m.stage == qw::LeagueMatch::Maps ? "maps"
+               : m.stage == qw::LeagueMatch::On ? "play" : "server";
+        v.busy = s.busy;
+        if (v.note.empty()) v.note = s.note;
+        if (v.note.empty() && s.away && s.signedIn) v.note = "QWLeague did not answer. It is asked again in a few seconds.";
+        v.who = leagueWho, v.field = leagueField;
+        for (const char c : leaguePass) if ((static_cast<unsigned char>(c) & 0xC0) != 0x80) v.pass += "\xe2\x80\xa2";
+        v.me = s.me.name, v.rating = s.me.rating > 0 ? std::to_string(s.me.rating) : "", v.home = s.me.home, v.cap = std::to_string(s.me.cap);
+        v.quick = cvarInt("league_quick") != 0;
+        const std::string on = ' ' + cvar("league_modes").value_or("") + ' ';
+        for (const auto& [id, title] : {std::pair{"1on1", "1on1"}, {"aim", "Aim"}, {"2on2", "2on2"}, {"4on4", "4on4"}, {"4on4x", "4on4 X"}})
+            if (!v.quick || qw::leagueQuick(id)) v.modes.push_back({id, title, on.find(std::string(" ") + id + ' ') != std::string::npos});
+        const double t = s.phase == qw::LeagueState::Searching ? qw::leagueClock() - s.since : m.until > 0 ? m.until - qw::leagueClock() : -1;
+        if (t >= 0) {
+            char b[16];
+            std::snprintf(b, sizeof b, "%d:%02d", static_cast<int>(t) / 60 % 1000, static_cast<int>(t) % 60);
+            v.clock = b;
+        }
+        if (s.phase == qw::LeagueState::Searching) for (const std::string& mode : s.modes) v.what += (v.what.empty() ? "" : ", ") + mode;
+        else if (m.stage == qw::LeagueMatch::On || m.stage == qw::LeagueMatch::Server) for (const std::string& map : m.maps) v.what += (v.what.empty() ? "" : ", ") + map;
+        else v.what = m.mode;
+        if (!found) return;
+        int picked = 0, banned = 0;
+        for (const qw::LeagueMap& p : m.pool) {
+            v.pool.push_back({p.name, std::to_string(p.picks), std::to_string(p.bans), "", p.mine});
+            picked += p.mine > 0, banned += p.mine < 0;
+        }
+        v.left = std::to_string(std::max(0, m.picks - picked)) + " / " + std::to_string(std::max(0, m.bans - banned));
+        v.seats = m.seats;
+        for (const qw::LeagueSeat& p : m.seats) v.accepted = v.accepted || (p.me && p.ready);
+    };
+    const auto leagueSignIn = [&] {
+        if (leagueWho.empty() || leaguePass.empty()) { leagueField = leagueWho.empty() ? 1 : 2; return; }
+        account.signIn(leagueWho, leaguePass);
     };
     runCommand = [&](const std::vector<std::string>& w) {
         if (w.empty()) return;
@@ -2530,6 +2619,43 @@ int main(int argc, char** argv) {
             leagueAsked = true;
             leagueNote = SDL_SetClipboardText(url.c_str()) ? "Address copied. Paste it in your browser." : "Could not copy the address.";
         }
+        else if (c == "league_login") {  // league_login [google|discord|stop]: with what is typed on the page, or in the browser
+            leagueNote.clear();
+            if (w.size() == 1) leagueSignIn();
+            else if (w[1] == "stop") account.cancel();
+            else account.signInBy(w[1]);
+        }
+        else if (c == "league_logout") account.signOut();
+        else if (c == "league_field") leagueField = w.size() == 2 && w[1] == "2" ? 2 : 1;
+        else if (c == "league_want") {  // league_want MODE: in or out of the search; one at least
+            std::istringstream in(cvar("league_modes").value_or(""));
+            std::vector<std::string> on;
+            for (std::string one; in >> one;) if (qw::leagueMode(one)) on.push_back(one);
+            if (w.size() != 2 || !qw::leagueMode(w[1])) { console.print("usage: league_want 1on1|aim|2on2|4on4|4on4x"); return; }
+            if (const auto it = std::find(on.begin(), on.end(), w[1]); it == on.end()) on.push_back(w[1]);
+            else if (on.size() > 1) on.erase(it);
+            std::string all;
+            for (const std::string& one : on) all += (all.empty() ? "" : " ") + one;
+            settings.vars["league_modes"] = all;
+            scriptsChanged = true;
+        }
+        else if (c == "league_pool") settings.vars["league_quick"] = w.size() == 2 && w[1] == "quick" ? "1" : "0", scriptsChanged = true;
+        else if (c == "league_home") { if (w.size() == 2) account.home(w[1], accountNow.me.cap); }
+        else if (c == "league_cap") { if (w.size() == 2) account.home(accountNow.me.home, accountNow.me.cap + (w[1] == "-" ? -5 : 5)); }
+        else if (c == "league_search") {
+            std::istringstream in(cvar("league_modes").value_or(""));
+            const bool quick = cvarInt("league_quick") != 0;
+            std::vector<std::string> on;
+            for (std::string one; in >> one;) if (qw::leagueMode(one) && (!quick || qw::leagueQuick(one))) on.push_back(one);
+            if (!accountNow.signedIn) leagueNote = "Sign in first.";
+            else if (on.empty()) leagueNote = "Choose what to play first.";
+            else leagueNote.clear(), account.search(on, quick);
+        }
+        else if (c == "league_leave") account.leave();
+        else if (c == "league_accept") account.ready();
+        else if (c == "league_decline") account.decline();
+        else if (c == "league_vote") { if (w.size() == 3) account.vote(w[1], w[2] != "ban"); }
+        else if (c == "league_enter") leagueEnter.tries = 0, enterLeague();
         else if (c == "league_list") {  // league_list MODE REGION: the ladder shown
             if (w.size() != 3 || !qw::leagueMode(w[1]) || !qw::leagueRegion(w[2])) { console.print("usage: league_list 1on1|aim|2on2|4on4|4on4x eu|na|sa|oce"); return; }
             settings.vars["league_mode"] = w[1], settings.vars["league_region"] = w[2];
@@ -4155,6 +4281,19 @@ int main(int argc, char** argv) {
                 } else if (jumpList) {
                     if (ev.key.key == SDLK_BACKSPACE) screens->searchBack((ev.key.mod & SDL_KMOD_CTRL) != 0);
                     if (ev.key.key == SDLK_F5) jumpsListed = false;
+                } else if (menu.open && screens->page() == "league" && !accountNow.signedIn) {  // the two boxes of the sign-in
+                    std::string& to = leagueField == 2 ? leaguePass : leagueWho;
+                    const bool ctrl = (ev.key.mod & SDL_KMOD_CTRL) != 0;
+                    if (ev.key.key == SDLK_BACKSPACE && ctrl) qw::wipe(to);
+                    else if (ev.key.key == SDLK_BACKSPACE) { while (!to.empty() && (static_cast<unsigned char>(to.back()) & 0xC0) == 0x80) to.pop_back(); if (!to.empty()) to.pop_back(); }
+                    else if (ev.key.key == SDLK_TAB || ev.key.key == SDLK_UP || ev.key.key == SDLK_DOWN) leagueField = 3 - leagueField;
+                    else if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && !ev.key.repeat) leagueSignIn();
+                    else if (ev.key.key == SDLK_V && ctrl)
+                        if (char* text = SDL_GetClipboardText()) {
+                            leaguePass.reserve(256);
+                            for (const char* p = text; *p && to.size() < 200; ++p) if (static_cast<unsigned char>(*p) >= 0x20) to += *p;
+                            SDL_free(text);
+                        }
                 } else if (menu.open) {
                     if (ev.key.key == SDLK_BACKSPACE && screens->page() == "home") menu.backspace();
                     if ((ev.key.key == SDLK_RETURN || ev.key.key == SDLK_KP_ENTER) && screens->page() == "home") {
@@ -4174,6 +4313,11 @@ int main(int argc, char** argv) {
                     }
                     if (ev.key.key == SDLK_TAB) showScores = true;  // held: the scoreboard (QW +showscores)
                 }
+            }
+            if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open && screens->page() == "league" && !accountNow.signedIn) {
+                std::string& to = leagueField == 2 ? leaguePass : leagueWho;
+                leaguePass.reserve(256);  // never moved: no copy of it left behind
+                if (const std::string typed = ev.text.text; to.size() + typed.size() <= 200) to += typed;
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && menu.open) {
                 if (screens->page() == "servers" || screens->page() == "settings" || screens->page() == "demos" || screens->page() == "jump") screens->search(ev.text.text);
@@ -4258,6 +4402,14 @@ int main(int argc, char** argv) {
                     e.button.windowID = SDL_GetWindowID(win);
                     if (line != "mouse-") { e.type = SDL_EVENT_MOUSE_BUTTON_DOWN; e.button.down = true; pushOwn(e); }
                     if (line != "mouse+") { e.type = SDL_EVENT_MOUSE_BUTTON_UP; e.button.down = false; pushOwn(e); }
+                } else if (line.rfind("type ", 0) == 0) {  // type TEXT: as the keyboard would
+                    static std::deque<std::string> typed;  // SDL keeps the pointer only
+                    typed.push_back(line.substr(5));
+                    SDL_Event e{};
+                    e.type = SDL_EVENT_TEXT_INPUT;
+                    e.text.text = typed.back().c_str();
+                    e.text.windowID = SDL_GetWindowID(win);
+                    pushOwn(e);
                 } else if (line.rfind("key ", 0) == 0) {  // key [Ctrl+|Shift+]NAME, as SDL names it
                     std::string name = line.substr(4);
                     SDL_Event e{};
@@ -4282,7 +4434,7 @@ int main(int argc, char** argv) {
             }
             // Menu over a running source: open once frames flow, resume only after it was drawn.
             if (uiSource.empty() && !menuSeen && sourceFrames && wall > selftest * 0.6) { menu.open = true; menuSeen = true; }
-            if (menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) act(qw::Menu::Action::Resume);
+            if (static bool closed = false; !closed && menuSeen && menuDrawn && menu.open && wall > selftest * 0.7) closed = true, act(qw::Menu::Action::Resume);  // once: a line of --selftest-do may open it again
             if (!uiSource.empty()) {
                 // A5 through the real event path: type the source, Enter; Esc + click Voltar; Space pause (demo);
                 // Esc + click Sair ends the run (quit must come from the button, not the deadline).
@@ -5552,11 +5704,15 @@ int main(int argc, char** argv) {
             screens->setMaps(std::move(here));
             mapsListed = true;
         }
+        if (cvarInt("menu_league") && (leagueTest || (selftest <= 0 && !timedemo && pageName.empty()))) account.start();
+        account.watch(menu.open && screens->page() == "league");
+        leagueFrame();
         if (menu.open && screens->page() == "league") {
             const std::string mode = cvar("league_mode").value_or(""), region = cvar("league_region").value_or("");
             league.refresh(mode, region, hubFolder());
             league.poll();
             qw::LeagueView v{league.news(), mode, region, league.busy() ? "loading" : league.failed() ? "failed" : "", leagueFound.server, leagueNote};
+            leagueShown(v);
             for (qw::LeaguePlayer& p : v.news.ladder) p.me = qw::lowerName(p.name) == qw::lowerName(qw::plainName(settings.name));
             screens->setLeague(std::move(v));
         }

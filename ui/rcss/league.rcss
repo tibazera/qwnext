@@ -15,13 +15,57 @@
 .lg button { font-family: "Saira Condensed"; font-weight: bold; text-transform: uppercase; }
 .lg button.primary { background-color: #ff3b1f; color: #ffffff; border-color: #ff5a3c; }
 .lg button.primary:hover { background-color: #ff5a3c; }
-#lg-find { flex: 0 0 190dp; width: 190dp; height: 74dp; line-height: 74dp; padding: 0; font-weight: 900; font-size: 24dp; letter-spacing: 1dp; border-radius: 4dp; }
+.lg button.lg-find { flex: 0 0 190dp; width: 190dp; height: 74dp; line-height: 74dp; padding: 0; font-weight: 900; font-size: 24dp; letter-spacing: 1dp; border-radius: 4dp; }
 .lg-steps { display: flex; flex: 0 0 46dp; height: 46dp; margin-top: 12dp; padding: 0 6dp 0 18dp; align-items: center; white-space: nowrap; overflow: hidden; background-color: #141519f0; border: 1dp #2a2a33; border-radius: 4dp; font-size: 14dp; color: #babac2; }
 .lg-steps span { flex: 1; min-width: 0; overflow: hidden; }
 .lg-steps button { flex: 0 0 auto; height: 34dp; line-height: 34dp; padding: 0 18dp; font-size: 15dp; letter-spacing: 1dp; border-radius: 4dp; }
 .lg-steps.lg-ready { border-color: #34d977; background-color: #12301fe8; color: #ffffff; }
 .lg-steps.lg-ready span { flex: 0 0 auto; }
 .lg-steps.lg-ready b { flex: 1; min-width: 0; margin: 0 14dp; font-weight: normal; color: #34d977; }
+/* the account: one row of boxes, chips and buttons, all 34dp tall */
+.lg-desk { display: flex; flex: 0 0 46dp; height: 46dp; margin-top: 12dp; padding: 0 6dp 0 12dp; align-items: center; white-space: nowrap; overflow: hidden; background-color: #141519f0; border: 1dp #2a2a33; border-radius: 4dp; font-size: 15dp; color: #babac2; }
+.lg-desk.lg-from { margin-top: 6dp; padding-right: 12dp; }
+.lg-desk > gap, .lg-call > gap { display: block; flex: 1; }
+.lg-desk > span { flex: 0 0 auto; margin-right: 10dp; }
+.lg-desk > span.lg-or { margin: 0 10dp 0 4dp; color: #858590; }
+.lg-desk > b { flex: 0 0 62dp; width: 62dp; text-align: center; color: #ffffff; }
+.lg-desk button, .lg-call button { flex: 0 0 auto; height: 34dp; line-height: 34dp; margin: 0 6dp 0 0; padding: 0 18dp; font-size: 15dp; letter-spacing: 1dp; border-radius: 4dp; }
+.lg-desk button:last-child { margin-right: 0; }
+.lg button.off { opacity: 0.5; }
+.lg-desk chip, .lg-maps chip { display: block; flex: 0 0 auto; height: 30dp; line-height: 30dp; margin: 0 6dp 0 0; padding: 0 14dp; white-space: nowrap; border-radius: 4dp; border: 1dp #36373e; background-color: #202127; color: #babac2; font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; cursor: pointer; }
+.lg-desk chip:last-child { margin-right: 0; }
+.lg-desk chip:hover, .lg-maps chip:hover { background-color: #2e2f36; color: #ffffff; }
+.lg-desk chip.on { background-color: #ff3b1f; border-color: #ff5a3c; color: #ffffff; }
+.lg-box { display: flex; flex: 1; min-width: 0; height: 32dp; line-height: 32dp; margin-right: 8dp; padding: 0 12dp; overflow: hidden; background-color: #08080a; border: 1dp #36373e; border-radius: 4dp; cursor: text; }
+.lg-box.on { border-color: #ff5a3c; }
+.lg-box i { flex: 0 0 auto; margin-right: 10dp; color: #858590; }
+.lg-box b { flex: 0 1 auto; min-width: 0; overflow: hidden; font-weight: normal; color: #ffffff; }
+.lg-box em { flex: 0 0 auto; font-style: normal; color: #ff5a3c; }
+.lg-who { display: flex; flex: 0 0 auto; margin-right: 18dp; }
+.lg-who b { color: #ffffff; font-family: "Saira Condensed"; font-weight: bold; font-size: 19dp; }
+.lg-who i { margin-left: 10dp; color: #ff5a3c; font-family: "Saira Condensed"; font-weight: bold; font-size: 19dp; }
+.lg-steps em { flex: 0 0 auto; margin-right: 12dp; font-style: normal; font-family: "Saira Condensed"; font-weight: 900; font-size: 22dp; color: #ffffff; }
+.lg-found { display: block; flex: 0 0 auto; margin-top: 12dp; padding: 14dp; border-radius: 4dp; border: 1dp #ff5a3c; background-color: #1a1214f4; }
+.lg-call { display: flex; height: 40dp; line-height: 40dp; align-items: center; white-space: nowrap; color: #babac2; font-size: 16dp; }
+.lg-call b { flex: 0 0 auto; margin-right: 16dp; font-family: "Saira Condensed"; font-weight: 900; font-size: 30dp; text-transform: uppercase; color: #ffffff; }
+.lg-call span { flex: 0 0 auto; margin-right: 10dp; }
+.lg-call span.ok { color: #34d977; }
+.lg-call em { flex: 1; text-align: right; margin-right: 18dp; font-style: normal; font-family: "Saira Condensed"; font-weight: 900; font-size: 30dp; color: #ff5a3c; }
+.lg-seats { display: flex; flex-wrap: wrap; margin-top: 8dp; }
+seat { display: flex; flex: 0 0 auto; height: 30dp; line-height: 30dp; margin: 0 6dp 4dp 0; padding: 0 12dp; white-space: nowrap; border-radius: 4dp; border: 1dp #3a3a45; border-left: 4dp #4a9cff; background-color: #202127; color: #ededee; font-size: 15dp; }
+seat.away { border-left-color: #ff5a3c; }
+seat.ready { background-color: #15402a; }
+seat.me b { color: #ffd166; }
+seat i { margin-left: 10dp; color: #858590; }
+.lg-maps { display: flex; flex-wrap: wrap; margin-top: 8dp; }
+vote { display: block; position: relative; flex: 0 0 168dp; width: 168dp; height: 104dp; margin: 0 8dp 8dp 0; overflow: hidden; border-radius: 4dp; border: 2dp #36373e; background-color: #202127; }
+vote img { position: absolute; left: 0; top: 0; width: 168dp; height: 104dp; opacity: 0.55; }
+vote b { display: block; position: absolute; left: 10dp; top: 8dp; font-family: "Saira Condensed"; font-weight: 900; font-size: 22dp; line-height: 24dp; text-transform: uppercase; color: #ffffff; }
+vote div { display: flex; position: absolute; left: 8dp; right: 8dp; bottom: 8dp; }
+.lg-maps vote chip { flex: 1; margin: 0 6dp 0 0; padding: 0; text-align: center; }
+.lg-maps vote chip.no { margin-right: 0; }
+vote.pick { border-color: #34d977; } vote.pick chip.yes { background-color: #15402a; color: #34d977; }
+vote.ban { border-color: #ff5a73; } vote.ban chip.no { background-color: #4a1622; color: #ff5a73; }
 .lg .sv-alert { flex: 0 0 auto; margin-top: 8dp; }
 .lg .sv-main { margin-top: 16dp; }
 #page .lg .sv-list, .lg .sv-main .sv-list { background-color: transparent; border-width: 0; border-radius: 0; decorator: none; }
@@ -66,7 +110,8 @@ lgcard.live > i, lgcard i.now { color: #34d977; }
 .lg-facts strong { margin-left: 10dp; color: #ff5a3c; font-family: "Saira Condensed"; font-weight: bold; font-size: 13dp; letter-spacing: 1dp; text-transform: uppercase; }
 @media (max-width: 1500dp) {
   .lg-title { width: 170dp; } .lg-title b { font-size: 36dp; }
-  #lg-find { flex: 0 0 150dp; width: 150dp; font-size: 20dp; }
+  .lg button.lg-find { flex: 0 0 150dp; width: 150dp; font-size: 18dp; }
+  .lg-from span { display: none; }
   .lg-land, .lg-queue i { display: none; } .lg-pick chip { padding: 0 9dp; font-size: 14dp; }
 }
 @media (max-width: 1100dp) { .lg-queues, .lg-form { display: none; } .lg-top { justify-content: space-between; } .lg-pick { flex-wrap: wrap; flex: 0 0 68dp; height: 68dp; } }

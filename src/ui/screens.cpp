@@ -298,7 +298,8 @@ const char* optionHint(const std::string& cmd) {
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
-        {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, and joining a match found on the site."},
+        {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, your account and its queue."},
+        {"league_alert", "With a sound, over whatever you are doing: a match not accepted in time counts against you."},
         {"menu_player", "Your player turning on the Home page, in your colors and skin, with your name."},
         {"cl_chatstatus", "The same mark beside your own name, on the screens of the others."},
         {"cl_floodprot", "Servers silence whoever writes too much. This stops the message before it goes and says how long to wait (4 in 4 seconds: cl_fp_messages, cl_fp_persecond)."},
@@ -841,6 +842,45 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         l.RegisterMember("waiting", &LeagueQueue::waiting);
     }
     mc.RegisterArray<std::vector<LeagueQueue>>();
+    if (auto l = mc.RegisterStruct<LeagueView::Mode>()) {
+        l.RegisterMember("id", &LeagueView::Mode::id);
+        l.RegisterMember("title", &LeagueView::Mode::title);
+        l.RegisterMember("on", &LeagueView::Mode::on);
+    }
+    mc.RegisterArray<std::vector<LeagueView::Mode>>();
+    if (auto l = mc.RegisterStruct<LeagueView::Map>()) {
+        l.RegisterMember("name", &LeagueView::Map::name);
+        l.RegisterMember("picks", &LeagueView::Map::picks);
+        l.RegisterMember("bans", &LeagueView::Map::bans);
+        l.RegisterMember("shot", &LeagueView::Map::shot);
+        l.RegisterMember("mine", &LeagueView::Map::mine);
+    }
+    mc.RegisterArray<std::vector<LeagueView::Map>>();
+    if (auto l = mc.RegisterStruct<LeagueSeat>()) {
+        l.RegisterMember("name", &LeagueSeat::name);
+        l.RegisterMember("rating", &LeagueSeat::rating);
+        l.RegisterMember("team", &LeagueSeat::team);
+        l.RegisterMember("ready", &LeagueSeat::ready);
+        l.RegisterMember("me", &LeagueSeat::me);
+    }
+    mc.RegisterArray<std::vector<LeagueSeat>>();
+    mc.Bind("lg_step", &m.league.step);
+    mc.Bind("lg_busy", &m.league.busy);
+    mc.Bind("lg_who", &m.league.who);
+    mc.Bind("lg_pass", &m.league.pass);
+    mc.Bind("lg_field", &m.league.field);
+    mc.Bind("lg_me", &m.league.me);
+    mc.Bind("lg_rating", &m.league.rating);
+    mc.Bind("lg_home", &m.league.home);
+    mc.Bind("lg_cap", &m.league.cap);
+    mc.Bind("lg_clock", &m.league.clock);
+    mc.Bind("lg_what", &m.league.what);
+    mc.Bind("lg_left", &m.league.left);
+    mc.Bind("lg_quick", &m.league.quick);
+    mc.Bind("lg_accepted", &m.league.accepted);
+    mc.Bind("lg_modes", &m.league.modes);
+    mc.Bind("lg_seats", &m.league.seats);
+    mc.Bind("lg_pool", &m.league.pool);
     mc.Bind("lg_tab", &m.leagueTab);
     mc.Bind("lg_ladder", &m.league.news.ladder);
     mc.Bind("lg_games", &m.league.news.games);
@@ -2023,6 +2063,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("efeitos", "My rockets look like", "cl_r2g", mod("cl_r2g") != "0", "Grenades", "Rockets"),
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
             toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
+            toggle("interface", "QWLeague match found", "league_alert", var("league_alert") != "0", "Opens the page", "Only in the menu"),
             pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Weapon on Home", "menu_player_weapon", var("menu_player_weapon"),
@@ -2353,7 +2394,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"predicao", "Other players", {"cl_nolerp", "cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "rate", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
-            {"interface", "Menu", {"language", "menu_theme", "menu_league", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_league", "league_alert", "menu_logo", "menu_player", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
@@ -3068,6 +3109,24 @@ void Screens::setLeague(LeagueView v) {
     sync(to, "lg_state", now.state, std::move(v.state));
     sync(to, "lg_join", now.join, std::move(v.join));
     sync(to, "lg_note", now.note, std::move(v.note));
+    sync(to, "lg_step", now.step, v.step);
+    sync(to, "lg_busy", now.busy, v.busy);
+    sync(to, "lg_who", now.who, v.who);
+    sync(to, "lg_pass", now.pass, v.pass);
+    sync(to, "lg_field", now.field, v.field);
+    sync(to, "lg_me", now.me, v.me);
+    sync(to, "lg_rating", now.rating, v.rating);
+    sync(to, "lg_home", now.home, v.home);
+    sync(to, "lg_cap", now.cap, v.cap);
+    sync(to, "lg_clock", now.clock, v.clock);
+    sync(to, "lg_what", now.what, v.what);
+    sync(to, "lg_left", now.left, v.left);
+    sync(to, "lg_quick", now.quick, v.quick);
+    sync(to, "lg_accepted", now.accepted, v.accepted);
+    sync(to, "lg_modes", now.modes, v.modes);
+    sync(to, "lg_seats", now.seats, v.seats);
+    for (LeagueView::Map& p : v.pool) p.shot = impl_->shotOf(p.name);
+    sync(to, "lg_pool", now.pool, v.pool);
 }
 
 void Screens::setDemos(std::vector<DemoFile> demos, bool hub) {

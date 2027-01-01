@@ -1,5 +1,5 @@
 // QWLeague (qwleague.com): what its public pages tell without an account, and the line its site gives to join a match.
-// Signing in and queueing stay on the site. See docs/modulos/liga.md.
+// The account and its queue: league_account.h. See docs/modulos/liga.md.
 #pragma once
 #include <functional>
 #include <future>

@@ -5,16 +5,63 @@
 <link type="text/rcss" href="../rcss/league.rcss"/>
 </head>
 <body>
-<!-- The QWLeague page of every theme: what qwleague.com tells without an account, and the way into a match found there. -->
+<!-- The QWLeague page of every theme: the account and its queue, what qwleague.com tells to everybody, and the way into a match found there. -->
 <div id="sv" class="hm lg">
   <div class="lg-top">
     <div class="lg-title"><b>QWLeague</b><span>{{ lg_season }}</span></div>
     <div class="lg-queues">
       <div class="lg-queue" data-for="q : lg_queues" data-class-busy="q.waiting > 0"><b>{{ q.title }}</b><span>{{ q.waiting }}</span><i>searching</i></div>
     </div>
-    <button id="lg-find" class="primary" data-event-click="action('cmd', 'league_open play')">Copy the address</button>
+    <button class="lg-find primary" data-if="lg_step == 'out'" data-event-click="action('cmd', 'league_open play')">Copy the address</button>
+    <button class="lg-find primary" data-if="lg_step == 'idle'" data-class-off="lg_busy != ''" data-event-click="action('cmd', 'league_search')">Find a match</button>
+    <button class="lg-find" data-if="lg_step == 'search'" data-event-click="action('cmd', 'league_leave')">Stop searching</button>
+    <button class="lg-find primary" data-if="lg_step == 'play'" data-event-click="action('cmd', 'league_enter')">Join the match</button>
   </div>
-  <div class="lg-steps" data-if="lg_join == ''"><span>1. Find a match at qwleague.com/play.</span><span>2. Copy its command there.</span><span>3. Come back here and join.</span><button data-event-click="action('cmd', 'league_join')">Join with the copied command</button></div>
+  <div class="lg-desk" data-if="lg_step == 'out'">
+    <div class="lg-box" data-class-on="lg_field == 1" data-event-click="action('cmd', 'league_field 1')"><i>E-mail or name</i><b>⁠{{ lg_who }}</b><em data-if="lg_field == 1">|</em></div>
+    <div class="lg-box" data-class-on="lg_field == 2" data-event-click="action('cmd', 'league_field 2')"><i>Password</i><b>{{ lg_pass }}</b><em data-if="lg_field == 2">|</em></div>
+    <button class="primary" data-class-off="lg_busy == 'signin'" data-event-click="action('cmd', 'league_login')">Sign in</button>
+    <span class="lg-or">or with</span>
+    <button data-event-click="action('cmd', 'league_login google')">Google</button>
+    <button data-event-click="action('cmd', 'league_login discord')">Discord</button>
+  </div>
+  <div class="lg-steps" data-if="lg_busy == 'browser'"><span>Finish signing in in your browser, then come back here.</span><button data-event-click="action('cmd', 'league_login stop')">Cancel</button></div>
+  <div class="lg-desk" data-if="lg_step == 'idle'">
+    <div class="lg-who"><b>⁠{{ lg_me }}</b><i>{{ lg_rating }}</i></div>
+    <chip data-class-on="!lg_quick" data-event-click="action('cmd', 'league_pool ranked')">Ranked</chip>
+    <chip data-class-on="lg_quick" data-event-click="action('cmd', 'league_pool quick')">Quick play</chip>
+    <gap></gap>
+    <chip data-for="w : lg_modes" data-class-on="w.on" data-event-click="action('cmd', 'league_want ' + w.id)">{{ w.title }}</chip>
+    <gap></gap>
+    <button data-event-click="action('cmd', 'league_logout')">Sign out</button>
+  </div>
+  <div class="lg-desk lg-from" data-if="lg_step == 'idle'">
+    <span>You play from</span>
+    <chip data-class-on="lg_home == 'sa'" data-event-click="action('cmd', 'league_home sa')">South America</chip>
+    <chip data-class-on="lg_home == 'na'" data-event-click="action('cmd', 'league_home na')">North America</chip>
+    <chip data-class-on="lg_home == 'eu'" data-event-click="action('cmd', 'league_home eu')">Europe</chip>
+    <chip data-class-on="lg_home == 'oce'" data-event-click="action('cmd', 'league_home oce')">Oceania</chip>
+    <gap></gap>
+    <span>Ping up to</span><chip data-event-click="action('cmd', 'league_cap -')">-</chip><b>{{ lg_cap }} ms</b><chip data-event-click="action('cmd', 'league_cap +')">+</chip>
+  </div>
+  <div class="lg-steps" data-if="lg_busy == 'pings'"><span>Measuring your ping to the servers of the league...</span></div>
+  <div class="lg-steps lg-ready" data-if="lg_step == 'search'"><span>Searching for a match:</span><b>{{ lg_what }}</b><em>{{ lg_clock }}</em></div>
+  <div class="lg-found" data-if="lg_step == 'ready' || lg_step == 'maps' || lg_step == 'server' || lg_step == 'play'">
+    <div class="lg-call">
+      <b data-if="lg_step == 'ready'">Match found</b><b data-if="lg_step == 'maps'">Choose the maps</b><b data-if="lg_step == 'server'">The server is starting</b><b data-if="lg_step == 'play'">Your match is on</b>
+      <span>{{ lg_what }}</span><span data-if="lg_step == 'maps'">Picks and bans left:</span><span data-if="lg_step == 'maps'">{{ lg_left }}</span><em>{{ lg_clock }}</em>
+      <button class="primary" data-if="lg_step == 'ready' &amp;&amp; !lg_accepted" data-event-click="action('cmd', 'league_accept')">Accept</button>
+      <span class="ok" data-if="lg_step == 'ready' &amp;&amp; lg_accepted">Accepted. Waiting for the others.</span>
+      <button data-if="lg_step == 'ready' &amp;&amp; !lg_accepted" data-event-click="action('cmd', 'league_decline')">Decline</button>
+    </div>
+    <div class="lg-seats"><seat data-for="p : lg_seats" data-class-me="p.me" data-class-ready="p.ready" data-class-away="p.team == 2"><b>⁠{{ p.name }}</b><i>{{ p.rating }}</i></seat></div>
+    <div class="lg-maps" data-if="lg_step == 'maps'">
+      <vote data-for="p : lg_pool" data-class-pick="p.mine == 1" data-class-ban="p.mine == -1"><img data-if="p.shot != ''" data-attr-src="p.shot"/><b>{{ p.name }}</b>
+        <div><chip class="yes" data-event-click="action('cmd', 'league_vote ' + p.name + ' pick')"><span>Pick</span> {{ p.picks }}</chip><chip class="no" data-event-click="action('cmd', 'league_vote ' + p.name + ' ban')"><span>Ban</span> {{ p.bans }}</chip></div>
+      </vote>
+    </div>
+  </div>
+  <div class="lg-steps" data-if="lg_join == '' &amp;&amp; lg_step == 'out' &amp;&amp; lg_busy != 'browser'"><span>1. Find a match at qwleague.com/play.</span><span>2. Copy its command there.</span><span>3. Come back here and join.</span><button data-event-click="action('cmd', 'league_join')">Join with the copied command</button></div>
   <div class="lg-steps lg-ready" data-if="lg_join != ''"><span>Your match is ready:</span><b>{{ lg_join }}</b><button class="primary" data-event-click="action('cmd', 'league_join')">Join the match</button></div>
   <div class="sv-alert" data-if="lg_note != ''">{{ lg_note }}</div>
   <div class="sv-main">

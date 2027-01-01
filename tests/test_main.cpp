@@ -30,7 +30,8 @@
 #include "app/freeze.h"
 #include "render/camera.h"
 #include "client/hub.h"
-#include "client/league.h"
+#include "client/league_account.h"
+#include "net/signin.h"
 #include "client/video.h"
 #include "demo/item_clock.h"
 #include "demo/moments.h"
@@ -993,6 +994,91 @@ static void testLeague() {
     qw::Console c;
     c.remember("map dm6\nsetinfo qwleague_token a\n");
     assert(c.history() == "map dm6\n");
+}
+
+static void testLeagueAccount() {
+    assert(qw::cookieOf(" qwl_session=aB.c-1; Path=/; HttpOnly", "qwl_session") == "aB.c-1" && qw::cookieOf("qwl_csrf=x", "qwl_session").empty() && qw::cookieOf("qwl_session=a\\b;", "qwl_session").empty());
+    assert(qw::challengeOf("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");  // RFC 7636
+    assert(qw::randomText().size() == 43 && qw::randomText() != qw::randomText());
+    assert(qw::queryValue("/callback?state=a&code=b%2Dc", "code") == "b-c" && qw::queryValue("/callback?xcode=1", "code").empty() && qw::queryValue("/x?code=%4", "code") == "%4");
+    const auto me = qw::parseLeagueMe(R"({"username":"ana","suggested_continent":"sa","ping_cap_ms":9000,"elo":1500})");
+    assert(me && me->name == "ana" && me->home == "sa" && !me->chosen && me->cap == 38 && me->rating == 1500 && !qw::parseLeagueMe("{}"));
+    const std::string json = R"({"id":5,"status":"banning","mode":"1on1","my_user_id":2,"my_team":1,"now":1000,"vote_deadline":1020,"picks_per_player":1,"bans_per_player":2,
+        "players":[{"user_id":3,"username":"bob","team":2,"elo":1400,"ranked":true},{"user_id":2,"username":"ana","team":1,"ready":true}],"pool":["dm4","dm6","../x"],
+        "vote_counts":{"dm4":{"picks":1,"bans":0}},"my_votes":[{"map":"dm4","kind":"pick"}]})";
+    qw::LeagueMatch m;
+    assert(qw::parseLeagueMatch(json, m, 50) && m.stage == qw::LeagueMatch::Maps && m.until == 70 && m.seats.size() == 2 && m.seats[0].me && m.seats[1].rating == "1400");
+    assert(m.pool.size() == 2 && m.pool[0].mine == 1 && m.pool[0].picks == 1 && m.pool[1].mine == 0 && m.seenEarly);
+    assert(qw::parseLeagueMatch(R"({"id":5,"status":"active","server_host":"br.x.com","server_port":27500,"my_match_token":"t-1","my_routes":[{"key":"p","host":"1.2.3.4","port":30000}],"my_route":"p","players":[{"user_id":2,"username":"ana"}]})", m, 0));
+    assert(m.join.server == "br.x.com:27500" && m.join.token == "t-1" && m.join.proxy == "1.2.3.4:30000" && m.seenEarly && m.seats[0].me);
+    assert(qw::parseLeagueMatch(R"({"id":5,"status":"active","server_host":"a;quit","server_port":1,"my_match_token":"a b"})", m, 0) && m.join.server.empty() && m.join.token.empty());
+    for (size_t n = 0; n < json.size(); n++) assert(!qw::parseLeagueMatch(json.substr(0, n), m, 0));
+    auto pings = qw::parsePingTargets(R"({"targets":[{"host":"a.b","port":1,"region":"br"},{"host":"-x","port":1,"region":"br"},{"host":"c","port":0,"region":"br"}],"proxies":[{"host":"p","port":2,"proxy_id":9}]})");
+    assert(pings.size() == 2 && pings[1].proxy == 9);
+    pings[0].ms = 12.34, pings[0].replies = 7;
+    assert(qw::pingsBody(pings) == R"({"results":[{"region":"br","median_ms":12.3,"replies":7,"probes":7}],"proxies":[{"proxy_id":9,"median_ms":null,"replies":0,"probes":7}]})");
+    assert(qw::leagueFault(400, R"({"detail":"Nope"})") == "Nope" && !qw::leagueFault(0, "").empty());
+
+    // the whole way with a site made of answers: sign in, search, accept, vote, server; and the session of the next run
+    struct Site { std::mutex m; std::vector<std::string> asked; int step = 0; bool good = true; };
+    const auto site = std::make_shared<Site>();
+    const auto web = [site](std::function<bool()>) -> qw::Web {
+        return [site](const qw::WebAsk& a) {
+            const std::lock_guard l(site->m);
+            site->asked.push_back(a.method + ' ' + a.path + ' ' + a.body);
+            const auto is = [&](const char* p) { return a.path == p; };
+            if (is("/api/login")) return a.body.find("se\\\"cret") == std::string::npos ? qw::WebAnswer{401, "{}", "", ""} : qw::WebAnswer{200, R"({"username":"ana","pref_continent":"sa"})", "S1", "C1"};
+            if (a.session != "S1" || a.csrf != "C1") site->good = false;
+            if (is("/api/me")) return qw::WebAnswer{200, R"({"username":"ana","pref_continent":"sa"})", "", ""};
+            if (is("/api/queue/heartbeat")) return qw::WebAnswer{200, site->step == 0 ? R"({"status":"idle"})" : R"({"status":"matched","session_id":5})", "", ""};
+            if (a.path.rfind("/api/pings/targets", 0) == 0) return qw::WebAnswer{200, R"({"targets":[{"host":"a","port":1,"region":"br"}]})", "", ""};
+            if (is("/api/queue/join")) return site->step = 1, qw::WebAnswer{200, "{}", "", ""};
+            if (is("/api/session/5/ready")) return site->step = 2, qw::WebAnswer{200, R"({"id":5,"status":"banning","pool":["dm4"],"players":[]})", "", ""};
+            if (is("/api/session/5/vote")) return site->step = 3, qw::WebAnswer{200, "{}", "", ""};
+            if (is("/api/session/5")) return qw::WebAnswer{200, site->step == 1 ? R"({"id":5,"status":"ready_check"})" : site->step == 2 ? R"({"id":5,"status":"banning","pool":["dm4"]})" : R"({"id":5,"status":"active","server_host":"h","server_port":27500,"my_match_token":"T"})", "", ""};
+            return qw::WebAnswer{200, "{}", "", ""};
+        };
+    };
+    const std::string file = "league_account.test";
+    std::filesystem::remove(file);
+    const auto measure = [](std::vector<qw::LeaguePing>& all, const std::function<bool()>&) { for (qw::LeaguePing& p : all) p.ms = 10, p.replies = 7; };
+    const auto until = [](const qw::LeagueAccount& a, const std::function<bool(const qw::LeagueState&)>& good) {
+        for (int i = 0; i < 400; i++) { if (good(a.state())) return true; std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
+        return false;
+    };
+    {
+        qw::LeagueAccount a("x", web, file, measure);
+        std::string password = "wrong";
+        a.signIn("ana", password);
+        assert(password.empty() && until(a, [](const auto& s) { return !s.note.empty() && s.busy.empty(); }) && !a.state().signedIn);
+        password = "se\"cret";
+        a.signIn("ana", password);
+        assert(until(a, [](const auto& s) { return s.signedIn && s.known && s.busy.empty(); }) && a.state().me.name == "ana");
+        a.search({"1on1", "aim", "x\"y"}, true);
+        assert(until(a, [](const auto& s) { return s.match.stage == qw::LeagueMatch::Ready; }));
+        a.ready();
+        assert(until(a, [](const auto& s) { return s.match.stage == qw::LeagueMatch::Maps; }));
+        a.vote("nope", true), a.vote("dm4", false);
+        assert(until(a, [](const auto& s) { return s.match.stage == qw::LeagueMatch::On; }) && a.state().match.join.token == "T" && a.state().match.seenEarly);
+        const std::lock_guard l(site->m);
+        const auto has = [&](const std::string& line) { return std::find(site->asked.begin(), site->asked.end(), line) != site->asked.end(); };
+        assert(site->good && has(R"(POST /api/queue/join {"modes":["1on1"],"quick_play":true})") && has(R"(POST /api/session/5/vote {"map":"dm4","kind":"ban"})"));
+    }
+    std::string kept;
+    { std::ifstream f(file, std::ios::binary); kept.assign(std::istreambuf_iterator<char>(f), {}); }
+    assert(!kept.empty() && qw::keptSecret(file) == "S1\nC1");
+#ifdef _WIN32
+    assert(kept.find("S1") == std::string::npos);  // sealed
+#else
+    assert((std::filesystem::status(file).permissions() & std::filesystem::perms(077)) == std::filesystem::perms::none);
+#endif
+    {
+        qw::LeagueAccount a("x", web, file, measure);
+        a.start();
+        assert(until(a, [](const auto& s) { return s.known; }));
+        a.signOut();
+        assert(until(a, [](const auto& s) { return !s.signedIn; }) && !std::filesystem::exists(file));
+    }
 }
 
 static void testMoments() {
@@ -4191,6 +4277,7 @@ int main() {
     testVideo();
     testHub();
     testLeague();
+    testLeagueAccount();
     testMoments();
     testLinkedFolders();
     testViewParts();
