@@ -3028,7 +3028,7 @@ private:
         const Mat4 ry = {cp, 0, -sp, 0, 0, 1, 0, 0, sp, 0, cp, 0, 0, 0, 0, 1};
         const Mat4 rx = {1, 0, 0, 0, 0, cr, sr, 0, 0, -sr, cr, 0, 0, 0, 0, 1};
         Mat4 model = mul(rz, mul(ry, rx));
-        for (int k = 0; k < 3; k++) model[k] *= e.length;
+        for (int k = 0; k < 3; k++) model[k] *= e.length * e.size, model[4 + k] *= e.size, model[8 + k] *= e.size;
         model[12] = e.origin[0];
         model[13] = e.origin[1];
         model[14] = e.origin[2];
@@ -3335,12 +3335,12 @@ private:
             vkCmdPushConstants(cmd_, pipeLayout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof pc, &pc);
             if (e.inHand) setView(w, h, 0.3f);  // R_DrawViewModel: glDepthRange(0, 0.3)
             vkCmdBindIndexBuffer(cmd_, md.ibuf.buf, 0, VK_INDEX_TYPE_UINT32);
-            vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
+            if (!e.hull) vkCmdDrawIndexed(cmd_, md.indices, 1, 0, 0, 0);
             if ((e.shell >= 0 || (e.outline >= 0 && outlineModels_ > 0)) && !seeThrough && !md.sprite && (!e.inHand || e.shell >= 0)) {  // its far side, a little larger, in one colour
                 const float light = pc.ambient;
                 pc.kind = 8;
                 pc.shade[0] = pc.shade[1] = 0;
-                pc.ambient = (e.shell >= 0 ? float(h) / 540 * (e.inHand ? 3 : 1) : outlineModels_) * pixel;  // a shell: 2 pixels at 1080 lines
+                pc.ambient = (e.shell >= 0 ? float(h) / 540 * (e.inHand ? 3 : e.hull ? 1.7321f : 1) : outlineModels_) * pixel / std::max(e.size, 0.01f);  // a shell: 2 pixels at 1080 lines
                 paint(e.shell >= 0 ? e.shell : e.outline);
                 // Many weapons in hand have no far side: all of it instead, a little deeper than the weapon.
                 vkCmdSetCullMode(cmd_, e.inHand ? VK_CULL_MODE_NONE : VK_CULL_MODE_FRONT_BIT);

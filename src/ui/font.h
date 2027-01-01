@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "render/renderer.h"
+#include "world/picture.h"
 
 namespace qw {
 
@@ -34,6 +35,9 @@ private:
 
 // Decodes UTF-8 into Latin-1 code points (anything above U+00FF or malformed becomes '?').
 std::vector<uint8_t> latin1(const std::string& utf8);
+
+// WORDS in brass on a plate of dark stone with a brass edge, W x H points, as large as fits. Empty without the font.
+Picture platePicture(const std::string& font, const std::string& words, uint32_t w, uint32_t h);
 
 // The first readable font of the usual system ones (DejaVu on Linux, Segoe UI on Windows); empty if none.
 std::string defaultFontPath();

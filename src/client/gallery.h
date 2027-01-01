@@ -47,13 +47,8 @@ int galleryAim(const std::vector<GalleryPiece>& pieces, const float eye[3], cons
 std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english);  // "Classic", "QWNext", "nQuake" or the name of the skin
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g);  // what puts it in the game
 
-struct GalleryLabel {
-    std::string text;
-    float at[3];
-    float reach;       // shown up to here
-    const char* look;  // "area", "rack" or ""
-    float yaw = 0;     // seen only from its front, if not an area
-};
-std::vector<GalleryLabel> gallerySigns(const Gallery& g, bool english);  // of the areas and the racks
+// A plate with a word on a wall: over the door of each room, over each board, at the head of its columns and under each skin.
+struct GalleryPlate { std::string text; float at[3]; float yaw, wide, high; };
+std::vector<GalleryPlate> gallerySigns(const Gallery& g, bool english);
 
 }  // namespace qw

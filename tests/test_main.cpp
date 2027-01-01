@@ -1851,13 +1851,13 @@ static void testGallery() {
     assert(g.racks.size() == 3 && g.areas.size() == 1 && g.racks[0].yaw == 180);
     const auto signs = qw::gallerySigns(g, true);
     const auto said = [&](const char* text) { return std::count_if(signs.begin(), signs.end(), [&](const auto& l) { return l.text == text; }); };
-    assert(said("nQuake: not installed") == 2 && said("QWNext = Classic") == 1 && said("QWNext: not installed") == 0);  // an empty place says why
+    assert(said("WEAPONS") == 1 && said("Rocket launcher") == 1 && said("Classic") == 2 && said("QWNext") == 1 && said("nQuake") == 0 && said("Modern Gold") == 1);  // no place for what nobody has
     const auto all = qw::galleryPieces(g);
     assert(all.size() == 2 + 2 + 1 + 2);  // on the floor: Quake's and ours; in hand: the two skins on a row of their own, and Quake's; the player: Quake's and Ranger
-    for (const qw::GalleryPiece& p : all) {  // five columns, always the same, whatever is missing between them
+    for (const qw::GalleryPiece& p : all) {  // two columns, side by side in the middle; the third collection is not here
         const float side = p.yaw == 180 ? p.at[1] : -p.at[0];  // from the left of who looks at it
-        const int column = p.model == "progs/player.mdl" ? (p.art == qw::kArtQuake ? 1 : 2) : p.art == qw::kArtQuake ? 0 : p.art == qw::kArtSkin ? 3 : 4;
-        assert(std::abs(side - (160 - 80 * static_cast<float>(column))) < 0.01f);
+        const bool first = p.art == qw::kArtQuake || (p.art == qw::kArtSkin && p.model != "progs/player.mdl");
+        assert(std::abs(side - (first ? 1 : -1) * 400.0f / 12) < 0.01f);
     }
     assert(std::none_of(all.begin(), all.end(), [](const auto& p) { return p.model == "progs/player.mdl" && (p.art == qw::kArtNew || p.art == qw::kArtRemaster); }));
     const auto find = [&](const std::string& model, int art) {
@@ -1879,15 +1879,15 @@ static void testGallery() {
     std::set<int> numbers;
     for (const auto& e : shown) numbers.insert(e.number);
     assert(numbers.size() == shown.size());
-    assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
-    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", qw::kArtSkin)], g) == "r_playermodel ranger");
+    assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; model_art g_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
+    assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered; model_art v_rock2 remastered; model_art w_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", qw::kArtSkin)], g) == "r_playermodel ranger");
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtFaithful}, g) == "r_shaftlook 0; model_art bolt2 faithful");
     {  // a look that would only repeat another is not hung, and nothing is written in its place
         qw::Gallery twice = g;
         twice.have.insert("progs/g_rock2.mdl|3"), twice.same["progs/g_rock2.mdl|3"] = qw::kArtQuake;
         const auto labels = qw::gallerySigns(twice, true);
-        assert(qw::galleryPieces(twice).size() == all.size() && std::none_of(labels.begin(), labels.end(), [](const auto& l) { return l.text == "nQuake = Classic"; }));
+        assert(qw::galleryPieces(twice).size() == all.size() && std::none_of(labels.begin(), labels.end(), [](const auto& l) { return l.text == "nQuake"; }));
     }
     // no rack holds more than it has room for
     for (const auto& [model, art] : qw::galleryWanted(g)) g.have.insert(model + "|" + std::to_string(art));
@@ -1897,11 +1897,11 @@ static void testGallery() {
         const auto turning = qw::galleryEntities(3, g);
         for (size_t i = 0; i < full.size(); i++)
             for (size_t j = 0; j < i; j++)
-                if (full[i].yaw == 180 && full[j].yaw == 180 && std::abs(full[i].at[2] - full[j].at[2]) < 40) assert(std::hypot(full[i].at[0] - full[j].at[0], full[i].at[1] - full[j].at[1]) >= 64 && full[i].wide >= 80);
+                if (full[i].yaw == 180 && full[j].yaw == 180 && std::abs(full[i].at[2] - full[j].at[2]) < 40) assert(std::hypot(full[i].at[0] - full[j].at[0], full[i].at[1] - full[j].at[1]) >= 64 && full[i].wide >= 66);
         assert(std::any_of(turning.begin(), turning.end(), [](const auto& e) { return e.turns && e.turned == 135; }));
     }
-    assert(qw::galleryCommand({"progs/g_rock2.mdl", qw::kArtCamquake}, g) == "model_art g_rock2 camquake" && qw::galleryArt({"progs/g_rock2.mdl", qw::kArtCamquake}, g, true) == "camQuake");
-    assert(qw::galleryCommand({"progs/g_rock2.mdl", qw::kArtFaithful}, g) == "model_art g_rock2 faithful" && qw::galleryArt({"progs/g_rock2.mdl", qw::kArtFaithful}, g, true) == "Remaster");
+    assert(qw::galleryCommand({"progs/g_rock2.mdl", qw::kArtCamquake}, g) == "model_art g_rock2 camquake; model_art v_rock2 camquake; model_art w_rock2 camquake" && qw::galleryArt({"progs/g_rock2.mdl", qw::kArtCamquake}, g, true) == "camQuake");
+    assert(qw::galleryCommand({"progs/g_rock2.mdl", qw::kArtFaithful}, g) == "model_art g_rock2 faithful; model_art v_rock2 faithful; model_art w_rock2 faithful" && qw::galleryArt({"progs/g_rock2.mdl", qw::kArtFaithful}, g, true) == "Remaster");
     g.same["progs/g_rock2.mdl|5"] = qw::kArtNquake;  // a collection without that piece shows what the game would
     assert(qw::galleryArt({"progs/g_rock2.mdl", qw::kArtCamquake}, g, true) == "camQuake = nQuake");
     {
@@ -1909,7 +1909,7 @@ static void testGallery() {
         qw::galleryPlaces("{\"rack\" \"axe\" \"origin\" \"0 0 0\" \"angle\" \"0\" \"wide\" \"480\"}", wide);
         for (const auto& [model, art] : qw::galleryWanted(wide)) wide.have.insert(model + "|" + std::to_string(art));
         const auto five = qw::galleryPieces(wide);
-        assert(five.size() == 5 && std::abs(five[0].at[1] + 192) < 0.01f && std::abs(five[4].at[1] - 192) < 0.01f && five[1].art == qw::kArtFaithful && five[2].art == qw::kArtNquake && five[3].art == qw::kArtCamquake && five[4].art == qw::kArtRemaster);
+        assert(five.size() == 5 && std::abs(five[0].at[1] + 160) < 0.01f && std::abs(five[4].at[1] - 160) < 0.01f && five[1].art == qw::kArtFaithful && five[2].art == qw::kArtNquake && five[3].art == qw::kArtCamquake && five[4].art == qw::kArtRemaster);
     }
     qw::Settings own = qw::Settings::parse("model_art s_spike new\nmodel_art v_axe quake\nmodel_art armor shiny\n");
     assert(own.modelArt.size() == 2 && qw::Settings::parse(own.serialize()).modelArt == own.modelArt && own.setModelArt("v_axe off") && own.modelArt.size() == 1);

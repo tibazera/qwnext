@@ -37,6 +37,7 @@ struct SceneEntity {
     int tint = -1, tintMode = 0;  // r_teamskincolor, r_enemyskincolor: 0xRRGGBB over the skin and r_skincolormode; -1 = none
     bool shines = false;  // full bright whatever the light around (gl_custom_*_fullbright)
     int shell = -1;  // gl_powerupshells
+    std::string plate = {};  // the words of a plate of the museum, in place of a model; hang says how large it is
     int outline = -1;     // gl_outline: 0xRRGGBB of the line around it, -1 = none
     int xray = -1;        // gl_spec_xray: 0xRRGGBB of what a wall hides of it, -1 = nothing
     float hang[2] = {0, 0};  // on a rack of the museum: still, its middle at the origin, as large as fits in this width and height

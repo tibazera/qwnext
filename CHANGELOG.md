@@ -18,6 +18,10 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - A player model of your own can be an .md3 with a high quality picture that takes the team colors.
 - Player level: every frag counts, and new player models open as you climb. Only looks, and only on your screen.
 - QWLeague inside the game: sign in with your e-mail and password, or with Google or Discord, and search for a match without leaving the menu. Choose ranked or quick play, the modes, where you play from and the highest ping. When a match is found the page opens with a sound: accept, pick and ban maps, and the game joins the server by itself. Your password is never saved, only the session, outside the game folder. Google and Discord finish in your browser, which opens only when you click their button. Friends, chat, teams and tournaments are still on the site.
+- The museum is easier to read: plates on the walls say what each room, board and column is, instead of words floating over everything. Columns stand closer together, with no empty one between them, and boxes get the white line too when you aim at them.
+- In the museum, shooting a weapon changes all of it: in your hand, on the floor and in the hands of others. Before, the one on the floor left the one in your hand as it was.
+- Pieces in the museum keep their proportions. They were stretched along one side only.
+- Our new Ranger stands on the Home page, when its files are installed. Settings, Interface, "Who stands on Home" goes back to the one you play with.
 - The museum runs at about twice the frame rate: only what can be seen from your room is drawn.
 - Fast textures: after the first visit to a map, its new textures are kept ready for the card. In our test maps changed in a tenth of a second instead of a quarter, and dm3 took 0.8 GB of video memory instead of 2.7. On by default, up to 4 GB of disk; Settings, Video turns it off.
 - Remaster HUD: the bar you know from Quake, with its own weapons, faces and numbers painted again in high quality.

@@ -191,7 +191,7 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 .aid.area { font-size: 44dp; color: #ffffff; letter-spacing: 6dp; font-effect: glow(0dp 6dp #ff8a1ea0); }
 .aid.far { font-size: 24dp; color: #ffffff; font-effect: glow(0dp 4dp #ff8a1ea0); }
 .aid.rack { font-size: 24dp; color: #ffffff; }
-.aid.aim { font-size: 20dp; color: #ffffff; }
+.aid.aim { font-size: 24dp; font-weight: bold; color: #ffffff; }
 .aid.use { color: #ffb469; }
 #speed { position: absolute; left: 50%; top: 58%; width: 120dp; margin-left: -60dp; text-align: center; color: #f4f6fa;
          font-family: Oxanium; font-weight: bold; font-size: 22dp; font-effect: outline(1dp #000000d0); }

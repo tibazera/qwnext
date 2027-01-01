@@ -14,6 +14,7 @@
 
 #include "client/texcache.h"
 #include "client/textures.h"
+#include "ui/font.h"
 #include "world/bsp.h"
 #include "world/lightmap.h"
 #include "world/pmove.h"
@@ -805,14 +806,71 @@ const std::pair<int, std::array<float, 2>>& Assets::simple(const std::string& mo
     return it->second;
 }
 
+const Assets::Crate& Assets::crate(const std::string& model) {
+    const auto [it, fresh] = crates_.try_emplace(model);
+    if (!fresh) return it->second;
+    std::array<float, 6>& box = it->second.box;
+    if (const auto b = vfs_.read(model); b && b->size() >= 124) {
+        uint32_t at = 0;
+        std::memcpy(&at, &(*b)[4 + 14 * 8], 4);
+        float real[6];
+        if (at <= b->size() && b->size() - at >= sizeof real) {
+            std::memcpy(real, &(*b)[at], sizeof real);
+            bool good = true;
+            for (size_t k = 0; k < 3; k++) good = good && std::isfinite(real[k]) && real[k + 3] - real[k] > 4 && real[k + 3] - real[k] < 256;
+            if (good) for (size_t k = 0; k < 3; k++) box[k] = real[k] - 1, box[k + 3] = real[k + 3] + 1;  // the compiler of these wrote them one unit short
+        }
+    }
+    MdlModel m;
+    m.skinWidth = m.skinHeight = 1;
+    m.skin = {0};
+    for (size_t axis = 0; axis < 3; axis++)
+        for (const size_t high : {size_t{0}, size_t{1}}) {
+            const size_t u = (axis + 1) % 3, v = (axis + 2) % 3;
+            const auto corner = [&](size_t a, size_t b) {
+                MdlVertex p{{0, 0, 0}, {0.5f, 0.5f}};
+                p.pos[axis] = high ? box[axis + 3] - 0.1f : box[axis] + 0.1f;
+                p.pos[u] = a ? box[u + 3] - 0.1f : box[u] + 0.1f, p.pos[v] = b ? box[v + 3] - 0.1f : box[v] + 0.1f;
+                return p;
+            };
+            const MdlVertex c[4] = {corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)};
+            for (const int i : {0, 1, 2, 0, 2, 3}) m.poses.push_back(c[high ? i : (4 - i) % 4]);
+        }
+    for (size_t i = 0; i + 2 < m.poses.size(); i += 3) std::swap(m.poses[i + 1], m.poses[i + 2]);  // clockwise from outside, as in an MDL
+    m.vertsPerPose = static_cast<uint32_t>(m.poses.size());
+    weld(m);
+    std::string err;
+    it->second.hull = r_.loadModel(m, palette_, err);
+    if (it->second.hull < 0) std::fprintf(stderr, "assets: outline of %s: %s\n", model.c_str(), err.c_str());
+    return it->second;
+}
+
+// A plate of dark stone with a brass edge; its front looks along +x, its middle is the origin.
+int Assets::plate(const std::string& text, float wide, float high) {
+    const auto [it, fresh] = plates_.try_emplace(text + "|" + std::to_string(wide) + "|" + std::to_string(high), -1);
+    if (!fresh) return it->second;
+    constexpr float kFine = 6;  // points a unit
+    const Picture pic = platePicture(plateFont, text, static_cast<uint32_t>(wide * kFine), static_cast<uint32_t>(high * kFine));
+    if (pic.rgba.empty()) return -1;
+    MdlModel m;
+    m.skinWidth = pic.w, m.skinHeight = pic.h;
+    const float w = static_cast<float>(pic.w), h = static_cast<float>(pic.h), y = wide / 2, z = high / 2;
+    const MdlVertex c[4] = {{{0, -y, z}, {0, 0}}, {{0, y, z}, {w, 0}}, {{0, y, -z}, {w, h}}, {{0, -y, -z}, {0, h}}};
+    m.poses = {c[0], c[1], c[2], c[0], c[2], c[3]};
+    m.vertsPerPose = 6;
+    std::string err;
+    it->second = r_.loadModel(m, palette_, err, &pic);
+    return it->second;
+}
+
 // SceneEntity::hang. BOX: mins and maxs of the model.
 static void hangOn(const SceneEntity& se, const float box[6], DrawEntity& de) {
     const float x = box[3] - box[0], y = box[4] - box[1], z = box[5] - box[2];
     const float yaw = se.angles[1] + (se.sideways ? y > x ? 180.0f : -90.0f : 0.0f) + se.turned;
     const float wide = se.turns ? std::hypot(x, y) : se.sideways ? std::max(x, y) : y, deep = se.turns ? 0 : se.sideways ? std::min(x, y) : x;
-    de.length = std::min({se.hang[0] / std::max(wide, 1.0f), se.hang[1] / std::max(z, 1.0f), 36 / std::max(deep, 1.0f), 4.0f});
+    de.size = std::min({se.hang[0] / std::max(wide, 1.0f), se.hang[1] / std::max(z, 1.0f), 36 / std::max(deep, 1.0f), 4.0f});
     de.angles[0] = de.angles[2] = 0, de.angles[1] = yaw;
-    const float a = yaw * 3.14159265f / 180, mid[3] = {(box[0] + box[3]) / 2 * de.length, (box[1] + box[4]) / 2 * de.length, (box[2] + box[5]) / 2 * de.length};
+    const float a = yaw * 3.14159265f / 180, mid[3] = {(box[0] + box[3]) / 2 * de.size, (box[1] + box[4]) / 2 * de.size, (box[2] + box[5]) / 2 * de.size};
     de.origin[0] -= mid[0] * std::cos(a) - mid[1] * std::sin(a);
     de.origin[1] -= mid[0] * std::sin(a) + mid[1] * std::cos(a);
     de.origin[2] -= mid[2];
@@ -838,6 +896,10 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
             draw.push_back(de);
             continue;
         }
+        if (!se.plate.empty()) {
+            if ((de.model = plate(se.plate, se.hang[0], se.hang[1])) >= 0) draw.push_back(de);
+            continue;
+        }
         const std::string key = se.art ? se.model + "|" + std::to_string(se.art) : se.model;
         if (simpleItems > 0 && !se.inHand && !se.art) {
             if (const auto& [sprite, middle] = simple(se.model, std::max(0, se.skinnum)); sprite >= 0) {
@@ -853,9 +915,9 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
         if (auto ib = itemBrushes_.find(se.art <= kArtQuake ? se.model : se.model + "|" + std::to_string(se.art)); ib != itemBrushes_.end()) {  // pickup BSP joined to the world
             de.brush = ib->second;
             de.pose = static_cast<uint32_t>(se.frame);
-            static constexpr float kBox[6] = {0, 0, 0, 32, 32, 32};
-            if (se.hang[0] > 0) hangOn(se, kBox, de);
+            if (se.hang[0] > 0) hangOn(se, crate(se.model).box.data(), de);
             draw.push_back(de);
+            if (se.shell >= 0 && (de.model = crate(se.model).hull) >= 0) de.brush = -1, de.pose = de.pose2 = 0, de.hull = true, draw.push_back(de);  // the world has no outline to draw
             continue;
         }
         if (se.model.size() > 4 && se.model.compare(se.model.size() - 4, 4, ".spr") == 0) {  // one quad model per frame

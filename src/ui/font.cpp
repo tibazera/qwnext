@@ -26,6 +26,56 @@ std::vector<uint8_t> latin1(const std::string& s) {
     return out;
 }
 
+Picture platePicture(const std::string& font, const std::string& words, uint32_t w, uint32_t h) {
+    Picture out;
+    FT_Library lib = nullptr;
+    FT_Face face = nullptr;
+    if (w < 32 || h < 32 || FT_Init_FreeType(&lib)) return out;
+    const std::vector<uint8_t> text = latin1(words);
+    if (!FT_New_Face(lib, font.c_str(), 0, &face)) {
+        const int edge = std::max(2, static_cast<int>(h) / 22), gap = static_cast<int>(h) / 12;
+        const auto wide = [&](uint32_t size) {
+            FT_Set_Pixel_Sizes(face, 0, size);
+            long sum = 0;
+            for (const uint8_t c : text) if (!FT_Load_Char(face, c, FT_LOAD_DEFAULT)) sum += face->glyph->advance.x >> 6;
+            return sum;
+        };
+        uint32_t size = h * 3 / 4;
+        if (const long room = static_cast<long>(w) - 4 * (edge + gap), now = wide(size); now > room && now > 0) size = std::max<uint32_t>(8, static_cast<uint32_t>(size * room / now));
+        long pen = (static_cast<long>(w) - wide(size)) / 2;
+        long top = 0;  // of a capital: what is centred
+        if (!FT_Load_Char(face, 'H', FT_LOAD_DEFAULT)) top = face->glyph->metrics.height >> 6;
+        const long base = (static_cast<long>(h) + top) / 2;
+        out.w = w, out.h = h;
+        out.rgba.resize(size_t{w} * h * 4);
+        for (uint32_t y = 0; y < h; y++)
+            for (uint32_t x = 0; x < w; x++) {
+                const int in = static_cast<int>(std::min({x, y, w - 1 - x, h - 1 - y}));
+                const bool brass = in < edge || (in >= edge + gap / 2 && in < edge + gap / 2 + std::max(1, edge / 3));
+                const uint8_t* c = brass ? reinterpret_cast<const uint8_t*>("\xc8\x96\x50") : reinterpret_cast<const uint8_t*>("\x1a\x18\x1d");
+                uint8_t* p = &out.rgba[(size_t{y} * w + x) * 4];
+                p[0] = c[0], p[1] = c[1], p[2] = c[2], p[3] = 255;
+            }
+        for (const uint8_t c : text) {
+            if (FT_Load_Char(face, c, FT_LOAD_RENDER | FT_LOAD_NO_BITMAP)) continue;
+            const FT_GlyphSlot s = face->glyph;
+            for (long y = 0; y < static_cast<long>(s->bitmap.rows); y++)
+                for (long x = 0; x < static_cast<long>(s->bitmap.width); x++) {
+                    const long px = pen + s->bitmap_left + x, py = base - s->bitmap_top + y;
+                    if (px < 0 || py < 0 || px >= static_cast<long>(w) || py >= static_cast<long>(h)) continue;
+                    const int a = s->bitmap.buffer[y * s->bitmap.pitch + x];
+                    uint8_t* p = &out.rgba[(static_cast<size_t>(py) * w + static_cast<size_t>(px)) * 4];
+                    const int ink[3] = {255, 226, 170};
+                    for (int k = 0; k < 3; k++) p[k] = static_cast<uint8_t>((p[k] * (255 - a) + ink[k] * a) / 255);
+                }
+            pen += s->advance.x >> 6;
+        }
+        FT_Done_Face(face);
+    }
+    FT_Done_FreeType(lib);
+    return out;
+}
+
 std::string uiFontPath() {  // the font we ship (ui/fonts, DejaVu license), else the system one
     for (const char* p : {"ui/fonts/DejaVuSans.ttf", "../ui/fonts/DejaVuSans.ttf"})
         if (FILE* f = std::fopen(p, "rb")) { std::fclose(f); return p; }

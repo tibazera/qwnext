@@ -527,7 +527,7 @@ int main(int argc, char** argv) {
     std::string lookRack;  // of a self-test: the rack the camera stands at
     int galleryAt = -1;  // the piece of the museum in the crosshair, no wall between
     std::vector<qw::GalleryPiece> galleryAll;  // built once for each map
-    std::vector<qw::GalleryLabel> gallerySignsOf;
+    std::vector<qw::GalleryPlate> gallerySignsOf;
     bool gallerySignsEnglish = false;
     bool galleryTake = false, galleryHeld = false;
     qw::Figure figure;  // the player on the Home page
@@ -4993,6 +4993,17 @@ int main(int argc, char** argv) {
                 assets->gallery.sight.look(cam.origin);
                 std::vector<qw::SceneEntity> shown = qw::galleryEntities(wall, assets->gallery, galleryAt, galleryUsed, &galleryAll);
                 std::move(shown.begin(), shown.end(), std::back_inserter(scene.entities));
+                if (const bool english = settings.language == "en"; gallerySignsOf.empty() || english != gallerySignsEnglish) gallerySignsOf = qw::gallerySigns(assets->gallery, english), gallerySignsEnglish = english;
+                assets->plateFont = uiDir + "/fonts/SairaCondensed-Bold.ttf";
+                for (const qw::GalleryPlate& p : gallerySignsOf) {
+                    constexpr float kHalf[3] = {24, 24, 24};
+                    if (!assets->gallery.sight.sees(p.at, kHalf)) continue;
+                    qw::SceneEntity e;
+                    e.plate = p.text;
+                    std::copy_n(p.at, 3, e.origin);
+                    e.angles[1] = p.yaw, e.hang[0] = p.wide, e.hang[1] = p.high;
+                    scene.entities.push_back(std::move(e));
+                }
             }
             const auto rgb = [&](const char* name, int other) { int c = -1; return qw::Settings::parseRgb(cvar(name).value_or(""), c) && c >= 0 ? c : other; };
             effects.blasts = cvarInt("fx_explosions"), effects.trails = cvarInt("fx_trails"), effects.impacts = cvarInt("fx_impacts");
@@ -5894,13 +5905,7 @@ int main(int argc, char** argv) {
             if (gallery) {
                 if (galleryAll.empty()) galleryAll = qw::galleryPieces(assets->gallery);
                 const bool english = settings.language == "en";
-                if (gallerySignsOf.empty() || english != gallerySignsEnglish) gallerySignsOf = qw::gallerySigns(assets->gallery, english), gallerySignsEnglish = english;
                 const auto clear = [&](const float at[3]) { return !collision || collision->traceLine({qw::Collision::Physent{}}, cam.origin, at).fraction == 1; };
-                const auto away = [&](float yaw, const float at[3]) { return (cam.origin[0] - at[0]) * std::cos(yaw * 3.14159265f / 180) + (cam.origin[1] - at[1]) * std::sin(yaw * 3.14159265f / 180) <= 0; };
-                const auto put = [&](const float at[3], const std::string& text, float reach, const char* look) {
-                    if (const float z = project(at, sx, sy); z >= 16 && z <= reach && std::abs(sx - pw / 2.f) < pw * 0.6f && clear(at))
-                        hs.labels.push_back({text, std::to_string(int(sx) - 200) + "px", std::to_string(int(sy)) + "px", z > 700 && look == std::string_view("area") ? "far" : look});
-                };
                 float fw[3], rt[3], up[3];
                 qw::angleVectors(cam.angles, fw, rt, up);
                 galleryAt = qw::galleryAim(galleryAll, cam.origin, fw);
@@ -5921,23 +5926,13 @@ int main(int argc, char** argv) {
                     static const float here[3] = {0, 0, 0};
                     if (const qw::Wav* w = wav(closed ? "misc/talk.wav" : "misc/menu2.wav")) mixer.start(-1, 0, w, 1, 0, here);
                 }
-                for (size_t i = 0; i < galleryAll.size(); i++) {
-                    const qw::GalleryPiece& p = galleryAll[i];
-                    const bool aimed = static_cast<int>(i) == galleryAt;
-                    if (!aimed && std::hypot(p.at[0] - cam.origin[0], p.at[1] - cam.origin[1]) > 700) continue;  // put would leave it out: its reach is 330 in depth
-                    const bool used = galleryUsed(p);
-                    const float at[3] = {p.at[0], p.at[1], p.at[2] - (qw::isBody(p.model) ? 30 : 20)};
-                    if (!aimed && away(p.yaw, at)) continue;
-                    if (!aimed && galleryAt >= 0)  // the long name of the one aimed at covers its neighbours
-                        if (const float* o = galleryAll[static_cast<size_t>(galleryAt)].at; o[2] == p.at[2] && std::hypot(o[0] - p.at[0], o[1] - p.at[1]) < 200) continue;
-                    std::string text = qw::galleryArt(p, assets->gallery, english);
-                    if (aimed) text = std::string(english ? p.english : p.name) + ": " + text;
+                if (galleryAt >= 0) {  // the walls say the rest; this line always stands at the same place, clear of the pieces
+                    const qw::GalleryPiece& p = galleryAll[static_cast<size_t>(galleryAt)];
+                    std::string text = std::string(english ? p.english : p.name) + ": " + qw::galleryArt(p, assets->gallery, english);
                     if (const int more = locked(p)) text += " (" + screens->translated("Locked") + ", " + std::to_string(more) + " frags)";
-                    else if (used && aimed) text += " (" + screens->translated("in use") + ")";
-                    put(at, text, aimed ? 4000.0f : 330.0f, aimed ? "aim" : used ? "use" : "plain");
+                    else if (galleryUsed(p)) text += " (" + screens->translated("in use") + ")";
+                    hs.labels.push_back({text, std::to_string(pw / 2 - 200) + "px", std::to_string(ph * 84 / 100) + "px", "aim"});
                 }
-                for (const qw::GalleryLabel& l : gallerySignsOf)
-                    if (l.look == std::string_view("area") ? std::hypot(l.at[0] - cam.origin[0], l.at[1] - cam.origin[1]) > 200 : !away(l.yaw, l.at)) put(l.at, l.text, l.reach, l.look);
             }
             const bool mates = playing();  // then only a teammate whose //tinfo comes, and only if asked for
             const std::string mine = mates ? qw::infoStr(parser()->players[static_cast<size_t>(parser()->playernum)].userinfo, "team") : std::string();
@@ -6171,9 +6166,14 @@ int main(int argc, char** argv) {
         }
         screens->frame(menu, hasSource() && !raceView ? &hs : nullptr, browser.servers(), browser.busy(), settings, console,
                        overlay);
-        if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h))
-            figure.draw(overlay, *vfs, *r, {art, qw::colorPair(settings.topColor, settings.bottomColor), art.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
+        if (float x, y, w, h; menu.open && !console.open && cvarInt("menu_player") && screens->figureBox(x, y, w, h)) {
+            qw::Assets::NewArt worn = art;
+            if (cvarInt("menu_player_ours") && !worn.body.starts_with("ranger-"))  // one of our new ones, whatever body the matches show
+                for (const char* ours : {"ranger-rune", "ranger-forge", "ranger-arena"})
+                    if (!worn.body.starts_with("ranger-") && std::any_of(bodies.begin(), bodies.end(), [&](const qw::WeaponSkin& b) { return b.id == ours; })) worn.body = ours;
+            figure.draw(overlay, *vfs, *r, {worn, qw::colorPair(settings.topColor, settings.bottomColor), worn.body.empty() ? settings.skin : std::string(), qw::figureWeapon(cvar("menu_player_weapon").value_or(""))},
                         x, y, w, h, cvarInt("menu_player") == 1, wall);
+        }
         if (float x, y, side; menu.open && cvarInt("menu_logo") && screens->logoBox(x, y, side) && !console.open) {
             logo.draw(overlay, *vfs, *r, {.art = {}, .model = "quaddama"}, x, y, side, side, cvarInt("menu_logo") == 1, wall);
             screens->setLogoModel(logo.ready());  // without our art: the flat one
