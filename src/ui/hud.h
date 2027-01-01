@@ -75,6 +75,7 @@ struct HudState {
         std::string mapImage;  // "" = no small map
         std::string heatImage;  // over it, "" = none (viewer_heat)
         std::vector<Mark> marks;
+        std::vector<Mark> hold;  // who holds the map, then each item: TEXT, the parts LEFT and TOP in percent, their colors COLOR and TURN; kind: "all", "free"
         bool on = false, ending = false;
         std::string off;  // viewer_hud: "no-PIECE " for each piece that is hidden
         Frags a, b;               // the two sides; b.frags "" = no such thing here

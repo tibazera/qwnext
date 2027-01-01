@@ -61,6 +61,7 @@
 #include "client/cfgimport.h"
 #include "client/particles.h"
 #include "client/effects.h"
+#include "client/control.h"
 #include "client/director.h"
 #include "client/gallery.h"
 #include "client/race.h"
@@ -3306,6 +3307,59 @@ int main(int argc, char** argv) {
         m.gone = static_cast<int>((session ? session->clock() : ps.now) - ezSeen.matchStart);
         return m;
     };
+    // hud_teamholdbar, hud_teamholdinfo: who holds the map and its items. Empty unless everybody is known and there are two sides.
+    qw::MapControl mapControl;
+    struct Holding {
+        std::vector<qw::EzHudState::Hold> rows;  // the map, then the items
+        std::array<std::string, 2> names;
+        std::array<int, 2> colors{};             // Quake's
+        std::vector<std::string> css;            // of each row
+    };
+    auto holding = [&](bool items) {
+        Holding h;
+        if (!parser() || !parser()->mvd || playing()) return h;
+        const qw::SvcParser& ps = *parser();
+        std::vector<std::vector<qw::Watched>> sides;
+        for (auto& [name, players] : castTeams()) sides.push_back(std::move(players));
+        const bool duel = sides.size() == 1 && sides[0].size() == 2;
+        if (duel) sides = {{sides[0][0]}, {sides[0][1]}};
+        if (sides.size() != 2) return h;
+        if (duel && sides[0][0].slot > sides[1][0].slot) std::swap(sides[0], sides[1]);
+        std::vector<qw::MapControl::Body> bodies;
+        for (size_t k = 0; k < 2; k++) {
+            const auto slot = static_cast<size_t>(sides[k][0].slot);
+            h.names[k] = duel ? qw::infoStr(ps.players[slot].userinfo, "name") : sides[k][0].team;
+            h.colors[k] = qw::topOf(qw::playerColors(ps.players[slot].userinfo));
+            for (const qw::Watched& w : sides[k]) {
+                const auto at = static_cast<size_t>(w.slot);
+                const auto& o = ps.playerStates[at].origin;
+                if (ps.playerStats[at][0] > 0 && qw::playerCurrent(ps, w.slot)) bodies.push_back({static_cast<int>(k), {o[0], o[1], o[2]}});
+            }
+        }
+        mapControl.update(std::to_string(ps.servercount) + (assets ? assets->map() : "") + "\n" + h.names[0] + "\n" + h.names[1], bodies, ps.now);
+        h.rows.push_back({"", qw::heldShare(mapControl.held())});
+        h.css.emplace_back();
+        if (!items) return h;
+        // Each kind asked for, in that order; two of the same kind are two rows.
+        std::istringstream in(qw::lowerName(cvar("hud_teamholdinfo_itemfilter").value_or("")));
+        std::set<std::string> done;
+        for (std::string key; in >> key;) {
+            if (key == "mega") key = "mh";
+            if (!done.insert(key).second) continue;
+            for (const qw::ItemKind& kind : qw::kItemKinds) {
+                if (key != kind.key || !kind.model) continue;
+                for (const auto& b : ps.baselines) {
+                    if (b.modelindex < 1 || static_cast<size_t>(b.modelindex) >= ps.models.size() || b.skinnum != kind.skin || ps.models[static_cast<size_t>(b.modelindex)] != kind.model || h.rows.size() > 16) continue;
+                    std::string name = key;
+                    for (char& c : name) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+                    h.rows.push_back({name, qw::heldShare(mapControl.around({b.origin[0], b.origin[1], b.origin[2]}))});
+                    h.css.emplace_back(kind.css);
+                }
+            }
+        }
+        return h;
+    };
+
     auto drawEzHud = [&](qw::Overlay& overlay, qw::HudState& hs, double wall, int pw, int ph) {
         if (settings.hudStyle != "ezquake" || !settings.showHud || hs.cast.on) { pickups = {}; return; }
         const std::string folder = cvar("hud_pictures").value_or("wad");
@@ -3470,6 +3524,12 @@ int main(int argc, char** argv) {
             std::stable_sort(s.players.begin(), s.players.end(), best);
             std::stable_sort(s.teams.begin(), s.teams.end(), best);
             s.watching = ps.mvd && !playing();
+            if (const bool items = ezHud.shown("teamholdinfo"); items || ezHud.shown("teamholdbar")) {
+                Holding h = holding(items);
+                s.hold = std::move(h.rows);
+                s.holdNames = h.names;
+                for (size_t k = 0; k < 2; k++) s.holdColours[k] = static_cast<uint32_t>(std::strtoul(colorCss(h.colors[k]).c_str() + 1, nullptr, 16));
+            }
             if (hudStale || hudEditing != hudWasEditing || !(s == ezState)) ezHud.build(s, hudEditing);
             ezState = std::move(s);
             ezSeen.sequence = ps.lastSequence;
@@ -5043,6 +5103,13 @@ int main(int argc, char** argv) {
                     if (number <= 16) cast.teams.push_back(std::move(t));  // more would run out of the screen
                 }
                 if (sides.size() == 2) cast.a = sides[0], cast.b = sides[1];
+                if (const bool whole = cvarInt("hud_teamholdbar_show") != 0, items = cvarInt("hud_teamholdinfo_show") != 0; whole || items) {
+                    const Holding h = holding(items);
+                    for (size_t k = whole ? 0 : 1; k < h.rows.size(); k++) {
+                        const int part = h.rows[k].share;
+                        cast.hold.push_back({std::string(k ? "" : "all") + (part < 0 ? " free" : ""), h.rows[k].name, std::to_string(std::max(part, 0)) + "%", std::to_string(part < 0 ? 0 : 100 - part) + "%", colorCss(h.colors[0]), colorCss(h.colors[1])});
+                    }
+                }
                 while (!fallen.empty() && ps.now - fallen.front().when > 4) fallen.pop_front();
                 if (remark) {  // items below, then the fallen, then the players, the one on camera last
                     struct Spot { std::array<float, 3> at; int kind; bool up; };

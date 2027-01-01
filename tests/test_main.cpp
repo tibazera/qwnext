@@ -13,6 +13,7 @@
 #include "client/gallery.h"
 #include "client/race.h"
 #include "client/video_test.h"
+#include "client/control.h"
 #include "client/director.h"
 #include "client/mouse.h"
 #include "client/match.h"
@@ -3570,6 +3571,29 @@ static void testSbar() {
     assert(at("anum_6") == 24 && at("face_invul2") == 112 && at("anum_7") == 184 && at("sb_invuln") == 240);
 }
 
+static void testMapControl() {
+    MapControl c;
+    assert(heldShare(c.held()) == -1);
+    c.update("a", {{0, {0, 0, 0}}, {1, {3072, 0, 0}}}, 1);
+    assert(heldShare(c.held()) == 50 && heldShare(c.around({0, 0, 0})) == 100 && heldShare(c.around({3072, 0, 0})) == 0 && heldShare(c.around({0, 3000, 0})) == -1);
+    c.update("a", {{1, {0, 0, 0}}}, 2);  // passed there last
+    assert(heldShare(c.around({0, 0, 0})) == 0 && heldShare(c.held()) == 0);
+    c.update("a", {{0, {0, 0, 0}}, {1, {100, 0, 0}}}, 3);  // both: each the nearer pieces
+    assert(c.around({0, 0, 0})[0] > 0 && c.around({0, 0, 0})[1] > 0);
+    c.update("a", {}, 12.5);
+    assert(c.held()[0] + c.held()[1] > 0);
+    c.update("a", {}, 14);  // nobody for ten seconds
+    assert(heldShare(c.held()) == -1);
+    c.update("a", {{0, {NAN, 0, 0}}, {0, {1e30f, 0, 0}}}, 15);
+    assert(heldShare(c.held()) == -1);
+    c.update("a", {{0, {0, 0, 0}}}, 16);
+    c.update("a", {}, 5);  // back in the demo
+    assert(heldShare(c.held()) == -1);
+    c.update("a", {{0, {0, 0, 0}}}, 6);
+    c.update("b", {}, 6.05);  // another map
+    assert(heldShare(c.held()) == -1);
+}
+
 static void testEzHud() {
     std::map<std::string, std::string> v{  // a player's own layout: a strip at the bottom, bars in it, numbers on the bars
         {"hud_group1_show", "1"}, {"hud_group1_align_x", "center"}, {"hud_group1_align_y", "bottom"}, {"hud_group1_pos_y", "-2"}, {"hud_group1_width", "320"}, {"hud_group1_height", "30"},
@@ -3722,6 +3746,19 @@ static void testEzHud() {
     hud.build(s);
     assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));
 
+    {
+        std::map<std::string, std::string> was = v;
+        v["hud_teamholdbar_show"] = v["hud_teamholdinfo_show"] = "1";
+        hud.configure(cvar);
+        hud.build(s);
+        assert(!hud.box("teamholdbar")->w && !hud.box("teamholdinfo")->w);  // places what hangs on it, draws nothing
+        EzHudState h = s;
+        h.hold = {{"", 60}, {"QUAD", 100}, {"RA", -1}};
+        hud.build(h);
+        assert(hud.box("teamholdbar")->w == 200 && hud.box("teamholdbar")->h == 8 && hud.box("teamholdinfo")->h == 16);
+        v = was;
+        hud.configure(cvar);
+    }
     {   // the elements that appear only at their moment
         std::map<std::string, std::string> was = v;
         for (const char* e : {"frametime", "centerprint", "weaponstats", "mapvote", "scoreclock"}) v[std::string("hud_") + e + "_show"] = "1";
@@ -4046,6 +4083,7 @@ int main() {
     testScript();
     testSbar();
     testEzHud();
+    testMapControl();
     testTeamplay();
     testCharset();
     testPlayerPresent();

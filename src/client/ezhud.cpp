@@ -89,6 +89,8 @@ static const char* const kElements[] = {
     "keys|show=0|place=screen|align_x=right|align_y=center|pos_x=0|pos_y=0|frame=0.5|frame_color=20 20 20|order=1|scale=2",
     "mapvote|show=1|place=screen|align_x=right|align_y=top|pos_x=0|pos_y=50|frame=0.2|frame_color=10 10 10 160|order=0|scale=1",
     "radar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|width=30%|height=25%|opacity=0.5",
+    "teamholdbar|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|opacity=0.8|width=200|height=8|vertical=0|vertical_text=0|show_text=1|onlytp=0|scale=1",
+    "teamholdinfo|show=0|place=top|align_x=left|align_y=bottom|pos_x=0|pos_y=0|frame=0|frame_color=0 0 0|order=0|opacity=0.8|width=200|height=8|onlytp=0|style=1|itemfilter=quad ra ya ga mega pent rl quad|scale=1",
 };
 
 static const std::map<std::string, std::string> kWhole = {
@@ -948,6 +950,21 @@ struct EzHud::Painter {
             fill(cx - 2, cy - 2, 4, 4, {static_cast<uint8_t>(p.colour >> 16), static_cast<uint8_t>(p.colour >> 8), static_cast<uint8_t>(p.colour), 255});
         }
     }
+    // One bar for two sides; text: the part of each, in numbers, where it fits.
+    void holdBar(float x, float y, float w, float h, int share, double opacity, bool upright, bool numbers, float size) {
+        const auto of = [&](size_t k) { const uint32_t c = s.holdColours[k]; return Rgba{static_cast<uint8_t>(c >> 16), static_cast<uint8_t>(c >> 8), static_cast<uint8_t>(c), static_cast<uint8_t>(255 * std::clamp(opacity, 0.0, 1.0))}; };
+        if (share < 0) { fill(x, y, w, h, {0, 0, 0, static_cast<uint8_t>(127 * std::clamp(opacity, 0.0, 1.0))}); return; }
+        const float part = std::round((upright ? h : w) * static_cast<float>(share) / 100);
+        if (upright) fill(x, y, w, part, of(0)), fill(x, y + part, w, h - part, of(1));
+        else fill(x, y, part, h, of(0)), fill(x + part, y, w - part, h, of(1));
+        for (size_t k = 0; numbers && k < 2; k++) {
+            const std::string t = std::to_string(k ? 100 - share : share) + "%";
+            const float room = k ? (upright ? h : w) - part : part, tw = static_cast<float>(t.size()) * 8 * size, th = 8 * size;
+            if (room < (upright ? th : tw) || (upright ? w : h) < (upright ? tw : th)) continue;
+            const float middle = (k ? part : 0) + room / 2;
+            text(t, upright ? x + (w - tw) / 2 : x + middle - tw / 2, upright ? y + middle - th / 2 : y + (h - th) / 2, size);
+        }
+    }
     void body(Element& e) {  // the draw function of each element; those that place nothing take their children with them
         const std::string& n = e.name;
         const bool alive = s.health > 0, pent = s.items & kPent;
@@ -1109,6 +1126,28 @@ struct EzHud::Painter {
             return lines(e, out);
         }
         if (n == "radar") return radar(e);
+        if (n == "teamholdbar" || n == "teamholdinfo") {
+            if (s.hold.empty() || (whole(e, "onlytp") && !s.teamplay && !editing)) { put(e, 0, 0, x, y); return; }
+            const int w = std::clamp(whole(e, "width"), 1, 4096), h = std::clamp(whole(e, "height"), 1, 4096);
+            const double opacity = num(e, "opacity");
+            if (n == "teamholdbar") {
+                if (put(e, w, h, x, y)) holdBar(x, y, w, h, s.hold[0].share, opacity, whole(e, "vertical"), whole(e, "show_text"), scale(e));
+                return;
+            }
+            const float line = 8 * scale(e);
+            size_t longest = 0;
+            for (const auto& i : s.hold) longest = std::max(longest, i.name.size());
+            const float names = static_cast<float>(longest + 1) * line;
+            if (!put(e, w, std::max(static_cast<int>(line * static_cast<float>(s.hold.size() - 1)), 1), x, y)) return;
+            float up = static_cast<float>(y);
+            for (size_t k = 1; k < s.hold.size(); k++, up += line) {
+                const auto& i = s.hold[k];
+                text("&cff0" + i.name, static_cast<float>(x), up, scale(e));
+                if (whole(e, "style")) holdBar(x + names, up + line / 8, std::max(w - names, 1.f), line * .75f, i.share, opacity, false, false, scale(e));
+                else if (i.share >= 0 && i.share != 50) text(s.holdNames[i.share < 50], x + names, up, scale(e));
+            }
+            return;
+        }
         if (n == "netproblem") { if (s.netProblem || editing) icon(e, "net", 32); return; }
         if (n == "tracking") {
             std::string t;
@@ -1221,6 +1260,7 @@ void EzHud::build(const EzHudState& state, bool editing) {
         if (sample.mapVote.empty()) sample.mapVote = "dm3";
         if (sample.tracker.empty()) sample.tracker = {"player [rl] other"};
         if (sample.notify.empty()) sample.notify = {"Message"};
+        if (sample.hold.empty()) sample.hold = {{"", 60}, {"QUAD", 100}, {"RA", 30}, {"RL", -1}}, sample.holdNames = {"red", "blue"}, sample.holdColours = {0xd33f3f, 0x3f5fd3};
         if (sample.radar.empty()) sample.radar = {{-1, 1, 0xd33f3f, true}, {1, -1, 0x3f5fd3, false}};
         if (!sample.player || sample.health <= 0) sample.player = true, sample.health = 100, sample.armor = 150, sample.items = kYellow | kRockets, sample.active = 32, sample.ammo = 25, sample.counts = {50, 80, 25, 60};
         sample.items |= 127 | 131072 | 262144 | kRing | kPent | kQuad | 2097152;

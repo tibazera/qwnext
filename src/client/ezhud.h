@@ -78,6 +78,14 @@ struct EzHudState {
         bool operator==(const Dot&) const = default;
     };
     std::vector<Dot> radar;
+    struct Hold {                           // what two sides hold: the map first, then its items
+        std::string name;                   // "" = the map
+        int share = -1;                     // of the first side, 0 to 100; -1 = nobody's
+        bool operator==(const Hold&) const = default;
+    };
+    std::vector<Hold> hold;                 // empty = not known here
+    std::array<std::string, 2> holdNames;
+    std::array<uint32_t, 2> holdColours{};
     std::string name, team;                 // the followed player's, in Quake's characters
     bool teamplay = false;
     struct Score {

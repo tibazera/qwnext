@@ -107,6 +107,18 @@
 #bc-map .me .dot { left: -1.4vh; top: -1.4vh; width: 2.4vh; height: 2.4vh; line-height: 2.4vh; font-size: 2vh; border-radius: 1.4vh; border: 0.2vh #ffffff; }
 #bc-map .quad .dot { border-color: #3f8cff; }
 #bc-map .quad .glow { display: block; image-color: #3f8cff; }
+#bc-hold { top: 18.2vh; }
+#bc-hold .glass { display: flex; flex-wrap: wrap; width: 42.2vh; padding: 0.5vh 0.8vh; }
+#bc-hold hl { display: flex; align-items: center; width: 7.6vh; height: 2vh; margin: 0 0.4vh; }
+#bc-hold hl b { width: 3.2vh; font-size: 1.3vh; line-height: 2vh; color: #a3b59a; }
+#bc-hold hl i { display: none; }
+#bc-hold hb { display: flex; flex: 1; height: 0.8vh; background-color: #00000080; }
+#bc-hold hs { display: block; height: 100%; }
+#bc-hold .all { width: 41.6vh; height: 2.6vh; }
+#bc-hold .all b { display: none; }
+#bc-hold .all i { display: block; width: 5vh; text-align: center; font-size: 1.9vh; line-height: 2.6vh; }
+#bc-hold .all hb { height: 1.2vh; }
+#bc-hold .free i { visibility: hidden; }
 #bc-map .pent .dot { border-color: #ff4a30; }
 #bc-map .pent .glow { display: block; image-color: #ff4a30; }
 #bc-map .ring .dot { border-color: #ffe044; }
@@ -122,6 +134,7 @@
     <span class="fr big">{{ bc_b.frags }}</span><span class="nm big" data-style-color="bc_b.top == '' ? '#e9efe2' : bc_b.top">{{ bc_b.name }}</span><sq class="r" data-style-background-color="bc_b.top == '' ? 'transparent' : bc_b.top"></sq>
   </div></div>
   <div id="bc-clock" class="mid"><div class="glass"><span class="t big" data-class-end="bc_ending">{{ bc_time }}</span><span class="k"><b>{{ bc_map }}</b></span></div></div>
+  <div id="bc-hold" class="mid" data-if="bc_hold.size > 0"><div class="glass"><hl data-for="h : bc_hold" data-attr-class="h.kind"><b>{{ h.text }}</b><i>{{ h.left }}</i><hb><hs data-style-width="h.left == '' ? '0' : h.left" data-style-background-color="h.color == '' ? 'transparent' : h.color"></hs><hs data-style-width="h.top == '' ? '0' : h.top" data-style-background-color="h.turn == '' ? 'transparent' : h.turn"></hs></hb><i>{{ h.top }}</i></hl></div></div>
   <div id="bc-feed"><kl data-for="k : kills"><b data-if="k.killer != ''" data-style-color="k.left == '' ? '#e9efe2' : k.left">{{ k.killer }}</b><img data-if="k.icon != ''" data-attr-src="k.icon"/><i data-if="k.how != ''">{{ k.how }}</i><b data-if="k.after != ''" data-style-color="k.left == '' ? '#e9efe2' : k.left">{{ k.after }}</b><b data-if="k.victim != ''" data-style-color="k.right == '' ? '#e9efe2' : k.right">{{ k.victim }}</b></kl></div>
   <div id="bc-teams" data-if="!scores"><div class="glass" data-for="t : bc_teams">
     <span class="hd" data-style-color="t.color == '' ? '#6f8265' : t.color">{{ t.name }}</span>

@@ -235,6 +235,7 @@ const char* optionHint(const std::string& cmd) {
         {"cfg_reset undo", "Brings back what you had before the last load, import or reset."},
         {"cfg_reset", "Everything as QWNext comes, but your name."},
         {"cl_multiview", "Watch two or four players at once. Works where the server recorded everyone: .mvd demos and QTV."},
+        {"hud_teamholdbar_show", "In demos and QTV, with the broadcast HUD or ezQuake's: a place is of the team that passed there last, for ten seconds. In a duel, of the player."},
         {"cl_mvinset", "Small windows: one player fills the screen and the others stay in a corner over it. Four players side by side are four quarters."},
         {"demo_getmaps", "When you open a demo of a map that you do not have, it comes from maps.quakeworld.nu and the demo starts."},
         {"demo_capture_fps", "Record video, in the buttons over a demo, or demo_capture start: an AVI in qwnext/capture, no frame lost however slow. Esc stops."},
@@ -1148,6 +1149,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.RegisterArray<std::vector<HudState::Cast::View>>();
     hc.Bind("bc_views", &m.cast.views);
     hc.Bind("bc_marks", &m.cast.marks);
+    hc.Bind("bc_hold", &m.cast.hold);
     hc.Bind("bc_mapimage", &m.cast.mapImage);
     hc.Bind("bc_heat", &m.cast.heatImage);
     hc.Bind("bc_on", &m.cast.on);
@@ -1751,6 +1753,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Score and time at the top", "hud_match", var("hud_match"), {{"Off", "0"}, {"With our HUDs", "1"}, {"Always", "2"}}),
             pick("hud", "Broadcast HUD", "hud_broadcast", var("hud_broadcast"), {{"Off", "0"}, {"In Broadcast", "1"}, {"Demos too", "2"}}),
             pick("hud", "Split screen in demos and QTV", "cl_multiview", var("cl_multiview"), {{"One player", "0"}, {"Two players", "2"}, {"Four players", "4"}}),
+            toggle("hud", "How much of the map each team holds", "hud_teamholdbar_show", var("hud_teamholdbar_show") != "0", "Shown", "Hidden"),
+            toggle("hud", "Which team holds each item", "hud_teamholdinfo_show", var("hud_teamholdinfo_show") != "0", "Shown", "Hidden"),
             pick("hud", "Split screen: how", "cl_mvinset", var("cl_mvinset"), {{"Side by side", "0"}, {"One above the other", "2"}, {"Small windows", "1"}}),
             pick("hud", "Small windows: where", "cl_mvinset_corner", var("cl_mvinset_corner"), {{"Bottom right", "bottomright"}, {"Top right", "topright"}, {"Top left", "topleft"}, {"Bottom left", "bottomleft"}}),
             pick("hud", "Small windows: size", "cl_mvinset_size", var("cl_mvinset_size"), {{"Small", "0.2"}, {"Normal", "0.25"}, {"Large", "0.33"}}),
@@ -2297,7 +2301,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"chat", "What you send", {"cl_chatmode", "cl_chatstatus", "cl_floodprot", "cl_sayfilter_coloredtext"}},
             {"assistir", "Camera", {"viewer_follow", "cl_chasecam", "cl_track_killer", "mvd_autotrack_lockteam", "gl_spec_xray"}},
             {"assistir", "Split screen", {"cl_multiview", "cl_mvinset", "cl_mvinset_corner", "cl_mvinset_size", "cl_mvdisplayhud", "cl_mvinsethud", "cl_mvinsetcrosshair"}},
-            {"assistir", "Broadcast", {"hud_broadcast", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
+            {"assistir", "Broadcast", {"hud_broadcast", "hud_teamholdbar_show", "hud_teamholdinfo_show", "viewer_map", "viewer_heat", "viewer_panel", "qtv_buffertime"}},
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
             {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_dir", "log_dir", "log_readable"}},
@@ -2698,6 +2702,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.hudModel, "bc_b", m.cast.b, c.b);
         sync(m.hudModel, "bc_teams", m.cast.teams, c.teams);
         sync(m.hudModel, "bc_views", m.cast.views, c.views);
+        sync(m.hudModel, "bc_hold", m.cast.hold, c.hold);
         sync(m.hudModel, "bc_powers", m.cast.powers, c.powers);
         std::vector<HudState::Cast::Mark> marks = c.marks;  // the list only grows, with hidden ones at the end: RmlUi complains of each row of a shorter one
         if (marks.size() < m.cast.marks.size()) marks.resize(m.cast.marks.size(), {"off", "", "0", "0", "#ffffff", "none"});
