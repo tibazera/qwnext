@@ -98,7 +98,7 @@ O que o conjunto não tem vem da escolha normal (`r_newart_world`), inclusive a 
 
 ## Catálogo: o que temos e o que falta
 
-`python tools/art/catalog.py PASTA_DO_JOGO SAIDA` refaz, em 20 segundos, folhas lado a lado com Classic, Remaster, nQuake, camQuake e QWNext: `weapons.jpg` (armas, projéteis, itens e caixas), `others.jpg` (monstros, pedaços, tochas), `hud.jpg` (as figuras da barra), `rest.jpg` (Rangers, céus, charsets, HUDs da comunidade) e `maps.jpg` (quanto de cada mapa do Quake tem arte nova). O que falta aparece em vermelho e em `missing.txt`. As folhas mostram a arte original da id: ficam em `qwnext-arte/catalogo`, nunca no repositório nem nos pacotes. `mdl_view.py` desenha `.mdl` e `.md3` sem abrir o jogo.
+`python tools/art/catalog.py PASTA_DO_JOGO SAIDA` refaz, em 20 segundos, folhas lado a lado com Classic, Remaster, nQuake, camQuake e QWNext: `weapons.jpg` (armas, projéteis, itens e caixas), `others.jpg` (monstros, pedaços, tochas), `hud.jpg` (as figuras da barra), `rest.jpg` (Rangers, céus, charsets, HUDs da comunidade) e `maps.jpg` (quanto de cada mapa do Quake tem arte nova). O que falta aparece em vermelho e em `missing.txt`. As folhas mostram a arte original da id: ficam em `qwnext-arte/catalogo`, nunca no repositório nem nos pacotes. Com um terceiro argumento (`docs/inventario.md`) grava também a lista em palavras, que fica no repositório. `mdl_view.py` desenha `.mdl` e `.md3` sem abrir o jogo.
 
 ## Céu, charset e barra remaster
 

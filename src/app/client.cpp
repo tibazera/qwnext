@@ -945,7 +945,7 @@ int main(int argc, char** argv) {
     auto cvar = [&](std::string_view n) { return read(n).text; };
     auto cvarInt = [&](std::string_view n) { return read(n).whole; };
     const auto galleryUsed = [&](const qw::GalleryPiece& p) {  // what the game shows now
-        return p.art == (p.model.rfind("progs/bolt", 0) == 0 ? (cvarInt("r_shaftlook") ? qw::kArtNew : qw::kArtQuake) : assets->lookOf(p.model));
+        return p.art == (p.model.rfind("progs/bolt", 0) == 0 ? (cvarInt("r_shaftlook") ? qw::kArtNew : assets->lookOf(p.model) == qw::kArtFaithful ? qw::kArtFaithful : qw::kArtQuake) : assets->lookOf(p.model));
     };
     auto cvarFloat = [&](std::string_view n) { return read(n).real; };
     // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.

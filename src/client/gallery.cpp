@@ -53,7 +53,7 @@ const Rack* rackOf(const std::string& id) {
 std::string skinsOf(const std::string& model) { return model == kPlayerModel ? "player" : weaponOf(model); }
 std::vector<int> looksOf(const std::string& model, const Gallery& g) {
     std::vector<int> arts = {kArtQuake, kArtNquake, kArtCamquake};
-    if (model != kPlayerModel && model != kBolt) arts.push_back(kArtFaithful);
+    if (model != kPlayerModel) arts.push_back(kArtFaithful);
     if (model != kPlayerModel && model != kBolt) arts.push_back(kArtRemaster);  // our player is one of the bodies
     if (model == kBolt) arts.push_back(kArtNew);  // our own lightning
     if (const auto s = g.skins.find(skinsOf(model)); s != g.skins.end())
@@ -61,7 +61,7 @@ std::vector<int> looksOf(const std::string& model, const Gallery& g) {
     return arts;
 }
 bool there(const Gallery& g, const std::string& model, int art) {
-    if (model == kBolt) return art == kArtQuake || art == kArtNew;
+    if (model == kBolt && art == kArtNew) return true;  // made by the client, without a file
     const std::string key = model + "|" + std::to_string(art);
     return art == kArtQuake || (g.have.contains(key) && !g.same.contains(key));  // a look with nothing of its own is not hung twice
 }
@@ -225,7 +225,7 @@ std::string galleryArt(const GalleryPiece& p, const Gallery& g, bool english) {
 }
 
 std::string galleryCommand(const GalleryPiece& p, const Gallery& g) {
-    if (p.model == kBolt) return p.art == kArtNew ? "r_shaftlook 1" : "r_shaftlook 0";
+    if (p.model == kBolt) return p.art == kArtNew ? "r_shaftlook 1" : std::string("r_shaftlook 0; model_art bolt2 ") + (p.art == kArtFaithful ? "faithful" : "quake");
     const size_t slash = p.model.find_last_of('/') + 1;
     const std::string stem = p.model.substr(slash, p.model.find_last_of('.') - slash);
     const std::string skin = p.art >= kArtSkin ? g.skins.at(skinsOf(p.model)).at(static_cast<size_t>(p.art - kArtSkin)).id : "";

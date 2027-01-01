@@ -1881,6 +1881,7 @@ static void testGallery() {
     assert(qw::galleryCommand(all[gold], g) == "model_art v_rock2 off; model_art w_rock2 off; weapon_skin rl moderno-ouro" && qw::galleryArt(all[gold], g, true) == "Modern Gold");
     assert(qw::galleryCommand(all[find("progs/g_rock2.mdl", 2)], g) == "model_art g_rock2 remastered" && qw::galleryCommand(all[find("progs/player.mdl", qw::kArtSkin)], g) == "r_playermodel ranger");
     assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtNew}, g) == "r_shaftlook 1");
+    assert(qw::galleryCommand({"progs/bolt2.mdl", qw::kArtFaithful}, g) == "r_shaftlook 0; model_art bolt2 faithful");
     {  // a look that would only repeat another is not hung, and nothing is written in its place
         qw::Gallery twice = g;
         twice.have.insert("progs/g_rock2.mdl|3"), twice.same["progs/g_rock2.mdl|3"] = qw::kArtQuake;

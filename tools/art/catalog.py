@@ -1,7 +1,7 @@
 """Every look we have, side by side, and what is missing: sheets to look at, and a count.
 
-usage: python catalog.py BASEDIR OUT_DIR          (BASEDIR holds id1/ and qwnext/, with the packs in qwnext/arte-v2)
-Writes weapons.jpg, others.jpg, hud.jpg, rest.jpg (skies, charsets, players), maps.jpg and missing.txt.
+usage: python catalog.py BASEDIR OUT_DIR [LIST.md]   (BASEDIR holds id1/ and qwnext/, with the packs in qwnext/arte-v2)
+Writes weapons.jpg, others.jpg, hud.jpg, rest.jpg (skies, charsets, players), maps.jpg and missing.txt; LIST.md is the same in words (docs/inventario.md).
 The sheets show id Software's originals: they are for working only and must not go into the repository or the packages.
 """
 import struct, sys, zipfile
@@ -193,6 +193,28 @@ def wad_pictures(s):
     return out
 
 
+def write_list(path, lack, rows, wad, models, boxes, skies, bodies, chars, packs):
+    """The same in words, for the repository: names only, no picture."""
+    of = {}
+    for line in lack:
+        k, n = line.split(": ", 1)
+        of.setdefault(k, []).append(n)
+    t = ["# Inventário da arte", "", "Gerado por `tools/art/catalog.py`; não editar à mão. As folhas com as imagens ficam fora do repositório, em `qwnext-arte/catalogo`.", "",
+         "## Modelos e caixas", "", "| Visual | Tem | Falta |", "|---|---|---|"]
+    for look, _ in LOOKS:
+        n = len(of.get(look, []))
+        t.append("| %s | %d de %d | %d |" % (look, models + boxes - n, models + boxes, n))
+    t += ["", "## Barra do HUD", "", "| Conjunto | Tem | Falta |", "|---|---|---|"]
+    for look in ("Remaster", "New art", "Symbols", "Simple"):
+        g = of.get("HUD " + look, [])
+        t.append("| %s | %d de %d | %s |" % (look, wad["HUD"] - len(g), wad["HUD"], ", ".join(g) or "nada"))
+    t += ["", "HUDs da comunidade: %d. Charsets: %d. Céus: %s. Rangers: %s." % (packs, chars, ", ".join(skies), ", ".join(bodies)), "",
+          "## Paredes dos mapas do Quake, por área", "", ", ".join("%s %.0f%%" % (m, v) for v, m in rows) + ".", "", "## O que falta", ""]
+    for k, names in of.items():
+        t += ["**%s (%d):** %s" % ("Paredes" if k == "Walls" else k, len(names), ", ".join("`%s`" % (n.split(" (")[0] if k == "Walls" else n.replace("box ", "")) for n in names)), ""]
+    path.write_text("\n".join(t), encoding="utf-8", newline="\n")
+
+
 def main():
     base, out = Path(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
@@ -263,6 +285,8 @@ def main():
     save("maps", stack(im, grid("Missing the most: %d in all, the first 40, in their original" % len(worst),
                                 [(t, s.pal[np.frombuffer(g[1], np.uint8).reshape(g[3], g[2])] if g[1] is not None else None) for t, g in worst[:40]], 10, 113, 113)))
     lack += ["Walls: %s (%s)" % (t, " ".join(sorted(g[4]))) for t, g in worst]
+    if len(sys.argv) > 3:
+        write_list(Path(sys.argv[3]), lack, rows, {"HUD": len(wad)}, len(names), len(boxes), skies, bodies, len(chars), len(packs))
     (out / "missing.txt").write_text("\n".join(lack) + "\n", encoding="utf-8")
     print("models %d, boxes %d, bar pictures %d, players %d, skies %d, charsets %d, HUD packs %d; missing: %d lines" % (len(names), len(boxes), len(wad), len(bodies), len(skies), len(chars), len(packs), len(lack)))
 
