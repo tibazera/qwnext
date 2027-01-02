@@ -38,7 +38,8 @@ pub fn expand_names(line: &str, value: Lookup<'_>) -> String {
         let mut found: Option<(usize, String)> = None;
         let mut n = name.len().min(64);
         while n > 0 {
-            if let Some(v) = value(&name[..n]) {
+            // a letter of more than one byte is never cut
+            if let Some(v) = name.get(..n).and_then(value) {
                 found = Some((n, v));
                 break;
             }

@@ -21,5 +21,6 @@ pub mod prediction;
 pub mod scene;
 pub mod script;
 pub mod settings;
+pub mod shell;
 pub mod sound;
 pub mod texcache;

@@ -567,11 +567,11 @@ impl Session {
         Some((self.wanted.as_deref()?, self.transfer.percent()))
     }
 
-    /// A line for the server (say, say_team, commands of KTX). Before the game runs it is dropped, and so is one too long.
-    pub fn forward(&mut self, line: &str) {
-        let line = to_wire(line);
+    /// A line for the server (say, say_team, commands of KTX), in its own letters: see [`to_wire`]. Before the game runs it
+    /// is dropped, and so is one too long.
+    pub fn forward(&mut self, line: &[u8]) {
         if self.is_active() && line.len() <= LONGEST_LINE {
-            self.send_command(&line);
+            self.send_command(line);
         }
     }
 
