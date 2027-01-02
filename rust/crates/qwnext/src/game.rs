@@ -126,6 +126,8 @@ pub struct Game {
     coming: Option<JoinHandle<Result<Loaded, String>>>,
     /// The map that `stage` or `coming` is of, by the count of the server.
     map: Option<i32>,
+    /// Models or sounds of this map came after it.
+    renew: bool,
     motion: Motion,
     own: OwnView,
     particles: Particles,
@@ -174,6 +176,7 @@ impl Game {
             stage: None,
             coming: None,
             map: None,
+            renew: false,
             motion: Motion::default(),
             own: OwnView::default(),
             particles: Particles::default(),
@@ -448,6 +451,17 @@ impl Game {
             let name = from_bytes(&name).to_ascii_lowercase();
             shell.server_aliases.insert(name, from_bytes(&text));
         }
+        session.want_skins(!self.look.no_skins);
+        for name in session.take_arrived() {
+            let skin = name
+                .strip_prefix("skins/")
+                .and_then(|n| n.strip_suffix(".pcx"));
+            match (skin, &mut self.stage) {
+                (Some(skin), Some(stage)) => stage.look_again(skin),
+                (Some(_), None) => {}
+                (None, _) => self.renew = true,
+            }
+        }
         for event in session.take_events() {
             shell.event(&from_bytes(&event));
         }
@@ -486,7 +500,10 @@ impl Game {
             .stage
             .as_ref()
             .is_some_and(|s| s.wanted != self.look.art);
-        if self.source.is_active() && (new || other) && self.coming.is_none() {
+        // or with the models and sounds that the server gave
+        let renew = self.renew && !new;
+        if self.source.is_active() && (new || other || renew) && self.coming.is_none() {
+            self.renew = false;
             self.map = Some(p.servercount);
             if new {
                 self.stage = None;
@@ -496,7 +513,7 @@ impl Game {
             let vwep = p.vwep.clone();
             names.push(b"progs/s_explod.spr".to_vec());
             let (base, game) = (self.base.clone(), p.gamedir.clone());
-            let sounds = new.then(|| tools.sound.new_map(p));
+            let sounds = (new || renew).then(|| tools.sound.new_map(p));
             let file = format!("locs/{}.loc", self.map_name());
             let places = Vfs::new(&self.base, &game).read(file);
             tools.shell.team.places = places.map(|f| read_places(&f)).unwrap_or_default();

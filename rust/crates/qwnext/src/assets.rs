@@ -491,6 +491,15 @@ impl Stage {
         Ok(())
     }
 
+    /// A skin that was not here came from the server.
+    pub fn look_again(&mut self, name: &str) {
+        self.skins.retain(|worn, _| match worn {
+            Worn::Picture(n, _) | Worn::Dressed(_, n, _) | Worn::Tinted(_, _, _, n, _) => n != name,
+            Worn::Plain(_) => true,
+        });
+        self.sewn.retain(|(worn, _)| self.skins.contains_key(worn));
+    }
+
     /// `name`: the model that wears it.
     fn wear(
         &mut self,

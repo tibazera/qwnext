@@ -1,5 +1,5 @@
 //! The session with a server: joins, goes through the signon of each map, sends a move every few ms and reads what comes.
-//! Not here yet: proxies, the search for a better route, skins from the server, and client-side games.
+//! Not here yet: proxies, the search for a better route, and client-side games.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use self::extras::Extras;
 use self::record::{Moment, Recorder};
 use super::predict::{Pending, slot};
 use super::script::{from_bytes, to_bytes};
@@ -25,6 +26,7 @@ use crate::proto::text::readable;
 use crate::scan::{Scan, is_space};
 use crate::world::{BadMap, Vec3, checksums, client_checksum};
 
+mod extras;
 mod record;
 
 /// How long the signon of a map may take.
@@ -62,6 +64,9 @@ pub struct Options {
     pub chunked: bool,
     /// Where a map is looked for when the server does not give it: see [`MIRRORS`]. Empty = nowhere.
     pub mirrors: Vec<String>,
+    /// Whether the skins of the players, and the models and sounds of the map, are asked for when they are not here.
+    pub skins: bool,
+    pub files: bool,
 }
 
 impl Default for Options {
@@ -80,6 +85,8 @@ impl Default for Options {
             patience: Duration::from_secs(15),
             chunked: true,
             mirrors: MIRRORS.map(str::to_owned).to_vec(),
+            skins: true,
+            files: true,
         }
     }
 }
@@ -223,6 +230,7 @@ struct Link {
     fetch: Option<(MapFetch, download::Error)>,
     /// The map downloaded in this signon: never twice.
     fetched: Option<String>,
+    extras: Extras,
     recorder: Recorder,
 
     said: String,
@@ -419,6 +427,9 @@ impl Link {
         let next = first_word(rest).0.to_ascii_lowercase();
         let waiting = self.reconnect.is_some();
         let word = word.to_ascii_lowercase();
+        if self.extras.loading.is_some() && matches!(&word[..], b"reconnect" | b"changing") {
+            self.drop_extra("the map changes", true);
+        }
         match word.as_slice() {
             b"cmd" if next == b"pext" => {
                 // it asks again for our extensions, in decimal
@@ -556,6 +567,7 @@ impl Host for Link {
         self.stage = Stage::Loading;
         self.recorder.new_map();
         self.download = None; // one belongs to one map
+        self.extras.loading = None;
         self.fetch = None;
         self.fetched = None;
         self.new_pending = false;
@@ -589,6 +601,9 @@ impl Host for Link {
         let (ask, done) = (download.is_classic(), download.is_done());
         match result {
             Ok(news) => {
+                if news && let Some(last) = &mut self.extras.loading {
+                    *last = Instant::now();
+                }
                 if news {
                     self.signon_start = Instant::now(); // only what really comes keeps the signon waiting
                 }
@@ -598,6 +613,10 @@ impl Host for Link {
                 if !done {
                     return;
                 }
+            }
+            Err(why) if self.extras.loading.is_some() => {
+                let sends = matches!(why, download::Error::TooLarge | download::Error::Twice);
+                return self.drop_extra(&why.to_string(), sends);
             }
             Err(why) => {
                 if chunked {
@@ -624,6 +643,9 @@ impl Host for Link {
                 "stopdownload".to_owned()
             };
             self.send_command(end.as_bytes());
+        }
+        if self.extras.loading.is_some() {
+            return self.keep_extra(parser, download);
         }
         let name = download.name().to_owned();
         match download.save(&self.options.base, &parser.gamedir) {
@@ -854,6 +876,7 @@ impl Session {
             download_number: 0,
             fetch: None,
             fetched: None,
+            extras: Extras::default(),
             recorder: Recorder::default(),
             said: String::new(),
             prints: Vec::new(),
@@ -919,7 +942,9 @@ impl Session {
 
     /// The map being downloaded, for the screen.
     pub fn download(&self) -> Option<Progress> {
-        if let Some(d) = &self.link.download {
+        if self.link.extras.loading.is_none()
+            && let Some(d) = &self.link.download
+        {
             return Some(Progress {
                 name: d.name().to_owned(),
                 percent: d.percent(),
@@ -936,6 +961,21 @@ impl Session {
             received,
             total,
         })
+    }
+
+    /// The skins, models and sounds that came from the server since the last call; none while more of them are on their way.
+    pub fn take_arrived(&mut self) -> Vec<String> {
+        let busy = self.link.extras.loading.is_some() || !self.link.extras.is_idle();
+        let skins = |all: &[String]| all.iter().all(|n| n.starts_with("skins/"));
+        if busy && !skins(&self.link.extras.arrived) {
+            return Vec::new();
+        }
+        std::mem::take(&mut self.link.extras.arrived)
+    }
+
+    /// Whether the skins of the players are asked for (`noskins`).
+    pub fn want_skins(&mut self, on: bool) {
+        self.link.options.skins = on;
     }
 
     /// Records the game into a new `.qwd` from now on, maps after this one too, until [`Session::stop_record`] or the end of
@@ -1088,7 +1128,9 @@ impl Session {
         let number = self.link.download_number;
         if let Some(download) = &mut self.link.download {
             let percent = download.percent();
-            for chunk in download.due(CHUNKS, Instant::now()) {
+            let slow = self.link.extras.loading.is_some();
+            let most = if slow { extras::CHUNKS } else { CHUNKS };
+            for chunk in download.due(most, Instant::now()) {
                 w.u8(clc::STRINGCMD);
                 w.str(format!("nextdl {chunk} {percent} {number}"));
             }
@@ -1101,6 +1143,7 @@ impl Session {
     /// the end of the session.
     pub fn step(&mut self, wait: Duration) -> Result<bool, Error> {
         self.link.poll_fetch(&self.parser);
+        self.link.fetch_extras(&self.parser);
         let now = Instant::now();
         let active = self.is_active();
         if now >= self.next_send {

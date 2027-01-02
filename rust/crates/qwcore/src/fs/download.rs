@@ -1,4 +1,4 @@
-//! Maps that come from outside: one transfer of the server's own protocol, classic or in chunks, and how a map that arrived
+//! Files that come from outside: one transfer of the server's own protocol, classic or in chunks, and how a file that arrived
 //! is checked and saved. The names come from servers, so everything here is hostile until proven otherwise.
 
 use std::fmt;
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use super::{OWN_FOLDER, any_case, is_inside, is_safe};
 use crate::proto::svc::{CHUNK_SIZE, Download as Message};
-use crate::world::is_valid;
+use crate::world::{is_valid, mdl};
 
 /// The largest map that a server may send.
 pub const MOST: usize = 64 << 20;
@@ -27,6 +27,8 @@ pub enum Error {
     /// The server announced it twice.
     Twice,
     NotAMap,
+    /// What came is not a file of its kind.
+    NotThat(String),
     /// A link or a file is where the folder should be.
     Folder(PathBuf),
     Save(io::Error),
@@ -42,6 +44,7 @@ impl fmt::Display for Error {
             Error::TooLarge => f.write_str("the file is too large"),
             Error::Twice => f.write_str("the server announced a second download"),
             Error::NotAMap => f.write_str("what came is not a map"),
+            Error::NotThat(name) => write!(f, "what came is not what {name} should be"),
             Error::Folder(path) => write!(f, "{} is not a plain folder", path.display()),
             Error::Save(e) => write!(f, "cannot save the file: {e}"),
         }
@@ -57,15 +60,11 @@ impl std::error::Error for Error {
     }
 }
 
-/// `maps/dm6.bsp` as `dm6.bsp`, when the name is safe as a file on every system, in a command and in an address.
-pub fn map_file(name: &[u8]) -> Result<&str, Error> {
-    let bad = || Error::Name(String::from_utf8_lossy(name).into_owned());
-    let file = name.strip_prefix(b"maps/").ok_or_else(bad)?;
-    let stem = file.strip_suffix(b".bsp").ok_or_else(bad)?;
+/// The name of one file or folder that is safe on every system, in a command and in an address.
+fn is_plain(part: &[u8]) -> bool {
     let plain = |c: &u8| c.is_ascii_alphanumeric() || b"_.+-".contains(c);
-    let edges = matches!(stem, [b'.' | b'-', ..] | [.., b'.'] | []);
     // Windows has devices under these names, whatever comes after a dot
-    let device = stem.split(|&c| c == b'.').next().unwrap_or_default();
+    let device = part.split(|&c| c == b'.').next().unwrap_or_default();
     let device = device.to_ascii_lowercase();
     let device = matches!(
         &device[..],
@@ -76,43 +75,103 @@ pub fn map_file(name: &[u8]) -> Result<&str, Error> {
             | [b'c', b'o', b'm', b'0'..=b'9']
             | [b'l', b'p', b't', b'0'..=b'9']
     );
-    if edges || device || file.len() > 80 || !file.iter().all(plain) {
+    !matches!(part, [b'.' | b'-', ..] | [.., b'.'] | []) && !device && part.iter().all(plain)
+}
+
+/// The end of a name, after the last dot, and what is before it.
+fn split_end(file: &[u8]) -> Option<(&[u8], &[u8])> {
+    let dot = file.iter().rposition(|&c| c == b'.')?;
+    Some((&file[..dot], &file[dot + 1..]))
+}
+
+/// `maps/dm6.bsp` as `dm6.bsp`, when the name is safe as a file on every system, in a command and in an address.
+pub fn map_file(name: &[u8]) -> Result<&str, Error> {
+    let bad = || Error::Name(String::from_utf8_lossy(name).into_owned());
+    let file = name.strip_prefix(b"maps/").ok_or_else(bad)?;
+    let stem = file.strip_suffix(b".bsp").ok_or_else(bad)?;
+    if !is_plain(stem) || file.len() > 80 {
         return Err(bad());
     }
     std::str::from_utf8(file).map_err(|_| bad())
 }
 
-/// The folder `gamedir/maps` in `base`, made if it is not there. A `gamedir` that is not the name of a mod means qw.
-fn maps_folder(base: &Path, gamedir: &[u8]) -> Result<PathBuf, Error> {
+/// A file that a game may lack besides its map: `skins/NAME.pcx`, `progs/NAME.mdl` or `.spr`, `maps/NAME.bsp` of a box and
+/// `sound/FOLDER/NAME.wav`.
+pub fn game_file(name: &[u8]) -> Result<&str, Error> {
+    let bad = || Error::Name(String::from_utf8_lossy(name).into_owned());
+    let parts: Vec<&[u8]> = name.split(|&c| c == b'/').collect();
+    let [first, folders @ .., file] = &parts[..] else {
+        return Err(bad());
+    };
+    let (stem, end) = split_end(file).ok_or_else(bad)?;
+    let fits = match (*first, end) {
+        (b"skins", b"pcx") | (b"maps", b"bsp") => folders.is_empty(),
+        (b"progs" | b"models", b"mdl" | b"spr") | (b"sound", b"wav") => folders.len() < 4,
+        _ => false,
+    };
+    let plain = is_plain(stem) && folders.iter().all(|f| is_plain(f));
+    if !fits || !plain || name.len() > 80 {
+        return Err(bad());
+    }
+    std::str::from_utf8(name).map_err(|_| bad())
+}
+
+/// Whether the file is what its name says.
+fn is_what_it_says(name: &str, data: &[u8]) -> bool {
+    match name.rsplit('.').next() {
+        Some("bsp") => is_valid(data),
+        Some("pcx") => mdl::load_pcx(data, 1, 1).is_some(),
+        Some("mdl") => mdl::Model::load(data).is_ok(),
+        Some("spr") => mdl::load_sprite(data).is_ok(),
+        Some("wav") => data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WAVE"),
+        _ => false,
+    }
+}
+
+/// The folder `gamedir/IN` in `base`, made if it is not there. A `gamedir` that is not the name of a mod means qw.
+fn folder_of(base: &Path, gamedir: &[u8], inner: &str) -> Result<PathBuf, Error> {
     let game = std::str::from_utf8(gamedir).ok().filter(|g| {
         is_safe(gamedir) && !g.contains('/') && !g.ends_with(['.', ' ']) && *g != OWN_FOLDER
     });
-    let game = any_case(base, game.unwrap_or("qw"));
-    let maps = game.join("maps");
-    for folder in [&game, &maps] {
-        match fs::create_dir(folder) {
+    let mut at = any_case(base, game.unwrap_or("qw"));
+    let mut inner = inner.split('/');
+    loop {
+        match fs::create_dir(&at) {
             Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(Error::Save(e)),
             _ => {}
         }
         // not followed: a link could lead out of the game
-        let about = fs::symlink_metadata(folder).map_err(Error::Save)?;
+        let about = fs::symlink_metadata(&at).map_err(Error::Save)?;
         if !about.is_dir() || about.is_symlink() {
-            return Err(Error::Folder(folder.clone()));
+            return Err(Error::Folder(at));
         }
+        let Some(next) = inner.next() else { break };
+        at = at.join(next);
     }
-    if !is_inside(base, &maps) {
-        return Err(Error::Folder(maps));
+    if !is_inside(base, &at) {
+        return Err(Error::Folder(at));
     }
-    Ok(maps)
+    Ok(at)
 }
 
-/// Checks a map and saves it as BASE/GAMEDIR/`name`: first under another name, so that a map cut short is never found.
+/// Checks a map and saves it as BASE/GAMEDIR/`name`.
 pub fn save_map(base: &Path, gamedir: &[u8], name: &[u8], data: &[u8]) -> Result<(), Error> {
-    let file = map_file(name)?;
-    if !is_valid(data) {
-        return Err(Error::NotAMap);
+    map_file(name)?;
+    save_file(base, gamedir, name, data)
+}
+
+/// Checks a file by [`game_file`] and saves it as BASE/GAMEDIR/`name`: first under another name, so that one cut short is
+/// never found.
+pub fn save_file(base: &Path, gamedir: &[u8], name: &[u8], data: &[u8]) -> Result<(), Error> {
+    let name = game_file(name)?;
+    if !is_what_it_says(name, data) {
+        return Err(match name.starts_with("maps/") {
+            true => Error::NotAMap,
+            false => Error::NotThat(name.to_owned()),
+        });
     }
-    let folder = maps_folder(base, gamedir)?;
+    let (inner, file) = name.rsplit_once('/').unwrap_or(("", name));
+    let folder = folder_of(base, gamedir, inner)?;
     let clock = std::time::SystemTime::UNIX_EPOCH.elapsed();
     let stamp = clock.unwrap_or_default().as_nanos();
     let temporary = folder.join(format!("{file}.{}-{stamp}.tmp", std::process::id()));
@@ -145,7 +204,7 @@ enum State {
     Done,
 }
 
-/// A map on its way from the server.
+/// A file on its way from the server.
 #[derive(Debug)]
 pub struct Download {
     name: String,
@@ -159,8 +218,14 @@ pub struct Download {
 
 impl Download {
     pub fn new(name: &[u8]) -> Result<Download, Error> {
+        map_file(name)?;
+        Download::of_game(name)
+    }
+
+    /// Of any file by [`game_file`].
+    pub fn of_game(name: &[u8]) -> Result<Download, Error> {
         Ok(Download {
-            name: format!("maps/{}", map_file(name)?),
+            name: game_file(name)?.to_owned(),
             state: State::Waiting,
             data: Vec::new(),
             received: 0,
@@ -171,6 +236,10 @@ impl Download {
 
     pub fn name(&self) -> &str {
         &self.name
+    }
+
+    pub fn data(&self) -> &[u8] {
+        &self.data
     }
 
     pub fn percent(&self) -> u8 {
@@ -358,6 +427,51 @@ pub(crate) mod tests {
         }
         assert!(map_file(b"maps/\xff.bsp").is_err());
         assert!(map_file(format!("maps/{}.bsp", "a".repeat(90)).as_bytes()).is_err());
+    }
+
+    #[test]
+    fn the_files_of_a_game() {
+        for good in [
+            "skins/Red_1.pcx",
+            "progs/flag.mdl",
+            "progs/ctf/flag.spr",
+            "maps/b_x.bsp",
+            "sound/ra/a.b/hit.wav",
+        ] {
+            assert_eq!(game_file(good.as_bytes()).unwrap(), good);
+        }
+        for bad in [
+            "skins/a/b.pcx",
+            "skins/a.png",
+            "progs/a.wav",
+            "progs/../a.mdl",
+            "progs/con/a.mdl",
+            "sound/nul.wav",
+            "sound/a b.wav",
+            "sound//a.wav",
+            "sound/a/b/c/d/e.wav",
+            "*1",
+            "a.mdl",
+            "",
+            "configs/a.cfg",
+            "qwprogs.dat",
+            "maps/a.lit",
+        ] {
+            assert!(game_file(bad.as_bytes()).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn only_what_it_says() {
+        let base = Scratch::new("extras");
+        let wav = b"RIFF\0\0\0\0WAVEfmt ";
+        save_file(&base.0, b"mod", b"sound/a/b.wav", wav).unwrap();
+        assert!(base.0.join("mod/sound/a/b.wav").exists());
+        for name in ["skins/a.pcx", "progs/a.mdl", "progs/a.spr"] {
+            let saved = save_file(&base.0, b"mod", name.as_bytes(), wav);
+            assert!(matches!(saved, Err(Error::NotThat(_))), "{name}");
+        }
+        assert!(save_map(&base.0, b"mod", b"sound/a/b.wav", wav).is_err());
     }
 
     fn announce(total: i32) -> Message<'static> {
