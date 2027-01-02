@@ -9,6 +9,7 @@ pub mod console;
 pub mod csqc;
 pub mod download;
 pub mod effects;
+pub mod live;
 pub mod looks;
 pub mod motion;
 pub mod mouse;

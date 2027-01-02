@@ -126,7 +126,7 @@ impl Writer {
     }
 }
 
-pub(crate) fn readable(raw: &[u8]) -> String {
+pub fn readable(raw: &[u8]) -> String {
     const LOW: &[u8] = b".____._______>..[]0123456789.<=>";
     raw.iter()
         .filter_map(|&c| {
