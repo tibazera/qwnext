@@ -64,3 +64,39 @@ fn plays_synthetic_mvd_from_unicode_path_and_reports_missing_file() {
     assert_eq!(missing.status.code(), Some(1));
     assert!(missing.stdout.is_empty());
 }
+#[test]
+fn recovery_with_running_program() {
+    use std::fs;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../target")
+        .join(format!("startup-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let exe = root.join(qwweb::PROGRAM);
+    fs::copy(env!("CARGO_BIN_EXE_qwnext"), &exe).unwrap();
+    let update = root.join("qwnext/update");
+    fs::create_dir_all(update.join("a")).unwrap();
+    for (marker, arg) in [("previous", "--rollback"), ("pending", "--version")] {
+        fs::copy(&exe, update.join("a/0.old")).unwrap();
+        fs::write(root.join("readme"), "new").unwrap();
+        fs::write(update.join("a/1.old"), "old").unwrap();
+        let body = format!("a\n+{}\n+readme\n", qwweb::PROGRAM);
+        fs::write(
+            update.join(marker),
+            format!("{}\n{body}", qwweb::sha256(body.as_bytes())),
+        )
+        .unwrap();
+        let out = Command::new(&exe).arg(arg).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        assert!(!update.join("pending").exists());
+        assert_eq!(fs::read(root.join("readme")).unwrap(), b"old");
+        assert!(
+            Command::new(&exe)
+                .arg("--version")
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+    }
+    fs::remove_dir_all(root).unwrap();
+}

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext"]
+members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext", "crates/qwweb"]
 
 [workspace.package]
 version = "0.1.11"  # the same as project() in CMakeLists.txt; a test compares them
@@ -16,6 +16,8 @@ md4 = "0.11"
 sha1 = "0.11"
 sha3 = "0.12"
 miniz_oxide = "0.8"
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "gzip", "win-system-proxy"] }
 image = { version = "0.25", default-features = false, features = ["png", "tga", "jpeg"] }
 
 [workspace.lints.rust]

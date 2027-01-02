@@ -3,6 +3,7 @@
 pub mod cfgimport;
 pub mod commands;
 pub mod console;
+pub mod download;
 pub mod motion;
 pub mod number;
 mod pattern;
