@@ -35,9 +35,9 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 09 | VM QuakeC e validação | 03, 04 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 252 comparações iguais ao C++ |
 | 10 | Predição, usercmd e reconciliação | 06, 08 | Concluída | @tibazera | Implementação direta em `rust`; 41.514 linhas iguais ao C++ |
 | 11 | Backend Vulkan e recursos GPU | 01, 02 | Concluída | @tibazera | Integrada em `rust` (`ae1b421`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53260011605) |
-| 12 | Janela, input, áudio e frame pacing | 01, 02 | Em andamento | @tibazera | Integrada em `rust`; falta o CI confirmar a janela no Linux |
-| 13 | Cena, mundo, modelos e materiais | 04, 11 | Em andamento | @tibazera (com Codex) | Desenho direto em `rust`; cena e partículas em `rust-etapa-13-cena` |
-| 14 | Backend de interface e fontes | 05, 11, 12 | Livre | — | — |
+| 12 | Janela, input, áudio e frame pacing | 01, 02 | Concluída | @tibazera | Integrada em `rust`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53261519142) |
+| 13 | Cena, mundo, modelos e materiais | 04, 11 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 20 vistas comparadas com o C++ por `check_view.py`; CI do desenho: [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53263513385) |
+| 14 | Backend de interface e fontes | 05, 11, 12 | Em andamento | @tibazera | Direto em `rust` |
 | 15 | CSQC: builtins e integração do cliente | 09, 13 | Livre | — | — |
 | 16 | Iluminação, efeitos e pós-processamento | 13 | Livre | — | — |
 | 17 | Telas, HUDs, temas e minimapa | 07, 14 | Livre | — | — |
