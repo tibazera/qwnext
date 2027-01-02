@@ -223,6 +223,8 @@ add_executable(qwnext-demo-reference EXCLUDE_FROM_ALL tools/compat/demo.cpp)
 target_link_libraries(qwnext-demo-reference PRIVATE qwcore)
 add_executable(qwnext-move-reference EXCLUDE_FROM_ALL tools/compat/move.cpp)
 target_link_libraries(qwnext-move-reference PRIVATE qwcore)
+add_executable(qwnext-motion-reference EXCLUDE_FROM_ALL tools/compat/motion.cpp)
+target_link_libraries(qwnext-motion-reference PRIVATE qwcore)
 if(NOT WIN32)  # the unit tests cover the POSIX download code
   add_executable(qwnext-tests tests/test_main.cpp)
   target_link_libraries(qwnext-tests PRIVATE qwcore)

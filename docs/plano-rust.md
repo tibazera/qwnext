@@ -33,8 +33,8 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 07 | Demos QWD/MVD e reprodução headless | 03, 04 | Concluída | @tibazera | `18d5acf` — 79 testes, CI Windows/Linux e 138 checks C++ × Rust |
 | 08 | Colisão e movimento | 03, 04 | Concluída | @tibazera | 8 testes, 1.818.895 linhas C++ × Rust iguais bit a bit em 175 mapas |
 | 09 | VM QuakeC e validação | 03, 04 | Em andamento | @tibazera (com Codex) | `rust-etapa-09-tiago` |
-| 10 | Predição, usercmd e reconciliação | 06, 08 | Em andamento | @tibazera | Implementação direta em `rust` |
-| 11 | Backend Vulkan e recursos GPU | 01, 02 | Livre | — | — |
+| 10 | Predição, usercmd e reconciliação | 06, 08 | Concluída | @tibazera | Implementação direta em `rust`; 41.514 linhas iguais ao C++ |
+| 11 | Backend Vulkan e recursos GPU | 01, 02 | Em andamento | @tibazera | Implementação direta em `rust` |
 | 12 | Janela, input, áudio e frame pacing | 01, 02 | Livre | — | — |
 | 13 | Cena, mundo, modelos e materiais | 04, 11 | Livre | — | — |
 | 14 | Backend de interface e fontes | 05, 11, 12 | Livre | — | — |

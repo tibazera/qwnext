@@ -86,6 +86,29 @@ Validação: 8 testes novos e `check_move.py`, que anda ao acaso em mapas de cai
 python tools/compat/check_move.py --reference move.exe --candidate rust/target/release/examples/move.exe --map /caminho/dm3.bsp
 ```
 
+### Etapa 10: predição, comandos e suavização
+
+Três módulos de `client`, sem socket, relógio nem janela: quem chama diz a hora e entrega os pacotes.
+
+| API | Contrato |
+|---|---|
+| `commands::Commands` | Porta `setCmd`, `sendMove` e `turnSent` de `live.cpp`. `set` guarda o que o jogador faz; `write_move` escreve `clc_move` com os três últimos comandos e o checksum; `turned` gira o que já saiu quando o servidor nos vira; `pending` entrega à predição o que falta responder |
+| `prediction::{Solids, movevars, pmove_state, pmove_cmd}` | O que o servidor disse, na forma que `world::pmove` usa |
+| `prediction::predict_own` | Estado do servidor + comandos sem resposta → onde estamos |
+| `prediction::SafeStrafe` | A contagem de `sv_safestrafe` do MVDSV |
+| `motion::Motion` | Onde cada jogador e entidade aparece em cada quadro: relógio do pacote sem o tremor da rede, compensação de lag, caminho com colisão para os outros, correções que somem aos poucos |
+| `motion::{OwnView, Stairs, add_players}` | O nosso olho: predição, elevador, escada e correção |
+
+Por quadro, a ordem é `Motion::frame`, `OwnView::frame`, `Motion::place`. Números do servidor fora do esperado (NaN, índices negativos, sequências que dão a volta) não causam pânico.
+
+Ficam para outras etapas: blocos de `nextdl`, `clc_tmove` e `clc_delta` do mesmo pacote (sessão online, 18 e 21), a alteração de um comando pelo módulo CSQC e `ezpredict` (armas e projéteis previstos), que dependem do host da etapa 15. `SentMove::msec` já leva a duração própria de cada comando.
+
+Validação: 9 testes (`tests/prediction.rs`) e `check_motion.py`, com 24 partidas inventadas: perda e atraso de pacotes, empurrões, teleportes, elevador, pausa, demo MVD e todas as opções de `cl_predict_*`. São 41.514 linhas iguais às do C++ até a quarta casa decimal; a tolerância é de 0,02, porque `exp` muda entre bibliotecas.
+
+```sh
+python tools/compat/check_motion.py --reference qwnext-motion-reference --candidate rust/target/release/examples/motion.exe
+```
+
 ### Retomada da etapa 06
 
 O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser, ping inicial/espectadores e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis.
