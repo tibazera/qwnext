@@ -1,5 +1,6 @@
 /* ezquakesv itself, one step of a script at a time: what every step changed in the entities and the globals of the game.
- * Arguments: the game directory (qw/qwprogs.dat, qw/maps/test.bsp, qw/server.cfg), the script and a port. See check_server.py. */
+ * Arguments: the game directory (qw/qwprogs.dat, qw/maps/test.bsp, qw/server.cfg), the script, a port and the name of the map.
+ * See check_server.py, and check_ktx.py for a native module. */
 #include "qwsvdef.h"
 
 extern void SV_PreRunCmd(void);
@@ -7,6 +8,7 @@ extern void SV_RunCmd(usercmd_t *ucmd, int sequence, qbool inside, qbool second)
 extern void SV_PostRunCmd(void);
 extern void SV_UpdateClientStats(client_t *client);
 extern void SV_Map(qbool now);
+extern void SV_RunBots(void);
 extern dfunction_t *ED_FindFunction(char *name);
 
 static char fieldKind[4096], globalKind[65536];
@@ -52,7 +54,7 @@ static void dump(void) {
             value(fieldKind[f], oldFields[e * width + f] = v[f]);
         }
     }
-    for (int g = 0; g < progs->numglobals; g++) {
+    for (int g = 0; g < (sv_vm ? 86 : progs->numglobals); g++) {
         const int w = ((int *)pr_globals)[g];
         if (!globalKind[g] || w == oldGlobals[g]) continue;
         printf("= g%d", g);
@@ -64,6 +66,16 @@ static void dump(void) {
         SZ_Clear(heard);
     }
     fflush(stdout);
+}
+
+/* As with every message to the clients, which are not sent here. */
+static void limits(void) {
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        client_t *cl = &svs.clients[i];
+        if (cl->state != cs_spawned) continue;
+        cl->entgravity = EdictFieldFloat(cl->edict, fofs_gravity);
+        cl->maxspeed = EdictFieldFloat(cl->edict, fofs_maxspeed);
+    }
 }
 
 static void join(int who) {
@@ -80,9 +92,9 @@ static void join(int who) {
     EdictFieldFloat(sv_player, fofs_maxspeed) = 320;
     pr_global_struct->time = sv.time;
     pr_global_struct->self = EDICT_TO_PROG(sv_player);
-    PR_ExecuteProgram(pr_global_struct->SetNewParms);
-    PR_ExecuteProgram(pr_global_struct->ClientConnect);
-    PR_ExecuteProgram(pr_global_struct->PutClientInServer);
+    PR_GameSetNewParms();
+    PR_GameClientConnect(0);
+    PR_GamePutClientInServer(0);
 }
 
 /* A packet for the player: what it is shown, and the numbers of its status bar. */
@@ -109,7 +121,7 @@ int main(int argc, char **argv) {
     if (!script) return 2;
     Host_Init(5, args, 64 << 20);
     // Once more: on the first map nothing falls in the two frames that settle it, as gravity is set after them.
-    Cbuf_AddText("map test\n");
+    Cbuf_AddText(va("map %s\n", argc > 4 ? argv[4] : "test"));
     Cbuf_Execute();
     SV_Map(true);
     sv.edicts->v->impulse = sv.edicts->v->items = 0;  // its version and how many functions it has, for the game to read
@@ -125,8 +137,32 @@ int main(int argc, char **argv) {
         else if (sscanf(line, "S %d", &a) == 1) sounds = a;
         else if (sscanf(line, "j %d", &a) == 1) { join(a); dump(); }
         else if (sscanf(line, "v %d %d", &a, &n) == 2) { view(a, n); dump(); }
-        else if (sscanf(line, "t %lf", &dt) == 1) { sv.time += dt; SV_Physics(); dump(); }
-        else if (sscanf(line, "w %63s %d %63s", text[0], &a, text[1]) == 3) ((int *)EDICT_NUM(entityOf(text[0]))->v)[a] = word(text[1]);
+        else if (sscanf(line, "t %lf", &dt) == 1) {
+            sv.time += dt;
+            Cbuf_Execute();
+            SV_Physics();
+            if (sv_vm) {
+                limits();
+                SV_RunBots();
+            }
+            dump();
+        }
+        else if (*line == 'x') Cbuf_AddText(line + 2);
+        else if (sscanf(line, "n %d %63s", &a, name) == 2) {
+            client_t *cl = &svs.clients[a - 1];
+            cl->_userinfo_ctx_.max = cl->_userinfoshort_ctx_.max = MAX_CLIENT_INFOS;
+            Info_Set(&cl->_userinfo_ctx_, "name", name);
+            Info_Set(&cl->_userinfoshort_ctx_, "name", name);
+            strlcpy(cl->name, name, sizeof cl->name);
+        } else if (sscanf(line, "k %d %4000[^\n]", &a, line + 2000) == 2) {
+            sv_client = &svs.clients[a - 1];
+            sv_player = sv_client->edict;
+            Cmd_TokenizeString(line + 2000);
+            pr_global_struct->time = sv.time;
+            pr_global_struct->self = EDICT_TO_PROG(sv_player);
+            PR_ClientCmd();
+            dump();
+        } else if (sscanf(line, "w %63s %d %63s", text[0], &a, text[1]) == 3) ((int *)EDICT_NUM(entityOf(text[0]))->v)[a] = word(text[1]);
         else if (sscanf(line, "g %d %63s", &a, text[0]) == 2) ((int *)pr_globals)[a] = word(text[0]);
         else if (sscanf(line, "c %63s %63s", text[0], name) == 2) {
             pr_global_struct->time = sv.time;
@@ -142,6 +178,7 @@ int main(int argc, char **argv) {
             sv_client = &svs.clients[a - 1];
             sv_player = sv_client->edict;
             SV_PreRunCmd();
+            if (sv_vm) limits();
             while (n-- > 0) {
                 int x[8];
                 for (int i = 0; i < 8; i++) x[i] = (s = strtok(NULL, " \n")) ? *s == 'x' ? word(s) : atoi(s) : 0;

@@ -26,7 +26,7 @@ fn append(buf: &mut Vec<u8>, b: &[u8]) -> Result<()> {
     buf.extend(b);
     Ok(())
 }
-fn send(w: &mut World, dest: i32, to: i32, b: &[u8]) -> Result<()> {
+pub(super) fn send(w: &mut World, dest: i32, to: i32, b: &[u8]) -> Result<()> {
     match dest {
         0 => {
             for (buf, active) in w.unreliable.iter_mut().zip(w.active) {
@@ -36,13 +36,14 @@ fn send(w: &mut World, dest: i32, to: i32, b: &[u8]) -> Result<()> {
             }
             Ok(())
         }
-        1 => append(
-            w.direct
-                .get_mut(slot(to)?)
-                .ok_or_else(|| error("bad recipient"))?,
-            b,
-        ),
-        2 => append(&mut w.reliable, b),
+        1 => {
+            w.direct[slot(to)?].add(b);
+            Ok(())
+        }
+        2 => {
+            w.reliable.add(b);
+            Ok(())
+        }
         3 => w.signon_write(b),
         4 => append(&mut w.multicast, b),
         _ => Err(error("bad destination")),
@@ -76,17 +77,8 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
                 .iter()
                 .position(|m| m == name)
                 .ok_or_else(|| error("model not precached"))?;
-            let inline = name.starts_with(b"*");
             v.set_ei(e, v.field(b"model"), v.i(b)?)?;
-            v.set_ef(e, v.field(b"modelindex"), i as f32)?;
-            if inline {
-                let (lo, hi) = w
-                    .collision
-                    .bounds(i.saturating_sub(1))
-                    .ok_or_else(|| error("bad inline model"))?;
-                size(v, w, e, sub(lo, [1.; 3]), add(hi, [1.; 3]))?
-            }
-            Ok(())
+            set_model(v, w, e, i)
         }
         4 => size(v, w, e, v.v(b)?, v.v(c)?),
         8 => {
@@ -94,18 +86,7 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             let sample = v.s(c)?.to_vec();
             start_sound(v, w, e, ch, &sample, volume as i32, far)
         }
-        74 => {
-            let Some(i) = w.sounds.iter().position(|s| v.s(b).is_ok_and(|x| x == s)) else {
-                return Ok(());
-            };
-            msg.u8(29);
-            for x in v.v(a)? {
-                msg.s16(coord(x))
-            }
-            msg.bytes
-                .extend([i as u8, (v.f(c)? * 255.) as u8, (v.f(arg(3))? * 64.) as u8]);
-            w.signon_write(&msg.bytes)
-        }
+        74 => ambient(w, v.v(a)?, v.s(b)?, v.f(c)?, v.f(arg(3))?),
         1 => {
             let [forward, right, up] = qwcore::world::pmove::server_vectors(v.v(a)?);
             v.set_v(w.g.v_forward, forward)?;
@@ -170,19 +151,7 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
                 ([0.; 3], [0.; 3]),
                 v.f(c)? as i32,
             )?;
-            for (key, value) in [
-                ("trace_fraction", t.fraction),
-                ("trace_allsolid", u8::from(t.allsolid) as f32),
-                ("trace_startsolid", u8::from(t.startsolid) as f32),
-                ("trace_inopen", u8::from(t.inopen) as f32),
-                ("trace_inwater", u8::from(t.inwater) as f32),
-                ("trace_plane_dist", t.plane_dist),
-            ] {
-                v.set_f(v.global(key.as_bytes()), value)?
-            }
-            v.set_v(v.global(b"trace_endpos"), t.endpos)?;
-            v.set_v(v.global(b"trace_plane_normal"), t.normal)?;
-            v.set_i(v.global(b"trace_ent"), t.ent.unwrap_or_default() as i32)
+            tell_trace(v, w, &t)
         }
         17 => {
             let seen = monsters::check_client(v, w, me)?;
@@ -237,14 +206,11 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             v.set_i(RETURN, chain)
         }
         25 | 46 | 79 => {
-            if w.events.len() >= 256 {
-                return Err(error("game event overflow"));
+            match n {
+                79 => w.event(Event::Frag(e, v.i(b)?)),
+                46 => w.console(&string(v, 0)?)?,
+                _ => w.event(Event::Print(string(v, 0)?)),
             }
-            w.events.push(match n {
-                79 => Event::Frag(e, v.i(b)?),
-                46 => Event::Command(string(v, 0)?),
-                _ => Event::Print(string(v, 0)?),
-            });
             Ok(())
         }
         32 => {
@@ -259,27 +225,11 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             v.set_f(RETURN, u8::from(ok) as f32)
         }
         67 => monsters::to_goal(v, w, x),
-        35 => {
-            let style = w
-                .styles
-                .get_mut(x as usize)
-                .ok_or_else(|| error("bad lightstyle"))?;
-            if v.s(b)?.len() > 64 {
-                return Err(error("lightstyle overflow"));
-            }
-            *style = v.s(b)?.to_vec();
-            if !w.loading {
-                msg.u8(12);
-                msg.u8(x as u8);
-                msg.string(style);
-                append(&mut w.reliable, &msg.bytes)?
-            }
-            Ok(())
-        }
+        35 => light_style(w, x as i32, v.s(b)?),
         40 => v.set_f(RETURN, u8::from(bottom(v, w, e)?) as f32),
         41 => v.set_f(RETURN, w.collision.point_contents(&v.v(a)?) as f32),
         44 => v.set_v(RETURN, v.v(v.global(b"v_forward"))?),
-        45 => v.set_f(RETURN, w.cvars.get(v.s(a)?).copied().unwrap_or_default()),
+        45 => v.set_f(RETURN, w.cvars.get(v.s(a)?)),
         48 => {
             let effect = if v.argc() >= 5 {
                 v.f(arg(4))? as i32
@@ -323,10 +273,7 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             if e <= CLIENTS {
                 return Err(error("reserved edict"));
             }
-            msg.u8(20);
-            msg.bytes.extend(&baseline(&entity(v, e)?)[3..]);
-            w.signon_write(&msg.bytes)?;
-            free(v, w, e)
+            make_static(v, w, e)
         }
         70 => {
             if w.next_map.is_none() {
@@ -335,22 +282,10 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
             Ok(())
         }
         72 => {
-            if w.cvars.len() >= 256 || v.s(a)?.len() > 64 {
-                return Err(error("cvar limit"));
-            }
-            w.cvars.insert(
-                v.s(a)?.to_vec(),
-                String::from_utf8_lossy(v.s(b)?).parse().unwrap_or_default(),
-            );
+            w.change(v.s(a)?, v.s(b)?);
             Ok(())
         }
-        78 => {
-            let i = slot(e)?;
-            for (j, &f) in w.parms[i].iter().enumerate() {
-                v.set_f(v.global(format!("parm{}", j + 1).as_bytes()), f)?
-            }
-            Ok(())
-        }
+        78 => set_parms(v, w, e),
         80 => {
             let data = if e == 0 {
                 &w.serverinfo
@@ -366,6 +301,77 @@ fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
         }
         _ => Err(error("unknown server builtin")),
     }
+}
+/// The model number `i` for `e`. A piece of the map brings its size.
+pub(super) fn set_model(v: &mut impl Game, w: &mut World, e: i32, i: usize) -> Result<()> {
+    v.set_ef(e, w.f.modelindex, i as f32)?;
+    if w.models.get(i).is_some_and(|m| m.starts_with(b"*")) {
+        let (lo, hi) = w
+            .collision
+            .bounds(i.saturating_sub(1))
+            .ok_or_else(|| error("bad inline model"))?;
+        size(v, w, e, sub(lo, [1.; 3]), add(hi, [1.; 3]))?
+    }
+    Ok(())
+}
+pub(super) fn ambient(w: &mut World, p: Vec3, sample: &[u8], loud: f32, far: f32) -> Result<()> {
+    let Some(i) = w.sounds.iter().position(|s| s == sample) else {
+        return Ok(());
+    };
+    let mut msg = Writer::default();
+    msg.u8(29);
+    for x in p {
+        msg.s16(coord(x))
+    }
+    msg.bytes
+        .extend([i as u8, (loud * 255.) as u8, (far * 64.) as u8]);
+    w.signon_write(&msg.bytes)
+}
+pub(super) fn light_style(w: &mut World, i: i32, text: &[u8]) -> Result<()> {
+    let style = usize::try_from(i).ok().and_then(|i| w.styles.get_mut(i));
+    let style = style.ok_or_else(|| error("bad lightstyle"))?;
+    if text.len() > 64 {
+        return Err(error("lightstyle overflow"));
+    }
+    *style = text.to_vec();
+    if !w.loading {
+        let mut msg = Writer::default();
+        msg.u8(12);
+        msg.u8(i as u8);
+        msg.string(text);
+        w.reliable.add(&msg.bytes)
+    }
+    Ok(())
+}
+/// From now on part of the map: the clients get it once, the server forgets it.
+pub(super) fn make_static(v: &mut impl Game, w: &mut World, e: i32) -> Result<()> {
+    let mut msg = Writer::default();
+    msg.u8(20);
+    msg.bytes.extend(&baseline(&entity(v, w, e)?)[3..]);
+    w.signon_write(&msg.bytes)?;
+    free(v, w, e)
+}
+pub(super) fn set_parms(v: &mut impl Game, w: &World, e: i32) -> Result<()> {
+    for (j, &x) in w.parms[slot(e)?].iter().enumerate() {
+        v.set_f(w.g.parm1 + j as i32, x)?
+    }
+    Ok(())
+}
+pub(super) fn tell_trace(v: &mut impl Game, w: &World, t: &Trace) -> Result<()> {
+    let g = &w.g;
+    for (at, x) in [
+        (g.trace_fraction, t.fraction),
+        (g.trace_allsolid, f32::from(u8::from(t.allsolid))),
+        (g.trace_startsolid, f32::from(u8::from(t.startsolid))),
+        (g.trace_inopen, f32::from(u8::from(t.inopen))),
+        (g.trace_inwater, f32::from(u8::from(t.inwater))),
+        (g.trace_plane_dist, t.plane_dist),
+    ] {
+        v.set_f(at, x)?
+    }
+    v.set_v(g.trace_endpos, t.endpos)?;
+    v.set_v(g.trace_plane_normal, t.normal)?;
+    v.set_one(g.trace_ent, t.ent.unwrap_or_default() as i32)
 }
 /// Everybody near hears it: from the middle of a door or an unseen trigger, else from the entity's origin.
 pub(super) fn start_sound(
@@ -411,7 +417,13 @@ pub(super) fn start_sound(
     // Channels above 7 are the ones nobody may miss.
     multicast(v, w, p, if channel & 8 != 0 { 3 } else { 1 }, &msg.bytes)
 }
-fn multicast(v: &impl Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> Result<()> {
+pub(super) fn multicast(
+    v: &impl Game,
+    w: &mut World,
+    source: Vec3,
+    mode: i32,
+    bytes: &[u8],
+) -> Result<()> {
     if !(0..=5).contains(&mode) {
         return Err(error("bad multicast destination"));
     }
@@ -431,15 +443,12 @@ fn multicast(v: &impl Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]
             continue;
         }
         let id = i as i32 + 1;
-        let eye = add(
-            v.ev(id, v.field(b"origin"))?,
-            v.ev(id, v.field(b"view_ofs"))?,
-        );
+        let eye = add(v.ev(id, w.f.origin)?, v.ev(id, w.f.view_ofs)?);
         let delta = sub(source, eye);
         let near = mode % 3 == 1 && dot(delta, delta).sqrt() <= 1024.;
         if near || w.sight.as_ref().is_none_or(|s| s.sees_point(eye, true)) {
             if mode >= 3 {
-                append(&mut w.direct[i], bytes)?
+                w.direct[i].add(bytes)
             } else if w.unreliable[i].len() + bytes.len() <= 1450 {
                 w.unreliable[i].extend(bytes)
             }

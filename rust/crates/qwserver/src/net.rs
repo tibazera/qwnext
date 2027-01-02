@@ -36,7 +36,8 @@ struct Peer {
 pub struct Host<G = Code> {
     pub server: Server<G>,
     peers: Vec<Option<Peer>>,
-    changed: [bool; 32],
+    /// The time outside the game, which goes on while that is paused.
+    now: f64,
     challenges: VecDeque<(Addr, i32, f64)>,
     files: HashMap<String, Arc<[u8]>>,
 }
@@ -65,6 +66,13 @@ fn userinfo(w: &World, i: usize) -> Vec<u8> {
     b.string(&w.userinfo[i]);
     b.bytes
 }
+fn frags(w: &World, i: usize) -> Vec<u8> {
+    let mut b = Writer::default();
+    b.u8(14);
+    b.u8(i as u8);
+    b.s16(w.frags[i] as i16);
+    b.bytes
+}
 fn clean(info: &[u8]) -> Result<Vec<u8>> {
     if info.len() > 196 || info.iter().any(|&c| c < 32 || matches!(c, b'"' | b';')) {
         return Err(error("bad userinfo"));
@@ -88,7 +96,7 @@ impl<G: Game> Host<G> {
         Self {
             server,
             peers: (0..32).map(|_| None).collect(),
-            changed: [false; 32],
+            now: 1.,
             challenges: VecDeque::new(),
             files: HashMap::new(),
         }
@@ -109,13 +117,11 @@ impl<G: Game> Host<G> {
         Ok(())
     }
     fn connectionless(&mut self, addr: Addr, data: &[u8]) -> Result<Option<Vec<u8>>> {
-        let now = self.server.world.time;
-        let text = std::str::from_utf8(
-            data.split(|&c| c == 0 || c == 10)
-                .next()
-                .unwrap_or_default(),
-        )
-        .map_err(|_| error("bad request"))?;
+        let now = self.now;
+        // A name may have any byte in it.
+        let data = data.split(|&c| c == 0 || c == 10).next();
+        let data = data.unwrap_or_default();
+        let text = String::from_utf8_lossy(data);
         let mut args = text.split_whitespace();
         match args.next() {
             Some("ping" | "k") => Ok(Some(oob(b"l"))),
@@ -156,7 +162,7 @@ impl<G: Game> Host<G> {
                 ) as i32
                     & i32::MAX;
                 self.challenges.push_back((addr, n, now));
-                Ok(Some(oob(format!("c{n}").as_bytes())))
+                Ok(Some(oob(format!("c{n}\0").as_bytes()))) // clients read up to the zero
             }
             Some("connect") => {
                 if args.next() != Some("28") {
@@ -177,11 +183,11 @@ impl<G: Game> Host<G> {
                 else {
                     return Ok(Some(oob(b"nBad challenge\n")));
                 };
-                let raw = text
-                    .split('"')
+                let raw = data
+                    .split(|&c| c == b'"')
                     .nth(1)
                     .ok_or_else(|| error("missing userinfo"))?;
-                let info = clean(raw.as_bytes())?;
+                let info = clean(raw)?;
                 if self
                     .peers
                     .iter()
@@ -190,7 +196,10 @@ impl<G: Game> Host<G> {
                 {
                     return Ok(Some(oob(b"j")));
                 }
-                let Some(i) = self.peers.iter().position(Option::is_none) else {
+                let free = |i: &usize| {
+                    self.peers[*i].is_none() && self.server.world.userinfo[*i].is_empty()
+                };
+                let Some(i) = (0..32).find(free) else {
                     return Ok(Some(oob(b"nServer is full\n")));
                 };
                 self.challenges.remove(k);
@@ -213,10 +222,13 @@ impl<G: Game> Host<G> {
     }
     pub fn frame(&mut self, dt: f64) -> Result<()> {
         self.server.frame(dt)?;
+        self.now += dt;
         for i in 0..32 {
+            let sent_away = std::mem::take(&mut self.server.world.dropped[i]);
+            let silent = |p: &Peer| self.now - p.last > 65.;
             if self.peers[i]
                 .as_ref()
-                .is_some_and(|p| self.server.world.time - p.last > 65.)
+                .is_some_and(|p| sent_away || silent(p))
             {
                 self.disconnect(i)?
             }
@@ -224,14 +236,43 @@ impl<G: Game> Host<G> {
         self.flush()
     }
     fn flush(&mut self) -> Result<()> {
-        let w = &mut self.server.world;
+        let Server { vm: v, world: w } = &mut self.server;
         let reliable = std::mem::take(&mut w.reliable);
-        let changes: Vec<_> = std::mem::take(&mut self.changed)
-            .into_iter()
-            .enumerate()
-            .filter(|(_, changed)| *changed)
-            .map(|(i, _)| userinfo(w, i))
-            .collect();
+        let changed = std::mem::take(&mut w.changed);
+        let mut news = vec![];
+        for (i, changed) in changed.into_iter().enumerate() {
+            if changed {
+                news.push(userinfo(w, i))
+            }
+            let e = i as i32 + 1;
+            let now = if w.active[i] {
+                v.ef(e, w.f.frags)? as i32
+            } else {
+                0
+            };
+            if std::mem::replace(&mut w.frags[i], now) != now || changed {
+                news.push(frags(w, i))
+            }
+            if !w.active[i] {
+                continue;
+            }
+            // What a client needs to know to move itself as the server will.
+            for (k, (f, op)) in [(w.f.gravity, 50), (w.f.maxspeed, 49)]
+                .into_iter()
+                .enumerate()
+            {
+                if f < 0 {
+                    continue;
+                }
+                let x = v.ef(e, f)?;
+                if std::mem::replace(&mut w.limits[i][k], x) != x {
+                    let mut b = Writer::default();
+                    b.u8(op);
+                    b.f32(x);
+                    w.direct[i].add(&b.bytes)
+                }
+            }
+        }
         let mut overflow = Vec::new();
         for (i, p) in self.peers.iter_mut().enumerate() {
             let direct = self.server.take_reliable(i as i32 + 1);
@@ -239,9 +280,10 @@ impl<G: Game> Host<G> {
             if p.stage != Stage::Active {
                 continue;
             }
-            if changes
+            if news
                 .iter()
-                .chain([&reliable, &direct])
+                .chain(reliable.packets())
+                .chain(direct.packets())
                 .any(|msg| queue(p, msg).is_err())
             {
                 overflow.push(i)
@@ -263,14 +305,12 @@ impl<G: Game> Host<G> {
         };
         w.active[i] = false;
         w.userinfo[i].clear();
-        self.changed[i] = true;
+        w.changed[i] = true;
         w.unreliable[i].clear();
         w.direct[i].clear();
         w.players[i] = Default::default();
         w.strafe[i] = Default::default();
-        for f in 0..v.field_words() {
-            v.set_ei(e, f, 0)?
-        }
+        v.revive(w, e)?;
         area::link(v, w, e)?;
         result
     }
@@ -292,7 +332,7 @@ impl<G: Game> Host<G> {
             return Ok(None);
         };
         let mut p = self.peers[i].take().ok_or_else(|| error("missing peer"))?;
-        let elapsed = self.server.world.time - p.last;
+        let elapsed = self.now - p.last;
         let packets = (p.packets + elapsed * 128.).min(64.);
         if packets < 1. || p.chan.process_client(data).is_none() {
             self.peers[i] = Some(p);
@@ -300,7 +340,7 @@ impl<G: Game> Host<G> {
         }
         p.packets = packets - 1.;
         p.credit = (p.credit + elapsed * 1000.).min(250.);
-        p.last = self.server.world.time;
+        p.last = self.now;
         let result = self.payload(i, &mut p, &data[10..]);
         match result {
             Ok(Some(bytes)) => {
@@ -335,11 +375,11 @@ impl<G: Game> Host<G> {
                     if line.len() > 1024 {
                         return Err(error("command too long"));
                     }
-                    let text = std::str::from_utf8(&line).map_err(|_| error("bad command"))?;
-                    if text.trim() == "drop" {
+                    let args = console::Args::new(&line);
+                    if args.get(0) == b"drop" {
                         return Ok(None);
                     }
-                    self.command(i, p, text)?
+                    self.command(i, p, args)?
                 }
                 5 => delta = Some(r.u8().map_err(bad)?),
                 3 if !moved => {
@@ -356,7 +396,7 @@ impl<G: Game> Host<G> {
                     if crc != sequence_crc(&data[start..r.position()], p.chan.incoming_sequence()) {
                         return Err(error("bad move checksum"));
                     }
-                    if p.stage == Stage::Active {
+                    if p.stage == Stage::Active && !self.server.world.paused {
                         // What was lost comes again in this packet; beyond that, more of the last known.
                         let dropped = p.chan.dropped().max(0) as usize;
                         let lost = dropped.min(2);
@@ -389,7 +429,9 @@ impl<G: Game> Host<G> {
             payload = bytes;
             frame = Some(f);
             let sure = self.server.take_reliable(i as i32 + 1);
-            queue(p, &sure)?
+            for msg in sure.packets() {
+                queue(p, msg)?
+            }
         }
         let pkt = p.chan.reply(&payload);
         p.frames[seq as usize % 64] = frame.filter(|_| pkt.ends_with(&payload));
@@ -456,8 +498,13 @@ fn list(b: &mut Writer, op: u8, items: &[Vec<u8>], start: usize) -> usize {
     next
 }
 impl<G: Game> Host<G> {
-    fn command(&mut self, i: usize, p: &mut Peer, text: &str) -> Result<()> {
-        let mut args = text.split_whitespace();
+    fn command(&mut self, i: usize, p: &mut Peer, words: console::Args) -> Result<()> {
+        let text: Vec<_> = words
+            .words
+            .iter()
+            .map(|w| String::from_utf8_lossy(w).into_owned())
+            .collect();
+        let mut args = text.iter().map(String::as_str);
         let cmd = args.next().unwrap_or_default();
         let Server { vm: v, world: w } = &mut self.server;
         let e = i as i32 + 1;
@@ -531,7 +578,8 @@ impl<G: Game> Host<G> {
             (Stage::Spawn, "spawn") => {
                 for (j, info) in w.userinfo.iter().enumerate() {
                     if !info.is_empty() {
-                        queue(p, &userinfo(w, j))?
+                        queue(p, &userinfo(w, j))?;
+                        queue(p, &frags(w, j))?
                     }
                 }
                 for (j, style) in w.styles.iter().enumerate() {
@@ -547,11 +595,15 @@ impl<G: Game> Host<G> {
                 p.stage = Stage::Begin;
             }
             (Stage::Begin, "begin") => {
-                self.changed[i] = true;
+                w.changed[i] = true;
+                w.limits[i] = [1., w.movevars[2].trunc()];
                 p.stage = Stage::Active;
                 let name = info::pairs(&w.userinfo[i])
                     .remove(b"name".as_slice())
                     .unwrap_or_default();
+                if w.paused {
+                    b.bytes.extend([24, 1])
+                }
                 self.server.enter(e, &name)?
             }
             (_, "download" | "nextdl") => {
@@ -581,22 +633,75 @@ impl<G: Game> Host<G> {
                 }
             }
             (_, "setinfo") => {
-                let k = args.next().unwrap_or_default().trim_matches('"').as_bytes();
-                let val = args.next().unwrap_or_default().trim_matches('"').as_bytes();
+                let (k, val) = (words.get(1).to_vec(), words.get(2).to_vec());
                 let mut info = w.userinfo[i].clone();
-                if !k.starts_with(b"*") && info::set_key(&mut info, k, val) {
-                    w.userinfo[i] = clean(&info)?;
-                    if w.active[i] {
-                        self.changed[i] = true;
-                    }
+                w.args = words;
+                if k.starts_with(b"*")
+                    || !info::set_key(&mut info, &k, &val)
+                    || (w.active[i] && physics::ask(v, w, e, Call::Info(false))?)
+                {
+                    return Ok(());
+                }
+                w.userinfo[i] = clean(&info)?;
+                if w.active[i] {
+                    w.changed[i] = true;
+                    physics::about(v, w, e, Call::Info(true))?
                 }
             }
-            (Stage::Active, "kill") => physics::about(v, w, e, Call::Kill)?,
             (_, "new" | "soundlist" | "modellist" | "prespawn" | "spawn" | "begin") => {
                 return Err(error("invalid signon order"));
             }
+            (Stage::Active, _) => self.server.obey(e, words)?,
             _ => {}
         }
         queue(p, &b.bytes)
+    }
+}
+impl<G: Game> Server<G> {
+    /// A line typed by a player: the rules see it first, and the server does what they leave.
+    pub fn typed(&mut self, e: i32, line: &[u8]) -> Result<()> {
+        self.obey(e, console::Args::new(line))
+    }
+    fn obey(&mut self, e: i32, words: console::Args) -> Result<()> {
+        let (i, cmd) = (slot(e)?, words.get(0).to_vec());
+        let Self { vm: v, world: w } = self;
+        let team = cmd == b"say_team";
+        let chat = team || cmd == b"say";
+        let said = words.rest.clone();
+        let words = std::mem::replace(&mut w.args, words);
+        let known = physics::ask(v, w, e, Call::Command)?
+            || (chat && (said.is_empty() || physics::ask(v, w, e, Call::Say(team))?));
+        w.args = words;
+        if known {
+        } else if chat {
+            say(w, i, &said, team)
+        } else if cmd == b"kill" {
+            if v.ef(e, w.f.health)? > 0. {
+                physics::about(v, w, e, Call::Kill)?
+            } else {
+                w.tell(i, 2, b"Can't suicide -- already dead!\n")
+            }
+        }
+        Ok(())
+    }
+}
+/// Chat that the rules leave to the server.
+fn say(w: &mut World, i: usize, said: &[u8], team: bool) {
+    let key = |j: usize, key: &[u8]| info::pairs(&w.userinfo[j]).remove(key).unwrap_or_default();
+    let said = said.strip_prefix(b"\"").unwrap_or(said);
+    let said = said.strip_suffix(b"\"").unwrap_or(said);
+    let (name, mine) = (key(i, b"name"), key(i, b"team"));
+    let open = if team {
+        [&b"("[..], &name, b")"].concat()
+    } else {
+        name
+    };
+    let text = [&open[..], b": ", said, b"\n"].concat();
+    let teams = w.cvars.get(b"teamplay") != 0.;
+    #[allow(clippy::needless_range_loop)] // it is the number of the player too
+    for j in 0..32 {
+        if !team || j == i || (teams && key(j, b"team") == mine) {
+            w.direct[j].add(&console::line(3, &text))
+        }
     }
 }

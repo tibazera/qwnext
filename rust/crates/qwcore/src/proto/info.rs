@@ -2,6 +2,10 @@
 use std::collections::BTreeMap;
 
 pub fn set_key(info: &mut Vec<u8>, key: &[u8], value: &[u8]) -> bool {
+    set_key_within(info, key, value, 196)
+}
+/// The same for an info string of another length: a server's own may be longer.
+pub fn set_key_within(info: &mut Vec<u8>, key: &[u8], value: &[u8], most: usize) -> bool {
     let invalid = |s: &[u8]| s.len() > 63 || s.iter().any(|c| *c == b'\\' || *c == b'"');
     if key.is_empty() || invalid(key) || invalid(value) {
         return false;
@@ -33,7 +37,7 @@ pub fn set_key(info: &mut Vec<u8>, key: &[u8], value: &[u8]) -> bool {
         out.push(b'\\');
         out.extend_from_slice(value);
     }
-    if out.len() > 196 {
+    if out.len() > most {
         return false;
     }
     *info = out;

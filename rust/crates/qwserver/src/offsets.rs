@@ -23,7 +23,7 @@ offsets! {
     items = b"items" items2 = b"items2" weapon = b"weapon" weaponframe = b"weaponframe" weaponmodel = b"weaponmodel"
     absmax = b"absmax" absmin = b"absmin" angles = b"angles" avelocity = b"avelocity" blocked = b"blocked"
     button0 = b"button0" button1 = b"button1" button2 = b"button2" chain = b"chain" classname = b"classname"
-    colormap = b"colormap" enemy = b"enemy" fixangle = b"fixangle" flags = b"flags" frame = b"frame"
+    colormap = b"colormap" enemy = b"enemy" frags = b"frags" fixangle = b"fixangle" flags = b"flags" frame = b"frame"
     goalentity = b"goalentity" gravity = b"gravity" groundentity = b"groundentity" health = b"health"
     ideal_yaw = b"ideal_yaw" impulse = b"impulse" ltime = b"ltime" maxs = b"maxs" maxspeed = b"maxspeed"
     mins = b"mins" model = b"model" modelindex = b"modelindex" movement = b"movement" movetype = b"movetype"
@@ -35,6 +35,9 @@ offsets! {
 offsets! {
     Globals, global:
     this = b"self" other = b"other" time = b"time" frametime = b"frametime" newmis = b"newmis"
+    trace_allsolid = b"trace_allsolid" trace_startsolid = b"trace_startsolid" trace_fraction = b"trace_fraction"
+    trace_endpos = b"trace_endpos" trace_plane_normal = b"trace_plane_normal" trace_plane_dist = b"trace_plane_dist"
+    trace_ent = b"trace_ent" trace_inopen = b"trace_inopen" trace_inwater = b"trace_inwater" msg_entity = b"msg_entity"
     force_retouch = b"force_retouch" serverflags = b"serverflags" parm1 = b"parm1" v_forward = b"v_forward" v_right = b"v_right" v_up = b"v_up"
 }
 offsets! {

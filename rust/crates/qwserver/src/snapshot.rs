@@ -99,7 +99,7 @@ fn command(b: &mut Writer, cmd: &Usercmd) {
 /// Player `e` as `me` is told of it.
 fn player(b: &mut Writer, v: &impl Game, w: &World, me: i32, e: i32) -> Result<()> {
     let Told { mut last, at, .. } = w.told[slot(e)?];
-    let state = entity(v, e)?;
+    let state = entity(v, w, e)?;
     let speed = v.ev(e, w.f.velocity)?;
     let weapon = v.ef(e, w.f.weaponframe)?;
     let dead = v.ef(e, w.f.health)? <= 0.;
@@ -203,11 +203,11 @@ fn things(v: &impl Game, w: &World, me: i32) -> Result<Vec<Entity>> {
             }
             found.remove(farthest);
         }
-        found.push((far, entity(v, e)?))
+        found.push((far, entity(v, w, e)?))
     }
     Ok(found.into_iter().map(|(_, e)| e).collect())
 }
-fn seen(v: &impl Game, w: &World, e: i32) -> Result<bool> {
+pub(super) fn seen(v: &impl Game, w: &World, e: i32) -> Result<bool> {
     Ok(match &w.sight {
         Some(sight) => sight.touches(v.ev(e, w.f.absmin)?, v.ev(e, w.f.absmax)?),
         None => true,
@@ -325,7 +325,7 @@ impl<G: Game> Server<G> {
             b.bytes.extend(events)
         }
         let stats = self.stats(me)?;
-        self.world.direct[i].extend(stats);
+        self.world.direct[i].add(&stats);
         Ok((b.bytes, frame))
     }
     /// The numbers of the status bar that changed.

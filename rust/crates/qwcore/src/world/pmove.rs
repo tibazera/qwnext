@@ -154,6 +154,7 @@ fn narrow(x: f64) -> f32 {
 /// `AngleVectors` of ezquakesv: forward, right and up. The angles and their sines are cut to single numbers, one by one.
 pub fn server_vectors(angles: Vec3) -> [Vec3; 3] {
     let [(sp, cp), (sy, cy), (sr, cr)] = angles.map(|a| {
+        let a = a + 0.0; // never -0, whose sine keeps the sign
         let a = f64::from(narrow(f64::from(a) * std::f64::consts::PI / 180.0));
         (narrow(a.sin()), narrow(a.cos()))
     });

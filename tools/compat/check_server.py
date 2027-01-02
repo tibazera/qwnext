@@ -395,8 +395,11 @@ def lump(bsp, n):
 
 def with_things(bsp, spots):
     """The map again, with something of the game in it: one that stays, one for other games and one nobody knows."""
-    text = '{ "classname" "worldspawn" }\n' + ''.join(f'{{ "classname" "{name}" "origin" "{x} {y} {z}" "angle" "90" "spawnflags" "{flags}" }}\n'
-                                                     for (x, y, z), name, flags in zip(spots * 3, ('thing', 'thing', 'unknown'), (0, 2048, 0)))
+    return with_text(bsp,  '{ "classname" "worldspawn" }\n' + ''.join(f'{{ "classname" "{name}" "origin" "{x} {y} {z}" "angle" "90" "spawnflags" "{flags}" }}\n'
+                                                     for (x, y, z), name, flags in zip(spots * 3, ('thing', 'thing', 'unknown'), (0, 2048, 0))))
+
+
+def with_text(bsp, text):
     data = text.encode() + b'\0'
     bsp = bytearray(bsp)
     at, = struct.unpack_from('<i', bsp, 4 + 8 * 14)

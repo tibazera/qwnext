@@ -308,6 +308,35 @@ python tools/compat/check_ui.py --reference qwnext-view --candidate rust/target/
 Fica para a etapa 17: modelos 3D dentro das páginas (profundidade no `Overlay`), imagens lidas antes em outra thread e o texto
 desenhado sem página (`font.cpp`).
 
+### Etapa 20 — Regras do KTX e bots
+
+O KTX de verdade (`qwprogs.dll` ou `qwprogs.so`) roda dentro de `qwserver`, com os bots dele, e a partida é a mesma do ezquakesv.
+
+| Entrada | Contrato |
+|---|---|
+| `Server::<Module>::open(mapa, bsp, biblioteca, Setup)` | Carrega o módulo nativo (`dllEntry` e `vmMain`, interface 16 a 18) e monta o mapa. `Setup` traz os arquivos que o módulo e `exec` podem ler (`Vfs`), os comandos iniciais, a semente do sorteio e o que sobrou do mapa anterior. |
+| `Server::close()` | Avisa as regras do fim do mapa e devolve `Kept` (variáveis e `localinfo`) para o próximo `open`. |
+| `World::console(texto)` | Enfileira comandos do servidor, executados no quadro seguinte: `set`, `seta`, `echo`, `serverinfo`, `localinfo`, `exec`, `map`, `changelevel`, qualquer variável e os comandos das regras. Um comando desconhecido vira `Event::Command`, e o programa decide. Nada vai ao sistema operacional. |
+| `Server::typed(entidade, linha)` | O que um jogador digitou: primeiro os comandos do servidor, depois os das regras, por fim conversa e `kill`. |
+| `Cvars` | Variáveis em texto, sem distinguir maiúsculas. As regras só mudam as que existem, porque o KTX usa essa recusa para saber se uma variável existe. |
+
+`native.rs` é o único lugar de `qwserver` com `unsafe`, e cada uso diz o que precisa valer. O módulo é código nativo e pode tudo o que o programa pode: só se abre um que o jogador instalou. Ele guarda o estado em variáveis próprias, então só um fica carregado por vez. Um erro durante uma chamada do módulo não atravessa o C: fica guardado e sai quando ele retorna. A dependência nova, `libloading`, abre a biblioteca nos dois sistemas.
+
+Os bots andam a 77 quadros por segundo, depois da física. Um bot que esbarra em algo é ouvido outra vez (`blocked`) e pode trocar o comando, desde que o comando não tenha sido dividido por passar de 50 ms.
+
+**Partida local.** O exemplo `local` é um servidor completo em 127.0.0.1; o QWNext em C++ entra nele com `--connect`.
+
+```sh
+cargo run -p qwserver --example local --locked --offline -j 4 -- C:/qwnext dm6 qwnext-ktx "set k_defmode ffa" "set k_fb_enabled 1"
+# na raiz, contra o ezquakesv; sem --map usa um mapa de caixas criado na hora, com os caminhos dos bots
+sh tools/build-server.sh build/ktx
+python tools/compat/check_ktx.py --reference build/compat/qwnext-server-reference --candidate rust/target/debug/examples/server --ktx build/ktx/server/qwnext-ktx
+```
+
+**Evidência.** `check_ktx.py` roda o mesmo KTX no ezquakesv e em `qwserver`, com a mesma semente, e compara depois de cada passo todas as entidades, variáveis globais e sons: dois jogadores que andam, atiram e dão comandos, `ready` e até quatro bots. Diferença nenhuma é tolerada. Em 2 de janeiro de 2027, no Windows, 12 partidas de 1.500 passos em seis mapas oficiais (ffa, 1on1 e 2on2) coincidiram em 945.077 mudanças. O CI repete no Linux com o mapa de caixas. O QWNext 0.1.11 em C++ entrou no exemplo `local`, baixou as listas do KTX, chamou bots, ficou pronto e jogou.
+
+**Limites.** As extensões nativas do ezquakesv (transparência por entidade, `SendEntity`, rastro do railgun) não são oferecidas, e o KTX segue sem elas. A escrita de arquivos é recusada, então o KTX não guarda recordes nem estatísticas. As armas na mão dos outros (vwep) não são enviadas aos clientes. `Vfs` não segue atalhos de pasta que saem do diretório do jogo.
+
 ### Etapa 21 — Downloads, arte e atualização
 
 **Arquivos do servidor.** Conserve um `qwcore::client::download::Transfer` entre conexões. `start` devolve o comando `download`. Entregue cada `proto::svc::Download` a `on_message` com o número do pacote fora de banda, se houver, e o valor de `*version`. `Reply::command` dá o comando confiável. Em caso de erro FTE, envie o resultado de `cancel`. A cada pacote, `due(ms)` pede até 30 blocos de 1.024 bytes pelo canal não confiável, em rodízio, com nova tentativa após 1.000 ms. Blocos duplicados, antigos ou fora do intervalo não contam. MVDSV e EZQUAKE recebem `nextdl -1 100 N` no fim. Os demais recebem `stopdownload`.
@@ -329,7 +358,7 @@ Os nomes externos usam componentes ASCII de até 255 bytes. São recusados camin
 **Evidência local no Windows.** Formatação, Clippy com avisos proibidos e 141 testes do workspace passaram. Os 15 novos testes cobrem o protocolo, HTTP local, reparo, ZIP e tar.gz sintéticos, contenção, disco cheio simulado, arquivo bloqueado, 11 cortes na instalação e 5 na volta, inclusive a recuperação com o programa em execução. As 775 linhas de `qwnext-web-reference` e do exemplo `web` coincidiram para nomes, versões, hashes e prefixos de manifestos. O CI usa `tools/compat/check_assets.py --label web`. Linux, TLS externo, pacotes completos e integração com o menu ainda não foram exercitados.
 ### Etapa 19 — Servidor local em Rust
 
-`qwserver` depende apenas de `qwcore`. Os exemplos executam a simulação e o protocolo em Rust, sem iniciar outro servidor. A integração com o comando `map` do cliente C++ continua como antes. O comportamento é o do MVDSV fixado no projeto, conferido passo a passo contra ele próprio (ver adiante).
+`qwserver` depende de `qwcore` e de `libloading` (etapa 20). Os exemplos executam a simulação e o protocolo em Rust, sem iniciar outro servidor. A integração com o comando `map` do cliente C++ continua como antes. O comportamento é o do ezquakesv, conferido passo a passo contra ele próprio (ver adiante).
 
 | Entrada | Contrato |
 |---|---|
@@ -342,7 +371,7 @@ Os nomes externos usam componentes ASCII de até 255 bytes. São recusados camin
 | `Host::poll(socket)` | Consome até 64 datagramas sem bloquear. O exemplo usa `UdpSocket::bind_loopback(0)` e imprime a porta atribuída em 127.0.0.1. |
 | `Host::allow_download(caminho, dados)` | O aplicativo publica explicitamente cada arquivo. Aceita até 16 MiB por arquivo, em `maps/`, `sound/`, `progs/` ou `skins/`, com extensão BSP, WAV, MDL, SPR ou PCX. Envia até 768 bytes por bloco. Um pedido não abre arquivos no disco. |
 
-O estado de `World` inclui precaches, estilos de luz, informações do servidor e dos clientes, buffers de entrada e baselines. O chamador consome `events` (impressões, comandos locais e frags, até 256 eventos pendentes) e `next_map`. Comandos vindos de QuakeC não são executados pelo sistema operacional. A etapa 20 poderá integrar o módulo nativo no ponto de chamada das regras em `physics::call`.
+O estado de `World` inclui precaches, estilos de luz, informações do servidor e dos clientes, buffers de entrada e baselines. O chamador consome `events` (impressões, comandos locais e frags, até 256 eventos pendentes) e `next_map`. Comandos vindos de QuakeC não são executados pelo sistema operacional. As regras entram pelo trait `Game`, em `physics::call`: QuakeC (`csqc::Vm`) ou módulo nativo (etapa 20).
 
 O perfil clássico usa protocolo 28, 256 posições por precache (incluindo a vazia), 64 estilos de luz, até 15 buffers de 1.450 bytes na entrada e histórico de 64 quadros. A VM aceita 4.096 entidades. Os snapshots clássicos usam números de entidade de nove bits e até 64 entidades além dos jogadores. A lista de entidades do BSP aceita até 4 MiB. Por cliente há até 16 comandos por pacote, uma fila confiável de 16 KiB, crédito de movimento de até 250 ms e limite de 128 pacotes por segundo com rajada de 64. O host guarda até 1.024 desafios por 60 segundos e encerra sessões após 65 segundos de inatividade.
 
@@ -358,7 +387,7 @@ O perfil clássico usa protocolo 28, 256 posições por precache (incluindo a va
 
 No primeiro mapa o ezquakesv ainda não tem gravidade nos dois quadros que assentam as entidades; do segundo em diante, sim. `qwserver` se comporta como do segundo em diante, e a referência carrega o mapa duas vezes.
 
-Fora do alcance: extensões de protocolo FTE e MVD, espectadores, antilag, gravação de demos e módulos nativos (etapa 20). Um cliente que as peça recebe o protocolo 28 comum.
+Fora do alcance: extensões de protocolo FTE e MVD, espectadores, antilag e gravação de demos. Um cliente que as peça recebe o protocolo 28 comum.
 
 ### Reprodução e evidências
 
@@ -380,12 +409,12 @@ Em 2 de janeiro de 2027, no Windows, 144 partidas de 400 passos no mapa de caixa
 
 No Windows, os 12 testes regulares passaram. A sessão percorreu desafio, conexão, `new`, `soundlist`, `modellist`, `prespawn`, `spawn` e `begin`. Após um comando de 25 ms, `svc::Parser` recebeu a posição `[2, 0, 24]` e a mesma velocidade de `client::prediction::predict_own`. Há testes de UDP local, pacotes inválidos, inclusão, alteração e remoção por delta, downloads, callbacks, plataforma, queda, voo, quique e movimento em degraus. O teste opcional leu DM6 de `C:/qwnext` e carregou a visibilidade com o programa sintético. A VFS não encontrou `qwprogs.dat`. Nenhum dado comercial acompanha os testes.
 
-As comparações existentes com o C++ coincidiram em 252 casos de VM, 145 de rede, 24 de arquivos e 1.685 pacotes e prefixos de protocolo. Essas comparações cobrem componentes compartilhados. Falta uma sessão com as regras reais (etapa 20).
+As comparações existentes com o C++ coincidiram em 252 casos de VM, 145 de rede, 24 de arquivos e 1.685 pacotes e prefixos de protocolo. Essas comparações cobrem componentes compartilhados.
 
 ### Limites atuais
 
 - A visibilidade usa a PVS da folha do observador quando disponível, com visibilidade total na ausência de dados válidos. O som aproxima a PHS por distância e PVS. Os comandos de cliente, cvars e builtins cobrem parte do comportamento do ezquakesv. Não há negociação de extensões FTE nem compensação de latência.
-- KTX nativo e bots ficam na etapa 20. Gravação MVD, QTV, login e RCON ficam de fora.
+- Gravação MVD, QTV, login e RCON ficam de fora.
 
 ## Compilar e validar
 

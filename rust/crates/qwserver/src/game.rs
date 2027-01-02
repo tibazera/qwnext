@@ -16,11 +16,22 @@ pub enum Call {
     Touch(i32),
     Think(i32),
     Blocked(i32),
+    /// The words typed by a player, `say` and `say_team` (true) after nobody knew them, and `mod` of the server's console.
+    /// The answer tells whether the rules took care of it.
+    Command,
+    Say(bool),
+    Console,
+    /// Before (false) and after a player's info changes: the answer of the first tells whether it may not.
+    Info(bool),
+    /// The game stands still, for so many milliseconds by now.
+    Paused(i32),
 }
 
 /// The entities and globals of the rules, as words found by [`field`](Game::field) and [`global`](Game::global),
 /// where -1 stands for what they do not have. Entities are numbers here, however the rules write them.
 pub trait Game: Sized {
+    /// Whether the rules bring players of their own.
+    const BOTS: bool = false;
     fn field(&self, name: &[u8]) -> i32;
     fn global(&self, name: &[u8]) -> i32;
     fn function(&self, name: &[u8]) -> i32;
@@ -38,11 +49,8 @@ pub trait Game: Sized {
     fn rand(&mut self) -> u32;
     fn text(&self, e: i32, f: i32) -> Result<&[u8]>;
     fn set_text(&mut self, e: i32, f: i32, text: &[u8]) -> Result<()>;
-    fn run(&mut self, w: &mut World, call: Call) -> Result<()>;
-    /// A line from the console of player `e`; false when the rules do not know it.
-    fn command(&mut self, _: &mut World, _e: i32, _line: &str) -> Result<bool> {
-        Ok(false)
-    }
+    /// The answer matters to those that say so.
+    fn run(&mut self, w: &mut World, call: Call) -> Result<bool>;
 
     /// An entity as the rules write it, and back.
     fn written(&self, e: i32) -> i32 {
@@ -147,10 +155,15 @@ impl Game for Vm<World> {
         let text = self.new_string(text.to_vec())?;
         self.set_ei(e, f, text)
     }
-    fn run(&mut self, w: &mut World, call: Call) -> Result<()> {
+    fn run(&mut self, w: &mut World, call: Call) -> Result<bool> {
         let n = w.n;
         let f = match call {
-            Call::Frame(true) => 0,
+            Call::Frame(true)
+            | Call::Command
+            | Call::Say(_)
+            | Call::Console
+            | Call::Info(_)
+            | Call::Paused(_) => 0,
             Call::Frame(false) => n.start_frame,
             Call::PreThink => n.pre_think,
             Call::PostThink => n.post_think,
@@ -162,8 +175,8 @@ impl Game for Vm<World> {
             Call::Touch(f) | Call::Think(f) | Call::Blocked(f) => f,
         };
         if f == 0 {
-            return Ok(());
+            return Ok(false);
         }
-        self.call(&mut Context::new(w), f, 0)
+        self.call(&mut Context::new(w), f, 0).map(|()| true)
     }
 }

@@ -8,6 +8,7 @@ use std::{
 mod builtins;
 mod execute;
 mod module;
+pub use builtins::Random;
 pub use module::Module;
 #[cfg(test)]
 mod tests;
@@ -477,7 +478,7 @@ impl<H> Vm<H> {
     }
     /// `rand()` of the C library, shared with the program's `random`.
     pub fn rand(&mut self) -> u32 {
-        self.random.next()
+        self.random.draw()
     }
     fn clear(&mut self, e: i32) {
         self.data[(e * self.width) as usize..][..self.width as usize].fill(0)

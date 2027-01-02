@@ -546,6 +546,7 @@ dependencies = [
 name = "qwserver"
 version = "0.1.11"
 dependencies = [
+ "libloading",
  "qwcore",
 ]
 

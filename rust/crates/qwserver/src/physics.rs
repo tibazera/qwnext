@@ -33,10 +33,14 @@ const LOCK: i32 = 15;
 pub(super) fn call(v: &mut impl Game, w: &mut World, e: i32, other: i32, f: Call) -> Result<()> {
     v.set_one(w.g.this, e)?;
     v.set_one(w.g.other, other)?;
-    v.run(w, f)
+    v.run(w, f).map(|_| ())
 }
 /// One of the calls about a player: `other` is whatever it was.
 pub(super) fn about(v: &mut impl Game, w: &mut World, e: i32, f: Call) -> Result<()> {
+    ask(v, w, e, f).map(|_| ())
+}
+/// The same, for what the rules answer.
+pub(super) fn ask(v: &mut impl Game, w: &mut World, e: i32, f: Call) -> Result<bool> {
     v.set_f(w.g.time, w.time as f32)?;
     v.set_one(w.g.this, e)?;
     v.run(w, f)
@@ -538,12 +542,50 @@ impl<G: Game> Server<G> {
                 return Err(error("bad usercmd"));
             }
             cmd.side = w.strafe[i].next(cmd.side, w.safe_strafe);
-            run_cmd(v, w, e, cmd, &mut touched)?
+            run_cmd(v, w, e, cmd, &mut touched, (false, true))?
         }
         undisturbed(v, w, e, Call::PostThink)?;
         new_missile(v, w)?;
         if let Some(&cmd) = cmds.last() {
             self.heard_from(e, cmd)?
+        }
+        Ok(())
+    }
+}
+impl<G: Game> Server<G> {
+    /// The computer players, 77 times a second: the rules decide, then each one moves.
+    pub(super) fn run_bots(&mut self) -> Result<()> {
+        let w = &mut self.world;
+        let rate = f64::from(w.cvars.get(b"maxfps"));
+        let needed = 1.
+            / if (20. ..=1000.).contains(&rate) {
+                rate
+            } else {
+                77.
+            };
+        let (last, left) = w.bot_time;
+        let left = if last == 0. {
+            needed
+        } else {
+            left + w.time - last
+        };
+        w.bot_time = (w.time, left);
+        if left < needed {
+            return Ok(());
+        }
+        w.bot_time.1 -= needed;
+        w.frametime = needed;
+        self.vm.set_f(w.g.frametime, needed as f32)?;
+        self.vm.set_f(w.g.time, w.time as f32)?;
+        call(&mut self.vm, w, 0, 0, Call::Frame(true))?;
+        for i in 0..CLIENTS {
+            let Some(cmd) = self.world.bots[i as usize] else {
+                continue;
+            };
+            self.packet(i + 1, &[cmd])?;
+            if let Some(cmd) = &mut self.world.bots[i as usize] {
+                *cmd = Usercmd::default()
+            }
         }
         Ok(())
     }
@@ -566,12 +608,14 @@ fn run_cmd(
     e: i32,
     mut cmd: Usercmd,
     touched: &mut Vec<i32>,
+    // A computer player that bumped into something tries another way, which it can choose for a whole command only.
+    (again, whole): (bool, bool),
 ) -> Result<()> {
     if cmd.msec > 50 {
         cmd.msec /= 2;
-        run_cmd(v, w, e, cmd, touched)?;
+        run_cmd(v, w, e, cmd, touched, (again, false))?;
         cmd.impulse = 0;
-        return run_cmd(v, w, e, cmd, touched);
+        return run_cmd(v, w, e, cmd, touched, (again, false));
     }
     let i = slot(e)?;
     for (f, bit) in [(w.f.button0, 0), (w.f.button2, 1), (w.f.button1, 2)] {
@@ -584,21 +628,24 @@ fn run_cmd(
     v.set_ev(e, w.f.movement, asked)?;
     cmd.angles[0] = cmd.angles[0].clamp(-70., 80.);
     let fixed = v.ef(e, w.f.fixangle)? != 0.;
-    if !fixed {
+    if !fixed && !again {
         v.set_ev(e, w.f.v_angle, cmd.angles)?
     }
     if v.ef(e, w.f.health)? > 0. {
         let mut angles = v.ev(e, w.f.angles)?;
         if !fixed {
-            angles = [-cmd.angles[0] / 3., cmd.angles[1], 0.]
+            let view = v.ev(e, w.f.v_angle)?;
+            angles = [-view[0] / 3., view[1], 0.]
         }
         angles[2] = 0.;
         v.set_ev(e, w.f.angles, angles)?
     }
     w.frametime = f64::from(cmd.msec) * 0.001;
     v.set_f(w.g.frametime, w.frametime as f32)?;
-    undisturbed(v, w, e, Call::PreThink)?;
-    think(v, w, e)?;
+    if !again {
+        undisturbed(v, w, e, Call::PreThink)?;
+        think(v, w, e)?;
+    }
 
     let shift = sub(v.ev(e, w.f.mins)?, PLAYER_MINS);
     let kind = v.ef(e, w.f.movetype)? as i32;
@@ -633,7 +680,24 @@ fn run_cmd(
         pmove::spectator_move(&mv, &u, &mut state.origin, &mut state.velocity);
         state.onground = false
     } else {
-        pmove::server_move(&w.collision, &ents, &mv, &u, &mut state, &mut met);
+        let blocked = pmove::server_move(&w.collision, &ents, &mv, &u, &mut state, &mut met);
+        let call_back = v.ei(e, w.f.blocked)?;
+        if blocked != 0 && !again && call_back != 0 && w.bots[i].is_some() {
+            // Nothing of this move counts: the rules see where it led, and may ask for another.
+            v.set_one(w.g.this, e)?;
+            v.set_v(w.g.trace_endpos, sub(state.origin, shift))?;
+            v.set_v(w.g.trace_plane_normal, state.velocity)?;
+            let mut fl = flags(v, w, e)? & !ONGROUND;
+            if state.onground {
+                fl |= ONGROUND;
+                let floor = state.ground.and_then(|i| ids.get(i)).copied();
+                v.set_one(w.g.trace_ent, floor.unwrap_or_default())?
+            }
+            v.set_f(w.g.trace_allsolid, fl as f32)?;
+            v.run(w, Call::Blocked(call_back))?;
+            let other = w.bots[i].filter(|_| whole).unwrap_or(cmd);
+            return run_cmd(v, w, e, other, touched, (true, whole));
+        }
     }
     w.players[i] = state;
     v.set_ef(e, w.f.teleport_time, state.waterjumptime)?;

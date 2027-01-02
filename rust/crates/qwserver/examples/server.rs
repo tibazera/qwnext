@@ -1,13 +1,14 @@
 //! What every step of a script changes in the game, as `tools/compat/server.c` prints it: program, map, script.
-use qwcore::csqc::{Context, Vm};
+//! For rules that are a native module: library, map, script, game directory and the name of the map.
+use qwcore::fs::Vfs;
 use qwcore::proto::{entities::Frame, protocol::Usercmd};
-use qwserver::{Server, World};
-use std::{fs, io::Write};
+use qwserver::{Call, Game, Server, Setup};
+use std::{fs, io::Write, path::Path, sync::Arc};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Replay {
-    s: Server,
+struct Replay<G> {
+    s: Server<G>,
     fields: Vec<(i32, bool)>,
     globals: Vec<(i32, bool)>,
     old_fields: Vec<i32>,
@@ -19,8 +20,8 @@ struct Replay {
     frames: [Option<Frame>; 2],
 }
 
-impl Replay {
-    fn vm(&mut self) -> &mut Vm<World> {
+impl<G: Game> Replay<G> {
+    fn vm(&mut self) -> &mut G {
         &mut self.s.vm
     }
     fn entity(&mut self, s: &str) -> Result<i32> {
@@ -52,7 +53,7 @@ impl Replay {
         self.alive.resize(count as usize, false);
         let show = |out: &mut dyn Write, entity: bool, w: i32| {
             if entity {
-                writeln!(out, " e{w}")
+                writeln!(out, " e{}", v.read(w))
             } else {
                 writeln!(out, " {w:08x}")
             }
@@ -114,8 +115,22 @@ impl Replay {
                 v.set_f(v.global(b"time"), world.time as f32)?;
                 v.set_i(v.global(b"self"), e)?;
                 v.set_i(v.global(b"other"), 0)?;
-                v.call(&mut Context::new(world), v.function(w[2].as_bytes()), 0)?;
+                let f = v.function(w[2].as_bytes());
+                v.run(world, Call::Think(f))?;
                 self.dump(out)?
+            }
+            "k" => {
+                let text = line.splitn(3, ' ').nth(2).unwrap_or_default();
+                self.s.typed(w[1].parse()?, text.as_bytes())?;
+                self.dump(out)?
+            }
+            "x" => {
+                self.s.world.console(&line.as_bytes()[2..])?;
+                self.s.world.console(b"\n")?
+            }
+            "n" => {
+                let info = format!("\\name\\{}", w[2]);
+                self.s.world.userinfo[w[1].parse::<usize>()? - 1] = info.into()
             }
             "v" => {
                 let who: i32 = w[1].parse()?;
@@ -124,7 +139,11 @@ impl Replay {
                 let old = old.filter(|_| w[2] == "1");
                 let (bytes, frame) = self.s.view(who, seq, old.as_ref())?;
                 writeln!(out, "= sees {who} {}", hex(&bytes))?;
-                writeln!(out, "= stats {who} {}", hex(&self.s.take_reliable(who)))?;
+                writeln!(
+                    out,
+                    "= stats {who} {}",
+                    hex(&self.s.take_reliable(who).packets().concat())
+                )?;
                 self.frames[who as usize - 1] = Some(frame);
                 self.dump(out)?
             }
@@ -157,13 +176,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn main() -> Result<()> {
-    let args: Vec<String> = std::env::args().collect();
-    let [_, progs, map, script] = args.as_slice() else {
-        return Err("arguments: program, map, script".into());
-    };
-    let s = Server::spawn("test", &fs::read(map)?, &fs::read(progs)?)?;
-    let globals = s.vm.globals().len();
+fn play<G: Game>(s: Server<G>, globals: usize, script: &str) -> Result<()> {
     let mut replay = Replay {
         s,
         fields: vec![],
@@ -177,11 +190,41 @@ fn main() -> Result<()> {
         frames: [None, None],
     };
     let mut out = std::io::BufWriter::new(std::io::stdout().lock());
-    for line in fs::read_to_string(script)?.lines() {
+    for line in script.lines() {
         if let Err(e) = replay.line(line, &mut out) {
             out.flush()?;
             return Err(format!("{line}: {e}").into());
         }
     }
     Ok(())
+}
+
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        [progs, map, script] => {
+            let s = Server::spawn("test", &fs::read(map)?, &fs::read(progs)?)?;
+            let globals = s.vm.globals().len();
+            play(s, globals, &fs::read_to_string(script)?)
+        }
+        [library, map, script, base, name] => {
+            // The second map of the server, which keeps what the first one set, as the other program does.
+            let (files, bsp) = (Arc::new(Vfs::new(base, "qw")), fs::read(map)?);
+            let setup = Setup {
+                files: Some(files.clone()),
+                commands: b"exec server.cfg\n".to_vec(),
+                ..Default::default()
+            };
+            let kept = Server::open(name, &bsp, Path::new(library), setup)?.close()?;
+            let setup = Setup {
+                files: Some(files),
+                kept: Some(kept),
+                ..Default::default()
+            };
+            let s = Server::open(name, &bsp, Path::new(library), setup)?;
+            play(s, 86, &fs::read_to_string(script)?)
+        }
+        _ => Err("arguments: program, map, script".into()),
+    }
 }

@@ -4,21 +4,23 @@ mod format;
 
 // Local equivalents of srand(1) and rand(), independent of other clients.
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-pub(super) struct Random(u32);
+pub struct Random(u32);
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+#[allow(clippy::new_without_default)]
 impl Random {
     pub fn new() -> Self {
         Self(1)
     }
-    pub fn next(&mut self) -> u32 {
+    pub fn draw(&mut self) -> u32 {
         self.0 = self.0.wrapping_mul(214013).wrapping_add(2531011);
         self.0 >> 16
     }
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-pub(super) struct Random([u32; 31], usize);
+pub struct Random([u32; 31], usize);
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[allow(clippy::new_without_default)]
 impl Random {
     pub fn new() -> Self {
         let mut state = Self([1; 31], 0);
@@ -26,11 +28,11 @@ impl Random {
             state.0[k] = (16807 * u64::from(state.0[k - 1]) % 2147483647) as u32;
         }
         for _ in 0..310 {
-            state.next();
+            state.draw();
         }
         state
     }
-    pub fn next(&mut self) -> u32 {
+    pub fn draw(&mut self) -> u32 {
         let k = (self.1 + 3) % 31;
         self.0[k] = self.0[k].wrapping_add(self.0[self.1]);
         self.1 = (self.1 + 1) % 31;
@@ -145,7 +147,7 @@ impl<H> Vm<H> {
                 return Ok(());
             }
             7 => {
-                let r = ((self.random.next() & 0x7fff) as f32 + 0.5) / 32768.;
+                let r = ((self.random.draw() & 0x7fff) as f32 + 0.5) / 32768.;
                 match self.argc {
                     0 => r,
                     1 => r * x,

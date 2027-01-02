@@ -11,7 +11,9 @@ pub fn request(h: &mut Host, text: &str) -> Result<Vec<u8>> {
 }
 pub fn connect(h: &mut Host) -> Result<Netchan> {
     let b = request(h, "getchallenge")?;
-    let challenge = std::str::from_utf8(b.get(5..).ok_or("bad challenge")?)?;
+    let challenge = std::str::from_utf8(b.get(5..).ok_or("bad challenge")?)?
+        .strip_suffix('\0')
+        .ok_or("a challenge without its end")?;
     if request(h, &format!("connect 28 297 {challenge} \"\\name\\player\""))?.get(4) != Some(&b'j')
     {
         return Err("connection refused".into());

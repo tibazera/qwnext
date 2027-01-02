@@ -23,9 +23,13 @@ mod net;
 pub use net::Host;
 mod area;
 mod builtins;
+mod console;
+pub use console::{Cvars, Mail};
 mod game;
 pub use game::{Call, Game};
 mod monsters;
+mod native;
+pub use native::{Kept, Module, Setup};
 mod offsets;
 mod physics;
 mod snapshot;
@@ -60,13 +64,35 @@ pub struct World {
     old_time: f64,
     /// How long what runs now lasts.
     frametime: f64,
-    reliable: Vec<u8>,
-    direct: [Vec<u8>; 32],
+    reliable: Mail,
+    direct: [Mail; 32],
     multicast: Vec<u8>,
     parms: [[f32; 16]; 32],
     pub events: Vec<Event>,
     pub next_map: Option<Vec<u8>>,
-    pub cvars: std::collections::BTreeMap<Vec<u8>, f32>,
+    pub cvars: Cvars,
+    /// Notes of the rules to themselves, by key.
+    pub localinfo: std::collections::BTreeMap<Vec<u8>, Vec<u8>>,
+    /// What `exec` and the rules may read.
+    pub files: Option<std::sync::Arc<qwcore::fs::Vfs>>,
+    commands: Vec<u8>,
+    args: console::Args,
+    output: Option<Vec<u8>>,
+    /// Whose name and colours the others are still to hear of.
+    changed: [bool; 32],
+    frags: [i32; 32],
+    /// What the client was told of its gravity and top speed.
+    limits: [[f32; 2]; 32],
+    /// Sent away by the rules.
+    dropped: [bool; 32],
+    /// Models of the weapons in the hands of others.
+    vwep: Vec<Vec<u8>>,
+    paused: bool,
+    paused_for: f64,
+    /// The next command of each computer player.
+    bots: [Option<qwcore::proto::protocol::Usercmd>; 32],
+    /// When the computer players last ran, and what was left over then.
+    bot_time: (f64, f64),
     pub time: f64,
     pub map: String,
     pub checksums: qwcore::fs::MapChecksums,
@@ -122,23 +148,22 @@ impl World {
     }
 }
 fn precache(vm: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
-    let w = &mut ctx.host;
-    let name = vm.s(arg(0))?;
+    precache_name(ctx.host, matches!(n, 19 | 76), vm.s(arg(0))?)?;
+    vm.set_i(RETURN, vm.i(arg(0))?)
+}
+fn precache_name(w: &mut World, sound: bool, name: &[u8]) -> Result<()> {
     if !w.loading || name.is_empty() || name.len() >= 64 {
-        return Err(error("invalid precache"));
+        let name = String::from_utf8_lossy(name);
+        return Err(VmError(format!("invalid precache: {name}")));
     }
-    let list = if matches!(n, 19 | 76) {
-        &mut w.sounds
-    } else {
-        &mut w.models
-    };
+    let list = if sound { &mut w.sounds } else { &mut w.models };
     if !list.iter().any(|x| x == name) {
         if list.len() >= 256 {
             return Err(error("classic precache overflow"));
         }
         list.push(name.to_vec())
     }
-    vm.set_i(RETURN, vm.i(arg(0))?)
+    Ok(())
 }
 fn coord(x: f32) -> i16 {
     (x * 8.).round() as i32 as i16
@@ -158,16 +183,17 @@ fn baseline(s: &Entity) -> Vec<u8> {
     }
     b.bytes
 }
-fn entity(v: &impl Game, e: i32) -> Result<Entity> {
+fn entity(v: &impl Game, w: &World, e: i32) -> Result<Entity> {
+    let f = &w.f;
     Ok(Entity {
         number: e as usize,
-        model: v.ef(e, v.field(b"modelindex"))? as i32,
-        origin: v.ev(e, v.field(b"origin"))?,
-        angles: v.ev(e, v.field(b"angles"))?,
-        frame: v.ef(e, v.field(b"frame"))? as u16,
-        skin: v.ef(e, v.field(b"skin"))? as i16,
-        effects: v.ef(e, v.field(b"effects"))? as u32,
-        colormap: v.ef(e, v.field(b"colormap"))? as u8,
+        model: v.ef(e, f.modelindex)? as i32,
+        origin: v.ev(e, f.origin)?,
+        angles: v.ev(e, f.angles)?,
+        frame: v.ef(e, f.frame)? as u16,
+        skin: v.ef(e, f.skin)? as i16,
+        effects: v.ef(e, f.effects)? as u32,
+        colormap: v.ef(e, f.colormap)? as u8,
         ..Entity::default()
     })
 }
@@ -273,7 +299,7 @@ impl World {
         }
         let mut serverinfo = br"\hostname\QWNext\maxclients\32\deathmatch\1".to_vec();
         info::set_key(&mut serverinfo, b"map", map.as_bytes());
-        let w = Self {
+        let mut w = Self {
             active: [false; 32],
             safe_strafe: 0,
             movevars: [800., 100., 320., 500., 10., 10., 10., 4., 4., 1.],
@@ -289,13 +315,27 @@ impl World {
             check: (0, 0., [0.; 3]),
             old_time: 0.,
             frametime: 0.1,
-            reliable: vec![],
+            reliable: Default::default(),
             direct: Default::default(),
             multicast: vec![],
             parms: [[0.; 16]; 32],
             events: vec![],
             next_map: None,
-            cvars: [(b"deathmatch".to_vec(), 1.), (b"sv_gravity".to_vec(), 800.)].into(),
+            cvars: Default::default(),
+            localinfo: Default::default(),
+            files: None,
+            commands: vec![],
+            args: Default::default(),
+            output: None,
+            changed: [false; 32],
+            frags: [0; 32],
+            limits: [[1., 320.]; 32],
+            dropped: [false; 32],
+            vwep: vec![],
+            paused: false,
+            paused_for: 0.,
+            bots: [None; 32],
+            bot_time: (0., 0.),
             map: map.into(),
             checksums: qwcore::fs::map_checksums(bsp).ok_or_else(|| error("bad BSP lump"))?,
             time: 1.,
@@ -310,6 +350,7 @@ impl World {
             baselines: vec![],
             loading: true,
         };
+        w.first_cvars();
         Ok((w, text))
     }
     fn look_up(&mut self, v: &impl Game) -> Result<()> {
@@ -400,7 +441,7 @@ impl<G: Game> Server<G> {
             if !v.alive(e) {
                 continue;
             }
-            let mut state = entity(v, e)?;
+            let mut state = entity(v, w, e)?;
             state.effects = 0;
             state.colormap = 0;
             if (1..=CLIENTS).contains(&e) {
@@ -425,6 +466,7 @@ impl<G: Game> Server<G> {
         let i = slot(e)?;
         let Self { vm: v, world: w } = self;
         w.active[i] = true;
+        w.dropped[i] = false;
         w.told[i] = Default::default();
         v.revive(w, e)?;
         w.edict(e).ran = 0.;
@@ -449,8 +491,11 @@ impl<G: Game> Server<G> {
         )
     }
     /// The same for what must arrive.
-    pub fn take_reliable(&mut self, e: i32) -> Vec<u8> {
-        slot(e).map_or_else(|_| vec![], |i| std::mem::take(&mut self.world.direct[i]))
+    pub fn take_reliable(&mut self, e: i32) -> Mail {
+        slot(e).map_or_else(
+            |_| Mail::default(),
+            |i| std::mem::take(&mut self.world.direct[i]),
+        )
     }
     pub fn frame(&mut self, dt: f64) -> Result<()> {
         if !dt.is_finite() || dt < 0. {
@@ -459,15 +504,22 @@ impl<G: Game> Server<G> {
         if !(self.world.time + dt).is_finite() {
             return Err(error("clock overflow"));
         }
+        console::run(&mut self.vm, &mut self.world)?;
+        if self.world.paused {
+            // The clock of the game stands still; the rules hear how long.
+            self.world.paused_for += dt;
+            let ms = (self.world.paused_for * 1000.) as i32;
+            return physics::about(&mut self.vm, &mut self.world, 0, Call::Paused(ms));
+        }
         let w = &mut self.world;
         w.time += dt;
         // sv_mintic and sv_maxtic are single numbers, and compared as such.
         let dt = w.time - w.old_time;
-        if dt < f64::from(0.013f32) {
-            return Ok(());
+        if dt >= f64::from(0.013f32) {
+            w.old_time = w.time;
+            self.physics(dt.min(f64::from(0.1f32)))?
         }
-        w.old_time = w.time;
-        self.physics(dt.min(f64::from(0.1f32)))
+        if G::BOTS { self.run_bots() } else { Ok(()) }
     }
     fn physics(&mut self, dt: f64) -> Result<()> {
         self.world.frametime = dt;
