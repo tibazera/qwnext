@@ -174,7 +174,7 @@ def pavilion():  # ivory between black lacquer, red pillars, a ceiling of jade: 
     return dict(jade(), field=MAT("mb_cream", .5, .98, (1.03, .97, .86), 1, True, .5), deep=MAT("jd_jade", 1, 1, (1, 1, .97), 1.1), red=MAT("jd_verm", 1, .9))
 
 
-def castle():  # walls of jade stone with a course of ivory, glazed roofs, red columns; its lamps are strong, so all of it is deeper
+def castle():  # walls of jade stone with a course of ivory, glazed roofs, ivory columns; its lamps are strong, so all of it is deeper
     return dict(jade(), field=MAT("jd_jade", 1, .62, (1, 1, .97), 1.1), rose=MAT("mb_cream", .5, .64, (1.03, .98, .88), .9, True, .5), red=MAT("jd_verm", 1, .85), roof=MAT("jd_jade", 1, .55, (.55, 1, .85), 1.5),
                 floor=MAT("jd_basalt", 1, 1.7, (.96, 1, 1.04)), gold=MAT("mt_gold", 1, .8), deep=MAT("jd_verm", 1, .85))
 
@@ -326,8 +326,8 @@ def pillar(w, h, P):  # red lacquer, a key of gold at the foot
     return t.fret(h - 12, P["base"], P["gold"]).line(h - 13, P["gold"]).line(h - 2, P["gold"])
 
 
-def column(w, h, P):  # a round shaft of red lacquer
-    t = Tex(w, h).fill(P["red"]); x = (np.arange(w * U) + .5) / (w * U)
+def column(w, h, P):  # a round shaft of ivory: in red a red player was lost against it
+    t = Tex(w, h).fill(P["rose"]); x = (np.arange(w * U) + .5) / (w * U)
     t.a *= (.55 + .6 * np.sin(np.pi * x) ** .8)[None, :, None]
     return t
 
