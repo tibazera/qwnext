@@ -317,6 +317,7 @@ impl Gpu {
         let mut want12 = vk::PhysicalDeviceVulkan12Features::default().timeline_semaphore(true);
         let mut want13 = vk::PhysicalDeviceVulkan13Features::default()
             .dynamic_rendering(true)
+            .shader_demote_to_helper_invocation(true) // `discard` is that; every card with 1.3 has it
             .synchronization2(true);
         let queues = [vk::DeviceQueueCreateInfo::default()
             .queue_family_index(picked.family)

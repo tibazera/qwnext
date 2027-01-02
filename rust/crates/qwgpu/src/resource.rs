@@ -343,8 +343,24 @@ impl Image {
         image: Option<Raw<vk::Image>>,
         desc: &ImageDesc,
     ) -> Result<Self> {
+        let drawn = vk::ImageUsageFlags::COLOR_ATTACHMENT
+            | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
+            | vk::ImageUsageFlags::STORAGE;
+        let drawn = desc.usage.intersects(drawn);
+        // One value is a grey, for shaders that read colors. What is drawn into may not be seen otherwise.
+        let grey = desc.format == vk::Format::R8_UNORM && !drawn;
         let view = |levels| {
             let info = vk::ImageViewCreateInfo::default()
+                .components(if grey {
+                    vk::ComponentMapping {
+                        r: vk::ComponentSwizzle::R,
+                        g: vk::ComponentSwizzle::R,
+                        b: vk::ComponentSwizzle::R,
+                        a: vk::ComponentSwizzle::R,
+                    }
+                } else {
+                    vk::ComponentMapping::default()
+                })
                 .image(raw)
                 .format(desc.format)
                 .view_type(match desc.shape {
@@ -369,12 +385,7 @@ impl Image {
                 end: |raw, _, _| Garbage::View(raw),
             })
         };
-        let drawn = vk::ImageUsageFlags::COLOR_ATTACHMENT
-            | vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
-            | vk::ImageUsageFlags::STORAGE;
-        let target = (desc.mips > 1 && desc.usage.intersects(drawn))
-            .then(|| view(1))
-            .transpose()?;
+        let target = (desc.mips > 1 && drawn).then(|| view(1)).transpose()?;
         Ok(Self(Arc::new(ImageInner {
             view: view(desc.mips)?,
             target,
@@ -404,6 +415,10 @@ pub struct SamplerDesc {
     pub anisotropy: f32,
     /// Added to the level: below 0 is sharper.
     pub bias: f32,
+    /// Up close the points keep their hard edges, whatever `smooth` says of the distance.
+    pub hard: bool,
+    /// The sharpest level that is used.
+    pub first: f32,
 }
 
 impl Default for SamplerDesc {
@@ -414,6 +429,8 @@ impl Default for SamplerDesc {
             repeat: false,
             anisotropy: 1.0,
             bias: 0.0,
+            hard: false,
+            first: 0.0,
         }
     }
 }
@@ -437,7 +454,11 @@ impl Sampler {
         let anisotropy = desc.anisotropy.min(most);
         let bias = gpu.0.limits.max_sampler_lod_bias;
         let info = vk::SamplerCreateInfo::default()
-            .mag_filter(filter)
+            .mag_filter(if desc.hard {
+                vk::Filter::NEAREST
+            } else {
+                filter
+            })
             .min_filter(filter)
             .mipmap_mode(if desc.smooth_mips {
                 vk::SamplerMipmapMode::LINEAR
@@ -447,6 +468,7 @@ impl Sampler {
             .address_mode_u(edge)
             .address_mode_v(edge)
             .address_mode_w(edge)
+            .min_lod(desc.first)
             .max_lod(vk::LOD_CLAMP_NONE)
             .mip_lod_bias(desc.bias.clamp(-bias, bias))
             .anisotropy_enable(anisotropy > 1.0)

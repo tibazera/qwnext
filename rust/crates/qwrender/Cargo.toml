@@ -1,0 +1,18 @@
+[package]
+name = "qwrender"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+qwcore.workspace = true
+qwgpu.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+sha1.workspace = true
+
+[lints]
+workspace = true

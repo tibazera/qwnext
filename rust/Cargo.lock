@@ -532,6 +532,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "qwrender"
+version = "0.1.11"
+dependencies = [
+ "image",
+ "qwcore",
+ "qwgpu",
+ "sha1",
+]
+
+[[package]]
 name = "qwweb"
 version = "0.1.11"
 dependencies = [

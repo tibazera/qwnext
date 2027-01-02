@@ -1,5 +1,6 @@
 //! Client state, console, scripting, settings, and ezQuake config import matching `src/client/`.
 
+pub mod camera;
 pub mod cfgimport;
 pub mod commands;
 pub mod console;
