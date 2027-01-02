@@ -63,6 +63,30 @@ impl Camera {
     }
 }
 
+/// Split screen: the place of view `k` of `parts` in a picture, in pixels: x, y, width and height. Two are side by side, more
+/// are in a square, with a thin line between them.
+pub fn view_part(k: usize, parts: usize, [w, h]: [u32; 2]) -> [u32; 4] {
+    if parts < 2 || w < 8 || h < 8 {
+        return [0, 0, w, h];
+    }
+    let gap = 1 + h / 720;
+    let wide = (w - gap) / 2;
+    let high = if parts > 2 { (h - gap) / 2 } else { h };
+    let x = if k % 2 == 1 { w - wide } else { 0 };
+    let y = if parts > 2 && k / 2 % 2 == 1 {
+        h - high
+    } else {
+        0
+    };
+    [x, y, wide, high]
+}
+
+/// The field of view of a part, so that what is seen from top to bottom stays as in the whole. Width over height of both.
+pub fn part_fov(fov: f32, whole: f32, part: f32) -> f32 {
+    let half = (fov / 2.0).to_radians().tan() * part / whole;
+    2.0 * half.atan().to_degrees()
+}
+
 /// GLQuake's `R_RotateForEntity`: where a model stands. Its pitch goes the other way than the camera's.
 pub fn placed(origin: Vec3, angles: Vec3) -> Mat4 {
     let [f, r, u] = axes([-angles[0], angles[1], angles[2]]);
@@ -99,6 +123,19 @@ mod tests {
         let [x, y, depth] = [0, 1, 2].map(|k| p[k] / p[3]);
         assert!((x - 0.5).abs() < 1e-4 && (y + 0.5).abs() < 1e-4);
         assert!((0.9..1.0).contains(&depth));
+    }
+
+    #[test]
+    fn views_share_the_picture() {
+        let all = |n| (0..n).map(move |k| view_part(k, n, [1280, 720]));
+        assert_eq!(all(1).collect::<Vec<_>>(), [[0, 0, 1280, 720]]);
+        assert_eq!(
+            all(2).collect::<Vec<_>>(),
+            [[0, 0, 639, 720], [641, 0, 639, 720]]
+        );
+        assert_eq!(all(4).last(), Some([641, 361, 639, 359]));
+        assert_eq!(view_part(3, 4, [5, 5]), [0, 0, 5, 5]);
+        assert!((part_fov(90.0, 2.0, 1.0) - 53.130_1).abs() < 1e-3);
     }
 
     #[test]

@@ -165,7 +165,15 @@ impl Overlay {
     }
 }
 
+/// One more pair of eyes on the screen: see [`Renderer::set_views`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Eyes {
+    pub camera: Camera,
+    pub draws: Vec<Draw>,
+}
+
 /// All that one frame shows.
+#[derive(Clone, Copy)]
 pub struct Frame<'a> {
     /// `None`: only the overlay, on black.
     pub camera: Option<Camera>,

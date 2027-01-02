@@ -352,6 +352,8 @@ mod tests {
             all.iter().map(|e| ITEM_KINDS[e.kind].key).collect()
         };
         let mut c = Config::default();
+        assert_eq!(seen(&c), [""; 0], "five seconds are too few");
+        c.set("hud_itemsclock_timelimit", "30");
         assert_eq!(seen(&c), ["ya", "ra"]);
         c.set("hud_itemsclock_filter", "RA mh");
         c.set("hud_itemsclock_backpacks", "1");

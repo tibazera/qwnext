@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use ash::vk;
-use qwcore::client::camera::{Camera, Mat4, axes, mul, placed};
+use qwcore::client::camera::{Camera, Mat4, axes, mul, part_fov, placed, view_part};
 use qwcore::client::look::{Dyed, Look};
 use qwcore::client::scene::Light;
 use qwcore::world::bsp::{Vertex, World};
@@ -21,7 +21,7 @@ use crate::gpu::{
 };
 use crate::pipeline::{Pipelines, Push, STAGES, Style, corner_bytes, vertex_bytes};
 use crate::target::{Canvas, FRAMES, Next, Target};
-use crate::{Draw, Error, Frame, ModelId, PictureId, Skin, SkinId, What};
+use crate::{Draw, Error, Eyes, Frame, ModelId, PictureId, Skin, SkinId, What};
 
 /// `Lights` of `world.frag`: four vectors, then three lists.
 const MAX_LIGHTS: usize = 32;
@@ -142,6 +142,8 @@ pub struct Renderer {
     vsync: bool,
     stale: bool,
     look: Look,
+    /// Split screen: the other views.
+    views: Vec<Eyes>,
     /// What `pipelines` are made for.
     style: Style,
     /// What `canvas` is made for.
@@ -302,6 +304,7 @@ impl Renderer {
             vsync,
             stale: false,
             look,
+            views: Vec::new(),
             style,
             scale: 0,
             count: 0,
@@ -686,6 +689,13 @@ impl Renderer {
         self.gpu.longest
     }
 
+    /// Split screen: the camera of the frame has the first part of the picture, and each of these another, until this is called
+    /// again. At most three; what lies over them is not cut.
+    pub fn set_views(&mut self, mut others: Vec<Eyes>) {
+        others.truncate(3);
+        self.views = others;
+    }
+
     /// Draws and shows a frame. A window without a size shows nothing.
     pub fn draw(&mut self, frame: &Frame<'_>) -> Result<(), Error> {
         self.uploads.flush(&self.gpu)?;
@@ -850,9 +860,9 @@ impl Renderer {
                 cmd,
                 size: canvas.size.map(|n| n as f32),
                 which,
+                part: ALONE,
             };
-            pen.depth_up_to(1.0);
-            pen.world(l, camera, frame);
+            pen.views(l, camera, frame);
             // SAFETY: it began above.
             unsafe { gpu.device.cmd_end_rendering(cmd) };
             if let Some(own) = canvas.own {
@@ -892,6 +902,7 @@ impl Renderer {
                 cmd,
                 size: target.size.map(|n| n as f32),
                 which,
+                part: ALONE,
             };
             pen.depth_up_to(1.0);
             pen.overlay(frame);
@@ -1025,16 +1036,49 @@ impl Drop for Renderer {
 }
 
 /// Records what is inside of the picture.
+#[derive(Clone, Copy)]
 struct Pen<'a> {
     r: &'a Renderer,
     cmd: vk::CommandBuffer,
     size: [f32; 2],
     which: usize,
+    /// Split screen: where this view begins, its number and how many there are.
+    part: ([f32; 2], usize, usize),
 }
 
+/// The only view there is.
+const ALONE: ([f32; 2], usize, usize) = ([0.0; 2], 0, 1);
+
 impl Pen<'_> {
+    /// The world, once for each of those who share the screen.
+    fn views(&self, l: &Loaded, camera: &Camera, frame: &Frame<'_>) {
+        let others = &self.r.views;
+        let main = (camera, frame.draws);
+        let all = others.iter().map(|v| (&v.camera, &v.draws[..]));
+        let whole = self.size;
+        for (k, (camera, draws)) in [main].into_iter().chain(all).enumerate() {
+            let parts = others.len() + 1;
+            let at = view_part(k, parts, whole.map(|n| n as u32));
+            let [x, y, w, h] = at.map(|n| n as f32);
+            let pen = Pen {
+                size: [w, h],
+                part: ([x, y], k, parts),
+                ..*self
+            };
+            pen.depth_up_to(1.0);
+            pen.scissor(None);
+            let mut camera = *camera;
+            if parts > 1 {
+                camera.fov = part_fov(camera.fov, whole[0] / whole[1], w / h);
+            }
+            pen.world(l, &camera, &Frame { draws, ..*frame });
+        }
+    }
+
     fn depth_up_to(&self, max_depth: f32) {
         let whole = [vk::Viewport {
+            x: self.part.0[0],
+            y: self.part.0[1],
             width: self.size[0],
             height: self.size[1],
             max_depth,
@@ -1052,8 +1096,8 @@ impl Pen<'_> {
         let (right, bottom) = (edge(x + w, self.size[0]), edge(y + h, self.size[1]));
         let area = [vk::Rect2D {
             offset: vk::Offset2D {
-                x: left as i32,
-                y: top as i32,
+                x: left as i32 + self.part.0[0] as i32,
+                y: top as i32 + self.part.0[1] as i32,
             },
             extent: vk::Extent2D {
                 width: right.saturating_sub(left),
@@ -1388,8 +1432,11 @@ impl Pen<'_> {
         }
         let [forward, right, up] = axes(camera.angles);
         let eye = camera.origin;
-        let mut all = Vec::with_capacity(particles.len().min(MAX_PARTICLES) * 6);
-        for &(at, color) in particles.iter().take(MAX_PARTICLES) {
+        // each view has squares of its own, in its part of the buffer
+        let (_, number, parts) = self.part;
+        let most = MAX_PARTICLES / parts;
+        let mut all = Vec::with_capacity(particles.len().min(most) * 6);
+        for &(at, color) in particles.iter().take(most) {
             let far: f32 = (0..3).map(|k| (at[k] - eye[k]) * forward[k]).sum();
             let half = 0.75 * if far < 20.0 { 1.0 } else { 1.0 + far * 0.004 };
             let corner = |x: f32, y: f32| Vertex {
@@ -1401,7 +1448,8 @@ impl Pen<'_> {
             let [c, d] = [corner(1.0, 1.0), corner(-1.0, 1.0)];
             all.extend([a, b, c, a, c, d]);
         }
-        let part = self.r.particles.size / FRAMES as u64 * self.which as u64;
+        let part = self.r.particles.size / FRAMES as u64 * self.which as u64
+            + (number * most * 6 * size_of::<Vertex>()) as u64;
         self.r.particles.write(part, vertex_bytes(&all));
         self.vertices(self.r.particles, [part; 2]);
         let t = &l.textures[l.palette];
