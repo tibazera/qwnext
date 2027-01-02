@@ -2,6 +2,7 @@
 // Usage: qwnext-view --basedir DIR [--game qw] (--map maps/dm2.bsp --pos X Y Z [--angles P Y R] |
 //                    --demo FILE.qwd --time SECONDS [--track SLOT]) [--size WxH] [--fov DEG] --out FILE.ppm [--validation] [--hud] [--menu] [--fx] [--bloom] [--sky3d] [--bench]
 // --fsr N: r_fsr; --frames N: how many are drawn before the one kept (FSR 2 adds them up), --pan DEG: turning this much between them; --fx: QWNext effects in place of the classic particles; --bloom: r_bloom; --colorlights: r_colorlights; --water ALPHA: QWNext water, 1 = opaque (what a server without watervis leaves a player); --sky3d: r_sky3d; --sky NAME: r_skyname; --msaa N, --aniso N: r_msaa, r_anisotropy; --bench: also the mean GPU time of 2000 such frames.
+// --fly FILE: a camera per line (X Y Z PITCH YAW ROLL), --fly-rate N a second; --out is then a command that takes RGBA frames, as ffmpeg does (tools/art/drone.py finds a way through a map).
 // --te TYPE AGE: a temp entity (TE_* number, or 100 and 101 for a rocket's and a grenade's trail, 102 for lightning) AGE seconds old, at most 160 units ahead of the camera, on the wall if one is nearer.
 // With --demo the map comes from the demo and the camera is the tracked player's eye (origin + 22, view angles);
 // without --track the first player with a position is used.
@@ -11,6 +12,7 @@
 #include <memory>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <map>
 #include <optional>
 #include <string>
@@ -109,6 +111,8 @@ int main(int argc, char** argv) {
     float caustics = 0;
     int refraction = 0;
     int shadows = 0;
+    std::string fly;  // --fly FILE: a camera per line (X Y Z PITCH YAW ROLL); --out is then a command that takes RGBA frames
+    float flyRate = 60;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
         if (!std::strcmp(argv[i], "--basedir") && need(1)) basedir = argv[++i];
@@ -135,6 +139,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--fsr") && need(1)) fsr = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--frames") && need(1)) frames = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--pan") && need(1)) pan = static_cast<float>(qw::numberOf(argv[++i]));
+        else if (!std::strcmp(argv[i], "--fly") && need(1)) fly = argv[++i];
+        else if (!std::strcmp(argv[i], "--fly-rate") && need(1)) flyRate = std::max(1.0f, qw::realOf(argv[++i]));
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
         else if (!std::strcmp(argv[i], "--water") && need(1)) water = qw::realOf(argv[++i]);
@@ -312,6 +318,38 @@ int main(int argc, char** argv) {
     r->setCaustics(caustics);
     r->setShadows(qw::shadowsOf(scene, shadows, cam.origin));
     r->setLights(assets.lights(scene, colored));
+    if (!fly.empty()) {
+        std::ifstream path(fly);
+#ifdef _WIN32
+        FILE* to = _popen(out.c_str(), "wb");
+#else
+        FILE* to = popen(out.c_str(), "w");
+#endif
+        if (!path || !to) { std::fprintf(stderr, "view: cannot fly %s\n", fly.c_str()); return 1; }
+        int n = 0;
+        bool good = true;
+        for (qw::Camera& c = cam; good && path >> c.origin[0] >> c.origin[1] >> c.origin[2] >> c.angles[0] >> c.angles[1] >> c.angles[2]; n++) {
+            const double t = demoTime + n / flyRate;
+            c.time = static_cast<float>(t);
+            c.wet = hulls && hulls->pointContents(c.origin) == qw::kContentsWater;
+            draw = assets.resolve(scene, t);
+            if (fx) {
+                bool clear = false;
+                effects.flames(scene, c.origin, t);
+                const std::vector<qw::FxParticle> fresh = effects.take(clear, hulls ? &*hulls : nullptr);
+                r->addFx(fresh, effects.clock(t), clear);
+            }
+            r->setShadows(qw::shadowsOf(scene, shadows, c.origin));
+            good = r->renderOffscreen(c, draw, w, h, rgba, err, nullptr) && std::fwrite(rgba.data(), 4, size_t(w) * h, to) == size_t(w) * h;
+        }
+#ifdef _WIN32
+        good = _pclose(to) == 0 && good;
+#else
+        good = pclose(to) == 0 && good;
+#endif
+        std::printf("view: flew %d frames%s\n", n, good ? "" : ", and failed");
+        return good ? 0 : 1;
+    }
     cam.time = demoTime;
     cam.angles[1] -= pan * static_cast<float>(frames - 1);  // the last frame looks where it was asked to
     for (; frames > 1; frames--, cam.angles[1] += pan)

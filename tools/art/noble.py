@@ -399,6 +399,7 @@ def schloss(P):
               "069": pane(128, 256, P, 19, 16, 16, 96, 240), "157": pane(128, 256, P, 19, 16, 16, 96, 240), "125": pane(64, 256, P, 20, 8, 80, 48, 176), "164": pane(320, 112, P, 21, 136, 16, 48, 80), "155": rosette(P), "156": rosette(P), "049": carpet(P), "050": carpet(P),
               "147": gate(128, 192, P, 22), "030": gate(128, 192, P, 22), "160": gate(128, 256, P, 23), "061": gate(128, 256, P, 23), "063": slab(64, 128, P, "rose", "base", inset=3, star=20), "167": slab(64, 112, P, "red", "gold", inset=2), "168": slab(48, 48, P, "red", "gold", inset=2, star=14),
               "161": lamp(32, 32, P), "162": Tex(32, 32).fill(P["base"]), "048": strip(128, 16, P), "*teleport": Tex(64, 64).fill(MAT("#undertow", 1, 1, (.8, 1.1, .75)))})
+    sunlit(t, .68, "117", "134", "135", "133")
     return t
 
 
@@ -407,7 +408,7 @@ GLOW = np.float32([120, 225, 240])
 
 
 def gallery():
-    k = .9
+    k = .88
     return dict(field=MAT("ft_ceramic", 1, k, (1.03, .99, .93)), oak=MAT("ft_oak", 1, k * .95), base=MAT("mt_gold", 1, k * .5, (1, .92, .8), .7), gold=MAT("mt_gold", 1, k * 1.05, (1.15, .88, .72), .9), metal=MAT("ft_teal", 1, k * 1.25),
                 floor=MAT("ft_terrazzo", .5, k * .62, (.74, 1.0, .98), .8), pale=MAT("ft_terrazzo", .5, k * .9, (1, .99, .95)), deep=MAT("ft_oak", 1, k * .95), dark=MAT("ft_teal", 1, k))
 
@@ -486,17 +487,22 @@ def glowing(w, h, P, *boxes):  # a lamp: panes of light in ceramic
     return t.both()
 
 
+def sunlit(t, by, *names):  # what the map lights several times more than the rest is painted darker, or it burns out to white
+    for n in names: t[n].a = t[n].a * by
+
+
 def dm3(P):
     terrazzo, teal = basalt(P, None), basalt(P, "oak")
     boards = ceramic(128, 128, P, ()); boards.a[:118 * U - 4, 16 * U:112 * U] = slats(96, 128, P).a[:118 * U - 4]; boards.edge(16, 0, 96, 117, False, .5, .4)
     lit = ceramic(128, 128, P, (64,)); lit.a[14 * U:26 * U] = slats(128, 16, P, True).a[:12 * U]; lit.line(13.5, P["gold"], .5).line(26, P["gold"], .5).light(0, 6, 128, 2)
     mark = ceramic(128, 128, P, ()); mark.a[:118 * U - 4, 16 * U:112 * U] = slats(96, 128, P).a[:118 * U - 4]; mark.light(60, 10, 2, 98).light(66, 10, 2, 98)
-    t = dict(tech05_1=boards, tech06_1=boards, tech06_2=mark.both(), tech07_1=ceramic(128, 128, P, (32, 64)), tech07_2=wing(ceramic(128, 128, P, ()), P, P["metal"], 40, 12, 48, 96, 0, False), tech05_2=wing(ceramic(128, 128, P, ()), P, P["oak"], 16, 16, 96, 90, 14, False),
+    t = dict(tech05_1=boards, tech06_1=boards, tech06_2=mark.both(), tech07_1=wing(ceramic(128, 128, P, (32, 64)), P, P["oak"], 40, 12, 48, 96, 0, False), tech07_2=wing(ceramic(128, 128, P, ()), P, P["metal"], 40, 12, 48, 96, 0, False), tech05_2=wing(ceramic(128, 128, P, ()), P, P["oak"], 16, 16, 96, 90, 14, False),
              tech03_1=wing(ceramic(128, 128, P, ()), P, P["field"] * .9, 24, 16, 80, 88, 14).both(), tech03_2=lit.both(), tech04_3=rail(16, 128, P), tech04_7=rail(16, 128, P), tech04_8=rail(16, 128, P), tech04_4=rail(16, 128, P), tech04_1=rail(128, 16, P), tech04_2=rail(128, 16, P), tech04_6=rail(128, 16, P), tech04_5=rail(128, 16, P, True),
              tech01_6=slats(64, 64, P, True), tech01_5=slats(64, 64, P, True), tech01_2=slats(64, 64, P, True), tech01_1=slats(64, 64, P, True), tech01_7=slats(64, 64, P), tech02_7=rail(32, 128, P), tech02_6=rail(32, 128, P),
              sfloor4_2=terrazzo, sfloor4_1=terrazzo, ecop1_6=teal, ecop1_4=slab(64, 64, P, "field", "gold", inset=1, t=.5), sfloor4_5=grate(P), sfloor4_8=grate(P), sfloor4_7=grate(P), plat_top1=grate(P), sfloor1_2=terrazzo, sfloor3_2=basalt(dict(P, floor=P["pale"]), None),
              ground1_6=basalt(dict(P, floor=P["pale"]), "metal"), ground1_2=basalt(dict(P, floor=P["pale"]), None), ground1_7=basalt(dict(P, floor=P["pale"]), "metal"), emetal1_3=slab(64, 64, P, "metal", "gold", inset=1), plat_stem=Tex(16, 64).fill(P["metal"]), plat_side1=rail(64, 16, P), z_exit=slab(32, 32, P, "metal", "gold", inset=2, star=9), tele_top=slab(64, 64, P, "metal", "gold", inset=3, star=18),
              sfloor4_4=glowing(64, 64, P, (5, 5, 24, 24), (35, 5, 24, 24), (5, 35, 24, 24), (35, 35, 24, 24)), tlight08=glowing(32, 128, P, (12, 8, 8, 112)), tlight07=glowing(32, 128, P, (13, 10, 6, 48), (13, 70, 6, 48)), tlight09=glowing(32, 128, P, (13, 10, 6, 48), (13, 70, 6, 48)), tlight02=glowing(64, 64, P, (6, 8, 52, 12)), tlight01=glowing(32, 32, P, (9, 9, 14, 14)), tlight03=glowing(32, 64, P, (10, 8, 12, 48)))
+    sunlit(t, .5, "tech07_1", "ground1_6", "ground1_7")
     t.update({f"comp1_{i}": console(P, i) for i in range(1, 9)}, **{"*teleport": Tex(64, 64).fill(MAT("#undertow")), "*water1": Tex(64, 64).fill(MAT("#undertow"))})
     return t
 
