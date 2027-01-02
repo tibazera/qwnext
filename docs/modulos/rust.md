@@ -177,6 +177,23 @@ g++ -std=c++20 -O2 -Isrc -DNDEBUG tools/compat/vm.cpp src/csqc/vm.cpp src/csqc/m
 python tools/compat/check_vm.py --reference build/qwnext-vm-reference.exe --candidate rust/target/debug/examples/vm.exe
 ```
 
+### Atualização das etapas 03 a 07 com o C++ 0.1.11
+
+As partes já portadas foram escritas contra `18d5acf`; o C++ seguiu. Entrou o que mudou nelas:
+
+- nomes sem os códigos de cor (`proto::plain_name`), também no navegador de servidores e nas demos;
+- QWD com comandos de 40 bytes: `QwdReader` decide no primeiro comando e não precisa voltar no arquivo;
+- `Usercmd::msec` (-1 usa o intervalo do envio), `Parser::all_models` e `Parser::read_team_info` (`//tinfo`);
+- `world::bsp::Sight`: o que um BSP2 mostra de cada ponto, com árvore e listas conferidas na carga;
+- normais de modelos abertos calculadas em torno do meio de cada pose;
+- `demo::moments::tally_of`, terceiro pacote de arte e `fs::utf8_path`;
+- opções novas da cfg, teclas da transmissão, e números que não são finitos lidos como no C++;
+- `if ... =~` com padrões. O motor é próprio (`client/pattern.rs`): trabalha em bytes, com texto de até 512 e padrão de até 128, e o tempo é limitado mesmo com padrões que travam um motor comum. Referências como `\1` não existem: a condição vale falso.
+
+Ficam para as etapas delas: `demo/mvdz`, `net/https` e `net/signin`.
+
+Evidência: as comparações de protocolo, assets, cfg, rede e demos foram ampliadas com esses casos e batem com o C++.
+
 ## Compilar e validar
 
 Requer rustup e, no Windows, ferramentas C++ do Visual Studio para o alvo MSVC. Dentro de `rust/`:
