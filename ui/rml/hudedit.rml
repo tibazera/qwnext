@@ -21,6 +21,7 @@ body { background-color: transparent; pointer-events: none; }
 #he-list .head { display: flex; flex: 0 0 32dp; margin-bottom: 6dp; }
 #he-list .head b { display: block; flex: 1; font-size: 18dp; line-height: 32dp; font-weight: bold; }
 #he-list .all { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4dp; }
+#he-list .about { flex: 0 0 62dp; margin: 8dp 6dp 0 0; padding: 8dp 4dp 0; border-top: 1dp #ffffff24; font-size: 14dp; line-height: 18dp; color: #ffffffd0; }
 #he-list scrollbarvertical { width: 8dp; }
 #he-list scrollbarvertical sliderbar { background-color: #ffffff40; border-radius: 4dp; }
 #he-list hr1 { display: block; margin: 10dp 0 4dp 0; font-size: 13dp; line-height: 18dp; color: #ffffff90; }
@@ -74,9 +75,10 @@ body { background-color: transparent; pointer-events: none; }
     <div class="all">
       <div data-for="p : he_pieces">
         <hr1 data-if="p.head != ''">{{ p.head }}</hr1>
-        <pc data-class-on="p.on" data-class-sel="p.sel" data-event-click="action('cmd', 'hud_edit select ' + p.id)"><span>{{ p.name }}</span><sw1 data-event-click="action('cmd', 'hud_edit toggle ' + p.id)"><i></i></sw1></pc>
+        <pc data-class-on="p.on" data-class-sel="p.sel" data-event-mouseover="he_about = p.about" data-event-mouseout="he_about = ''" data-event-click="action('cmd', 'hud_edit select ' + p.id)"><span>{{ p.name }}</span><sw1 data-event-click="action('cmd', 'hud_edit toggle ' + p.id)"><i></i></sw1></pc>
       </div>
     </div>
+    <div class="about"><span data-if="he_about != ''">{{ he_about }}</span><span data-if="he_about == ''">Point at a name to read what it shows.</span></div>
   </div>
   <div id="he-tools" data-if="he.name != ''" data-style-left="he.x" data-style-top="he.y">
     <div class="name">{{ he.name }}</div>

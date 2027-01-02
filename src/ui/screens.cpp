@@ -404,6 +404,7 @@ struct Screens::Impl {
         bool operator==(const Edit&) const = default;
     } edit;
     std::vector<HudEditPage::Piece> editPieces;
+    std::string editAbout;  // what the one under the mouse, in the list, shows
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
     std::vector<Moment> moments, events;  // the ticks; the list below them
@@ -1032,11 +1033,13 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
         h.RegisterMember("id", &HudEditPage::Piece::id);
         h.RegisterMember("name", &HudEditPage::Piece::name);
         h.RegisterMember("head", &HudEditPage::Piece::head);
+        h.RegisterMember("about", &HudEditPage::Piece::about);
         h.RegisterMember("on", &HudEditPage::Piece::on);
         h.RegisterMember("sel", &HudEditPage::Piece::sel);
     }
     mc.RegisterArray<std::vector<HudEditPage::Piece>>();
     mc.Bind("he_pieces", &m.editPieces);
+    mc.Bind("he_about", &m.editAbout);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -3474,7 +3477,7 @@ void Screens::showHudEdit(const HudEditPage* p) {
     if (!p) { if (m.editDoc->IsVisible()) m.editDoc->Hide(); return; }
     if (!m.editDoc->IsVisible()) m.editDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     std::vector<HudEditPage::Piece> pieces = p->pieces;
-    for (auto& x : pieces) x.name = m.t(x.name), x.head = m.t(x.head);
+    for (auto& x : pieces) x.name = m.t(x.name), x.head = m.t(x.head), x.about = m.t(x.about);
     sync(m.menuModel, "he_pieces", m.editPieces, pieces);
     Impl::Edit e{m.t(p->name), p->size, p->back == "0%" ? m.t("None") : p->back, p->round == "0" ? m.t("No") : p->round, p->clear, p->look, "0px", "0px", p->undo, p->redo, p->starts, p->left, p->busy};
     // The tools go beside the piece: over it, else under it, and never under the other two panels.

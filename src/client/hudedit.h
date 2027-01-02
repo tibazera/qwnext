@@ -11,7 +11,7 @@
 namespace qw {
 
 struct HudPiece {  // what a player calls one thing: all seven weapons are one piece
-    std::string id, label, group;  // label and group in English, for the menu's table
+    std::string id, label, about, group;  // in English, for the menu's table; about: what it shows, in a sentence
     std::vector<std::string> elements;
     int looks = 0;  // how many values of _style are worth choosing, 0 = no choice
 };

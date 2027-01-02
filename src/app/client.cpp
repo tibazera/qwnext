@@ -2515,17 +2515,17 @@ int main(int argc, char** argv) {
         if (c == "hud_edit") {  // the buttons of the editor
             if (!hudEditing || w.size() < 2) { if (!hudEditing) console.print("hud_edit: open hud_editor first"); return; }
             const int by = w.size() > 2 ? std::atoi(w[2].c_str()) : 0;
-            if (w[1] == "select" && w.size() > 2) {
-                hudEdit.selected = {w[2]};
-                const qw::HudBox b = hudEdit.box(ezHud);  // under the list: the list goes to the other side
+            const auto uncover = [&] {  // under the list: the list goes to the other side
+                const qw::HudBox b = hudEdit.box(ezHud);
                 const float list = 300 * static_cast<float>(ezState.height) / 1080;
                 const float mid = static_cast<float>(b.x) + static_cast<float>(b.w) / 2;
                 if (b.w && (hudLeft ? mid < list : mid > static_cast<float>(ezState.width) - list)) hudLeft = !hudLeft;
-            }
+            };
+            if (w[1] == "select" && w.size() > 2) hudEdit.selected = {w[2]}, uncover();
             else if (w[1] == "toggle" && w.size() > 2) {
                 const bool on = !qw::HudEdit::shown(ezHud, w[2]);
                 changeHud(hudEdit.show(ezHud, w[2], on, ezState.width, ezState.height));
-                if (on) hudEdit.selected = {w[2]};
+                if (on) hudEdit.selected = {w[2]}, layHud(), uncover();
                 else std::erase(hudEdit.selected, w[2]);
             } else if (w[1] == "hide") {
                 for (const std::string& id : std::exchange(hudEdit.selected, {})) changeHud(hudEdit.show(ezHud, id, false, ezState.width, ezState.height)), layHud();
@@ -6174,7 +6174,7 @@ int main(int argc, char** argv) {
             std::string group;
             for (const qw::HudPiece& x : qw::hudPieces()) {
                 const bool on = qw::HudEdit::shown(ezHud, x.id);
-                p.pieces.push_back({x.id, x.label, x.group == group ? "" : x.group, on, hudEdit.has(x.id)});
+                p.pieces.push_back({x.id, x.label, x.about, x.group == group ? "" : x.group, on, hudEdit.has(x.id)});
                 group = x.group;
                 if (on && hudEdit.selected.size() == 1 && hudEdit.has(x.id)) p.name = x.label;
             }

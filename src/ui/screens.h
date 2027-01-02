@@ -76,7 +76,7 @@ struct WatchState {
 // The HUD editor as its page shows it (rml/hudedit.rml).
 struct HudEditPage {
     struct Piece {
-        std::string id, name, head;  // head: the title over it, when it opens a group
+        std::string id, name, about, head;  // head: the title over it, when it opens a group
         bool on = false, sel = false;
         bool operator==(const Piece&) const = default;
     };
