@@ -108,6 +108,8 @@ fn delta_add_change_remove() {
     let (mut h, mut ch, mut p) = session::join().unwrap();
     for (model, x) in [(3., 16.), (3., 20.), (0., 20.)] {
         let v = &mut h.server.vm;
+        let name = v.new_string(b"progs/x.mdl".to_vec()).unwrap();
+        v.set_ei(33, v.field(b"model"), name).unwrap();
         v.set_ef(33, v.field(b"modelindex"), model).unwrap();
         v.set_ev(33, v.field(b"origin"), [x, 0., 64.]).unwrap();
         let base = p.valid_sequence;

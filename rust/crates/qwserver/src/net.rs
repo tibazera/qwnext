@@ -388,6 +388,8 @@ impl Host {
             let (bytes, f) = self.server.view(i as i32 + 1, seq, old)?;
             payload = bytes;
             frame = Some(f);
+            let sure = self.server.take_reliable(i as i32 + 1);
+            queue(p, &sure)?
         }
         let pkt = p.chan.reply(&payload);
         p.frames[seq as usize % 64] = frame.filter(|_| pkt.ends_with(&payload));
