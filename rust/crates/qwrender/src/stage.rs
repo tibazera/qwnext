@@ -51,6 +51,18 @@ fn send(gpu: &Gpu, up: &mut Uploads, p: &Picture, life: Life, levels: bool) -> R
     if p.w == 0 || p.h == 0 {
         return Err(Error::Invalid("picture without a size"));
     }
+    // packed for the card, with all its sizes; `rgba` is then a thumbnail, for cards that cannot read it
+    if let Some(small) = p.packed.as_ref().filter(|_| gpu.reads_bc7()) {
+        let flat = ImageDesc::flat(small.w, small.h, vk::Format::BC7_UNORM_BLOCK);
+        let desc = ImageDesc {
+            mips: full_mips(small.w, small.h),
+            life,
+            ..flat
+        };
+        let image = Image::new(gpu, &desc)?;
+        up.image(&image, &small.bc7)?;
+        return Ok(image);
+    }
     let flat = ImageDesc::flat(p.w, p.h, RGBA);
     let image = Image::new(
         gpu,
@@ -80,6 +92,7 @@ fn missing() -> Picture {
         rgba: (0..64)
             .flat_map(|i| [grey(i), grey(i), grey(i), 0])
             .collect(),
+        packed: None,
     }
 }
 
@@ -98,6 +111,7 @@ fn own_picture(t: &WorldTexture, palette: &[u8; 768]) -> Result<Picture> {
         w: t.width,
         h: t.height,
         rgba: palette_to_rgba(&t.pixels, palette),
+        packed: None,
     };
     if is_sky(&t.name) {
         sky_alpha(t, &mut p.rgba).map_err(Error::Invalid)?;
@@ -395,6 +409,7 @@ impl Model {
                     w: m.skin_width,
                     h: m.skin_height,
                     rgba,
+                    packed: None,
                 };
                 &own
             }

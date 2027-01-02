@@ -2,13 +2,16 @@
 //! two pictures.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
+use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+
+use qwcore::client::art::{Art, NewArt, Prepared};
 use qwcore::client::camera::Camera;
 use qwcore::fs::Vfs;
-use qwcore::world::bsp::{append_bsp_model, load_bsp_world};
-use qwcore::world::lightmap::{FloorLight, build_lightmap_atlas};
-use qwcore::world::mdl::{load_mdl, mdl_pose, weld};
+use qwcore::world::lightmap::FloorLight;
+use qwcore::world::mdl::mdl_pose;
 use qwgpu::*;
-use qwrender::{Dynamic, Entity, Look, Model, Renderer, Thing, View, World};
+use qwrender::{Dynamic, Entity, Look, Model, Renderer, Thing, View, World, texture};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -19,6 +22,7 @@ fn main() {
     let mut look = Look::default();
     let mut asked = Vec::new();
     let mut shell = None;
+    let mut art = NewArt::default();
     while let Some(arg) = at.next() {
         let mut number = || at.next().unwrap().parse::<f32>().unwrap();
         match arg {
@@ -37,6 +41,17 @@ fn main() {
             "--outline" => look.world_outline = number(),
             "--shell" => shell = Some(0x40_80_ff),
             "--bench" => bench = true,
+            "--newart" => {
+                let list = at.next().unwrap();
+                let has = |what| i32::from(list == "all" || list.contains(what));
+                art.world = if list.contains("competitive") {
+                    6
+                } else {
+                    has("world")
+                };
+                (art.weapons, art.items, art.players) =
+                    (has("weapons"), has("items"), has("players"));
+            }
             "--model" => {
                 let name = at.next().unwrap();
                 let mut number = || at.next().unwrap().parse::<f32>().unwrap();
@@ -54,14 +69,6 @@ fn main() {
     let palette: [u8; 768] = vfs.read("gfx/palette.lmp", false, 0).unwrap()[..768]
         .try_into()
         .unwrap();
-    let mut world = load_bsp_world(&vfs.read(map, false, 0).unwrap()).unwrap();
-    let mut entities = Vec::new();
-    for (name, ..) in asked.iter().filter(|m| m.0.ends_with(".bsp")) {
-        let item = load_bsp_world(&vfs.read(name, false, 0).unwrap()).unwrap();
-        entities.push(Thing::Brush(append_bsp_model(&mut world, &item)));
-    }
-    let atlas = build_lightmap_atlas(&mut world, &[1.0; 64]);
-    let floor = FloorLight::new(&world);
 
     let gpu = Gpu::new(&GpuOptions {
         validation: has_layer(c"VK_LAYER_KHRONOS_validation") && !bench,
@@ -70,20 +77,55 @@ fn main() {
     })
     .unwrap();
     let samples = gpu.samples(samples);
+    let began = std::time::Instant::now();
+    let art = Art {
+        vfs: &vfs,
+        palette: &palette,
+        settings: &art,
+        skins: &Default::default(),
+        cache: None,
+    };
+    let names: Vec<String> = asked.iter().map(|m| m.0.to_owned()).collect();
+    let ready = Mutex::new(Vec::new());
+    let prepared = art.prepare(map, &names, &AtomicBool::new(false), |i, t| {
+        let mut up = Uploads::new(&gpu);
+        let image = texture(&gpu, &mut up, t, &palette).unwrap();
+        up.send().unwrap();
+        let mut ready = ready.lock().unwrap();
+        if ready.len() <= i {
+            ready.resize(i + 1, None);
+        }
+        ready[i] = Some(image);
+    });
+    let Prepared {
+        world,
+        item_brushes,
+        atlas,
+        ..
+    } = prepared.unwrap().unwrap();
+    let floor = FloorLight::new(&world);
     let mut up = Uploads::new(&gpu);
     let mut renderer = Renderer::new(&gpu).unwrap();
-    let on_card = World::new(&gpu, &mut up, &world, &atlas, &palette, Vec::new()).unwrap();
+    let on_card = World::new(
+        &gpu,
+        &mut up,
+        &world,
+        &atlas,
+        &palette,
+        ready.into_inner().unwrap(),
+    )
+    .unwrap();
     renderer.set_world(Some(on_card)).unwrap();
-    let mut boxes = entities.into_iter();
     let entities: Vec<Entity> = asked
         .iter()
         .map(|&(name, origin, yaw, frame)| {
-            let mut e = if name.ends_with(".bsp") {
-                Entity::new(boxes.next().unwrap())
+            let mut e = if let Some(&part) = item_brushes.get(name) {
+                Entity::new(Thing::Brush(part))
             } else {
-                let mut mdl = load_mdl(&vfs.read(name, false, 0).unwrap()).unwrap();
-                weld(&mut mdl);
-                let model = Model::new(&gpu, &mut up, &mdl, &palette, None).unwrap();
+                let loaded = art.read_model(name);
+                let (mdl, skin) = (loaded.mdl.unwrap(), loaded.skins.first());
+                let skin = skin.and_then(Option::as_ref);
+                let model = Model::new(&gpu, &mut up, &mdl, &palette, skin).unwrap();
                 let id = renderer.add_model(model).unwrap();
                 let pose = mdl_pose(&mdl, frame, 0.0);
                 Entity {
@@ -100,7 +142,10 @@ fn main() {
             e
         })
         .collect();
-    up.send().unwrap();
+    if let Some(ticket) = up.send().unwrap() {
+        gpu.wait(ticket).unwrap();
+    }
+    println!("view: ready in {} ms", began.elapsed().as_millis());
 
     let (rgba, drawn) = (
         vk::Format::R8G8B8A8_UNORM,

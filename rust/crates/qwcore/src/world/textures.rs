@@ -23,15 +23,16 @@ pub fn texture_limit(wanted: i32, video_memory: u64) -> u32 {
     (wanted.clamp(16, 8192) as u32).min(mem_cap)
 }
 
-/// Preferred art folders: `2` = new first, otherwise remastered first.
-pub fn art_folders(art: i32) -> [&'static str; 3] {
-    if art == 2 {
-        ["new/", "", "remaster/"]
-    } else {
-        ["remaster/", "", "new/"]
+pub fn art_folders(art: i32) -> &'static [&'static str] {
+    match art {
+        2 => &["new/"],
+        3 => &["nquake/"],
+        4 => &["camquake/", "nquake/"],
+        5 => &["faithful/"],
+        6 => &["competitive/", "remaster/", ""],
+        _ => &["remaster/", ""],
     }
 }
-
 /// Returns whether a texture name is a sky surface (`sky...`, case-insensitive).
 pub fn is_sky(name: &str) -> bool {
     name.as_bytes()
@@ -59,7 +60,12 @@ pub fn halved(from: &Picture) -> Picture {
             rgba[y * stride + i] = (sum / 4) as u8;
         }
     }
-    Picture { w, h, rgba }
+    Picture {
+        w,
+        h,
+        rgba,
+        packed: None,
+    }
 }
 
 /// Box-downsamples `p` so its width is at most `width`.
@@ -92,81 +98,146 @@ pub fn shrink(p: &Picture, width: u32) -> Picture {
         }
     }
     Picture {
+        packed: None,
         w: out_w,
         h: out_h,
         rgba,
     }
 }
 
+use crate::client::texcache::{Source, TextureCache};
+use image::{ImageFormat, ImageReader};
+use std::{
+    io::Cursor,
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicUsize},
+    },
+    thread,
+};
+
+fn reader(bytes: &[u8]) -> ImageReader<Cursor<&[u8]>> {
+    ImageReader::with_format(
+        Cursor::new(bytes),
+        image::guess_format(bytes).unwrap_or(ImageFormat::Tga),
+    )
+}
+fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+    reader(bytes)
+        .into_dimensions()
+        .ok()
+        .filter(|&(w, h)| w.min(h) > 0 && w.max(h) <= 8192)
+}
+fn decode(bytes: &[u8]) -> Option<Picture> {
+    let (w, h) = dimensions(bytes)?;
+    let rgba = reader(bytes).decode().ok()?.into_rgba8().into_raw();
+    Some(Picture {
+        w,
+        h,
+        rgba,
+        packed: None,
+    })
+}
+fn files<'a>(vfs: &'a Vfs, name: &'a str) -> impl Iterator<Item = Vec<u8>> + 'a {
+    ["tga", "png", "jpg"]
+        .into_iter()
+        .filter_map(move |ext| vfs.read(&format!("{name}.{ext}"), true, 0))
+}
 fn decode_picture(vfs: &Vfs, name: &str) -> Option<Picture> {
-    for ext in [".tga", ".png", ".jpg"] {
-        let Some(bytes) = vfs.read(&format!("{name}{ext}"), true, 0) else {
-            continue;
-        };
-        let Ok(img) = image::load_from_memory(&bytes) else {
-            continue;
-        };
-        let w = img.width();
-        let h = img.height();
-        if !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
-            continue;
-        }
-        return Some(Picture {
-            w,
-            h,
-            rgba: img.into_rgba8().into_raw(),
-        });
-    }
-    None
+    files(vfs, name).find_map(|b| decode(&b))
 }
 
-/// Loads the first existing picture from `names` (without extension), compositing `NAME_luma` when `glow` is true.
-pub fn load_picture(vfs: &Vfs, names: &[String], glow: bool) -> Option<Picture> {
-    let limit = PICTURE_LIMIT.load(Ordering::Relaxed);
-    for name in names {
-        let Some(mut p) = decode_picture(vfs, name) else {
-            continue;
-        };
-        for a in p.rgba.iter_mut().skip(3).step_by(4) {
-            *a = 0;
-        }
-        if glow && let Some(luma) = decode_picture(vfs, &format!("{name}_luma")) {
-            let pw = p.w as usize;
-            let ph = p.h as usize;
-            let lw = luma.w as usize;
-            let lh = luma.h as usize;
-            for y in 0..ph {
-                let ly = y * lh / ph;
-                for x in 0..pw {
-                    let lx = x * lw / pw;
-                    let loff = (ly * lw + lx) * 4;
-                    let toff = (y * pw + x) * 4;
-                    let la = i32::from(luma.rgba[loff + 3]);
-                    let mut glow_sum = 0i32;
-                    let mut all_sum = 0i32;
-                    for k in 0..3 {
-                        let add = i32::from(luma.rgba[loff + k]) * la / 255;
-                        let cur = i32::from(p.rgba[toff + k]);
-                        glow_sum += add;
-                        all_sum += cur + add;
-                        p.rgba[toff + k] = (cur + add).min(255) as u8;
-                    }
-                    p.rgba[toff + 3] = if all_sum != 0 {
-                        (255 * glow_sum / all_sum) as u8
-                    } else {
-                        0
-                    };
+#[derive(Clone, Copy)]
+pub struct Pictures<'a> {
+    pub vfs: &'a Vfs,
+    pub limit: u32,
+    pub cache: Option<&'a TextureCache>,
+}
+impl Pictures<'_> {
+    pub fn load(&self, names: &[String], glow: bool, packed: bool) -> Option<Picture> {
+        for name in names {
+            let Some((file, (w, h))) =
+                files(self.vfs, name).find_map(|b| dimensions(&b).map(|size| (b, size)))
+            else {
+                continue;
+            };
+            let luma = if glow {
+                files(self.vfs, &format!("{name}_luma")).find(|b| dimensions(b).is_some())
+            } else {
+                None
+            };
+            let source = Source {
+                file,
+                luma,
+                limit: self.limit,
+            };
+            let keep = self
+                .cache
+                .filter(|_| packed && w >= 512 && h >= 64)
+                .map(|c| (c, source.key()));
+            if let Some((cache, key)) = keep
+                && let Some(p) = cache.find(key)
+            {
+                return Some(p);
+            }
+            if let Some(p) = open_picture(&source.file, source.luma.as_deref(), self.limit) {
+                if let Some((cache, key)) = keep {
+                    cache.want(key, source)
                 }
+                return Some(p);
             }
         }
-        while p.w.max(p.h) > limit && p.w.min(p.h) > 1 {
-            p = halved(&p);
-        }
-        return Some(p);
+        None
     }
-    None
 }
+pub fn load_picture(vfs: &Vfs, names: &[String], glow: bool) -> Option<Picture> {
+    Pictures {
+        vfs,
+        limit: PICTURE_LIMIT.load(Ordering::Relaxed),
+        cache: None,
+    }
+    .load(names, glow, false)
+}
+pub fn open_picture(file: &[u8], luma: Option<&[u8]>, limit: u32) -> Option<Picture> {
+    let mut p = decode(file)?;
+    for a in p.rgba.iter_mut().skip(3).step_by(4) {
+        *a = 0;
+    }
+    if let Some(luma) = luma.and_then(decode) {
+        let pw = p.w as usize;
+        let ph = p.h as usize;
+        let lw = luma.w as usize;
+        let lh = luma.h as usize;
+        for y in 0..ph {
+            let ly = y * lh / ph;
+            for x in 0..pw {
+                let lx = x * lw / pw;
+                let loff = (ly * lw + lx) * 4;
+                let toff = (y * pw + x) * 4;
+                let la = i32::from(luma.rgba[loff + 3]);
+                let mut glow_sum = 0i32;
+                let mut all_sum = 0i32;
+                for k in 0..3 {
+                    let add = i32::from(luma.rgba[loff + k]) * la / 255;
+                    let cur = i32::from(p.rgba[toff + k]);
+                    glow_sum += add;
+                    all_sum += cur + add;
+                    p.rgba[toff + k] = (cur + add).min(255) as u8;
+                }
+                p.rgba[toff + 3] = if all_sum != 0 {
+                    (255 * glow_sum / all_sum) as u8
+                } else {
+                    0
+                };
+            }
+        }
+    }
+    while p.w.max(p.h) > limit && p.w.min(p.h) > 1 {
+        p = halved(&p);
+    }
 
+    Some(p)
+}
 /// Six cube-map faces packed sequentially as `size * size * 4 * 6` RGBA bytes.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Skybox {
@@ -266,7 +337,10 @@ pub fn charset_names(vfs: &Vfs) -> Vec<String> {
 /// Candidate replacement skin paths for `model` and `skin` index.
 pub fn skin_names(model: &str, skin: i32) -> Vec<String> {
     let start = model.rfind('/').map_or(0, |i| i + 1);
-    let end = model.rfind('.').unwrap_or(model.len()).max(start);
+    let end = model
+        .rfind('.')
+        .filter(|&i| i >= start)
+        .unwrap_or(model.len());
     let id = format!("{}_{skin}", &model[start..end]);
     vec![format!("textures/models/{id}"), format!("textures/{id}")]
 }
@@ -430,12 +504,192 @@ pub fn wad_picture(vfs: &Vfs, name: &str, zoom: usize) -> Option<Picture> {
             }
         }
         return Some(Picture {
+            packed: None,
             w: pw as u32,
             h: ph as u32,
             rgba,
         });
     }
     None
+}
+
+pub fn load_simple(vfs: &Vfs, model: &str, skin: i32, mut ours: i32) -> Option<Picture> {
+    let (stem, _) = model.rsplit('/').next()?.rsplit_once('.')?;
+    if matches!(stem, "" | "player" | "eyes") {
+        return None;
+    }
+    let end = format!("{stem}_{skin}");
+    let name = format!("simple_{end}");
+    if ours == 3 {
+        for dir in ["models/", "bmodels/", ""] {
+            if let Some(p) = decode_picture(vfs, &format!("nquake/textures/{dir}{name}")) {
+                return Some(p);
+            }
+        }
+        ours = 0;
+    }
+    let dir = if stem.starts_with("b_") {
+        "bmodels"
+    } else {
+        "models"
+    };
+    let mut places = [
+        format!("textures/qwnext/sign_{end}"),
+        format!("textures/qwnext/{name}"),
+        format!("textures/{dir}/{name}"),
+        format!("textures/{name}"),
+    ];
+    match ours {
+        2 => places.swap(0, 1),
+        0 => places.rotate_left(2),
+        _ => {}
+    }
+    places.iter().find_map(|n| decode_picture(vfs, n))
+}
+
+pub fn load_crosshair(vfs: &Vfs, name: &str) -> Option<Picture> {
+    if name.is_empty() || name.contains("..") {
+        return None;
+    }
+    decode_picture(vfs, &format!("crosshairs/{name}"))
+}
+pub fn load_charset(vfs: &Vfs, name: &str) -> Option<Picture> {
+    if name == "original" {
+        return wad_picture(vfs, "conchars", 1);
+    }
+    let mut p = decode_picture(vfs, &format!("textures/charsets/{name}"))?;
+    if p.w.min(p.h) < 16 {
+        return None;
+    }
+    if p.rgba.as_chunks::<4>().0.iter().all(|c| c[3] == 255) {
+        for c in p.rgba.as_chunks_mut::<4>().0 {
+            c[3] = c[0].max(c[1]).max(c[2]);
+        }
+    }
+    Some(p)
+}
+pub fn load_wad_picture(vfs: &Vfs, name: &str, packed: bool, folder: &str) -> Option<Picture> {
+    if packed {
+        for f in [folder, "wad"] {
+            if (folder != "hud_remaster" || f == folder)
+                && let Some(p) = decode_picture(vfs, &format!("textures/{f}/{name}"))
+            {
+                return Some(p);
+            }
+        }
+    }
+    if name.len() == 7 && name.starts_with("digit_") {
+        let all = wad_picture(vfs, "conchars", 8)?;
+        let n = 18 + name.as_bytes()[6].saturating_sub(b'0').min(9) as usize;
+        let mut rgba = vec![];
+        for y in 0..64 {
+            let i = (n / 16 * 64 + y) * all.w as usize * 4 + n % 16 * 256;
+            rgba.extend_from_slice(all.rgba.get(i..i + 256)?);
+        }
+        return Some(Picture {
+            w: 64,
+            h: 64,
+            rgba,
+            packed: None,
+        });
+    }
+    wad_picture(vfs, name, 8)
+}
+
+pub(crate) fn parallel<T: Send>(
+    parts: impl ExactSizeIterator<Item = T> + Send,
+    stop: &AtomicBool,
+    work: impl Fn(T) + Sync,
+) {
+    let count = parts
+        .len()
+        .min(16)
+        .min(thread::available_parallelism().map_or(1, usize::from));
+    let queue = Mutex::new(parts);
+    let run = || {
+        while !stop.load(Ordering::Relaxed) {
+            let Some(part) = queue.lock().ok().and_then(|mut q| q.next()) else {
+                break;
+            };
+            work(part);
+        }
+    };
+    thread::scope(|scope| {
+        for _ in 1..count {
+            if thread::Builder::new().spawn_scoped(scope, run).is_err() {
+                break;
+            }
+        }
+        run();
+    });
+}
+
+pub struct Replacements<'a> {
+    pub world: i32,
+    pub items: i32,
+    pub pack: &'a str,
+    pub glow: bool,
+}
+pub fn replace_textures(
+    pictures: Pictures<'_>,
+    map: &str,
+    textures: &mut [WorldTexture],
+    settings: Replacements<'_>,
+    stop: &AtomicBool,
+    then: impl Fn(usize, &WorldTexture) + Sync,
+) -> usize {
+    let Replacements {
+        world,
+        items,
+        pack,
+        glow,
+    } = settings;
+    let file = map.rsplit('/').next().unwrap_or_default();
+    let map = file.rsplit_once('.').map_or(file, |s| s.0);
+    let found = AtomicUsize::new(0);
+    parallel(textures.iter_mut().enumerate(), stop, |(i, t)| {
+        let item = t.item != 0;
+        let look = if !item {
+            world
+        } else if t.look != 0 {
+            t.look
+        } else {
+            items
+        };
+        let enabled = if item {
+            !t.name.is_empty() && look != 0
+        } else {
+            world != 0 || !pack.is_empty()
+        };
+        if enabled && !is_sky(&t.name) {
+            let name = if t.name.is_empty() {
+                format!("unnamed_{i}")
+            } else if let Some(rest) = t.name.strip_prefix('*') {
+                format!("#{rest}")
+            } else {
+                t.name.clone()
+            };
+            let mut names = vec![];
+            if !item && !pack.is_empty() {
+                names.push(format!("{pack}/{name}"))
+            }
+            if look != 0 {
+                let dir = if item { "bmodels" } else { map };
+                for f in art_folders(look) {
+                    names.push(format!("{f}textures/{dir}/{name}"));
+                    names.push(format!("{f}textures/{name}"));
+                }
+            }
+            if let Some(p) = pictures.load(&names, glow, !name.starts_with('{')) {
+                t.picture = p;
+                found.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        if !stop.load(Ordering::Relaxed) {
+            then(i, t)
+        }
+    });
+    found.into_inner()
 }
 
 #[cfg(test)]
@@ -448,8 +702,8 @@ mod tests {
         assert_eq!(texture_limit(4096, 2 * gb), 512);
         assert_eq!(texture_limit(4096, 4 * gb), 1024);
         assert_eq!(texture_limit(4096, 8 * gb), 4096);
-        assert_eq!(art_folders(2), ["new/", "", "remaster/"]);
-        assert_eq!(art_folders(1), ["remaster/", "", "new/"]);
+        assert_eq!(art_folders(2), ["new/"]);
+        assert_eq!(art_folders(1), ["remaster/", ""]);
         assert!(is_sky("SKY1"));
         assert!(!is_sky("wall"));
         assert_eq!(
@@ -461,6 +715,7 @@ mod tests {
     #[test]
     fn shrink_and_halve_average_pixels() {
         let p = Picture {
+            packed: None,
             w: 4,
             h: 4,
             rgba: vec![200u8; 4 * 4 * 4],

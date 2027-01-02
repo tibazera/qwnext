@@ -30,6 +30,11 @@ SCENES = {
 }
 
 
+ART = {  # with --art
+    "remaster": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--newart", "world,weapons,items,players", "--model", "progs/soldier.mdl", "330", "-130", "90", "200", "17"]],
+    "competitive": ["maps/dm6.bsp", "1200 -800 100", "10 120 0", ["--newart", "competitive"]],
+    "remaster, samples": ["maps/dm2.bsp", "1700 -930 90", "35 -45 10", ["--newart", "world", "--msaa", "4"]],
+}
 MORE = {"deep sky": 5}  # the C++ client shades it once per 2x2 pixels where the card can
 
 
@@ -45,20 +50,23 @@ def main():
     a.add_argument("--reference", required=True, help="qwnext-view")
     a.add_argument("--candidate", required=True, help="the example view of qwrender")
     a.add_argument("--basedir", required=True)
+    a.add_argument("--art", help="a game folder with our pictures, for three more views")
     a.add_argument("--keep", type=pathlib.Path, help="folder for the pictures")
     a.add_argument("--most", type=float, default=0.3, help="per cent of pixels that may differ")
     a = a.parse_args()
     a.reference, a.candidate = (str(pathlib.Path(p).resolve()) for p in (a.reference, a.candidate))
+    scenes = SCENES | (ART if a.art else {})
     with tempfile.TemporaryDirectory() as temp:
         folder = a.keep or pathlib.Path(temp)
         folder.mkdir(exist_ok=True)
 
         def draw(name, rust):
-            bsp, pos, angles, more = SCENES[name]
-            out = folder / f"{name.replace(' ', '_')}_{'rust' if rust else 'cpp'}.ppm"
+            bsp, pos, angles, more = scenes[name]
+            basedir = a.art if name in ART else a.basedir
+            out = folder / f"{name.replace(', ', '_').replace(' ', '_')}_{'rust' if rust else 'cpp'}.ppm"
             size = ["1280", "720"] if rust else ["1280x720"]
             program = [a.candidate] if rust else [a.reference, "--validation"]
-            r = subprocess.run([*program, "--basedir", a.basedir, "--map", bsp, "--pos", *pos.split(), "--angles",
+            r = subprocess.run([*program, "--basedir", basedir, "--map", bsp, "--pos", *pos.split(), "--angles",
                                 *angles.split(), "--size", *size, "--out", out, *more], capture_output=True, text=True)
             if r.returncode or "validation messages 0" not in r.stdout:
                 sys.exit(f"{name}: {r.stdout[-500:]}{r.stderr[-1500:]}")
@@ -66,14 +74,14 @@ def main():
 
         bad = 0
         with concurrent.futures.ThreadPoolExecutor(3) as pool:
-            pairs = {n: [pool.submit(draw, n, rust) for rust in (False, True)] for n in SCENES}
+            pairs = {n: [pool.submit(draw, n, rust) for rust in (False, True)] for n in scenes}
             for name, pair in pairs.items():
                 cpp, rust = (p.result() for p in pair)
                 apart = abs(cpp - rust).max(2)
                 share = 100 * (apart > 4).mean()
                 bad += share > MORE.get(name, a.most)
                 print(f"{name}: {share:.3f}% of the pixels differ, mean {apart.mean():.4f}, light {cpp.mean():.0f}")
-        print(f"view: {len(SCENES) - bad} of {len(SCENES)} views match")
+        print(f"view: {len(scenes) - bad} of {len(scenes)} views match")
         return 1 if bad else 0
 
 

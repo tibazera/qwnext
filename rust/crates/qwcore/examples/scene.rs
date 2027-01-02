@@ -80,7 +80,7 @@ fn picture(w: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
     }
     let pal = std::array::from_fn(|i| (i * 73) as u8);
     for i in 0..=34 {
-        bytes(w, &player_palette(pal, color_pair(i, 34 - i)))?;
+        bytes(w, &player_palette(&pal, color_pair(i, 34 - i)))?;
     }
     for i in 0..3 {
         let t = WorldTexture {
@@ -114,6 +114,7 @@ fn picture(w: &mut impl Write) -> Result<(), Box<dyn std::error::Error>> {
             w: 24,
             h: 16,
             rgba: (0..1536).map(|j| (j * 39) as u8).collect(),
+            packed: None,
         };
         cut_holes(&t, &mut p)?;
         bytes(w, &p.rgba)?;

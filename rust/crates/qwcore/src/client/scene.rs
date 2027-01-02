@@ -1,6 +1,7 @@
 //! Protocol snapshot to visible models, beam ends and dynamic lights.
+pub use super::looks::*;
 pub use super::prediction::{newest_player_sequence, player_current};
-pub use super::settings::{LAST_COLOR, bottom_of, color_pair, safe_skin_name, top_of};
+pub use super::settings::safe_skin_name;
 use super::{
     motion::{Motion, Pose, angle_diff},
     prediction::{Solids, slot_of},
@@ -15,59 +16,8 @@ use std::{
 
 pub const NOBODY: i32 = -2;
 pub const RD_MAX_EDICTS: usize = 32768;
-pub const OWN_BOLT: &str = "progs/bolt of ours.mdl";
-pub const ART_DEFAULT: i32 = 0;
-pub const ART_QUAKE: i32 = 1;
-pub const ART_REMASTER: i32 = 2;
-pub const ART_NEW: i32 = 3;
-pub const ART_NQUAKE: i32 = 4;
-pub const ART_CAMQUAKE: i32 = 5;
-pub const ART_FAITHFUL: i32 = 6;
-pub const ART_SKIN: i32 = 7;
-pub const PLAYER_COLORS: [(&str, i32); 35] = [
-    ("White", 0xababab),
-    ("Brown", 0x6b531f),
-    ("Lavender", 0x6b6b97),
-    ("Khaki", 0x4b4b0b),
-    ("Red", 0x5f0000),
-    ("Light Brown", 0x835713),
-    ("Peach", 0xbf772f),
-    ("Light Peach", 0xa77b5f),
-    ("Purple", 0x7f5b6f),
-    ("Dark Purple", 0x8b4f6b),
-    ("Tan", 0xa3877b),
-    ("Green", 0x4f6357),
-    ("Yellow", 0xbba70f),
-    ("Blue", 0x2323bf),
-    ("Orange", 0xe35b13),
-    ("Bright Red", 0xff0000),
-    ("Black", 0x141414),
-    ("Lime", 0xbfff00),
-    ("Neon Green", 0x39ff14),
-    ("Spring Green", 0x00ff7f),
-    ("Cyan", 0x00ffff),
-    ("Sky Blue", 0x00bfff),
-    ("Azure", 0x007fff),
-    ("Violet", 0x9400d3),
-    ("Magenta", 0xff00ff),
-    ("Hot Pink", 0xff1493),
-    ("Coral", 0xff6450),
-    ("Crimson", 0xdc143c),
-    ("Gold", 0xffd700),
-    ("Teal", 0x008080),
-    ("Mint", 0x98ff98),
-    ("Light Violet", 0xc8a2ff),
-    ("Navy", 0x000080),
-    ("Pure White", 0xffffff),
-    ("Silver", 0xc0c0c0),
-];
-
 pub fn bolt_alpha(v: f32) -> f32 {
     if v > 0. { v.clamp(0.25, 1.) } else { 1. }
-}
-
-pub fn is_body(model: &str) -> bool {
-    matches!(model, "progs/player.mdl" | "progs/vwplayer.mdl")
 }
 
 fn dead(frame: i32) -> bool {
@@ -336,32 +286,6 @@ pub fn player_colors(info: &[u8]) -> i32 {
     color_pair(known("topcolor"), known("bottomcolor"))
 }
 
-pub fn color_shade(color: i32, i: usize, palette: &[u8; 768]) -> [u8; 3] {
-    let color = color.clamp(0, LAST_COLOR) as usize;
-    let i = i.min(15);
-    if color < 14 {
-        let base = (color * 16 + if color < 8 { i } else { 15 - i }) * 3;
-        from_fn(|k| palette[base + k])
-    } else {
-        from_fn(|k| {
-            (((PLAYER_COLORS[color].1 >> (16 - 8 * k)) & 255) as usize * (i + 1) / 16) as u8
-        })
-    }
-}
-
-pub fn player_palette(mut palette: [u8; 768], colors: i32) -> [u8; 768] {
-    if colors >= 0 {
-        let own = palette;
-        for (row, c) in [(1, top_of(colors)), (6, bottom_of(colors))] {
-            for i in 0..16 {
-                let base = (row * 16 + i) * 3;
-                palette[base..base + 3].copy_from_slice(&color_shade(c, i, &own));
-            }
-        }
-    }
-    palette
-}
-
 pub fn player_present(p: &Parser, slot: usize) -> bool {
     p.userinfo.get(slot).is_some_and(|u| {
         u.info.windows(6).any(|w| w == b"\\name\\")
@@ -496,7 +420,7 @@ fn owner(e: &SceneEntity) -> i32 {
 }
 
 fn shirt(colors: i32) -> i32 {
-    PLAYER_COLORS[top_of(colors).min(LAST_COLOR) as usize].1
+    PLAYER_COLORS[top_of(colors).min(LAST_COLOR) as usize].1 as i32
 }
 
 pub fn outline_models(

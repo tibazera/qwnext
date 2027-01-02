@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use crate::client::console::Console;
 use crate::client::script::core_script_defaults;
 
-pub const LAST_COLOR: i32 = 34;
+pub use super::looks::{LAST_COLOR, bottom_of, color_pair, top_of};
 pub const OWN_COLOR: i32 = 1 << 24;
 pub const PART_MARK: &str = "// QWNext, one part: ";
 pub const COLOR_KEYS: [&str; 6] = [
@@ -21,18 +21,6 @@ pub const COLOR_KEYS: [&str; 6] = [
     "r_skycolor",
     "r_underwatercolor",
 ];
-
-pub fn color_pair(top: i32, bottom: i32) -> i32 {
-    (top << 8) | bottom
-}
-
-pub fn top_of(c: i32) -> i32 {
-    (c >> 8) & 255
-}
-
-pub fn bottom_of(c: i32) -> i32 {
-    c & 255
-}
 
 pub fn bob_size(v: &str) -> f32 {
     let f = v.parse::<f32>().unwrap_or(0.0);

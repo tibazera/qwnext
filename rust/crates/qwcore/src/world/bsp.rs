@@ -58,6 +58,7 @@ pub struct WorldTexture {
     pub height: u32,
     pub pixels: Vec<u8>,
     pub item: u32,
+    pub look: i32,
     pub picture: Picture,
 }
 
