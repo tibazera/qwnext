@@ -13,6 +13,17 @@ const CAPITALS: char = '\u{2061}';
 pub struct Words(pub HashMap<String, String>);
 
 impl Words {
+    pub fn parse(table: &str) -> Self {
+        Self(
+            table
+                .lines()
+                .filter(|line| !line.starts_with('#'))
+                .filter_map(|line| line.split_once(" = "))
+                .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                .collect(),
+        )
+    }
+
     /// `None`: as it is. While a value is still missing (`{{`), the mark stays for when it is in.
     pub fn shown<'a>(&'a self, text: &'a str) -> Option<Cow<'a, str>> {
         if let Some(name) = text.strip_prefix(NAME) {

@@ -93,7 +93,12 @@ unsafe extern "system" fn on_message(
     // The loader announces layers forced on by VK_LOADER_LAYERS_ENABLE; that is not a problem.
     let forced = kind == vk::DebugUtilsMessageTypeFlagsEXT::GENERAL
         && text.contains("VK_LOADER_LAYERS_ENABLE");
-    if !forced {
+    // Layers as old as 1.3.275 (Ubuntu 24.04) see no order between the draws of a pass and the resolve of its depth at its
+    // end; 1.4.350 accepts the same commands.
+    let resolve = text.contains("SYNC-HAZARD-READ-AFTER-WRITE")
+        && text.contains("pDepthAttachment")
+        && text.contains("during resolve with resolveMode");
+    if !forced && !resolve {
         count.fetch_add(1, Ordering::Relaxed);
         eprintln!("vulkan: {text}");
     }

@@ -1,7 +1,7 @@
 //! Quake config scripting: `$name` expansion, `if`, expressions, weapon selection, color runs,
 //! links, alias argument substitution, and `demo_jump_status` matching `src/client/script.cpp`.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::LazyLock};
 
 pub type Lookup<'a> = &'a dyn Fn(&str) -> Option<String>;
 pub type WeaponOrder = [i32; 10];
@@ -904,93 +904,16 @@ pub fn read_weapons(words: &[String], stats: &[i32; 32], order: &mut WeaponOrder
     true
 }
 
-/// Core ezQuake script/teamplay variable defaults recognised by `cfgimport`.
-pub fn core_script_defaults() -> BTreeMap<&'static str, &'static str> {
-    BTreeMap::from([
-        ("cl_chatmode", "2"),
-        ("msg_filter", "0"),
-        ("ignore_qizmo_spec", "0"),
-        ("log_readable", "1"),
-        ("scr_conspeed", "9999"),
-        ("con_textsize", "100"),
-        ("scr_textsize", "100"),
-        ("menu_textsize", "100"),
-        ("s_khz", "44"),
-        ("s_desiredsamples", "0"),
-        ("mvd_autotrack_lockteam", "0"),
-        ("cl_mvinset", "0"),
-        ("cl_mvinset_corner", "bottomright"),
-        ("cl_mvinset_size", "0.25"),
-        ("cl_mvdisplayhud", "1"),
-        ("cl_mvinsethud", "1"),
-        ("cl_mvinsetcrosshair", "0"),
-        ("m_hz", "0"),
-        ("gl_simpleitems_ours", "3"),
-        ("viewer_keys", "1"),
-        ("demo_mvdz", "0"),
-        ("gl_powerupshells_weapon", "1"),
-        ("m_forward", "1"),
-        ("freelook", "1"),
-        ("con_funchars_mode", "0"),
-        ("cl_sayfilter_sendboth", "0"),
-        ("scr_cursor_sensitivity", "1"),
-        ("menu_ingame", "1"),
-        ("mvd_status", "0"),
-        ("cl_hudswap", "0"),
-        ("r_tracker_images", "1"),
-        ("r_farclip", "16384"),
-        ("gl_simpleitems_orientation", "2"),
-        ("gl_flashblend", "0"),
-        ("r_bloom_tonemap", "0"),
-        ("cfg_folder", "game"),
-        ("con_completion_format", "4"),
-        ("scr_conback", "1"),
-        ("menu_sounds", "0.5"),
-        ("menu_sparks", "1"),
-        ("menu_color", "0 112 240"),
-        ("menu_pointer", "1"),
-        ("menu_league", "1"),
-        ("league_alert", "1"),
-        ("league_modes", "1on1"),
-        ("league_quick", "0"),
-        ("league_mode", "1on1"),
-        ("league_region", "sa"),
-        ("menu_player", "3"),
-        ("menu_player_ours", "1"),
-        ("r_texturecache", "1"),
-        ("tp_name_axe", "axe"),
-        ("tp_name_sg", "sg"),
-        ("tp_name_ssg", "ssg"),
-        ("tp_name_ng", "ng"),
-        ("tp_name_sng", "sng"),
-        ("tp_name_gl", "gl"),
-        ("tp_name_rl", "{&cf13rl&cfff}"),
-        ("tp_name_lg", "{&c2aalg&cfff}"),
-        ("tp_weapon_order", "78654321"),
-        ("tp_took", "default"),
-        ("tp_pickup", "default"),
-        ("tp_point", "default"),
-        ("tp_msgtriggers", "1"),
-        ("rate", "25000"),
-        ("cl_safeswitch", "0"),
-        ("cl_smartjump", "1"),
-        ("cl_socd", "0"),
-        ("cl_safestrafe", "0"),
-        ("cl_forwardspeed", "400"),
-        ("cl_backspeed", "400"),
-        ("cl_sidespeed", "400"),
-        ("cl_upspeed", "400"),
-        ("scr_viewsize", "100"),
-        ("v_contrast", "1"),
-        ("r_drawflat", "0"),
-        ("r_floorcolor", ""),
-        ("r_wallcolor", ""),
-        ("fx_amount", "1"),
-        ("fx_blood_color", ""),
-        ("fx_explosion_color", ""),
-        ("gl_weather_rain", "0"),
-        ("hud_team", "1"),
-    ])
+/// Every variable that a config may set and that is not a field of `Settings`, with its usual value.
+/// `defaults.txt` is the table of the C++ client, one "name value" a line; those of the HUD are in it too.
+pub fn script_defaults() -> &'static BTreeMap<&'static str, &'static str> {
+    static ALL: LazyLock<BTreeMap<&str, &str>> = LazyLock::new(|| {
+        include_str!("defaults.txt")
+            .lines()
+            .filter_map(|l| l.split_once(' '))
+            .collect()
+    });
+    &ALL
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -206,7 +206,7 @@ tab.play:hover { background-color: #00000000; decorator: none; transform: none; 
 tab.play.active { color: #ffffff; background-color: #00000000; decorator: ninepatch(frame-out, frame-in, 0.5); }
 tab.danger, tab.danger:hover { margin: 0 2dp; color: #ffd3a0; }
 tab.only { display: none; }
-nav.main { left: 50%; right: auto; margin-left: -360dp; top: 50%; margin-top: -290dp; width: 620dp; height: auto; display: block; }
+nav.main { z-index: 1; left: 50%; right: auto; margin-left: -360dp; top: 50%; margin-top: -290dp; width: 620dp; height: auto; display: block; }
 nav.main tab, nav.main tab.play { height: 62dp; line-height: 62dp; margin: 0; padding: 0 0 0 84dp; font-size: 50dp; text-align: left; decorator: none; position: relative; }
 nav.main tab.only { display: block; }
 nav.main tab.sub { display: none; }

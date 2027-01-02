@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use super::number::number_of;
 use crate::client::console::Console;
-use crate::client::script::{core_script_defaults, lower_name};
-use crate::client::settings::{LAST_COLOR, OWN_COLOR, Settings, safe_skin_name};
+use crate::client::script::{lower_name, script_defaults};
+use crate::client::settings::{LAST_COLOR, OWN_COLOR, RULESETS, Settings, safe_skin_name};
 
 const SAME: &[&str] = &[
     "cl_hudswap",
@@ -60,8 +60,6 @@ const FLAT_COLORS: &[&str] = &[
     "r_skycolor",
 ];
 
-const RULESETS: &[&str] = &["default", "smackdown", "thunderdome", "qcon"];
-
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CfgImport {
     pub commands: Vec<String>,
@@ -94,7 +92,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
     let mut flat_sky = false;
     let mut flat = Vec::new();
     let mut team: BTreeMap<String, String> = BTreeMap::new();
-    let defaults = core_script_defaults();
+    let defaults = script_defaults();
 
     // Collect alias names first so binds before their alias are recognized.
     let mut aliases = Vec::new();

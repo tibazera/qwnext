@@ -8,11 +8,19 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::client::console::Console;
-use crate::client::script::core_script_defaults;
+use crate::client::script::script_defaults;
 
 pub use super::looks::{LAST_COLOR, bottom_of, color_pair, top_of};
 pub const OWN_COLOR: i32 = 1 << 24;
 pub const PART_MARK: &str = "// QWNext, one part: ";
+pub const RULESETS: [&str; 6] = [
+    "default",
+    "smackdown",
+    "smackdrive",
+    "thunderdome",
+    "qcon",
+    "mtfl",
+];
 pub const COLOR_KEYS: [&str; 6] = [
     "r_watercolor",
     "r_slimecolor",
@@ -243,7 +251,7 @@ impl Default for Settings {
             gamma: 0.7,
             sensitivity: 3.0,
             language: "en".to_string(),
-            menu_theme: "cinematica".to_string(),
+            menu_theme: "qwleague".to_string(),
             ui_font: "DejaVu Sans".to_string(),
             team: String::new(),
             skin: String::new(),
@@ -280,7 +288,7 @@ impl Default for Settings {
             model_art: BTreeMap::new(),
             simple_items: false,
             simple_size: 16.0,
-            hud_style: "placas".to_string(),
+            hud_style: "arena".to_string(),
             charset: "off".to_string(),
             ruleset: "default".to_string(),
             water_alpha: 60,
@@ -1053,8 +1061,12 @@ impl Settings {
                 {
                     s.gfx_preset = value.to_string();
                 }
-                "ruleset" if matches!(value, "default" | "smackdown" | "thunderdome" | "qcon") => {
-                    s.ruleset = value.to_string();
+                "ruleset" if RULESETS.contains(&value) => s.ruleset = value.to_string(),
+                // Files from when it was a setting of its own.
+                "r_drawflat" => {
+                    if value == "1" {
+                        s.vars.set(key, value);
+                    }
                 }
                 "weapon_skin" => {
                     s.set_weapon_skin(value);
@@ -1143,7 +1155,7 @@ impl Settings {
                         }
                     } else if s.module.contains_key(key) {
                         s.set_module(key, value);
-                    } else if core_script_defaults().contains_key(key) && value.len() <= 4096 {
+                    } else if script_defaults().contains_key(key) && value.len() <= 4096 {
                         let t = value
                             .strip_prefix('"')
                             .and_then(|x| x.strip_suffix('"'))
@@ -1511,18 +1523,18 @@ impl Settings {
     }
 
     pub fn is_part(path: &Path) -> bool {
-        fs::read_to_string(path).is_ok_and(|text| text.starts_with(PART_MARK))
+        read_cfg(path).is_ok_and(|text| text.starts_with(PART_MARK))
     }
 
     pub fn load(path: &Path) -> Self {
-        match fs::read_to_string(path) {
+        match read_cfg(path) {
             Ok(text) => Self::parse(&text),
             Err(_) => Self::default(),
         }
     }
 
     pub fn load_over(path: &Path, under: &Self) -> Self {
-        let text = fs::read_to_string(path).unwrap_or_default();
+        let text = read_cfg(path).unwrap_or_default();
         if text.starts_with(PART_MARK) {
             Self::parse(&format!("{}{text}", under.serialize()))
         } else {
@@ -1537,7 +1549,7 @@ impl Settings {
         let tmp = path.with_extension(format!("cfg.{}.{}.tmp", std::process::id(), id));
         let ok = fs::File::create(&tmp)
             .and_then(|mut f| {
-                f.write_all(self.serialize().as_bytes())?;
+                f.write_all(&cfg_bytes(&self.serialize()))?;
                 f.sync_all()
             })
             .is_ok();
@@ -1553,9 +1565,58 @@ impl Settings {
     }
 }
 
+/// Quake's own letters, the golden ones among them, are single bytes that are no UTF-8. In here they are U+E000 and the byte,
+/// as ezQuake names them, and they go back to the file as they were.
+fn cfg_text(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        text += chunk.valid();
+        text.extend(
+            chunk
+                .invalid()
+                .iter()
+                .filter_map(|&b| char::from_u32(0xe000 + u32::from(b))),
+        );
+    }
+    text
+}
+fn cfg_bytes(text: &str) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len());
+    for c in text.chars() {
+        match u32::from(c) {
+            c @ 0xe080..=0xe0ff => bytes.push((c - 0xe000) as u8),
+            _ => bytes.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+        }
+    }
+    bytes
+}
+fn read_cfg(path: &Path) -> std::io::Result<String> {
+    fs::read(path).map(|bytes| cfg_text(&bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_of_quake_survive_a_config() {
+        let path = std::env::temp_dir().join(format!("qwnext-letters-{}.cfg", std::process::id()));
+        fs::write(
+            &path,
+            b"fov 117\nset cl_fakename \"\xd4\xf2\xe1 \xc3\xa9\"\n",
+        )
+        .unwrap();
+        let s = Settings::load(&path);
+        assert_eq!(s.fov, 117);
+        assert_eq!(
+            s.vars.get("cl_fakename"),
+            Some("\u{e0d4}\u{e0f2}\u{e0e1} \u{e9}")
+        );
+        assert!(s.save(&path));
+        let saved = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert!(saved.windows(6).any(|w| w == b"\xd4\xf2\xe1 \xc3\xa9"));
+    }
 
     #[test]
     fn round_trip_serialize_and_parse() {

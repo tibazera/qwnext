@@ -2,7 +2,7 @@ use qwcore::client::{
     cfgimport::import_ez_cfg,
     console::Console,
     number::{number_of, real_of},
-    script::{alias_arguments, core_script_defaults, fun_chars, fun_key, if_command},
+    script::{alias_arguments, fun_chars, fun_key, if_command, script_defaults},
     settings::Settings,
 };
 
@@ -170,7 +170,7 @@ fn art_migrations_and_hud_choices_round_trip() {
 }
 #[test]
 fn defaults_import_and_config_sections() {
-    let d = core_script_defaults();
+    let d = script_defaults();
     for (name, value) in [
         ("cl_chatmode", "2"),
         ("gl_simpleitems_ours", "3"),

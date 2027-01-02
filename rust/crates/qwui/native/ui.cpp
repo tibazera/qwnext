@@ -457,6 +457,20 @@ int32_t qwui_reveal(Ui* ui, uint32_t page, QwStr what) {
     if (e) e->ScrollIntoView(Rml::ScrollIntoViewOptions(Rml::ScrollAlignment::Nearest));
     return e != nullptr;
 }
+// The words of the rows below `what` stand in columns of this many dp; one too long for its own takes two.
+int32_t qwui_fit(Ui* ui, uint32_t page, QwStr what, float column) {
+    Rml::Element* e = ui->find(page, what);
+    if (!e) return 0;
+    ui->context->Update();
+    column *= ui->context->GetDensityIndependentPixelRatio();
+    Rml::ElementList words;
+    e->GetElementsByTagName(words, "sw");
+    for (Rml::Element* w : words) {
+        Rml::Element* chip = w->GetFirstChild();
+        if (chip && chip->GetTagName() == "chip") w->SetClass("two", chip->GetScrollWidth() > column - 8 + 0.5f || w->GetOffsetWidth() > column + 0.5f);
+    }
+    return 1;
+}
 int32_t qwui_box(Ui* ui, uint32_t page, QwStr what, QwBox* out) {
     Rml::Element* e = ui->find(page, what);
     if (!e || !e->IsVisible(true)) return 0;

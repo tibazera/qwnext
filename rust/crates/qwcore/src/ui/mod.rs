@@ -1,5 +1,7 @@
 //! What the pages are made of, apart from who lays them out and who draws them.
 
+pub mod minimap;
+pub mod netgraph;
 pub mod tint;
 pub mod words;
 

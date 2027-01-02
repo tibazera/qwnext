@@ -101,6 +101,7 @@ unsafe extern "C" {
     fn qwui_inner_of(ui: *mut Raw, page: u32, what: Str, give: Give, to: *mut c_void) -> i32;
     fn qwui_scroll(ui: *mut Raw, page: u32, what: Str, top: f32) -> i32;
     fn qwui_reveal(ui: *mut Raw, page: u32, what: Str) -> i32;
+    fn qwui_fit(ui: *mut Raw, page: u32, what: Str, column: f32) -> i32;
     fn qwui_box(ui: *mut Raw, page: u32, what: Str, out: *mut Place) -> i32;
     fn qwui_mouse(ui: *mut Raw, x: i32, y: i32);
     fn qwui_button(ui: *mut Raw, down: i32);
@@ -432,6 +433,12 @@ impl Ui {
     pub fn reveal(&mut self, page: Page, what: &str) -> bool {
         // SAFETY: see the top.
         unsafe { qwui_reveal(self.raw, page.0, what.into()) != 0 }
+    }
+
+    /// The words (`sw`) below `what` stand in columns of this many dp: one too long for its own gets the class "two".
+    pub fn fit(&mut self, page: Page, what: &str, column: f32) -> bool {
+        // SAFETY: see the top.
+        unsafe { qwui_fit(self.raw, page.0, what.into(), column) != 0 }
     }
 
     /// As of the last [`Self::render`]; `None` too when it cannot be seen.

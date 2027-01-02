@@ -338,6 +338,28 @@ tiro, no estilo clássico e no novo: a maior diferença entre elas é de 0,2% do
 `post` comparam os tamanhos e a sequência de deslocamentos do FSR 2 (8.624 linhas iguais), e `qwrender/tests/world.rs` desenha
 cada combinação com as camadas de validação. Com `QWNEXT_REQUIRE_TEMPORAL=1` o teste falha se o FSR 2 não estiver valendo.
 
+### Etapa 17 — Telas, HUDs, temas e minimapa (em andamento)
+
+Entregue:
+
+- `qwui::screens::Screens`: as cinco páginas (menu, HUD, console, visualizador e editor de HUD) ligadas aos dados, nos cinco temas e nos
+  dois idiomas. O cliente recebe os pedidos por `Client::request`; nada é aberto fora do programa.
+- Opções: `screens/choices.rs` é a tabela (linhas, seções, ajuda e ações de tecla), `screens/rows.rs` monta cada linha e
+  `screens/options.rs` a põe na página, mudando só o que mudou. `Screens::kit` (`Kit`) diz o que o PC e a pasta do jogo têm: resoluções,
+  monitores, placas, skins, miras, céus, pacotes de textura, charsets, armas e níveis. Chame `options` até dez vezes por segundo com a
+  página aberta e `release` quando o botão do mouse sobe.
+- `script_defaults` agora tem as 1.925 variáveis do cliente em C++ (`client/defaults.txt`), e não 83: as outras eram perdidas ao ler uma cfg
+  sem `set`. O tema e o HUD iniciais e os rulesets `smackdrive` e `mtfl` também estavam diferentes.
+- Uma cfg com as letras próprias do Quake (bytes que não são UTF-8) era lida como vazia. Agora elas viram U+E0xx na memória, como no
+  ezQuake, e voltam ao arquivo como eram.
+
+Conferência: `tools/compat/check_screens.py` compara cada linha, botão e comando com o próprio `screens.cpp` (alvo
+`qwnext-screens-reference`), com configurações sorteadas, buscas, inglês e português: 792 páginas e 26.386 linhas iguais. Precisa de placa de
+vídeo, por isso roda no PC e não no CI. `crates/qwui/tests/screens.rs` abre todas as páginas e clica e arrasta de verdade.
+
+Falta: lista de mapas da Home, páginas da League e do Speed Jump, avisos de versão, atualização e download, página do editor de HUD,
+console e fontes com charset, teclado do menu de palavras do tema Clássico, sons do menu, modelos 3D nas páginas e `check_ui.py` em todas.
+
 ### Etapa 20 — Regras do KTX e bots
 
 O KTX de verdade (`qwprogs.dll` ou `qwprogs.so`) roda dentro de `qwserver`, com os bots dele, e a partida é a mesma do ezquakesv.

@@ -40,7 +40,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 14 | Backend de interface e fontes | 05, 11, 12 | Concluída | @tibazera | Direto em `rust`; 24 páginas iguais às do C++ em 1920x1080 por `check_ui.py`; [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53265204615) |
 | 15 | CSQC: builtins e integração do cliente | 09, 13 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 1.358 quadros iguais aos do C++ com os módulos reais do KTX (`check_csqc_client.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53314930187) |
 | 16 | Iluminação, efeitos e pós-processamento | 13 | Em andamento | @tibazera (com Codex) | `rust-etapa-16` |
-| 17 | Telas, HUDs, temas e minimapa | 07, 14 | Em andamento | @tibazera (com Codex) | `rust-etapa-17` |
+| 17 | Telas, HUDs, temas e minimapa (o que falta está em `docs/modulos/rust.md`) | 07, 14 | Em andamento | @tibazera (com Codex) | `rust-etapa-17` |
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
 | 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Concluída | @tibazera (com Codex) | Física, monstros, visão, sons e pacotes iguais aos do ezquakesv, conferidos passo a passo contra ele (`check_server.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53268347247) |
 | 20 | Jogo local, regras KTX e bots | 19 | Concluída | @tibazera | Direto em `rust`; o KTX de verdade, com bots, igual ao ezquakesv passo a passo (`check_ktx.py`); [CI Windows/Linux](https://github.com/tibazera/qwnext/actions/runs/53314356164) |

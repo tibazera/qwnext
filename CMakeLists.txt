@@ -152,6 +152,8 @@ if(Vulkan_FOUND AND Vulkan_GLSLANG_VALIDATOR_EXECUTABLE)
   target_include_directories(qwrender SYSTEM PRIVATE ${rmlui_SOURCE_DIR}/Source/Core/FontEngineDefault)  # charset.cpp extends its engine
   add_executable(qwnext-view src/app/view.cpp)
   target_link_libraries(qwnext-view PRIVATE qwrender)
+  add_executable(qwnext-screens-reference EXCLUDE_FROM_ALL tools/compat/screens.cpp)  # includes screens.cpp: its rows are its own
+  target_link_libraries(qwnext-screens-reference PRIVATE qwrender)
   # Windowed client: needs SDL3. Windows: built into the program, so that no DLL has to go along; elsewhere the system's.
   if(WIN32)
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
