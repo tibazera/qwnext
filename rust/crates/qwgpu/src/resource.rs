@@ -8,7 +8,7 @@ use crate::memory::{Ask, Life, Place};
 use crate::{Error, Named, Result, vk};
 
 pub(crate) struct Raw<T: Copy> {
-    gpu: Arc<Inner>,
+    pub(crate) gpu: Arc<Inner>,
     pub raw: T,
     place: Option<Place>,
     life: Life,

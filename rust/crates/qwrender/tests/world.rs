@@ -203,6 +203,97 @@ fn draws_a_room() {
         rows: first..last,
     };
     assert_eq!(shot(&look, &[], 1, Some(lit))(60, 5), [0; 3]);
+
+    use qwcore::client::{
+        camera::{Kind, SplitLook},
+        effects::FxParticle,
+        particles::Particle,
+    };
+    let views = [&pane, &blue].map(|e| CameraView {
+        camera: Camera::default(),
+        entities: std::slice::from_ref(e),
+    });
+    let spark = FxParticle {
+        org: [20., 0., 0.],
+        size0: 6.,
+        size1: 6.,
+        ..Default::default()
+    };
+    let dot = Particle {
+        org: [16., 0., 0.],
+        color: 3,
+        ..Default::default()
+    };
+    for (scale, fsr, fxaa, bloom, samples, n) in [
+        (100, 0, false, 0., 1, 1),
+        (67, 1, true, 0.55, 1, 1),
+        (67, 2, true, 0.55, 1, 1),
+        (100, 3, false, 0., 1, 1),
+        (150, 0, false, 0.55, 4, 2),
+        (100, 0, true, 0., 1, 2),
+    ] {
+        let mut screen = r
+            .screen(
+                [128, 128],
+                Post {
+                    scale,
+                    fsr,
+                    fxaa,
+                    samples,
+                    ..Default::default()
+                },
+                bloom > 0.,
+            )
+            .unwrap();
+        let look = Look {
+            bloom,
+            refraction: 2,
+            model_outline: 2.,
+            ..clear
+        };
+        let split = SplitLook {
+            kind: if samples > 1 {
+                Kind::Beside
+            } else {
+                Kind::Small
+            },
+            ..Default::default()
+        };
+        let mut pictures = Vec::new();
+        for i in 0..4 {
+            let mut cmd = Commands::new(&gpu).unwrap();
+            let effects = EffectsFrame {
+                classic: if i == 1 { &[dot] } else { &[] },
+                new: if i == 2 { &[spark] } else { &[] },
+                clock: if i == 3 { 2. } else { 0.1 },
+                clear: false,
+            };
+            let image = screen
+                .render(
+                    &mut r,
+                    &mut cmd,
+                    0,
+                    &look,
+                    &Dynamic::default(),
+                    None,
+                    &views[..n],
+                    &split,
+                    &effects,
+                )
+                .unwrap();
+            let shot = screenshot(&gpu, &mut cmd, image).unwrap();
+            gpu.wait(cmd.submit().unwrap()).unwrap();
+            pictures.push(shot.read(0, 128 * 128 * 4).unwrap());
+        }
+        assert!(pictures[0] != pictures[1], "classic {scale}");
+        assert!(pictures[0] != pictures[2], "spark {scale}");
+        if fsr >= 2 && std::env::var_os("QWNEXT_REQUIRE_TEMPORAL").is_some() {
+            assert!(screen.temporal_active());
+        }
+        if !screen.temporal_active() {
+            assert!(pictures[0] == pictures[3], "expired {scale}");
+        }
+    }
     gpu.settle().unwrap();
     assert_eq!(gpu.validation_messages(), 0);
 }

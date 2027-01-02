@@ -27,6 +27,23 @@ SCENES = {
     "models": ["maps/dm3.bsp", "200 -200 100", "5 45 0", [
         "--model", "progs/soldier.mdl", "330", "-130", "90", "200", "17", "--model", "progs/ogre.mdl", "300", "-30", "90", "250", "3",
         "--model", "maps/b_bh25.bsp", "340", "-180", "60", "45", "0"]],
+    "bloom": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--bloom"]],
+    "bloom, samples": ["maps/dm2.bsp", "1700 -930 90", "35 -45 10", ["--bloom", "--msaa", "4"]],
+    "sharp at 67": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--scale", "67", "--fsr", "1"]],
+    "plain at 50": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--scale", "50"]],
+    "at 150": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--scale", "150", "--bloom"]],
+    "over time at 67": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--scale", "67", "--fsr", "2", "--frames", "24", "--pan", "0.2"]],
+    "over time at 100": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--fsr", "2", "--frames", "24"]],
+    "bent water": ["maps/dm3.bsp", "1400 150 -100", "35 40 0", ["--water", "0.6", "--refraction", "1", "--time", "3"]],
+    "mirror water": ["maps/dm3.bsp", "1400 150 -100", "35 40 0", ["--water", "0.6", "--refraction", "2", "--time", "3"]],
+    "shadows": ["maps/dm3.bsp", "200 -200 100", "25 45 0", ["--shadows", "3", "--model", "progs/soldier.mdl", "330", "-130", "90", "200", "17"]],
+    "flames": ["maps/start.bsp", "544 288 60", "0 90 0", ["--fx", "--time", "2"]],
+} | {
+    f"{'new' if more else 'old'} {name}": ["maps/dm3.bsp", "200 -200 100", "5 45 0", ["--te", str(kind), str(age), "--time", "5", *more]]
+    for more in ([], ["--fx"])
+    for name, kind, age in (("gunshot", 2, 0.1), ("explosion", 3, 0.15), ("blood", 12, 0.1), ("teleport", 11, 0.1), ("rocket trail", 100, 0.02), ("grenade trail", 101, 0.02),
+                            ("lightning", 102, 0.02))
+    if more or kind < 100
 }
 
 

@@ -16,6 +16,8 @@ mod device;
 mod memory;
 mod pipeline;
 mod resource;
+mod temporal;
+pub use temporal::{Temporal, TemporalFrame};
 mod upload;
 mod window;
 

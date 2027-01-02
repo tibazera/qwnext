@@ -17,6 +17,7 @@ pub enum Use {
     Sampled,
     ColorTarget,
     DepthTarget,
+    DepthRead,
     ComputeTarget,
     /// Of the window.
     Shown,
@@ -46,6 +47,11 @@ impl Use {
                 L::COLOR_ATTACHMENT_OPTIMAL,
             ),
             // the color stage too: there the depth of a pass with samples is resolved
+            Self::DepthRead => (
+                S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS | S::FRAGMENT_SHADER,
+                A::DEPTH_STENCIL_ATTACHMENT_READ | A::SHADER_SAMPLED_READ,
+                L::DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+            ),
             Self::DepthTarget => (
                 S::EARLY_FRAGMENT_TESTS | S::LATE_FRAGMENT_TESTS | S::COLOR_ATTACHMENT_OUTPUT,
                 A::DEPTH_STENCIL_ATTACHMENT_READ
@@ -89,10 +95,10 @@ impl Rect {
 
 /// One recording. Dropped without [`Commands::submit`], the card never sees it.
 pub struct Commands {
-    gpu: Gpu,
+    pub(crate) gpu: Gpu,
     number: u64,
     recorder: Option<Recorder>,
-    cmd: vk::CommandBuffer,
+    pub(crate) cmd: vk::CommandBuffer,
 }
 
 // SAFETY notes: in all of this file `cmd` is a recording that this value alone writes (`&mut self`), begun in `new` and
@@ -465,6 +471,25 @@ impl Commands {
 
     /// Draws into pictures that are `ColorTarget` and `DepthTarget`, all of one size.
     pub fn draw(&mut self, pass: &Pass<'_>) -> Result<Drawing<'_>> {
+        self.start(pass, false)
+    }
+
+    /// The depth is in DepthRead, shared with a fragment shader.
+    pub fn draw_read_depth(&mut self, pass: &Pass<'_>) -> Result<Drawing<'_>> {
+        if !matches!(
+            pass.depth,
+            Some(Depth {
+                load: Load::Keep,
+                resolve: None,
+                ..
+            })
+        ) {
+            return Err(Error::Invalid("read-only depth"));
+        }
+        self.start(pass, true)
+    }
+
+    fn start(&mut self, pass: &Pass<'_>, read_only: bool) -> Result<Drawing<'_>> {
         let first = pass.colors.first().map(|c| c.image);
         let first = first.or(pass.depth.as_ref().map(|d| d.image));
         let size = first.ok_or(Error::Invalid("pass without pictures"))?.desc();
@@ -517,7 +542,11 @@ impl Commands {
             .collect();
         let depth = pass.depth.as_ref().map(|d| {
             let (op, depth) = d.load.is(1.0);
-            let layout = vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+            let layout = if read_only {
+                vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL
+            } else {
+                vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+            };
             attach(
                 d.image,
                 d.resolve,
@@ -525,7 +554,11 @@ impl Commands {
                 vk::ResolveModeFlags::SAMPLE_ZERO,
             )
             .load_op(op)
-            .store_op(store(d.keep))
+            .store_op(if read_only {
+                vk::AttachmentStoreOp::NONE
+            } else {
+                store(d.keep)
+            })
             .clear_value(vk::ClearValue {
                 depth_stencil: vk::ClearDepthStencilValue { depth, stencil: 0 },
             })
@@ -544,6 +577,7 @@ impl Commands {
         // SAFETY: see above; the pictures have one size and as many samples. `Drawing` ends the pass.
         unsafe { self.gpu.0.raw.cmd_begin_rendering(self.cmd, &info) };
         let mut drawing = Drawing {
+            read_only,
             colors: pass.colors.iter().map(|c| c.image.desc().format).collect(),
             depth: pass.depth.as_ref().map(|d| d.image.desc().format),
             size: (width, height),
@@ -662,6 +696,7 @@ pub struct Drawing<'a> {
     depth: Option<vk::Format>,
     size: (u32, u32),
     samples: u32,
+    read_only: bool,
     pipeline: Option<Pipeline>,
     sets: u32, // a bit for each that is bound
     pushed: bool,
@@ -672,6 +707,36 @@ pub struct Drawing<'a> {
 impl Drawing<'_> {
     fn device(&self) -> &ash::Device {
         &self.commands.gpu.0.raw
+    }
+
+    /// Start an inset view over a previous one.
+    pub fn clear_view(&mut self, rect: Rect) -> Result<()> {
+        if self.colors.is_empty() || self.depth.is_none() || self.read_only {
+            return Err(Error::Invalid("inset without color and writable depth"));
+        }
+        self.scissor(rect)?;
+        let clear = [
+            vk::ClearAttachment::default()
+                .aspect_mask(vk::ImageAspectFlags::COLOR)
+                .clear_value(vk::ClearValue {
+                    color: vk::ClearColorValue { float32: [0.; 4] },
+                }),
+            vk::ClearAttachment::default()
+                .aspect_mask(vk::ImageAspectFlags::DEPTH)
+                .clear_value(vk::ClearValue {
+                    depth_stencil: vk::ClearDepthStencilValue {
+                        depth: 1.,
+                        stencil: 0,
+                    },
+                }),
+        ];
+        let at = [vk::ClearRect::default().rect(area(rect)).layer_count(1)];
+        // SAFETY: both attachments exist and scissor checked the rectangle against this pass.
+        unsafe {
+            self.device()
+                .cmd_clear_attachments(self.commands.cmd, &clear, &at)
+        };
+        Ok(())
     }
 
     pub fn pipeline(&mut self, pipeline: &Pipeline) -> Result<()> {
@@ -711,7 +776,7 @@ impl Drawing<'_> {
         unsafe {
             let device = self.device();
             device.cmd_set_depth_test_enable(cmd, test != DepthTest::None);
-            device.cmd_set_depth_write_enable(cmd, test == DepthTest::Write);
+            device.cmd_set_depth_write_enable(cmd, !self.read_only && test == DepthTest::Write);
             device.cmd_set_depth_compare_op(cmd, compare);
         }
     }

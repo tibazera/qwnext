@@ -1,5 +1,7 @@
 //! A frame of the world.
 
+mod particles;
+pub(crate) mod post;
 use std::ops::Range;
 
 use qwcore::client::camera::{Camera, Mat4, mul, view_projection};
@@ -132,6 +134,7 @@ struct Now {
     pipelines: usize,
     look: Look,
     lights: Vec<Light>,
+    jitter: [f32; 2],
 }
 
 fn samplers(gpu: &Gpu, f: &Filter) -> Result<[Sampler; 2]> {
@@ -159,7 +162,12 @@ pub(crate) fn words(bytes: &[u8]) -> Vec<u32> {
 
 macro_rules! shader {
     ($name:literal) => {
-        &$crate::draw::words(include_bytes!(concat!("../shaders/", $name, ".spv")))
+        &$crate::draw::words(include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/shaders/",
+            $name,
+            ".spv"
+        )))
     };
 }
 pub(crate) use shader;
@@ -240,7 +248,7 @@ fn uniforms(look: &Look, hdr: bool, now: &Dynamic<'_>) -> [u8; UNIFORMS] {
         sky,
         shadows.len() as f32,
         look.caustics,
-        0.0, // what water mirrors: with the refraction
+        f32::from(look.refraction > 1),
         look.shadow_dark,
     ]);
     for (i, l) in lights.iter().enumerate() {
@@ -407,16 +415,7 @@ impl Renderer {
     }
 
     fn make_pipelines(&self, format: vk::Format, samples: u32) -> Result<Pipelines> {
-        let corner = |parts| VertexBuffer {
-            stride: VERTEX as u32,
-            per_instance: false,
-            parts,
-        };
-        let (two, three) = (vk::Format::R32G32_SFLOAT, vk::Format::R32G32B32_SFLOAT);
-        let vertices = [
-            corner(vec![(0, three, 0), (1, two, 12), (2, two, 20)]),
-            corner(vec![(3, three, 0)]),
-        ];
+        let vertices = world_vertices();
         let make = |fragment: &[u32], variant, blend, test| {
             Pipeline::new(
                 &self.gpu,
@@ -499,6 +498,7 @@ impl Renderer {
         if let (Some(lit), Some(placed)) = (lit, &self.world) {
             update_light(&self.gpu, commands, frame, &placed.world.lightmap, &lit)?;
         }
+        self.now.jitter = [0.; 2];
         self.now.slot = slot;
         self.now.pipelines = pipelines;
         self.now.look = *look;
@@ -509,30 +509,47 @@ impl Renderer {
 
     /// Inside a pass whose depth starts at 1. Before any map there is nothing to draw.
     pub fn draw(&self, d: &mut Drawing<'_>, view: &View<'_>) -> Result<()> {
+        if let Some(mut scene) = self.scene(view) {
+            scene.solid(d)?;
+            scene.finish(d, None)?;
+        }
+        Ok(())
+    }
+
+    fn scene<'a>(&'a self, view: &'a View<'a>) -> Option<Scene<'a>> {
         let (Some(placed), Some(pipelines)) = (&self.world, self.pipelines.get(self.now.pipelines))
         else {
-            return Ok(());
+            return None;
         };
         let c = &view.camera;
-        let r = view.part;
-        d.viewport(r, 0.0, 1.0)?;
-        d.scissor(r)?;
+
         let mut push = Push([0; 32]);
         push.set(Push::EYE, c.origin);
         push.set(Push::TIME, [c.time]);
-        Scene {
+        Some(Scene {
             r: self,
             look: &self.now.look,
             p: pipelines,
             world: placed,
             uniforms: &self.frames[self.now.slot].bindings,
             view,
-            eye: view_projection(c, r.width as f32 / r.height as f32),
+            eye: self.clip(view),
             push,
             water_left: false,
             sky_left: false,
+        })
+    }
+
+    fn clip(&self, v: &View<'_>) -> Mat4 {
+        let mut m = view_projection(&v.camera, v.part.width as f32 / v.part.height as f32);
+        if self.now.jitter != [0.; 2] {
+            for c in m.as_chunks_mut::<4>().0 {
+                for k in 0..2 {
+                    c[k] += self.now.jitter[k] * c[3]
+                }
+            }
         }
-        .draw(d)
+        m
     }
 }
 
@@ -603,7 +620,9 @@ fn both(d: &mut Drawing<'_>, b: &Buffer, now: u64, before: u64) -> Result<()> {
 }
 
 impl<'a> Scene<'a> {
-    fn draw(mut self, d: &mut Drawing<'_>) -> Result<()> {
+    fn solid(&mut self, d: &mut Drawing<'_>) -> Result<()> {
+        d.viewport(self.view.part, 0., 1.)?;
+        d.scissor(self.view.part)?;
         set(d, &self.p.plain, DepthTest::Write)?;
         d.cull(Cull::None);
         d.bind(0, &self.world.surfaces[0])?;
@@ -626,8 +645,24 @@ impl<'a> Scene<'a> {
         if self.sky_left {
             self.sky(d)?;
         }
+        Ok(())
+    }
+
+    fn finish(
+        &mut self,
+        d: &mut Drawing<'_>,
+        under: Option<(&Pipeline, &Bindings, &Bindings)>,
+    ) -> Result<()> {
         if self.water_left {
-            set(d, &self.p.water, DepthTest::Read)?;
+            if let Some((pipe, color, depth)) = under {
+                set(d, pipe, DepthTest::Read)?;
+                d.bind(1, color)?;
+                d.bind(2, self.uniforms)?;
+                d.bind(3, depth)?;
+                self.map_buffers(d)?;
+            } else {
+                set(d, &self.p.water, DepthTest::Read)?;
+            }
             d.cull(BACK); // the map holds each surface twice, once per side: the near one
             self.push.set(Push::LERP, [0.0]);
             self.push.set(Push::TINT, [0.0; 3]);
@@ -639,6 +674,7 @@ impl<'a> Scene<'a> {
         let through = |e: &Entity| matches!(e.thing, Thing::Model(_)) && e.alpha < 1.0;
         if self.view.entities.iter().any(through) {
             set(d, &self.p.water, DepthTest::Read)?;
+            d.bind(1, &self.world.lightmap)?;
             self.models(d, true)?;
         }
         Ok(())
@@ -1002,4 +1038,17 @@ impl<'a> Scene<'a> {
         d.bind(1, &self.world.lightmap)?;
         set(d, &self.p.plain, DepthTest::Write)
     }
+}
+
+fn world_vertices() -> [VertexBuffer; 2] {
+    let corner = |parts| VertexBuffer {
+        stride: VERTEX as u32,
+        per_instance: false,
+        parts,
+    };
+    let (two, three) = (vk::Format::R32G32_SFLOAT, vk::Format::R32G32B32_SFLOAT);
+    [
+        corner(vec![(0, three, 0), (1, two, 12), (2, two, 20)]),
+        corner(vec![(3, three, 0)]),
+    ]
 }

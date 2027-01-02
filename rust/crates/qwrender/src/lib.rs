@@ -9,6 +9,7 @@ mod flat;
 mod stage;
 
 pub use assets::{Assets, Files, LightOptions, Options};
+pub use draw::post::{CameraView, EffectsFrame, Post, Screen, jitter, screenshot};
 pub use draw::{Dynamic, Lit, PicturePart, Renderer, View};
 pub use flat::Flats;
 pub use stage::{Model, World, picture, texture};
@@ -195,6 +196,7 @@ pub struct Look {
     pub flat_style: FlatStyle,
     /// How opaque QWNext's own water is, 0 = Quake's.
     pub water: f32,
+    pub refraction: u8,
     /// Liquids in one color.
     pub fast_liquids: bool,
     /// Pixels around models that have an outline.
@@ -224,6 +226,7 @@ impl Default for Look {
             walls: None,
             flat_style: FlatStyle::Plain,
             water: 0.0,
+            refraction: 0,
             fast_liquids: false,
             model_outline: 0.0,
             world_outline: 0.0,

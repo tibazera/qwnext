@@ -61,6 +61,7 @@ impl SetLayout {
 
 pub enum Binding<'a> {
     Texture(&'a Image, &'a Sampler),
+    Depth(&'a Image, &'a Sampler),
     /// From here, so many bytes.
     Uniforms(&'a Buffer, u64, u64),
     Storage(&'a Buffer, u64, u64),
@@ -89,7 +90,7 @@ impl Bindings {
             && bindings.iter().zip(&*layout.slots).all(|(b, s)| {
                 matches!(
                     (b, s),
-                    (Binding::Texture(..), Slot::Texture)
+                    (Binding::Texture(..) | Binding::Depth(..), Slot::Texture)
                         | (Binding::Uniforms(..), Slot::Uniforms)
                         | (Binding::Storage(..), Slot::Storage)
                         | (Binding::Target(..), Slot::Target)
@@ -107,11 +108,15 @@ impl Bindings {
                 vk::DescriptorImageInfo::default(),
             );
             match *b {
-                Binding::Texture(picture, sampler) => {
+                Binding::Texture(picture, sampler) | Binding::Depth(picture, sampler) => {
                     image = image
                         .image_view(picture.0.view.raw)
                         .sampler(sampler.0.raw)
-                        .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+                        .image_layout(if matches!(b, Binding::Depth(..)) {
+                            vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL
+                        } else {
+                            vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL
+                        });
                     held.push(Held::Image(picture.clone()));
                     held.push(Held::Sampler(sampler.clone()));
                 }

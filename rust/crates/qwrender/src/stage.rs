@@ -14,7 +14,7 @@ const RGBA: vk::Format = vk::Format::R8G8B8A8_UNORM;
 /// Position, texture, lightmap (of a model: its packed normal).
 pub(crate) const VERTEX: usize = 28;
 
-fn put(out: &mut Vec<u8>, pos: [f32; 3], st: [f32; 2], lm: [f32; 2]) {
+pub(crate) fn put(out: &mut Vec<u8>, pos: [f32; 3], st: [f32; 2], lm: [f32; 2]) {
     for v in pos.into_iter().chain(st).chain(lm) {
         out.extend_from_slice(&v.to_le_bytes());
     }
@@ -172,6 +172,7 @@ pub(crate) struct Lines {
 
 /// A map on the card.
 pub struct World {
+    pub(crate) palette: [u8; 768],
     pub(crate) surfaces: Vec<Surface>,
     pub(crate) lightmap: Image,
     pub(crate) vertices: Buffer,
@@ -311,6 +312,7 @@ impl World {
             put(&mut bytes, v.pos, v.st, lm);
         }
         Ok(Self {
+            palette: *palette,
             surfaces,
             lightmap,
             vertices: buffer(

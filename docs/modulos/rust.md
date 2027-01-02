@@ -280,7 +280,7 @@ python tools/compat/check_view.py --reference qwnext-view --candidate rust/targe
 QWNEXT_GAME=PASTA cargo test -p qwrender -- --ignored
 ```
 
-Fica para outras etapas: refração, partículas na tela, bloom, FXAA, FSR e jitter (16); o museu e suas placas (16).
+Refração, partículas na tela, bloom, FXAA e FSR estão na etapa 16; o museu e suas placas ficam para a 18.
 
 ### Etapa 14 — Interface e fontes
 
@@ -307,6 +307,36 @@ python tools/compat/check_ui.py --reference qwnext-view --candidate rust/target/
 
 Fica para a etapa 17: modelos 3D dentro das páginas (profundidade no `Overlay`), imagens lidas antes em outra thread e o texto
 desenhado sem página (`font.cpp`).
+
+### Etapa 16 — Iluminação, efeitos e pós-processamento
+
+`Renderer::screen(tamanho, Post, bloom)` cria uma `Screen`, dona de todas as imagens intermediárias; `Screen::render` grava o
+quadro inteiro e devolve a imagem pronta para o HUD. `Post` corresponde às opções `renderscale` (25 a 200), `r_fsr` (0 a 3),
+`vid_framebuffer_fxaa`, `r_bloom_tonemap` e `r_msaa`. `Look` leva o que muda sem recriar nada: bloom, refração, água, contornos.
+
+Ordem de um quadro: mapa e modelos, água (com refração ela lê uma cópia do que já foi desenhado), partículas clássicas,
+partículas novas, bloom, e então FSR 2 (quando vale) ou FXAA, FSR 1 e ampliação.
+
+Contratos:
+
+- Um efeito desligado não cria imagem nem pipeline. Mudar tamanho, `Post` ou ligar e desligar o bloom pede outra `Screen`.
+- `render` recebe de uma a quatro câmeras; com mais de uma, `SplitLook` diz como a tela se divide. O FSR 2 só vale com uma.
+- As partículas novas ficam num anel de 32.768 na memória da placa: só as que nasceram no quadro são escritas, e um lugar só é
+  reusado quando nenhum quadro em andamento o lê. Sobrando partículas, as novas são descartadas, nunca as que já aparecem.
+- `screenshot` copia a imagem final para memória legível; serve para capturas e para os testes.
+
+**FSR 2.** O código da AMD é o mesmo do cliente C++ (`src/render/fsr2`), compilado por `qwgpu/build.rs` com CMake quando existe o
+Vulkan SDK (`VULKAN_SDK`). Sem ele o crate compila igual, e `r_fsr 2` e `3` passam para o FSR 1. `Screen::temporal_active` diz
+qual dos dois está valendo. Os pacotes oficiais (etapa 22) precisam ser feitos com o SDK.
+
+**DLSS fica de fora.** No cliente C++ ele só existe num build à parte (`QWNEXT_STREAMLINE`), porque a biblioteca da NVIDIA é
+fechada e não entra neste repositório. Aqui `r_fsr 3` vale como 2, o que o C++ também faz onde não há DLSS.
+
+Evidência: `tools/compat/check_view.py` passou a desenhar 42 vistas, e todas ficam dentro do limite. As 22 novas cobrem bloom,
+escalas de 50, 67 e 150%, FSR 1, FSR 2 depois de 24 quadros (também virando a câmera), refração, sombras, chamas e cada efeito de
+tiro, no estilo clássico e no novo: a maior diferença entre elas é de 0,2% dos pontos. Na CI, `tools/compat/post.cpp` e o exemplo
+`post` comparam os tamanhos e a sequência de deslocamentos do FSR 2 (8.624 linhas iguais), e `qwrender/tests/world.rs` desenha
+cada combinação com as camadas de validação. Com `QWNEXT_REQUIRE_TEMPORAL=1` o teste falha se o FSR 2 não estiver valendo.
 
 ### Etapa 20 — Regras do KTX e bots
 

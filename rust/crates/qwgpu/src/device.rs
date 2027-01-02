@@ -25,6 +25,8 @@ pub struct Ticket(pub(crate) u64);
 
 /// What is destroyed once the card is done with it.
 pub(crate) enum Garbage {
+    #[cfg(fsr2)]
+    Temporal(usize),
     Buffer(vk::Buffer, Option<Place>, Life),
     Image(vk::Image, Option<Place>, Life),
     View(vk::ImageView),
@@ -614,6 +616,10 @@ impl Inner {
         // no recording uses. Memory goes after the buffer or image in it.
         unsafe {
             match garbage {
+                #[cfg(fsr2)]
+                Garbage::Temporal(handle) => {
+                    crate::temporal::qw_destroy_temporal(handle as *mut c_void)
+                }
                 Garbage::Buffer(raw, place, life) => {
                     self.raw.destroy_buffer(raw, None);
                     self.free(place, life);
