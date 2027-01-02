@@ -33,8 +33,8 @@ struct Peer {
     download: Option<(Arc<[u8]>, usize)>,
 }
 /// In-memory datagram endpoint. Only the embedding application can publish files.
-pub struct Host {
-    pub server: Server,
+pub struct Host<G = Code> {
+    pub server: Server<G>,
     peers: Vec<Option<Peer>>,
     changed: [bool; 32],
     challenges: VecDeque<(Addr, i32, f64)>,
@@ -83,8 +83,8 @@ fn clean(info: &[u8]) -> Result<Vec<u8>> {
     }
     Ok(out)
 }
-impl Host {
-    pub fn new(server: Server) -> Self {
+impl<G: Game> Host<G> {
+    pub fn new(server: Server<G>) -> Self {
         Self {
             server,
             peers: (0..32).map(|_| None).collect(),
@@ -257,7 +257,7 @@ impl Host {
         let Server { vm: v, world: w } = &mut self.server;
         let e = i as i32 + 1;
         let result = if w.active[i] {
-            physics::about(v, w, e, w.n.disconnect)
+            physics::about(v, w, e, Call::Disconnect)
         } else {
             Ok(())
         };
@@ -455,7 +455,7 @@ fn list(b: &mut Writer, op: u8, items: &[Vec<u8>], start: usize) -> usize {
     b.u8(next as u8);
     next
 }
-impl Host {
+impl<G: Game> Host<G> {
     fn command(&mut self, i: usize, p: &mut Peer, text: &str) -> Result<()> {
         let mut args = text.split_whitespace();
         let cmd = args.next().unwrap_or_default();
@@ -591,7 +591,7 @@ impl Host {
                     }
                 }
             }
-            (Stage::Active, "kill") => physics::about(v, w, e, w.n.kill)?,
+            (Stage::Active, "kill") => physics::about(v, w, e, Call::Kill)?,
             (_, "new" | "soundlist" | "modellist" | "prespawn" | "spawn" | "begin") => {
                 return Err(error("invalid signon order"));
             }

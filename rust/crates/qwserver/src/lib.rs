@@ -9,20 +9,22 @@ use qwcore::{
 };
 
 type Result<T> = std::result::Result<T, VmError>;
-type Game = Vm<World>;
+type Code = Vm<World>;
 const CLIENTS: i32 = 32;
 fn error(s: &str) -> VmError {
     VmError(s.into())
 }
 
-pub struct Server {
-    pub vm: Vm<World>,
+pub struct Server<G = Code> {
+    pub vm: G,
     pub world: World,
 }
 mod net;
 pub use net::Host;
 mod area;
 mod builtins;
+mod game;
+pub use game::{Call, Game};
 mod monsters;
 mod offsets;
 mod physics;
@@ -119,7 +121,7 @@ impl World {
         Ok(())
     }
 }
-fn precache(vm: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
+fn precache(vm: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
     let w = &mut ctx.host;
     let name = vm.s(arg(0))?;
     if !w.loading || name.is_empty() || name.len() >= 64 {
@@ -156,7 +158,7 @@ fn baseline(s: &Entity) -> Vec<u8> {
     }
     b.bytes
 }
-fn entity(v: &Game, e: i32) -> Result<Entity> {
+fn entity(v: &impl Game, e: i32) -> Result<Entity> {
     Ok(Entity {
         number: e as usize,
         model: v.ef(e, v.field(b"modelindex"))? as i32,
@@ -195,7 +197,7 @@ fn token<'a>(s: &mut &'a str) -> Result<&'a str> {
     *s = tail;
     Ok(word)
 }
-fn parse_entity(v: &mut Game, e: i32, s: &mut &str) -> Result<()> {
+fn parse_entity(v: &mut Code, e: i32, s: &mut &str) -> Result<()> {
     loop {
         let key = token(s)?.trim_end();
         if key == "}" {
@@ -238,8 +240,9 @@ fn parse_entity(v: &mut Game, e: i32, s: &mut &str) -> Result<()> {
         }
     }
 }
-impl Server {
-    pub fn spawn(map: &str, bsp: &[u8], progs: &[u8]) -> Result<Self> {
+impl World {
+    /// The map before the rules put anything in it, and the text that says what.
+    fn open(map: &str, bsp: &[u8]) -> Result<(Self, String)> {
         if map.is_empty()
             || map.len() > 54
             || !map
@@ -260,7 +263,7 @@ impl Server {
             .filter(|l| l.len() <= 4 << 20)
             .ok_or_else(|| error("bad entities"))?;
         let text = String::from_utf8_lossy(lump);
-        let mut s = text.split('\0').next().unwrap_or_default();
+        let text = text.split('\0').next().unwrap_or_default().to_owned();
         let mut models = vec![vec![], format!("maps/{map}.bsp").into_bytes()];
         if collision.models() > 255 {
             return Err(error("too many models"));
@@ -270,7 +273,7 @@ impl Server {
         }
         let mut serverinfo = br"\hostname\QWNext\maxclients\32\deathmatch\1".to_vec();
         info::set_key(&mut serverinfo, b"map", map.as_bytes());
-        let mut w = World {
+        let w = Self {
             active: [false; 32],
             safe_strafe: 0,
             movevars: [800., 100., 320., 500., 10., 10., 10., 4., 4., 1.],
@@ -307,21 +310,35 @@ impl Server {
             baselines: vec![],
             loading: true,
         };
-        let mut v = Game::new(progs)?;
+        Ok((w, text))
+    }
+    fn look_up(&mut self, v: &impl Game) -> Result<()> {
+        self.f = offsets::Fields::new(v);
+        self.g = offsets::Globals::new(v);
+        self.n = offsets::Functions::new(v);
+        if self.g.this < 0 || self.g.other < 0 || self.g.time < 0 || self.g.frametime < 0 {
+            return Err(error("missing server globals"));
+        }
+        Ok(())
+    }
+}
+impl Server<Code> {
+    pub fn spawn(map: &str, bsp: &[u8], progs: &[u8]) -> Result<Self> {
+        let (mut w, text) = World::open(map, bsp)?;
+        let mut s = text.as_str();
+        let mut v = Code::new(progs)?;
         if v.field(b"classname") < 0 || v.field(b"origin") < 0 || v.field(b"movetype") < 0 {
             return Err(error("missing server fields"));
+        }
+        if v.function(b"PutClientInServer") == 0 {
+            return Err(error("missing PutClientInServer"));
         }
         v.add_pure_builtins();
         builtins::install(&mut v)?;
         for n in [19, 20, 75, 76] {
             v.builtin(n, precache)?
         }
-        w.f = offsets::Fields::new(&v);
-        w.g = offsets::Globals::new(&v);
-        w.n = offsets::Functions::new(&v);
-        if w.g.this < 0 || w.g.other < 0 || w.g.time < 0 || w.g.frametime < 0 {
-            return Err(error("missing server globals"));
-        }
+        w.look_up(&v)?;
         for _ in 0..CLIENTS {
             v.append()?;
         }
@@ -333,8 +350,7 @@ impl Server {
         for (key, x) in [("modelindex", 1.), ("solid", 4.), ("movetype", 7.)] {
             v.set_ef(0, v.field(key.as_bytes()), x)?
         }
-        let start = w.n.start_frame;
-        physics::call(&mut v, &mut w, 0, 0, start)?;
+        physics::call(&mut v, &mut w, 0, 0, Call::Frame(false))?;
         let mut first = true;
         loop {
             match token(&mut s)? {
@@ -363,6 +379,12 @@ impl Server {
             w.flush_signon()?;
         }
         v.world_writable = false;
+        Self::settle(v, w)
+    }
+}
+impl<G: Game> Server<G> {
+    /// Two frames for everything to come to rest, and what the players will compare with.
+    fn settle(v: G, mut w: World) -> Result<Self> {
         w.loading = false;
         let mut server = Self { vm: v, world: w };
         for _ in 0..2 {
@@ -402,26 +424,22 @@ impl Server {
     pub fn enter(&mut self, e: i32, name: &[u8]) -> Result<()> {
         let i = slot(e)?;
         let Self { vm: v, world: w } = self;
-        if w.n.put_in == 0 {
-            return Err(error("missing PutClientInServer"));
-        }
         w.active[i] = true;
         w.told[i] = Default::default();
-        v.revive(e)?;
+        v.revive(w, e)?;
         w.edict(e).ran = 0.;
-        let name = v.new_string(name.to_vec())?;
-        v.set_ei(e, w.f.netname, name)?;
+        v.set_text(e, w.f.netname, name)?;
         v.set_ef(e, w.f.colormap, e as f32)?;
         v.set_ef(e, w.f.gravity, 1.)?;
         v.set_ef(e, w.f.maxspeed, w.movevars[2].trunc())?;
-        physics::about(v, w, e, w.n.new_parms)?;
+        physics::about(v, w, e, Call::NewParms)?;
         if w.g.parm1 >= 0 {
             for (j, parm) in w.parms[i].iter_mut().enumerate() {
                 *parm = v.f(w.g.parm1 + j as i32)?
             }
         }
-        physics::about(v, w, e, w.n.connect)?;
-        physics::about(v, w, e, w.n.put_in)
+        physics::about(v, w, e, Call::Connect)?;
+        physics::about(v, w, e, Call::PutIn)
     }
     /// What is to go to a player with the next packet and may be lost: sounds, sparks. It is the caller's then.
     pub fn take_datagram(&mut self, e: i32) -> Vec<u8> {

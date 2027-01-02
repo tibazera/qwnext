@@ -2,7 +2,7 @@ use super::*;
 use area::*;
 use std::f64::consts::PI;
 
-pub(super) fn install(v: &mut Game) -> Result<()> {
+pub(super) fn install(v: &mut Code) -> Result<()> {
     for n in [
         1, 2, 3, 4, 7, 8, 9, 11, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 32, 34, 35, 40, 41,
         44, 45, 46, 47, 48, 49, 51, 52, 53, 54, 55, 56, 57, 58, 59, 67, 68, 69, 70, 72, 73, 74, 77,
@@ -48,14 +48,14 @@ fn send(w: &mut World, dest: i32, to: i32, b: &[u8]) -> Result<()> {
         _ => Err(error("bad destination")),
     }
 }
-fn string(v: &Game, first: u8) -> Result<Vec<u8>> {
+fn string(v: &Code, first: u8) -> Result<Vec<u8>> {
     let mut out = vec![];
     for i in first..v.argc() {
         append(&mut out, v.s(arg(i))?)?
     }
     Ok(out)
 }
-fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
+fn dispatch(v: &mut Code, ctx: &mut Context<World>, n: i32) -> Result<()> {
     let w = &mut *ctx.host;
     let me = v.i(v.global(b"self"))?;
     let a = arg(0);
@@ -375,7 +375,7 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
 }
 /// Everybody near hears it: from the middle of a door or an unseen trigger, else from the entity's origin.
 pub(super) fn start_sound(
-    v: &Game,
+    v: &impl Game,
     w: &mut World,
     e: i32,
     channel: i32,
@@ -417,7 +417,7 @@ pub(super) fn start_sound(
     // Channels above 7 are the ones nobody may miss.
     multicast(v, w, p, if channel & 8 != 0 { 3 } else { 1 }, &msg.bytes)
 }
-fn multicast(v: &Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> Result<()> {
+fn multicast(v: &impl Game, w: &mut World, source: Vec3, mode: i32, bytes: &[u8]) -> Result<()> {
     if !(0..=5).contains(&mode) {
         return Err(error("bad multicast destination"));
     }

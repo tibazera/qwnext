@@ -11,10 +11,10 @@ pub(super) fn sub(a: Vec3, b: Vec3) -> Vec3 {
 pub(super) fn dot(a: Vec3, b: Vec3) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
-pub(super) fn bounds(v: &Game, w: &World, e: i32) -> Result<(Vec3, Vec3)> {
+pub(super) fn bounds(v: &impl Game, w: &World, e: i32) -> Result<(Vec3, Vec3)> {
     Ok((v.ev(e, w.f.mins)?, v.ev(e, w.f.maxs)?))
 }
-pub(super) fn size(v: &mut Game, w: &mut World, e: i32, min: Vec3, max: Vec3) -> Result<()> {
+pub(super) fn size(v: &mut impl Game, w: &mut World, e: i32, min: Vec3, max: Vec3) -> Result<()> {
     v.set_ev(e, w.f.mins, min)?;
     v.set_ev(e, w.f.maxs, max)?;
     v.set_ev(e, w.f.size, sub(max, min))?;
@@ -26,22 +26,22 @@ fn unlink(w: &mut World, e: i32) {
     }
 }
 /// A new entity: the lowest slot that died more than half a second ago, or a new one.
-pub(super) fn spawn(v: &mut Game, w: &mut World) -> Result<i32> {
+pub(super) fn spawn(v: &mut impl Game, w: &mut World) -> Result<i32> {
     for e in CLIENTS + 1..v.edict_count() {
         let freed = w.edict(e).freed;
         // The first seconds of a map free and ask for many.
         if !v.alive(e) && (freed < 2. || w.time - freed > 0.5) {
-            v.revive(e)?;
+            v.revive(w, e)?;
             w.edict(e).ran = 0.;
             return Ok(e);
         }
     }
-    let e = v.append()?;
+    let e = v.append(w)?;
     *w.edict(e) = Edict::default();
     Ok(e)
 }
 /// It is gone, but what still points at it finds its fields, most of them as they were.
-pub(super) fn free(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+pub(super) fn free(v: &mut impl Game, w: &mut World, e: i32) -> Result<()> {
     unlink(w, e);
     v.bury(e)?;
     let f = &w.f;
@@ -64,7 +64,7 @@ pub(super) fn free(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
     w.edict(e).freed = f64::from(w.time as f32); // kept as a single number
     Ok(())
 }
-pub(super) fn link(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
+pub(super) fn link(v: &mut impl Game, w: &mut World, e: i32) -> Result<()> {
     unlink(w, e);
     if e == 0 || !v.alive(e) {
         return Ok(());
@@ -118,7 +118,7 @@ pub(super) enum Query {
     Player,
 }
 
-pub(super) fn query(v: &Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Result<Vec<i32>> {
+pub(super) fn query(v: &impl Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Result<Vec<i32>> {
     let (min, max) = world_bounds(w)?;
     let mut stack = vec![(0usize, min, max)];
     let mut list = vec![];
@@ -155,14 +155,19 @@ pub(super) fn query(v: &Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Res
     }
     Ok(list)
 }
-pub(super) fn solids(v: &Game, w: &World, pass: i32, p: Vec3) -> Result<(Vec<Physent>, Vec<i32>)> {
+pub(super) fn solids(
+    v: &impl Game,
+    w: &World,
+    pass: i32,
+    p: Vec3,
+) -> Result<(Vec<Physent>, Vec<i32>)> {
     let mut list = vec![Physent::default()];
     let mut ids = vec![0];
     for e in query(v, w, sub(p, [256.; 3]), add(p, [256.; 3]), Query::Player)? {
         if list.len() == 2048 {
             break;
         }
-        if e == pass || v.ei(e, w.f.owner)? == pass {
+        if e == pass || v.who(e, w.f.owner)? == pass {
             continue;
         }
         let (model, size) = match v.ef(e, w.f.solid)? as i32 {
@@ -184,7 +189,7 @@ pub(super) const NO_MONSTERS: i32 = 1;
 pub(super) const MISSILE: i32 = 2;
 
 pub(super) fn trace(
-    v: &Game,
+    v: &impl Game,
     w: &World,
     pass: i32,
     start: Vec3,
@@ -217,8 +222,8 @@ pub(super) fn trace(
             continue;
         }
         // With the world to ignore, as most traces of the game have, this leaves out everything without an owner.
-        if v.ei(pass, w.f.owner)? == e
-            || v.ei(e, w.f.owner)? == pass
+        if v.who(pass, w.f.owner)? == e
+            || v.who(e, w.f.owner)? == pass
             || (v.ev(pass, w.f.size)?[0] != 0. && v.ev(e, w.f.size)?[0] == 0.)
         {
             continue;
@@ -250,12 +255,12 @@ pub(super) fn trace(
     }
     Ok(t)
 }
-pub(super) fn ground(v: &mut Game, w: &World, e: i32, t: &Trace) -> Result<()> {
+pub(super) fn ground(v: &mut impl Game, w: &World, e: i32, t: &Trace) -> Result<()> {
     let flags = flags(v, w, e)?;
     set_flags(v, w, e, flags | ONGROUND)?;
-    v.set_ei(e, w.f.groundentity, t.ent.unwrap_or_default() as i32)
+    v.set_who(e, w.f.groundentity, t.ent.unwrap_or_default() as i32)
 }
-pub(super) fn bottom(v: &Game, w: &World, e: i32) -> Result<bool> {
+pub(super) fn bottom(v: &impl Game, w: &World, e: i32) -> Result<bool> {
     let p = v.ev(e, w.f.origin)?;
     let (lo, hi) = bounds(v, w, e)?;
     let (lo, hi) = (add(lo, p), add(hi, p));

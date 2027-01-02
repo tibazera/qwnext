@@ -9,7 +9,7 @@ macro_rules! offsets {
             $(pub $key: i32,)*
         }
         impl $name {
-            pub fn new(v: &Game) -> Self {
+            pub fn new(v: &impl Game) -> Self {
                 Self { $($key: v.$find($text),)* }
             }
         }

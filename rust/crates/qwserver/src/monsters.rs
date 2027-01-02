@@ -17,7 +17,7 @@ pub(super) fn ahead(yaw: f32, distance: f32) -> Vec3 {
     [(yaw.cos() * far) as f32, (yaw.sin() * far) as f32, 0.]
 }
 /// Turns towards `ideal_yaw`, no more than `yaw_speed`.
-pub(super) fn change_yaw(v: &mut Game, w: &World, e: i32) -> Result<()> {
+pub(super) fn change_yaw(v: &mut impl Game, w: &World, e: i32) -> Result<()> {
     let mut angles = v.ev(e, w.f.angles)?;
     let current = anglemod(angles[1]);
     let ideal = v.ef(e, w.f.ideal_yaw)?;
@@ -43,14 +43,20 @@ pub(super) fn change_yaw(v: &mut Game, w: &World, e: i32) -> Result<()> {
     angles[1] = anglemod(current + by);
     v.set_ev(e, w.f.angles, angles)
 }
-fn try_way(v: &Game, w: &World, e: i32, from: Vec3, to: Vec3) -> Result<Trace> {
+fn try_way(v: &impl Game, w: &World, e: i32, from: Vec3, to: Vec3) -> Result<Trace> {
     trace(v, w, e, from, to, bounds(v, w, e)?, NORMAL)
 }
 /// One step of something that walks, flies or swims. Nothing moves when it cannot be done.
-pub(super) fn walk(v: &mut Game, w: &mut World, e: i32, by: Vec3, relink: bool) -> Result<bool> {
+pub(super) fn walk<G: Game>(
+    v: &mut G,
+    w: &mut World,
+    e: i32,
+    by: Vec3,
+    relink: bool,
+) -> Result<bool> {
     let from = v.ev(e, w.f.origin)?;
     let fl = flags(v, w, e)?;
-    let done = |v: &mut Game, w: &mut World| {
+    let done = |v: &mut G, w: &mut World| {
         if relink {
             physics::relink(v, w, e)?
         }
@@ -58,7 +64,7 @@ pub(super) fn walk(v: &mut Game, w: &mut World, e: i32, by: Vec3, relink: bool) 
     };
     if fl & (SWIM | FLY) != 0 {
         // Once also up or down to the enemy's height, then flat.
-        let enemy = v.ei(e, w.f.enemy)?;
+        let enemy = v.who(e, w.f.enemy)?;
         for flat in [false, true] {
             let mut to = add(from, by);
             if !flat && enemy != 0 {
@@ -122,13 +128,13 @@ pub(super) fn walk(v: &mut Game, w: &mut World, e: i32, by: Vec3, relink: bool) 
     if partly {
         set_flags(v, w, e, fl & !PARTIALGROUND)?
     }
-    v.set_ei(e, w.f.groundentity, t.ent.unwrap_or_default() as i32)?;
+    v.set_who(e, w.f.groundentity, t.ent.unwrap_or_default() as i32)?;
     done(v, w)
 }
 /// Turns that way and steps; a step while still looking elsewhere is taken back, but counts.
-fn step(v: &mut Game, w: &mut World, e: i32, yaw: f32, distance: f32) -> Result<bool> {
+fn step(v: &mut impl Game, w: &mut World, e: i32, yaw: f32, distance: f32) -> Result<bool> {
     v.set_ef(e, w.f.ideal_yaw, yaw)?;
-    change_yaw(v, w, v.i(w.g.this)?)?;
+    change_yaw(v, w, v.one(w.g.this)?)?;
     let from = v.ev(e, w.f.origin)?;
     let stepped = walk(v, w, e, ahead(yaw, distance), false)?;
     if stepped {
@@ -141,7 +147,7 @@ fn step(v: &mut Game, w: &mut World, e: i32, yaw: f32, distance: f32) -> Result<
     Ok(stepped)
 }
 /// Another way to the goal: straight, along one axis, as before, any, or back.
-fn new_way(v: &mut Game, w: &mut World, e: i32, goal: i32, distance: f32) -> Result<()> {
+fn new_way(v: &mut impl Game, w: &mut World, e: i32, goal: i32, distance: f32) -> Result<()> {
     let old = anglemod(((v.ef(e, w.f.ideal_yaw)? / 45.) as i32 * 45) as f32);
     let back = anglemod(old - 180.);
     let to = sub(v.ev(goal, w.f.origin)?, v.ev(e, w.f.origin)?);
@@ -200,13 +206,13 @@ fn new_way(v: &mut Game, w: &mut World, e: i32, goal: i32, distance: f32) -> Res
     Ok(())
 }
 /// `movetogoal`.
-pub(super) fn to_goal(v: &mut Game, w: &mut World, distance: f32) -> Result<()> {
-    let e = v.i(w.g.this)?;
-    let goal = v.ei(e, w.f.goalentity)?;
+pub(super) fn to_goal(v: &mut impl Game, w: &mut World, distance: f32) -> Result<()> {
+    let e = v.one(w.g.this)?;
+    let goal = v.who(e, w.f.goalentity)?;
     if flags(v, w, e)? & (ONGROUND | FLY | SWIM) == 0 {
         return v.set_f(RETURN, 0.);
     }
-    if v.ei(e, w.f.enemy)? != 0 {
+    if v.who(e, w.f.enemy)? != 0 {
         let (lo, hi) = (v.ev(e, w.f.absmin)?, v.ev(e, w.f.absmax)?);
         let (a, b) = (v.ev(goal, w.f.absmin)?, v.ev(goal, w.f.absmax)?);
         if (0..3).all(|i| a[i] <= hi[i] + distance && b[i] >= lo[i] - distance) {
@@ -219,7 +225,7 @@ pub(super) fn to_goal(v: &mut Game, w: &mut World, distance: f32) -> Result<()> 
     Ok(())
 }
 /// `droptofloor`.
-pub(super) fn drop(v: &mut Game, w: &mut World, e: i32) -> Result<bool> {
+pub(super) fn drop(v: &mut impl Game, w: &mut World, e: i32) -> Result<bool> {
     let from = v.ev(e, w.f.origin)?;
     let t = try_way(v, w, e, from, [from[0], from[1], from[2] - 256.])?;
     if t.fraction == 1. || t.allsolid {
@@ -231,7 +237,7 @@ pub(super) fn drop(v: &mut Game, w: &mut World, e: i32) -> Result<bool> {
     Ok(true)
 }
 /// `checkclient`: a player that may be seen from `self`; another one every tenth of a second.
-pub(super) fn check_client(v: &mut Game, w: &mut World, e: i32) -> Result<i32> {
+pub(super) fn check_client(v: &mut impl Game, w: &mut World, e: i32) -> Result<i32> {
     if w.time - w.check.1 >= 0.1 {
         let last = w.check.0.clamp(1, CLIENTS);
         let mut found = last;

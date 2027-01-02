@@ -97,7 +97,7 @@ fn command(b: &mut Writer, cmd: &Usercmd) {
     b.u8(cmd.msec as u8)
 }
 /// Player `e` as `me` is told of it.
-fn player(b: &mut Writer, v: &Game, w: &World, me: i32, e: i32) -> Result<()> {
+fn player(b: &mut Writer, v: &impl Game, w: &World, me: i32, e: i32) -> Result<()> {
     let Told { mut last, at, .. } = w.told[slot(e)?];
     let state = entity(v, e)?;
     let speed = v.ev(e, w.f.velocity)?;
@@ -177,13 +177,13 @@ fn player(b: &mut Writer, v: &Game, w: &World, me: i32, e: i32) -> Result<()> {
     Ok(())
 }
 /// What is near enough to matter: when there is too much, the farthest stays out.
-fn things(v: &Game, w: &World, me: i32) -> Result<Vec<Entity>> {
+fn things(v: &impl Game, w: &World, me: i32) -> Result<Vec<Entity>> {
     let eye = v.ev(me, w.f.origin)?;
     let mut found: Vec<(f32, Entity)> = vec![];
     for e in CLIENTS + 1..v.edict_count().min(512) {
         if !v.alive(e)
             || v.ef(e, w.f.modelindex)? == 0.
-            || v.string(v.ei(e, w.f.model)?)?.is_empty()
+            || v.text(e, w.f.model)?.is_empty()
             || !seen(v, w, e)?
         {
             continue;
@@ -207,7 +207,7 @@ fn things(v: &Game, w: &World, me: i32) -> Result<Vec<Entity>> {
     }
     Ok(found.into_iter().map(|(_, e)| e).collect())
 }
-fn seen(v: &Game, w: &World, e: i32) -> Result<bool> {
+fn seen(v: &impl Game, w: &World, e: i32) -> Result<bool> {
     Ok(match &w.sight {
         Some(sight) => sight.touches(v.ev(e, w.f.absmin)?, v.ev(e, w.f.absmax)?),
         None => true,
@@ -274,7 +274,7 @@ fn changes(
     sent
 }
 
-impl Server {
+impl<G: Game> Server<G> {
     /// Everything for the next packet of player `me`, and what it will know when that arrives. `old` is the last of
     /// those it said it has.
     pub fn view(&mut self, me: i32, seq: i32, old: Option<&Frame>) -> Result<(Vec<u8>, Frame)> {
@@ -282,13 +282,13 @@ impl Server {
         let events = self.take_datagram(me);
         let Self { vm: v, world: w } = self;
         let mut b = Writer::default();
-        let optional = |v: &Game, f| if f < 0 { Ok(0.) } else { v.ef(me, f) };
+        let optional = |v: &G, f| if f < 0 { Ok(0.) } else { v.ef(me, f) };
         let (take, save) = (optional(v, w.f.dmg_take)?, optional(v, w.f.dmg_save)?);
         if take != 0. || save != 0. {
             b.u8(19);
             b.u8(save as i32 as u8);
             b.u8(take as i32 as u8);
-            let from = v.ei(me, w.f.dmg_inflictor)?;
+            let from = v.who(me, w.f.dmg_inflictor)?;
             let (at, size) = (
                 v.ev(from, w.f.origin)?,
                 add(v.ev(from, w.f.mins)?, v.ev(from, w.f.maxs)?),
@@ -335,7 +335,7 @@ impl Server {
         let n = |f| -> Result<i32> { if f < 0 { Ok(0) } else { Ok(v.ef(e, f)? as i32) } };
         let weapon = match w.f.weaponmodel {
             -1 => &b""[..],
-            f => v.string(v.ei(e, f)?)?,
+            f => v.text(e, f)?,
         };
         let weapon = w.models.iter().position(|m| m == weapon).unwrap_or(0) as i32;
         let runes = if w.g.serverflags < 0 {
