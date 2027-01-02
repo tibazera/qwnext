@@ -3718,6 +3718,8 @@ static void testNewArt() {
         assert(kept.newWeapons == 4 && kept.modelArt.at("armor") == 4 && kept.modelArt.at("v_axe") == 5 && kept.weaponSkins.at("rl") == "faithful" && kept.newItems == 1);
         const Settings faithful = Settings::parse("r_newart_items 5\nr_newart_world 5\nr_newart_players 5\n");  // the map and the players have no such set
         assert(faithful.newItems == 5 && faithful.newWorld == 1 && faithful.newPlayers == 1 && Settings::parse(faithful.serialize()).newItems == 5);
+        const Settings calm = Settings::parse("r_newart_world 6\n");  // the map alone has it; what it lacks is the remaster's
+        assert(calm.newWorld == 6 && Settings::parse(calm.serialize()).newWorld == 6 && artFolders(6).front() == "competitive/" && artFolders(6).back().empty());
         assert(artFolders(4) == (std::vector<std::string>{"camquake/", "nquake/"}) && artFolders(3).size() == 1 && artFolders(5) == std::vector<std::string>{"faithful/"});
         assert(n.newWorld == 1 && n.newItems == 3 && n.modelArt.at("armor") == 1 && n.weaponSkins.at("rl") == "remastered");
     }

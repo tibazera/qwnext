@@ -99,7 +99,7 @@ struct Settings {
     bool colorLights = true;               // r_colorlights: warm explosions, blue quad, red pent
     bool sky3d = true;                     // r_sky3d: clouds with volume, in the colours of the map's sky
     // r_newart_*: what takes new art (texture packs, .md3) in place of Quake's own. newArt gives the switch of a key, or null.
-    // Which art: 0 Quake's own, 1 remastered (the same look in high quality), 3 nQuake, 4 camQuake, 5 faithful (Quake's own models with new pictures; of the map that is 1). r_newart_world and so on.
+    // Which art: 0 Quake's own, 1 remastered (the same look in high quality), 3 nQuake, 4 camQuake, 5 faithful (Quake's own models with new pictures; of the map that is 1), 6 competitive (the map only: calm walls that players stand out from). r_newart_world and so on.
     int newWorld = 1, newWeapons = 1, newItems = 1, newPlayers = 1;
     int* newArt(const std::string& key);
     bool setNewArt(const std::string& key, const std::string& value);  // 2 was the empty "New": 1; the map and the players have no 5: 1

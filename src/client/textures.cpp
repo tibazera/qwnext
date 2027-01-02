@@ -76,6 +76,7 @@ std::vector<std::string> artFolders(int art) {
     if (art == 4) return {"camquake/", "nquake/"};  // it was made over nQuake: what it lacks is there
     if (art == 5) return {"faithful/"};  // pictures only: the models are the game's own
     if (art == 2) return {"new/"};
+    if (art == 6) return {"competitive/", "remaster/", ""};  // of a few maps, each in its own folder; the others keep ours
     return {"remaster/", ""};
 }
 

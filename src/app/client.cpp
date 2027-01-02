@@ -459,6 +459,7 @@ int main(int argc, char** argv) {
         const std::vector<std::string> maps = vfs->folders("maps", true);
         screens->setMuseum(std::find(maps.begin(), maps.end(), "museum.bsp") != maps.end());
         screens->setCamquake(!vfs->folders("camquake/progs", true).empty());
+        screens->setCompetitive(!vfs->folders("competitive/textures").empty());
         screens->setFaithful(!vfs->folders("faithful/textures/models", true).empty());
         screens->setBodies(bodies = qw::Assets::ownBodies(*vfs));
         screens->setSkins(qw::pictureNames(*vfs, "skins"));
@@ -3355,7 +3356,7 @@ int main(int argc, char** argv) {
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"})
                 if (c == "r_newart" || c == k) set = settings.setNewArt(k, v) || set;
             if (set) saveSettings();
-            else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (QWNext), 3 (nQuake), 4 (camQuake) or 5 (remaster: Quake's own models with new pictures)");
+            else if (!blank(v)) console.print(c + ": 0 (Quake's art), 1 (QWNext), 3 (nQuake), 4 (camQuake) 5 (remaster: Quake's own models with new pictures) or, r_newart_world only, 6 (competitive)");
             for (const char* k : {"r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players"}) console.print(k + (" " + std::to_string(*settings.newArt(k))));
         } else if (c == "weapon_skin") {  // weapon_skin rl moderno
             const std::string v = rest();

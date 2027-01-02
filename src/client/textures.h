@@ -20,7 +20,7 @@ void parallel(size_t n, const std::function<void(size_t)>& work);
 Picture shrink(const Picture& p, uint32_t width);
 
 // The first of `names` (no extension) that exists and decodes, with its luma worked in (glow). Nothing if there is none.
-// Where a kind of art is kept, the preferred folder first: 1 remastered ("remaster/"), 2 new ("new/"), 5 faithful ("faithful/"). What lies outside
+// Where a kind of art is kept, the preferred folder first: 1 remastered ("remaster/"), 2 new ("new/"), 5 faithful ("faithful/"), 6 competitive ("competitive/textures/MAP/"). What lies outside
 // both folders is anybody's and stands between them, so a set that is not complete is filled up from the other.
 std::vector<std::string> artFolders(int art);
 inline std::atomic<uint32_t> pictureLimit{8192};  // gl_max_size: what is larger is halved until it fits

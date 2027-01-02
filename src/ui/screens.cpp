@@ -530,6 +530,7 @@ struct Screens::Impl {
     std::vector<WeaponSkin> bodies;
     bool museum = false;  // its map is here
     bool camquake = false;  // its models are here
+    bool competitive = false;  // the walls made for matches are installed
     bool faithful = false;  // and the pictures of the remaster
     bool testOffer = false, shareAsk = false;
     int share = -1;
@@ -1386,6 +1387,7 @@ std::string Screens::presetName(const std::string& id) const {
 }
 void Screens::setCamquake(bool here) { impl_->camquake = here; }
 void Screens::setFaithful(bool here) { impl_->faithful = here; }
+void Screens::setCompetitive(bool here) { impl_->competitive = here; }
 void Screens::setMuseum(bool here) { impl_->museum = here; }
 void Screens::setBodies(std::vector<WeaponSkin> bodies) { impl_->bodies = std::move(bodies); }
 void Screens::setSkins(std::vector<std::string> names) {
@@ -1687,6 +1689,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             if (v != 4 && (!m.camquake || cmd == "r_newart_world")) all.erase(all.begin() + 2);  // it has models only
             if (cmd == "r_newart_players") std::erase_if(all, [&](const auto& a) { return (a.second == "3" || a.second == "4") && a.second != std::to_string(v); });  // the same man as Quake's
             if (cmd != "r_newart_world" && cmd != "r_newart_players" && (v == 5 || m.faithful)) all.insert(all.begin() + 1, {"Remaster", "5"});
+            if (cmd == "r_newart_world" && (v == 6 || m.competitive)) all.push_back({"Competitive", "6"});
             return pick("mundo", label, cmd, std::to_string(v), all);
         };
         auto quakeColors = [](int now, const std::function<std::string(int)>& line) {

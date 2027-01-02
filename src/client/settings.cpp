@@ -174,7 +174,7 @@ bool Settings::setTrigger(const std::vector<std::string>& w) {
 
 bool Settings::setNewArt(const std::string& key, const std::string& value) {
     int* art = newArt(key);
-    if (!art || value.size() != 1 || value[0] < '0' || value[0] > '5') return false;
+    if (!art || value.size() != 1 || value[0] < '0' || value[0] > (art == &newWorld ? '6' : '5')) return false;
     *art = value == "2" || (value == "5" && (art == &newWorld || art == &newPlayers)) ? 1 : value[0] - '0';
     return true;
 }
