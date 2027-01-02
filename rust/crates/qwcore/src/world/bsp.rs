@@ -173,9 +173,19 @@ struct SightNode {
 impl Sight {
     /// Use the default (everything visible) for maps without valid BSP2 visibility.
     pub fn load(bsp: &[u8]) -> Option<Self> {
-        if bsp.len() < 124 || !bsp.starts_with(b"BSP2") {
+        if !bsp.starts_with(b"BSP2") {
             return None;
         }
+        Self::load_map(bsp)
+    }
+    /// Server visibility also accepts the short children of BSP29 and 2PSB's short bounds.
+    pub fn load_map(bsp: &[u8]) -> Option<Self> {
+        let (node_size, leaf_size) = match bsp.get(..4)? {
+            b"BSP2" => (44, 44),
+            b"2PSB" => (32, 32),
+            [29, 0, 0, 0] => (24, 28),
+            _ => return None,
+        };
         let mut r = Reader::new(bsp);
         let mut lumps = [(0, 0); 15];
         for (i, l) in lumps.iter_mut().enumerate() {
@@ -183,20 +193,27 @@ impl Sight {
         }
         let (planes, len) = lumps[1];
         let (vis, size) = lumps[4];
-        let nodes = lumps[5].1 / 44;
-        let leaves = lumps[10].1 / 44;
+        let nodes = lumps[5].1 / node_size;
+        let leaves = lumps[10].1 / leaf_size;
         if size == 0 || nodes == 0 || leaves == 0 {
             return None;
         }
         let mut all = Vec::with_capacity(nodes);
         for i in 0..nodes {
-            let n = lumps[5].0 + i * 44;
+            let n = lumps[5].0 + i * node_size;
             let plane = r.u32(n) as usize;
             if plane >= len / 20 {
                 return None;
             }
             let p = planes + plane * 20;
-            let kids = [r.i32(n + 4), r.i32(n + 8)];
+            let kids = if node_size == 24 {
+                [
+                    i32::from(r.u16(n + 4) as i16),
+                    i32::from(r.u16(n + 6) as i16),
+                ]
+            } else {
+                [r.i32(n + 4), r.i32(n + 8)]
+            };
             for kid in kids {
                 if kid < 0 {
                     if (-1 - kid) as usize >= leaves {
@@ -215,7 +232,7 @@ impl Sight {
         Some(Self {
             nodes: all,
             lists: (0..leaves)
-                .map(|i| r.i32(lumps[10].0 + i * 44 + 4))
+                .map(|i| r.i32(lumps[10].0 + i * leaf_size + 4))
                 .collect(),
             vis: bsp[vis..vis + size].to_vec(),
             ..Self::default()

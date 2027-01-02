@@ -54,6 +54,9 @@ pub struct Trace {
     pub fraction: f32,
     pub endpos: Vec3,
     pub normal: Vec3,
+    pub plane_dist: f32,
+    pub inopen: bool,
+    pub inwater: bool,
     /// Index of the physent that stopped the move.
     pub ent: Option<usize>,
 }
@@ -66,6 +69,9 @@ impl Default for Trace {
             fraction: 1.0,
             endpos: [0.0; 3],
             normal: [0.0; 3],
+            plane_dist: 0.,
+            inopen: false,
+            inwater: false,
             ent: None,
         }
     }
@@ -113,10 +119,9 @@ enum Hit {
 struct Walk {
     trace: Trace,
     leaves: u32,
-    open: bool, // some of the line was out of solid
 }
 
-/// Hull 0 (points, built from the nodes and leafs) and hull 1 (the player's box) of each model of a map.
+/// Hull 0 (points, built from the nodes and leafs) and hulls 1 and 2 (player and large monster) of each model of a map.
 /// Every index was checked by [`Collision::load`], so the walks below index freely.
 #[derive(Clone, Debug)]
 pub struct Collision {
@@ -126,6 +131,7 @@ pub struct Collision {
     ambient: Vec<[[u8; 4]; 2]>, // of the leaves of each node of hull0
     heads0: Vec<i32>,
     heads1: Vec<i32>,
+    heads2: Vec<i32>,
     bounds: Vec<(Vec3, Vec3)>,
     box_head: i32,
 }
@@ -262,6 +268,7 @@ impl Collision {
             }
             clip.push(nd);
         }
+        let mut heads2 = Vec::new();
         let (mut heads0, mut heads1, mut bounds) = (Vec::new(), Vec::new(), Vec::new());
         for (i, m) in model_lump.iter().enumerate() {
             bounds.push((
@@ -276,6 +283,7 @@ impl Collision {
             let head = |h, count| if inside(h, count) { h } else { CONTENTS_EMPTY };
             heads0.push(head(h0, hull0.len()));
             heads1.push(head(h1, clip.len()));
+            heads2.push(head(i32_at(m, 44)?, clip.len()));
         }
         if !ends(&hull0) || !ends(&clip) {
             return Err(CollisionError::Endless);
@@ -310,6 +318,7 @@ impl Collision {
             ambient,
             heads0,
             heads1,
+            heads2,
             bounds,
             box_head,
         })
@@ -398,7 +407,7 @@ impl Collision {
     // RecursiveHullTrace (cmodel.c): the first way from open space into solid. As deep as the nodes: MAX_DEPTH at most.
     #[allow(clippy::too_many_arguments)]
     fn walk(
-        &self,
+        planes: &[Plane],
         nodes: &[Node],
         mut num: i32,
         p1f: f32,
@@ -414,7 +423,8 @@ impl Collision {
                     return Hit::Blocked;
                 }
                 if num != CONTENTS_SOLID {
-                    w.open = true;
+                    w.trace.inopen |= num == CONTENTS_EMPTY;
+                    w.trace.inwater |= num != CONTENTS_EMPTY;
                     return Hit::Empty;
                 }
                 if w.leaves == 1 {
@@ -423,7 +433,7 @@ impl Collision {
                 return Hit::Solid;
             }
             let node = &nodes[num as usize];
-            let plane = &self.planes[node.plane];
+            let plane = &planes[node.plane];
             let (t1, t2) = (plane.distance(p1), plane.distance(p2));
             if (t1 < 0.0) != (t2 < 0.0) {
                 break (node, t1, t2);
@@ -437,16 +447,18 @@ impl Collision {
         };
         let (midf, mid) = between(t1 / (t1 - t2));
         let near = usize::from(t1 < t2);
-        let before = self.walk(nodes, node.child[near], p1f, midf, p1, &mid, w);
-        if before == Hit::Blocked || (before == Hit::Solid && w.open) {
+        let before = Self::walk(planes, nodes, node.child[near], p1f, midf, p1, &mid, w);
+        if before == Hit::Blocked || (before == Hit::Solid && (w.trace.inopen || w.trace.inwater)) {
             return before; // started in solid: allowed out
         }
-        let after = self.walk(nodes, node.child[1 - near], midf, p2f, &mid, p2, w);
+        let after = Self::walk(planes, nodes, node.child[1 - near], midf, p2f, &mid, p2, w);
         if after != Hit::Solid || before != Hit::Empty {
             return after;
         }
         // Open here, solid there: the impact, a bit on the near side.
-        let normal = self.planes[node.plane].normal;
+        let plane = planes[node.plane];
+        let normal = plane.normal;
+        w.trace.plane_dist = if near == 1 { -plane.dist } else { plane.dist };
         let short = if near == 1 {
             w.trace.normal = normal.map(|v| -v);
             t1 + DIST_EPSILON
@@ -456,6 +468,67 @@ impl Collision {
         };
         (w.trace.fraction, w.trace.endpos) = between(short / (t1 - t2));
         Hit::Blocked
+    }
+
+    fn hull_trace(planes: &[Plane], nodes: &[Node], head: i32, from: Vec3, to: Vec3) -> Trace {
+        let mut w = Walk::default();
+        w.trace.endpos = to;
+        if Self::walk(planes, nodes, head, 0., 1., &from, &to, &mut w) == Hit::Solid {
+            w.trace.startsolid = true;
+            w.trace.allsolid = true;
+            w.trace.endpos = from;
+        }
+        w.trace
+    }
+
+    /// MVDSV keeps the fraction even when the start is solid.
+    pub fn trace_model(
+        &self,
+        model: usize,
+        origin: Vec3,
+        mins: Vec3,
+        maxs: Vec3,
+        start: Vec3,
+        end: Vec3,
+    ) -> Option<Trace> {
+        let width = maxs[0] - mins[0];
+        let (nodes, head, base) = if width < 3. {
+            (&self.hull0, *self.heads0.get(model)?, [0.; 3])
+        } else if width <= 32. {
+            (&self.clip, *self.heads1.get(model)?, PLAYER_MINS)
+        } else {
+            (&self.clip, *self.heads2.get(model)?, [-32., -32., -24.])
+        };
+        let offset = std::array::from_fn(|i| base[i] - mins[i] + origin[i]);
+        let mut t = Self::hull_trace(
+            &self.planes,
+            nodes,
+            head,
+            sub(&start, &offset),
+            sub(&end, &offset),
+        );
+        t.endpos = std::array::from_fn(|i| t.endpos[i] + offset[i]);
+        Some(t)
+    }
+
+    /// Trace in local coordinates against a box already expanded by the mover.
+    pub fn trace_box(mins: Vec3, maxs: Vec3, start: Vec3, end: Vec3) -> Trace {
+        let planes: [Plane; 6] = std::array::from_fn(|i| {
+            let axis = i / 2;
+            let mut normal = [0.; 3];
+            normal[axis] = 1.;
+            Plane {
+                axis,
+                normal,
+                dist: if i % 2 == 0 { maxs[axis] } else { mins[axis] },
+            }
+        });
+        let nodes: [Node; 6] = std::array::from_fn(|i| {
+            let mut child = [CONTENTS_EMPTY; 2];
+            child[1 - i % 2] = if i == 5 { CONTENTS_SOLID } else { i as i32 + 1 };
+            Node { plane: i, child }
+        });
+        Self::hull_trace(&planes, &nodes, 0, start, end)
     }
 
     fn sweep(
@@ -491,18 +564,12 @@ impl Collision {
                 }
             }
             let (from, to) = (sub(start, &ent.origin), sub(end, &ent.origin));
-            let mut w = Walk::default();
-            w.trace.endpos = to;
-            if self.walk(nodes, head, 0.0, 1.0, &from, &to, &mut w) == Hit::Solid {
-                w.trace.startsolid = true;
-                w.trace.allsolid = true;
-                w.trace.endpos = from;
+            let mut trace = Self::hull_trace(&self.planes, nodes, head, from, to);
+            if trace.startsolid {
+                trace.fraction = 0.;
             }
-            if w.trace.startsolid {
-                w.trace.fraction = 0.0;
-            }
-            if w.trace.fraction < total.fraction {
-                total = w.trace; // it clipped the move
+            if trace.fraction < total.fraction {
+                total = trace; // it clipped the move
                 for (to, by) in total.endpos.iter_mut().zip(ent.origin) {
                     *to += by;
                 }
