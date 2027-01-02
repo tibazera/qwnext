@@ -3305,7 +3305,7 @@ int main(int argc, char** argv) {
                 clear();
                 settings = qw::Settings::load(utf8(file), settings);
                 settings.vars.erase("hud_ready");
-            } else if (!ready.empty() || v == "bar" || v == "plates") {
+            } else if (!ready.empty() || qw::Settings::bareHud(v) || v == "bar" || v == "plates") {
                 if (now.empty()) {
                     std::ofstream f(file, std::ios::binary);
                     f << settings.partOf("hud") << "hud_style " << settings.hudStyle << "\n";
@@ -3316,18 +3316,18 @@ int main(int argc, char** argv) {
                     clear();
                     for (const auto& [k, x] : ready) settings.vars[k] = x;
                 }
-                settings.hudStyle = v == "bar" ? "simples" : v == "plates" ? "placas" : "ezquake";
+                settings.hudStyle = qw::Settings::bareHud(v) ? v : v == "bar" ? "simples" : v == "plates" ? "placas" : "ezquake";
                 settings.vars["hud_ready"] = v;
             } else {
-                console.print("hud_preset corners | strip | focus | bar | plates | mine" + (now.empty() ? std::string() : "   now: " + now));
+                console.print("hud_preset arena | edge | core | corners | strip | focus | bar | plates | mine" + (now.empty() ? std::string() : "   now: " + now));
                 return;
             }
             hudStale = true;
             settings.showHud = true;
             saveSettings();
         } else if (c == "hud_style") {
-            if (const std::string v = rest(); v == "placas" || v == "league" || v == "simples" || v == "remaster" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
-            else if (!blank(v)) console.print("hud_style: placas (plates), league (flat panels), simples (simple), remaster (Quake's bar repainted), original or ezquake");
+            if (const std::string v = rest(); qw::Settings::bareHud(v) || v == "placas" || v == "league" || v == "simples" || v == "remaster" || v == "original" || v == "ezquake") { settings.hudStyle = v; saveSettings(); }
+            else if (!blank(v)) console.print("hud_style: arena, edge or core (numbers, bars and the names of the weapons), placas (plates), league (flat panels), simples (simple), remaster (Quake's bar repainted), original or ezquake");
             console.print("hud_style " + settings.hudStyle);
         } else if (c == "gl_consolefont") {
             const std::string v = rest();

@@ -40,6 +40,7 @@
 #include "demo/qwd.h"
 #include "client/console.h"
 #include "proto/qwchar.h"
+#include <unistd.h>
 #include <memory>
 #include <iterator>
 #include <fstream>
@@ -2794,11 +2795,11 @@ static void testGunzip() {
 
 static void testTextSize() {
     const std::string s = "a { font-size: 14dp; height: 30dp; } b { font-size:40dp; } c { font-size: 1.2em; }";
-    CHECK(sized(s, 100) == s);
+    assert(sized(s, 100) == s);
     const std::string big = sized(s, 130);
-    CHECK(big.find("font-size: 18.2dp; height: 30dp;") != std::string::npos);
-    CHECK(big.find("font-size: 40.0dp") != std::string::npos && big.find("font-size: 1.2em") != std::string::npos);
-    CHECK(sized("font-size:", 120) == "font-size:");
+    assert(big.find("font-size: 18.2dp; height: 30dp;") != std::string::npos);
+    assert(big.find("font-size: 40.0dp") != std::string::npos && big.find("font-size: 1.2em") != std::string::npos);
+    assert(sized("font-size:", 120) == "font-size:");
 }
 
 static void testPointer() {
@@ -2807,25 +2808,25 @@ static void testPointer() {
             const std::vector<uint8_t> p = pointerPicture(look, 0x0070f0, side);
             const auto seen = [&](int x, int y) { return p[static_cast<size_t>(y * side + x) * 4 + 3]; };
             const int tip = side * kPointerTip / kPointerBox;
-            CHECK(seen(tip, tip) > 200);  // what is under the tip is what gets clicked
+            assert(seen(tip, tip) > 200);  // what is under the tip is what gets clicked
             int edge = 0;
             for (int i = 0; i < side; i++) edge += seen(i, 0) + seen(0, i) + seen(i, side - 1) + seen(side - 1, i);
-            CHECK(edge == 0);  // nothing cut off
-            for (int y = 0; y < side; y++) for (int x = 0; x < y; x++) CHECK(std::abs(seen(x, y) - seen(y, x)) < 40);  // the same on both sides
+            assert(edge == 0);  // nothing cut off
+            for (int y = 0; y < side; y++) for (int x = 0; x < y; x++) assert(std::abs(seen(x, y) - seen(y, x)) < 40);  // the same on both sides
         }
 }
 
 static void testMenuColor() {
     const std::string page = "a { color: #0070f0; background-color: #1a1d2280; border: 1dp #4aa3ff; } b { color: #fffffe; } c { color: #0070f080; }";
-    CHECK(tinted(page, kMenuBlue) == page);
+    assert(tinted(page, kMenuBlue) == page);
     const std::string red = tinted(page, 0xc02020);
-    CHECK(red.find("color: #c02020;") != std::string::npos);   // the accent is the color itself
-    CHECK(red.find("#c0202080") != std::string::npos);         // and keeps how much is seen through it
-    CHECK(red.find("#1a1d2280") != std::string::npos && red.find("#4aa3ff") != std::string::npos);  // greys and team blue stay
-    CHECK(red.find("b { color: #ffffff; }") != std::string::npos);
-    CHECK(tinted(page, 0xffff00).find("b { color: #0a0c10; }") != std::string::npos);  // dark words on yellow
-    for (const int c : {0x000000, 0xffffff, 0x808080, 0x0070f1}) CHECK(tinted(page, c).size() == page.size());
-    CHECK(tinted("#", 1) == "#" && tinted("#0070f", 1) == "#0070f");
+    assert(red.find("color: #c02020;") != std::string::npos);   // the accent is the color itself
+    assert(red.find("#c0202080") != std::string::npos);         // and keeps how much is seen through it
+    assert(red.find("#1a1d2280") != std::string::npos && red.find("#4aa3ff") != std::string::npos);  // greys and team blue stay
+    assert(red.find("b { color: #ffffff; }") != std::string::npos);
+    assert(tinted(page, 0xffff00).find("b { color: #0a0c10; }") != std::string::npos);  // dark words on yellow
+    for (const int c : {0x000000, 0xffffff, 0x808080, 0x0070f1}) assert(tinted(page, c).size() == page.size());
+    assert(tinted("#", 1) == "#" && tinted("#0070f", 1) == "#0070f");
 }
 
 static void testMvdz() {
@@ -4172,6 +4173,12 @@ static void testCharset() {
     tga("simple_player_0.tga", 30);
     const Vfs items(dir.string(), "id1");
     assert(loadSimple(items, "maps/b_bh10.bsp", 0, 1)->rgba[2] == 15 && loadSimple(items, "maps/b_bh10.bsp", 0, 2)->rgba[2] == 10 && loadSimple(items, "maps/b_bh10.bsp", 0, 0)->rgba[2] == 20);
+    assert(loadSimple(items, "maps/b_bh10.bsp", 0, 3)->rgba[2] == 20);  // without nQuake's folder, the player's own
+    tga("../nquake_simple.tga", 25);
+    fs::create_directories(dir / "id1/nquake/textures/bmodels");
+    fs::rename(dir / "id1/nquake_simple.tga", dir / "id1/nquake/textures/bmodels/simple_b_bh10_0.tga");
+    assert(loadSimple(Vfs(dir.string(), "id1"), "maps/b_bh10.bsp", 0, 3)->rgba[2] == 25);
+    assert(Settings::bareHud("arena") && Settings::bareHud("core") && !Settings::bareHud("placas") && !Settings::bareHud(""));
     assert(!loadSimple(items, "maps/b_bh10.bsp", 1, 1) && !loadSimple(items, "progs/player.mdl", 0, 1) && !loadSimple(items, "x", 0, 1));
     assert((importEzCfg("sensitivity 4.5\ngl_simpleitems \"1\"\nskin \"a;b\"\n", {}).commands == std::vector<std::string>{"sensitivity 4.5", "gl_simpleitems 1"}));
     fs::remove_all(dir);

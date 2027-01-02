@@ -152,7 +152,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_dynamic", "Rockets, explosions and shots light up the walls near them."},
         {"fx_alpha", "Every effect of ours, fainter or as it was made."},
         {"fx_explosions_alpha", "How much an explosion hides of what is behind it."},
-        {"gl_simpleitems", "Items as flat pictures that always face you: easy to tell apart."},
+        {"gl_simpleitems", "Flat pictures are easy to tell apart from far. Those of nQuake are the ones of ezQuake's simple items."},
         {"gl_polyblend", "All the colors that cover the screen: hits, items, powerups, water."},
         {"cl_bob", "The view goes up and down with each step."},
         {"scr_autoid", "Name, life, armor and weapon over players, when you watch or see a demo."},
@@ -624,6 +624,7 @@ struct Screens::Impl {
     std::array<double, 7> since{};
     bool swapped = false, inServer = false, watches = false, gameRow = true;
     std::array<std::string, 3> took;
+    std::string neo, healthFill = "0%", armorFill = "0%", ammoFill = "0%", ammoKind;  // hud_style arena, edge and core
     bool art = false, hasArt = false, flat = false;  // the HUD of steel plates; whether its pictures are there; hud_style league: the same pieces as flat panels
     std::string healthIcon, armorIcon, ammoIcon;
     std::function<std::optional<std::vector<uint8_t>>(const std::string&)> files;
@@ -1263,6 +1264,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     hc.Bind("free_camera", &m.freeCamera);
     hc.Bind("art", &m.art);
     hc.Bind("flat", &m.flat);
+    for (auto [name, ptr] : {std::pair{"neo", &m.neo}, {"health_fill", &m.healthFill}, {"armor_fill", &m.armorFill}, {"ammo_fill", &m.ammoFill}, {"ammo_kind", &m.ammoKind}}) hc.Bind(name, ptr);
     hc.Bind("swapped", &m.swapped);
     hc.Bind("took_name", &m.took[0]);
     hc.Bind("took_items", &m.took[1]);
@@ -1877,9 +1879,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
-            pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
+            pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Arena", "arena"}, {"Edge", "edge"}, {"Core", "core"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
             pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, [&] {
-                std::vector<std::pair<const char*, std::string>> all = {{"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake, new art", "simples"}, {"Classic", "original"}};
+                std::vector<std::pair<const char*, std::string>> all = {{"Arena", "arena"}, {"Edge", "edge"}, {"Core", "core"}, {"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake, new art", "simples"}, {"Classic", "original"}};
                 if (std::find(m.hudPictures.begin(), m.hudPictures.end(), "hud_remaster") != m.hudPictures.end()) all.insert(all.end() - 1, {"Remaster", "remaster"});
                 return all;
             }()),
@@ -2022,9 +2024,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 return s;
             }()),
             art("Weapons", "r_newart_weapons", settings.newWeapons),
-            toggle("mundo", "Simple items (pictures)", "gl_simpleitems", settings.simpleItems, "On", "Off"),
             pick("mundo", "Simple items stand", "gl_simpleitems_orientation", var("gl_simpleitems_orientation"), {{"Flat to the screen", "2"}, {"Upright", "0"}, {"Upright, turned to you", "1"}, {"Upright, spinning", "3"}}),
-            pick("mundo", "Simple item pictures", "gl_simpleitems_ours", var("gl_simpleitems_ours"), {{"Signs", "1"}, {"Little models", "2"}, {"The player's", "0"}, {"nQuake", "3"}}),
+            words("mundo", "Items on the map", "gl_simpleitems", [&] {
+                std::vector<Swatch> s{{"transparent", "gl_simpleitems 0", !settings.simpleItems, m.t("3D models")}};
+                for (const auto& [name, v] : {std::pair{"nQuake pictures", "3"}, {"Our signs", "1"}, {"Little models", "2"}, {"My own pictures", "0"}})
+                    s.push_back({"transparent", std::string("gl_simpleitems 1; gl_simpleitems_ours ") + v, settings.simpleItems && var("gl_simpleitems_ours") == v, m.t(name)});
+                return s;
+            }()),
             art("Items", "r_newart_items", settings.newItems),
             words("mundo", "Player model of my own", "r_playermodel", [&] {
                 const std::string now = var("r_playermodel");
@@ -2825,6 +2831,17 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         for (const auto& w : kWeapons)
             if (w.bit == hud->active && w.ammo >= 0) shot = icon(kAmmo[w.ammo]);
         sync(m.hudModel, "ammo_icon", m.ammoIcon, shot);
+        const bool neo = Settings::bareHud(settings.hudStyle);
+        sync(m.hudModel, "neo", m.neo, neo ? settings.hudStyle + (hud->swapped ? " neoswap" : "") : std::string());
+        if (neo) {
+            const auto share = [](int v, int most) { return std::to_string(std::clamp(v * 100 / most, 0, 100)) + "%"; };
+            std::string kind;
+            for (const auto& w : kWeapons) if (w.bit == hud->active && w.ammo >= 0) kind = kAmmo[w.ammo];
+            sync(m.hudModel, "health_fill", m.healthFill, share(hud->health, 100));
+            sync(m.hudModel, "armor_fill", m.armorFill, share(hud->armor, it & 32768 ? 200 : it & 16384 ? 150 : 100));
+            sync(m.hudModel, "ammo_fill", m.ammoFill, share(hud->ammo, kind == "nails" ? 200 : 100));
+            sync(m.hudModel, "ammo_kind", m.ammoKind, kind);
+        }
         std::vector<Impl::Power> powers;
         if (it & 4194304) powers.push_back({icon("quad"), "QUAD"});
         if (it & 1048576) powers.push_back({icon("pent"), "PENT"});
@@ -2836,7 +2853,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             else if (it & ~m.heldItems & 1 << k) m.since[k] = hud->now;
         m.heldItems = it;
         std::vector<Impl::Piece> pieces;
-        if (!m.art) {
+        if (!m.art && !neo) {
             SbarState s{hud->health, hud->armor, hud->ammo, it, hud->active, {hud->shells, hud->nails, hud->rockets, hud->cells}, {}, hud->pain};
             for (size_t k = 0; k < m.since.size(); k++) s.since[k] = hud->now - m.since[k];
             auto dp = [](int units) { return std::to_string(units * 5 / 2) + (units & 1 ? ".5dp" : "dp"); };

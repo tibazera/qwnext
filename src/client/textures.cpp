@@ -144,7 +144,7 @@ std::optional<Picture> loadSimple(const Vfs& vfs, const std::string& model, int 
     if (ours == 3) {
         for (const std::string& folder : {std::string("nquake/textures/models/"), std::string("nquake/textures/bmodels/"), std::string("nquake/textures/")})
             if (auto pic = decode(vfs, folder + name)) return pic;
-        return std::nullopt;
+        ours = 0;  // not installed: those of the player's own folders, as in ezQuake, then our signs
     }
     const std::string mine = "textures/qwnext/";
     std::vector<std::string> places = {mine + "sign_" + end, mine + name, (stem.rfind("b_", 0) == 0 ? "textures/bmodels/" : "textures/models/") + name, "textures/" + name};

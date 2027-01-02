@@ -114,13 +114,15 @@ O `fpd` do servidor é respeitado em jogo, como no ezQuake: 256 proíbe forçar 
 
 `filterScene` (`scene.cpp`) tira as entidades depois do módulo CSQC, então vale também para o que ele desenha. As luzes são decididas em `buildScene` e `Assets::lights`. No `importcfg`, `crosshairsize` é dobrado (a nossa escala anda em metades) e qualquer `crosshair` acima de 0 vira a cruz: os outros números são desenhos próprios do ezQuake. ponytail: `crosshairvec*` e `crosshairscale` ainda não existem.
 
+**Troca de visual (`Assets::wear`):** o modelo antigo continua sendo desenhado até o novo ser lido; antes a mão ficava vazia por até 33 quadros.
+
 ## Itens simples (`gl_simpleitems`)
 
 `gl_simpleitems 1` troca cada item por uma imagem virada para a câmera, como no ezQuake; `gl_simpleitems_size` (1 a 16) é metade do lado. `loadSimple` procura as nossas imagens em `textures/qwnext` (`sign_NOME_SKIN`, os símbolos, e `simple_NOME_SKIN`, as miniaturas) e as do jogador em `textures/models`, `textures/bmodels` ou `textures`; `r_newart_items` e `r_newart_weapons` dizem quais vêm primeiro. Item sem imagem continua modelo. Jogador e olhos do invisível nunca viram imagem, e a mochila segue o ruleset. `gl_simpleitems_ours` escolhe: 1 símbolos (padrão), 2 miniaturas, 0 as do jogador mesmo com a arte nova ligada.
 
 `leaveOutAround` tira da cena o item em que a câmera está dentro (26 unidades), porque de dentro só se vê o avesso do modelo; vale também para os corpos com que o KTX marca os pontos de nascimento.
 
-`Assets::simple` monta o quadrado como um sprite do Quake; nas caixas (`maps/b_*.bsp`) o centro vem do próprio BSP. `ponytail:` só existe a orientação 2 do ezQuake (a padrão), sem `gl_simpleitems_orientation`.
+`Assets::simple` monta o quadrado como um sprite do Quake; nas caixas (`maps/b_*.bsp`) o centro vem do próprio BSP. `gl_simpleitems_orientation` tem as quatro posições do ezQuake (2 é a padrão). A figura fica apoiada na origem do item e, com `cl_model_bobbing`, sobe e desce também nas caixas, como no ezQuake. `gl_simpleitems_ours 3` (padrão) usa as figuras do nQuake, as mesmas do ezQuake; sem elas, as das pastas do jogador e por último os nossos símbolos. No menu é uma linha só: "Items on the map".
 
 ## Rulesets
 

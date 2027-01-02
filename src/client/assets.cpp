@@ -916,7 +916,7 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
                 de.stands = static_cast<uint8_t>(simpleStands);
                 if (simpleStands == 3) de.angles[1] = static_cast<float>(turn);
                 for (int k = 0; k < 2; k++) de.origin[k] += middle[k];
-                if (se.model.rfind("maps/", 0) != 0) de.origin[2] += lift;  // boxes do not spin
+                if (itemBob || se.model.rfind("maps/", 0) != 0) de.origin[2] += lift;  // as in ezQuake, where only a box drawn as a model stays still
                 draw.push_back(de);
                 continue;
             }

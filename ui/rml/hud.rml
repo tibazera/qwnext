@@ -121,6 +121,78 @@ slot.active .k { color: #ffc894; }
 .flat slot.owned .q { color: #ededee; }
 .flat slot.active .k { color: #147fff; }
 .flat #ppoder pw { decorator: none; background-color: #0c0c10d8; border: 1dp #2a2a33; border-left: 3dp #0070f0; border-radius: 8dp; }
+/* arena, edge and core: no pictures of weapons. Large numbers in a narrow letter, a bar under each, weapons by their names. */
+#neo ic { display: block; width: 26dp; height: 26dp; image-color: #ffffffb0; }
+#neo ic.health { decorator: image(../icons/hud/health.png contain); }
+#neo ic.armor { decorator: image(../icons/hud/armor.png contain); }
+#neo ic.shells { decorator: image(../icons/hud/shells.png contain); }
+#neo ic.nails { decorator: image(../icons/hud/nails.png contain); }
+#neo ic.rockets { decorator: image(../icons/hud/rockets.png contain); }
+#neo ic.cells { decorator: image(../icons/hud/cells.png contain); }
+#neo b { display: block; font-family: "Saira Condensed"; font-weight: 900; color: #ffffff; }
+#neo .red b { color: #ff5a5a; } #neo .yellow b { color: #ffd23c; } #neo .green b { color: #4be07e; } #neo .none b { color: #ffffff60; }
+#neo .over b { color: #6fc3ff; } #neo .low b { color: #ff3050; }
+#neo .line { display: block; overflow: hidden; background-color: #ffffff24; }
+#neo .line i { display: block; height: 100%; background-color: #ffffff; }
+#neo .red .line i { background-color: #ff4a4a; } #neo .yellow .line i { background-color: #ffc81e; } #neo .green .line i { background-color: #2fcf6a; }
+#neo .over .line i { background-color: #4aa3ff; } #neo .low .line i { background-color: #ff3050; }
+#neo wp { display: block; text-align: center; color: #ffffff50; }
+#neo.arena wp.axe, #neo.edge wp.axe, #neo.core wp.axe { display: none; }
+#neo wp u { display: block; font-family: "Saira Condensed"; font-weight: 900; text-decoration: none; }
+#neo wp s { display: block; font-family: "Saira Condensed"; font-weight: 700; text-decoration: none; }
+#neo wp.owned { color: #ffffffd8; }
+#neo .pws { display: flex; position: absolute; }
+#neo pw { display: block; height: 28dp; line-height: 28dp; padding: 0 14dp; margin: 0 6dp 0 0; font-family: "Saira Condensed"; font-weight: 900; font-size: 20dp; letter-spacing: 1dp; color: #0a0c10; }
+#neo pw.QUAD { background-color: #4aa3ff; } #neo pw.PENT { background-color: #ff4a4a; } #neo pw.RING { background-color: #ffd23c; } #neo pw.SUIT { background-color: #4be07e; }
+/* arena: three plates that lean, in the middle of the floor; the weapons in a row over them */
+#neo.arena .box { position: absolute; bottom: 20dp; width: 214dp; height: 70dp; background-color: #07090de0; transform: skewX(-10deg); }
+#neo.arena .box ic { position: absolute; left: 20dp; top: 20dp; transform: skewX(10deg); }
+#neo.arena .box b { position: absolute; right: 20dp; top: 3dp; width: 150dp; text-align: right; font-size: 58dp; line-height: 60dp; transform: skewX(10deg); }
+#neo.arena .box .line { position: absolute; left: 0; right: 0; bottom: 0; height: 5dp; }
+#neo.arena .ar { left: 50%; margin-left: -329dp; }
+#neo.arena .hp { left: 50%; margin-left: -107dp; }
+#neo.arena .am { left: 50%; margin-left: 115dp; }
+#neo.arena .wps { position: absolute; left: 50%; margin-left: -329dp; width: 658dp; bottom: 98dp; height: 34dp; display: flex; }
+#neo.arena wp { flex: 1; height: 34dp; margin: 0 2dp; background-color: #07090dc0; transform: skewX(-10deg); display: flex; justify-content: center; align-items: center; }
+#neo.arena wp u { font-size: 20dp; line-height: 34dp; transform: skewX(10deg); }
+#neo.arena wp s { font-size: 15dp; line-height: 34dp; margin-left: 7dp; opacity: 0.65; transform: skewX(10deg); }
+#neo.arena wp.active { background-color: #0070f0; color: #fffffe; }
+#neo.arena .pws { left: 50%; margin-left: -329dp; bottom: 142dp; }
+/* edge: nothing behind the numbers, all of it in the two corners */
+#neo.edge .box { position: absolute; bottom: 26dp; width: 190dp; height: 88dp; }
+#neo.edge .box ic { position: absolute; left: 0; top: 30dp; }
+#neo.edge .box b { position: absolute; left: 34dp; top: 0; font-size: 78dp; line-height: 78dp; font-effect: outline(2dp #000000b0); }
+#neo.edge .box .line { position: absolute; left: 0; width: 170dp; bottom: 0; height: 6dp; background-color: #00000090; }
+#neo.edge .hp { left: 30dp; }
+#neo.edge .ar { left: 240dp; }
+#neo.edge .am { right: 30dp; }
+#neo.edge .am ic { left: auto; right: 0; }
+#neo.edge .am b { left: auto; right: 34dp; }
+#neo.edge .am .line { left: auto; right: 0; }
+#neo.edge .wps { position: absolute; right: 30dp; bottom: 128dp; width: 96dp; }
+#neo.edge wp { display: flex; height: 30dp; line-height: 30dp; margin-bottom: 3dp; padding: 0 10dp; }
+#neo.edge wp u { flex: 1; text-align: left; font-size: 21dp; font-effect: outline(1dp #000000c0); }
+#neo.edge wp s { font-size: 19dp; font-effect: outline(1dp #000000c0); }
+#neo.edge wp.owned { background-color: #07090d70; }
+#neo.edge wp.active { background-color: #0070f0; color: #fffffe; }
+#neo.edge wp.active u, .edge wp.active s { font-effect: none; }
+#neo.edge .pws { left: 30dp; bottom: 128dp; }
+/* core: small, under the crosshair, for who never looks down */
+#neo.core .box { position: absolute; top: 61%; width: 130dp; height: 50dp; }
+#neo.core .box ic { display: none; }
+#neo.core .box b { position: absolute; left: 0; right: 0; top: 0; font-size: 42dp; line-height: 42dp; font-effect: outline(2dp #000000a0); }
+#neo.core .box .line { position: absolute; bottom: 0; width: 84dp; height: 4dp; background-color: #00000080; }
+#neo.core .hp { left: 50%; margin-left: -210dp; } #neo.core .hp b { text-align: right; } #neo.core .hp .line { right: 0; }
+#neo.core .ar { left: 50%; margin-left: 80dp; } #neo.core .ar b { text-align: left; } #neo.core .ar .line { left: 0; }
+#neo.core .am { left: 50%; margin-left: -65dp; top: 62%; } #neo.core .am b { text-align: center; font-size: 30dp; line-height: 34dp; opacity: 0.9; } #neo.core .am .line { display: none; }
+#neo.core .wps { position: absolute; left: 50%; margin-left: -210dp; width: 420dp; top: 61%; margin-top: 62dp; display: flex; }
+#neo.core wp { flex: 1; height: 24dp; line-height: 22dp; border-bottom: 2dp #ffffff00; }
+#neo.core wp u { font-size: 17dp; font-effect: outline(1dp #000000b0); } #neo.core wp s { display: none; }
+#neo.core wp.active { color: #ffffff; border-bottom-color: #0070f0; }
+#neo.core .pws { left: 50%; margin-left: -210dp; top: 61%; margin-top: -40dp; }
+#neo.neoswap.edge .hp { left: auto; right: 240dp; } #neo.neoswap.edge .ar { left: auto; right: 30dp; } #neo.neoswap.edge .am { right: auto; left: 30dp; } #neo.neoswap.edge .wps { right: auto; left: 30dp; } #neo.neoswap.edge .pws { left: auto; right: 30dp; }
+#neo.neoswap.core .hp { margin-left: 80dp; } #neo.neoswap.core .hp b { text-align: left; } #neo.neoswap.core .hp .line { right: auto; left: 0; } #neo.neoswap.core .ar { margin-left: -210dp; } #neo.neoswap.core .ar b { text-align: right; } #neo.neoswap.core .ar .line { left: auto; right: 0; }
+#neo.neoswap.arena .ar { margin-left: 115dp; } #neo.neoswap.arena .am { margin-left: -329dp; }
 .flat #ppoder span { font-family: "Saira Condensed"; font-size: 19dp; letter-spacing: 1.5dp; text-transform: uppercase; color: #ededee; }
 
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; max-height: 74%; overflow: hidden; transform-origin: 50% 0;
@@ -253,7 +325,14 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
     <span class="pic"><img data-attr-src="ammo_icon"/></span><span class="val" data-class-low="ammo &lt; 6">{{ ammo }}</span>
   </div>
 </div>
-<div id="classic" data-if="bar &amp;&amp; !art &amp;&amp; health > -1">
+<div id="neo" data-if="bar &amp;&amp; neo != '' &amp;&amp; health > -1" data-attr-class="neo">
+  <div class="pws"><pw data-for="p : powers" data-attr-class="p.name">{{ p.name }}</pw></div>
+  <div class="wps"><wp data-for="w : weapons" data-class-axe="w.name == 'AXE' &amp;&amp; !w.active" data-class-owned="w.owned" data-class-active="w.active"><u>{{ w.name }}</u><s>{{ w.ammo }}</s></wp></div>
+  <div data-attr-class="'box ar ' + (armor > 0 ? armor_class : 'none')"><ic class="armor"></ic><b>{{ armor }}</b><span class="line"><i data-style-width="armor_fill"></i></span></div>
+  <div data-attr-class="'box hp ' + (health &lt; 26 ? 'low' : (health > 100 ? 'over' : ''))"><ic class="health"></ic><b>{{ health }}</b><span class="line"><i data-style-width="health_fill"></i></span></div>
+  <div data-if="ammo_kind != ''" data-attr-class="'box am ' + (ammo &lt; 6 ? 'low' : '')"><ic data-attr-class="ammo_kind"></ic><b>{{ ammo }}</b><span class="line"><i data-style-width="ammo_fill"></i></span></div>
+</div>
+<div id="classic" data-if="bar &amp;&amp; !art &amp;&amp; neo == '' &amp;&amp; health > -1">
   <piece data-for="p : pieces"><img data-attr-src="p.src" data-style-left="p.left == '' ? '0px' : p.left" data-style-top="p.top" data-style-width="p.width" data-style-height="p.height"/></piece>
   <div id="best"><fr data-for="f : best"><sw data-style-background-color="f.top == '' ? 'transparent' : f.top"></sw><sw data-style-background-color="f.bottom == '' ? 'transparent' : f.bottom"></sw><b>{{ f.frags }}</b></fr></div>
 </div>
