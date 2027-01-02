@@ -142,10 +142,15 @@ pub struct Config {
 impl Config {
     pub fn parse(file: &[u8]) -> Config {
         let mut out = Config::default();
-        for line in from_bytes(file).lines() {
-            out.read(line.trim_end_matches('\r'));
-        }
+        out.add(file);
         out
+    }
+
+    /// The lines of a file over what is here.
+    pub fn add(&mut self, file: &[u8]) {
+        for line in from_bytes(file).lines() {
+            self.read(line.trim_end_matches('\r'));
+        }
     }
 
     fn read(&mut self, line: &str) {

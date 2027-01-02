@@ -55,7 +55,7 @@ fn the_player_cannot_break_the_connect_line() {
         fte: 8,
         ..Default::default()
     };
-    let packet = connect_packet(&options, 7, b"123", announced);
+    let packet = connect_packet(&options, 7, b"123", announced, "");
     let text = String::from_utf8(packet).unwrap();
     assert!(
         text.starts_with("connect 28 7 123 \"\\name\\abcd\\spectator\\0\\rate\\25000\\"),

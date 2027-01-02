@@ -1,10 +1,11 @@
 //! What lies over the game: health and weapons, the match, prints, frags and the scoreboard, as flat dark plates.
 
-use std::collections::{HashMap, VecDeque};
+mod feed;
+
+use std::collections::VecDeque;
 
 use qwcore::client::config::Config;
-use qwcore::client::live::{NetTimes, Print};
-use qwcore::client::obituary::{self, Obituary};
+use qwcore::client::live::NetTimes;
 use qwcore::client::scene::is_spectator;
 use qwcore::client::script::{color_runs, from_bytes, leading, plain};
 use qwcore::proto::info;
@@ -39,20 +40,13 @@ const POWERS: [(i32, &str, &str); 4] = [
 /// Pieces of a line, each in its colour.
 type Runs = Vec<(u32, String)>;
 
-struct Kill {
-    at: f64,
-    what: Obituary,
-    color: u32,
-}
-
-/// Counted from the prints: kills, deaths, teammates killed and suicides.
-type Tally = [u32; 4];
-
 #[derive(Default)]
 pub struct Hud {
     notify: VecDeque<(f64, Runs)>,
-    kills: VecDeque<Kill>,
-    tallies: HashMap<String, Tally>,
+    pub feed: feed::Feed,
+    /// Whose eyes these were in the last frame, when they are not ours, and the colours of the game.
+    watched: Option<usize>,
+    palette: Option<Box<Palette>>,
     center: (u64, f64),
     /// What tints the view after a hit and after a pickup, and the counts they were seen at.
     hurt: f64,
@@ -141,16 +135,6 @@ fn draw_runs(ui: &mut Ui, s: Style, [mut x, y]: [f32; 2], line: &Runs, share: f3
     x
 }
 
-/// "090", each digit from 0 to 9, or "R G B".
-fn tracker_color(text: &str) -> Option<u32> {
-    let digits: Vec<u32> = text.chars().filter_map(|c| c.to_digit(10)).collect();
-    if let ([r, g, b], 3) = (&digits[..], text.len()) {
-        return Some(opaque([r, g, b].map(|d| (d * 255 / 9) as u8)));
-    }
-    let parts: Option<Vec<u8>> = text.split(' ').map(|n| n.parse().ok()).collect();
-    Some(opaque(parts?.try_into().ok()?))
-}
-
 fn clock(seconds: i32) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
@@ -166,32 +150,6 @@ impl Hud {
         (0..p.players.len()).filter(there).collect()
     }
 
-    pub fn print(&mut self, print: &Print, p: &Parser, c: &Config, now: f64) {
-        let names: Vec<_> = Hud::players(p).into_iter().map(|i| name_of(p, i)).collect();
-        if let Some(what) = obituary::read(&print.text, &names) {
-            self.count(&what);
-            let color = kill_color(&what, p, c);
-            self.kills.push_back(Kill {
-                at: now,
-                what,
-                color,
-            });
-            if self.kills.len() > 12 {
-                self.kills.pop_front();
-            }
-            // 2: only in the list
-            if c.int("con_fragmessages") != 1 {
-                return;
-            }
-        }
-        let text = print.text.as_str();
-        let hidden = (c.is_on("ignore_no_weapon") && text.starts_with("no weapon"))
-            || (c.is_on("ignore_not_enough_ammo") && text.starts_with("not enough ammo"));
-        if !hidden {
-            self.say(&print.raw, now);
-        }
-    }
-
     pub fn say(&mut self, raw: &str, now: f64) {
         for line in raw.split('\n').filter(|l| !l.trim().is_empty()) {
             self.notify.push_back((now, runs(line, TEXT)));
@@ -199,22 +157,6 @@ impl Hud {
         while self.notify.len() > MOST_LINES {
             self.notify.pop_front();
         }
-    }
-
-    fn count(&mut self, o: &Obituary) {
-        let mut add = |name: &str, what: usize| {
-            if !name.is_empty() {
-                self.tallies.entry(name.to_owned()).or_default()[what] += 1;
-            }
-        };
-        if o.teamkill {
-            add(&o.killer, 2);
-        } else if !o.suicide {
-            add(&o.killer, 0);
-        } else {
-            add(&o.victim, 3);
-        }
-        add(&o.victim, 1);
     }
 
     /// From KTX's "status": each change of it sets the clock right.
@@ -225,7 +167,7 @@ impl Hud {
         if status != self.status || now < self.since || p.servercount != self.map {
             let begins = self.is_waiting() && !status.starts_with(['s', 'c']);
             if begins || p.servercount != self.map {
-                self.tallies.clear();
+                self.feed.tallies.clear();
             }
             let left = leading(&status) as i32 * 60;
             self.since = if status.contains("min left") {
@@ -312,6 +254,10 @@ impl Hud {
         let c = v.config;
         let [w, h] = ui.size;
         self.count_frames(v.now);
+        self.watched = v.watched;
+        if self.palette.is_none() {
+            self.palette = Some(Box::new(*v.palette));
+        }
         self.tint(ui, p, v);
         let game = self.read_match(p, v.now);
         let scores = v.scores || p.intermission;
@@ -415,17 +361,7 @@ impl Hud {
             ui.text_center(s, [ui.size[0] / 2.0, 90.0], &text);
         }
 
-        let time = f64::from(c.number("r_tracker_time")).max(1.0);
-        self.kills.retain(|k| v.now - k.at < time);
-        let scale = c.number("r_tracker_scale").clamp(0.5, 3.0);
-        let scale = 1.0 + (scale - 1.0) * 0.5; // that of ezQuake starts from smaller letters
-        let s = style(Face::Text, 15.0 * scale, TEXT);
-        let high = 28.0 * scale;
-        for (i, k) in self.kills.iter().rev().take(6).enumerate() {
-            let left = ((time - (v.now - k.at)) / 0.4).min(1.0) as f32;
-            let y = 64.0 + i as f32 * (high + 3.0);
-            kill_line(ui, s, k, [right, y, high, left]);
-        }
+        self.draw_feed(ui, c, v.now, 64.0);
     }
 
     /// The match at a glance: two sides, their frags and the time that is left.
@@ -575,9 +511,9 @@ impl Hud {
                 };
                 let s = style(face, 17.0 * part, TEXT);
                 ui.text_fitted(s, [x + 94.0, middle], &name, columns[0].1 - x - 140.0);
-                let t = self.tallies.get(&name).copied().unwrap_or_default();
+                let t = self.feed.tallies.get(&name).copied().unwrap_or_default();
                 let minutes = ((v.now - player.entered) / 60.0).max(0.0) as i32;
-                let counts = t.map(|n| n.to_string());
+                let counts = t.counts.map(|n| n.to_string());
                 let rest = [minutes, player.ping].map(|n| n.to_string());
                 let loss = format!("{}%", player.pl);
                 let all = counts.iter().chain(&rest).chain([&loss]);
@@ -667,79 +603,6 @@ fn sides(p: &Parser, v: &View<'_>) -> Vec<(String, i32, u32)> {
     };
     all.sort_by_key(|s| !s.0);
     all.into_iter().map(|(_, n, f, c)| (n, f, c)).collect()
-}
-
-fn kill_color(o: &Obituary, p: &Parser, c: &Config) -> u32 {
-    let us = name_of(p, p.playernum);
-    let ours = |name: &str| {
-        let slot = (0..p.players.len()).find(|&i| name_of(p, i) == name);
-        let same = |i| is_team_game(p) && team_of(p, i) == team_of(p, p.playernum);
-        !name.is_empty() && (name == us || slot.is_some_and(same))
-    };
-    let (killer, victim) = (ours(&o.killer), ours(&o.victim));
-    let name = if p.spectator {
-        return TEXT;
-    } else if o.suicide || o.killer.is_empty() && !o.teamkill {
-        match victim {
-            true if o.victim == us => "suicide",
-            true => "bad",
-            false => return TEXT,
-        }
-    } else if o.teamkill {
-        if killer || victim { "tkbad" } else { "tkgood" }
-    } else if o.killer == us {
-        "myfrag"
-    } else if o.victim == us {
-        "fragonme"
-    } else if killer {
-        "good"
-    } else if victim {
-        "bad"
-    } else {
-        return TEXT;
-    };
-    tracker_color(c.text(&format!("r_tracker_color_{name}"))).unwrap_or(TEXT)
-}
-
-/// `right`, `y`, how high, and how much of it is seen.
-fn kill_line(ui: &mut Ui, s: Style, k: &Kill, [right, y, high, share]: [f32; 4]) {
-    let o = &k.what;
-    let mate = if o.teamkill { "teammate" } else { "" };
-    let mate = ui.t(mate).to_owned();
-    let killer = if o.killer.is_empty() {
-        &mate
-    } else {
-        &o.killer
-    };
-    let victim = if o.victim.is_empty() {
-        &mate
-    } else {
-        &o.victim
-    };
-    let s = s.color(faded(k.color, share));
-    let gun = GUNS.contains(&o.weapon);
-    let word = match o.weapon {
-        "" => "x",
-        other => other,
-    };
-    let [left_wide, right_wide] = [killer, victim].map(|n| ui.width(s, n));
-    let middle_wide = if gun { high * 1.7 } else { ui.width(s, word) };
-    let wide = left_wide + middle_wide + right_wide + high * 1.4;
-    let x = right - wide;
-    let at = [x, y, wide, high];
-    ui.panel(at, 6.0, faded(0x0c0c10c8, share), faded(LINE, share));
-    let middle = y + high / 2.0;
-    let mut pen = x + high * 0.35;
-    ui.text(s, [pen, middle], killer);
-    pen += left_wide + high * 0.35;
-    if gun {
-        let picture = format!("textures/hud/{}.png", o.weapon);
-        let place = [pen, y + high * 0.12, middle_wide, high * 0.76];
-        ui.image(&picture, place, faded(WHITE, share));
-    } else {
-        ui.text(s.color(faded(FAINT, share)), [pen, middle], word);
-    }
-    ui.text(s, [pen + middle_wide + high * 0.35, middle], victim);
 }
 
 /// Names over the players, with what is known of a teammate.

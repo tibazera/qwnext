@@ -8,6 +8,7 @@ use qwcore::client::particles::Particles;
 use qwcore::client::scene::{Entity, Scene, Who, held_models};
 use qwcore::fs::Vfs;
 use qwcore::proto::text::readable;
+use qwcore::client::minimap::Shape;
 use qwcore::world::bsp::World;
 use qwcore::world::collision::Collision;
 use qwcore::world::image::{self, Picture};
@@ -266,6 +267,10 @@ impl Stage {
             stage.skins.insert(Worn::Picture(name), made);
         }
         Ok(stage)
+    }
+
+    pub fn shape(&self) -> Shape {
+        Shape::of(&self.world)
     }
 
     /// Where the camera is when there is nobody to look through: the eyes at the first place to appear.

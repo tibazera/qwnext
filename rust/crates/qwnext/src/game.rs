@@ -1,6 +1,8 @@
 //! A game on a server, frame by frame: what was pressed goes out, what the server says becomes a scene. The window is not here,
 //! so that `--picture` can join a server too.
 
+mod extra;
+
 use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -32,6 +34,8 @@ use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
 use crate::hud::{Hud, View};
 use crate::ui::Ui;
+
+pub use extra::{EYES, NO_PITCH, NO_YAW};
 
 /// Packets read for one frame: more are left for the next.
 const MOST_PACKETS: usize = 64;
@@ -149,6 +153,8 @@ pub struct Game {
     /// The map of a recording, when it was not here.
     fetch: Option<MapFetch>,
     fetched: Vec<u8>,
+    /// The eyes of a run that is seen again.
+    replay: Option<([f32; 3], [f32; 3])>,
 }
 
 /// The next player after `from` that can be watched.
@@ -191,6 +197,7 @@ impl Game {
             seeks: 0,
             fetch: None,
             fetched: Vec::new(),
+            replay: None,
         }
     }
 
@@ -428,13 +435,9 @@ impl Game {
             }
         }
         let now = self.source.now();
-        let Tools { shell, hud, sound } = tools;
+        let Tools { shell, hud, .. } = tools;
         for print in self.source.take_prints() {
-            shell.console.print(print.raw.trim_end_matches('\n'));
-            hud.print(&print, self.source.parser(), &shell.config, now);
-            if print.level == 3 {
-                sound.play_local("misc/talk.wav");
-            }
+            hud.hear(&print, self.source.parser(), shell, now);
         }
         let Source::Live(session) = &mut self.source else {
             return Ok(());
@@ -591,7 +594,9 @@ impl Game {
         let hulls = Some(&stage.hulls);
         let mut scene = build(p, &self.motion, track, hulls, &stage.vwep, &look);
         let mut angles = self.angles;
-        if p.intermission {
+        if let Some(eyes) = self.replay {
+            (self.eye, angles) = eyes;
+        } else if p.intermission {
             (self.eye, angles) = (p.intermission_origin, p.intermission_angles);
         } else if let Some(whose) = scene.tracked {
             (self.eye, angles) = (scene.eye, scene.angles);

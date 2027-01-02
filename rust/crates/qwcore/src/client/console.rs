@@ -17,10 +17,19 @@ pub struct Console {
     back: usize,
     /// Lines scrolled up.
     pub scroll: usize,
+    /// Everything that is printed, while somebody keeps it.
+    pub log: Option<String>,
 }
+
+/// Letters of [`Console::log`].
+const LONGEST_LOG: usize = 16 << 20;
 
 impl Console {
     pub fn print(&mut self, text: &str) {
+        if let Some(log) = self.log.as_mut().filter(|l| l.len() < LONGEST_LOG) {
+            log.push_str(text);
+            log.push('\n');
+        }
         for line in text.split('\n') {
             self.lines.push_back(line.to_owned());
             if self.scroll > 0 {
@@ -100,6 +109,17 @@ impl Console {
         let line = line.and_then(|at| self.history.get(at));
         let line = line.cloned().unwrap_or_default();
         self.write(&line);
+    }
+
+    /// What was written before, the oldest first.
+    pub fn history(&self) -> &[String] {
+        &self.history
+    }
+
+    pub fn remember(&mut self, lines: impl IntoIterator<Item = String>) {
+        self.history.extend(lines);
+        let more = self.history.len().saturating_sub(MOST_HISTORY);
+        self.history.drain(..more);
     }
 
     /// The input, which is empty then.

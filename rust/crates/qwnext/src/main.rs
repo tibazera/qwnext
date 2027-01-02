@@ -8,9 +8,11 @@ mod game;
 mod headless;
 mod hud;
 mod keys;
+mod localtime;
 mod menu;
 mod options;
 mod picture;
+mod raceview;
 mod ui;
 mod window;
 

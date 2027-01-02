@@ -1,22 +1,25 @@
 //! The session with a server: joins, goes through the signon of each map, sends a move every few ms and reads what comes.
-//! Not here yet: proxies, the search for a better route, skins from the server, and client-side games.
+//! Not here yet: skins from the server, and client-side games.
 
 use std::collections::VecDeque;
 use std::fmt;
 use std::net::SocketAddrV4;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use self::record::{Moment, Recorder};
+use super::nettrace::NetTrace;
 use super::predict::{Pending, slot};
 use super::script::{from_bytes, to_bytes};
 use crate::fs::Vfs;
 use crate::fs::download::{self, Download};
 use crate::net::mirror::{MIRRORS, MapFetch};
 use crate::net::netchan::Netchan;
+use crate::net::route;
 use crate::net::udp::{OUT_OF_BAND, Socket, resolve};
-use crate::proto::checksum::{block_sequence_crc_byte, crc_block};
+use crate::proto::checksum::{block_sequence_crc_byte, crc_block, rcon_line};
 use crate::proto::consts::svc::PACKETENTITIES;
 use crate::proto::consts::*;
 use crate::proto::msg::{Reader, Writer};
@@ -62,6 +65,22 @@ pub struct Options {
     pub chunked: bool,
     /// Where a map is looked for when the server does not give it: see [`MIRRORS`]. Empty = nowhere.
     pub mirrors: Vec<String>,
+    /// Our port; 0, or one that is taken: any.
+    pub port: u16,
+    /// Looks for the port that the server answers sooner.
+    pub probe: bool,
+    pub proxies: Proxies,
+}
+
+/// The relays between us and the server.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Proxies {
+    #[default]
+    None,
+    /// `HOST:PORT`, with `@` between two.
+    These(String),
+    /// Those that make the way shorter, if any does.
+    Best,
 }
 
 impl Default for Options {
@@ -80,6 +99,9 @@ impl Default for Options {
             patience: Duration::from_secs(15),
             chunked: true,
             mirrors: MIRRORS.map(str::to_owned).to_vec(),
+            port: 0,
+            probe: false,
+            proxies: Proxies::None,
         }
     }
 }
@@ -229,6 +251,8 @@ struct Link {
     prints: Vec<Print>,
     aliases: Vec<(Vec<u8>, Vec<u8>)>,
     events: Vec<Vec<u8>>,
+    /// `//ktx race ...`: for the runs of the speed jump.
+    races: Vec<String>,
     log: Vec<LogLine>,
     error: Option<Error>,
 }
@@ -292,6 +316,15 @@ fn unquoted(text: &[u8]) -> &[u8] {
     match text {
         [b'"', inner @ .., b'"'] => inner,
         _ => text,
+    }
+}
+
+/// A packet that waits: never passes the one before it.
+fn hold(line: &mut VecDeque<(Instant, Vec<u8>)>, wait: Duration, packet: Vec<u8>) {
+    let due = Instant::now() + wait;
+    let due = line.back().map_or(due, |(last, _)| due.max(*last));
+    if line.len() < MAX_KEPT {
+        line.push_back((due, packet));
     }
 }
 
@@ -484,6 +517,11 @@ impl Link {
             b"//wps" => _ = parser.read_weapon_stats(line),
             b"//qul" => _ = parser.read_qtv_user(line),
             b"//spi" => _ = parser.read_spectator_info(line),
+            b"//ktx" if next == b"race" => {
+                if self.races.len() < MAX_KEPT {
+                    self.races.push(readable(line.trim_ascii()));
+                }
+            }
             b"//ktx" if next == b"di" => _ = parser.read_damage_done(line),
             b"alias" => {
                 let (name, body) = first_word(rest);
@@ -679,6 +717,7 @@ fn join(
     to: SocketAddrV4,
     qport: u16,
     options: &Options,
+    prx: &str,
     cancel: &AtomicBool,
 ) -> Result<Extensions, Error> {
     /// The next out-of-band packet of the server.
@@ -722,7 +761,8 @@ fn join(
                     _ => {}
                 }
             }
-            socket.send_out_of_band(to, &connect_packet(options, qport, &number, announced));
+            let packet = connect_packet(options, qport, &number, announced, prx);
+            socket.send_out_of_band(to, &packet);
             let until = Instant::now() + Duration::from_secs(3);
             while let Some(answer) = hear(socket, to, until, cancel) {
                 match &answer[..] {
@@ -751,7 +791,60 @@ fn clean(value: &str) -> String {
     value.chars().filter(|&c| !bad(c)).take(63).collect()
 }
 
-fn connect_packet(o: &Options, qport: u16, challenge: &[u8], announced: Extensions) -> Vec<u8> {
+/// Proxies found before, for the next connections of this run.
+static KNOWN: Mutex<Vec<SocketAddrV4>> = Mutex::new(Vec::new());
+
+/// Where to send, what the first proxy must know (`prx`), and what to tell the player.
+fn way(
+    options: &Options,
+    target: SocketAddrV4,
+    cancel: &AtomicBool,
+) -> Result<(SocketAddrV4, String, Option<String>), Error> {
+    let (via, said) = match &options.proxies {
+        Proxies::None => return Ok((target, String::new(), None)),
+        Proxies::These(all) => {
+            let all = all.split('@').filter(|p| !p.is_empty()).take(4);
+            let find = |p: &str| resolve(p).ok_or_else(|| Error::Address(p.to_owned()));
+            let via = all.map(find).collect::<Result<Vec<_>, _>>()?;
+            (via, "Through the proxy of cl_proxyaddr".to_owned())
+        }
+        Proxies::Best => {
+            let mut known = KNOWN.lock().unwrap_or_else(|e| e.into_inner());
+            let r = route::find(target, &mut known, cancel).map_err(Error::Socket)?;
+            let best = r.best.unwrap_or_default();
+            let all: Vec<_> = r.via.iter().map(ToString::to_string).collect();
+            let all = all.join(" and ");
+            let said = match r.direct {
+                _ if known.is_empty() => "Proxies: none answered, going directly".to_owned(),
+                _ if all.is_empty() => format!(
+                    "Proxies: the direct way is the best, {best:.0} ms ({} asked)",
+                    known.len()
+                ),
+                None => {
+                    format!(
+                        "Proxies: {best:.0} ms through {all}; the server does not answer directly"
+                    )
+                }
+                Some(d) => format!("Proxies: {best:.0} ms through {all}, down from {d:.0}"),
+            };
+            (r.via, said)
+        }
+    };
+    let Some((first, rest)) = via.split_first() else {
+        return Ok((target, String::new(), Some(said)));
+    };
+    let rest = rest.iter().chain([&target]).map(ToString::to_string);
+    let rest: Vec<_> = rest.collect();
+    Ok((*first, rest.join("@"), Some(said)))
+}
+
+fn connect_packet(
+    o: &Options,
+    qport: u16,
+    challenge: &[u8],
+    announced: Extensions,
+    prx: &str,
+) -> Vec<u8> {
     let password = clean(&o.password);
     let spectator = match (o.spectator, password.as_str()) {
         (false, _) => "0".to_owned(),
@@ -783,6 +876,9 @@ fn connect_packet(o: &Options, qport: u16, challenge: &[u8], announced: Extensio
         if let Some(model) = files.read(file) {
             add(key, &crc_block(&model).to_string());
         }
+    }
+    if !prx.is_empty() {
+        info += &format!("\\prx\\{prx}"); // only addresses, made here
     }
     let mut out = format!("connect {PROTOCOL_VERSION} {qport} ").into_bytes();
     out.extend(challenge);
@@ -819,6 +915,24 @@ pub struct Session {
     trips: VecDeque<Option<Duration>>,
     /// Where a spectator is.
     place: Option<Vec3>,
+    trace: NetTrace,
+    /// Of each packet that goes out, besides the first: the server drops a sequence that it has seen.
+    copies: u8,
+    delay: Delay,
+    /// What waits before it goes out or is read, in order.
+    leaving: VecDeque<(Instant, Vec<u8>)>,
+    waiting: VecDeque<(Instant, Vec<u8>)>,
+    /// Of the way here.
+    said: Vec<String>,
+}
+
+/// `cl_delay_packet` and `cl_delay_packet_target`: a worse ping, asked for, to be as far as the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Delay {
+    /// ms more.
+    pub add: u16,
+    /// Up to this ping; 0: `add` counts.
+    pub to: u16,
 }
 
 impl Session {
@@ -827,13 +941,32 @@ impl Session {
         let start = Instant::now();
         let server = resolve(&options.server);
         let server = server.ok_or_else(|| Error::Address(options.server.clone()))?;
-        let mut socket = Socket::open(0).map_err(Error::Socket)?;
+        let (server, prx, said) = way(&options, server, cancel)?;
+        let mut said: Vec<String> = said.into_iter().collect();
+        let mut socket = match options.port {
+            0 => None,
+            port => {
+                let socket = Socket::open(port).ok();
+                said.push(match &socket {
+                    Some(_) => format!("Client port {port}"),
+                    None => format!("Client port {port} is taken by another program: using another"),
+                });
+                socket
+            }
+        }
+        .map_or_else(|| Socket::open(0), Ok)
+        .map_err(Error::Socket)?;
+        if options.probe {
+            let (best, line) = route::best_port(socket, server, cancel);
+            socket = best;
+            said.push(line);
+        }
         // nothing here must be secret: it tells us from others behind the same address
         let clock = std::time::SystemTime::UNIX_EPOCH
             .elapsed()
             .unwrap_or_default();
         let qport = (clock.as_nanos() / 1000) as u16;
-        let announced = join(&mut socket, server, qport, &options, cancel)?;
+        let announced = join(&mut socket, server, qport, &options, &prx, cancel)?;
         let mut parser = Parser::new();
         parser.announced = announced; // the server may turn on only that
         let now = Instant::now();
@@ -859,6 +992,7 @@ impl Session {
             prints: Vec::new(),
             aliases: Vec::new(),
             events: Vec::new(),
+            races: Vec::new(),
             log: Vec::new(),
             error: None,
         };
@@ -878,6 +1012,12 @@ impl Session {
             sent_at: [now; UPDATE_BACKUP],
             trips: VecDeque::new(),
             place: None,
+            trace: NetTrace::default(),
+            copies: 0,
+            delay: Delay::default(),
+            leaving: VecDeque::new(),
+            waiting: VecDeque::new(),
+            said,
         })
     }
 
@@ -888,6 +1028,39 @@ impl Session {
     /// The signon is over and the frames of the game come.
     pub fn is_active(&self) -> bool {
         self.link.stage == Stage::Active
+    }
+
+    /// What was found of the way to the server, once.
+    pub fn take_route(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.said)
+    }
+
+    /// The packets of the last seconds, on the clock of [`Session::now`].
+    pub fn trace(&self) -> &NetTrace {
+        &self.trace
+    }
+
+    pub fn set_copies(&mut self, copies: u8) {
+        self.copies = copies.min(3);
+    }
+
+    pub fn set_delay(&mut self, delay: Delay) {
+        self.delay = Delay {
+            add: delay.add.min(150),
+            to: delay.to.min(155),
+        };
+    }
+
+    /// Without a packet, it gives up after this.
+    pub fn set_patience(&mut self, patience: Duration) {
+        self.link.options.patience = patience;
+    }
+
+    /// A command for the server itself. `time`: seconds of the calendar, when the password goes hashed with it.
+    pub fn rcon(&mut self, password: &str, command: &str, time: Option<u64>) {
+        let mut line = rcon_line(&to_bytes(password), &to_bytes(command), time);
+        line.push(0); // the server reads up to it
+        self.link.socket.send_out_of_band(self.link.server, &line);
     }
 
     pub fn map_changes(&self) -> u32 {
@@ -915,6 +1088,11 @@ impl Session {
     /// What the server says that happened, for the aliases of that name: `on_enter`, `on_matchstart`...
     pub fn take_events(&mut self) -> Vec<Vec<u8>> {
         std::mem::take(&mut self.link.events)
+    }
+
+    /// What the server said of the runs of a race, whole.
+    pub fn take_race_lines(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.link.races)
     }
 
     /// The map being downloaded, for the screen.
@@ -1094,7 +1272,52 @@ impl Session {
             }
         }
         let packet = self.link.chan.transmit(&w.buf);
-        self.link.socket.send(self.link.server, &packet);
+        self.trace.went(packet.len(), self.now());
+        let half = Duration::from_micros(u64::from(self.delay.add) * 500);
+        let late = active && self.delay.to == 0 && self.delay.add > 0;
+        for _ in 0..=self.copies {
+            if late || !self.leaving.is_empty() {
+                let wait = if late { half } else { Duration::ZERO };
+                hold(&mut self.leaving, wait, packet.clone());
+            } else {
+                self.link.socket.send(self.link.server, &packet);
+            }
+        }
+    }
+
+    /// The next packet of the server: one that waited, or a new one. It may be made to wait itself.
+    fn receive(&mut self, wait: Duration) -> Option<Vec<u8>> {
+        let now = Instant::now();
+        while let Some((_, packet)) = self.leaving.pop_front_if(|(due, _)| *due <= now) {
+            self.link.socket.send(self.link.server, &packet);
+        }
+        if let Some((_, packet)) = self.waiting.pop_front_if(|(due, _)| *due <= now) {
+            return Some(packet);
+        }
+        let due = [&self.leaving, &self.waiting].map(|q| q.front().map(|(due, _)| *due));
+        let due = due.into_iter().flatten().min();
+        let wait = due.map_or(wait, |due| wait.min(due.saturating_duration_since(now)));
+        let (from, data) = self.link.socket.receive(wait)?;
+        if from != self.link.server || data.len() < 4 {
+            return Some(Vec::new());
+        }
+        let data = data.to_vec();
+        let delayed = self.is_active() && self.delay != Delay::default() && data.len() >= 8;
+        if !delayed && self.waiting.is_empty() {
+            return Some(data);
+        }
+        let wait = if !delayed {
+            Duration::ZERO
+        } else if self.delay.to > 0 {
+            let mut r = Reader::new(&data[4..]);
+            let trip = r.i32().map(|q| self.sent_at[slot(q)].elapsed());
+            let to = Duration::from_millis(self.delay.to.into());
+            to.saturating_sub(trip.unwrap_or_default())
+        } else {
+            Duration::from_micros(u64::from(self.delay.add) * 500)
+        };
+        hold(&mut self.waiting, wait, data);
+        Some(Vec::new())
     }
 
     /// Sends what is due and reads one packet, waiting for it up to `wait`. False: none came. An error is
@@ -1125,17 +1348,16 @@ impl Session {
         if let Some(why) = self.link.error.take() {
             return Err(why); // of the download from the web
         }
-        let Some((from, data)) = self.link.socket.receive(wait) else {
+        let Some(data) = self.receive(wait) else {
             let patience = self.link.options.patience;
             if self.last_received.elapsed() > patience {
                 return Err(Error::Silence(patience));
             }
             return Ok(false);
         };
-        if from != self.link.server || data.len() < 4 {
+        if data.is_empty() {
             return Ok(true);
         }
-        let data = data.to_vec();
         self.last_received = Instant::now();
         match data.strip_prefix(&OUT_OF_BAND) {
             Some(rest) if rest.starts_with(CHUNK_MARK) => {
@@ -1208,6 +1430,7 @@ impl Session {
             Stage::Active => (false, true),
         };
         let whole = active && whole(&self.parser) != frames;
+        let now = self.link.start.elapsed().as_secs_f64();
         let (header, link) = (data.len() - message.len(), &mut self.link);
         let kept = link
             .recorder
@@ -1229,6 +1452,10 @@ impl Session {
         for _ in 0..gone - paired.max(choked) {
             self.add_trip(None);
         }
+        let ping = self.trips.iter().rev().flatten().next();
+        let ping = ping.map_or(0.0, |p| p.as_secs_f32() * 1000.0);
+        let skipped = (gone - paired.max(choked)).max(0);
+        self.trace.came(ping, data.len(), skipped, choked, now);
         if self.link.stage == Stage::Begun && new_frame && self.link.reconnect.is_none() {
             self.link.stage = Stage::Active;
             self.link.log("signon", "in the game");

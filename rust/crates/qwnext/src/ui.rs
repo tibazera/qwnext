@@ -3,6 +3,8 @@
 //!
 //! Places are in points: the screen is 1080 of them high.
 
+mod draw;
+
 use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -161,6 +163,8 @@ pub struct Ui {
     shelf: u32,
     stamps: HashMap<Shape, Stamp>,
     fresh: Vec<([u32; 4], Vec<u8>)>,
+    /// Pictures made here, on their way to the renderer: see [`Ui::give`].
+    given: Vec<(String, [u32; 2], Vec<u8>)>,
     pictures: HashMap<String, Option<(PictureId, [f32; 2])>>,
     ask: Sender<String>,
     answers: Receiver<Decoded>,
@@ -235,6 +239,7 @@ impl Ui {
             shelf: 8,
             stamps: HashMap::new(),
             fresh: Vec::new(),
+            given: Vec::new(),
             pictures: HashMap::new(),
             ask,
             answers,
@@ -270,6 +275,7 @@ impl Ui {
         for (place, rgba) in self.fresh.drain(..) {
             r.update_picture(self.atlas, place, &rgba);
         }
+        self.take_given(r)?;
         for (name, picture) in self.answers.try_iter().take(PICTURES) {
             let Some(mut p) = picture else {
                 continue; // it stays missing

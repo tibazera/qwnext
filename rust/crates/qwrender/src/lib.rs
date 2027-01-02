@@ -155,12 +155,18 @@ impl Overlay {
         };
         let [a, b, c, d] = [(false, false), (true, false), (true, true), (false, true)]
             .map(|(right, down)| corner(right, down));
-        self.corners.extend([a, b, c, a, c, d]);
+        self.triangles(picture, &[a, b, c, a, c, d]);
+    }
+
+    /// Three corners for each one.
+    pub fn triangles(&mut self, picture: PictureId, corners: &[Corner]) {
+        let whole = corners.len() / 3 * 3;
+        self.corners.extend(&corners[..whole]);
         if !self.same_part(picture) {
             self.parts.push((picture, 0));
         }
         if let Some((_, count)) = self.parts.last_mut() {
-            *count += 6;
+            *count += whole as u32;
         }
     }
 }

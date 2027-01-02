@@ -1,14 +1,20 @@
 //! The program between the window and the game: commands, console, chat, menu, and joining a server.
 
+mod extra;
+pub mod jumps;
+mod matches;
+pub mod profiles;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use qwcore::client::config::Config;
 use qwcore::client::defaults::{SETTINGS, VARIABLES};
-use qwcore::client::live::{Options, Session};
+use qwcore::client::accel::{Hand, SafeStrafe};
+use qwcore::client::live::{Options, Proxies, Session};
 use qwcore::client::look::Look;
 use qwcore::client::shell::{Act, Shell};
 use qwcore::client::sound::Settings as SoundSettings;
@@ -21,9 +27,10 @@ use qwsound::Sound;
 use crate::Failure;
 use crate::assets::palette;
 use crate::demos;
-use crate::game::{Game, Input, Source, Tools};
+use crate::game::{Game, Input, NO_PITCH, NO_YAW, Source, Tools};
 use crate::hud::{Hud, runs};
 use crate::menu::{Menu, Page, Place};
+use crate::localtime;
 use crate::ui::{ACCENT, FAINT, Face, Mouse, PANEL, SOFT, TEXT, Ui, WHITE, faded, style};
 
 /// Longest side of a step of a key that turns, in seconds: a slow frame is no jump.
@@ -96,7 +103,21 @@ pub struct Client {
     right_last: bool,
     sides: [bool; 2],
     pub quits: bool,
-    pub screenshot: bool,
+    /// The file that wants the next frame.
+    pub screenshot: Option<PathBuf>,
+    pub extra: extra::Extra,
+    pub jumps: jumps::Jumps,
+    /// The recording that plays.
+    demo_file: Option<PathBuf>,
+    hand: Hand,
+    strafe: SafeStrafe,
+}
+
+/// `cl_timeout`: how long a server may say nothing.
+fn patience(c: &Config) -> Duration {
+    let seconds = c.number("cl_timeout");
+    let seconds = if seconds > 0.0 { seconds } else { 60.0 };
+    Duration::from_secs_f32(seconds.clamp(5.0, 600.0))
 }
 
 /// The settings of the file, with those of the command line over them.
@@ -131,10 +152,14 @@ impl Client {
             let line = format!("{}: not there, usual settings", setup.config.display());
             shell.console.print(&line);
         }
+        profiles::back_up(&setup.config);
+        shell.facts.insert("gpu", r.gpu().to_owned());
+        shell.team.zone = localtime::zone();
+        let menu = Menu::new(&setup.base, &shell.config);
         let now = Instant::now();
-        Ok(Client {
+        let mut client = Client {
             shell,
-            menu: Menu::new(&setup.base),
+            menu,
             look: Look::default(),
             looked: u64::MAX,
             setup,
@@ -156,8 +181,19 @@ impl Client {
             right_last: false,
             sides: [false; 2],
             quits: false,
-            screenshot: false,
-        })
+            screenshot: None,
+            extra: extra::Extra {
+                focused: true,
+                gpu: r.gpu().to_owned(),
+                ..Default::default()
+            },
+            jumps: Default::default(),
+            demo_file: None,
+            hand: Hand::default(),
+            strafe: SafeStrafe::default(),
+        };
+        client.read_history();
+        Ok(client)
     }
 
     fn keys(&self) -> Keys {
@@ -171,7 +207,8 @@ impl Client {
     /// The mouse turns the view; else it is a pointer.
     pub fn turns(&self) -> bool {
         let flies = |g: &Game| !g.is_demo() || g.is_flying();
-        self.game.as_ref().is_some_and(flies) && self.keys() == Keys::Game
+        let replays = self.jumps.replay.is_some();
+        self.game.as_ref().is_some_and(flies) && self.keys() == Keys::Game && !replays
     }
 
     pub fn is_shown(&self) -> bool {
@@ -193,6 +230,7 @@ impl Client {
 
     /// Nobody tells when keys are let go while another program has them.
     pub fn focus(&mut self, focused: bool) {
+        self.extra.focused = focused;
         self.shell.play.release_all();
         self.sides = [false; 2];
         self.pointer.down = false;
@@ -255,6 +293,7 @@ impl Client {
                     }
                 }
             }
+            Keys::Game if self.replay_key(name, key.repeat) => {}
             Keys::Game if key.repeat || self.demo_key(name) => {}
             Keys::Game => {
                 match name {
@@ -334,6 +373,7 @@ impl Client {
     }
 
     pub fn join(&mut self, server: &str, watch: bool) {
+        let by_proxies = std::mem::take(&mut self.extra.by_proxies);
         self.leave();
         self.error.clear();
         let config = &self.shell.config;
@@ -345,8 +385,19 @@ impl Client {
             team: config.text("team").to_owned(),
             colors: config.colors("color").unwrap_or_default(),
             spectator: watch,
-            password: config.text("password").to_owned(),
+            password: match &self.shell.password {
+                Some(password) => password.clone(),
+                None => config.text("password").to_owned(),
+            },
             info: info.collect(),
+            port: config.int("cl_net_clientport").clamp(0, 65535) as u16,
+            probe: config.is_on("cl_portpingprobe_enable"),
+            proxies: match config.text("cl_proxyaddr") {
+                _ if by_proxies => Proxies::Best,
+                "" if config.is_on("cl_bestroute") => Proxies::Best,
+                "" => Proxies::None,
+                those => Proxies::These(those.to_owned()),
+            },
             rate: config.int("rate").clamp(2500, 100_000) as u32,
             ..Default::default()
         };
@@ -417,7 +468,8 @@ impl Client {
                 self.leave();
                 self.menu.open(Page::Home);
             }
-            Act::Quit => self.quits = true,
+            Act::Quit => self.ask_quit(),
+            Act::Do(words) => self.special(&words),
             Act::Menu(page) => {
                 self.writes = None;
                 self.shell.play.release_all();
@@ -447,7 +499,10 @@ impl Client {
                 self.muted = !self.muted;
                 self.sound.set_muted(self.muted);
             }
-            Act::Screenshot => self.screenshot = true,
+            Act::Screenshot(name) => match self.picture_file(&name) {
+                Some(file) => self.screenshot = Some(file),
+                None => self.shell.console.print("screenshot: not a fit name"),
+            },
             Act::Track(words) => {
                 if let Some(game) = &mut self.game {
                     game.watch(words.get(1).map_or("", String::as_str));
@@ -460,18 +515,7 @@ impl Client {
             }
             Act::Users => self.list_users(),
             Act::SaveConfig(name) => self.save(&name),
-            Act::LoadConfig(name) => match self.read_config(&name) {
-                Some(file) => {
-                    self.shell.config = Config::parse(&file);
-                    self.shell.changed = !name.is_empty();
-                    self.shell.changes += 1;
-                    self.shell.console.print("settings read");
-                }
-                None => self
-                    .shell
-                    .console
-                    .print(&format!("{name}: no such settings")),
-            },
+            Act::LoadConfig(name) => self.load(&name),
             Act::Demo(words) => {
                 if let Err(why) = self.demo(&words) {
                     self.shell.console.print(&format!("{}: {why}", words[0]));
@@ -487,6 +531,7 @@ impl Client {
     fn play_demo(&mut self, file: PathBuf) {
         self.leave();
         self.error.clear();
+        self.demo_file = Some(file.clone());
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         self.joining = Some(Joining {
             server: name.into_owned(),
@@ -507,7 +552,7 @@ impl Client {
         let base = self.setup.base.clone();
         match name.as_str() {
             "playdemo" => {
-                let file = demos::resolve(&base, &text);
+                let file = demos::resolve(&base, &self.game_folder("demo_dir", demos::FOLDERS[0]), &text);
                 self.play_demo(file.ok_or(format!("{text} is not there"))?);
                 return Ok(());
             }
@@ -516,7 +561,7 @@ impl Client {
                 let map = game.map_name();
                 let session = game.session().ok_or("not while a recording plays")?;
                 let name = if text.is_empty() { &map } else { &text };
-                let file = demos::new_file(&base, name).ok_or("not a fit name")?;
+                let file = demos::new_file(&self.game_folder("demo_dir", demos::FOLDERS[0]), name).ok_or("not a fit name")?;
                 let folder = file.parent().map_or(Ok(()), std::fs::create_dir_all);
                 folder
                     .and_then(|()| session.record(&file))
@@ -590,39 +635,6 @@ impl Client {
             use qwcore::proto::text::readable;
             let line = format!("{}: {}", readable(key), readable(value));
             self.shell.console.print(&line);
-        }
-    }
-
-    /// A file of the settings: without a name, the one that they came from.
-    fn config_file(&self, name: &str) -> Option<PathBuf> {
-        if name.is_empty() {
-            return Some(self.setup.config.clone());
-        }
-        let name = name.strip_suffix(".cfg").unwrap_or(name);
-        let plain = !name.contains(['/', '\\', ':', '.']) && is_safe(name.as_bytes());
-        let folder = self.setup.config.parent()?;
-        plain.then(|| folder.join(format!("{name}.cfg")))
-    }
-
-    fn read_config(&self, name: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.config_file(name)?).ok()
-    }
-
-    fn save(&mut self, name: &str) {
-        let Some(file) = self.config_file(name) else {
-            return self.shell.console.print("cfg_save: invalid name");
-        };
-        match write_whole(&file, &self.shell.config.serialize()) {
-            Ok(()) => {
-                self.shell.changed = false;
-                self.shell
-                    .console
-                    .print(&format!("saved in {}", file.display()));
-            }
-            Err(e) => self
-                .shell
-                .console
-                .print(&format!("{}: {e}", file.display())),
         }
     }
 
@@ -704,6 +716,7 @@ impl Client {
         for act in self.shell.take_acts() {
             self.act(act);
         }
+        self.keep_up();
         self.settle_look();
         self.settle_sound();
         self.arrive();
@@ -721,6 +734,7 @@ impl Client {
         if let Some(why) = ended {
             self.failed(why.to_string());
         }
+        self.jump_frame(past);
 
         let pointer = Mouse {
             pressed: false,
