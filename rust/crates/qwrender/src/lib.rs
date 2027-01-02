@@ -5,10 +5,12 @@
 
 mod assets;
 mod draw;
+mod flat;
 mod stage;
 
 pub use assets::{Assets, Files, LightOptions, Options};
 pub use draw::{Dynamic, Lit, PicturePart, Renderer, View};
+pub use flat::Flats;
 pub use stage::{Model, World, picture, texture};
 
 /// Of this renderer: what [`Renderer::add_model`] gave.

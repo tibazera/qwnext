@@ -128,7 +128,8 @@ fn dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
         .ok()
         .filter(|&(w, h)| w.min(h) > 0 && w.max(h) <= 8192)
 }
-fn decode(bytes: &[u8]) -> Option<Picture> {
+/// A PNG, JPG or TGA, no side longer than 8192.
+pub fn decode(bytes: &[u8]) -> Option<Picture> {
     let (w, h) = dimensions(bytes)?;
     let rgba = reader(bytes).decode().ok()?.into_rgba8().into_raw();
     Some(Picture {

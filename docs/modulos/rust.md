@@ -280,6 +280,32 @@ QWNEXT_GAME=PASTA cargo test -p qwrender -- --ignored
 
 Fica para outras etapas: refração, partículas na tela, bloom, FXAA, FSR e jitter (16); o museu e suas placas (16).
 
+### Etapa 14 — Interface e fontes
+
+**Decisão:** o RmlUi 6.3 e o FreeType continuam, atrás de uma fronteira pequena em C. As páginas do menu e da HUD (RML/RCSS)
+são as mesmas do cliente C++ e um motor de páginas próprio seria outro projeto. O C++ que resta está em
+`rust/crates/qwui/native/ui.cpp` e em `src/ui/charset.cpp` (letras do Quake como fonte, dividido com o cliente C++). O CMake baixa
+as duas bibliotecas por versão e SHA-256; em Rust, o único módulo com `unsafe` é `qwui::native`.
+
+- `qwui::Ui`: páginas (`open`, `show`, `close`), dados (`model`, `set`, `get`), mouse, rolagem, classes e estilos por seletor,
+  fontes e charsets. Uma por vez no programa, numa só thread.
+- `Value` é uma árvore (número, texto, lista, grupo): as telas não registram tipos no C++. Um valor repetido não custa nada.
+- `Event` diz o que o jogador fez; `Host` dá arquivos, imagens e traduções.
+- `render` devolve um `Overlay` (triângulos) e as imagens novas ou que saíram. Nada ali conhece Vulkan.
+- `qwrender::Flats` guarda essas imagens e desenha o `Overlay` sobre o quadro, com os shaders `ui.vert` e `ui.frag` do C++.
+- `qwcore::ui::{tint, words}`: cor do menu, tamanho das letras e as marcas de nome e de maiúsculas das traduções.
+
+Evidência: `tools/compat/check_ui.py` desenha as 24 páginas de `ui/` nos dois clientes, em 1920x1080, e todas saem iguais, letras
+incluídas. As páginas aparecem sem os dados do jogo, que chegam com a etapa 17, e sem animações, que seguem o relógio. Na CI,
+`qwui/tests/pages.rs` faz uma página viver: lista, clique, caixa marcada, tradução, charset, rolagem e fechamento.
+
+```sh
+python tools/compat/check_ui.py --reference qwnext-view --candidate rust/target/release/examples/view --basedir PASTA
+```
+
+Fica para a etapa 17: modelos 3D dentro das páginas (profundidade no `Overlay`), imagens lidas antes em outra thread e o texto
+desenhado sem página (`font.cpp`).
+
 ### Etapa 21 — Downloads, arte e atualização
 
 **Arquivos do servidor.** Conserve um `qwcore::client::download::Transfer` entre conexões. `start` devolve o comando `download`. Entregue cada `proto::svc::Download` a `on_message` com o número do pacote fora de banda, se houver, e o valor de `*version`. `Reply::command` dá o comando confiável. Em caso de erro FTE, envie o resultado de `cancel`. A cada pacote, `due(ms)` pede até 30 blocos de 1.024 bytes pelo canal não confiável, em rodízio, com nova tentativa após 1.000 ms. Blocos duplicados, antigos ou fora do intervalo não contam. MVDSV e EZQUAKE recebem `nextdl -1 100 N` no fim. Os demais recebem `stopdownload`.

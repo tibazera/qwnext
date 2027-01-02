@@ -152,16 +152,17 @@ fn samplers(gpu: &Gpu, f: &Filter) -> Result<[Sampler; 2]> {
     Ok([make(f.skip as f32)?, make(0.0)?])
 }
 
-fn words(bytes: &[u8]) -> Vec<u32> {
+pub(crate) fn words(bytes: &[u8]) -> Vec<u32> {
     let words = bytes.as_chunks::<4>().0;
     words.iter().map(|w| u32::from_le_bytes(*w)).collect()
 }
 
 macro_rules! shader {
     ($name:literal) => {
-        &words(include_bytes!(concat!("../shaders/", $name, ".spv")))
+        &$crate::draw::words(include_bytes!(concat!("../shaders/", $name, ".spv")))
     };
 }
+pub(crate) use shader;
 
 fn paint(rgb: u32, gamma: f32) -> [f32; 3] {
     [16, 8, 0].map(|shift| ((rgb >> shift & 255) as f32 / 255.0).powf(gamma))

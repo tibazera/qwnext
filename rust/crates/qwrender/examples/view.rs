@@ -9,7 +9,15 @@ use qwcore::client::scene::{Scene, SceneEntity, SceneOptions, build_scene};
 use qwcore::demo::player::DemoPlayer;
 use qwcore::fs::Vfs;
 use qwgpu::*;
-use qwrender::{Assets, Dynamic, Files, LightOptions, Look, Renderer, View};
+use qwrender::{Assets, Dynamic, Files, Flats, LightOptions, Look, Renderer, View};
+use qwui::{Drawn, Host, Ui, default_fonts};
+
+struct Told;
+impl Host for Told {
+    fn log(&mut self, _serious: bool, text: &str) {
+        println!("rmlui: {text}");
+    }
+}
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,6 +28,7 @@ fn main() {
     let mut look = Look::default();
     let (mut scene, mut precache) = (Scene::default(), Vec::new());
     let (mut demo, mut track) = ("", -1);
+    let (mut rml, mut ui_folder) = ("", "ui");
     let mut shell = -1;
     let mut art = NewArt::default();
     while let Some(arg) = at.next() {
@@ -39,6 +48,8 @@ fn main() {
             "--sky3d" => look.deep_sky = true,
             "--outline" => look.world_outline = number(),
             "--shell" => shell = 0x40_80_ff,
+            "--rml" => rml = at.next().unwrap(),
+            "--ui" => ui_folder = at.next().unwrap(),
             "--demo" => demo = at.next().unwrap(),
             "--track" => track = number() as i32,
             "--bench" => bench = true,
@@ -150,6 +161,17 @@ fn main() {
         };
         Image::new(&gpu, &desc).unwrap()
     };
+    let mut flats = Flats::new(&gpu).unwrap();
+    let mut flat = Drawn::default();
+    if !rml.is_empty() {
+        let mut ui = Ui::new(Box::new(Told), w, h).unwrap();
+        default_fonts(&mut ui, &format!("{ui_folder}/fonts"));
+        let page = ui.open(rml).unwrap();
+        ui.show(page, true);
+        ui.render(&mut flat);
+        println!("view: rml {rml}, {} draws", flat.overlay.draws.len());
+        flats.change(&mut flat.changes).unwrap();
+    }
     let color = target(rgba, 1, drawn);
     let many = target(rgba, samples, vk::ImageUsageFlags::COLOR_ATTACHMENT);
     let zs = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
@@ -183,6 +205,7 @@ fn main() {
                 assets.relight(),
             )
             .unwrap();
+        flats.begin(slot, &flat.overlay).unwrap();
         for image in [&color, &many] {
             commands.discard(image, Use::CopySource, Use::ColorTarget);
         }
@@ -209,6 +232,13 @@ fn main() {
             part: whole,
         };
         renderer.draw(&mut pass, &view).unwrap();
+        if samples == 1 {
+            let kind = (rgba, 1, Some(gpu.depth_format()));
+            let size = (w, h);
+            flats
+                .draw(&mut pass, slot, &flat.overlay, size, kind)
+                .unwrap();
+        }
         drop(pass);
         commands.transition(&color, Use::ColorTarget, Use::CopySource);
         if i + 1 == frames {

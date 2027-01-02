@@ -538,7 +538,16 @@ dependencies = [
  "image",
  "qwcore",
  "qwgpu",
+ "qwui",
  "sha1",
+]
+
+[[package]]
+name = "qwui"
+version = "0.1.11"
+dependencies = [
+ "cmake",
+ "qwcore",
 ]
 
 [[package]]

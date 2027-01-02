@@ -1,9 +1,9 @@
 name: rust
 on:
   push:
-    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "src/csqc/**", "tests/csqc/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "src/csqc/**", "src/ui/charset.*", "src/world/picture.h", "ui/**", "tests/csqc/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   pull_request:
-    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "src/csqc/**", "tests/csqc/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
+    paths: ["rust/**", "tools/compat/**", "src/proto/**", "src/net/**", "src/csqc/**", "src/ui/charset.*", "src/world/picture.h", "ui/**", "tests/csqc/**", "CMakeLists.txt", ".github/workflows/rust.yml"]
   workflow_dispatch:
 
 permissions:

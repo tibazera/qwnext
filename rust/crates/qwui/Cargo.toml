@@ -1,0 +1,18 @@
+[package]
+name = "qwui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+build = "build.rs"
+links = "qwui"
+
+[dependencies]
+qwcore.workspace = true
+
+[build-dependencies]
+cmake = "0.1"  # already here for SDL
+
+[lints]
+workspace = true

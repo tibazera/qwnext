@@ -10,6 +10,7 @@ pub mod demo;
 pub mod fs;
 pub mod net;
 pub mod proto;
+pub mod ui;
 pub mod world;
 
 #[cfg(test)]
