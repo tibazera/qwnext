@@ -18,7 +18,7 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 - Three new HUDs without pictures of weapons: Arena, Edge and Core. Large numbers, a bar under each, weapons by name, in the color of the menu. Arena is what a new player gets; the older ones stay.
 - The Classic menu is now QuakeWorld's own menu, better: words down the middle that the arrow keys and Enter walk, our Q turning beside the one chosen, brown stone, the letters of charset 21, and the game behind it. Esc goes back to the words.
 - The Industrial menu is now a machine: bolted steel plates, stencil letters, a rail of keys on the left, and a Home of its own.
-- Map textures: Competitive, a design of our own for the most played maps (r_newart_world 6). aerowalk is the first: cream stone, green marble, mosaic and gold, where a player stands out.
+- Map textures: Competitive, a design of our own for the most played maps (r_newart_world 6). aerowalk, ztndm3 and e1m2 so far: stone, marble, mosaic and gold, each map in colors of its own, where a player stands out.
 - HUD editor made again from nothing: pieces with plain names, drag to move, pull a corner to resize, things line up by themselves, undo and redo, and Cancel. No more letters to learn.
 - Settings > HUD: one row, Look of the HUD, in place of Ready HUDs and HUD style, which undid each other. The pictures of the elements show only with the HUD that uses them. Long lists show the name between the arrows, without a count.
 - Items on the map: one row chooses 3D models, nQuake's pictures (those of ezQuake's simple items), our signs or little models. Simple boxes rise and fall too, as in ezQuake.

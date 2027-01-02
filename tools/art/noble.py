@@ -41,6 +41,11 @@ class Tex:
     def fill(self, mat, x=0, y=0, w=None, h=None, at=(0, 0)):
         w, h = w or self.w - x, h or self.h - y
         X, Y, W, H = (int(round(v * U)) for v in (x, y, w, h))
+        for axis, full in ((1, w == self.w), (0, h == self.h)):  # from edge to edge: the picture has to go on into itself, as book-matched marble
+            n = (H, W)[axis]
+            if full and n % mat.shape[axis]:
+                half = np.take(mat, range((n + 1) // 2), axis, mode="wrap")
+                mat = np.take(np.concatenate([half, np.flip(half, axis)], axis), range(n), axis)
         yy, xx = (np.arange(H) + int(at[1] * U)) % mat.shape[0], (np.arange(W) + int(at[0] * U)) % mat.shape[1]
         self.a[Y:Y + H, X:X + W] = mat[np.ix_(yy, xx)]
         return self
@@ -127,6 +132,18 @@ def palace():
                 deep=MAT("mb_lapis", 1, k * .95, (1, 1, 1), .85, True), floor=MAT("mb_cream", .5, k * .95, (1.02, .97, .87), 1, True, .7), dark=MAT("mb_nero", 1, k * 1.1))
 
 
+def south():  # honey stone, blue mosaic, black marble underfoot
+    k = .74
+    return dict(palace(), field=MAT("mb_cream", .5, k * 1.08, (1.08, .93, .74), 1.15, True, .5), base=MAT("mb_lapis", 1, k * .9, (1, 1, 1), .8, True), band=MAT("pl_tile", .5, k * .85, (.62, .85, 1.25), .95),
+                deep=MAT("mb_green", 1, k * .85, (1, 1, 1), .9, True), floor=MAT("mb_white", 1, k * .92, (1.03, 1, .94), 1, False, .7), dark=MAT("mb_nero", 1, k * 1.25, (1, 1, 1), 1, False, .7))
+
+
+def keep():  # a castle by the water: pale grey stone, black marble, emerald, roofs of green copper
+    k = .74
+    return dict(palace(), field=MAT("mb_cream", .5, k * 1.12, (1.05, .97, .80), 1.15, True, .5), rose=MAT("mb_cream", .5, k * .92, (1.14, .76, .60), 1.2, True, .5), base=MAT("mb_nero", 1, k * 1.2, (1, 1, 1), 1, False, .6), band=MAT("pl_tile", .5, k * .85, (.7, 1.15, .8), .85),
+                deep=MAT("mt_verd", 1, k * .95), floor=MAT("mb_cream", .5, k * .95, (1.02, .97, .86), 1, True, .7), dark=MAT("mb_green", 1, k * .85, (1, 1, 1), .9, True), red=MAT("mb_red", 1, k, (1, 1, 1), 1, True))
+
+
 def wall(w, h, P, band=True, base=True, seed=1, panel=None):
     t = Tex(w, h).blocks(P["field"], 0, h, seed=seed)
     if band: t.waves(1, 14, P["band"], P["gold"]).line(0, P["gold"]).line(15, P["gold"])
@@ -151,10 +168,57 @@ def strip(w, h, P):  # the slim pieces: green marble between two gold lines
 
 
 def floor(P, mat="floor", cross="base"):  # slabs of 64 in bands that cross
-    t = Tex(64, 64).fill(P[cross]); b = 5
+    t = Tex(64, 64).fill(P[cross]); b = 3.5
     t.fill(P[mat], b, b, 64 - 2 * b, 64 - 2 * b).rim(b, b, 64 - 2 * b, 64 - 2 * b, P["gold"], .625)
     for x in (32,): t.a[int(b * U) + 6:-int(b * U) - 6, x * U - 1:x * U + 1] *= .8; t.a[x * U - 1:x * U + 1, int(b * U) + 6:-int(b * U) - 6] *= .8
     return t
+
+
+def octagons(P):  # pale plates with their corners cut by small dark ones
+    t = Tex(64, 64).fill(P["floor"]); n = 64 * U; yy, xx = np.mgrid[0:n, 0:n] / U
+    d = np.abs((xx + 16) % 32 - 16) + np.abs((yy + 16) % 32 - 16)
+    line = (np.minimum((xx % 32), 32 - xx % 32) < .15) | (np.minimum((yy % 32), 32 - yy % 32) < .15)
+    t.a[line] *= .7
+    dark, gold = Tex(64, 64).fill(P["dark"]).a, Tex(64, 64).fill(P["gold"]).a
+    t.a[d < 7] = gold[d < 7]; t.a[d < 6.1] = dark[d < 6.1]
+    return t
+
+
+def window(w, h, P):  # blue glass behind a lattice of gold, and it shines a little
+    t = slab(w, h, P, "field", "gold", inset=2); g = Tex(w, h); e = 6
+    X = slice(e * U, (w - e) * U); Y = slice(e * U, (h - e) * U)
+    yy, xx = np.mgrid[0:h * U, 0:w * U] / U
+    glow = (1 - .5 * np.hypot((xx - w / 2) / w, (yy - h / 2) / h) * 2)[..., None]
+    t.a[Y, X] = (np.float32([70, 140, 190]) * glow)[Y, X]; g.a[Y, X] = (np.float32([45, 105, 150]) * glow)[Y, X]
+    p = (w - 2 * e) / 4; rows = max(1, round((h - 2 * e) / p)); q = (h - 2 * e) / rows
+    bars = [(e + i * p - .5, e, 1, h - 2 * e) for i in range(1, 4)] + [(e, e + i * q - .5, w - 2 * e, 1) for i in range(1, rows)]
+    for b in bars:
+        t.fill(P["gold"], *b).edge(*b, True, .4, .35)
+        g.a[int(b[1] * U):int((b[1] + b[3]) * U), int(b[0] * U):int((b[0] + b[2]) * U)] = 0
+    t.rim(e - 1, e - 1, w - 2 * e + 2, h - 2 * e + 2, P["gold"], 1.25)
+    return t, g
+
+
+def door(w, h, P):  # two leaves of three panels
+    t = Tex(w, h).fill(P["gold"]).edge(0, 0, w, h, True, .5, .3)
+    for i in range(2):
+        for a, b in ((.03, .30), (.33, .67), (.70, .97)):
+            x, y, pw, ph = w * i / 2 + 3, h * a, w / 2 - 6, h * (b - a)
+            t.fill(P["base"], x, y, pw, ph).rim(x, y, pw, ph, P["gold"], 1).edge(x + 1, y + 1, pw - 2, ph - 2, False, .6, .4)
+            if b > .6 > a: t.star(x + pw / 2, y + ph / 2, min(pw, ph) * .36, P["gold"])
+    t.a[:, w * U // 2 - 3:w * U // 2 + 3] *= .35
+    return t
+
+
+def frieze(P, seed):  # stars in a row over the stones
+    t = Tex(64, 64).blocks(P["field"], 0, 64, seed=seed).fill(P["base"], 0, 0, 64, 32).line(0, P["gold"]).line(30.5, P["gold"], 1.5)
+    for x in (16, 48): t.star(x, 15.5, 11, P["gold"])
+    return t
+
+
+def stones(P, seed, w=64, h=64):  # with a course of rose stone in every four, where the world has one
+    t = Tex(w, h).blocks(P["field"], 0, h, seed=seed)
+    return t.blocks(P["rose"], 16, 16, seed=seed + 50) if "rose" in P else t
 
 
 def lamp(w, h, P):  # returns also what shines
@@ -172,7 +236,24 @@ def aerowalk(P):
                 tlight08=lamp(32, 128, P), htek10_3=slab(64, 64, P, "deep", "gold", inset=2, star=14), tele_top=slab(64, 64, P, "dark", "gold", inset=3, star=18), ceil1_1=lamp(16, 16, P), **{"*teleport": Tex(64, 64).fill(MAT("#undertow", 512 / 512))}, unnamed_10=wall(128, 64, P, band=False, base=False, seed=10), unnamed_16=lamp(16, 16, P), unnamed_17=slab(32, 32, P, "deep", "gold", inset=1.5), twall2_3=Tex(64, 64).blocks(P["field"], 0, 64, seed=11))
 
 
-MAPS = dict(aerowalk=(palace, aerowalk))
+def ztndm3(P):
+    return dict(city5_4=stones(P, 1), city5_7=stones(P, 2).waves(1, 14, P["band"], P["gold"]).line(0, P["gold"]).line(15, P["gold"]), city5_6=frieze(P, 3), city5_8=stones(P, 4).fill(P["base"], 0, 48, 64, 16).line(48, P["gold"]),
+                city2_1=slab(64, 64, P, "band", "gold", inset=2), cop1_1=slab(64, 64, P, "base", "gold", inset=1.5), city2_7=floor(P, "floor", "dark"), city4_7=octagons(P), city5_1=slab(64, 64, P, "deep", "gold", inset=2), citya1_1=slab(64, 64, P, "deep", "gold", inset=2, star=14),
+                city5_3=stones(P, 5), cop3_4=slab(64, 64, P, "dark", "gold", inset=3, star=18), window02_1=window(64, 192, P), window1_3=window(64, 64, P), **{"*teleport": Tex(64, 64).fill(MAT("#undertow"))})
+
+
+def e1m2(P):
+    sign = lambda w, mat: slab(w, w, P, mat, "gold", inset=3, star=w * .3)
+    t = dict(wbrick1_5=stones(P, 1), wswamp2_1=stones(P, 2).waves(1, 14, P["band"], P["gold"]).line(0, P["gold"]).line(15, P["gold"]), wswamp2_2=floor(P, "dark", "base"), wswamp1_2=octagons(P), wizmet1_2=slab(64, 64, P, "dark", "gold", inset=1.5), wizmet1_7=floor(P, "floor", "base"),
+             wizwood1_5=slab(64, 64, P, "deep", "gold", inset=2), wizwood1_4=slab(64, 64, P, "deep", "gold", inset=2, star=14), wiz1_1=floor(P, "floor", "dark"), wiz1_4=stones(P, 3), woodflr1_4=octagons(P), door04_1=door(128, 192, P), adoor09_2=door(128, 192, P), door05_3=Tex(16, 16).fill(P["gold"]),
+             wmet4_3=frieze(P, 4), altar1_3=frieze(P, 5), altar1_6=frieze(P, 6), altar1_7=frieze(P, 7), metal5_6=slab(64, 64, P, "base", "gold", inset=2), wmet4_5=slab(64, 64, P, "base", "gold", inset=1.5), wmet2_1=slab(64, 64, P, "base", "gold", inset=1.5), stone1_3=stones(P, 8), cop1_1=slab(64, 64, P, "dark", "gold", inset=1.5),
+             cop3_4=sign(64, "base"), exit02_2=stones(P, 9), dem5_3=slab(64, 128, P, "base", "gold", inset=3, star=20), black=Tex(16, 16).fill(P["base"]), slipside=strip(16, 16, P), slipbotsd=strip(16, 64, P), sliplite=lamp(16, 16, P), **{"*teleport": Tex(64, 64).fill(MAT("#undertow")), "*04water1": Tex(64, 64).fill(MAT("#undertow"))})
+    for f in "0123a":  # what is pressed or shot is red, and goes pale when it is done
+        for n, w in (("button", 48), ("floorsw", 64), ("shoot", 48)): t[f"+{f}{n}"] = sign(w, "floor" if f == "a" else "red")
+    return t
+
+
+MAPS = dict(aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
 
 
 def main():
