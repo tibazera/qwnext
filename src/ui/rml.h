@@ -38,6 +38,8 @@ public:
     // Files that a page will show as "game:PATH", decoded on another thread so that opening it does not stop the game.
     // Those higher than most rows are made smaller by a whole number; 0 = as they are.
     void prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> files, int most);
+    int color() const;
+    bool setLook(int rgb, int size);  // color, and size of the letters in percent, of the documents and style sheets loaded from now on (ui/tint.h); false: it was that already
     std::string setCharset(Picture p);  // the font family that draws it
     void setTranslations(std::unordered_map<std::string, std::string> table);
 

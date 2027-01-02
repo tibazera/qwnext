@@ -1,7 +1,7 @@
 /* Layout of the Ajustes page (rml/settings.rml); the search bar and the key line come from servers.rcss. */
 #cfg { position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; flex-direction: column; font-size: 15dp; }
 .cfg-main { display: flex; flex: 1; min-height: 0; margin-top: 12dp; }
-.cfg-nav { flex: 0 0 210dp; width: 210dp; margin-right: 16dp; overflow-y: auto; background-color: #000000a0; }
+.cfg-nav { flex: 0 0 248dp; width: 248dp; margin-right: 16dp; overflow-y: auto; background-color: #000000a0; }
 navhead { display: block; padding: 10dp 16dp 3dp; font-size: 13dp; line-height: 16dp; font-weight: bold; color: #ffffff90; }
 sec { display: flex; align-items: center; height: 34dp; line-height: 34dp; padding: 0 16dp; font-size: 16dp; color: #ffffffc0; white-space: nowrap; overflow: hidden; cursor: pointer; }
 sec:hover { background-color: #ffffff14; color: #ffffff; }
@@ -37,7 +37,7 @@ swatch.on { border-color: #ffffff; }
 .cfg-row.wide sw.seg:first-child { margin-left: 8dp; }
 seg { display: block; width: 22dp; height: 16dp; margin: 10dp 2dp 10dp 0; background-color: #ffffff1c; cursor: pointer; }
 seg.none { background-color: transparent; border: 2dp #ffffff40; box-sizing: border-box; }
-seg.on { background-color: #ff8c1a; }
+seg.on { background-color: #0070f0; }
 seg:hover { background-color: #ffffffa0; }
 seg.none.on { background-color: #ffffff60; }
 /* The arrows begin and end where a row of four words does. */
@@ -68,10 +68,10 @@ strip { display: block; position: absolute; left: 50%; top: 50%; width: 304dp; h
 .cfg-row.wide sw.mark { flex: 0 0 64dp; width: 64dp; min-width: 0; }
 /* A set of HUD pictures: some of them, and its name. */
 #cfg .cfg-ctl glyphs:hover { border-color: #ffffffa0; }
-#cfg .cfg-ctl glyphs.on { border-color: #ff8c1a; }
+#cfg .cfg-ctl glyphs.on { border-color: #0070f0; }
 #cfg .cfg-ctl chip.locked { color: #ffffff60; }
-#unsaved { display: flex; flex: 0 0 auto; align-items: center; height: 44dp; margin-top: 8dp; padding: 0 0 0 16dp; background-color: #3a2414; border-left: 4dp #ff8c1a; }
-#unsaved span { display: block; flex: 1 1 0; font-size: 16dp; color: #ffd9ae; }
+#unsaved { display: flex; flex: 0 0 auto; align-items: center; height: 44dp; margin-top: 8dp; padding: 0 0 0 16dp; background-color: #14233a; border-left: 4dp #0070f0; }
+#unsaved span { display: block; flex: 1 1 0; font-size: 16dp; color: #e8f1fc; }
 #unsaved button { display: block; flex: 0 0 auto; width: 130dp; height: 24dp; line-height: 24dp; padding: 10dp 0; margin: 0 0 0 8dp; }
 #cfg #status { flex: 0 0 auto; margin-top: 6dp; font-size: 14dp; min-height: 0; }
 @media (max-width: 1500dp) {

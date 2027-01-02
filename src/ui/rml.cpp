@@ -1,12 +1,14 @@
 #include "ui/rml.h"
 
 #include "ui/charset.h"
+#include "ui/tint.h"
 
 #include <mutex>
 #include <map>
 #include <future>
 #include <atomic>
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/DecorationTypes.h>
 
 #include <stb_image.h>
@@ -15,6 +17,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <unordered_map>
 #include <vector>
 
@@ -287,6 +290,46 @@ private:
     int clip_[4] = {0, 0, 0, 0};
 };
 
+// Files of the interface, read whole; documents and style sheets come in the color of the menu.
+class FileBackend final : public Rml::FileInterface {
+public:
+    int color = kMenuBlue, size = 100;
+    Rml::FileHandle Open(const Rml::String& path) override {
+        FILE* f = std::fopen(path.c_str(), "rb");
+        if (!f) return 0;
+        auto* o = new Opened;
+        char b[16384];
+        for (size_t n; (n = std::fread(b, 1, sizeof b, f)) > 0;) o->data.append(b, n);
+        std::fclose(f);
+        if ((path.ends_with(".rml") && !path.ends_with("broadcast.rml")) || path.ends_with(".rcss")) {  // the broadcast has the colors of the teams
+            const auto is = [&](const char* name) { return path.ends_with(name); };
+            o->data = tinted(std::move(o->data), color);
+            if (!is("hud.rml") && !is("hud.rcss") && !is("console.rml") && !is("viewer.rml")) o->data = sized(std::move(o->data), size);  // what is over the game has sizes of its own
+        }
+        return reinterpret_cast<Rml::FileHandle>(o);
+    }
+    void Close(Rml::FileHandle h) override { delete of(h); }
+    size_t Read(void* to, size_t size, Rml::FileHandle h) override {
+        Opened& o = *of(h);
+        size = std::min(size, o.data.size() - o.at);
+        std::memcpy(to, o.data.data() + o.at, size);
+        o.at += size;
+        return size;
+    }
+    bool Seek(Rml::FileHandle h, long offset, int origin) override {
+        Opened& o = *of(h);
+        const long long at = offset + static_cast<long long>(origin == SEEK_SET ? 0 : origin == SEEK_CUR ? o.at : o.data.size());
+        if (at < 0 || at > static_cast<long long>(o.data.size())) return false;
+        o.at = static_cast<size_t>(at);
+        return true;
+    }
+    size_t Tell(Rml::FileHandle h) override { return of(h)->at; }
+
+private:
+    struct Opened { std::string data; size_t at = 0; };
+    static Opened* of(Rml::FileHandle h) { return reinterpret_cast<Opened*>(h); }
+};
+
 class SystemBackend final : public Rml::SystemInterface {
 public:
     double GetElapsedTime() override {
@@ -335,6 +378,7 @@ struct RmlUi::Impl {
     CharsetFont charset;
     std::unique_ptr<RenderBackend> render;
     SystemBackend system;
+    FileBackend disk;
     Rml::Context* context = nullptr;
     Overlay last;  // what render() drew, its indices from 0
     std::chrono::steady_clock::time_point lastAt;
@@ -354,6 +398,7 @@ std::unique_ptr<RmlUi> RmlUi::create(Renderer& r, const std::string& fontFile, i
     ui->impl_->render = std::make_unique<RenderBackend>(r);
     Rml::SetRenderInterface(ui->impl_->render.get());
     Rml::SetSystemInterface(&ui->impl_->system);
+    Rml::SetFileInterface(&ui->impl_->disk);
     Rml::SetFontEngineInterface(ui->impl_->charset.engine());
     if (!Rml::Initialise()) {
         err = "RmlUi failed to initialise";
@@ -396,6 +441,13 @@ Rml::Context& RmlUi::context() { return *impl_->context; }
 void RmlUi::setPictures(std::function<std::optional<Picture>(const std::string&, bool)> read) { impl_->render->pictures = std::move(read); }
 void RmlUi::prefetch(std::vector<std::pair<std::string, std::vector<uint8_t>>> files, int most) { impl_->render->prefetch(std::move(files), most); }
 void RmlUi::setFiles(std::function<std::optional<std::vector<uint8_t>>(const std::string&)> read) { impl_->render->files = std::move(read); }
+
+int RmlUi::color() const { return impl_->disk.color; }
+bool RmlUi::setLook(int rgb, int size) {
+    if (impl_->disk.color == rgb && impl_->disk.size == size) return false;
+    impl_->disk.color = rgb, impl_->disk.size = size;
+    return true;
+}
 
 std::string RmlUi::setCharset(Picture p) { return impl_->charset.set(std::move(p)); }
 

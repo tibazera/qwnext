@@ -4,7 +4,7 @@
 #sv-search { flex: 1; height: 24dp; padding: 10dp 14dp; font-size: 18dp; line-height: 24dp; white-space: nowrap; overflow: hidden; background-color: #000000a8; border: 1dp #ffffff30; }
 .sv-find { color: #ffffff90; margin-right: 12dp; font-size: 15dp; }
 .sv-hint { color: #ffffff80; font-size: 15dp; margin-left: 4dp; }
-.sv-tools button { flex: 0 0 128dp; width: 128dp; height: 24dp; line-height: 24dp; padding: 10dp 0; margin: 0 0 0 8dp; }
+.sv-tools button { flex: 0 0 140dp; width: 140dp; height: 24dp; line-height: 24dp; padding: 10dp 0; margin: 0 0 0 8dp; }
 .sv-filters { display: flex; flex: 0 0 34dp; height: 34dp; margin: 12dp 0 10dp; align-items: center; }
 .sv-filters chip { display: block; flex: 0 0 auto; margin: 0 4dp 0 0; padding: 0 14dp; height: 32dp; line-height: 32dp; font-size: 14dp; border-radius: 0; white-space: nowrap; }
 .sv-count { flex: 1; text-align: right; font-size: 14dp; color: #ffffffb0; white-space: nowrap; overflow: hidden; }
@@ -55,7 +55,8 @@ col1:hover { color: #ffffff; }
 .sv-keys b { color: #ffffff; font-weight: normal; margin: 0 4dp 0 14dp; }
 /* Cards view: a picture of the map with who is on it. */
 .sv-tools button.on { background-color: #ffffffe0; color: #101010; }
-.sv-tools button#sv-quick, .sv-tools button#dm-pack { flex: 0 0 auto; width: auto; padding: 10dp 18dp; white-space: nowrap; }
+.sv-tools button#sv-quick, .sv-tools button#dm-pack { flex: 0 0 auto; width: auto; padding: 10dp 18dp; }
+.sv-tools button { white-space: nowrap; }
 #sv-quick b { font-weight: bold; margin: 0 6dp; }
 .sv-count { margin-right: 14dp; }
 .sv-tiles { flex: 1; min-width: 0; min-height: 0; display: flex; flex-wrap: wrap; align-content: flex-start; overflow-y: auto; }

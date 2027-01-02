@@ -14,6 +14,7 @@ wtrow.head { font-weight: bold; color: #ffffff; margin-top: 8dp; cursor: arrow; 
 wtrow.head:hover { background-color: #ffffff00; }
 wtrow span, .wt-head span { display: block; white-space: nowrap; overflow: hidden; }
 .w-name { flex: 1; min-width: 0; }
+.jp-run .w-num { flex: 0 0 44dp; }
 .w-num { flex: 0 0 62dp; text-align: right; }
 .w-arm { flex: 0 0 78dp; text-align: right; }
 .wt-now { flex: 0 0 auto; font-size: 17dp; line-height: 24dp; max-height: 48dp; overflow: hidden; color: #ffffff; margin-bottom: 8dp; }

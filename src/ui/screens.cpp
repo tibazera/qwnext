@@ -23,6 +23,7 @@
 #include "proto/qwchar.h"
 #include "ui/font.h"
 #include "ui/rml.h"
+#include "ui/tint.h"
 
 namespace qw {
 
@@ -301,6 +302,11 @@ const char* optionHint(const std::string& cmd) {
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_player_ours", "Which of our Rangers stands on this page. Remaster is the closest to Quake's own. It changes nothing in the game."},
         {"menu_sounds", "Buttons, pages, a match found and the moment you enter a game."},
+        {"menu_color", "Of the buttons and of what is chosen, in every theme. Pick one or mix yours below."},
+        {"menu_pointer", "The shard of our Q, in the color of the menu. It lights up over what can be clicked, and a ring shows where you clicked."},
+        {"menu_textsize", "Small letters change most and titles least, so everything keeps its place."},
+        {"scr_textsize", "Chat, server messages and the words in the middle of the screen, in the font or the charset you use. The rest of the HUD stays as it is."},
+        {"con_textsize", "Only the letters: the console keeps its height."},
         {"menu_sparks", "Behind your player, on the first page of the menu."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, your account and its queue."},
@@ -528,11 +534,13 @@ struct Screens::Impl {
     std::vector<std::string> skies;  // r_skyname
     std::vector<TexturePack> packs;
     std::string quitText = "Quit";
+    int color = kMenuBlue;  // menu_color
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
         for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
             if (d) d->SetClass("league", theme == "qwleague"), d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+        textSizes();
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
     const std::string& t(const std::string& s) const {
@@ -562,7 +570,19 @@ struct Screens::Impl {
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
-    std::string conText;  // con_textsize in use
+    std::string conText, hudText;  // con_textsize and scr_textsize in use
+    static float percent(const std::string& s) { return std::clamp(qw::realOf(s.c_str()), 50.0f, 300.0f); }
+    void textSizes() {  // a charset takes its size from the family too, so that it grows by any share and not by whole pixels only
+        const auto put = [&](Rml::ElementDocument* d, const char* id, float base, const std::string& size) {
+            Rml::Element* e = d && !size.empty() ? d->GetElementById(id) : nullptr;
+            if (!e) return;
+            const float by = percent(size);
+            e->SetProperty("font-size", std::to_string(base * by / 100) + "dp");
+            if (charset.empty() || by == 100) e->RemoveProperty("font-family");
+            else e->SetProperty("font-family", charset + "x" + std::to_string(static_cast<int>(by)));
+        };
+        put(conDoc, "con", 15, conText), put(hudDoc, "notify", 15, hudText), put(hudDoc, "center", 20, hudText);
+    }
     std::string conBack;  // the picture behind the console
     bool bar = false;  // a source is open: the status bar shows
     int health = -1, armor = 0, ammo = 0, items = 0, active = 0, shells = 0, nails = 0, rockets = 0, cells = 0;
@@ -631,6 +651,10 @@ struct Screens::Impl {
 namespace {
 const std::pair<const char*, const char*> kPresets[] = {{"minimo", "Fastest"}, {"competitivo", "Fast (classic)"}, {"classico", "Faithful (classic)"}, {"limpo", "Competitive remastered"}, {"medio", "Medium"}, {"eyecandy", "Eyecandy"}, {"higheyecandy", "High eyecandy"}, {"maximo", "Maximum"}};  // from the plainest to the prettiest
 const char* const kCrossColor[] = {"#ffffffd0", "#ff3b3b", "#3bff6a", "#ffe23b", "#3bd8ff", "#ff3bd8"};
+static int menuColor(const std::string& text) {
+    int c = -1;
+    return Settings::parseRgb(text, c) && c >= 0 ? c : kMenuBlue;
+}
 static std::string rgbCss(int c) {
     char css[8];
     std::snprintf(css, sizeof css, "#%06x", static_cast<unsigned>(c & 0xffffff));
@@ -1427,6 +1451,13 @@ bool Screens::setLanguage(const std::string& lang) {
     return true;
 }
 
+void Screens::setLook(const std::string& color, int letters) {
+    Impl& m = *impl_;
+    if (!m.ui->setLook(menuColor(color), std::clamp(letters, 80, 120))) return;
+    for (Rml::ElementDocument* d : {m.menuDoc, m.conDoc, m.hudDoc, m.viewerDoc})  // the style alone: the page stays where it is
+        if (d) d->ReloadStyleSheet();
+}
+
 bool Screens::setTheme(const std::string& name) {
     Impl& m = *impl_;
     if (name == m.theme) return true;
@@ -1488,10 +1519,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         const auto it = scriptDefaults().find(n);
         return it == scriptDefaults().end() ? std::string() : it->second;
     };
-    if (const std::string size = var("con_textsize"); size != m.conText) {
-        m.conText = size;
-        if (Rml::Element* con = m.conDoc->GetElementById("con")) con->SetProperty("font-size", std::to_string(15 * std::clamp(qw::realOf(size.c_str()), 50.0f, 300.0f) / 100) + "dp");
-    }
+    if (const std::string con = var("con_textsize"), over = var("scr_textsize"); con != m.conText || over != m.hudText) m.conText = con, m.hudText = over, m.textSizes();
     if (console.open) {  // scr_conback 2: the map being played, behind the text
         const std::string shot = var("scr_conback") == "2" && hud ? m.shotOf(std::filesystem::path(hud->map).stem().string()) : "";
         if (shot != m.conBack)
@@ -1568,6 +1596,21 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             return o;
         };
         const auto real = [&](const char* name) { return qw::realOf(var(name).c_str()); };
+        const auto letters = [&](const char* label, const char* cmd, std::vector<int> sizes) {
+            std::vector<Swatch> s;
+            const int now = std::atoi(var(cmd).c_str());
+            if (std::find(sizes.begin(), sizes.end(), now) == sizes.end() && now > 0) sizes.insert(std::lower_bound(sizes.begin(), sizes.end(), now), now);
+            for (const int v : sizes) s.push_back({"transparent", std::string(cmd) + " " + std::to_string(v), v == now, std::to_string(v) + "%"});
+            return words("interface", label, cmd, std::move(s));
+        };
+        m.color = menuColor(var("menu_color"));
+        const auto mix = [&](const char* label, int shift) {  // how much of one light there is in the color of the menu
+            const int now = m.color >> shift & 255;
+            Opt o = bar("interface", label, "menu_color", static_cast<float>(now), 255);
+            for (int i = 0; i <= kSteps; i++) o.swatches[static_cast<size_t>(i)].cmd = "menu_color \"" + Settings::rgbText((m.color & ~(255 << shift)) | (i * 255 / kSteps) << shift) + "\"";
+            o.value = std::to_string(now);
+            return o;
+        };
         auto presetRow = [&] {  // one row: the button of each, and below the name what the one in use does
             static const char* const kWhat[] = {
                 "For weak PCs. Walls in plain colors, no particles, no weapon in hand, everything bright.",
@@ -2081,7 +2124,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("interface", "Console opens", "scr_conspeed", var("scr_conspeed"), {{"At once", "9999"}, {"Sliding, fast", "1400"}, {"Sliding, slow", "500"}}),
             pick("interface", "Picture of the map behind the console", "scr_conback", var("scr_conback") == "2" ? "2" : "1", {{"Off", "1"}, {"On", "2"}}),
             pick("interface", "Names that Tab finds in the console", "con_completion_format", var("con_completion_format"), {{"Names only", "0"}, {"With their values", "2"}, {"And the default, if changed", "4"}, {"And the default, always", "1"}}),
-            pick("interface", "Size of the console letters", "con_textsize", var("con_textsize"), {{"Small", "80"}, {"Normal", "100"}, {"Large", "130"}, {"Huge", "170"}}),
+            letters("Letters of the menu", "menu_textsize", {80, 90, 100, 110, 120}),
+            letters("Letters of the messages in the game", "scr_textsize", {70, 85, 100, 115, 130, 150, 175, 200}),
+            letters("Letters of the console", "con_textsize", {70, 85, 100, 115, 130, 150, 175, 200}),
 #ifndef _WIN32  // Windows hands out its shortest, 10 ms, whatever is asked
             pick("som", "Sound reaches you", "s_desiredsamples", var("s_desiredsamples"), {{"As the system asks", "0"}, {"Soonest", "128"}, {"Soon", "256"}, {"Safer", "1024"}}),
 #endif
@@ -2113,6 +2158,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Alt+Enter changes full screen", "sys_disable_alt_enter", var("sys_disable_alt_enter") == "0", "On", "Off"),
             pick("interface", "My configs are kept in", "cfg_folder", var("cfg_folder"), {{"The game's folder", "game"}, {"My user folder", "home"}}),
             toggle("interface", "Ready, join and leave on the first page", "menu_ingame", var("menu_ingame") != "0", "Shown", "Hidden"),
+            pick("interface", "Mouse arrow", "menu_pointer", var("menu_pointer"), {{"Of the system", "0"}, {"Ours", "1"}, {"Ours, large", "2"}}),
             pick("interface", "Pointer speed in the menu", "scr_cursor_sensitivity", var("scr_cursor_sensitivity"), {{"Slow", "0.5"}, {"Of the system", "1"}, {"Fast", "1.5"}, {"Very fast", "2"}}),
             pick("interface", "Colored symbols in what I type", "con_funchars_mode", var("con_funchars_mode"), {{"Ctrl and the key", "0"}, {"Ctrl+Y turns them on", "1"}}),
             toggle("interface", "Team messages with colors", "cl_sayfilter_sendboth", var("cl_sayfilter_sendboth") != "0", "Also without them", "Sent once"),
@@ -2235,6 +2281,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
                 return s;
             }()),
             pick("interface", "Menu theme", "menu_theme", m.theme, {{"Classic", "classico"}, {"Cinematic", "cinematica"}, {"Esports", "esports"}, {"Industrial", "industrial"}, {"League", "qwleague"}}),
+            [&] {
+                std::vector<Swatch> s;
+                for (const int c : {kMenuBlue, 0x00b4d8, 0x14b88a, 0x3fae3f, 0xe0a800, 0xf07a14, 0xd83a3a, 0xe0409a, 0x8a4df0, 0x8a94a3}) s.push_back({rgbCss(c), "menu_color \"" + Settings::rgbText(c) + "\"", c == m.color});
+                if (std::none_of(s.begin(), s.end(), [](const Swatch& w) { return w.on; })) s.push_back({rgbCss(m.color), "menu_color \"" + Settings::rgbText(m.color) + "\"", true});
+                return colors("interface", "Menu color", "menu_color", std::move(s));
+            }(),
+            mix("Menu color: red", 16), mix("Menu color: green", 8), mix("Menu color: blue", 0),
         };
         if (!m.museum) std::erase_if(o, [](const Opt& x) { return x.inc == "map museum"; });  // a package without art has no such map
         {   // the player's sets of map textures, under the art of the map: one choice for every map and one for the map being played
@@ -2434,9 +2487,9 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"predicao", "Other players", {"cl_nolerp", "cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "rate", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
-            {"interface", "Menu", {"language", "menu_theme", "menu_league", "league_alert", "menu_logo", "menu_sparks", "menu_player", "menu_player_ours", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
-            {"interface", "Letters", {"ui_font", "gl_consolefont"}},
-            {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_color", "menu_pointer", "menu_league", "league_alert", "menu_logo", "menu_sparks", "menu_player", "menu_player_ours", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Letters", {"menu_textsize", "scr_textsize", "con_textsize", "ui_font", "gl_consolefont"}},
+            {"interface", "Console", {"scr_consize", "scr_conalpha", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
             {"interface", "Settings and new versions", {"cfg_autosave", "cfg_backup", "cfg_folder", "cl_update", "update", "repair", "share", "share_forget"}},
             {"interface", "Files and links", {"sshot_format", "sshot_autoname", "sshot_dir", "register_qwurl_protocol", "*"}}};
@@ -3379,6 +3432,8 @@ Rml::Element* pressable(Rml::Element* e) {  // what answers a click: the documen
 }
 }  // namespace
 
+bool Screens::overButton() const { return impl_->under && impl_->menuDoc->IsVisible(); }
+int Screens::color() const { return impl_->ui->color(); }
 std::string Screens::takeCue() { return std::exchange(impl_->cue, {}); }
 
 void Screens::hover(float x, float y) {

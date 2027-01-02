@@ -114,13 +114,13 @@ slot.active .k { color: #ffc894; }
 .flat #pvida .val.none { color: #5c5c66; }
 .flat slot { box-sizing: border-box; decorator: none; background-color: #14141a; border: 1dp #2a2a33; border-radius: 8dp; }
 .flat slot.owned { decorator: none; background-color: #1d1d24; border-color: #3a3a45; }
-.flat slot.active { decorator: none; background-color: #ff3b1f30; border-color: #ff3b1f; }
+.flat slot.active { decorator: none; background-color: #0070f030; border-color: #0070f0; }
 .flat slot .k { font-family: JetBrainsMono; font-size: 10dp; color: #5c5c66; }
 .flat slot .q { font-family: JetBrainsMono; font-size: 12dp; color: #5c5c66; }
 .flat slot.owned .k { color: #858590; }
 .flat slot.owned .q { color: #ededee; }
-.flat slot.active .k { color: #ff5a3c; }
-.flat #ppoder pw { decorator: none; background-color: #0c0c10d8; border: 1dp #2a2a33; border-left: 3dp #ff3b1f; border-radius: 8dp; }
+.flat slot.active .k { color: #147fff; }
+.flat #ppoder pw { decorator: none; background-color: #0c0c10d8; border: 1dp #2a2a33; border-left: 3dp #0070f0; border-radius: 8dp; }
 .flat #ppoder span { font-family: "Saira Condensed"; font-size: 19dp; letter-spacing: 1.5dp; text-transform: uppercase; color: #ededee; }
 
 #scores { position: absolute; left: 50%; top: 8%; width: 720dp; max-height: 74%; overflow: hidden; transform-origin: 50% 0;
@@ -173,8 +173,8 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 #rtc { position: absolute; top: 12dp; right: 14dp; color: #ffffffb0; font-size: 20dp; font-effect: outline(1dp #00000090); }
 #rtc.left { right: auto; left: 14dp; }
 #rtc.bottom { top: auto; bottom: 12dp; }
-#notify { position: absolute; top: 64dp; left: 10dp; width: 60%; }
-#notify .nl { display: block; color: #e8edf4; font-size: 15dp; font-effect: outline(1dp #000000d0); white-space: pre; }
+#notify { font-size: 15dp; position: absolute; top: 64dp; left: 10dp; width: 60%; }
+#notify .nl { display: block; color: #e8edf4; font-effect: outline(1dp #000000d0); white-space: pre; }
 #kills { font-size: 15dp; position: absolute; top: 64dp; display: flex; flex-direction: column; }
 #kills.right { right: 10dp; align-items: flex-end; }
 #kills.left { left: 10dp; top: 200dp; align-items: flex-start; }
@@ -184,8 +184,8 @@ srow .n.bad { color: #ff8f7d; font-weight: bold; }
 #kills .self i, #kills .self img { margin-left: 0; }
 #kills .after { margin-right: 0.6em; }
 #kills .streak i { color: #ffb347; }
-#center { position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
-#center .cl { display: block; color: #f4f6fa; font-size: 20dp; font-effect: outline(1dp #000000e0); white-space: pre; }
+#center { font-size: 20dp; position: absolute; top: 30%; left: 10%; width: 80%; text-align: center; }
+#center .cl { display: block; color: #f4f6fa; font-effect: outline(1dp #000000e0); white-space: pre; }
 .aid { position: absolute; width: 400px; white-space: nowrap; text-align: center; font-size: 14dp; color: #f0f3f8; font-effect: outline(1dp #000000d0); }
 .aid.sign { width: 1000px; margin-left: -300px; }
 .aid.area { font-size: 44dp; color: #ffffff; letter-spacing: 6dp; font-effect: glow(0dp 6dp #ff8a1ea0); }

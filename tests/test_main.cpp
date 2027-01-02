@@ -78,6 +78,8 @@
 #include "demo/moments.h"
 #include "demo/mvdz.h"
 #include "demo/player.h"
+#include "ui/tint.h"
+#include "ui/pointer.h"
 
 using namespace qw;
 
@@ -2790,6 +2792,42 @@ static void testGunzip() {
     assert(gunzip(cut) == cut && gunzip({1, 2, 3}).size() == 3);
 }
 
+static void testTextSize() {
+    const std::string s = "a { font-size: 14dp; height: 30dp; } b { font-size:40dp; } c { font-size: 1.2em; }";
+    CHECK(sized(s, 100) == s);
+    const std::string big = sized(s, 130);
+    CHECK(big.find("font-size: 18.2dp; height: 30dp;") != std::string::npos);
+    CHECK(big.find("font-size: 40.0dp") != std::string::npos && big.find("font-size: 1.2em") != std::string::npos);
+    CHECK(sized("font-size:", 120) == "font-size:");
+}
+
+static void testPointer() {
+    for (const int side : {38, 48, 96, 144})
+        for (const PointerLook look : {PointerLook::Still, PointerLook::Over, PointerLook::Hit}) {
+            const std::vector<uint8_t> p = pointerPicture(look, 0x0070f0, side);
+            const auto seen = [&](int x, int y) { return p[static_cast<size_t>(y * side + x) * 4 + 3]; };
+            const int tip = side * kPointerTip / kPointerBox;
+            CHECK(seen(tip, tip) > 200);  // what is under the tip is what gets clicked
+            int edge = 0;
+            for (int i = 0; i < side; i++) edge += seen(i, 0) + seen(0, i) + seen(i, side - 1) + seen(side - 1, i);
+            CHECK(edge == 0);  // nothing cut off
+            for (int y = 0; y < side; y++) for (int x = 0; x < y; x++) CHECK(std::abs(seen(x, y) - seen(y, x)) < 40);  // the same on both sides
+        }
+}
+
+static void testMenuColor() {
+    const std::string page = "a { color: #0070f0; background-color: #1a1d2280; border: 1dp #4aa3ff; } b { color: #fffffe; } c { color: #0070f080; }";
+    CHECK(tinted(page, kMenuBlue) == page);
+    const std::string red = tinted(page, 0xc02020);
+    CHECK(red.find("color: #c02020;") != std::string::npos);   // the accent is the color itself
+    CHECK(red.find("#c0202080") != std::string::npos);         // and keeps how much is seen through it
+    CHECK(red.find("#1a1d2280") != std::string::npos && red.find("#4aa3ff") != std::string::npos);  // greys and team blue stay
+    CHECK(red.find("b { color: #ffffff; }") != std::string::npos);
+    CHECK(tinted(page, 0xffff00).find("b { color: #0a0c10; }") != std::string::npos);  // dark words on yellow
+    for (const int c : {0x000000, 0xffffff, 0x808080, 0x0070f1}) CHECK(tinted(page, c).size() == page.size());
+    CHECK(tinted("#", 1) == "#" && tinted("#0070f", 1) == "#0070f");
+}
+
 static void testMvdz() {
     namespace fs = std::filesystem;
     const fs::path dir = fs::temp_directory_path() / ("qwnext-mvdz-" + std::to_string(::getpid()));
@@ -4404,6 +4442,9 @@ int main() {
     testCsqcStream();
     testCsqcHost();
     testGunzip();
+    testMenuColor();
+    testPointer();
+    testTextSize();
     testMvdz();
     testMvdPlayerinfo();
     testBinds();

@@ -53,6 +53,7 @@
 #include "client/ezhud.h"
 #include "ui/hud_draw.h"
 #include "ui/netgraph.h"
+#include "ui/pointer.h"
 #include "ui/race_view.h"
 #include "client/arsenal.h"
 #include "client/matchstrip.h"
@@ -392,6 +393,7 @@ int main(int argc, char** argv) {
     bool grabbed = false;  // relative mouse mode is on
     bool ownPointer = false;    // scr_cursor_sensitivity: in the menu we move and draw the pointer ourselves
     float pointX = 0, pointY = 0;
+    uint64_t hitAt = 0;         // the last click, in SDL_GetTicks, for the look of the arrow
     bool funTyping = false;     // con_funchars_mode 1, after Ctrl+Y
     std::optional<qw::Collision> collision;  // the map's clipping hulls, for prediction (live play only)
     std::future<std::optional<qw::Collision>> hulls;  // the same, being read
@@ -4058,6 +4060,7 @@ int main(int argc, char** argv) {
                 ev.motion.x = pointX, ev.motion.y = pointY;
             }
             if (ownPointer && (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN || ev.type == SDL_EVENT_MOUSE_BUTTON_UP)) ev.button.x = pointX, ev.button.y = pointY;
+            if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) hitAt = SDL_GetTicks();
             if (ev.type == SDL_EVENT_MOUSE_MOTION && grabbed) mouseRate.add(ev.motion.timestamp, ev.motion.xrel, ev.motion.yrel);
             if (ev.type == SDL_EVENT_WINDOW_FOCUS_GAINED && leagueAsked)  // back from the site: did a match line come along?
                 if (char* text = SDL_GetClipboardText()) {
@@ -6242,20 +6245,47 @@ int main(int argc, char** argv) {
             for (uint32_t i : {0u, 1u, 2u, 2u, 1u, 3u}) overlay.indices.push_back(base + i);
             overlay.draws.insert(overlay.draws.begin(), d);
         };
-        if (ownPointer) {  // an arrow: dark, and white inside
-            for (const auto& [x, y, size, shade] : {std::array{0.f, 0.f, 20.f, 0.f}, {1.6f, 3.6f, 13.f, 255.f}}) {
-                const float k = std::max(static_cast<float>(ph) / 1080, 0.7f), at[3][2] = {{0, 0}, {0, size}, {size * 0.72f, size * 0.7f}};
+        {  // menu_pointer: our arrow, or the system's
+            const int kind = cvarInt("menu_pointer");
+            const auto look = hitAt && SDL_GetTicks() - hitAt < 160 ? qw::PointerLook::Hit : menu.open && screens->overButton() ? qw::PointerLook::Over : qw::PointerLook::Still;
+            const float k = std::max(static_cast<float>(ph) / 1080, 0.8f) * (kind == 2 ? 1.5f : 1);
+            static std::tuple<int, int, int> worn{0, 0, 0};  // color, look, side; 0 = the system's
+            static std::map<std::tuple<int, int, int>, SDL_Cursor*> made;  // the system keeps them until it has the next
+            const int side = kind ? std::min(static_cast<int>(std::lround(k * qw::kPointerBox)), 256) : 0;
+            const int tint = screens->color();
+            if (const std::tuple<int, int, int> want{side ? tint : 0, side ? static_cast<int>(look) : 0, side}; !ownPointer && !grabbed && want != worn) {
+                worn = want;
+                if (!side) SDL_SetCursor(SDL_GetDefaultCursor());
+                else {
+                    if (made.size() > 24) {  // while a color is being mixed
+                        SDL_SetCursor(SDL_GetDefaultCursor());
+                        for (const auto& [_, old] : made) SDL_DestroyCursor(old);
+                        made.clear();
+                    }
+                    SDL_Cursor*& c = made[want];
+                    if (!c) {
+                        std::vector<uint8_t> px = qw::pointerPicture(look, tint, side);
+                        if (SDL_Surface* s = SDL_CreateSurfaceFrom(side, side, SDL_PIXELFORMAT_RGBA32, px.data(), side * 4)) {
+                            c = SDL_CreateColorCursor(s, side * qw::kPointerTip / qw::kPointerBox, side * qw::kPointerTip / qw::kPointerBox);
+                            SDL_DestroySurface(s);
+                        }
+                    }
+                    SDL_SetCursor(c ? c : SDL_GetDefaultCursor());
+                }
+            }
+            if (ownPointer) {  // moved by us, so drawn by us
                 qw::OverlayDraw d;
                 d.firstIndex = static_cast<uint32_t>(overlay.indices.size());
-                d.indexCount = 3;
-                for (const auto& p : at) {
-                    qw::OverlayVertex v{};
-                    v.pos[0] = pointX * mouseScale + (x + p[0]) * k, v.pos[1] = pointY * mouseScale + (y + p[1]) * k;
-                    for (int i = 0; i < 3; i++) v.color[i] = static_cast<uint8_t>(shade);
-                    v.color[3] = 255;
-                    overlay.indices.push_back(static_cast<uint32_t>(overlay.vertices.size()));
-                    overlay.vertices.push_back(v);
-                }
+                for (const qw::PointerTriangle& three : qw::pointerShape(look, kind ? tint : 0xffffff))
+                    for (const auto& p : three.at) {
+                        qw::OverlayVertex v{};
+                        v.pos[0] = pointX * mouseScale + p[0] * k, v.pos[1] = pointY * mouseScale + p[1] * k;
+                        std::copy(three.color.begin(), three.color.end(), v.color);
+                        v.color[3] = 255;
+                        overlay.indices.push_back(static_cast<uint32_t>(overlay.vertices.size()));
+                        overlay.vertices.push_back(v);
+                    }
+                d.indexCount = static_cast<uint32_t>(overlay.indices.size()) - d.firstIndex;
                 overlay.draws.push_back(d);
             }
         }
@@ -6356,6 +6386,16 @@ int main(int argc, char** argv) {
         qw::leaveOutAround(cam.origin, scene);
         if (xray) qw::xrayPlayers(scene, cam.origin, cvarFloat("gl_spec_xray_distance"));
         const auto draw = assets && !assets->map().empty() ? assets->resolve(scene, demo ? demo->time() : wall) : std::vector<qw::DrawEntity>{};
+        if (selftest > 0) {  // a hand once seen with a weapon is never empty while it should hold one
+            static bool seen = false;
+            static int empty = 0;
+            const auto inHand = [](const auto& all) { return std::any_of(all.begin(), all.end(), [](const auto& e) { return e.inHand; }); };
+            if (inHand(draw)) {
+                if (empty) std::printf("qwnext: the hand was empty for %d frames\n", std::exchange(empty, 0));
+                seen = true;
+            } else if (seen && inHand(scene.entities)) empty++;
+            else if (scene.entities.empty()) seen = false;
+        }
         if (assets && hasSource())  // rocket, grenade and gib trails; model flags are known once resolve loaded the model
             for (const qw::SceneEntity& se : scene.entities)
                 if (se.number)
@@ -6491,6 +6531,7 @@ int main(int argc, char** argv) {
                     } else if (!audio) console.print(std::string("no sound: ") + SDL_GetError());
                 }
             }
+            screens->setLook(cvar("menu_color").value_or(""), cvarInt("menu_textsize"));
             if (const std::string cue = screens->takeCue(); !cue.empty()) menuSound(cue);
             if (!arrived && session && session->active() && assets && !assets->map().empty()) arrived = true, menuSound("enter");
             if (static bool was = menu.open; was != menu.open) {

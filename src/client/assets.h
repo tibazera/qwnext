@@ -92,6 +92,8 @@ private:
     size_t faces_ = 0;
     uint32_t atlasSize_ = 0;
     std::map<std::string, std::pair<int, std::optional<MdlModel>>> models_;
+    std::map<std::string, std::pair<int, std::optional<MdlModel>>> spare_;  // looks that were changed for another on this map, by "model|art|skin"
+    std::map<std::string, std::string> before_;  // model -> the one of spare_ that it had last
     struct Crate { std::array<float, 6> box{0, 0, 0, 32, 32, 32}; int hull = -1; };
     const Crate& crate(const std::string& model);  // of a pickup that is part of the world: how large it is, and a box just inside it that can wear an outline
     int plate(const std::string& text, float wide, float high);

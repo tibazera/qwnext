@@ -149,7 +149,7 @@ Assets::Kept Assets::takeModels() {
         l.mdl = std::move(model.second);
         out.models.emplace(key, std::move(l));
     }
-    models_.clear();
+    models_.clear(), spare_.clear(), before_.clear();
     return out;
 }
 
@@ -168,7 +168,7 @@ void Assets::beginMap(const std::string& map, const std::vector<std::string>& pr
     stop_ = false;
     read_.clear();
     pending_.clear();
-    models_.clear();
+    models_.clear(), spare_.clear(), before_.clear();
     sprites_.clear();
     simple_.clear();
     slotSkins_ = {};  // the renderer freed them with the old world
@@ -578,11 +578,12 @@ bool Assets::wear(const NewArt& next) {
     if (!(same == art)) return false;
     late_.clear();  // these read it too
     const NewArt was = art;
-    const auto changed = [&](const std::string& model) {
-        const std::string stem = std::filesystem::path(model).stem().string(), weapon = weaponOf(model);
-        const auto skin = [&](const NewArt& a) { const auto s = a.skins.find(weapon); return s == a.skins.end() || a.models.contains(stem) ? std::string() : s->second; };
-        return newArt(model, was) != newArt(model, next) || skin(was) != skin(next) || (isBody(model) && was.body != next.body);
+    const auto named = [](const std::string& model, const NewArt& a) {  // the model as A gives it
+        const auto s = a.skins.find(weaponOf(model));
+        const bool plain = s == a.skins.end() || a.models.contains(std::filesystem::path(model).stem().string());
+        return model + "|" + std::to_string(newArt(model, a)) + "|" + (plain ? std::string() : s->second);
     };
+    const auto changed = [&](const std::string& model) { return named(model, was) != named(model, next) || (isBody(model) && was.body != next.body); };
     if (map_ != kGalleryMap)
         for (const auto& [name, brush] : itemBrushes_) if (changed(name)) return false;  // these are part of the world
     if (map_ != kGalleryMap)
@@ -592,6 +593,14 @@ bool Assets::wear(const NewArt& next) {
     std::vector<std::string> gone;
     for (const auto& [key, model] : models_) if (key.find('|') == std::string::npos && changed(key)) gone.push_back(key);
     for (const std::string& key : gone) {  // ponytail: the renderer keeps the old one until the next map
+        if (!isBody(key)) {
+            auto& old = models_.at(key);
+            if (old.first >= 0) before_[key] = named(key, was), spare_[before_[key]] = std::move(old);
+            if (const auto back = spare_.find(named(key, next)); back != spare_.end()) {
+                models_[key] = back->second;  // chosen before: back at once
+                continue;
+            }
+        }
         models_.erase(key);
         if (key.find("/v_") != std::string::npos) continue;  // that one has no flash
         if (const auto up = models_.find(key + "|" + std::to_string(lookOf(key, false))); up != models_.end()) models_[key] = std::pair(up->second);  // the museum shows it already
@@ -960,12 +969,17 @@ std::vector<DrawEntity> Assets::resolve(const Scene& scene, double t) {
                     return l;
                 })).first;
             }
-            if (!patient_ && late->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-            addModel(name, late->second.get());
-            late_.erase(late);
-            it = models_.find(name);
+            if (patient_ || late->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+                addModel(name, late->second.get());
+                late_.erase(late);
+                it = models_.find(name);
+            }
         }
-        if (it->second.first < 0) continue;
+        if (it == models_.end() || it->second.first < 0) {  // the look it had until the new one is here: a hand is never empty
+            const auto had = before_.find(key);
+            if (had == before_.end() || flame) continue;
+            it = spare_.find(had->second);
+        }
         de.model = it->second.first;
         // static things that share a model (torches) do not flicker as one
         de.pose = mdlPose(*it->second.second, se.frame, t + (se.number >= kRdMaxEdicts ? se.number % 17 * 0.37 : 0));

@@ -68,13 +68,17 @@ struct CharsetFont::Engine final : Rml::FontEngineInterfaceDefault {
         FontEngineInterfaceDefault::Shutdown();
     }
     Rml::FontFaceHandle GetFontFaceHandle(const Rml::String& name, Rml::Style::FontStyle style, Rml::Style::FontWeight weight, int size) override {
-        if (name != family || family.empty()) return FontEngineInterfaceDefault::GetFontFaceHandle(name, style, weight, size);
+        const bool larger = !family.empty() && name.rfind(family + "x", 0) == 0;  // charset5x130: as large as at 100, and 1.3 times that
+        if ((name != family && !larger) || family.empty()) return FontEngineInterfaceDefault::GetFontFaceHandle(name, style, weight, size);
         auto [it, fresh] = faces.try_emplace({name, size});
         if (fresh) {  // square glyphs, a little smaller than the size asked for: at full size a line would be twice as long
             Face& f = it->second;
-            f.cell = std::max(8, static_cast<int>(std::lround(size * 0.8f)));
+            const float by = larger ? std::max(std::strtof(name.c_str() + family.size() + 1, nullptr), 10.0f) / 100 : 1;
+            f.cell = std::max(8, static_cast<int>(std::lround(static_cast<float>(size) / by * 0.8f)));
             if (const int own = static_cast<int>(picture.w / 16); f.cell > own) f.cell = std::max(1, static_cast<int>(std::lround(static_cast<float>(f.cell) / own))) * own;  // whole pixels
-            f.picture = charsetAt(picture, f.cell);
+            if (larger) f.cell = std::max(6, static_cast<int>(std::lround(static_cast<float>(f.cell) * by)));
+            const int own = static_cast<int>(picture.w / 16);
+            f.picture = f.cell > own && own && f.cell % own ? charsetAt(charsetAt(picture, own * (f.cell / own + 1) * 3), f.cell) : charsetAt(picture, f.cell);  // made larger first, so that all the strokes come out alike
             f.metrics.size = size;
             f.metrics.ascent = f.cell * 0.875f;  // letters stand on the seventh of eight rows
             f.metrics.descent = f.cell * 0.125f;

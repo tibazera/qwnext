@@ -45,7 +45,7 @@
         <wtrow class="jp-run" data-for="r : jump_runs" data-event-click="action('cmd', r.cmd)">
           <span class="jp-place">{{ r.place }}</span><span class="jp-time">{{ r.time }}</span><span class="jp-gap">{{ r.gap }}</span><span class="w-name jp-date">{{ r.date }}</span><span class="w-num">{{ r.top }}</span>
         </wtrow>
-        <div data-if="jump_now.speeds != ''"><div class="sv-sec">Speed at each jump of the record</div><div class="sv-text">{{ jump_now.speeds }}</div></div>
+        <div data-if="jump_now.speeds != ''"><div class="sv-sec">Speed at each jump</div><div class="sv-text">{{ jump_now.speeds }}</div></div>
       </div>
       <div class="sv-keys">A click on a run shows it again.</div>
     </div>

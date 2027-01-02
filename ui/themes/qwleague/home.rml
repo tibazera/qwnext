@@ -8,7 +8,7 @@
 #sv.hm { bottom: 0; }
 #sv.hm .sv-tools { flex: 0 0 46dp; }
 #sv.hm #field { font-size: 16dp; }
-#sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #14141a; border: 1dp #2a2a33; border-left: 3dp #ff3b1f; border-radius: 8dp; }
+#sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #14141a; border: 1dp #2a2a33; border-left: 3dp #0070f0; border-radius: 8dp; }
 #sv.hm #hm-test span { font-size: 14dp; color: #babac2; }
 #sv.hm .sv-main { margin-top: 22dp; }  /* the QWLeague page is a .hm too */
 #hmpage #sv.hm .sv-main { margin-top: 0; }
@@ -22,7 +22,7 @@
 #sv.hm .sv-filters chip { font-size: 14dp; padding: 0 12dp; }
 #sv.hm .sv-tiles { display: block; min-height: 0; padding-right: 6dp; }
 #sv.hm card.tile { height: 76dp; width: auto; margin: 0 0 6dp; display: flex; align-items: center; border-radius: 4dp; border: 1dp #36373e; background-color: #202127; transition: transform 0.12s cubic-out; transform-origin: 0% 50%; }
-#sv.hm card.tile:hover { border-color: #ff3b1f; background-color: #2e2f36; transform: scale(1.02); }
+#sv.hm card.tile:hover { border-color: #0070f0; background-color: #2e2f36; transform: scale(1.02); }
 #sv.hm shot { flex: 0 0 112dp; width: 112dp; height: 74dp; }
 #sv.hm shot img { width: 112dp; height: 74dp; }
 #sv.hm shot, #sv.hm shot img { border-radius: 3dp 0 0 3dp; }
@@ -33,13 +33,13 @@
 #sv.hm .hm-more { width: auto; margin: 0; }
 #sv.hm .portrait { position: relative; flex: 1; min-width: 0; margin: 0 8dp; }
 #sv.hm #hm-figure { position: absolute; top: 0; bottom: 0; left: 0; right: 0; height: auto; margin: 0; }
-#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../../emblem.png contain); image-color: #eb341c; }
-#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #ff3b1f60 0%, #ff3b1f00 62%); }
+#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../../emblem.png contain); }
+#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #0070f060 0%, #0070f000 62%); }
 /* Sparks that rise behind the player (menu_sparks). Each waits its turn unseen. */
 @keyframes spark-l { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(-70dp, -560dp); opacity: 0; } }
 @keyframes spark-r { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(60dp, -480dp); opacity: 0; } }
 #sv.hm .sparks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
-#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #ffd9a0 0%, #ff7a30c0 30%, #ff3b1f00 70%); }
+#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #c4e2ff 0%, #0566ffc0 30%, #0070f000 70%); }
 #sv.hm .k0 { left: 6%; bottom: 8%; animation: 6.5s 0.1s linear infinite spark-r; }
 #sv.hm .k1 { left: 14%; bottom: 3%; animation: 8.2s 2.6s linear infinite spark-l; }
 #sv.hm .k2 { left: 22%; bottom: 12%; animation: 5.6s 4.1s linear infinite spark-l; }
@@ -57,8 +57,8 @@
 #sv.hm #resume { margin: 14dp 16dp 0; }
 #sv.hm .profile-top { padding: 30dp 22dp 22dp; cursor: pointer; decorator: linear-gradient(110deg, #202127 0%, #202127 62%, #2a2b32 62.2%, #1a1b20 100%); }
 #sv.hm .profile-top b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 40dp; line-height: 42dp; letter-spacing: 1dp; overflow: hidden; white-space: nowrap; color: #ffffff; }
-#sv.hm .profile-top span { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 3dp; text-transform: uppercase; color: #ff5a3c; }
-#sv.hm .profile-top:hover b { color: #ff5a3c; }
+#sv.hm .profile-top span { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 3dp; text-transform: uppercase; color: #147fff; }
+#sv.hm .profile-top:hover b { color: #147fff; }
 #sv.hm .hm-sec { margin: 20dp 22dp 8dp; padding-left: 0; height: 24dp; line-height: 20dp; border-bottom: 1dp #3a3a45;
                  font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; letter-spacing: 3dp; text-transform: uppercase; color: #ededee; }
 #sv.hm .hm-sec icon { display: none; }
@@ -69,10 +69,10 @@
 #sv.hm .hm-me { font-size: 14dp; margin: 0 12dp; padding: 11dp 10dp; border-top: 1dp #2a2a33; color: #babac2; }
 #sv.hm .hm-me b { max-width: 48%; overflow: hidden; color: #ffffff; font-family: JetBrainsMono; font-size: 13dp; }
 #sv.hm .hm-me icon { image-color: #858590; }
-#sv.hm .hm-swap { color: #ff5a3c; text-decoration: none; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
+#sv.hm .hm-swap { color: #147fff; text-decoration: none; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
 #sv.hm .hm-me:hover { background-color: #1d1d24; color: #ffffff; }
-#sv.hm #hm-version.new { background-color: #ff3b1f; color: #ffffff; border-radius: 6dp; }
-#sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #ffffff; }
+#sv.hm #hm-version.new { background-color: #0070f0; color: #fffffe; border-radius: 6dp; }
+#sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #fffffe; }
 @media (max-width: 1500dp) {
   .hm-h b { font-size: 54dp; line-height: 52dp; }
   #sv.hm .local { flex: 0 0 31%; }

@@ -3,12 +3,12 @@
 <link type="text/rcss" href="../../rcss/servers.rcss"/>
 <link type="text/rcss" href="../../rcss/home.rcss"/>
 <style>
-/* Home of the "esports" theme: an arena in neon: slanted plates, cyan, with magenta in the far corner; the player's card on the left and the maps on the right.
+/* Home of the "esports" theme: an arena in neon: slanted plates with a light edge; the player's card on the left and the maps on the right.
    Written by tools/menu_themes.py from the League one: change it there. */
 #sv.hm { bottom: 0; }
 #sv.hm .sv-tools { flex: 0 0 46dp; }
 #sv.hm #field { font-size: 12dp; }
-#sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #0d1821; border: 1dp #1b3042; border-left: 3dp #1fe6ff; border-radius: 8dp; }
+#sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #0e1820; border: 1dp #1d3040; border-left: 3dp #0070f0; border-radius: 8dp; }
 #sv.hm #hm-test span { font-size: 14dp; color: #babac2; }
 #sv.hm .sv-main { margin-top: 22dp; }  /* the QWLeague page is a .hm too */
 #hmpage #sv.hm .sv-main { margin-top: 0; }
@@ -21,8 +21,8 @@
 #sv.hm .sv-filters { margin: 0 0 12dp; }
 #sv.hm .sv-filters chip { font-size: 14dp; padding: 0 12dp; }
 #sv.hm .sv-tiles { display: block; min-height: 0; padding-right: 6dp; }
-#sv.hm card.tile { height: 76dp; width: auto; margin: 0 0 6dp; display: flex; align-items: center; border-radius: 4dp; border: 1dp #223c52; background-color: #152432; transition: transform 0.12s cubic-out; transform-origin: 0% 50%; }
-#sv.hm card.tile:hover { border-color: #1fe6ff; background-color: #1d3347; transform: scale(1.02); }
+#sv.hm card.tile { height: 76dp; width: auto; margin: 0 0 6dp; display: flex; align-items: center; border-radius: 4dp; border: 1dp #243b50; background-color: #162431; transition: transform 0.12s cubic-out; transform-origin: 0% 50%; }
+#sv.hm card.tile:hover { border-color: #0070f0; background-color: #1f3345; transform: scale(1.02); }
 #sv.hm shot { flex: 0 0 112dp; width: 112dp; height: 74dp; }
 #sv.hm shot img { width: 112dp; height: 74dp; }
 #sv.hm shot, #sv.hm shot img { border-radius: 3dp 0 0 3dp; }
@@ -33,13 +33,13 @@
 #sv.hm .hm-more { width: auto; margin: 0; }
 #sv.hm .portrait { position: relative; flex: 1; min-width: 0; margin: 0 8dp; }
 #sv.hm #hm-figure { position: absolute; top: 0; bottom: 0; left: 0; right: 0; height: auto; margin: 0; }
-#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../../emblem.png contain); image-color: #1cd5eb; }
-#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #1fe6ff60 0%, #1fe6ff00 62%); }
+#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../../emblem.png contain); }
+#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #0070f060 0%, #0070f000 62%); }
 /* Sparks that rise behind the player (menu_sparks). Each waits its turn unseen. */
 @keyframes spark-l { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(-70dp, -560dp); opacity: 0; } }
 @keyframes spark-r { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(60dp, -480dp); opacity: 0; } }
 #sv.hm .sparks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
-#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #ffd9a0 0%, #30d0ffc0 30%, #1fe6ff00 70%); }
+#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #c4e2ff 0%, #0566ffc0 30%, #0070f000 70%); }
 #sv.hm .k0 { left: 6%; bottom: 8%; animation: 6.5s 0.1s linear infinite spark-r; }
 #sv.hm .k1 { left: 14%; bottom: 3%; animation: 8.2s 2.6s linear infinite spark-l; }
 #sv.hm .k2 { left: 22%; bottom: 12%; animation: 5.6s 4.1s linear infinite spark-l; }
@@ -53,26 +53,26 @@
 #sv.hm .k10 { left: 88%; bottom: 9%; animation: 9.4s 3.8s linear infinite spark-l; }
 #sv.hm .k11 { left: 94%; bottom: 3%; animation: 7.1s 5.7s linear infinite spark-l; }
 #sv.hm .profile { display: flex; flex-direction: column; flex: 0 0 24%; min-width: 0; min-height: 0; padding: 0 0 8dp;
-                  background-color: #080f15e8; border-left: 1dp #1b3042; overflow: hidden; }
+                  background-color: #090f14e8; border-left: 1dp #1d3040; overflow: hidden; }
 #sv.hm #resume { margin: 14dp 16dp 0; }
-#sv.hm .profile-top { padding: 30dp 22dp 22dp; cursor: pointer; decorator: linear-gradient(110deg, #152432 0%, #152432 62%, #1b2f41 62.2%, #111e29 100%); }
+#sv.hm .profile-top { padding: 30dp 22dp 22dp; cursor: pointer; decorator: linear-gradient(110deg, #162431 0%, #162431 62%, #1d2f3f 62.2%, #121e28 100%); }
 #sv.hm .profile-top b { display: block; font-family: Oxanium; font-weight: bold; font-size: 31dp; line-height: 42dp; letter-spacing: 1dp; overflow: hidden; white-space: nowrap; color: #ffffff; }
-#sv.hm .profile-top span { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 3dp; text-transform: uppercase; color: #3ce6ff; }
-#sv.hm .profile-top:hover b { color: #3ce6ff; }
-#sv.hm .hm-sec { margin: 20dp 22dp 8dp; padding-left: 0; height: 24dp; line-height: 20dp; border-bottom: 1dp #25415a;
+#sv.hm .profile-top span { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 3dp; text-transform: uppercase; color: #147fff; }
+#sv.hm .profile-top:hover b { color: #147fff; }
+#sv.hm .hm-sec { margin: 20dp 22dp 8dp; padding-left: 0; height: 24dp; line-height: 20dp; border-bottom: 1dp #274158;
                  font-family: Oxanium; font-weight: bold; font-size: 15dp; letter-spacing: 3dp; text-transform: uppercase; color: #ededee; }
 #sv.hm .hm-sec icon { display: none; }
 #sv.hm .hm-demos { flex: 1; min-height: 0; overflow-y: auto; margin: 0 12dp; }
 #sv.hm .hm-demos demo { padding: 0 10dp; border-radius: 6dp; color: #babac2; }
-#sv.hm .hm-demos demo:hover { background-color: #13212e; color: #ffffff; }
+#sv.hm .hm-demos demo:hover { background-color: #14212d; color: #ffffff; }
 #sv.hm .hm-demos .sv-none { padding: 0 10dp; }
-#sv.hm .hm-me { font-size: 14dp; margin: 0 12dp; padding: 11dp 10dp; border-top: 1dp #1b3042; color: #babac2; }
+#sv.hm .hm-me { font-size: 14dp; margin: 0 12dp; padding: 11dp 10dp; border-top: 1dp #1d3040; color: #babac2; }
 #sv.hm .hm-me b { max-width: 48%; overflow: hidden; color: #ffffff; font-family: JetBrainsMono; font-size: 13dp; }
 #sv.hm .hm-me icon { image-color: #858590; }
-#sv.hm .hm-swap { color: #3ce6ff; text-decoration: none; font-family: Oxanium; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
-#sv.hm .hm-me:hover { background-color: #13212e; color: #ffffff; }
-#sv.hm #hm-version.new { background-color: #1fe6ff; color: #080e14; border-radius: 6dp; }
-#sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #080e14; }
+#sv.hm .hm-swap { color: #147fff; text-decoration: none; font-family: Oxanium; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
+#sv.hm .hm-me:hover { background-color: #14212d; color: #ffffff; }
+#sv.hm #hm-version.new { background-color: #0070f0; color: #fffffe; border-radius: 6dp; }
+#sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #fffffe; }
 @media (max-width: 1500dp) {
   .hm-h b { font-size: 42dp; line-height: 52dp; }
   #sv.hm .local { flex: 0 0 31%; }
@@ -98,9 +98,9 @@
   #sv.hm .hm-sec { margin: 8dp 14dp 6dp; }
 }
 #hmpage #sv.hm .sv-main { flex-direction: row-reverse; }
-#sv.hm .profile { border-left-width: 0; border-right: 1dp #1b3042; }
-#sv.hm card.tile { border-right: 3dp #1b3042; transform-origin: 100% 50%; }
-#sv.hm card.tile:hover { border-right-color: #ff2fa0; }
+#sv.hm .profile { border-left-width: 0; border-right: 1dp #1d3040; }
+#sv.hm card.tile { border-right: 3dp #1d3040; transform-origin: 100% 50%; }
+#sv.hm card.tile:hover { border-right-color: #8cc6ff; }
 </style>
 </head>
 <body>
