@@ -883,7 +883,7 @@ int main(int argc, char** argv) {
         "unaliasall", "aliaslist", "bindlist", "cmdlist", "cvar_reset", "cvar_in", "cvar_out", "alias_in", "alias_out", "rotate", "togglespec", "calc_fov", "demo_jump_end", "demo_jump_moment", "demo_jump_kill",
         "demo_hub", "demo_pack", "demo_unpack", "demo_next", "demo_prev", "demo_playlist_next", "demo_playlist_prev", "showskins", "allskins", "update", "repair", "art_download", "loadsky", "texturepack", "rate", "cl_safeswitch", "easyrecord", "match_save", "match_forcestart", "demo_setspeed", "toggle_re", "tempalias", "userinfo", "place",
         "say_game", "messagemodeqtvtogame", "qtvusers", "bind_broadcast", "unbind_broadcast", "ignore", "unignore", "ignorelist", "ignore_team", "unignore_team", "msg_trigger", "+showteamscores", "loadloc", "tp_msgcoming", "tp_msgenemypwr", "tp_msggetpent", "tp_msggetquad", "tp_msghelp", "tp_msgitemsoon", "tp_msgkillme", "tp_msglost", "tp_msgneed", "tp_msgnocancel", "tp_msgpoint", "tp_msgquaddead", "tp_msgreplace", "tp_msgreport", "tp_msgsafe", "tp_msgslipped", "tp_msgtook", "tp_msgtrick", "tp_msgutake", "tp_msgwaiting", "tp_msgyesok", "tp_pickup", "tp_point", "tp_took", "+attack", "+back", "+fire", "alias", "echo", "exec", "if", "inc", "reconnect", "say", "say_team", "serverinfo", "set", "set_calc", "setinfo", "toggle", "toggleconsole", "track", "autotrack", "pause", "demo_viewer", "broadcast_viewer", "password", "rcon", "screenshot", "togglemenu", "unalias", "users", "viewalias", "wait", "weapon", "w_switch", "b_switch", "+left", "+lookdown", "+lookup", "+right", "-left", "-lookdown", "-lookup", "-right", "cl_fakeshaft", "cl_nolerp", "cl_csqc", "cl_nopred_weapon", "cl_predict_beam", "cl_predict_buffer", "cl_predict_hook", "cl_predict_knockback", "cl_predict_projectiles", "cl_predict_smoothview", "cl_predict_sound", "cl_predict_teleport", "cl_predict_weaponsound", "cl_r2g", "cl_gunx", "cl_guny", "cl_gunz", "cl_gunanglex", "cl_gunangley", "cl_gunanglez", "+showscores", "-showscores", "+zoom", "-zoom", "+speed", "-speed", "+strafe", "-strafe", "+forward", "+jump", "+movedown", "+moveleft", "+moveright", "+moveup", "-attack", "-back", "-forward",
-        "hud_editor", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
+        "hud_editor", "hud_edit", "cfg_reset", "-jump", "-movedown", "-moveleft", "-moveright", "-moveup", "bind", "capture", "clear", "connect", "disconnect", "enemycolor", "enemyskin", "fov", "fullscreen", "help", "hud", "importcfg", "impulse", "name",
         "topcolor", "bottomcolor", "video_test", "mouse_test", "cfg_folder", "cfg_discard", "cfg_new", "cfg_rename", "cfg_delete", "cfg_next", "cfg_menu", "races", "qwurl", "register_qwurl_protocol", "vid_gfxinfo", "vid_modelist", "vid_displaylist", "addserver", "sb_refresh", "race_pick", "menu_jump", "race_watch", "speedjump", "model_art", "hud_preset", "noskins", "playdemo", "quit", "gamma", "gl_gamma", "language", "menu_theme", "ui_font", "show_speed", "crosshaircolor", "show_ping", "crosshairsize", "r_fastturb", "r_bloom", "r_msaa", "r_anisotropy", "r_lowlatency", "r_fsr", "map", "join", "observe", "fav_server", "weapon_skin", "ruleset", "gl_consolefont", "hud_style", "gl_simpleitems", "gl_simpleitems_size", "r_wateralpha", "r_watercolor", "r_slimecolor", "r_lavacolor", "r_telecolor", "r_skycolor", "r_underwatercolor", "v_contentblend", "r_colorlights", "r_sky3d", "r_newart", "r_newart_world", "r_newart_weapons", "r_newart_items", "r_newart_players", "gfx_preset", "r_drawflat", "r_fastsky", "con_notifytime", "_con_notifylines", "m_yaw", "cl_chasecam", "scr_autoid", "cl_demospeed", "demo_jump", "record", "stop", "exec", "alias", "cmd", "say", "say_team", "messagemode", "messagemode2", "sys_inactivesound", "cl_run", "r_dynamic", "r_fullbright", "r_particles", "cl_bob", "scr_clock", "scr_consize", "scr_conalpha", "r_drawviewmodel", "team", "skin", "color", "edit", "show_fps", "cl_maxfps", "invertmouse", "m_pitch", "crosshair", "renderscale", "sensitivity", "servers", "spectator", "teamcolor", "teamskin", "unbind", "vid_framebuffer_scale",
         "vid_fullscreen", "vid_vsync", "volume", "vsync"};
     auto shotKind = [&] {  // sshot_format
@@ -937,12 +937,32 @@ int main(int argc, char** argv) {
     });
     bool hudDragStart = false, hudStale = true, hudEditing = false, hudWasEditing = false;
     qw::HudEdit hudEdit;
-    qw::HudPanel hudPanel;
-    std::unique_ptr<qw::Font> hudFont, netFont;
+    std::unique_ptr<qw::Font> netFont;
     int netFontSize = 0;
     qw::NetGraphExtra netExtra;
-    int hudFontSize = 0;
-    std::vector<std::vector<qw::HudEdit::Change>> hudUndo;  // what each step replaced
+    using HudVars = std::map<std::string, std::string>;  // of the elements, those that are not at their defaults
+    std::vector<HudVars> hudUndo, hudRedo;               // the whole HUD before each step
+    struct { HudVars vars; std::string style, ready; } hudBefore;  // the editor was opened on this one
+    bool hudStarts = false, hudLeft = true;              // the ready HUDs are offered; the side of the list
+    const auto elementVars = [&] {
+        HudVars out;
+        for (const auto& [k, v] : settings.vars) if (qw::hudElementKey(k)) out[k] = v;
+        return out;
+    };
+    const auto setElementVars = [&](const HudVars& vars) {
+        settings.vars.eraseIf([](const auto& kv) { return qw::hudElementKey(kv.first); });
+        for (const auto& [k, v] : vars) settings.vars[k] = v;
+        hudStale = scriptsChanged = true;
+    };
+    const auto changeHud = [&](const qw::HudEdit::Changes& list, bool step = true) {  // step: Undo comes back to here
+        if (list.empty()) return;
+        if (step) hudUndo.push_back(elementVars()), hudRedo.clear();
+        for (const auto& [n, v] : list) {
+            if (const auto d = qw::scriptDefaults().find(n); d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);
+            else settings.vars[n] = v;
+        }
+        hudStale = scriptsChanged = true;
+    };
     float mouseX = 0, mouseY = 0, hudScale = 1;             // the pointer in pixels; pixels of a 2D unit
     if (const char* at = std::getenv("QWNEXT_TEST_POINTER")) std::sscanf(at, "%f,%f", &mouseX, &mouseY);  // a test window has no mouse of its own
     struct { int slot = -2, sequence = -1, health = 0, armor = 0, items = 0; double lostHealthUntil = 0, lostArmorUntil = 0, at = -1, frameTime = 0, slowest = 0; std::array<double, 7> since{}; std::string status; double matchStart = 0, connected = 0; int fps = 0, minFps = 0; } ezSeen;
@@ -967,6 +987,11 @@ int main(int argc, char** argv) {
     auto cvarInt = [&](std::string_view n) { return read(n).whole; };
     const auto galleryUsed = [&](const qw::GalleryPiece& p) {  // what the game shows now
         return p.art == (p.model.rfind("progs/bolt", 0) == 0 ? (cvarInt("r_shaftlook") ? qw::kArtNew : assets->lookOf(p.model) == qw::kArtFaithful ? qw::kArtFaithful : qw::kArtQuake) : assets->lookOf(p.model));
+    };
+    const auto layHud = [&] {  // at once: the next event and the next step look at where things are
+        if (!hudStale) return;
+        ezHud.configure([&](const std::string& n) { return cvar(n); });
+        ezHud.build(ezState, hudEditing);
     };
     auto cvarFloat = [&](std::string_view n) { return read(n).real; };
     // cl_multiview: how many players share the screen. Only where everyone is known: demos of the server and QTV.
@@ -2475,16 +2500,73 @@ int main(int argc, char** argv) {
             return;
         }
         if (c == "hud_editor") {
-            hudEditing = !hudEditing && hasSource();
-            if (hudEditing) {
-                settings.hudStyle = "ezquake";
-                settings.showHud = true;
-                menu.open = console.open = false;
-                screens->showConsole(console);
-                hudUndo.clear();
-                hudEdit = {};
-            } else if (!hasSource()) console.print("hud_editor: join a server or open a demo first, to see the HUD in place");
-            saveSettings();
+            if (hudEditing) { runCommand({"hud_edit", "done"}); return; }
+            if (!hasSource()) { console.print("hud_editor: join a server or open a demo first, to see the HUD in place"); return; }
+            hudBefore = {elementVars(), settings.hudStyle, cvar("hud_ready").value_or("")};
+            hudUndo.clear(), hudRedo.clear();
+            hudEdit = {};
+            hudStarts = settings.hudStyle != "ezquake";  // that look has no pieces to move: a beginning to choose
+            if (hudStarts) runCommand({"hud_preset", "corners"});
+            hudEditing = settings.showHud = true;
+            menu.open = console.open = false;
+            screens->showConsole(console);
+            return;
+        }
+        if (c == "hud_edit") {  // the buttons of the editor
+            if (!hudEditing || w.size() < 2) { if (!hudEditing) console.print("hud_edit: open hud_editor first"); return; }
+            const int by = w.size() > 2 ? std::atoi(w[2].c_str()) : 0;
+            if (w[1] == "select" && w.size() > 2) {
+                hudEdit.selected = {w[2]};
+                const qw::HudBox b = hudEdit.box(ezHud);  // under the list: the list goes to the other side
+                const float list = 300 * static_cast<float>(ezState.height) / 1080;
+                const float mid = static_cast<float>(b.x) + static_cast<float>(b.w) / 2;
+                if (b.w && (hudLeft ? mid < list : mid > static_cast<float>(ezState.width) - list)) hudLeft = !hudLeft;
+            }
+            else if (w[1] == "toggle" && w.size() > 2) {
+                const bool on = !qw::HudEdit::shown(ezHud, w[2]);
+                changeHud(hudEdit.show(ezHud, w[2], on, ezState.width, ezState.height));
+                if (on) hudEdit.selected = {w[2]};
+                else std::erase(hudEdit.selected, w[2]);
+            } else if (w[1] == "hide") {
+                for (const std::string& id : std::exchange(hudEdit.selected, {})) changeHud(hudEdit.show(ezHud, id, false, ezState.width, ezState.height)), layHud();
+            } else if (w[1] == "size") changeHud(hudEdit.resize(ezHud, by > 0 ? 1.1 : 1 / 1.1));
+            else if (w[1] == "look" || w[1] == "back" || w[1] == "round" || w[1] == "clear") changeHud(hudEdit.cycle(ezHud, w[1], by));
+            else if (w[1] == "put" && w.size() > 3) {
+                changeHud(hudEdit.put(ezHud, by, std::atoi(w[3].c_str()), ezState.width, ezState.height));
+                layHud();
+                hudEdit.settle();
+                changeHud(hudEdit.release(ezHud, ezState.width, ezState.height), false);
+            } else if (w[1] == "reset") changeHud(hudEdit.reset(ezHud));
+            else if (w[1] == "starts") hudStarts = !hudStarts;
+            else if (w[1] == "side") hudLeft = !hudLeft;
+            else if (w[1] == "undo" || w[1] == "redo") {
+                auto &from = w[1] == "undo" ? hudUndo : hudRedo, &to = w[1] == "undo" ? hudRedo : hudUndo;
+                if (from.empty()) return;
+                to.push_back(elementVars());
+                setElementVars(from.back());
+                from.pop_back();
+            } else if (w[1] == "start" && w.size() > 2) {
+                std::map<std::string, std::string> next = qw::hudPreset(w[2]);
+                if (w[2] == "nothing")
+                    for (const auto& [k, v] : qw::hudDefaults()) if (qw::hudElementKey(k) && k.ends_with("_show") && v != "0") next[k] = "0";
+                hudUndo.push_back(elementVars()), hudRedo.clear();
+                setElementVars(next);
+                hudEdit.selected.clear();
+                hudStarts = false;
+            } else if (w[1] == "done") {
+                if (!hudUndo.empty()) settings.vars.erase("hud_ready");  // changed: from now on it is the player's own
+                hudEditing = false;
+                hudStale = true;
+                saveSettings();
+            } else if (w[1] == "cancel") {
+                setElementVars(hudBefore.vars);
+                settings.hudStyle = hudBefore.style;
+                if (hudBefore.ready.empty()) settings.vars.erase("hud_ready");
+                else settings.vars["hud_ready"] = hudBefore.ready;
+                hudEditing = false;
+                saveSettings();
+            }
+            layHud();
             return;
         }
         if (c == "match_save" || c == "match_forcestart") {
@@ -3305,21 +3387,22 @@ int main(int argc, char** argv) {
                 clear();
                 settings = qw::Settings::load(utf8(file), settings);
                 settings.vars.erase("hud_ready");
-            } else if (!ready.empty() || qw::Settings::bareHud(v) || v == "bar" || v == "plates") {
+            } else if (const std::string style = qw::hudPresetStyle(v); !style.empty()) {
                 if (now.empty()) {
+                    std::filesystem::rename(file, std::filesystem::path(file).replace_filename("hud-mine-before.cfg"), ec);  // one made in the editor comes over it
                     std::ofstream f(file, std::ios::binary);
                     f << settings.partOf("hud") << "hud_style " << settings.hudStyle << "\n";
                     f.close();
                     if (!f) { console.print("hud_preset: could not keep a copy of your HUD, nothing changed"); return; }
                 }
-                if (!ready.empty()) {
+                if (style == "ezquake") {  // "ezquake" itself: every element where ezQuake puts it
                     clear();
                     for (const auto& [k, x] : ready) settings.vars[k] = x;
                 }
-                settings.hudStyle = qw::Settings::bareHud(v) ? v : v == "bar" ? "simples" : v == "plates" ? "placas" : "ezquake";
+                settings.hudStyle = style;
                 settings.vars["hud_ready"] = v;
             } else {
-                console.print("hud_preset arena | edge | core | corners | strip | focus | bar | plates | mine" + (now.empty() ? std::string() : "   now: " + now));
+                console.print("hud_preset arena | edge | core | corners | strip | focus | league | plates | bar | remaster | original | ezquake | mine" + (now.empty() ? std::string() : "   now: " + now));
                 return;
             }
             hudStale = true;
@@ -3765,12 +3848,7 @@ int main(int argc, char** argv) {
         if (ezHud.box("tracker")) hs.kills.clear();
         if (ezHud.shown("notify")) hs.notify.clear();
         hudPainter.draw(overlay, ezHud.quads, hudScale);
-        if (hudEditing && !menu.open) {
-            if (const int px = std::max(ph * 16 / 1080, 10); px != hudFontSize) hudFont = std::make_unique<qw::Font>(*r, qw::uiFontPath(), px), hudFontSize = px;
-            bool box = false;
-            const std::string hover = hudPanel.over(ezHud, pw, ph, mouseX, mouseY) ? hudPanel.row(ezHud, pw, ph, mouseX, mouseY, box) : hudEdit.at(ezHud, mouseX / hudScale, mouseY / hudScale);
-            hudPanel.draw(overlay, *hudFont, ezHud, hudEdit, hover, hudScale, pw, ph, settings.language == "en");
-        }
+        if (hudEditing && !menu.open) qw::drawHudEdit(overlay, ezHud, hudEdit, hudScale, pw, ph, screens->color());
     };
     // Cbuf_Execute: until the buffer is empty or a "wait".
     runCommands = [&] {
@@ -4215,68 +4293,42 @@ int main(int argc, char** argv) {
             }
             if (ev.type == SDL_EVENT_MOUSE_MOTION) mouseX = ev.motion.x * mouseScale, mouseY = ev.motion.y * mouseScale;
             if (hudEditing && !menu.open && !console.open) {
-                const auto change = [&](const std::vector<qw::HudEdit::Change>& list, bool step = true) {
-                    if (list.empty()) return;
-                    std::vector<qw::HudEdit::Change> old;
-                    for (const auto& [n, v] : list) {
-                        old.push_back({n, cvar(n).value_or("")});
-                        const auto d = qw::scriptDefaults().find(n);
-                        if (d != qw::scriptDefaults().end() && d->second == v) settings.vars.erase(n);
-                        else settings.vars[n] = v;
-                    }
-                    if (step) hudUndo.push_back(std::move(old));
-                    hudStale = scriptsChanged = true;
-                };
                 const float ux = mouseX / hudScale, uy = mouseY / hudScale;
-                const SDL_Keymod mod = SDL_GetModState();
+                const SDL_Keymod mod = ev.type == SDL_EVENT_KEY_DOWN ? ev.key.mod : SDL_GetModState();
+                const int hw = ezState.width, hh = ezState.height;
                 if (ev.type == SDL_EVENT_MOUSE_MOTION) {
-                    bool first = hudDragStart;
-                    if (const auto list = hudEdit.drag(ezHud, ux, uy); !list.empty()) change(list, first), hudDragStart = false;
+                    if (hudEdit.act != qw::HudEdit::Act::None) {
+                        if (const auto list = hudEdit.drag(ezHud, ux, uy, hw, hh, (mod & SDL_KMOD_CTRL) != 0); !list.empty()) changeHud(list, std::exchange(hudDragStart, false)), layHud();
+                    } else hudEdit.hover = screens->overHudEdit(mouseX, mouseY) ? "" : hudEdit.at(ezHud, ux, uy);
                 }
                 if (ev.type == SDL_EVENT_MOUSE_BUTTON_DOWN && ev.button.button == SDL_BUTTON_LEFT) {
-                    mouseX = ev.button.x * mouseScale; mouseY = ev.button.y * mouseScale;
-                    bool box = false;
-                    if (hudPanel.over(ezHud, uiW, uiH, mouseX, mouseY)) {
-                        if (const std::string e = hudPanel.row(ezHud, uiW, uiH, mouseX, mouseY, box); !e.empty()) {
-                            hudEdit.selected = e;
-                            hudEdit.placing = false;
-                            if (box) change({{"hud_" + e + "_show", ezHud.shown(e) ? "0" : "1"}});
-                        }
-                    } else {
-                        change(hudEdit.press(ezHud, mouseX / hudScale, mouseY / hudScale));
+                    mouseX = ev.button.x * mouseScale, mouseY = ev.button.y * mouseScale;
+                    if (screens->overHudEdit(mouseX, mouseY)) screens->click(mouseX, mouseY);
+                    else {
+                        hudEdit.press(ezHud, mouseX / hudScale, mouseY / hudScale, (mod & SDL_KMOD_SHIFT) != 0, 9 * static_cast<float>(uiH) / 1080 / hudScale);
                         hudDragStart = true;
                     }
                 }
-                if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP) hudEdit.release();
-                if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0) change(hudEdit.wheel(ezHud, ev.wheel.y, (mod & SDL_KMOD_SHIFT) != 0));
-                if (ev.type == SDL_EVENT_KEY_DOWN) {
-                    const SDL_Keycode k = ev.key.key;
-                    const int times = ev.key.mod & SDL_KMOD_SHIFT ? 10 : 1;
-                    if (k == SDLK_ESCAPE) {
-                        if (hudEdit.placing) hudEdit.placing = false;
-                        else hudEditing = false, saveSettings();
-                    } else if (k == SDLK_TAB) hudPanel.left = !hudPanel.left;
-                    else if (k == SDLK_Z && (ev.key.mod & SDL_KMOD_CTRL)) {
-                        if (!hudUndo.empty()) {
-                            const auto last = std::move(hudUndo.back());
-                            hudUndo.pop_back();
-                            change(last, false);
-                        }
-                    } else if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN) {
-                        auto list = hudEdit.key(ezHud, k == SDLK_LEFT ? "left" : k == SDLK_RIGHT ? "right" : k == SDLK_UP ? "up" : "down");
-                        for (auto& [n, v] : list) {
-                            char b[32];
-                            const double was = qw::numberOf(cvar(n).value_or("0").c_str());
-                            std::snprintf(b, sizeof b, "%g", was + (qw::numberOf(v.c_str()) - was) * times);
-                            v = b;
-                        }
-                        change(list);
-                    } else if (!(ev.key.mod & SDL_KMOD_CTRL)) {
-                        const char* what = k == SDLK_X ? "align_x" : k == SDLK_Y ? "align_y" : k == SDLK_F ? "frame" : k == SDLK_R ? "reset" : k == SDLK_P ? "place" : k == SDLK_H || k == SDLK_DELETE ? (ezHud.shown(hudEdit.selected) ? "hide" : "show") : nullptr;
-                        if (what && !ev.key.repeat) change(hudEdit.key(ezHud, what));
-                    }
+                if (ev.type == SDL_EVENT_MOUSE_BUTTON_UP && ev.button.button == SDL_BUTTON_LEFT) changeHud(hudEdit.release(ezHud, hw, hh), false), layHud();
+                if (ev.type == SDL_EVENT_MOUSE_WHEEL && ev.wheel.y != 0) {
+                    if (screens->overHudEdit(mouseX, mouseY)) screens->wheel(ev.wheel.y);
+                    else changeHud(hudEdit.resize(ezHud, ev.wheel.y > 0 ? 1.1 : 1 / 1.1)), layHud();
                 }
-                if (hudStale) ezHud.configure([&](const std::string& n) { return cvar(n); });  // the next event sees it; the frame draws it
+                if (ev.type == SDL_EVENT_KEY_DOWN && hudEdit.act == qw::HudEdit::Act::None) {
+                    const SDL_Keycode k = ev.key.key;
+                    const int step = mod & SDL_KMOD_SHIFT ? 10 : 1;
+                    if (k == SDLK_ESCAPE) {
+                        if (!hudEdit.selected.empty()) hudEdit.selected.clear();
+                        else runCommand({"hud_edit", "done"});
+                    } else if (k == SDLK_TAB) hudLeft = !hudLeft;
+                    else if (k == SDLK_A && (mod & SDL_KMOD_CTRL)) {
+                        hudEdit.selected.clear();
+                        for (const qw::HudPiece& p : qw::hudPieces()) if (qw::HudEdit::shown(ezHud, p.id)) hudEdit.selected.push_back(p.id);
+                    } else if ((k == SDLK_Z || k == SDLK_Y) && (mod & SDL_KMOD_CTRL)) runCommand({"hud_edit", k == SDLK_Y || (mod & SDL_KMOD_SHIFT) ? "redo" : "undo"});
+                    else if (k == SDLK_DELETE || k == SDLK_BACKSPACE) runCommand({"hud_edit", "hide"});
+                    else if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_UP || k == SDLK_DOWN)
+                        changeHud(hudEdit.nudge(ezHud, k == SDLK_LEFT ? -step : k == SDLK_RIGHT ? step : 0, k == SDLK_UP ? -step : k == SDLK_DOWN ? step : 0), !ev.key.repeat), layHud();
+                }
                 continue;
             }
             if (ev.type == SDL_EVENT_TEXT_INPUT && swallowText) { swallowText = false; continue; }
@@ -6116,6 +6168,24 @@ int main(int argc, char** argv) {
             screens->setWatch(ws);
         }
         screens->showViewer(viewerShown);
+        if (!hudEditing || menu.open || console.open) screens->showHudEdit(nullptr);
+        else {
+            qw::HudEditPage p;
+            std::string group;
+            for (const qw::HudPiece& x : qw::hudPieces()) {
+                const bool on = qw::HudEdit::shown(ezHud, x.id);
+                p.pieces.push_back({x.id, x.label, x.group == group ? "" : x.group, on, hudEdit.has(x.id)});
+                group = x.group;
+                if (on && hudEdit.selected.size() == 1 && hudEdit.has(x.id)) p.name = x.label;
+            }
+            const qw::HudBox b = hudEdit.box(ezHud);
+            if (b.w && hudEdit.selected.size() > 1) p.name = "Several pieces";
+            p.size = hudEdit.value(ezHud, "size"), p.back = hudEdit.value(ezHud, "back"), p.round = hudEdit.value(ezHud, "round"), p.clear = hudEdit.value(ezHud, "clear"), p.look = hudEdit.value(ezHud, "look");
+            p.undo = !hudUndo.empty(), p.redo = !hudRedo.empty(), p.starts = hudStarts, p.left = hudLeft;
+            p.busy = hudEdit.act != qw::HudEdit::Act::None;
+            p.x = static_cast<float>(b.x) * hudScale, p.y = static_cast<float>(b.y) * hudScale, p.w = static_cast<float>(b.w) * hudScale, p.h = static_cast<float>(b.h) * hudScale;
+            screens->showHudEdit(&p);
+        }
         if (static double listedAt = -10; menu.open && (screens->page() == "settings" || screens->page() == "home") && (wall - listedAt > (screens->page() == "home" ? 2 : 0.25) || wall < listedAt)) {  // the files cfg_load can open
             listedAt = wall;
             std::vector<qw::Screens::Config> files;

@@ -5,7 +5,7 @@
 #include "client/settings.h"
 #include "client/obituary.h"
 #include "client/sbar.h"
-#include "client/ezhud.h"
+#include "client/hudedit.h"
 #include "client/crosshair.h"
 #include "client/minimap.h"
 #include "client/fchecks.h"
@@ -1716,6 +1716,7 @@ static void testHudPresets() {
             assert(shown != set.end() && shown->second == "1");
         }
     }
+    assert(hudPresetStyle("corners") == "ezquake" && hudPresetStyle("plates") == "placas" && hudPresetStyle("mine").empty());
     assert(qw::hudPreset("nope").empty() && !qw::hudElementKey("hud_pictures") && !qw::hudElementKey("hud_team"));
 }
 
@@ -3932,17 +3933,41 @@ static void testEzHud() {
         v = was;
         hud.configure(cvar); hud.build(s);
     }
-    HudEdit edit;
-    for (const auto& [n, x] : edit.press(hud, 260, 410)) v[n] = x;
-    assert(edit.selected == "armor");
-    for (const auto& [n, x] : edit.drag(hud, 250, 415)) v[n] = x;
-    hud.configure(cvar); hud.build(s);
-    assert(is("armor", 242, 408, 72, 24));
-    edit.release();
-    edit.key(hud, "place");
-    for (const auto& [n, x] : edit.press(hud, 700, 200)) v[n] = x;  // on an empty spot: the screen
-    hud.configure(cvar); hud.build(s);
-    assert(is("armor", 242, 408, 72, 24) && hud.value("armor", "place") == "screen");
+    {  // the editor: what is dragged moves, what hung on it stays, and it ends tied to the side of the screen it is near
+        const auto was = v;
+        HudEdit edit;
+        const auto lay = [&](const HudEdit::Changes& list) { for (const auto& [n, x] : list) v[n] = x; hud.configure(cvar); hud.build(s, true); };
+        const auto boxOf = [&](const char* e) { const HudBox* b = hud.box(e); assert(b); return *b; };
+        lay({{"hud_health_place", "screen"}, {"hud_health_align_x", "left"}, {"hud_health_align_y", "top"}, {"hud_health_pos_x", "100"}, {"hud_health_pos_y", "100"}, {"hud_health_show", "1"},
+             {"hud_ammo_place", "health"}, {"hud_ammo_align_x", "after"}, {"hud_ammo_align_y", "center"}, {"hud_ammo_show", "1"}});
+        const HudBox ammo = boxOf("ammo"), health = boxOf("health");
+        edit.press(hud, static_cast<float>(health.x + 20), static_cast<float>(health.y + 5), false, 2);
+        assert(edit.selected == std::vector<std::string>{"health"} && edit.act == HudEdit::Act::Move);
+        lay(edit.drag(hud, static_cast<float>(health.x + 57), static_cast<float>(health.y + 46), s.width, s.height, true));
+        assert(boxOf("health").x == health.x + 37 && boxOf("health").y == health.y + 41 && boxOf("ammo").x == ammo.x && boxOf("ammo").y == ammo.y);
+        const HudBox there = boxOf("health");
+        lay(edit.release(hud, s.width, s.height));
+        assert(boxOf("health").x == there.x && boxOf("health").y == there.y && hud.value("health", "place") == "screen");
+        lay(edit.put(hud, 2, 2, s.width, s.height));
+        assert(boxOf("health").x + boxOf("health").w == s.width - 8 && boxOf("health").y + boxOf("health").h == s.height - 8 && boxOf("ammo").x == ammo.x);
+        lay(edit.show(hud, "health", false, s.width, s.height));  // hiding it leaves the ammunition on screen
+        assert(!HudEdit::shown(hud, "health") && boxOf("ammo").x == ammo.x && boxOf("ammo").y == ammo.y);
+        lay(edit.show(hud, "weapons", true, s.width, s.height));
+        edit.selected = {"weapons"};
+        const HudBox guns = edit.box(hud);
+        assert(guns.w > boxOf("gun2").w);
+        lay(edit.nudge(hud, 3, -4));
+        assert(edit.box(hud).x == guns.x + 3 && edit.box(hud).y == guns.y - 4 && edit.box(hud).w == guns.w);  // all of them, once each
+        lay(edit.resize(hud, 2));
+        assert(hud.value("gun2", "scale") == hud.value("gun8", "scale") && edit.box(hud).w > guns.w);
+        assert(edit.value(hud, "look") == "1" && edit.cycle(hud, "look", -1).front().second == "4" && edit.value(hud, "size").ends_with("%"));
+        for (const HudPiece& p : hudPieces()) for (const std::string& e : p.elements) assert(!hud.value(e, "show").empty());
+        size_t known = 0;
+        for (const HudPiece& p : hudPieces()) known += p.elements.size();
+        assert(known == hud.names().size());  // every element is part of one piece
+        v = was;
+        hud.configure(cvar); hud.build(s);
+    }
     v["hud_group1_place"] = "armor"; v["hud_armor_place"] = "group1";  // a circle: neither, and no end of it either
     hud.configure(cvar); hud.build(s);
     assert(!hud.box("group1") && !hud.box("armor"));
@@ -4013,9 +4038,9 @@ static void testEzHud() {
     s.due = {{"&c00fquad&r", "big", "", 7, false}};
     hud.build(s);
     assert(hud.box("itemsclock")->w == 48);  // "quad 7"
-    edit.selected = "radar";
-    assert(edit.wheel(hud, 1, false).front().second == "32%");
-    assert(edit.wheel(hud, -1, true).front().second == "23%");
+    HudEdit edit;
+    edit.selected = {"radar"};
+    assert(edit.resize(hud, 1.1).front().second == "33%" && edit.value(hud, "size") == "30% x 25%");
     s.spectator = false; s.demo = true; s.network = false;
     hud.build(s);
     assert(!hud.box("net") && hud.box("itemsclock") && hud.box("radar"));

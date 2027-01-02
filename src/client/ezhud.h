@@ -1,6 +1,6 @@
 // ezQuake's element HUD (hud_NAME_show, _place, _align_x, _pos_x, _frame...): where each element goes and what it draws,
 // in units of the 2D screen (window / vid_conscale). Rules after hud.c, hud_*.c and common_draw.c. No I/O: the client
-// fills the state and draws the quads (ui/hud.h), and hud_editor changes the same cvars through HudEdit.
+// fills the state and draws the quads (ui/hud.h), and hud_editor changes the same cvars through HudEdit (client/hudedit.h).
 #pragma once
 #include <array>
 #include <cstdint>
@@ -136,6 +136,7 @@ std::string votedMap(const std::string& print);
 const std::map<std::string, std::string>& hudDefaults();
 // Ready HUDs made of the elements (hud_preset): every hud_NAME_KEY that is not at its default; empty = no such one.
 std::map<std::string, std::string> hudPreset(const std::string& name);
+std::string hudPresetStyle(const std::string& name);  // the hud_style a value of hud_preset stands for; "" = no such one ("mine" too)
 bool hudElementKey(const std::string& cvar);  // hud_health_pos_x, not hud_pictures
 
 class EzHud {
@@ -162,26 +163,6 @@ private:
     std::vector<Element> elements_;
     std::map<std::string, std::string> other_;  // cvars of the whole HUD
     struct Painter;
-};
-
-// hud_editor: the mouse and the keys turn into cvars. Coordinates in 2D units.
-class HudEdit {
-public:
-    using Change = std::pair<std::string, std::string>;  // cvar and its new value
-    std::string selected;
-    bool placing = false;  // the next click chooses what the selected element hangs on
-    std::string at(const EzHud& hud, float x, float y) const;  // the element on top there, "" = none
-    std::vector<Change> press(const EzHud& hud, float x, float y);
-    std::vector<Change> drag(const EzHud& hud, float x, float y);
-    void release() { dragging_ = false; }
-    std::vector<Change> wheel(const EzHud& hud, float dy, bool other) const;  // the size; other = the height of a group or bar
-    // left, right, up, down, hide, show, align_x, align_y, frame, reset, place
-    std::vector<Change> key(const EzHud& hud, const std::string& what);
-
-private:
-    bool dragging_ = false;
-    float fromX_ = 0, fromY_ = 0;
-    double startX_ = 0, startY_ = 0;
 };
 
 }  // namespace qw

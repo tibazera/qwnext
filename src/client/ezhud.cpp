@@ -149,6 +149,13 @@ bool hudElementKey(const std::string& cvar) {
     return false;
 }
 
+std::string hudPresetStyle(const std::string& name) {
+    static const std::map<std::string, std::string> all = {{"arena", "arena"}, {"edge", "edge"}, {"core", "core"}, {"league", "league"}, {"plates", "placas"}, {"bar", "simples"}, {"remaster", "remaster"},
+        {"original", "original"}, {"ezquake", "ezquake"}, {"corners", "ezquake"}, {"strip", "ezquake"}, {"focus", "ezquake"}};
+    const auto it = all.find(name);
+    return it == all.end() ? "" : it->second;
+}
+
 std::map<std::string, std::string> hudPreset(const std::string& name) {
     // Only what each one shows; positions in units of a screen 432 high.
     static const std::map<std::string, std::vector<const char*>> all = {
@@ -1276,94 +1283,6 @@ void EzHud::build(const EzHudState& state, bool editing) {
     Painter p{*this, sample, editing};
     for (Element& e : elements_)
         if (!state.hidden || editing || e.name == "scoreclock") p.object(e);  // the scoreboard is up: only its clock
-}
-
-// The editor
-
-static std::string tidy(double v) {
-    char b[32];
-    std::snprintf(b, sizeof b, "%.2f", v);
-    std::string s = b;
-    while (s.back() == '0') s.pop_back();
-    if (s.back() == '.') s.pop_back();
-    return s == "-0" ? "0" : s;
-}
-static std::string name(const std::string& e, const char* key) { return "hud_" + e + "_" + key; }
-
-std::string HudEdit::at(const EzHud& hud, float x, float y) const {
-    const HudBox* best = nullptr;  // the smallest: groups are under what hangs on them
-    for (const HudBox& b : hud.boxes) {
-        const float room = b.w < 8 || b.h < 8 ? 3.f : 0.f;
-        if (x < static_cast<float>(b.x) - room || y < static_cast<float>(b.y) - room || x >= static_cast<float>(b.x + b.w) + room || y >= static_cast<float>(b.y + b.h) + room) continue;
-        if (!best || b.w * b.h <= best->w * best->h) best = &b;
-    }
-    return best ? best->name : "";
-}
-
-std::vector<HudEdit::Change> HudEdit::press(const EzHud& hud, float x, float y) {
-    const std::string hit = at(hud, x, y);
-    if (placing) {
-        placing = false;
-        const auto hangsOn = [&](std::string e) {  // e is the selected one or hangs on it: that would be a circle
-            for (int k = 0; k < 64 && !e.empty(); k++) {
-                if (e == selected) return true;
-                e = hud.value(e, "place");
-                if (!e.empty() && e[0] == '@') e.erase(0, 1);
-            }
-            return false;
-        };
-        const HudBox *me = hud.box(selected), *to = hud.box(hit);
-        if (!me || hangsOn(hit)) return {};
-        return {{name(selected, "place"), hit.empty() ? "screen" : "@" + hit}, {name(selected, "align_x"), "left"}, {name(selected, "align_y"), "top"},
-                {name(selected, "pos_x"), std::to_string(me->x - (to ? to->x : 0))}, {name(selected, "pos_y"), std::to_string(me->y - (to ? to->y : 0))}};  // it stays where it is
-    }
-    selected = hit;
-    dragging_ = !hit.empty();
-    fromX_ = x; fromY_ = y;
-    startX_ = qw::numberOf(hud.value(hit, "pos_x").c_str());
-    startY_ = qw::numberOf(hud.value(hit, "pos_y").c_str());
-    return {};
-}
-
-std::vector<HudEdit::Change> HudEdit::drag(const EzHud& hud, float x, float y) {
-    if (!dragging_ || !hud.box(selected)) return {};
-    const std::string px = tidy(startX_ + std::round(x - fromX_)), py = tidy(startY_ + std::round(y - fromY_));
-    if (px == hud.value(selected, "pos_x") && py == hud.value(selected, "pos_y")) return {};
-    return {{name(selected, "pos_x"), px}, {name(selected, "pos_y"), py}};
-}
-
-std::vector<HudEdit::Change> HudEdit::wheel(const EzHud& hud, float dy, bool other) const {
-    if (const std::string s = hud.value(selected, "scale"); !s.empty()) return {{name(selected, "scale"), tidy(std::clamp(qw::numberOf(s.c_str()) + (dy > 0 ? 0.1 : -0.1), 0.2, 10.0))}};
-    const char* key = other ? "height" : "width";
-    if (const std::string s = hud.value(selected, key); !s.empty()) {
-        const bool percent = s.ends_with('%');
-        return {{name(selected, key), tidy(std::clamp(qw::numberOf(s.c_str()) + (dy > 0 ? 2 : -2), 2.0, percent ? 100.0 : 2000.0)) + (percent ? "%" : "")}};
-    }
-    return {};
-}
-
-std::vector<HudEdit::Change> HudEdit::key(const EzHud& hud, const std::string& what) {
-    if (selected.empty()) return {};
-    const auto move = [&](const char* key, int by) { return std::vector<Change>{{name(selected, key), tidy(qw::numberOf(hud.value(selected, key).c_str()) + by)}}; };
-    if (what == "left" || what == "right") return move("pos_x", what == "left" ? -1 : 1);
-    if (what == "up" || what == "down") return move("pos_y", what == "up" ? -1 : 1);
-    if (what == "hide" || what == "show") return {{name(selected, "show"), what == "show" ? "1" : "0"}};
-    if (what == "place") { placing = !placing; return {}; }
-    if (what == "reset") {
-        std::vector<Change> out;
-        const std::string head = "hud_" + selected + "_";
-        for (const auto& [k, v] : hudDefaults())
-            if (k.rfind(head, 0) == 0) out.push_back({k, k == head + "show" ? "1" : v});
-        return out;
-    }
-    const auto next = [&](const char* key, std::vector<std::string> list) {
-        const auto it = std::find(list.begin(), list.end(), hud.value(selected, key));
-        return std::pair{name(selected, key), it == list.end() || it + 1 == list.end() ? list.front() : *(it + 1)};
-    };
-    if (what == "align_x") return {next("align_x", {"left", "center", "right", "before", "after"}), {name(selected, "pos_x"), "0"}};
-    if (what == "align_y") return {next("align_y", {"top", "center", "bottom", "before", "after"}), {name(selected, "pos_y"), "0"}};
-    if (what == "frame") return {next("frame", {"0", "0.25", "0.5", "0.75", "1"})};
-    return {};
 }
 
 }  // namespace qw

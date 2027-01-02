@@ -19,6 +19,7 @@
 #include "client/sbar.h"
 #include "client/crosshair.h"
 #include "client/script.h"
+#include "client/ezhud.h"
 #include "client/scene.h"  // boltAlpha
 #include "proto/qwchar.h"
 #include "ui/font.h"
@@ -176,7 +177,7 @@ const char* optionHint(const std::string& cmd) {
         {"r_newart_items", "Armor, health, ammo and powerups on the map."},
         {"r_playermodel", "Any player.mdl you have: put it in qwnext/progs/players under a name of your choice."},
         {"hud_preset", "A whole HUD in one click. Yours is kept: My own brings it back."},
-        {"hud_pictures", "Numbers, faces and weapons of the ezQuake elements. Choosing one changes to that HUD style."},
+        {"hud_pictures", "Numbers, faces and weapons of this HUD."},
         {"tp_loc_color", "In team messages the place wears the color of its item: red armour, quad, water."},
         {"cl_nopred", "Your view answers the keys at once. Off: only after your ping."},
         {"cl_predict_half", "Half: they overshoot less when they turn, but your aim must lead them."},
@@ -396,6 +397,13 @@ struct Screens::Impl {
     std::vector<std::string> dropped;  // pictures to let go of once nothing shows them
     std::vector<Moment> itemTicks;     // red armors and mega healths, below the time line
     Rml::ElementDocument* viewerDoc = nullptr;
+    Rml::ElementDocument* editDoc = nullptr;  // the HUD editor
+    struct Edit {
+        std::string name, size, back, round, clear, look, x = "0px", y = "0px";
+        bool undo = false, redo = false, starts = false, left = true, busy = false;
+        bool operator==(const Edit&) const = default;
+    } edit;
+    std::vector<HudEditPage::Piece> editPieces;
     std::vector<WatchState::Player> watchPlayers;
     std::vector<Segment> segments;
     std::vector<Moment> moments, events;  // the ticks; the list below them
@@ -538,8 +546,8 @@ struct Screens::Impl {
     std::vector<std::pair<std::string, std::string>> crossFiles;  // name, where RmlUi finds it
     std::vector<std::string> fonts = {"DejaVu Sans", "Oxanium"};
     void applyFont() {
-        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc})
-            if (d) d->SetClass("league", theme == "qwleague"), d->SetClass("charset", d != menuDoc && d != viewerDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
+        for (Rml::ElementDocument* d : {menuDoc, conDoc, hudDoc, viewerDoc, editDoc})
+            if (d) d->SetClass("league", theme == "qwleague"), d->SetClass("charset", d != menuDoc && d != viewerDoc && d != editDoc && !charset.empty()), d->SetClass("plain", d == menuDoc || d == viewerDoc || d == editDoc || charset.empty()), d->SetProperty("font-family", d != menuDoc && d != viewerDoc && d != editDoc && !charset.empty() ? charset : font);  // one family: RmlUi's fallback faces (DejaVu, CJK) fill missing glyphs
         textSizes();
     }
     std::unordered_map<std::string, std::string> tr;  // the same table RmlUi uses, for text built here
@@ -1014,6 +1022,21 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     }
     mc.RegisterArray<std::vector<Piece2>>();
     mc.Bind("hud_pieces", &m.hudPieces);
+    if (auto h = mc.RegisterStruct<Screens::Impl::Edit>()) {
+        using E = Screens::Impl::Edit;
+        for (auto [name, member] : {std::pair{"name", &E::name}, {"size", &E::size}, {"back", &E::back}, {"round", &E::round}, {"clear", &E::clear}, {"look", &E::look}, {"x", &E::x}, {"y", &E::y}}) h.RegisterMember(name, member);
+        for (auto [name, member] : {std::pair{"undo", &E::undo}, {"redo", &E::redo}, {"starts", &E::starts}, {"left", &E::left}, {"busy", &E::busy}}) h.RegisterMember(name, member);
+    }
+    mc.Bind("he", &m.edit);
+    if (auto h = mc.RegisterStruct<HudEditPage::Piece>()) {
+        h.RegisterMember("id", &HudEditPage::Piece::id);
+        h.RegisterMember("name", &HudEditPage::Piece::name);
+        h.RegisterMember("head", &HudEditPage::Piece::head);
+        h.RegisterMember("on", &HudEditPage::Piece::on);
+        h.RegisterMember("sel", &HudEditPage::Piece::sel);
+    }
+    mc.RegisterArray<std::vector<HudEditPage::Piece>>();
+    mc.Bind("he_pieces", &m.editPieces);
     mc.Bind("watch", &m.watch);
     mc.Bind("watch_players", &m.watchPlayers);
     mc.Bind("segments", &m.segments);
@@ -1302,7 +1325,8 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     m.conDoc = ctx.LoadDocument(uiDir + "/rml/console.rml");
     m.hudDoc = ctx.LoadDocument(uiDir + "/rml/hud.rml");
     m.viewerDoc = ctx.LoadDocument(uiDir + "/rml/viewer.rml");
-    if (!m.viewerDoc || !m.menuDoc || !m.hudDoc || !m.conDoc) {
+    m.editDoc = ctx.LoadDocument(uiDir + "/rml/hudedit.rml");
+    if (!m.editDoc || !m.viewerDoc || !m.menuDoc || !m.hudDoc || !m.conDoc) {
         err = "cannot load the UI documents from " + uiDir + "/rml";
         return nullptr;
     }
@@ -1448,6 +1472,7 @@ bool Screens::setLanguage(const std::string& lang) {
     m.conText.clear();
     reload(m.hudDoc, m.uiDir + "/rml/hud.rml");
     reload(m.viewerDoc, m.uiDir + "/rml/viewer.rml");
+    reload(m.editDoc, m.uiDir + "/rml/hudedit.rml");
     m.settle();
     m.applyFont();
     return true;
@@ -1456,7 +1481,7 @@ bool Screens::setLanguage(const std::string& lang) {
 void Screens::setLook(const std::string& color, int letters) {
     Impl& m = *impl_;
     if (!m.ui->setLook(menuColor(color), std::clamp(letters, 80, 120))) return;
-    for (Rml::ElementDocument* d : {m.menuDoc, m.conDoc, m.hudDoc, m.viewerDoc})  // the style alone: the page stays where it is
+    for (Rml::ElementDocument* d : {m.menuDoc, m.conDoc, m.hudDoc, m.viewerDoc, m.editDoc})  // the style alone: the page stays where it is
         if (d) d->ReloadStyleSheet();
 }
 
@@ -1879,10 +1904,18 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             step("video", "Gamma (lower is brighter)", num(gam, "%.2f"), "gamma " + num(std::max(0.3f, gam - 0.05f), "%.2f"),
                  "gamma " + num(std::min(1.f, gam + 0.05f), "%.2f")),
             toggle("hud", "HUD", "hud", settings.showHud, "Visible", "Hidden"),
-            pick("hud", "Ready HUDs", "hud_preset", var("hud_ready").empty() ? "mine" : var("hud_ready"), {{"My own", "mine"}, {"Arena", "arena"}, {"Edge", "edge"}, {"Core", "core"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}, {"Quake's bar, remade", "bar"}, {"Steel plates", "plates"}}),
-            pick("hud", "HUD style", "hud_style", !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle, [&] {
-                std::vector<std::pair<const char*, std::string>> all = {{"Arena", "arena"}, {"Edge", "edge"}, {"Core", "core"}, {"ezQuake elements", "ezquake"}, {"League", "league"}, {"Steel plates", "placas"}, {"Quake, new art", "simples"}, {"Classic", "original"}};
-                if (std::find(m.hudPictures.begin(), m.hudPictures.end(), "hud_remaster") != m.hudPictures.end()) all.insert(all.end() - 1, {"Remaster", "remaster"});
+            pick("hud", "Look of the HUD", "hud_preset", [&]() -> std::string {  // a style set by hand in the console counts too
+                const std::string ready = var("hud_ready"), style = !m.hasArt && (settings.hudStyle == "placas" || settings.hudStyle == "league") ? "simples" : settings.hudStyle;
+                if (!ready.empty() && qw::hudPresetStyle(ready) == style) return ready;
+                return style == "ezquake" ? "mine" : style == "simples" ? "bar" : style == "placas" ? "plates" : style;
+            }(), [&] {
+                std::vector<std::pair<const char*, std::string>> all;
+                if (!var("hud_ready").empty() || settings.hudStyle == "ezquake") all.push_back({"My own", "mine"});
+                all.insert(all.end(), {{"Arena", "arena"}, {"Edge", "edge"}, {"Core", "core"}, {"Corners", "corners"}, {"Strip", "strip"}, {"Near the crosshair", "focus"}});
+                if (m.hasArt) all.insert(all.end(), {{"League", "league"}, {"Steel plates", "plates"}});
+                all.push_back({"Quake's bar, remade", "bar"});
+                if (std::find(m.hudPictures.begin(), m.hudPictures.end(), "hud_remaster") != m.hudPictures.end()) all.push_back({"Quake's bar, Remaster", "remaster"});
+                all.insert(all.end(), {{"Quake's bar, Classic", "original"}, {"ezQuake's", "ezquake"}});
                 return all;
             }()),
             pick("hud", "Teammates (health, armor, weapon, place)", "hud_team", var("hud_team"), {{"Off", "0"}, {"On the left", "1"}, {"On the right", "2"}, {"ezQuake's list", "3"}}),
@@ -1902,11 +1935,11 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("hud", "Small map in the broadcast HUD", "viewer_map", var("viewer_map"), {{"Off", "0"}, {"From above", "1"}, {"3D model", "2"}}),
             toggle("hud", "Players through walls, in demos and QTV", "gl_spec_xray", var("gl_spec_xray") != "0", "On", "Off"),
             pick("hud", "Heat map over it, in demos", "viewer_heat", var("viewer_heat"), {{"Off", "0"}, {"Player on camera", "1"}, {"Their team", "2"}, {"Everyone", "3"}}),
-            step("hud", "HUD editor (ezQuake elements)", m.t("Open"), "", "hud_editor"),
+            step("hud", "Move and resize the HUD", m.t("Open"), "", "hud_editor"),
             words("hud", "Pictures of the elements", "hud_pictures", [&] {
                 std::vector<Swatch> s;
                 for (const std::string& p : m.hudPictures)
-                    s.push_back({"transparent", "hud_pictures " + p + (settings.hudStyle == "ezquake" ? "" : "; hud_style ezquake"), p == pictures && settings.hudStyle == "ezquake", p == "wad" ? m.t("New") : p == "original" ? m.t("Classic") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p == "hud_remaster" ? m.t("Remaster") : setName(p)});
+                    s.push_back({"transparent", "hud_pictures " + p, p == pictures, p == "wad" ? m.t("New") : p == "original" ? m.t("Classic") : p == "hud_remodelado" ? m.t("Symbols, remade") : p == "hud_simples" ? m.t("Simple weapons") : p == "hud_remaster" ? m.t("Remaster") : setName(p)});
                 return s;
             }()),
             pick("efeitos", "Particles", "r_particles", std::to_string(settings.particles), {{"Off", "0"}, {"Classic", "1"}, {"QWNext effects", "2"}}),
@@ -2352,7 +2385,8 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             o.back().hint = m.t("The look of every weapon. Below, one can have another.");
         }
         if (m.museum) {
-            std::erase_if(o, [](const Opt& row) { return (row.cmd == "crosshairimage" || row.cmd == "gl_consolefont") && row.swatches.empty(); });  // no pictures in this folder
+            std::erase_if(o, [](const Opt& row) { return (row.cmd == "crosshairimage" || row.cmd == "gl_consolefont") && row.swatches.empty(); });
+            if (settings.hudStyle != "ezquake") std::erase_if(o, [](const Opt& row) { return row.cmd == "hud_pictures"; });  // the other HUDs have no use for it  // no pictures in this folder
             o.push_back(words("arsenal", "Choose by walking", "", {{"transparent", "map museum", false, m.t("Open the museum")}, {"transparent", "model_art off", false, m.t("Forget choices")}}));
             o.back().hint = m.t("A hall with every look side by side: weapons, nails, rockets, lightning, armour, boxes. Aim at one and press attack to use it. It is saved.");
         }
@@ -2472,7 +2506,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"efeitos", "The view shakes and flashes", {"v_damagecshift", "cl_bonusflash", "gl_cshiftpercent", "v_kicktime", "v_kickpitch", "v_kickroll", "cl_bob", "cl_rollangle", "cl_rollspeed", "v_viewheight"}},
             {"efeitos", "Quake's own effects", {"r_explosiontype", "r_rockettrail", "r_grenadetrail", "r_blood", "*"}},
             {"efeitos", "Things to hide", {"cl_gibfilter", "cl_deadbodyfilter", "cl_backpackfilter"}},
-            {"hud", "The HUD", {"hud", "hud_preset", "hud_style", "cl_hudswap", "hud_pictures", "hud_editor", "scr_viewsize"}},
+            {"hud", "The HUD", {"hud", "hud_preset", "cl_hudswap", "hud_pictures", "hud_editor", "scr_viewsize"}},
             {"hud", "Also on the screen", {"hud_match", "hud_team", "show_fps", "show_ping", "show_speed", "scr_clock", "scr_damage_floating", "scr_damage_scale", "*"}},
             {"hud", "Names over the players", {"scr_autoid", "scr_autoid_ingame", "cl_autoshownick"}},
             {"hud", "Connection on the screen", {"scr_netwarning", "r_netgraph", "r_netgraph_corner", "r_netgraph_scale"}},
@@ -3066,13 +3100,13 @@ const std::string& Screens::firstMap() const { return impl_->mapFirst; }
 
 // The names of a folder, too many to show together: one at a time, with an arrow on each side.
 static bool turns(const Opt& o) {
-    return o.swatches.size() > 16 && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return (s.look.empty() && s.img.empty() && !s.text.empty()) || (s.look == "letters" && !s.text.empty()); });
+    return (o.swatches.size() > 16 || o.cmd == "hud_preset") && std::all_of(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return (s.look.empty() && s.img.empty() && !s.text.empty()) || (s.look == "letters" && !s.text.empty()); });
 }
 
 // What stands between the arrows: none chosen is a dash, not the first of the list.
 static std::string turnText(const Opt& o) {
     const auto on = std::find_if(o.swatches.begin(), o.swatches.end(), [](const Swatch& s) { return s.on; });
-    return on == o.swatches.end() ? "—  (" + std::to_string(o.swatches.size()) + ")" : on->text + "  (" + std::to_string(on - o.swatches.begin() + 1) + "/" + std::to_string(o.swatches.size()) + ")";
+    return on == o.swatches.end() ? "—" : on->text;
 }
 
 // Two rows of a charset in a frame of their own, so that no piece of the third one shows.
@@ -3433,6 +3467,33 @@ void Screens::showViewer(bool on) {
     Rml::ElementDocument* d = impl_->viewerDoc;
     if (on && !d->IsVisible()) d->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
     if (!on && d->IsVisible()) d->Hide();
+}
+
+void Screens::showHudEdit(const HudEditPage* p) {
+    Impl& m = *impl_;
+    if (!p) { if (m.editDoc->IsVisible()) m.editDoc->Hide(); return; }
+    if (!m.editDoc->IsVisible()) m.editDoc->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+    std::vector<HudEditPage::Piece> pieces = p->pieces;
+    for (auto& x : pieces) x.name = m.t(x.name), x.head = m.t(x.head);
+    sync(m.menuModel, "he_pieces", m.editPieces, pieces);
+    Impl::Edit e{m.t(p->name), p->size, p->back == "0%" ? m.t("None") : p->back, p->round == "0" ? m.t("No") : p->round, p->clear, p->look, "0px", "0px", p->undo, p->redo, p->starts, p->left, p->busy};
+    // The tools go beside the piece: over it, else under it, and never under the other two panels.
+    Rml::Context& ctx = m.ui->context();
+    const float dp = ctx.GetDensityIndependentPixelRatio(), w = static_cast<float>(ctx.GetDimensions().x), h = static_cast<float>(ctx.GetDimensions().y), tw = 472 * dp, th = 170 * dp, room = 14 * dp;
+    const float from = p->left ? 310 * dp : room, to = w - tw - (p->left ? room : 310 * dp), top = (p->starts ? 145 : 105) * dp;
+    const float x = std::clamp(p->x + p->w / 2 - tw / 2, from, std::max(from, to));
+    float y = p->y - th - room;
+    if (y < top) y = p->y + p->h + room;
+    y = std::clamp(y, top, std::max(top, h - th - room));
+    e.x = std::to_string(static_cast<int>(x)) + "px", e.y = std::to_string(static_cast<int>(y)) + "px";
+    sync(m.menuModel, "he", m.edit, e);
+}
+
+bool Screens::overHudEdit(float x, float y) {
+    Rml::Context& ctx = impl_->ui->context();
+    ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    const Rml::Element* e = ctx.GetHoverElement();
+    return impl_->editDoc->IsVisible() && e && e != impl_->editDoc && e->GetOwnerDocument() == impl_->editDoc;
 }
 
 bool Screens::overViewer(float x, float y) {

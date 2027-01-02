@@ -1,0 +1,102 @@
+<rml>
+<head>
+<title>hudedit</title>
+<link type="text/rcss" href="../rcss/base.rcss"/>
+<style>
+/* The HUD editor (hud_editor), over the game: what there is on one side, the piece you chose beside itself, the rest at the top. */
+body { background-color: transparent; pointer-events: none; }
+#he { display: block; }
+#he bt { display: block; pointer-events: auto; flex: 0 0 auto; height: 32dp; line-height: 32dp; padding: 0 14dp; margin: 0 6dp 0 0; font-size: 15dp; color: #ffffffe0; background-color: #ffffff1c; border-radius: 4dp; cursor: pointer; white-space: nowrap; text-align: center; }
+#he bt:hover { color: #ffffff; background-color: #ffffff3c; }
+#he bt.main { color: #fffffe; background-color: #0070f0; }
+#he bt.main:hover { background-color: #2a8aff; }
+#he bt.off { color: #ffffff40; background-color: #ffffff0c; }
+#he-top { position: absolute; left: 50%; top: 14dp; width: 760dp; margin-left: -380dp; pointer-events: auto; padding: 10dp 4dp 10dp 10dp; background-color: #0a0e14f2; border: 1dp #ffffff24; border-radius: 8dp; }
+#he-top .line { display: flex; }
+#he-top gap { display: block; flex: 1; }
+#he-top .tip { padding: 8dp 4dp 0 4dp; font-size: 14dp; line-height: 19dp; color: #ffffffa8; }
+#he-list { position: absolute; top: 14dp; bottom: 14dp; width: 282dp; pointer-events: auto; padding: 12dp 6dp 10dp 12dp; background-color: #0a0e14f2; border: 1dp #ffffff24; border-radius: 8dp; display: flex; flex-direction: column; }
+#he-list.left { left: 14dp; }
+#he-list.right { right: 14dp; }
+#he-list .head { display: flex; flex: 0 0 32dp; margin-bottom: 6dp; }
+#he-list .head b { display: block; flex: 1; font-size: 18dp; line-height: 32dp; font-weight: bold; }
+#he-list .all { flex: 1; min-height: 0; overflow-y: auto; padding-right: 4dp; }
+#he-list scrollbarvertical { width: 8dp; }
+#he-list scrollbarvertical sliderbar { background-color: #ffffff40; border-radius: 4dp; }
+#he-list hr1 { display: block; margin: 10dp 0 4dp 0; font-size: 13dp; line-height: 18dp; color: #ffffff90; }
+#he-list pc { display: flex; height: 30dp; line-height: 30dp; padding: 0 6dp 0 8dp; margin-bottom: 2dp; border-radius: 4dp; cursor: pointer; }
+#he-list pc:hover { background-color: #ffffff20; }
+#he-list pc.sel { background-color: #0070f050; }
+#he-list pc span { display: block; flex: 1; font-size: 15dp; color: #ffffff78; white-space: nowrap; overflow: hidden; }
+#he-list pc.on span { color: #ffffff; }
+#he-list sw1 { display: block; flex: 0 0 34dp; height: 18dp; margin-top: 6dp; border-radius: 9dp; background-color: #ffffff2c; }
+#he-list sw1 i { display: block; width: 14dp; height: 14dp; margin: 2dp; border-radius: 7dp; background-color: #ffffff90; }
+#he-list pc.on sw1 { background-color: #0070f0; }
+#he-list pc.on sw1 i { margin-left: 18dp; background-color: #fffffe; }
+#he-tools { position: absolute; width: 470dp; height: 168dp; pointer-events: auto; background-color: #0a0e14f2; border: 1dp #0070f0; border-radius: 8dp; }
+#he-tools .name { position: absolute; left: 14dp; top: 10dp; right: 120dp; height: 24dp; overflow: hidden; white-space: nowrap; font-size: 17dp; line-height: 24dp; font-weight: bold; }
+#he-tools nine { position: absolute; right: 12dp; top: 12dp; width: 96dp; height: 72dp; display: flex; flex-wrap: wrap; background-color: #ffffff10; border: 1dp #ffffff40; }
+#he-tools nine c { display: block; width: 32dp; height: 24dp; cursor: pointer; }
+#he-tools nine c i { display: block; width: 8dp; height: 6dp; margin: 9dp 12dp; background-color: #ffffff90; }
+#he-tools nine c:hover { background-color: #0070f0; }
+#he-tools .opts { position: absolute; left: 14dp; top: 40dp; width: 330dp; }
+#he-tools opt { display: flex; height: 24dp; margin-bottom: 4dp; }
+#he-tools opt span { display: block; flex: 1; font-size: 15dp; line-height: 24dp; color: #ffffffc0; white-space: nowrap; overflow: hidden; }
+#he-tools opt b { display: block; flex: 0 0 84dp; text-align: center; font-size: 15dp; line-height: 24dp; white-space: nowrap; }
+#he-tools opt bt { height: 24dp; line-height: 24dp; width: 30dp; padding: 0; margin: 0; }
+#he-tools .low { position: absolute; right: 12dp; top: 94dp; width: 96dp; }
+#he-tools .low bt { margin: 0 0 6dp 0; height: 28dp; line-height: 28dp; padding: 0; }
+</style>
+</head>
+<body data-model="menu">
+<div id="he" data-if="!he.busy">
+  <div id="he-top">
+    <div class="line">
+      <bt data-class-off="!he.undo" data-event-click="action('cmd', 'hud_edit undo')">Undo</bt>
+      <bt data-class-off="!he.redo" data-event-click="action('cmd', 'hud_edit redo')">Redo</bt>
+      <bt data-class-main="he.starts" data-event-click="action('cmd', 'hud_edit starts')">Start from...</bt>
+      <gap></gap>
+      <bt data-event-click="action('cmd', 'hud_edit cancel')">Cancel</bt>
+      <bt class="main" data-event-click="action('cmd', 'hud_edit done')">Save and leave</bt>
+    </div>
+    <div class="line" style="margin-top: 8dp;" data-if="he.starts">
+      <bt data-event-click="action('cmd', 'hud_edit start corners')">Corners</bt>
+      <bt data-event-click="action('cmd', 'hud_edit start strip')">Strip</bt>
+      <bt data-event-click="action('cmd', 'hud_edit start focus')">Near the crosshair</bt>
+      <bt data-event-click="action('cmd', 'hud_edit start ezquake')">ezQuake's</bt>
+      <bt data-event-click="action('cmd', 'hud_edit start nothing')">Nothing</bt>
+    </div>
+    <div class="tip" data-if="he.name == ''">Drag a piece to move it. Turn others on in the list.</div>
+    <div class="tip" data-if="he.name != ''">Drag to move, pull a corner to resize. Ctrl: nothing sticks. Shift: choose more than one. Arrow keys: one step.</div>
+  </div>
+  <div id="he-list" data-class-left="he.left" data-class-right="!he.left">
+    <div class="head"><b>Pieces</b><bt data-event-click="action('cmd', 'hud_edit side')">Other side</bt></div>
+    <div class="all">
+      <div data-for="p : he_pieces">
+        <hr1 data-if="p.head != ''">{{ p.head }}</hr1>
+        <pc data-class-on="p.on" data-class-sel="p.sel" data-event-click="action('cmd', 'hud_edit select ' + p.id)"><span>{{ p.name }}</span><sw1 data-event-click="action('cmd', 'hud_edit toggle ' + p.id)"><i></i></sw1></pc>
+      </div>
+    </div>
+  </div>
+  <div id="he-tools" data-if="he.name != ''" data-style-left="he.x" data-style-top="he.y">
+    <div class="name">{{ he.name }}</div>
+    <nine>
+      <c data-event-click="action('cmd', 'hud_edit put 0 0')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 1 0')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 2 0')"><i></i></c>
+      <c data-event-click="action('cmd', 'hud_edit put 0 1')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 1 1')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 2 1')"><i></i></c>
+      <c data-event-click="action('cmd', 'hud_edit put 0 2')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 1 2')"><i></i></c><c data-event-click="action('cmd', 'hud_edit put 2 2')"><i></i></c>
+    </nine>
+    <div class="opts">
+      <opt><span>Size</span><bt data-event-click="action('cmd', 'hud_edit size -1')">−</bt><b>{{ he.size }}</b><bt data-event-click="action('cmd', 'hud_edit size 1')">+</bt></opt>
+      <opt><span>Background</span><bt data-event-click="action('cmd', 'hud_edit back -1')">◀</bt><b>{{ he.back }}</b><bt data-event-click="action('cmd', 'hud_edit back 1')">▶</bt></opt>
+      <opt><span>Opacity</span><bt data-event-click="action('cmd', 'hud_edit clear 1')">◀</bt><b>{{ he.clear }}</b><bt data-event-click="action('cmd', 'hud_edit clear -1')">▶</bt></opt>
+      <opt data-if="he.look != ''"><span>Look</span><bt data-event-click="action('cmd', 'hud_edit look -1')">◀</bt><b>{{ he.look }}</b><bt data-event-click="action('cmd', 'hud_edit look 1')">▶</bt></opt>
+      <opt data-if="he.look == ''"><span>Round corners</span><bt data-event-click="action('cmd', 'hud_edit round -1')">◀</bt><b>{{ he.round }}</b><bt data-event-click="action('cmd', 'hud_edit round 1')">▶</bt></opt>
+    </div>
+    <div class="low">
+      <bt data-event-click="action('cmd', 'hud_edit reset')">As it was</bt>
+      <bt data-event-click="action('cmd', 'hud_edit hide')">Hide</bt>
+    </div>
+  </div>
+</div>
+</body>
+</rml>

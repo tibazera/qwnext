@@ -73,6 +73,20 @@ struct WatchState {
     const DemoMoments* moments = nullptr;  // of the demo, null while they are looked for
 };
 
+// The HUD editor as its page shows it (rml/hudedit.rml).
+struct HudEditPage {
+    struct Piece {
+        std::string id, name, head;  // head: the title over it, when it opens a group
+        bool on = false, sel = false;
+        bool operator==(const Piece&) const = default;
+    };
+    std::vector<Piece> pieces;
+    std::string name, size, back, round, clear, look;  // of what is chosen; name "" = nothing
+    bool undo = false, redo = false, starts = false, left = true;
+    bool busy = false;                   // the mouse is moving something: nothing in the way
+    float x = 0, y = 0, w = 0, h = 0;    // where it is, in pixels
+};
+
 class Screens {
 public:
     // uiDir: the folder holding rml/ and rcss/. Returns nullptr and fills err on failure.
@@ -92,6 +106,8 @@ public:
     void setPage(const std::string& page);
     void dropPicture(const std::string& name);  // of setPictures: nothing shows it from the next frame on
     void showViewer(bool on);           // the buttons over the game while watching (rml/viewer.rml)
+    void showHudEdit(const HudEditPage* page);  // null: the editor is closed
+    bool overHudEdit(float x, float y);  // as overViewer
     bool overViewer(float x, float y);  // moves the pointer there; true: on those buttons
     std::string hint(const std::string& command) const;  // the menu's one line about it, empty = none
     std::string translated(const std::string& english) const;

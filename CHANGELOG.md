@@ -16,6 +16,8 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 **New**
 
 - Three new HUDs without pictures of weapons: Arena, Edge and Core. Large numbers, a bar under each, weapons by name, in the color of the menu. Arena is what a new player gets; the older ones stay.
+- HUD editor made again from nothing: pieces with plain names, drag to move, pull a corner to resize, things line up by themselves, undo and redo, and Cancel. No more letters to learn.
+- Settings > HUD: one row, Look of the HUD, in place of Ready HUDs and HUD style, which undid each other. The pictures of the elements show only with the HUD that uses them. Long lists show the name between the arrows, without a count.
 - Items on the map: one row chooses 3D models, nQuake's pictures (those of ezQuake's simple items), our signs or little models. Simple boxes rise and fall too, as in ezQuake.
 - Demos in a fifth of the size: QWNext opens .mvdz files, and "Make the .mvd smaller" on the Demos page turns yours into them. Nothing is lost: each one is compared with the original before it takes its place, and `demo_unpack` brings the .mvd back. Demos you download can be kept that way too (Settings, off at first). The format is the work of the MVDZ project.
 - The menu has sounds of its own: under the mouse, on a click, on a new page, when a match is found and when you enter a game. Settings, Sound, "Volume of the menu" sets how loud, down to off.

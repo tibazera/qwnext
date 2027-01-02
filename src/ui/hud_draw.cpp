@@ -150,32 +150,12 @@ void HudPainter::draw(Overlay& o, const std::vector<HudQuad>& quads, float scale
     }
 }
 
-// The editor
-
-static constexpr float kFull[4] = {0, 0, 1, 1};
-static float unit(int h) { return std::max(static_cast<float>(h) / 1080, 0.6f); }  // the text is 16 pixels at 1080 lines
-static constexpr float kRow = 24, kColumn = 166, kTop = 56;
-static int rowsOf(const EzHud& hud) { return (static_cast<int>(hud.names().size()) + HudPanel::kColumns - 1) / HudPanel::kColumns; }
-
-bool HudPanel::over(const EzHud& hud, int w, int h, float x, float y) const {
-    const float u = unit(h), pw = kColumn * kColumns * u, x0 = left ? 0 : static_cast<float>(w) - pw;
-    return x >= x0 && x < x0 + pw && y < (kTop + kRow * static_cast<float>(rowsOf(hud))) * u;
-}
-
-std::string HudPanel::row(const EzHud& hud, int w, int h, float x, float y, bool& box) const {
-    if (!over(hud, w, h, x, y)) return "";
-    const float u = unit(h), inX = (x - (left ? 0 : static_cast<float>(w) - kColumn * kColumns * u)) / u, inY = y / u - kTop;
-    if (inY < 0) return "";
-    const size_t k = static_cast<size_t>(inX / kColumn) * static_cast<size_t>(rowsOf(hud)) + static_cast<size_t>(inY / kRow);
-    box = std::fmod(inX, kColumn) < 28;
-    const auto names = hud.names();
-    return k < names.size() ? names[k] : "";
-}
-
-void HudPanel::draw(Overlay& o, const Font& font, const EzHud& hud, const HudEdit& edit, const std::string& hover, float scale, int w, int h, bool english) const {
-    const float u = unit(h);
+void drawHudEdit(Overlay& o, const EzHud& hud, const HudEdit& edit, float scale, int w, int h, int rgb) {
+    static constexpr float kFull[4] = {0, 0, 1, 1};
     using C = std::array<uint8_t, 4>;
-    const C white{244, 246, 250, 255}, dim{150, 158, 170, 255}, orange{255, 140, 26, 255}, thin{255, 255, 255, 70};
+    const auto with = [&](uint8_t a) { return C{static_cast<uint8_t>(rgb >> 16), static_cast<uint8_t>(rgb >> 8), static_cast<uint8_t>(rgb), a}; };
+    const C white{255, 255, 255, 255}, thin{255, 255, 255, 60}, line = with(255);
+    const float u = std::max(static_cast<float>(h) / 1080, 0.6f);
     const auto outline = [&](const HudBox& b, const C& c, float t) {
         const float x = std::round(static_cast<float>(b.x) * scale), y = std::round(static_cast<float>(b.y) * scale), bw = std::round(static_cast<float>(b.w) * scale), bh = std::round(static_cast<float>(b.h) * scale);
         rect(o, -1, x - t, y - t, bw + 2 * t, t, c, kFull);
@@ -183,54 +163,26 @@ void HudPanel::draw(Overlay& o, const Font& font, const EzHud& hud, const HudEdi
         rect(o, -1, x - t, y, t, bh, c, kFull);
         rect(o, -1, x + bw, y, t, bh, c, kFull);
     };
-    for (const HudBox& b : hud.boxes) outline(b, thin, 1);
-    std::string on = hud.value(edit.selected, "place");
-    if (!on.empty() && on[0] == '@') on.erase(0, 1);
-    if (const HudBox* b = hud.box(on)) outline(*b, {111, 195, 255, 255}, 1);  // what the selected one hangs on
-    if (const HudBox* b = hud.box(hover)) outline(*b, white, 1);
-    const HudBox* mine = hud.box(edit.selected);
-    if (mine) outline(*mine, orange, 2);
-    const auto text = [&](float x, float y, const std::string& t, const C& c) { font.draw(o, std::round(x), std::round(y), t, c.data()); };
-    if (const HudBox* b = hud.box(hover.empty() ? edit.selected : hover)) {
-        const float tw = font.width(b->name) + 10 * u, th = static_cast<float>(font.lineHeight()) + 4 * u;
-        const float x = std::clamp(static_cast<float>(b->x) * scale, 0.f, std::max(static_cast<float>(w) - tw, 0.f));
-        const float above = static_cast<float>(b->y) * scale - th - 4 * u, y = std::clamp(above < 0 ? static_cast<float>(b->y + b->h) * scale + 4 * u : above, 0.f, static_cast<float>(h) - th);
-        rect(o, -1, x, y, tw, th, {10, 13, 19, 230}, kFull);
-        text(x + 5 * u, y + 2 * u, b->name, white);
+    for (const HudPiece& p : hudPieces()) {
+        const HudBox b = HudEdit::box(hud, p.id);
+        if (!b.w) continue;
+        if (edit.has(p.id)) outline(b, line, std::max(1.f, 2 * u));
+        else outline(b, p.id == edit.hover ? white : thin, 1);
     }
-
-    const float pw = kColumn * kColumns * u, x0 = left ? 0 : static_cast<float>(w) - pw;
-    rect(o, -1, x0, 0, pw, (kTop + kRow * static_cast<float>(rowsOf(hud))) * u, {10, 13, 19, 235}, kFull);
-    text(x0 + 12 * u, 8 * u, english ? "HUD elements" : "HUD elements", orange);
-    text(x0 + 12 * u, 30 * u, english ? "Tab: other side" : "Tab: outro lado", dim);
-    const auto names = hud.names();
-    for (size_t k = 0; k < names.size(); k++) {
-        const size_t rows = static_cast<size_t>(rowsOf(hud));
-        const float x = x0 + kColumn * u * static_cast<float>(k / rows), y = (kTop + kRow * static_cast<float>(k % rows)) * u, s = 12 * u;
-        const bool shown = hud.shown(names[k]);
-        if (names[k] == edit.selected || names[k] == hover) rect(o, -1, x, y, kColumn * u, kRow * u, names[k] == edit.selected ? C{255, 140, 26, 70} : C{255, 255, 255, 28}, kFull);
-        rect(o, -1, x + 12 * u, y + 6 * u, s, s, shown ? orange : C{70, 78, 90, 255}, kFull);
-        if (!shown) rect(o, -1, x + 14 * u, y + 8 * u, s - 4 * u, s - 4 * u, {10, 13, 19, 255}, kFull);
-        text(x + 32 * u, y + 2 * u, names[k], shown ? white : dim);
+    for (const float x : edit.guideX) rect(o, -1, std::min(std::round(x * scale), static_cast<float>(w - 1)), 0, 1, static_cast<float>(h), line, kFull);
+    for (const float y : edit.guideY) rect(o, -1, 0, std::min(std::round(y * scale), static_cast<float>(h - 1)), static_cast<float>(w), 1, line, kFull);
+    if (const HudBox b = edit.box(hud); b.w && edit.act != HudEdit::Act::Area) {
+        const float s = std::round(10 * u);
+        for (int k = 0; k < 4; k++) {
+            const float x = std::round(static_cast<float>(b.x + (k & 1 ? b.w : 0)) * scale - s / 2), y = std::round(static_cast<float>(b.y + (k & 2 ? b.h : 0)) * scale - s / 2);
+            rect(o, -1, x - 1, y - 1, s + 2, s + 2, line, kFull);
+            rect(o, -1, x + 1, y + 1, s - 2, s - 2, white, kFull);
+        }
     }
-
-    std::vector<std::string> help = english ? std::vector<std::string>{"Drag: move    Arrows: 1 unit (Shift 10)    Wheel: size (Shift: height)    H: show or hide    X / Y: alignment    F: frame    R: defaults",
-                                                                       "P, then a click: hang it on another element    Ctrl+Z: undo    Esc: save and leave"}
-                                            : std::vector<std::string>{"Arraste: move    Setas: 1 unidade (Shift 10)    Roda: tamanho (Shift: altura)    H: mostra ou esconde    X / Y: alinhamento    F: fundo    R: padrão",
-                                                                       "P e um clique: prende em outro elemento    Ctrl+Z: desfaz    Esc: salva e sai"};
-    if (edit.placing) help = {english ? "Click the element that " + edit.selected + " should hang on, or an empty spot for the screen" : "Clique no elemento em que " + edit.selected + " vai ficar preso, ou num lugar vazio para a tela"};
-    else if (!edit.selected.empty()) {
-        const auto v = [&](const char* key) { return hud.value(edit.selected, key); };
-        const std::string size = v("scale").empty() ? v("width") + " x " + v("height") : (english ? "scale " : "escala ") + v("scale");
-        help.insert(help.begin(), edit.selected + "    " + (english ? "on " : "em ") + (v("place").empty() ? "screen" : v("place")) + "    x " + v("align_x") + " " + v("pos_x") + "    y " + v("align_y") + " " + v("pos_y") + "    " + size +
-                                      (hud.shown(edit.selected) ? mine ? "" : english ? "    (what it hangs on is hidden)" : "    (aquilo em que está preso está escondido)" : english ? "    (hidden)" : "    (escondido)"));
+    if (edit.act == HudEdit::Act::Area && edit.area.w + edit.area.h > 2) {
+        rect(o, -1, static_cast<float>(edit.area.x) * scale, static_cast<float>(edit.area.y) * scale, static_cast<float>(edit.area.w) * scale, static_cast<float>(edit.area.h) * scale, with(50), kFull);
+        outline(edit.area, line, 1);
     }
-    float tw = 0;
-    for (const std::string& t : help) tw = std::max(tw, font.width(t));
-    const float line = static_cast<float>(font.lineHeight()) + 4 * u, bw = tw + 32 * u, bh = line * static_cast<float>(help.size()) + 16 * u;
-    const float bx = std::max(left ? pw : static_cast<float>(w) - pw - bw, 0.f);  // beside the list: the messages keep the corner
-    rect(o, -1, bx, 0, bw, bh, {10, 13, 19, 235}, kFull);
-    for (size_t k = 0; k < help.size(); k++) text(bx + 16 * u, 8 * u + line * static_cast<float>(k), help[k], k == 0 && !edit.selected.empty() ? orange : white);
 }
 
 }  // namespace qw

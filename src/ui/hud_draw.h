@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "client/ezhud.h"
+#include "client/hudedit.h"
 #include "render/renderer.h"
 #include "ui/font.h"
 #include "world/picture.h"
@@ -42,14 +42,8 @@ private:
     std::map<std::pair<std::string, uint32_t>, Scaled> textures_;
 };
 
-// The editor's own parts: outlines, the list of elements and the help. Sizes in pixels of the window.
-struct HudPanel {
-    bool left = false;  // the list is on this side
-    // The row under the pointer: its element, and whether the pointer is on the box that shows and hides it.
-    static constexpr int kColumns = 2;
-    std::string row(const EzHud& hud, int w, int h, float x, float y, bool& box) const;
-    bool over(const EzHud& hud, int w, int h, float x, float y) const;
-    void draw(Overlay& o, const Font& font, const EzHud& hud, const HudEdit& edit, const std::string& hover, float scale, int w, int h, bool english) const;
-};
+// What the editor draws over the HUD: where the pieces are, what is chosen with its corners, and the lines things stick
+// to. The rest of it is rml/hudedit.rml. rgb: the color of the menu. Sizes in pixels of the window.
+void drawHudEdit(Overlay& o, const EzHud& hud, const HudEdit& edit, float scale, int w, int h, int rgb);
 
 }  // namespace qw
