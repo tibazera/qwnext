@@ -65,6 +65,27 @@ python tools/compat/check_demo.py --reference build/win/qwnext-demo-reference.ex
 
 Limites explícitos: registros QWD com timestamps não finitos e clock steps inválidos retornam erro; arquivos MVD têm limite de 1 GiB. A duração MVD considera registros completos; o C++ pode contar o header de um último registro cortado. Gzip danificado volta como bytes originais, como no C++; CRC do gzip não é validado por esse helper. O filtro segue `cl_curlybraces 0`, mesma limitação da referência. O erro de arquivo/scan é um `Result`, em vez de um player inválido ou uma timeline parcial silenciosa. Não foram usadas demos comerciais/servidores públicos nem medidos FPS ou latência de jogo.
 
+### Etapa 08: colisão e movimento
+
+`world::collision` e `world::pmove` portam `src/world/pmove.cpp`. Não dependem de janela, rede nem Vulkan.
+
+| API | Contrato |
+|---|---|
+| `collision::Collision::load(&[u8])` | Lê as cascas de colisão de BSP29, BSP2 e 2PSB. Índices, lumps e laços são conferidos na carga; depois disso nenhuma consulta falha |
+| `Collision::{trace, trace_line}` | Caminho da caixa do jogador e de um ponto entre os `Physent`; `Trace::ent` diz quem parou o movimento |
+| `Collision::{point_contents, point_contents_of, hull1_solid, ambient, bounds}` | Conteúdo de um ponto, caixa dentro de sólido, som ambiente e caixa de um modelo |
+| `pmove::player_move` | Estado + comando + mapa → novo estado. Acima de 50 ms o comando é dividido ao meio, como no C++ |
+| `pmove::spectator_move` | Voo livre do espectador |
+| `pmove::Movevars` | `From<[f32; 10]>` recebe os dez valores de `svc_serverdata`; os `pm_*` do serverinfo são campos à parte |
+
+`ents[0]` tem de ser o mundo. Um modelo que o mapa não tem não para ninguém. Diferença deliberada: um comando com mais de 1.000 ms, ou cujo tempo não é um número, não move nada (no C++ um tempo infinito se dividiria para sempre; o protocolo manda no máximo 255).
+
+Validação: 8 testes novos e `check_move.py`, que anda ao acaso em mapas de caixas (três formatos, seco, água, slime e lava) e em 150 cópias danificadas, com elevadores, outro jogador e todas as combinações de `pm_*`. Cada passo compara os bits de posição, velocidade e estado. Com mapas locais (dm2, dm3, dm4, dm6, e1m2, e1m5, e4m3, aerowalk e outros), 1.818.895 linhas iguais. Seno e cosseno vêm da biblioteca do sistema: no Windows a referência precisa ser compilada com o MSVC (`cl /std:c++20 /O2 /EHsc /DNDEBUG /Isrc tools/compat/move.cpp src/world/pmove.cpp`); a do MinGW difere no último bit. A posição do espectador é comparada com uma casa decimal, porque `std::hypot` de três números muda entre bibliotecas.
+
+```sh
+python tools/compat/check_move.py --reference move.exe --candidate rust/target/release/examples/move.exe --map /caminho/dm3.bsp
+```
+
 ### Retomada da etapa 06
 
 O trabalho interrompido já tinha parsers de `netchan`, browser, QTV e rotas, mas não compilava por nomes de métodos incompatíveis com `Writer` e uma `String` movida duas vezes. A retomada corrige a integração, parsing QTV em bytes, charset Quake do browser, ping inicial/espectadores e a escolha de rotas. Acrescenta `net::qtv_stream::QtvStream`, `net::browser_query::ServerBrowser` e `net::probe` para completar TCP, DNS assíncrono, consultas UDP e medições canceláveis.
