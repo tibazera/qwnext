@@ -27,7 +27,6 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 #hm-share button { flex: 0 0 auto; margin-left: 8dp; }
 .sv-tools button#hm-play { flex: 0 0 auto; width: auto; padding: 10dp 18dp; }
 #hm-play b, .hm-more b { font-weight: bold; margin-left: 6dp; }
-#sv card.hm-map { height: 222dp; }
 .sv-tiles button.hm-more { flex: 0 0 330dp; width: 330dp; height: 24dp; margin: 0 12dp 12dp 0; }
 .hm .sv-side button { flex: 0 0 96dp; width: 96dp; height: 24dp; line-height: 24dp; margin: 0 0 0 8dp; padding: 9dp 0; font-size: 15dp; letter-spacing: 0; border-width: 1dp; box-sizing: content-box; }
 .hm .sv-side #resume { flex: 0 0 24dp; width: auto; margin: 0 0 18dp; }
@@ -40,10 +39,6 @@ icon.i-hud { decorator: image(i-hud contain); }       icon.i-globe { decorator: 
 #hm-version.new { background-color: #ff8a1e; color: #101010; padding: 8dp 10dp; }
 #hm-version.new b, #hm-version.new .hm-swap { color: #101010; font-weight: bold; }
 .hm-me b { color: #ffffff; font-weight: normal; margin-left: 6dp; }
-.hm-you { flex: 0 0 auto; display: block; text-align: center; white-space: nowrap; overflow: hidden; cursor: pointer; }
-.hm-you b { display: block; font-size: 28dp; font-weight: bold; line-height: 34dp; color: #ffffff; }
-.hm-you span { display: block; font-size: 15dp; line-height: 20dp; color: #ffffffa0; }
-.hm-you:hover b { color: #ffb05a; }
 #hm-figure { flex: 0 0 400dp; height: 400dp; margin: 6dp 0 4dp; decorator: radial-gradient( ellipse farthest-side at 50% 60%, #ffffff26, #ffffff00 ); }
 @media (max-height: 800px) { #hm-figure { flex: 0 0 250dp; height: 250dp; } }
 .hm-swap { flex: 1; text-align: right; color: #ffffff; text-decoration: underline; }

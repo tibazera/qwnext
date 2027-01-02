@@ -2,15 +2,105 @@
 <head>
 <link type="text/rcss" href="../rcss/servers.rcss"/>
 <link type="text/rcss" href="../rcss/home.rcss"/>
+<style>
+/* Home of the "classico" theme: the game shows through: no picture behind, thin blue lines.
+   Written by tools/menu_themes.py from the League one: change it there. */
+#sv.hm { bottom: 0; }
+#sv.hm .sv-tools { flex: 0 0 46dp; }
+#sv.hm #field { font-size: 16dp; }
+#sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #12161c; border: 1dp #242d39; border-left: 3dp #2fb0ef; border-radius: 8dp; }
+#sv.hm #hm-test span { font-size: 14dp; color: #babac2; }
+#sv.hm .sv-main { margin-top: 22dp; }  /* the QWLeague page is a .hm too */
+#hmpage #sv.hm .sv-main { margin-top: 0; }
+#sv.hm .local .sv-tools { margin-bottom: 12dp; }
+#sv.hm .local .sv-tools #open { flex: 0 0 96dp; width: 96dp; padding-left: 0; padding-right: 0; }
+#sv.hm #hm-game { margin: 12dp 0 0; }
+#sv.hm .local { display: flex; flex-direction: column; flex: 0 0 28%; min-width: 0; min-height: 0; }
+.hm-h { display: block; flex: 0 0 auto; margin-bottom: 14dp; }
+.hm-h b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 76dp; line-height: 72dp; letter-spacing: 0; text-transform: uppercase; color: #ffffff; }
+#sv.hm .sv-filters { margin: 0 0 12dp; }
+#sv.hm .sv-filters chip { font-size: 14dp; padding: 0 12dp; }
+#sv.hm .sv-tiles { display: block; min-height: 0; padding-right: 6dp; }
+#sv.hm card.tile { height: 76dp; width: auto; margin: 0 0 6dp; display: flex; align-items: center; border-radius: 4dp; border: 1dp #2d3847; background-color: #1c222b; transition: transform 0.12s cubic-out; transform-origin: 0% 50%; }
+#sv.hm card.tile:hover { border-color: #2fb0ef; background-color: #27313d; transform: scale(1.02); }
+#sv.hm shot { flex: 0 0 112dp; width: 112dp; height: 74dp; }
+#sv.hm shot img { width: 112dp; height: 74dp; }
+#sv.hm shot, #sv.hm shot img { border-radius: 3dp 0 0 3dp; }
+#sv.hm shot .map-mode { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 24dp; letter-spacing: 1dp; text-transform: uppercase; color: #ffffff; text-align: center; line-height: 74dp; }
+#sv.hm .map-summary { display: block; flex: 1; min-width: 0; padding: 0 18dp; white-space: nowrap; overflow: hidden; }
+#sv.hm .map-title { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 24dp; line-height: 26dp; letter-spacing: 1dp; color: #ffffff; text-transform: uppercase; }
+#sv.hm .map-info { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; color: #858590; }
+#sv.hm .hm-more { width: auto; margin: 0; }
+#sv.hm .portrait { position: relative; flex: 1; min-width: 0; margin: 0 8dp; }
+#sv.hm #hm-figure { position: absolute; top: 0; bottom: 0; left: 0; right: 0; height: auto; margin: 0; }
+#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../emblem.png contain); image-color: #2aa3dd; }
+#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #2fb0ef60 0%, #2fb0ef00 62%); }
+/* Sparks that rise behind the player (menu_sparks). Each waits its turn unseen. */
+@keyframes spark-l { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(-70dp, -560dp); opacity: 0; } }
+@keyframes spark-r { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(60dp, -480dp); opacity: 0; } }
+#sv.hm .sparks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
+#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #ffd9a0 0%, #3ea1f1c0 30%, #2fb0ef00 70%); }
+#sv.hm .k0 { left: 6%; bottom: 8%; animation: 6.5s 0.1s linear infinite spark-r; }
+#sv.hm .k1 { left: 14%; bottom: 3%; animation: 8.2s 2.6s linear infinite spark-l; }
+#sv.hm .k2 { left: 22%; bottom: 12%; animation: 5.6s 4.1s linear infinite spark-l; }
+#sv.hm .k3 { left: 31%; bottom: 2%; animation: 7.4s 1.3s linear infinite spark-r; }
+#sv.hm .k4 { left: 39%; bottom: 6%; animation: 9.1s 5.2s linear infinite spark-l; }
+#sv.hm .k5 { left: 47%; bottom: 1%; animation: 6.1s 3.3s linear infinite spark-r; }
+#sv.hm .k6 { left: 56%; bottom: 5%; animation: 8.6s 0.7s linear infinite spark-l; }
+#sv.hm .k7 { left: 64%; bottom: 2%; animation: 5.9s 2.1s linear infinite spark-r; }
+#sv.hm .k8 { left: 72%; bottom: 10%; animation: 7.8s 4.6s linear infinite spark-r; }
+#sv.hm .k9 { left: 80%; bottom: 4%; animation: 6.8s 1.7s linear infinite spark-l; }
+#sv.hm .k10 { left: 88%; bottom: 9%; animation: 9.4s 3.8s linear infinite spark-l; }
+#sv.hm .k11 { left: 94%; bottom: 3%; animation: 7.1s 5.7s linear infinite spark-l; }
+#sv.hm .profile { display: flex; flex-direction: column; flex: 0 0 24%; min-width: 0; min-height: 0; padding: 0 0 8dp;
+                  background-color: #0b0e12e8; border-left: 1dp #242d39; overflow: hidden; }
+#sv.hm #resume { margin: 14dp 16dp 0; }
+#sv.hm .profile-top { padding: 30dp 22dp 22dp; cursor: pointer; decorator: linear-gradient(110deg, #1c222b 0%, #1c222b 62%, #242d38 62.2%, #171c23 100%); }
+#sv.hm .profile-top b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 40dp; line-height: 42dp; letter-spacing: 1dp; overflow: hidden; white-space: nowrap; color: #ffffff; }
+#sv.hm .profile-top span { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 3dp; text-transform: uppercase; color: #4ab8f1; }
+#sv.hm .profile-top:hover b { color: #4ab8f1; }
+#sv.hm .hm-sec { margin: 20dp 22dp 8dp; padding-left: 0; height: 24dp; line-height: 20dp; border-bottom: 1dp #323e4d;
+                 font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; letter-spacing: 3dp; text-transform: uppercase; color: #ededee; }
+#sv.hm .hm-sec icon { display: none; }
+#sv.hm .hm-demos { flex: 1; min-height: 0; overflow-y: auto; margin: 0 12dp; }
+#sv.hm .hm-demos demo { padding: 0 10dp; border-radius: 6dp; color: #babac2; }
+#sv.hm .hm-demos demo:hover { background-color: #192028; color: #ffffff; }
+#sv.hm .hm-demos .sv-none { padding: 0 10dp; }
+#sv.hm .hm-me { font-size: 14dp; margin: 0 12dp; padding: 11dp 10dp; border-top: 1dp #242d39; color: #babac2; }
+#sv.hm .hm-me b { max-width: 48%; overflow: hidden; color: #ffffff; font-family: JetBrainsMono; font-size: 13dp; }
+#sv.hm .hm-me icon { image-color: #858590; }
+#sv.hm .hm-swap { color: #4ab8f1; text-decoration: none; font-family: "Saira Condensed"; font-weight: bold; font-size: 14dp; letter-spacing: 1.5dp; text-transform: uppercase; }
+#sv.hm .hm-me:hover { background-color: #192028; color: #ffffff; }
+#sv.hm #hm-version.new { background-color: #2fb0ef; color: #0b0e11; border-radius: 6dp; }
+#sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #0b0e11; }
+@media (max-width: 1500dp) {
+  .hm-h b { font-size: 54dp; line-height: 52dp; }
+  #sv.hm .local { flex: 0 0 31%; }
+  #sv.hm .profile { flex: 0 0 27%; }
+  #sv.hm shot, #sv.hm shot img { width: 88dp; height: 58dp; }
+  #sv.hm shot { flex: 0 0 88dp; }
+  #sv.hm shot .map-mode { line-height: 58dp; font-size: 19dp; }
+  #sv.hm card.tile { height: 60dp; }
+  #sv.hm .map-title { font-size: 20dp; line-height: 22dp; }
+  #sv.hm .map-summary { padding: 0 12dp; }
+  #sv.hm .profile-top b { font-size: 30dp; line-height: 32dp; }
+  #sv.hm .profile-top { padding: 22dp 18dp 16dp; }
+}
+@media (max-width: 850dp) {
+  #sv.hm .portrait { display: none; }
+  #sv.hm .local, #sv.hm .profile { flex: 1; }
+  #sv.hm .profile { margin-left: 12dp; }
+}
+@media (max-height: 640dp) {
+  .hm-h { display: none; }
+  #sv.hm .profile-top { padding: 10dp 14dp; }
+  #sv.hm .hm-me { padding: 7dp 10dp; }
+  #sv.hm .hm-sec { margin: 8dp 14dp 6dp; }
+}
+</style>
 </head>
 <body>
-<!-- The Início page of every theme: the maps of this computer, a click plays one here. Typing searches; an address or a demo opens. -->
 <div id="sv" class="hm">
-  <div class="sv-tools">
-    <div id="field"><span class="sv-find">Map</span><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">type a map, or a server:port to join</span></div>
-    <button id="open" class="primary" data-if="map_first == ''" data-event-click="action('open')">Open</button>
-    <button id="hm-play" class="primary" data-if="map_first != ''" data-event-click="action('cmd', 'map ' + map_first)"><span>Play</span> <b>{{ map_first }}</b></button>
-  </div>
   <div id="status" class="sv-alert" data-if="status != ''">{{ status }}</div>
   <div id="hm-test" class="sv-tools" data-if="test_offer"><span>New here? QWNext can choose the graphics for this PC. It takes about 20 seconds.</span><button id="hm-test-go" class="primary" data-event-click="action('cmd', 'video_test')">Test</button><button data-event-click="action('cmd', 'video_test no')">No</button></div>
   <div id="hm-share" class="sv-tools" data-if="share_ask &amp;&amp; !test_offer"><p><span>Help make QWNext faster? It would send your graphics card, processor, memory, system, resolution, graphics, map and fps.</span> <span>No name, no server, no config.</span></p><button id="hm-share-yes" class="primary" data-event-click="action('cmd', 'share 1')">Send</button><button id="hm-share-no" data-event-click="action('cmd', 'share 0')">No</button></div>
@@ -22,35 +112,36 @@
     <chip data-event-click="action('cmd', 'disconnect')">Leave</chip>
     <span class="sv-count">The game you are in</span>
   </div>
-  <div class="sv-filters">
-    <chip data-class-on="map_set == 'played'" data-event-click="action('maps', 'played')">Most played</chip>
-    <chip data-class-on="map_set == 'quake'" data-event-click="action('maps', 'quake')">Quake's own</chip>
-    <chip data-class-on="map_set == 'all'" data-event-click="action('maps', 'all')">All maps</chip>
-    <span class="sv-count">Choose a map to play on this computer</span>
-  </div>
   <div class="sv-main">
-    <div class="sv-tiles">
-      <card class="tile hm-map" data-for="s : maps" data-if="s.addr != ''" data-event-click="action('cmd', 'map ' + s.addr)">
-        <shot data-style-background-color="s.tint == '' ? 'transparent' : s.tint">
-          <img data-if="s.shot != ''" data-attr-src="s.shot"/>
-          <shade></shade>
-          <tags><tag class="mode" data-if="s.mode != ''">{{ s.mode }}</tag></tags>
-          <mapname>{{ s.map }}</mapname>
-          <go><button class="primary">Play</button></go>
-        </shot>
-        <host>{{ s.name }}</host>
-      </card>
-      <button class="hm-more" data-if="maps_more > 0" data-event-click="action('maps', 'more')"><span>Show more</span> <b>{{ maps_more }}</b></button>
+    <div class="local">
+      <div class="hm-h"><b>Local game</b></div>
+      <div class="sv-tools">
+        <div id="field"><span class="sv-find">Map</span><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">type a map, or a server:port to join</span></div>
+        <button id="open" class="primary" data-if="map_first == ''" data-event-click="action('open')">Open</button>
+        <button id="hm-play" class="primary" data-if="map_first != ''" data-event-click="action('cmd', 'map ' + map_first)"><span>Play</span> <b>{{ map_first }}</b></button>
+      </div>
+      <div class="sv-filters">
+        <chip data-class-on="map_set == 'played'" data-event-click="action('maps', 'played')">Most played</chip>
+        <chip data-class-on="map_set == 'quake'" data-event-click="action('maps', 'quake')">Quake's own</chip>
+        <chip data-class-on="map_set == 'all'" data-event-click="action('maps', 'all')">All maps</chip>
+      </div>
+      <div class="sv-tiles">
+        <card class="tile" data-for="s : maps" data-if="s.addr != ''" data-event-click="action('cmd', 'map ' + s.addr)">
+          <shot data-style-background-color="s.tint == '' ? 'transparent' : s.tint"><img data-if="s.shot != ''" data-attr-src="s.shot"/><div class="map-mode" data-if="s.shot == ''">{{ s.mode != '' ? s.mode : s.map }}</div></shot>
+          <div class="map-summary"><div class="map-title">{{ s.map }}</div><div class="map-info">{{ s.name }}</div></div>
+        </card>
+        <button class="hm-more" data-if="maps_more > 0" data-event-click="action('maps', 'more')"><span>Show more</span> <b>{{ maps_more }}</b></button>
+      </div>
     </div>
-    <div class="sv-side hm-side">
+    <div class="portrait" data-if="my_player"><div class="emblem"></div><div class="floor"></div><div class="sparks" data-if="sparks"><spark class="k0"></spark><spark class="k1"></spark><spark class="k2"></spark><spark class="k3"></spark><spark class="k4"></spark><spark class="k5"></spark><spark class="k6"></spark><spark class="k7"></spark><spark class="k8"></spark><spark class="k9"></spark><spark class="k10"></spark><spark class="k11"></spark></div><div id="hm-figure"></div></div>
+    <div class="profile">
       <button id="resume" class="primary" data-if="can_resume" data-event-click="action('resume')">Back to the game</button>
-      <div class="hm-you" data-if="my_player" data-event-click="page = 'settings'"><b>⁠{{ name }}</b><span data-if="my_team != ''">{{ my_team }}</span></div>
-      <div id="hm-figure" data-if="my_player"></div>
+      <div class="profile-top" data-event-click="page = 'settings'"><b>⁠{{ name }}</b><span data-if="my_team != ''">{{ my_team }}</span></div>
       <div class="hm-sec"><icon class="i-film"></icon><span>Latest demos</span></div>
-      <div class="sv-none" data-if="recent.size == 0">No demos in the qwnext/demos folder.</div>
-      <div class="hm-demos"><demo data-for="d : recent" data-event-click="action('pick', d.path)"><span class="d-name">{{ d.name }}</span><span class="d-date">{{ d.date }}</span></demo></div>
-      <div class="hm-me" data-if="!my_player" data-event-click="page = 'settings'"><icon class="i-person"></icon><span>You play as</span><b>⁠{{ me }}</b></div>
+      <div class="hm-demos"><div class="sv-none" data-if="recent.size == 0">No demos in the qwnext/demos folder.</div><demo data-for="d : recent" data-event-click="action('pick', d.path)"><span class="d-name">{{ d.name }}</span><span class="d-date">{{ d.date }}</span></demo></div>
+      <div class="hm-me" data-if="lg_tab" data-event-click="page = 'league'"><icon class="i-people"></icon><span>QWLeague</span><span class="hm-swap">Open</span></div>
       <div class="hm-me" id="hm-config" data-event-click="action('configs')"><icon class="i-gear"></icon><span>Config</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="hm-swap">Switch</span></div>
+      <div class="hm-me" data-event-click="action('cmd', 'art_download')"><icon class="i-down"></icon><span>QWNext art</span><span class="hm-swap" data-if="art_state == 'offer' || art_state == 'part'">Download</span><span class="hm-swap" data-if="art_state == 'ready'">Installed</span><span class="hm-swap" data-if="art_state == 'busy'">{{ art_percent }}%</span><span class="hm-swap" data-if="art_state == 'paused' || art_state == 'failed'">Resume download</span></div>
       <div class="hm-me" id="hm-version" data-class-new="version_there != ''" data-event-click="action('cmd', 'update')"><icon class="i-play"></icon><span>QWNext</span><b>{{ version_there != '' ? version_there : version_here }}</b><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == ''">Look for updates</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'busy'">Looking...</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'last'">Up to date</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'busy'">Downloading...</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == ''">Update now</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'ready'">Restart now</span></div>
     </div>
   </div>

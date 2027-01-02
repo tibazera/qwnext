@@ -300,6 +300,8 @@ const char* optionHint(const std::string& cmd) {
         {"r_shaftlook", "The bolt itself. Ours is thin and covers less of the target."},
         {"menu_player_weapon", "What your player holds on the Home page, with the skin chosen in Weapons."},
         {"menu_player_ours", "Which of our Rangers stands on this page. Remaster is the closest to Quake's own. It changes nothing in the game."},
+        {"menu_sounds", "Buttons, pages, a match found and the moment you enter a game."},
+        {"menu_sparks", "Behind your player, on the first page of the menu."},
         {"menu_logo", "The Q of the logo is our Quad: it turns, stands still, or is a flat drawing."},
         {"menu_league", "The page of qwleague.com: its ladder, its matches with their demos, your account and its queue."},
         {"share", "Graphics card, processor, memory, system, resolution, graphics, map and fps. No name, no server, no config. It helps us make the game faster."},
@@ -554,7 +556,9 @@ struct Screens::Impl {
     std::string conInput, conAfter;
     Rml::DataModelHandle menuModel, hudModel;
     // Bound copies: RmlUi reads these; frame() copies the client state in and marks what changed.
-    bool myPlayer = true, logoModel = false;
+    bool myPlayer = true, logoModel = false, sparks = true;
+    std::string cue;                  // what the menu should sound like now: a file of ui/sounds
+    const void* under = nullptr;      // what can be pressed under the mouse; only compared, it may be gone
     std::string myTeam;
     std::string input, status, state, source, map, clock, player, fps, cross, rtc, rtcPlace, rtcBeside;
     int conSize = -1, conAlpha = -1;
@@ -908,6 +912,7 @@ std::unique_ptr<Screens> Screens::create(Renderer& r, const std::string& uiDir, 
     mc.Bind("me", &m.me);
     mc.Bind("my_player", &m.myPlayer);
     mc.Bind("logo_model", &m.logoModel);
+    mc.Bind("sparks", &m.sparks);
     mc.Bind("my_team", &m.myTeam);
     mc.Bind("no_opts", &m.noOpts);
     mc.Bind("stab", &m.stab);
@@ -2056,6 +2061,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             pick("controles", "Mouse rate I set", "m_hz", var("m_hz"), {{"Any", "0"}, {"1000 Hz", "1000"}, {"2000 Hz", "2000"}, {"4000 Hz", "4000"}, {"8000 Hz", "8000"}}),
             pick("controles", "Mouse acceleration", "m_accel", var("m_accel") + "; m_accel_type " + var("m_accel_type"), {{"Off", "0; m_accel_type 0"}, {"A little", "0.05; m_accel_type 0"}, {"Medium", "0.15; m_accel_type 0"}, {"Strong", "0.4; m_accel_type 0"}}),
             bar("som", "Volume", "volume", vol, 1),
+            bar("som", "Volume of the menu", "menu_sounds", real("menu_sounds"), 1),
             bar("som", "Volume of everybody's messages", "s_mm1_volume", real("s_mm1_volume"), 1),
             bar("som", "Volume of team messages", "s_mm2_volume", real("s_mm2_volume"), 1),
             bar("som", "Volume of spectators' messages", "s_spec_volume", real("s_spec_volume"), 1),
@@ -2087,6 +2093,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             toggle("interface", "Show who is typing or away", "scr_scoreboard_afk", var("scr_scoreboard_afk") != "0", "On", "Off"),
             toggle("interface", "QWLeague page", "menu_league", var("menu_league") != "0", "On", "Off"),
             toggle("interface", "QWLeague match found", "league_alert", var("league_alert") != "0", "Opens the page", "Only in the menu"),
+            toggle("interface", "Sparks on Home", "menu_sparks", var("menu_sparks") != "0", "On", "Off"),
             pick("interface", "Logo", "menu_logo", var("menu_logo"), {{"Turning", "1"}, {"Still", "2"}, {"Flat", "0"}}),
             pick("interface", "My player on Home", "menu_player", var("menu_player"), {{"Off", "0"}, {"Follows the mouse", "3"}, {"Turning", "1"}, {"Still", "2"}}),
             pick("interface", "Who stands on Home", "menu_player_ours", var("menu_player_ours"), {{"Remaster", "4"}, {"Rune", "1"}, {"Forge", "2"}, {"Arena", "3"}, {"The one I play with", "0"}}),
@@ -2421,13 +2428,13 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
             {"assistir", "Broadcast keys", {"viewer_keys", "capture_broadcast"}},
             {"assistir", "Demos", {"demo_autoplay", "demo_getmaps", "demo_capture_fps"}},
             {"assistir", "Recording your matches", {"match_auto_record", "match_auto_sshot", "match_auto_logconsole", "match_auto_spectating", "demo_mvdz", "demo_dir", "log_dir", "log_readable"}},
-            {"som", "Volume", {"volume", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
+            {"som", "Volume", {"volume", "menu_sounds", "s_mm1_volume", "s_mm2_volume", "s_spec_volume", "s_otherchat_volume"}},
             {"som", "What you hear", {"scr_damage_hitbeep", "s_chat_custom", "cl_staticsounds", "s_ambientlevel", "s_silent_racing", "sys_inactivesound", "s_desiredsamples", "s_khz", "*"}},
             {"predicao", "Shown at once, without waiting for the server", {"cl_nopred", "cl_nopred_weapon", "cl_predict_projectiles", "cl_predict_beam", "cl_predict_explosions", "cl_predict_weaponsound", "cl_predict_sound", "cl_predict_knockback", "cl_predict_teleport", "cl_predict_hook"}},
             {"predicao", "Other players", {"cl_nolerp", "cl_predict_players", "cl_predict_half", "cl_predict_scale", "cl_predict_lerp", "_cl_predict_lerp_time"}},
             {"predicao", "Way to the server", {"cl_portpingprobe_enable", "cl_bestroute", "cl_c2sdupe", "cl_steadysend", "rate", "cl_delay_packet_target", "cl_net_clientport"}},
             {"predicao", "Fine points", {"cl_predict_smoothview", "cl_predict_buffer", "cl_predict_legacy", "cl_csqc", "cl_pext_ezcsqc", "*"}},
-            {"interface", "Menu", {"language", "menu_theme", "menu_league", "league_alert", "menu_logo", "menu_player", "menu_player_ours", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
+            {"interface", "Menu", {"language", "menu_theme", "menu_league", "league_alert", "menu_logo", "menu_sparks", "menu_player", "menu_player_ours", "menu_player_weapon", "cl_onload", "cl_confirmquit"}},
             {"interface", "Letters", {"ui_font", "gl_consolefont"}},
             {"interface", "Console", {"scr_consize", "scr_conalpha", "con_textsize", "scr_conspeed", "scr_conback", "con_completion_format", "cl_savehistory"}},
             {"interface", "Speed Jump", {"race_guide", "race_speeds", "race_save"}},
@@ -2641,6 +2648,7 @@ void Screens::frame(Menu& menu, const HudState* hud, const std::vector<ServerInf
         sync(m.menuModel, "browse", m.browse, browse);
     }
     sync(m.menuModel, "lg_tab", m.leagueTab, var("menu_league") != "0");
+    sync(m.menuModel, "sparks", m.sparks, var("menu_sparks") != "0");
     sync(m.menuModel, "my_player", m.myPlayer, var("menu_player") != "0");
     sync(m.menuModel, "my_team", m.myTeam, settings.team);
     sync(m.menuModel, "me", m.me, plainName(settings.name) + (settings.team.empty() ? "" : "  ·  " + settings.team));
@@ -3364,9 +3372,22 @@ bool Screens::overViewer(float x, float y) {
     return impl_->viewerDoc->IsVisible() && e && e != impl_->viewerDoc && e->GetOwnerDocument() == impl_->viewerDoc;
 }
 
+namespace {
+Rml::Element* pressable(Rml::Element* e) {  // what answers a click: the documents say it, and the settings' rows name their controls
+    while (e && !e->HasAttribute("data-event-click") && !e->HasAttribute("n")) e = e->GetParentNode();
+    return e;
+}
+}  // namespace
+
+std::string Screens::takeCue() { return std::exchange(impl_->cue, {}); }
+
 void Screens::hover(float x, float y) {
     Rml::Context& ctx = impl_->ui->context();
     ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    if (const void* now = impl_->menuDoc->IsVisible() ? pressable(ctx.GetHoverElement()) : nullptr; now != impl_->under) {
+        impl_->under = now;
+        if (now && impl_->cue.empty()) impl_->cue = "hover";
+    }
     impl_->aimedAt = std::chrono::steady_clock::now();
     impl_->aiming = false;
     for (Rml::Element* e = ctx.GetHoverElement(); e && !impl_->aiming; e = e->GetParentNode())
@@ -3389,6 +3410,7 @@ Menu::Action Screens::click(float x, float y) {
     impl_->pending = Menu::Action::None;
     impl_->chosen.clear();
     ctx.ProcessMouseMove(static_cast<int>(x), static_cast<int>(y), 0);
+    if (const Rml::Element* e = impl_->menuDoc->IsVisible() ? pressable(ctx.GetHoverElement()) : nullptr) impl_->cue = e->GetTagName() == "tab" ? "page" : "click";  // before the click: it may take the element away
     ctx.ProcessMouseButtonDown(0, 0);
     ctx.ProcessMouseButtonUp(0, 0);
     return impl_->pending;

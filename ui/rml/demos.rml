@@ -12,7 +12,7 @@
     <div id="sv-search"><span class="sv-find">Search</span><span data-if="demo_query != ''">{{ demo_query }}</span><span class="accent">|</span><span class="sv-hint" data-if="demo_query == ''">type part of the name, folder or date</span></div>
     <button data-class-on="!demo_hub" data-event-click="action('cmd', 'demo_hub off')">My demos</button>
     <button data-class-on="demo_hub" data-event-click="action('cmd', 'demo_hub on')">From the hub</button>
-    <button data-if="!demo_hub" data-event-click="action('cmd', 'demo_pack all')">Make the .mvd smaller</button>
+    <button id="dm-pack" data-if="!demo_hub" data-event-click="action('cmd', 'demo_pack all')">Make the .mvd smaller</button>
     <button data-if="demo_query != ''" data-event-click="action('clear-search')">Clear</button>
   </div>
   <div class="sv-main dm-main" data-class-sided="watch.demo">

@@ -10,12 +10,14 @@
 #sv.hm #field { font-size: 16dp; }
 #sv.hm #hm-test { margin-top: 10dp; padding: 0 0 0 16dp; background-color: #14141a; border: 1dp #2a2a33; border-left: 3dp #ff3b1f; border-radius: 8dp; }
 #sv.hm #hm-test span { font-size: 14dp; color: #babac2; }
-#sv.hm .sv-main { margin-top: 22dp; }
+#sv.hm .sv-main { margin-top: 22dp; }  /* the QWLeague page is a .hm too */
+#hmpage #sv.hm .sv-main { margin-top: 0; }
+#sv.hm .local .sv-tools { margin-bottom: 12dp; }
+#sv.hm .local .sv-tools #open { flex: 0 0 96dp; width: 96dp; padding-left: 0; padding-right: 0; }
 #sv.hm #hm-game { margin: 12dp 0 0; }
-#sv.hm .local { display: flex; flex-direction: column; flex: 0 0 30%; min-width: 0; min-height: 0; }
+#sv.hm .local { display: flex; flex-direction: column; flex: 0 0 28%; min-width: 0; min-height: 0; }
 .hm-h { display: block; flex: 0 0 auto; margin-bottom: 14dp; }
 .hm-h b { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 76dp; line-height: 72dp; letter-spacing: 0; text-transform: uppercase; color: #ffffff; }
-.hm-h span { display: block; margin-top: 8dp; padding-top: 12dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 18dp; letter-spacing: 3dp; text-transform: uppercase; color: #ff3b1f; }
 #sv.hm .sv-filters { margin: 0 0 12dp; }
 #sv.hm .sv-filters chip { font-size: 14dp; padding: 0 12dp; }
 #sv.hm .sv-tiles { display: block; min-height: 0; padding-right: 6dp; }
@@ -29,11 +31,28 @@
 #sv.hm .map-title { display: block; font-family: "Saira Condensed"; font-weight: 900; font-size: 24dp; line-height: 26dp; letter-spacing: 1dp; color: #ffffff; text-transform: uppercase; }
 #sv.hm .map-info { display: block; margin-top: 4dp; font-size: 11dp; letter-spacing: 2dp; text-transform: uppercase; color: #858590; }
 #sv.hm .hm-more { width: auto; margin: 0; }
-#sv.hm .portrait { position: relative; flex: 1; min-width: 0; margin: 0 16dp; }
-#sv.hm #hm-figure { position: absolute; top: 0; bottom: 0; left: 8%; right: 8%; height: auto; margin: 0; }
-#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 2%; bottom: 4%; decorator: image(emblem.png contain); }
-#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #ff3b1f48 0%, #ff3b1f00 60%); }
-#sv.hm .profile { display: flex; flex-direction: column; flex: 0 0 30%; min-width: 0; min-height: 0; padding: 0 0 8dp;
+#sv.hm .portrait { position: relative; flex: 1; min-width: 0; margin: 0 8dp; }
+#sv.hm #hm-figure { position: absolute; top: 0; bottom: 0; left: 0; right: 0; height: auto; margin: 0; }
+#sv.hm .emblem { position: absolute; left: 0; right: 0; top: 1%; bottom: 3%; decorator: image(../../emblem.png contain); image-color: #eb341c; }
+#sv.hm .floor { position: absolute; left: 4%; right: 4%; bottom: 0; height: 26%; decorator: radial-gradient(ellipse at 50% 62%, #ff3b1f60 0%, #ff3b1f00 62%); }
+/* Sparks that rise behind the player (menu_sparks). Each waits its turn unseen. */
+@keyframes spark-l { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(-70dp, -560dp); opacity: 0; } }
+@keyframes spark-r { 0% { transform: translate(0dp, 0dp); opacity: 0; } 12% { opacity: 0.9; } 70% { opacity: 0.5; } 100% { transform: translate(60dp, -480dp); opacity: 0; } }
+#sv.hm .sparks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
+#sv.hm spark { display: block; position: absolute; bottom: 4%; width: 7dp; height: 7dp; opacity: 0; decorator: radial-gradient(circle at 50% 50%, #ffd9a0 0%, #ff7a30c0 30%, #ff3b1f00 70%); }
+#sv.hm .k0 { left: 6%; bottom: 8%; animation: 6.5s 0.1s linear infinite spark-r; }
+#sv.hm .k1 { left: 14%; bottom: 3%; animation: 8.2s 2.6s linear infinite spark-l; }
+#sv.hm .k2 { left: 22%; bottom: 12%; animation: 5.6s 4.1s linear infinite spark-l; }
+#sv.hm .k3 { left: 31%; bottom: 2%; animation: 7.4s 1.3s linear infinite spark-r; }
+#sv.hm .k4 { left: 39%; bottom: 6%; animation: 9.1s 5.2s linear infinite spark-l; }
+#sv.hm .k5 { left: 47%; bottom: 1%; animation: 6.1s 3.3s linear infinite spark-r; }
+#sv.hm .k6 { left: 56%; bottom: 5%; animation: 8.6s 0.7s linear infinite spark-l; }
+#sv.hm .k7 { left: 64%; bottom: 2%; animation: 5.9s 2.1s linear infinite spark-r; }
+#sv.hm .k8 { left: 72%; bottom: 10%; animation: 7.8s 4.6s linear infinite spark-r; }
+#sv.hm .k9 { left: 80%; bottom: 4%; animation: 6.8s 1.7s linear infinite spark-l; }
+#sv.hm .k10 { left: 88%; bottom: 9%; animation: 9.4s 3.8s linear infinite spark-l; }
+#sv.hm .k11 { left: 94%; bottom: 3%; animation: 7.1s 5.7s linear infinite spark-l; }
+#sv.hm .profile { display: flex; flex-direction: column; flex: 0 0 24%; min-width: 0; min-height: 0; padding: 0 0 8dp;
                   background-color: #0d0d10e8; border-left: 1dp #2a2a33; overflow: hidden; }
 #sv.hm #resume { margin: 14dp 16dp 0; }
 #sv.hm .profile-top { padding: 30dp 22dp 22dp; cursor: pointer; decorator: linear-gradient(110deg, #202127 0%, #202127 62%, #2a2b32 62.2%, #1a1b20 100%); }
@@ -56,7 +75,8 @@
 #sv.hm #hm-version.new b, #sv.hm #hm-version.new .hm-swap { color: #ffffff; }
 @media (max-width: 1500dp) {
   .hm-h b { font-size: 54dp; line-height: 52dp; }
-  #sv.hm .local, #sv.hm .profile { flex: 0 0 33%; }
+  #sv.hm .local { flex: 0 0 31%; }
+  #sv.hm .profile { flex: 0 0 27%; }
   #sv.hm shot, #sv.hm shot img { width: 88dp; height: 58dp; }
   #sv.hm shot { flex: 0 0 88dp; }
   #sv.hm shot .map-mode { line-height: 58dp; font-size: 19dp; }
@@ -73,7 +93,6 @@
 }
 @media (max-height: 640dp) {
   .hm-h { display: none; }
-  #sv.hm .sv-main { margin-top: 8dp; }
   #sv.hm .profile-top { padding: 10dp 14dp; }
   #sv.hm .hm-me { padding: 7dp 10dp; }
   #sv.hm .hm-sec { margin: 8dp 14dp 6dp; }
@@ -82,11 +101,6 @@
 </head>
 <body>
 <div id="sv" class="hm">
-  <div class="sv-tools">
-    <div id="field"><span class="sv-find">Map</span><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">type a map, or a server:port to join</span></div>
-    <button id="open" class="primary" data-if="map_first == ''" data-event-click="action('open')">Open</button>
-    <button id="hm-play" class="primary" data-if="map_first != ''" data-event-click="action('cmd', 'map ' + map_first)"><span>Play</span> <b>{{ map_first }}</b></button>
-  </div>
   <div id="status" class="sv-alert" data-if="status != ''">{{ status }}</div>
   <div id="hm-test" class="sv-tools" data-if="test_offer"><span>New here? QWNext can choose the graphics for this PC. It takes about 20 seconds.</span><button id="hm-test-go" class="primary" data-event-click="action('cmd', 'video_test')">Test</button><button data-event-click="action('cmd', 'video_test no')">No</button></div>
   <div id="hm-share" class="sv-tools" data-if="share_ask &amp;&amp; !test_offer"><p><span>Help make QWNext faster? It would send your graphics card, processor, memory, system, resolution, graphics, map and fps.</span> <span>No name, no server, no config.</span></p><button id="hm-share-yes" class="primary" data-event-click="action('cmd', 'share 1')">Send</button><button id="hm-share-no" data-event-click="action('cmd', 'share 0')">No</button></div>
@@ -100,7 +114,12 @@
   </div>
   <div class="sv-main">
     <div class="local">
-      <div class="hm-h"><b>Local game</b><span>Select a map</span></div>
+      <div class="hm-h"><b>Local game</b></div>
+      <div class="sv-tools">
+        <div id="field"><span class="sv-find">Map</span><span data-if="input != ''">{{ input }}</span><span class="accent">|</span><span class="sv-hint" data-if="input == ''">type a map, or a server:port to join</span></div>
+        <button id="open" class="primary" data-if="map_first == ''" data-event-click="action('open')">Open</button>
+        <button id="hm-play" class="primary" data-if="map_first != ''" data-event-click="action('cmd', 'map ' + map_first)"><span>Play</span> <b>{{ map_first }}</b></button>
+      </div>
       <div class="sv-filters">
         <chip data-class-on="map_set == 'played'" data-event-click="action('maps', 'played')">Most played</chip>
         <chip data-class-on="map_set == 'quake'" data-event-click="action('maps', 'quake')">Quake's own</chip>
@@ -114,7 +133,7 @@
         <button class="hm-more" data-if="maps_more > 0" data-event-click="action('maps', 'more')"><span>Show more</span> <b>{{ maps_more }}</b></button>
       </div>
     </div>
-    <div class="portrait" data-if="my_player"><div class="emblem"></div><div class="floor"></div><div id="hm-figure"></div></div>
+    <div class="portrait" data-if="my_player"><div class="emblem"></div><div class="floor"></div><div class="sparks" data-if="sparks"><spark class="k0"></spark><spark class="k1"></spark><spark class="k2"></spark><spark class="k3"></spark><spark class="k4"></spark><spark class="k5"></spark><spark class="k6"></spark><spark class="k7"></spark><spark class="k8"></spark><spark class="k9"></spark><spark class="k10"></spark><spark class="k11"></spark></div><div id="hm-figure"></div></div>
     <div class="profile">
       <button id="resume" class="primary" data-if="can_resume" data-event-click="action('resume')">Back to the game</button>
       <div class="profile-top" data-event-click="page = 'settings'"><b>⁠{{ name }}</b><span data-if="my_team != ''">{{ my_team }}</span></div>
@@ -123,7 +142,7 @@
       <div class="hm-me" data-if="lg_tab" data-event-click="page = 'league'"><icon class="i-people"></icon><span>QWLeague</span><span class="hm-swap">Open</span></div>
       <div class="hm-me" id="hm-config" data-event-click="action('configs')"><icon class="i-gear"></icon><span>Config</span><b data-if="cfg_now != ''">⁠{{ cfg_now }}</b><b data-if="cfg_now == ''">no name yet</b><span class="hm-swap">Switch</span></div>
       <div class="hm-me" data-event-click="action('cmd', 'art_download')"><icon class="i-down"></icon><span>QWNext art</span><span class="hm-swap" data-if="art_state == 'offer' || art_state == 'part'">Download</span><span class="hm-swap" data-if="art_state == 'ready'">Installed</span><span class="hm-swap" data-if="art_state == 'busy'">{{ art_percent }}%</span><span class="hm-swap" data-if="art_state == 'paused' || art_state == 'failed'">Resume download</span></div>
-      <div class="hm-me" id="hm-version" data-class-new="version_there != ''" data-event-click="action('cmd', 'update')"><icon class="i-play"></icon><span>QWNext</span><b>{{ version_there != '' ? version_there : version_here }}</b><span class="hm-swap" data-if="version_there == ''">Look for updates</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'busy'">Downloading...</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == ''">Update now</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'ready'">Restart now</span></div>
+      <div class="hm-me" id="hm-version" data-class-new="version_there != ''" data-event-click="action('cmd', 'update')"><icon class="i-play"></icon><span>QWNext</span><b>{{ version_there != '' ? version_there : version_here }}</b><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == ''">Look for updates</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'busy'">Looking...</span><span class="hm-swap" data-if="version_there == '' &amp;&amp; version_state == 'last'">Up to date</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'busy'">Downloading...</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == ''">Update now</span><span class="hm-swap" data-if="version_there != '' &amp;&amp; version_state == 'ready'">Restart now</span></div>
     </div>
   </div>
 </div>

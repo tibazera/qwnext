@@ -473,6 +473,7 @@ int main(int argc, char** argv) {
     qw::Particles particles;  // r_particles 1
     qw::Effects effects;      // r_particles 2
     // Sound: the mixer plays on SDL's audio thread; the WAV cache must outlive every voice (clear the mixer first).
+    std::map<std::string, std::optional<qw::Wav>> menuWavs;  // ui/sounds: no map change unloads them
     qw::Mixer mixer;
     mixer.setVolume(settings.volume);
     std::map<std::string, std::optional<qw::Wav>> wavs;
@@ -486,6 +487,16 @@ int main(int argc, char** argv) {
             if (auto bytes = vfs->read("sound/" + name)) it->second = qw::loadWav(*bytes);
         return it->second ? &*it->second : nullptr;
     };
+    const auto menuSound = [&](const std::string& name) {  // menu_sounds 0: none. False when it could not be played
+        const auto set = settings.vars.find("menu_sounds");
+        const float loud = std::clamp(set == settings.vars.end() ? 0.5f : static_cast<float>(qw::numberOf(set->second.c_str())), 0.0f, 1.0f);
+        auto [it, fresh] = menuWavs.try_emplace(name);
+        if (std::ifstream in(qw::utf8Path(uiDir + "/sounds/" + name + ".wav"), std::ios::binary); fresh && in) it->second = qw::loadWav({std::istreambuf_iterator<char>(in), {}});
+        static constexpr float here[3] = {0, 0, 0};
+        if (it->second && loud > 0) mixer.start(-1, 0, &*it->second, loud, 0, here);
+        return it->second && loud > 0;
+    };
+    bool arrived = false;  // in the game of this source: its sound was played
     uint64_t hitBeeps = 0, damageShown = 0;  // for the selftest
     auto resetSound = [&] { mixer.clear(); wavs.clear(); soundSeen = tempSeen = 0; staticsKey.clear(); };
     SDL_AudioStream* audio = nullptr;
@@ -582,6 +593,7 @@ int main(int argc, char** argv) {
         particles.reset();
         effects.reset();
         resetSound();
+        arrived = false;
         demo.reset();
         if (session) { session->finish(); session.reset(); }
         if (what != localServer.address()) localServer.stop();
@@ -1578,7 +1590,8 @@ int main(int argc, char** argv) {
             console.print("QWLeague: a match was found. Accept it on the QWLeague page.");
             if (cvarInt("league_alert")) {
                 static const float here[3] = {0, 0, 0};
-                if (const qw::Wav* w = wav("misc/talk.wav")) mixer.start(-1, 0, w, 1, 0, here);
+                if (menuSound("found")) {}
+                else if (const qw::Wav* w = wav("misc/talk.wav")) mixer.start(-1, 0, w, 1, 0, here);  // the menu is silent, this one is not
                 SDL_FlashWindow(win, SDL_FLASH_UNTIL_FOCUSED);
                 console.open = false, menu.open = true;
                 screens->setPage("league");
@@ -6478,6 +6491,12 @@ int main(int argc, char** argv) {
                     } else if (!audio) console.print(std::string("no sound: ") + SDL_GetError());
                 }
             }
+            if (const std::string cue = screens->takeCue(); !cue.empty()) menuSound(cue);
+            if (!arrived && session && session->active() && assets && !assets->map().empty()) arrived = true, menuSound("enter");
+            if (static bool was = menu.open; was != menu.open) {
+                was = menu.open;
+                if (arrived && hasSource()) menuSound(was ? "page" : "back");
+            }
             {  // sys_inactivesound 0: silent while the window is not focused
                 static float applied = -1;
                 const float want = muted || (!film && !settings.inactiveSound && !(SDL_GetWindowFlags(win) & SDL_WINDOW_INPUT_FOCUS)) ? 0.f : settings.volume;
@@ -6651,6 +6670,9 @@ int main(int argc, char** argv) {
                 }
                 if (!screens->firstCentre("card.tile", cx, cy)) return fail("selftest-page: no map shown");
                 screens->click(cx, cy);
+                if (screens->takeCue() != "click") return fail("selftest-page: a map made no sound");
+                for (const char* name : {"hover", "click", "page", "back", "found", "enter"})
+                    if (!menuSound(name)) return fail(std::string("selftest-page: cannot play ui/sounds/") + name + ".wav");
                 if (screens->takeCommand().rfind("map ", 0) != 0) return fail("selftest-page: a map did not answer the click");
                 if (!screens->firstCentre(".hm-demos demo", cx, cy)) { pageChecked = quit = true; continue; }  // no demos on this computer
             }

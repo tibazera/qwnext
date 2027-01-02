@@ -15,6 +15,8 @@ What is new in each version, newest first. The client updates itself: `tools/rel
 **New**
 
 - Demos in a fifth of the size: QWNext opens .mvdz files, and "Make the .mvd smaller" on the Demos page turns yours into them. Nothing is lost: each one is compared with the original before it takes its place, and `demo_unpack` brings the .mvd back. Demos you download can be kept that way too (Settings, off at first). The format is the work of the MVDZ project.
+- The menu has sounds of its own: under the mouse, on a click, on a new page, when a match is found and when you enter a game. Settings, Sound, "Volume of the menu" sets how loud, down to off.
+- Every look of the menu is made again: Cinematic, Esports, Industrial and Classic now have the large lit PLAY, new buttons, the maps in a list and your player standing tall before our Q, with sparks rising behind him (Settings, Interface turns them off). Each keeps its own color and its own order: navigation down the side, slanted plates, a bar of iron at the bottom, or the game showing through.
 - Remaster, one more look for weapons, armour, power-ups, keys, health and ammo: the shapes you know from Quake, exactly, with every surface painted again in high quality. In Settings, or in the museum beside the classic ones. It comes in the art package.
 - A player model of your own can be an .md3 with a high quality picture that takes the team colors.
 - Player level: every frag counts, and new player models open as you climb. Only looks, and only on your screen.

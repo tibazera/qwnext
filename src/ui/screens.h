@@ -164,6 +164,7 @@ public:
     const std::string& selectedServer() const;  // host:port, "" with an empty list
     void setCapture(const std::string& command);  // Controles: the action waiting for a key ("" = none)  // a console line an Ajustes row asked for, once ("" if none)
     void hover(float x, float y);
+    std::string takeCue();  // the sound the last move or click asks for: hover, click, page; empty = none
     void button(float x, float y, bool down);  // raw left button, for dragging (console scrollbar)
     void wheel(float dy);  // SDL wheel units, positive = away from the user
     void release();  // the left button came up: a bar of Settings stops following the mouse (click presses and lets go at once)

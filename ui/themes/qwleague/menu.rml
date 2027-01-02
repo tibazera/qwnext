@@ -70,6 +70,9 @@ button { display: block; padding: 8dp 12dp; text-align: center; color: #ededee; 
 button:hover { background-color: #262630; border-color: #3a3a45; }
 button.primary, button.toggle.on { background-color: #ff3b1f; color: #ffffff; border-color: #ff5a3c; }
 button.primary:hover, button.toggle.on:hover { background-color: #ff5a3c; }
+/* What starts something is lit like PLAY, and grows a little under the mouse */
+button.primary { border-color: #ffb08a80; decorator: linear-gradient(to bottom, #b32814 0%, #ff4a26 100%); transition: transform 0.12s cubic-out; }
+button.primary:hover { border-color: #ffd0b8; decorator: linear-gradient(to bottom, #e0371b 0%, #ff6a40 100%); transform: scale(1.03); }
 chip { display: inline-block; padding: 5dp 12dp; margin-right: 6dp; cursor: pointer; color: #babac2; background-color: #14141a;
        border: 1dp #2a2a33; border-radius: 6dp; font-family: "Saira Condensed"; font-weight: bold; font-size: 15dp; letter-spacing: 1dp; text-transform: uppercase; }
 chip:hover { color: #ffffff; border-color: #3a3a45; }

@@ -1,4 +1,5 @@
-"""Draws the pictures of the "qwleague" theme: its ground of dark facets (two halves that slide in) and our Q as an emblem.
+"""Draws the ground of the "qwleague" theme, dark facets in two halves that slide in, and our Q as the emblem of every theme
+   (ui/emblem.png, in greys: each theme gives it its color with image-color).
    python tools/theme_art.py            needs Pillow and numpy; the same pictures every time"""
 import math, os, random
 import numpy as np
@@ -55,8 +56,8 @@ def emblem(n=720):
     shade = np.clip(0.42 + worn * 0.85 - y * 0.35 + (grit - 0.5) * 0.5, 0.1, 1.1)
     alpha = np.asarray(m) / 255 * np.clip((worn + (grit - 0.5) * 0.9) * 3.2 - 0.35, 0.25, 1) * np.clip(1.35 - y * 0.75, 0, 1)
     out = np.zeros((n, n, 4))
-    out[..., 0], out[..., 1], out[..., 2], out[..., 3] = 235 * shade, 52 * shade, 28 * shade, alpha * 255
-    Image.fromarray(np.clip(out, 0, 255).astype('uint8'), 'RGBA').save(os.path.join(HERE, 'emblem.png'), optimize=True)
+    out[..., :3], out[..., 3] = (255 * shade)[..., None], alpha * 255
+    Image.fromarray(np.clip(out, 0, 255).astype('uint8'), 'RGBA').save(os.path.join(HERE, '..', '..', 'emblem.png'), optimize=True)
 
 
 if __name__ == '__main__':
