@@ -44,7 +44,7 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
 | 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Em andamento | @tibazera (com Codex) | `rust-etapa-19-tiago` |
 | 20 | Jogo local, regras KTX e bots | 19 | Livre | — | — |
-| 21 | Downloads, arte e atualização | 04, 06 | Em andamento | @tibazera (com Codex) | `rust-etapa-21-tiago` |
+| 21 | Downloads, arte e atualização | 04, 06 | Concluída | @tibazera (com Codex) | Integrada em `rust`; pacote publicado 0.1.11 instalado pelo teste; a tela do menu fica para a 17 |
 | 22 | Pacotes e instaladores Windows/Linux | 12, 21 | Livre | — | — |
 | 23 | Paridade completa e preparação de release | 07, 10, 15, 16, 18, 20, 22 | Livre | — | — |
 

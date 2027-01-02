@@ -8,7 +8,8 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 |---|---|
 | `rust/Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml` | Workspace, dependências e compilador fixados |
 | `rust/crates/qwcore` | Biblioteca sem janela/Vulkan |
-| `rust/crates/qwnext` | CLI inicial, por enquanto apenas `--version` |
+| `rust/crates/qwnext` | CLI com `--version`, `--demo PATH`, recuperação ao abrir e `--rollback` |
+| `rust/crates/qwweb` | HTTPS, publicação de arquivos, pacotes de arte e atualização |
 | `qwcore::proto::{Reader, Writer, ReadError}` | Leitura/escrita little-endian, strings Quake, coordenadas e ângulos |
 | `proto::protocol` | Versão 28, opcodes SVC/CLC, masks de extensões e `Usercmd` |
 | `proto::svc::{Parser, ServerData, Event, ProtocolError}` | Decodificação de mensagens e estado de sessão independente de transporte |
@@ -240,6 +241,26 @@ As partes já portadas foram escritas contra `18d5acf`; o C++ seguiu. Entrou o q
 Ficam para as etapas delas: `demo/mvdz`, `net/https` e `net/signin`.
 
 Evidência: as comparações de protocolo, assets, cfg, rede e demos foram ampliadas com esses casos e batem com o C++.
+
+### Etapa 21 — Downloads, arte e atualização
+
+**Arquivos do servidor.** Conserve um `qwcore::client::download::Transfer` entre conexões. `start` devolve o comando `download`. Entregue cada `proto::svc::Download` a `on_message` com o número do pacote fora de banda, se houver, e o valor de `*version`. `Reply::command` dá o comando confiável. Em caso de erro FTE, envie o resultado de `cancel`. A cada pacote, `due(ms)` pede até 30 blocos de 1.024 bytes pelo canal não confiável, em rodízio, com nova tentativa após 1.000 ms. Blocos duplicados, antigos ou fora do intervalo não contam. MVDSV e EZQUAKE recebem `nextdl -1 100 N` no fim. Os demais recebem `stopdownload`.
+
+O limite é de 64 MiB em memória. `complete` só entrega um BSP válido em `maps`, uma skin PCX de 296 × 194 em `skins` ou um MDL válido em `progs` (extensão ao conjunto de nomes do C++). Use `qwweb::save_asset` antes de confirmar o fim. Ele publica por renomeação em `base/jogo` e usa `qw` se o diretório do jogo for inválido ou reservado. O protocolo de jogo não fornece SHA-256.
+
+**Web e arte.** As chamadas são bloqueantes para uso em uma thread de trabalho e devolvem `io::Result`. `Web::default()` usa `ureq` 3.6 com TLS e certificados do sistema e identifica o cliente apenas como `QWNext`. `request` faz GET ou POST JSON sem seguir redirecionamentos, com 10 s e 1 MiB para a resposta. As transferências aceitam até cinco redirecionamentos HTTPS. Somente os testes habilitam HTTP para uma porta específica de 127.0.0.1. Nenhuma busca executa programas externos.
+
+Passe URLs de diretório terminadas em `/`. `Web::art` usa os tamanhos e hashes de `qwcore::fs::ART_PACKS`. `art_status` informa se há algum pacote, os bytes faltantes e o progresso em disco. A opção de reparo confere também o conteúdo instalado. Todos os novos pacotes passam por SHA-256 antes da publicação em `arte-v2`. O retorno do callback de progresso é `Action::Continue`, `Pause` (mantém o parcial) ou `Cancel` (remove o parcial atual). Chamar novamente retoma com `Range`. Uma resposta 206 deve cobrir exatamente o restante, uma 200 recomeça do zero. Três tentativas sem avanço encerram a transferência. A retomada de um parcial preexistente pode exigir espaço para uma cópia adicional, para evitar escrever por um link físico.
+
+**Versões.** `Web::check` lê `update.txt` no Windows e `update-linux.txt` no Linux (64 KiB, 20 s). `parse_release` aceita os campos `version`, `file`, `sha256` em hexadecimal minúsculo, `size` opcional em bytes e `notes` de até 200 bytes. Versão e nome têm até 64 bytes. `newer_version` compara quatro números. `again` também oferece a mesma versão para reparo. `Release::fetch` verifica tamanho e SHA-256 com `sha2` antes da renomeação (1 GiB, 900 s por tentativa). `install` confere de novo o pacote, descarta a pasta externa e exige o executável da plataforma e arquivos em `qwnext/ui`. Lê ZIP simples armazenado ou deflate e tar.gz GNU com `miniz_oxide`, até 1 GiB descompactado. O pacote e o conteúdo descompactado podem coexistir em memória.
+
+**Troca e recuperação.** O chamador precisa de acesso exclusivo à instalação. Fora o próprio programa, os arquivos de destino precisam estar desbloqueados. A preparação grava arquivos novos, cópias anteriores e um diário com checksum em `qwnext/update`, alternando as pastas `a` e `b`. A troca preserva `qwnext/configs`, deixa o executável por último e só termina quando o diário `pending` passa a `previous`. Uma falha tenta desfazer a troca imediatamente. `recover` repete a recuperação interrompida. `rollback` restaura a última versão e remove arquivos que ela não tinha.
+
+O cliente verifica o diário antes de processar os argumentos. `--rollback` inicia a volta à versão anterior. O Windows não substitui um programa em execução, mas deixa renomeá-lo. Por isso o executável em uso vai para `qwnext/update/a` ou `b` com o final `.aside`, e o novo toma o lugar dele. Nenhum processo auxiliar é aberto. Depois da recuperação o programa se encerra e precisa ser aberto de novo.
+
+Os nomes externos usam componentes ASCII de até 255 bytes. São recusados caminhos absolutos, travessia, unidades, fluxos alternativos, dispositivos do Windows, finais com ponto ou espaço, links simbólicos e pontos de nova análise. A verificação por componente pressupõe que outro processo não troque as pastas durante a operação. Os testes simulam interrupção do processo, sem garantia de persistência do diretório em queda de energia.
+
+**Evidência local no Windows.** Formatação, Clippy com avisos proibidos e 141 testes do workspace passaram. Os 15 novos testes cobrem o protocolo, HTTP local, reparo, ZIP e tar.gz sintéticos, contenção, disco cheio simulado, arquivo bloqueado, 11 cortes na instalação e 5 na volta, inclusive a recuperação com o programa em execução. As 775 linhas de `qwnext-web-reference` e do exemplo `web` coincidiram para nomes, versões, hashes e prefixos de manifestos. O CI usa `tools/compat/check_assets.py --label web`. Linux, TLS externo, pacotes completos e integração com o menu ainda não foram exercitados.
 
 ## Compilar e validar
 

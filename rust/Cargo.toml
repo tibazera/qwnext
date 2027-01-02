@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext", "crates/qwplatform"]
+members = ["crates/qwcore", "crates/qwgpu", "crates/qwnext", "crates/qwplatform", "crates/qwweb"]
 
 [workspace.package]
 version = "0.1.11"  # the same as project() in CMakeLists.txt; a test compares them
@@ -19,6 +19,8 @@ sha3 = "0.12"
 miniz_oxide = "0.8"
 sdl3 = { version = "0.24", default-features = false, features = ["build-from-source-static", "ash"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+sha2 = "0.11"
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default", "gzip", "win-system-proxy"] }
 image = { version = "0.25", default-features = false, features = ["png", "tga", "jpeg"] }
 
 [workspace.lints.rust]
