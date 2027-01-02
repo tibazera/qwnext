@@ -1,0 +1,191 @@
+"""The competitive walls: noble materials laid out by measure, one world per map.
+
+    python tools/art/noble.py MATERIALS DEST [MAP...]
+
+MATERIALS is the folder of Undertow's textures (stone, marble, gold, mosaic). DEST gets competitive/textures/MAP/NAME.png.
+Everything is measured in units of the map (8 pixels each) and every course of stone is 16 high, so that walls that meet
+carry on each other's lines. Nothing here looks at Quake's pictures: the set is a design of its own.
+"""
+import math, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image, ImageDraw
+
+U = 8  # pixels to a unit
+MAT = None
+
+
+class Mat:
+    def __init__(self, folder): self.folder, self.seen = Path(folder), {}
+
+    def __call__(self, name, scale=1.0, tone=1.0, tint=(1, 1, 1), sat=1.0, plate=False, calm=1.0):
+        """plate: one slab of a picture made of 2x2, without its joints, mirrored so that it goes on for ever. calm: how much of its veins stays."""
+        key = (name, scale, tone, tint, sat, plate, calm)
+        if key not in self.seen:
+            m = Image.open(self.folder / (name + ".png")).convert("RGB")
+            m = m.resize((int(m.width * scale), int(m.height * scale)), Image.LANCZOS)
+            a = np.asarray(m, np.float32)
+            if plate:
+                e = a.shape[0] // 64 + 2
+                a = a[e:a.shape[0] // 2 - e, e:a.shape[1] // 2 - e]
+                a = np.concatenate([a, a[:, ::-1]], 1); a = np.concatenate([a, a[::-1]], 0)
+            a = a.mean((0, 1)) + (a - a.mean((0, 1))) * calm
+            y = a @ np.float32([.299, .587, .114])
+            self.seen[key] = np.clip((y[..., None] + (a - y[..., None]) * sat) * tone * np.float32(tint), 0, 255)
+        return self.seen[key]
+
+
+class Tex:
+    def __init__(self, w, h): self.w, self.h, self.a = w, h, np.zeros((h * U, w * U, 3), np.float32)
+
+    def fill(self, mat, x=0, y=0, w=None, h=None, at=(0, 0)):
+        w, h = w or self.w - x, h or self.h - y
+        X, Y, W, H = (int(round(v * U)) for v in (x, y, w, h))
+        yy, xx = (np.arange(H) + int(at[1] * U)) % mat.shape[0], (np.arange(W) + int(at[0] * U)) % mat.shape[1]
+        self.a[Y:Y + H, X:X + W] = mat[np.ix_(yy, xx)]
+        return self
+
+    def edge(self, x, y, w, h, up=True, t=.5, by=.3):  # a bevel inside the box: light from above
+        X, Y, W, H, T = (int(round(v * U)) for v in (x, y, w, h, t))
+        for i in range(max(T, 1)):
+            k = by * (1 - i / max(T, 1)) * (1 if up else -1)
+            for s, f in (((slice(Y + i, Y + i + 1), slice(X + i, X + W - i)), 1 + k), ((slice(Y + H - 1 - i, Y + H - i), slice(X + i, X + W - i)), 1 - k),
+                         ((slice(Y + i, Y + H - i), slice(X + i, X + i + 1)), 1 + k * .4), ((slice(Y + i, Y + H - i), slice(X + W - 1 - i, X + W - i)), 1 - k * .4)):
+                self.a[s] *= f
+        return self
+
+    def rim(self, x, y, w, h, mat, t=1.0):  # a frame standing out: a gold line with its own bevel
+        for b in ((x, y, w, t), (x, y + h - t, w, t), (x, y, t, h), (x + w - t, y, t, h)): self.fill(mat, *b)
+        return self.edge(x, y, w, h, True, t * .5, .35).edge(x + t, y + t, w - 2 * t, h - 2 * t, False, .5, .4)
+
+    def line(self, y, mat, t=1.0):  # across the whole picture, so it runs on into the next one
+        self.fill(mat, 0, y, self.w, t)
+        Y, T = int(y * U), int(t * U)
+        self.a[Y] *= 1.3; self.a[Y + T - 1] *= .6
+        if Y + T < self.a.shape[0]: self.a[Y + T:Y + T + 3] *= .78
+        return self
+
+    def blocks(self, mat, y, h, wide=32, course=16, spread=.05, seed=1):  # ashlar with fine joints
+        rows = max(1, round(h / course))
+        for r in range(rows):
+            y0 = y + r * course
+            for c in range(-1, math.ceil(self.w / wide) + 1):
+                x0 = c * wide + (wide / 2 if int(y0 // course) % 2 else 0)
+                a, b = max(x0, 0), min(x0 + wide, self.w)
+                if b <= a: continue
+                n = c % max(1, round(self.w / wide))
+                rng = np.random.default_rng([seed, int(y0 * 4), n])
+                at = rng.integers(0, 64, 2)
+                self.fill(mat * (1 + spread * rng.uniform(-1, 1)), a, y0, b - a, min(course, y + h - y0), (float(at[0]) + a - x0, float(at[1])))
+                Y, H = int(y0 * U), int(min(course, y + h - y0) * U)
+                for x, k in ((x0, 1.05), (x0 + wide - 1 / U * 2, .66)):
+                    if 0 <= x < self.w: self.a[Y:Y + H, int(x * U):int(x * U) + 2] *= k
+                self.a[Y:Y + 2, int(a * U):int(b * U)] *= 1.07; self.a[Y + H - 2:Y + H, int(a * U):int(b * U)] *= .64
+        return self
+
+    def waves(self, y, h, ground, gold, pitch=16):  # a running wave of gold over mosaic
+        self.fill(ground, 0, y, self.w, h)
+        S, W, H = 3, self.w * U, int(h * U)
+        m = Image.new("L", (W * S, H * S)); d = ImageDraw.Draw(m)
+        p, r = pitch * U * S, H * S * .30
+        for c in range(-1, self.w // pitch + 1):
+            cx, cy, pts = c * p + p * .55, H * S * .50, []
+            for i in range(90):  # the curl, unwinding into the swell of the next one
+                t = i / 89
+                ang, rad = -math.pi * 2.4 + t * math.pi * 2.9, r * (.12 + .88 * t)
+                pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang) * .95))
+            x0, y0 = pts[-1]
+            for i in range(1, 30):
+                t = i / 29
+                pts.append((x0 + (cx + p - r * .98 - x0) * t, y0 + (cy + r * .1 - y0) * t + math.sin(math.pi * t) * r * .9))
+            d.line(pts, fill=255, width=int(H * S * .085), joint="curve")
+        k = np.asarray(m.resize((W, H), Image.LANCZOS), np.float32)[..., None] / 255
+        Y = int(y * U); g = Tex(self.w, h).fill(gold).a[:H]
+        shade = np.roll(k, 3, 0)
+        self.a[Y:Y + H] = self.a[Y:Y + H] * (1 - .45 * shade) * (1 - k) + g * k
+        return self
+
+    def star(self, cx, cy, r, gold, points=8):
+        S, n = 3, int(2 * r * U)
+        m = [Image.new("L", (n * S, n * S)) for _ in range(2)]
+        for i in range(points * 2):
+            a0, a1 = math.pi * i / points, math.pi * (i + 1) / points
+            q = lambda a, k: (n * S / 2 + math.sin(a) * n * S / 2 * k, n * S / 2 - math.cos(a) * n * S / 2 * k)
+            ImageDraw.Draw(m[i % 2]).polygon([(n * S / 2, n * S / 2), q(a0, 1 if i % 2 == 0 else .38), q(a1, .38 if i % 2 == 0 else 1)], fill=255)
+        X, Y = int((cx - r) * U), int((cy - r) * U)
+        g = Tex(math.ceil(2 * r), math.ceil(2 * r)).fill(gold).a[:n, :n]
+        for im, f in zip(m, (1.12, .62)):
+            k = np.asarray(im.resize((n, n), Image.LANCZOS), np.float32)[..., None] / 255
+            self.a[Y:Y + n, X:X + n] = self.a[Y:Y + n, X:X + n] * (1 - k) + g * f * k
+        return self
+
+
+# A world is its materials; a layout is how a texture uses them.
+def palace():
+    k = .74  # lit by the map: paler than this burns out under its lamps
+    return dict(field=MAT("mb_cream", .5, k * 1.1, (1.03, .97, .84), 1.1, True, .5), base=MAT("mb_green", 1, k * .8, (1, 1, 1), .85, True), gold=MAT("mt_gold", 1, k * 1.05), band=MAT("pl_tile", .5, k * .9, (.8, 1, .95), .85),
+                deep=MAT("mb_lapis", 1, k * .95, (1, 1, 1), .85, True), floor=MAT("mb_cream", .5, k * .95, (1.02, .97, .87), 1, True, .7), dark=MAT("mb_nero", 1, k * 1.1))
+
+
+def wall(w, h, P, band=True, base=True, seed=1, panel=None):
+    t = Tex(w, h).blocks(P["field"], 0, h, seed=seed)
+    if band: t.waves(1, 14, P["band"], P["gold"]).line(0, P["gold"]).line(15, P["gold"])
+    if base: t.fill(P["base"], 0, h - 16, w, 16).line(h - 16, P["gold"])
+    for x, y, pw, ph in panel or ():
+        t.fill(P["band"], x, y, pw, ph).rim(x, y, pw, ph, P["gold"], 1.25)
+    return t
+
+
+def slab(w, h, P, mat, frame, t=1.0, inset=4, star=0):  # one plate in a border of another stone, a gold line between
+    x = Tex(w, h).fill(P[frame]).edge(0, 0, w, h, True, .375, .3)
+    x.fill(P[mat], inset, inset, w - 2 * inset, h - 2 * inset).rim(inset, inset, w - 2 * inset, h - 2 * inset, P["gold"], t)
+    return x.star(w / 2, h / 2, star, P["gold"]) if star else x
+
+
+def strip(w, h, P):  # the slim pieces: green marble between two gold lines
+    t = Tex(w, h).fill(P["base"])
+    if w > h: return t.line(0, P["gold"], 1.5).line(h - 2, P["gold"], 1.5)
+    for x in (0, w - 1.5): t.fill(P["gold"], x, 0, 1.5, h)
+    for x in (1.5, w - 1.5 - .25): t.a[:, int(x * U):int(x * U) + 2] *= .6
+    return t
+
+
+def floor(P, mat="floor", cross="base"):  # slabs of 64 in bands that cross
+    t = Tex(64, 64).fill(P[cross]); b = 5
+    t.fill(P[mat], b, b, 64 - 2 * b, 64 - 2 * b).rim(b, b, 64 - 2 * b, 64 - 2 * b, P["gold"], .625)
+    for x in (32,): t.a[int(b * U) + 6:-int(b * U) - 6, x * U - 1:x * U + 1] *= .8; t.a[x * U - 1:x * U + 1, int(b * U) + 6:-int(b * U) - 6] *= .8
+    return t
+
+
+def lamp(w, h, P):  # returns also what shines
+    t = slab(w, h, P, "field", "gold", inset=2)
+    e = int(U * min(5, w / 4)); g = Tex(w, h); g.a[e:-e, e:-e] = (255, 205, 130)
+    t.a[e:-e, e:-e] = (210, 175, 115)
+    return t, g
+
+
+def aerowalk(P):
+    return dict(pwall3=wall(128, 256, P), pwall2=wall(128, 192, P, seed=2), techp_2=wall(128, 256, P, seed=3, panel=[(32, 80, 64, 96)]), pwall1=wall(128, 128, P, seed=4, panel=[(32, 32, 64, 64)]),
+                tech10_2=wall(128, 128, P, band=False, seed=5), tech07_2=wall(128, 128, P, band=False, base=False, seed=6), tech_symb=wall(128, 128, P, seed=7).star(64, 64, 22, P["gold"]),
+                tech04_5=strip(128, 16, P), tech04_7=strip(16, 128, P), tech04_3=strip(16, 128, P), twall2_6=Tex(64, 64).blocks(P["field"], 0, 64, seed=8).waves(25, 14, P["band"], P["gold"]).line(24, P["gold"]).line(39, P["gold"]),
+                metal1_7=slab(64, 64, P, "deep", "gold", inset=2), sfloor4_2=floor(P), sfloor4_1=floor(P, "base", "dark"), metal2_2=Tex(64, 64).blocks(P["field"], 0, 64, seed=9), metal1_3=Tex(64, 64).fill(P["base"]),
+                tlight08=lamp(32, 128, P), htek10_3=slab(64, 64, P, "deep", "gold", inset=2, star=14), tele_top=slab(64, 64, P, "dark", "gold", inset=3, star=18), ceil1_1=lamp(16, 16, P), **{"*teleport": Tex(64, 64).fill(MAT("#undertow", 512 / 512))}, unnamed_10=wall(128, 64, P, band=False, base=False, seed=10), unnamed_16=lamp(16, 16, P), unnamed_17=slab(32, 32, P, "deep", "gold", inset=1.5), twall2_3=Tex(64, 64).blocks(P["field"], 0, 64, seed=11))
+
+
+MAPS = dict(aerowalk=(palace, aerowalk))
+
+
+def main():
+    global MAT
+    MAT = Mat(sys.argv[1])
+    for name in sys.argv[3:] or MAPS:
+        world, layout = MAPS[name]
+        out = Path(sys.argv[2]) / "competitive/textures" / name
+        out.mkdir(parents=True, exist_ok=True)
+        for n, t in layout(world()).items():
+            for x, end in zip(t if isinstance(t, tuple) else (t,), ("", "_luma")):
+                Image.fromarray(np.clip(x.a, 0, 255).astype(np.uint8)).save(out / f"{n.replace('*', '#')}{end}.png")
+        print(name, len(list(out.glob("*.png"))))
+
+
+if __name__ == "__main__": main()
