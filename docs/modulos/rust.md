@@ -20,6 +20,7 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 | `qwcore::fs` | VFS read-only (soltos, `.pak`, `.pk3` deflate via `miniz_oxide`), contenção de caminhos e checksums de mapas BSP |
 | `qwcore::world::{bsp, mdl, lightmap, picture, textures}` | Loaders sem GPU para BSP29/BSP2/2PSB, `QLIT`/`BSPX`, `world_creases`, `lamps`, MDL, MD3, SPR, PCX skin, atlas de lightmap, `FloorLight` e helpers de texturas/skybox/WAD2 |
 | `qwcore::client::{console, script, settings, cfgimport}` | Console com histórico/completion/Cbuf, scripting (`$name`, `if`, expressões, armas, `StatusSearch`), `Settings` com save atômico e partes, e importação ezQuake (`cl_chasecam` invertido) |
+| `qwcore::csqc::{Vm, Context, Module, VmError}` | Bytecode QuakeC v6, builtins puros e callbacks de mensagens |
 | `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
 | `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
@@ -93,6 +94,44 @@ python tools/compat/check_assets.py --label network --reference build/win/qwnext
 - `GameStream` é a fronteira para CSQC/preditor. Sized blocks usam subleitores limitados ao payload; unsized blocks precisam de handler ou descartam o restante do pacote. Hooks incluem entidades, eventos, temporárias, rotação, beams, explosões e setup.
 - Sons/temporárias saem como dados; as etapas de áudio/render mantêm filas, clocks, lifetimes e limites de apresentação. KTX/teamplay/diretor consomem os eventos e textos na etapa 18. O protocolo não implementa essas regras de produto.
 - Stats numéricas/textuais, playerinfo, userinfo/role, listas, modelos, estáticas e frames ficam no parser. Os helpers de apresentação da referência não obrigam a reproduzir sua arquitetura interna.
+
+### Etapa 09 — Máquina virtual QuakeC
+
+`qwcore::csqc` executa os opcodes 0 a 65 do bytecode v6 de `csprogs.dat`. A referência é `src/csqc/{vm,module,builtins}.cpp`. O interpretador e os builtins puros dispensam janela, rede e estado global do processo.
+
+| API | Contrato |
+|---|---|
+| `Vm::<H>::new(bytes)` | Confere cabeçalho de 60 bytes, seis seções little-endian, funções, parâmetros, locais e definições. Aceita seções sobrepostas dentro do arquivo. Como no C++, nomes inválidos viram nomes vazios, definições sem nome ou de tipo desconhecido são ignoradas e a primeira definição de cada nome prevalece. |
+| `function`, `global`, `field` | Buscas por bytes. Ausência devolve 0 para função e −1 para global ou campo. `globals_with_prefix` segue a ordem dos nomes. `global_type` dá preferência ao vetor sobre seu componente x. |
+| `i/f/v/s`, `set_i/set_f/set_v/set_s` | Cada palavra tem 32 bits. Inteiros e floats compartilham os mesmos bits. Vetores ocupam três palavras. `globals()` inclui duas palavras extras zeradas na carga para vetores no último índice. Strings do arquivo usam deslocamentos em bytes e as temporárias usam identificadores negativos. |
+| `builtin`, `named_builtin`, `add_pure_builtins` | Registro por número positivo ou por nome não vazio sem NUL para funções declaradas como #0. O callback recebe a VM, o contexto com `host: &mut H` e o número. Pode chamar a VM de novo com o mesmo contexto. `on_state` permite substituir a atualização de `frame`, `think` e `nextthink`. |
+| `call(&mut Context::new(&mut host), função, argc)` | Escrever argumentos em `arg(0)` a `arg(7)` antes da chamada e ler o resultado em `RETURN` (palavras 1 a 3). Locais são restaurados no retorno normal. Um `VmError` pode deixar alterações parciais. Descartar a execução que falhou. |
+| `spawn`, `remove`, `alive`, `ei/ef/ev` e respectivos setters | A entidade 0 é o mundo. Remoção zera campos e a reutilização segue a ordem de remoção. A API do host lê zero e ignora escritas em campos negativos. O bytecode valida campos, ponteiros, globais, strings e saltos no momento do uso. |
+| `Module::new(bytes, host)` | Instala os builtins puros, o vínculo de entidades e as leituras #360–368. Registrar os demais em `module.vm` antes de `start()`. Só durante `CSQC_Init` e `CSQC_WorldLoaded` o módulo habilita escrita por ponteiro no mundo. `run` devolve falso para callback ausente ou falha. A primeira falha da VM fica em `error()`, dispara `on_error` uma vez e desativa o módulo. |
+
+`Module` implementa `proto::svc::GameStream`. O parser informa `FTE_FLOAT_COORDS` por `set_float_coords` antes das leituras, com implementação padrão vazia para os demais consumidores. `entity_of` traduz o número do servidor para o índice local. Uma leitura curta gera `ProtocolError` após o callback sem desativar a VM. Se uma entidade temporária for recusada ou faltar conteúdo, o leitor volta ao início para o parser comum. Ler fora de uma mensagem é erro da VM.
+
+**Limites.** De 28 a 65.536 globais, de 1 a 65.536 palavras por entidade, até 4.096 entidades contando o mundo, oito parâmetros de até três palavras e 64 níveis de bytecode. A API também limita a 64 as reentradas do host, inclusive entre builtins sem quadro QuakeC. A chamada externa compartilha 10 milhões de instruções com as internas. O limite de 64 MiB cobre o conteúdo de strings temporárias, sem incluir metadados, arquivo ou campos de entidades. Após uma chamada externa bem-sucedida, a coleta ocorre acima de 4.096 strings ou do dobro das sobreviventes da última coleta, o que for maior. Qualquer palavra global ou de entidade que coincida com um identificador mantém o texto vivo. Tokenização limitada a 128 itens. O formatador limita largura e precisão a 200 e só inicia outra conversão abaixo de 65.536 bytes de saída.
+
+**Diferenças e escopo.** O builtin #7 usa estado por VM, inicializado como `srand(1)` do CRT do Windows ou da glibc no Linux GNU. Não acompanha outros usos de `rand()` do processo C++. Diagnósticos apresentam bytes inválidos em UTF-8 com substituição. O texto do jogo permanece em bytes. O host de cena, entrada, áudio e demais builtins do cliente fica na etapa 15.
+
+#### ABI do servidor para as etapas 19 e 20
+
+- O alvo local usa MVDSV com `USE_PR2` (`CMakeLists.txt`, `src/server/host.c`). `tools/build-server.sh` instala o KTX como `qwprogs.*` e `tools/server.cfg` seleciona `sv_progtype 1`. O [roteiro de testes](testes.md) usa a biblioteca nativa `qwprogs.so` e exige o `csprogs.dat` da mesma compilação para o formato das mensagens. A biblioteca nativa tem sua própria interface de chamadas ao motor e não entra no carregador v6.
+- Para um servidor QuakeC clássico, reaproveitar a execução v6 e conferir o CRC e o layout de globais e campos de sistema exigidos pelo servidor. O cliente ignora o CRC do cabeçalho e procura símbolos por nome. O servidor precisa dos pontos de entrada de mapa, conexão, simulação e física, com sua própria tabela de builtins, em vez dos callbacks `CSQC_*` e leitores de mensagens.
+- No CSQC uma entidade é um índice local, o ponteiro é um índice de palavra no vetor de campos, e `self` e `entnum` ligam atualizações de rede. Conferir a representação de referências e deslocamentos de edicts do servidor, reserva dos slots de clientes, vida útil das strings, escrita no mundo durante a carga e agendamento de `STATE`. Os fontes externos do MVDSV não estão neste worktree. Layouts, números de chamadas e limites específicos do servidor ainda não foram validados nem implementados.
+
+#### Evidência local da etapa 09
+
+No Windows, `cargo fmt --all --check`, Clippy do workspace com todos os alvos e avisos como erros e os 88 testes do workspace passaram. Os oito testes da VM incluem o limite de strings, coleta por raízes, recursão, orçamento, locais, reentrada, truncamentos e integração com o parser. O diferencial comparou 252 casos com MinGW, incluindo `tests/csqc/host.dat` com e sem substituto para `setmodel`, cópias danificadas, módulos sintéticos, retornos, globais, campos, textos, consumo de mensagens e erros. O alvo CMake `qwnext-vm-reference` está no fluxo Linux. Linux e KTX de produção não foram executados localmente.
+
+```sh
+# Em rust/
+cargo build -p qwcore --example vm --locked --offline -j 4
+# Na raiz, com MinGW no PATH e build/ existente
+g++ -std=c++20 -O2 -Isrc -DNDEBUG tools/compat/vm.cpp src/csqc/vm.cpp src/csqc/module.cpp src/csqc/builtins.cpp -o build/qwnext-vm-reference.exe
+python tools/compat/check_vm.py --reference build/qwnext-vm-reference.exe --candidate rust/target/debug/examples/vm.exe
+```
 
 ## Compilar e validar
 
