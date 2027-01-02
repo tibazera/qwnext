@@ -382,3 +382,46 @@ fn translating_an_open_mesh_preserves_normals() {
     };
     assert_eq!(normal(-12.), normal(12.));
 }
+
+/// The player may link a folder inside their own ones; a mod's folder, whose name a server sends, may not lead outside.
+#[test]
+fn vfs_follows_the_links_of_the_player() {
+    let top = std::env::temp_dir().join(format!("qwnext_links_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&top);
+    let link = |to: &std::path::Path, at: &std::path::Path| {
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, at).unwrap();
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([at, to])
+                .output()
+                .unwrap();
+            assert!(made.status.success());
+        }
+    };
+    let (base, outside) = (top.join("game"), top.join("outside"));
+    for d in ["qwnext", "mod"].map(|d| base.join(d)) {
+        fs::create_dir_all(d).unwrap();
+    }
+    fs::create_dir_all(outside.join("deep")).unwrap();
+    fs::write(outside.join("own.txt"), b"hello").unwrap();
+    fs::write(outside.join("secret.txt"), b"no").unwrap();
+    link(&outside, &base.join("qwnext").join("textures"));
+    link(&outside, &base.join("mod").join("leak"));
+
+    let vfs = Vfs::new(&base, "mod");
+    let read = vfs.read("textures/own.txt", true, 0);
+    assert_eq!(read.as_deref(), Some(&b"hello"[..]));
+    assert_eq!(vfs.folders("textures", false), ["deep"]);
+    assert_eq!(vfs.read("leak/secret.txt", true, 0), None);
+    assert!(vfs.folders("leak", true).is_empty());
+    for l in ["qwnext/textures", "mod/leak"].map(|l| base.join(l)) {
+        #[cfg(unix)]
+        fs::remove_file(l).unwrap();
+        #[cfg(windows)]
+        fs::remove_dir(l).unwrap();
+    }
+    let _ = fs::remove_dir_all(&top);
+}

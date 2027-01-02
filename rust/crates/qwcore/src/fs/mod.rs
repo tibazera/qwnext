@@ -178,6 +178,8 @@ struct PakEntry {
 #[derive(Clone, Debug)]
 struct Source {
     dir: PathBuf,
+    /// `id1`, `qw` or ours: what is linked there, the player linked. Nothing that a server sends can make a link.
+    own: bool,
     pak_file: Option<PathBuf>,
     entries: Vec<PakEntry>,
 }
@@ -240,6 +242,7 @@ impl Vfs {
             if !d.is_dir() {
                 vfs.sources.push(Source {
                     dir: d,
+                    own,
                     pak_file: None,
                     entries: Vec::new(),
                 });
@@ -290,6 +293,7 @@ impl Vfs {
                 }
                 paks.push(Source {
                     dir: PathBuf::new(),
+                    own,
                     pak_file: Some(pak),
                     entries,
                 });
@@ -298,6 +302,7 @@ impl Vfs {
             vfs.sources.extend(paks);
             vfs.sources.push(Source {
                 dir: d.clone(),
+                own,
                 pak_file: None,
                 entries: Vec::new(),
             });
@@ -479,6 +484,10 @@ impl Vfs {
         self.read_zip(&path.to_ascii_lowercase(), true)
     }
 
+    fn allows(&self, src: &Source, path: &Path) -> bool {
+        src.own || inside_root(&self.base, path) || inside_root(&src.dir, path)
+    }
+
     /// Reads a file from the VFS. When `packs` is true, non-art `.pk3` entries take precedence.
     /// `copy` selects which copy behind the active one to return (loose and `.pak` only).
     pub fn read(&self, path: &str, packs: bool, mut copy: i32) -> Option<Vec<u8>> {
@@ -497,7 +506,7 @@ impl Vfs {
             match &src.pak_file {
                 None => {
                     let f = src.dir.join(path);
-                    if f.is_file() && (inside_root(&self.base, &f) || inside_root(&src.dir, &f)) {
+                    if f.is_file() && self.allows(src, &f) {
                         if copy <= 0 {
                             return slurp(&f, 0, None);
                         }
@@ -534,12 +543,13 @@ impl Vfs {
                 continue;
             }
             let root = src.dir.join(dir);
-            if !inside_root(&self.base, &root) && !inside_root(&src.dir, &root) {
+            if !self.allows(src, &root) {
                 continue;
             }
             if let Ok(entries) = fs::read_dir(&root) {
                 for entry in entries.flatten() {
-                    let Ok(ft) = entry.file_type() else {
+                    // of what a link leads to
+                    let Ok(ft) = fs::metadata(entry.path()) else {
                         continue;
                     };
                     let ok = if files { ft.is_file() } else { ft.is_dir() };

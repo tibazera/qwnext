@@ -35,6 +35,8 @@ ART = {  # with --art
     "competitive": ["maps/dm6.bsp", "1200 -800 100", "10 120 0", ["--newart", "competitive"]],
     "remaster, samples": ["maps/dm2.bsp", "1700 -930 90", "35 -45 10", ["--newart", "world", "--msaa", "4"]],
 }
+# with --demo: the players, items, lights and light styles of a game, from the eyes of its first player
+GAME = {f"demo at {t} s": [None, "", "", ["--time", str(t), "--msaa", "4"]] for t in (15, 31.37, 62.5, 97.81, 140.2)}
 MORE = {"deep sky": 5}  # the C++ client shades it once per 2x2 pixels where the card can
 
 
@@ -51,23 +53,24 @@ def main():
     a.add_argument("--candidate", required=True, help="the example view of qwrender")
     a.add_argument("--basedir", required=True)
     a.add_argument("--art", help="a game folder with our pictures, for three more views")
+    a.add_argument("--demo", help="a .mvd or .qwd, for some views of a game (its map may have to be in --art)")
     a.add_argument("--keep", type=pathlib.Path, help="folder for the pictures")
     a.add_argument("--most", type=float, default=0.3, help="per cent of pixels that may differ")
     a = a.parse_args()
     a.reference, a.candidate = (str(pathlib.Path(p).resolve()) for p in (a.reference, a.candidate))
-    scenes = SCENES | (ART if a.art else {})
+    scenes = SCENES | (ART if a.art else {}) | (GAME if a.demo else {})
     with tempfile.TemporaryDirectory() as temp:
         folder = a.keep or pathlib.Path(temp)
         folder.mkdir(exist_ok=True)
 
         def draw(name, rust):
             bsp, pos, angles, more = scenes[name]
-            basedir = a.art if name in ART else a.basedir
-            out = folder / f"{name.replace(', ', '_').replace(' ', '_')}_{'rust' if rust else 'cpp'}.ppm"
+            basedir = a.art if a.art and name not in SCENES else a.basedir
+            out = folder / f"{name.replace(', ', '_').replace('.', '_').replace(' ', '_')}_{'rust' if rust else 'cpp'}.ppm"
             size = ["1280", "720"] if rust else ["1280x720"]
             program = [a.candidate] if rust else [a.reference, "--validation"]
-            r = subprocess.run([*program, "--basedir", basedir, "--map", bsp, "--pos", *pos.split(), "--angles",
-                                *angles.split(), "--size", *size, "--out", out, *more], capture_output=True, text=True)
+            r = subprocess.run([*program, "--basedir", basedir, *(["--map", bsp, "--pos", *pos.split(), "--angles", *angles.split()] if bsp else ["--demo", a.demo]),
+                                "--size", *size, "--out", out, *more], capture_output=True, text=True)
             if r.returncode or "validation messages 0" not in r.stdout:
                 sys.exit(f"{name}: {r.stdout[-500:]}{r.stderr[-1500:]}")
             return read(out)

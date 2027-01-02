@@ -2,16 +2,14 @@
 //! two pictures.
 #![allow(clippy::unwrap_used, clippy::panic, clippy::print_stdout)]
 
-use std::sync::Mutex;
-use std::sync::atomic::AtomicBool;
-
-use qwcore::client::art::{Art, NewArt, Prepared};
+use qwcore::client::art::NewArt;
 use qwcore::client::camera::Camera;
+use qwcore::client::looks::color_pair;
+use qwcore::client::scene::{Scene, SceneEntity, SceneOptions, build_scene};
+use qwcore::demo::player::DemoPlayer;
 use qwcore::fs::Vfs;
-use qwcore::world::lightmap::FloorLight;
-use qwcore::world::mdl::mdl_pose;
 use qwgpu::*;
-use qwrender::{Dynamic, Entity, Look, Model, Renderer, Thing, View, World, texture};
+use qwrender::{Assets, Dynamic, Files, LightOptions, Look, Renderer, View};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,8 +18,9 @@ fn main() {
     let mut camera = Camera::default();
     let (mut w, mut h, mut samples, mut bench) = (640, 480, 1, false);
     let mut look = Look::default();
-    let mut asked = Vec::new();
-    let mut shell = None;
+    let (mut scene, mut precache) = (Scene::default(), Vec::new());
+    let (mut demo, mut track) = ("", -1);
+    let mut shell = -1;
     let mut art = NewArt::default();
     while let Some(arg) = at.next() {
         let mut number = || at.next().unwrap().parse::<f32>().unwrap();
@@ -39,7 +38,9 @@ fn main() {
             "--size" => (w, h) = (number() as u32, number() as u32),
             "--sky3d" => look.deep_sky = true,
             "--outline" => look.world_outline = number(),
-            "--shell" => shell = Some(0x40_80_ff),
+            "--shell" => shell = 0x40_80_ff,
+            "--demo" => demo = at.next().unwrap(),
+            "--track" => track = number() as i32,
             "--bench" => bench = true,
             "--newart" => {
                 let list = at.next().unwrap();
@@ -55,8 +56,22 @@ fn main() {
             "--model" => {
                 let name = at.next().unwrap();
                 let mut number = || at.next().unwrap().parse::<f32>().unwrap();
-                let origin = [number(), number(), number()];
-                asked.push((name, origin, number(), number() as i32));
+                let n = scene.entities.len();
+                let mut e = SceneEntity {
+                    model: name.into(),
+                    origin: [number(), number(), number()],
+                    angles: [0.0, number(), 0.0],
+                    frame: number() as i32,
+                    number: 900 + n,
+                    shell,
+                    ..SceneEntity::default()
+                };
+                if name == "progs/player.mdl" {
+                    let color = [4, 13, 22][n % 3];
+                    (e.colors, e.slot) = (color_pair(color, color), n as i32);
+                }
+                precache.push(name.to_owned());
+                scene.entities.push(e);
             }
             "--basedir" => basedir = at.next().unwrap(),
             "--map" => map = at.next().unwrap(),
@@ -66,9 +81,27 @@ fn main() {
     }
 
     let vfs = Vfs::new(basedir, "qw");
-    let palette: [u8; 768] = vfs.read("gfx/palette.lmp", false, 0).unwrap()[..768]
+    let palette = vfs.read("gfx/palette.lmp", false, 0).unwrap()[..768]
         .try_into()
         .unwrap();
+    let mut styles = None;
+    if !demo.is_empty() {
+        let mut player = DemoPlayer::open(demo).unwrap();
+        loop {
+            let left = f64::from(camera.time) - player.time();
+            player.advance(left.min(0.02)).unwrap();
+            if player.time() >= f64::from(camera.time) || player.finished() {
+                break;
+            }
+        }
+        let p = &player.parser;
+        build_scene(p, track, &mut scene, &SceneOptions::default());
+        styles = Some(p.lightstyles.clone());
+        let text = |n: &Vec<u8>| String::from_utf8_lossy(n).into_owned();
+        precache = p.models.iter().map(text).collect();
+        (camera.origin, camera.angles) = (scene.eye, scene.angles);
+    }
+    let map = if demo.is_empty() { map } else { &*scene.map };
 
     let gpu = Gpu::new(&GpuOptions {
         validation: has_layer(c"VK_LAYER_KHRONOS_validation") && !bench,
@@ -78,74 +111,32 @@ fn main() {
     .unwrap();
     let samples = gpu.samples(samples);
     let began = std::time::Instant::now();
-    let art = Art {
-        vfs: &vfs,
-        palette: &palette,
-        settings: &art,
-        skins: &Default::default(),
-        cache: None,
-    };
-    let names: Vec<String> = asked.iter().map(|m| m.0.to_owned()).collect();
-    let ready = Mutex::new(Vec::new());
-    let prepared = art.prepare(map, &names, &AtomicBool::new(false), |i, t| {
-        let mut up = Uploads::new(&gpu);
-        let image = texture(&gpu, &mut up, t, &palette).unwrap();
-        up.send().unwrap();
-        let mut ready = ready.lock().unwrap();
-        if ready.len() <= i {
-            ready.resize(i + 1, None);
-        }
-        ready[i] = Some(image);
-    });
-    let Prepared {
-        world,
-        item_brushes,
-        atlas,
-        ..
-    } = prepared.unwrap().unwrap();
-    let floor = FloorLight::new(&world);
-    let mut up = Uploads::new(&gpu);
     let mut renderer = Renderer::new(&gpu).unwrap();
-    let on_card = World::new(
-        &gpu,
-        &mut up,
-        &world,
-        &atlas,
-        &palette,
-        ready.into_inner().unwrap(),
-    )
-    .unwrap();
-    renderer.set_world(Some(on_card)).unwrap();
-    let entities: Vec<Entity> = asked
-        .iter()
-        .map(|&(name, origin, yaw, frame)| {
-            let mut e = if let Some(&part) = item_brushes.get(name) {
-                Entity::new(Thing::Brush(part))
-            } else {
-                let loaded = art.read_model(name);
-                let (mdl, skin) = (loaded.mdl.unwrap(), loaded.skins.first());
-                let skin = skin.and_then(Option::as_ref);
-                let model = Model::new(&gpu, &mut up, &mdl, &palette, skin).unwrap();
-                let id = renderer.add_model(model).unwrap();
-                let pose = mdl_pose(&mdl, frame, 0.0);
-                Entity {
-                    pose,
-                    before: pose,
-                    shell,
-                    shaded: true,
-                    light: floor.at(&atlas, origin).clamp(0.3, 1.0),
-                    ..Entity::new(Thing::Model(id))
-                }
-            };
-            e.origin = origin;
-            e.angles[1] = yaw;
-            e
-        })
-        .collect();
-    if let Some(ticket) = up.send().unwrap() {
-        gpu.wait(ticket).unwrap();
-    }
+    let files = Files {
+        skins: Default::default(),
+        cache: None,
+        vfs,
+        palette,
+    };
+    let mut assets = Assets::new(&gpu, files, NewArt::default());
+    assets.begin(&mut renderer, map, &precache, art).unwrap();
+    assets.step(&mut renderer, true).unwrap();
     println!("view: ready in {} ms", began.elapsed().as_millis());
+    let time = f64::from(camera.time);
+    if let Some(styles) = &styles {
+        assets.animate(styles, time, false);
+    }
+    // the first look asks for what nobody announced
+    let mut entities = assets.resolve(&mut renderer, &scene, time);
+    while assets.busy() {
+        assets.step(&mut renderer, true).unwrap();
+        entities = assets.resolve(&mut renderer, &scene, time);
+    }
+    let lights = assets.lights(&scene, &LightOptions::default());
+    for problem in assets.take_problems() {
+        println!("{problem}");
+    }
+    println!("view: {} entities, {} lights", entities.len(), lights.len());
 
     let (rgba, drawn) = (
         vk::Format::R8G8B8A8_UNORM,
@@ -185,8 +176,11 @@ fn main() {
                 rgba,
                 samples,
                 &look,
-                &Dynamic::default(),
-                None,
+                &Dynamic {
+                    lights: &lights,
+                    ..Dynamic::default()
+                },
+                assets.relight(),
             )
             .unwrap();
         for image in [&color, &many] {

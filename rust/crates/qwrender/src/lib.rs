@@ -1,11 +1,13 @@
-//! Draws the world: a map, its models and its sky. Knows nothing of files, servers or settings: who calls says how things
+//! Draws the world: a map, its models and its sky. But for [`Assets`] it knows nothing of files or settings: who calls says how things
 //! look ([`Look`]) and what there is to see ([`View`]).
 //!
 //! Each frame: [`Renderer::begin`], then [`Renderer::draw`] inside a pass of the same format and samples.
 
+mod assets;
 mod draw;
 mod stage;
 
+pub use assets::{Assets, Files, LightOptions, Options};
 pub use draw::{Dynamic, Lit, PicturePart, Renderer, View};
 pub use stage::{Model, World, picture, texture};
 

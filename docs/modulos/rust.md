@@ -242,6 +242,44 @@ Ficam para as etapas delas: `demo/mvdz`, `net/https` e `net/signin`.
 
 Evidência: as comparações de protocolo, assets, cfg, rede e demos foram ampliadas com esses casos e batem com o C++.
 
+### Etapa 13 — Cena, mapa, modelos e materiais
+
+Três partes, cada uma comparada com o C++:
+
+- **Cena** (`qwcore::client::{scene, particles, effects, camera}`, `qwcore::world::sky`): do estado do protocolo às entidades
+  visíveis, luzes, partículas e câmera. `tools/compat/check_scene.py`: 118.331 linhas idênticas até o último dígito.
+- **Arte** (`qwcore::client::{arsenal, art, looks, texcache}`, `qwcore::world::textures`): qual arquivo vale para cada modelo
+  e textura, skins, cores dos jogadores, caixas, itens simples, texturas BC7 guardadas em disco e a preparação de um mapa
+  (`Art::prepare`) em várias threads. `tools/compat/check_art.py`: 44 linhas (resumos dos dados) idênticas.
+- **Desenho** (`qwrender`): `Renderer` recebe `World`, `Model` e imagens já na placa, um `Look` (tudo o que as opções mudam) e
+  uma `View`. Não conhece arquivos nem cvars. `Assets` é a ponte: `begin` carrega um mapa em threads enquanto os quadros
+  seguem, `step` recebe o que ficou pronto, `resolve` transforma a cena em entidades, `animate`/`relight` cuidam dos estilos de
+  luz e `wear` troca só os modelos no mesmo mapa.
+
+Contratos:
+
+- Um carregamento abandonado para sozinho; o que ele ainda entregar é descartado pelo número do carregamento.
+- O que o mapa seguinte também usa continua na placa, se a arte é a mesma.
+- Um modelo que ninguém anunciou é lido em outra thread e fica fora da cena até chegar; a arma na mão mantém o visual anterior.
+- Os shaders são os do C++, compilados por `qwrender/shaders/build.sh`; um teste compara o SHA-1 de cada fonte em `src/render`
+  e falha quando alguém muda um shader sem recompilar.
+- As pastas do próprio jogador (`id1`, `qw`, `qwnext`) podem ter atalhos para fora; a pasta de um mod, cujo nome vem do
+  servidor, não pode.
+
+Evidência: `tools/compat/check_view.py` desenha 20 vistas com o `qwnext-view` do C++ e com o exemplo `view` (paredes, céu,
+líquidos, água própria, cáusticas, contraste, amostras, modelos, arte remaster e competitiva, cinco momentos de uma partida
+gravada). Em 19 menos de 0,001% dos pontos difere; o céu com volume difere em 3,4%, porque o C++ o calcula uma vez a cada 2x2
+pontos. Precisa dos PAKs e de uma placa, portanto não roda na CI; lá, `qwrender/tests` desenha uma sala inventada no lavapipe com
+as camadas de validação. Com os arquivos do jogo:
+
+```sh
+python tools/compat/check_view.py --reference qwnext-view --candidate rust/target/release/examples/view \
+  --basedir PASTA --art PASTA_COM_ARTE --demo PARTIDA.mvd
+QWNEXT_GAME=PASTA cargo test -p qwrender -- --ignored
+```
+
+Fica para outras etapas: refração, partículas na tela, bloom, FXAA, FSR e jitter (16); o museu e suas placas (16).
+
 ### Etapa 21 — Downloads, arte e atualização
 
 **Arquivos do servidor.** Conserve um `qwcore::client::download::Transfer` entre conexões. `start` devolve o comando `download`. Entregue cada `proto::svc::Download` a `on_message` com o número do pacote fora de banda, se houver, e o valor de `*version`. `Reply::command` dá o comando confiável. Em caso de erro FTE, envie o resultado de `cancel`. A cada pacote, `due(ms)` pede até 30 blocos de 1.024 bytes pelo canal não confiável, em rodízio, com nova tentativa após 1.000 ms. Blocos duplicados, antigos ou fora do intervalo não contam. MVDSV e EZQUAKE recebem `nextdl -1 100 N` no fim. Os demais recebem `stopdownload`.
