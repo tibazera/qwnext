@@ -22,6 +22,8 @@ A migração segue [o quadro de etapas](../plano-rust.md) na branch `rust`. O C/
 | `qwcore::client::{console, script, settings, cfgimport}` | Console com histórico/completion/Cbuf, scripting (`$name`, `if`, expressões, armas, `StatusSearch`), `Settings` com save atômico e partes, e importação ezQuake (`cl_chasecam` invertido) |
 | `qwcore::csqc::{Vm, Context, Module, VmError}` | Bytecode QuakeC v6, builtins puros e callbacks de mensagens |
 | `rust/crates/qwgpu` | Vulkan: placa, memória, recursos, comandos e imagens da janela |
+| `qwcore::client::{mouse, pacing, sound}` | Movimento e aceleração do mouse, ritmo dos quadros e mixer, sem sistema operacional |
+| `rust/crates/qwplatform` | Janela, teclado, mouse, aparelho de som e relógio do quadro, sobre SDL 3 |
 | `tools/compat/` | Adapters C++, corpora sintéticos e comparação diferencial |
 | `.github/workflows/rust.yml` | fmt, Clippy, testes e release em Windows/Linux; comparação diferencial no Linux |
 
@@ -180,7 +182,7 @@ python tools/compat/check_vm.py --reference build/qwnext-vm-reference.exe --cand
 
 ### Etapa 11 — Backend Vulkan
 
-Crate `qwgpu`, equivalente à metade de recursos de `src/render/renderer.cpp`. Não sabe o que é um mapa ou um modelo: a cena (13), a interface (14) e os efeitos (16) desenham por ela. É o único lugar com `unsafe`, um bloco por motivo escrito; o renderizador acima não precisa de nenhum.
+Crate `qwgpu`, equivalente à metade de recursos de `src/render/renderer.cpp`. Não sabe o que é um mapa ou um modelo: a cena (13), a interface (14) e os efeitos (16) desenham por ela. O `unsafe` fica aqui (e, em poucas linhas, em `qwplatform`), um bloco por motivo escrito; o renderizador acima não precisa de nenhum.
 
 | Contrato | O que garante |
 |---|---|
@@ -195,9 +197,32 @@ Nenhuma espera é eterna: sem resposta em 10 s a placa é dada como perdida, o e
 
 Dependência nova: `ash` 0.38 (MIT/Apache-2.0), só as funções e tipos do Vulkan, sem camada própria. `wgpu` e `vulkano` ficariam no caminho do controle de quadros e memória que o C++ já tem.
 
-Ficam para depois, onde são usados: anti-lag e medição da placa (12), sombreamento variável e FSR/DLSS (16). O C++ apresenta a imagem em outra thread; aqui ainda é na de quem chama, para medir antes.
+Ficam para depois, onde são usados: anti-lag e medição do tempo da placa (13, com a cena que eles medem), sombreamento variável e FSR/DLSS (16). O C++ apresenta a imagem em outra thread; aqui ainda é na de quem chama, para medir antes.
 
 Testes em `tests/gpu.rs`, todos sob as camadas de validação com sincronização, e qualquer mensagem reprova: cena mínima com profundidade e 4 amostras lida de volta em vários tamanhos, compute, níveis, cubos, volumes e BC7, três threads carregando enquanto se desenha, recusas, e janela sem tela (`VK_EXT_headless_surface`) que muda de tamanho e de ritmo. Sem Vulkan avisam e passam; com `QWNEXT_REQUIRE_GPU=1`, como no CI, reprovam. Os shaders compilados ficam ao lado do texto; `tests/shaders/build.sh` os refaz.
+
+### Etapa 12 — Janela, entrada, som e ritmo
+
+A parte que é conta está em `qwcore::client`; a que fala com o sistema, na crate `qwplatform`.
+
+| Contrato | O que garante |
+|---|---|
+| `mouse::{Mouse, MouseRate, side_of}` | `m_filter`, todas as curvas de `m_accel*`, a taxa real do mouse e `cl_socd` |
+| `pacing::{smooth_fps, variable_fps, next_due}` | Limites que combinam com a tela; um quadro atrasado não empurra os seguintes |
+| `sound::{Mixer, load_wav, temp_event_sound}` | 64 vozes, sons fixos do mapa, vento e água; `mix` não pede memória |
+| `Platform` | Uma por programa, na thread principal. `next_event` nunca espera. Com `unattended`, a janela não toma o foco e ignora teclado e mouse de quem usa o PC; testes usam `push` |
+| `Event` | Teclas com o nome do Quake, botões na ordem do Quake, e a hora em que o sistema viu cada um, no relógio de `now()` |
+| `Screen` | Tela cheia com modo próprio, monitor, sem moldura, segurar o mouse, cursor nosso, escrita de texto e a superfície para `qwgpu::Window` |
+| `Speaker` | Toca um `Arc<Mutex<Mixer>>` na thread de som do SDL. Quem segura o mixer solta logo: o som espera por ele |
+| `wait_until`, `hold_system_keys`, `set_priority` | Espera exata até a hora do quadro; teclas Windows seguradas sem perder Alt+Tab; prioridade (só no Windows) |
+
+Dependências novas: `sdl3` 0.24 (MIT, com SDL 3.4 Zlib compilado junto), o mesmo SDL do cliente C++, para que teclado, mouse e som se comportem igual; `winit` mais `cpal` seriam dois pacotes com outro comportamento. O SDL entra no programa nos dois sistemas: nenhuma DLL acompanha, e no Linux ele abre X11, Wayland, PipeWire ou ALSA em tempo de execução. Compilar exige CMake e, no Linux, os cabeçalhos listados em `.github/workflows/rust.yml`. `windows-sys` 0.61 (MIT/Apache-2.0) só para as teclas Windows e a prioridade.
+
+Diferença deliberada: um expoente absurdo em `m_accel_power` faz o C++ devolver infinito ou NaN para a mira; aqui o quadro fica sem aceleração.
+
+Ficam para a aplicação (22): registrar links `qw://` e escolher arquivos numa janela do sistema.
+
+Evidência: `tools/compat/input.cpp` e `check_input.py` comparam 34.608 linhas de mouse, ritmo, WAV e mixer com o C++ (11 delas são os valores absurdos recusados). `tests/device.rs` toca pelo aparelho mudo do SDL nas três taxas e confere pausa e espera. O exemplo `window` abre uma janela de verdade com `qwgpu`; no CI do Linux, `check_window.py` aperta 16 teclas, move o mouse, clica, gira a roda e muda o tamanho. Medido numa RX 6800 XT a 500 quadros por segundo: 3 pedidos de memória dos eventos e do som e 2 do desenho em 1.349 quadros.
 
 ### Atualização das etapas 03 a 07 com o C++ 0.1.11
 

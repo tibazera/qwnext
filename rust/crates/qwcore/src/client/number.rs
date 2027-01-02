@@ -8,7 +8,7 @@ pub(super) fn integer_prefix(s: &str) -> &str {
     }
 }
 
-fn prefix(s: &str) -> &str {
+pub(super) fn prefix(s: &str) -> &str {
     let s = s.trim_ascii_start();
     let mut end = integer_prefix(s).len();
     if end == 0 && s.starts_with(['-', '+']) {

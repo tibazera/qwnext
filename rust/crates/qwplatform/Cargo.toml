@@ -1,0 +1,21 @@
+[package]
+name = "qwplatform"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ash.workspace = true
+qwcore.workspace = true
+sdl3.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+
+[dev-dependencies]
+qwgpu.workspace = true
+
+[lints]
+workspace = true

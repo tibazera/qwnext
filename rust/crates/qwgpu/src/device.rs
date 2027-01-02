@@ -537,21 +537,20 @@ impl Inner {
                 .stage_mask(stage)
         });
         let all = vk::PipelineStageFlags2::ALL_COMMANDS;
-        let mut signals = vec![
-            vk::SemaphoreSubmitInfo::default()
-                .semaphore(self.timeline)
-                .value(ticket)
-                .stage_mask(all),
-        ];
-        signals.extend(signal.map(|semaphore| {
+        let on = |semaphore| {
             vk::SemaphoreSubmitInfo::default()
                 .semaphore(semaphore)
                 .stage_mask(all)
-        }));
+        };
+        let signals = [
+            on(self.timeline).value(ticket),
+            on(signal.unwrap_or_default()),
+        ];
+        let signals = &signals[..1 + usize::from(signal.is_some())];
         let info = vk::SubmitInfo2::default()
             .wait_semaphore_infos(waits.as_slice())
             .command_buffer_infos(&cmds)
-            .signal_semaphore_infos(&signals);
+            .signal_semaphore_infos(signals);
         let sent = match self.alive() {
             // SAFETY: the queue is locked; what the recording uses lives until the ticket is over (see `Running`).
             Ok(()) => unsafe { self.raw.queue_submit2(*queue, &[info], vk::Fence::null()) }
