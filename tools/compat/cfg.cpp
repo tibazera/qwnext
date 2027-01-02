@@ -35,6 +35,7 @@ int main() {
         "bind w \"+forward\"\n"
         "alias myshot \"impulse 7\"\n"
         "exec other.cfg\n"
+        "mvd_status 1\ncl_hudswap 1\nvolume 1e999\nvid_vsync nan\ngl_gamma 0x1.8p-1\n"
         "unknown_cvar 42\n";
     auto imp = qw::importEzCfg(ez, {"+forward", "impulse"});
     std::cout << "imp_counts\t" << imp.commands.size() << "\t" << imp.notes.size() << "\t"
@@ -46,5 +47,9 @@ int main() {
     auto s = qw::Settings::parse("name tibazera\nfov 115\ncl_chasecam 1\nteamcolor 4 13\nbind f +forward\n");
     std::cout << "settings\t" << s.name << "\t" << s.fov << "\t" << (s.chaseCam ? 1 : 0) << "\t"
               << qw::Settings::colorsText(s.teamColor) << "\t" << s.binds["f"] << "\n";
+    auto cast = qw::Settings::parse("r_lowlatency 2\nweapon_skin ng moderno-ouro\nmodel_art armor new\nbind_broadcast j autotrack\n");
+    std::cout << "cast\t" << cast.lowLatency << '\t' << cast.weaponSkins["ng"] << '\t' << cast.modelArt["armor"] << '\t' << cast.castLine("j") << '\t' << cast.castLine("a") << '\n';
+    for (const char* pattern : {"^(dm2|dm3)$", "e1m2|dm[23]", "^d{1,3}m\\d$", "(?=dm)dm3", "(?!dm)dm3", "(dm)\\1", "(", "[^a-z]+$", "(a+)+$"})
+        std::cout << "regex\t" << qw::ifCommand({"if", "dm3", "=~", pattern, "then", "yes", "else", "no"}).value_or("-") << '\n';
     return 0;
 }

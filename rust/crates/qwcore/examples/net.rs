@@ -78,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         u8::from(channel.process(&reply.bytes).is_some())
     );
     hex(&channel.transmit(&[3]));
-    for body in [b"\\hostname\\local\\map\\dm6\\maxclients\\4\\teamplay\\2\n1 12 10 15 \"player\" \"skin\" 4 13 \"red\"\n2 S 5 20 \"\\s\\spec\" \"skin\" 0 0\n".as_slice(), b"\\hostname\\\xe1\xe2\xe3\\maxclients\\4\n"] {
+    for body in [b"\\hostname\\local\\map\\dm6\\maxclients\\4\\teamplay\\2\n1 12 10 15 \"&cf00player&r\" \"skin\" 4 13 \"red\"\n2 S 5 20 \"\\s\\&cfa0\" \"skin\" 0 0\n".as_slice(), b"\\hostname\\\xe1\xe2\xe3\\maxclients\\4\n"] {
         let mut wire=b"\xff\xff\xff\xffn".to_vec(); wire.extend_from_slice(body); let mut s=ServerInfo::default(); let ok=parse_status_reply(&wire,&mut s);
         println!("status {}|{}|{}|{}|{}|{}|{}|{}",u8::from(ok),s.name,s.map,s.mode,s.players,s.max_players,s.roster,s.ping_ms);
         for p in s.people { println!("person {}|{}|{}|{}|{}|{}|{}",p.name,p.team,p.frags,p.ping,p.top,p.bottom,u8::from(p.spectator)); }

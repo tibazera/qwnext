@@ -22,6 +22,16 @@ pub struct Console {
 }
 
 impl Console {
+    pub fn is_chat(line: &str, mode: i32, known: impl FnOnce(&str) -> bool) -> bool {
+        let line = line.trim_start_matches([' ', '\t']);
+        if mode == 0 || line.starts_with(['/', '\\']) {
+            return false;
+        }
+        Self::split(line).first().is_some_and(|word| {
+            !word.is_empty() && (mode == 1 || !known(&word.to_ascii_lowercase()))
+        })
+    }
+
     pub const MAX_LINES: usize = 200;
     pub const MAX_INPUT: usize = 1024;
     const MAX_HISTORY: usize = 64;
@@ -200,6 +210,9 @@ impl Console {
 
     /// Tab-completes the last word when the cursor is at the end of `input`.
     pub fn complete(&mut self, names: &[String]) {
+        self.complete_with(names, None);
+    }
+    pub fn complete_with(&mut self, names: &[String], tell: Option<&dyn Fn(&str) -> String>) {
         if self.after != 0 {
             return;
         }
@@ -233,6 +246,12 @@ impl Console {
             self.input = format!("{before}{common} ");
         } else if common.len() > word.len() {
             self.input = format!("{before}{common}");
+        } else if hits.len() <= 20
+            && let Some(tell) = tell
+        {
+            for h in hits {
+                self.print(&format!("  {}", tell(h)));
+            }
         } else {
             let mut all = String::new();
             for (idx, h) in hits.iter().take(60).enumerate() {
@@ -248,12 +267,12 @@ impl Console {
         }
     }
 
-    /// Exports command history excluding lines containing `pass` or `auth` (case-insensitive).
+    /// Exports command history excluding lines containing `pass`, `auth` or `_token` (case-insensitive).
     pub fn history(&self) -> String {
         let mut text = String::new();
         for h in &self.history {
             let low = h.to_ascii_lowercase();
-            if !low.contains("pass") && !low.contains("auth") {
+            if !low.contains("pass") && !low.contains("auth") && !low.contains("_token") {
                 text.push_str(h);
                 text.push('\n');
             }

@@ -64,9 +64,12 @@ fn has_header(d: &[u8], kind: u8) -> bool {
 }
 
 fn qw_readable(text: &str) -> String {
+    qw_readable_bytes(text.chars().map(|c| c as u8))
+}
+fn qw_readable_bytes(bytes: impl IntoIterator<Item = u8>) -> String {
     const LOW: &[u8] = b".____._______>..[]0123456789.<=>\0\0\0";
     let mut out = String::new();
-    for raw in text.chars().map(|c| c as u8) {
+    for raw in bytes {
         if raw == 10 || raw == 13 {
             continue;
         }
@@ -288,7 +291,9 @@ pub fn parse_status_reply(data: &[u8], out: &mut ServerInfo) -> bool {
                 _ => (0, 0),
             };
             out.people.push(Person {
-                name: qw_readable(raw_name),
+                name: qw_readable_bytes(crate::proto::plain_name(
+                    &raw_name.chars().map(|c| c as u8).collect::<Vec<_>>(),
+                )),
                 team: quoted.get(2).map(|t| qw_readable(t)).unwrap_or_default(),
                 frags,
                 ping,

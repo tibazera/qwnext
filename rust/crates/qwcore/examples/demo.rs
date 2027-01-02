@@ -43,7 +43,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = PathBuf::from(std::env::args_os().nth(1).ok_or("fixture directory")?);
     for name in [
         "fixture.qwd",
+        "wide.qwd",
         "fixture.mvd",
+        ".MVD",
         "gzip.mvd",
         "cut.qwd",
         "cut.mvd",
@@ -67,6 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             up: 3,
             buttons: 3,
             impulse: 7,
+            ..Usercmd::default()
         },
     )?;
     let written = writer.finish(0.5)?;

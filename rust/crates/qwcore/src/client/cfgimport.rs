@@ -3,11 +3,20 @@
 
 use std::collections::BTreeMap;
 
+use super::number::number_of;
 use crate::client::console::Console;
 use crate::client::script::{core_script_defaults, lower_name};
 use crate::client::settings::{LAST_COLOR, OWN_COLOR, Settings, safe_skin_name};
 
 const SAME: &[&str] = &[
+    "cl_hudswap",
+    "gl_flashblend",
+    "gl_simpleitems_orientation",
+    "r_farclip",
+    "con_funchars_mode",
+    "cl_sayfilter_sendboth",
+    "scr_cursor_sensitivity",
+    "mvd_status",
     "sensitivity",
     "m_yaw",
     "m_pitch",
@@ -67,29 +76,10 @@ fn quote(s: &str) -> String {
     format!("\"{s}\"")
 }
 
-fn prefix_f64(s: &str) -> f64 {
-    let t = s.trim_start();
-    let mut end = 0usize;
-    let b = t.as_bytes();
-    if b.first().is_some_and(|c| *c == b'-' || *c == b'+') {
-        end += 1;
-    }
-    let mut dot = false;
-    while end < b.len() {
-        if b[end].is_ascii_digit() {
-            end += 1;
-        } else if b[end] == b'.' && !dot {
-            dot = true;
-            end += 1;
-        } else {
-            break;
-        }
-    }
-    t[..end].parse::<f64>().unwrap_or(0.0)
-}
-
 fn prefix_i32(s: &str) -> i32 {
-    prefix_f64(s) as i32
+    super::number::integer_prefix(s.trim_ascii_start())
+        .parse()
+        .unwrap_or(0)
 }
 
 /// Imports an ezQuake config string into QWNext console commands.
@@ -132,7 +122,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
             }
             let mut key = lower_name(&w[0]);
             let v = w.get(1).map(String::as_str).unwrap_or("");
-            let on = prefix_f64(v) != 0.0;
+            let on = number_of(v) != 0.0;
             if key == "con_notifylines" {
                 key = "_con_notifylines".to_string();
             }
@@ -246,7 +236,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
                 r.commands
                     .push(format!("r_colorlights {}", if on { "1" } else { "0" }));
             } else if key == "cl_fakeshaft" && w.len() == 2 {
-                let val = if prefix_f64(v) > 1.0 { "1" } else { v };
+                let val = if number_of(v) > 1.0 { "1" } else { v };
                 r.commands.push(format!("cl_fakeshaft {val}"));
             } else if key == "ruleset" && w.len() == 2 && RULESETS.contains(&lower_name(v).as_str())
             {
@@ -277,7 +267,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
                 start_fov = v.to_string();
             } else if key == "fov" && w.len() > 1 {
                 saw_fov = true;
-                let f = (prefix_f64(v) + 0.5) as i32;
+                let f = (number_of(v) + 0.5) as i32;
                 let c = f.clamp(60, 140);
                 if c != f {
                     r.notes.push(format!("fov {v} -> {c}"));
@@ -288,16 +278,18 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
                     .push(format!("vsync {}", if on { "1" } else { "0" }));
             } else if key == "gl_gamma" && w.len() > 1 {
                 r.commands
-                    .push(format!("gamma {:.2}", prefix_f64(v).clamp(0.3, 1.0)));
+                    .push(format!("gamma {:.2}", number_of(v).clamp(0.3, 1.0)));
             } else if key == "vid_fullscreen" && w.len() > 1 {
                 r.commands
                     .push(format!("fullscreen {}", if on { "1" } else { "0" }));
             } else if (key == "volume" || key == "s_volume") && w.len() > 1 {
-                r.commands
-                    .push(format!("volume {:.2}", prefix_f64(v).clamp(0.0, 1.0)));
+                r.commands.push(format!(
+                    "volume {:.2}",
+                    (number_of(v) as f32).clamp(0.0, 1.0)
+                ));
             } else if key == "gl_turbalpha" && w.len() > 1 {
                 r.commands
-                    .push(format!("r_wateralpha {:.2}", prefix_f64(v).clamp(0.1, 1.0)));
+                    .push(format!("r_wateralpha {:.2}", number_of(v).clamp(0.1, 1.0)));
             } else if matches!(
                 key.as_str(),
                 "gl_anisotropy" | "gl_multisamples" | "vid_framebuffer_multisample"
@@ -354,7 +346,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
         }
     }
 
-    let is_on = |k: &str| team.get(k).is_some_and(|v| prefix_f64(v) != 0.0);
+    let is_on = |k: &str| team.get(k).is_some_and(|v| number_of(v) != 0.0);
     if is_on("scr_newhud") && is_on("hud_teaminfo_show") {
         r.commands.push("set hud_team \"3\"".to_string());
     } else if is_on("scr_teaminfo") && is_on("scr_newhud") {
@@ -429,7 +421,7 @@ pub fn import_ez_cfg(text: &str, known: &[String]) -> CfgImport {
         }
     }
     if !saw_fov && !start_fov.is_empty() {
-        let c = ((prefix_f64(&start_fov) + 0.5) as i32).clamp(60, 140);
+        let c = ((number_of(&start_fov) + 0.5) as i32).clamp(60, 140);
         r.commands.push(format!("fov {c}"));
     }
     if own[0] >= 0 || own[1] >= 0 {

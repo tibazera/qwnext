@@ -137,6 +137,7 @@ fn compare(a: &str, op: &str, b: &str) -> Option<bool> {
         "<=" => x <= y,
         "isin" => b.contains(a),
         "!isin" => !b.contains(a),
+        "=~" | "!~" => super::pattern::search(a, b)? == (op == "=~"),
         _ => return None,
     };
     Some(yes)
@@ -540,6 +541,17 @@ pub fn easy_record_name(date: &str, map: &str, players: &[&str]) -> String {
     name
 }
 
+pub fn fun_key(key: char) -> String {
+    let c = match key {
+        'g' | 'r' | 'y' | 'b' | 'w' => key.to_ascii_uppercase(),
+        'B' | 'C' => key.to_ascii_lowercase(),
+        'a' | '0'..='9' => key,
+        c if "[]()=<>-,.".contains(c) => c,
+        _ => return String::new(),
+    };
+    format!("${c}")
+}
+
 /// Converts Quake fun-char escapes (`$x8d`, `$R`, `$0..$9`, `^x`).
 pub fn fun_chars(s: &str, chat: bool) -> Vec<u8> {
     let b = s.as_bytes();
@@ -746,33 +758,32 @@ pub fn link_command(url: &str) -> String {
 
 /// Substitutes `%1..%9`, `%0`, and `%*` placeholders in an alias body.
 pub fn alias_arguments(body: &str, words: &[String]) -> String {
-    let mut out = String::with_capacity(body.len());
-    let bytes = body.as_bytes();
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 1 < bytes.len() {
-            let n = bytes[i + 1];
-            if (b'1'..=b'9').contains(&n) {
-                let idx = (n - b'0') as usize;
-                if let Some(w) = words.get(idx) {
-                    out.push_str(w);
-                }
-                i += 2;
-                continue;
-            }
-            if n == b'*' || n == b'0' {
-                if words.len() > 1 {
-                    out.push_str(&words[1..].join(" "));
-                }
-                i += 2;
-                continue;
-            }
-        }
-        if let Some(ch) = body[i..].chars().next() {
+    const ERROR: &str = "echo alias: the line got too long. Does an alias call itself?";
+    let mut out = String::new();
+    let mut chars = body.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch != '%' || !matches!(chars.peek(), Some('0'..='9' | '*')) {
             out.push(ch);
-            i += ch.len_utf8();
-        } else {
-            break;
+            continue;
+        }
+        let args = match chars.next() {
+            Some('*' | '0') => words.get(1..),
+            Some(n) => words
+                .get(n as usize - '0' as usize)
+                .map(std::slice::from_ref),
+            None => None,
+        };
+        for (i, arg) in args.unwrap_or_default().iter().enumerate() {
+            if i > 0 {
+                out.push(' ');
+            }
+            if arg.len() > 8192usize.saturating_sub(out.len()) {
+                return ERROR.into();
+            }
+            out.push_str(arg);
+        }
+        if out.len() > 8192 {
+            return ERROR.into();
         }
     }
     out
@@ -896,6 +907,57 @@ pub fn read_weapons(words: &[String], stats: &[i32; 32], order: &mut WeaponOrder
 /// Core ezQuake script/teamplay variable defaults recognised by `cfgimport`.
 pub fn core_script_defaults() -> BTreeMap<&'static str, &'static str> {
     BTreeMap::from([
+        ("cl_chatmode", "2"),
+        ("msg_filter", "0"),
+        ("ignore_qizmo_spec", "0"),
+        ("log_readable", "1"),
+        ("scr_conspeed", "9999"),
+        ("con_textsize", "100"),
+        ("scr_textsize", "100"),
+        ("menu_textsize", "100"),
+        ("s_khz", "44"),
+        ("s_desiredsamples", "0"),
+        ("mvd_autotrack_lockteam", "0"),
+        ("cl_mvinset", "0"),
+        ("cl_mvinset_corner", "bottomright"),
+        ("cl_mvinset_size", "0.25"),
+        ("cl_mvdisplayhud", "1"),
+        ("cl_mvinsethud", "1"),
+        ("cl_mvinsetcrosshair", "0"),
+        ("m_hz", "0"),
+        ("gl_simpleitems_ours", "3"),
+        ("viewer_keys", "1"),
+        ("demo_mvdz", "0"),
+        ("gl_powerupshells_weapon", "1"),
+        ("m_forward", "1"),
+        ("freelook", "1"),
+        ("con_funchars_mode", "0"),
+        ("cl_sayfilter_sendboth", "0"),
+        ("scr_cursor_sensitivity", "1"),
+        ("menu_ingame", "1"),
+        ("mvd_status", "0"),
+        ("cl_hudswap", "0"),
+        ("r_tracker_images", "1"),
+        ("r_farclip", "16384"),
+        ("gl_simpleitems_orientation", "2"),
+        ("gl_flashblend", "0"),
+        ("r_bloom_tonemap", "0"),
+        ("cfg_folder", "game"),
+        ("con_completion_format", "4"),
+        ("scr_conback", "1"),
+        ("menu_sounds", "0.5"),
+        ("menu_sparks", "1"),
+        ("menu_color", "0 112 240"),
+        ("menu_pointer", "1"),
+        ("menu_league", "1"),
+        ("league_alert", "1"),
+        ("league_modes", "1on1"),
+        ("league_quick", "0"),
+        ("league_mode", "1on1"),
+        ("league_region", "sa"),
+        ("menu_player", "3"),
+        ("menu_player_ours", "1"),
+        ("r_texturecache", "1"),
         ("tp_name_axe", "axe"),
         ("tp_name_sg", "sg"),
         ("tp_name_ssg", "ssg"),

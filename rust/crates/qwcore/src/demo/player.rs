@@ -126,6 +126,8 @@ fn print_line(level: u8, mut bytes: &[u8]) -> String {
 impl DemoPlayer {
     fn base(origin: Origin, source: Source, mvd: bool) -> Self {
         let mut offered = SUPPORTED;
+        offered.fte |= crate::proto::protocol::FTE_CSQC;
+        offered.mvd1 |= crate::proto::protocol::MVD_EZCSQC;
         if mvd {
             offered.fte2 |= 3;
             offered.mvd1 |= 0x22;
@@ -174,8 +176,10 @@ impl DemoPlayer {
         let path = path.as_ref().to_owned();
         let file = File::open(&path)?;
         let is_mvd = path
-            .extension()
-            .is_some_and(|s| s.eq_ignore_ascii_case("mvd"));
+            .as_os_str()
+            .as_encoded_bytes()
+            .last_chunk::<4>()
+            .is_some_and(|s| s.eq_ignore_ascii_case(b".mvd"));
         if is_mvd {
             let worker = thread::Builder::new()
                 .name("qwnext-demo-load".into())
@@ -583,7 +587,7 @@ impl DemoPlayer {
             name = &name[..name.len() - 1];
         }
         if !name.is_empty() && (self.qtv_users.len() < 256 || self.qtv_users.contains_key(&id)) {
-            self.qtv_users.insert(id, name.to_vec());
+            self.qtv_users.insert(id, crate::proto::plain_name(name));
         }
     }
     fn hear(&mut self, dt: f64) -> Result<(), DemoError> {
@@ -795,11 +799,11 @@ pub fn demo_moments(
             .userinfo
             .iter()
             .map(|p| {
-                readable(
+                readable(&crate::proto::plain_name(
                     &pairs(&p.info)
                         .remove(b"name".as_slice())
                         .unwrap_or_default(),
-                )
+                ))
             })
             .collect();
         for line in demo.take_prints() {

@@ -147,6 +147,158 @@ fn cstr_lossy(bytes: &[u8]) -> String {
     String::from_utf8_lossy(&bytes[..end]).into_owned()
 }
 
+fn lump(r: &mut Reader<'_>, i: usize) -> Option<(usize, usize)> {
+    let ofs = r.u32(4 + i * 8) as usize;
+    let len = r.u32(8 + i * 8) as usize;
+    if ofs > r.d.len() || len > r.d.len() - ofs {
+        return None;
+    }
+    Some((ofs, len))
+}
+
+#[derive(Default)]
+pub struct Sight {
+    nodes: Vec<SightNode>,
+    lists: Vec<i32>,
+    vis: Vec<u8>,
+    seen: Vec<bool>,
+    from: Option<usize>,
+}
+struct SightNode {
+    normal: [f32; 3],
+    dist: f32,
+    kids: [i32; 2],
+}
+impl Sight {
+    /// Use the default (everything visible) for maps without valid BSP2 visibility.
+    pub fn load(bsp: &[u8]) -> Option<Self> {
+        if bsp.len() < 124 || !bsp.starts_with(b"BSP2") {
+            return None;
+        }
+        let mut r = Reader::new(bsp);
+        let mut lumps = [(0, 0); 15];
+        for (i, l) in lumps.iter_mut().enumerate() {
+            *l = lump(&mut r, i)?;
+        }
+        let (planes, len) = lumps[1];
+        let (vis, size) = lumps[4];
+        let nodes = lumps[5].1 / 44;
+        let leaves = lumps[10].1 / 44;
+        if size == 0 || nodes == 0 || leaves == 0 {
+            return None;
+        }
+        let mut all = Vec::with_capacity(nodes);
+        for i in 0..nodes {
+            let n = lumps[5].0 + i * 44;
+            let plane = r.u32(n) as usize;
+            if plane >= len / 20 {
+                return None;
+            }
+            let p = planes + plane * 20;
+            let kids = [r.i32(n + 4), r.i32(n + 8)];
+            for kid in kids {
+                if kid < 0 {
+                    if (-1 - kid) as usize >= leaves {
+                        return None;
+                    }
+                } else if kid as usize <= i || kid as usize >= nodes {
+                    return None;
+                }
+            }
+            all.push(SightNode {
+                normal: [r.f32(p), r.f32(p + 4), r.f32(p + 8)],
+                dist: r.f32(p + 12),
+                kids,
+            });
+        }
+        Some(Self {
+            nodes: all,
+            lists: (0..leaves)
+                .map(|i| r.i32(lumps[10].0 + i * 44 + 4))
+                .collect(),
+            vis: bsp[vis..vis + size].to_vec(),
+            ..Self::default()
+        })
+    }
+    pub fn look(&mut self, eye: [f32; 3]) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let mut n = 0;
+        while n >= 0 {
+            let node = &self.nodes[n as usize];
+            let [x, y, z] = node.normal;
+            n = node.kids[usize::from(eye[0] * x + eye[1] * y + eye[2] * z < node.dist)];
+        }
+        let leaf = (-1 - n) as usize;
+        if self.from == Some(leaf) {
+            return;
+        }
+        self.from = Some(leaf);
+        self.seen.clear();
+        let offset = self.lists[leaf];
+        if leaf == 0 || offset < 0 || offset as usize >= self.vis.len() {
+            return;
+        }
+        let mut bytes = self.vis[offset as usize..].iter();
+        let mut seen = vec![false; self.lists.len()];
+        let mut at = 1;
+        while at < seen.len() {
+            match bytes.next() {
+                None => return,
+                Some(0) => match bytes.next() {
+                    None | Some(0) => return,
+                    Some(&run) => at += usize::from(run) * 8,
+                },
+                Some(&bits) => {
+                    for bit in 0..8 {
+                        if at < seen.len() {
+                            seen[at] = bits >> bit & 1 != 0;
+                        }
+                        at += 1;
+                    }
+                }
+            }
+        }
+        self.seen = seen;
+    }
+    pub fn sees(&self, middle: [f32; 3], half: [f32; 3]) -> bool {
+        if self.seen.is_empty() {
+            return true;
+        }
+        let mut open = vec![0i32];
+        // Shared children in a malformed tree must not multiply the work.
+        let mut visited = vec![false; self.nodes.len()];
+        while let Some(n) = open.pop() {
+            if n < 0 {
+                if self.seen[(-1 - n) as usize] {
+                    return true;
+                }
+                continue;
+            }
+            let i = n as usize;
+            if visited[i] {
+                continue;
+            }
+            visited[i] = true;
+            let node = &self.nodes[i];
+            let mut d = -node.dist;
+            let mut reach = 0.;
+            for a in 0..3 {
+                d += middle[a] * node.normal[a];
+                reach += half[a] * node.normal[a].abs();
+            }
+            if d >= -reach {
+                open.push(node.kids[0]);
+            }
+            if d <= reach {
+                open.push(node.kids[1]);
+            }
+        }
+        false
+    }
+}
+
 /// Loads a BSP29, BSP2, or 2PSB buffer into a GPU-agnostic [`BspWorld`].
 /// Half-Life BSP30 and malformed buffers return `None`.
 pub fn load_bsp_world(bsp: &[u8]) -> Option<BspWorld> {
@@ -159,15 +311,6 @@ pub fn load_bsp_world(bsp: &[u8]) -> Option<BspWorld> {
     if !wide && version != 29 {
         return None;
     }
-
-    let lump = |r: &mut Reader<'_>, i: usize| -> Option<(usize, usize)> {
-        let ofs = r.u32(4 + i * 8) as usize;
-        let len = r.u32(8 + i * 8) as usize;
-        if ofs > bsp.len() || len > bsp.len() - ofs {
-            return None;
-        }
-        Some((ofs, len))
-    };
 
     let lv = lump(&mut r, LUMP_VERTEXES)?;
     let le = lump(&mut r, LUMP_EDGES)?;

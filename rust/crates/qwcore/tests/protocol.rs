@@ -29,6 +29,11 @@ fn precache_lists_preserve_index_cursor_and_player_model() {
     let mut p = Parser::default();
     let events = run(&mut p, b"\x2d\x00progs/player.mdl\0next.mdl\0\0\x02").unwrap();
     assert_eq!(p.player_model, 1);
+    assert!(!p.all_models);
+    run(&mut p, b"\x2d\x02\0\0").unwrap();
+    assert!(p.all_models);
+    run(&mut p, b"\x2e\x00\0\x01").unwrap();
+    assert!(p.all_models);
     assert_eq!(p.models[2], b"next.mdl");
     assert_eq!(
         events,
@@ -215,4 +220,27 @@ fn full_serverinfo_replaces_keys_and_zext_matches_atoi_prefix() {
     p.set_serverinfo(b"\\*z_ext\\-1");
     assert_eq!(p.zext(), 511);
     assert!(!p.serverinfo.contains_key(b"hostname".as_slice()));
+}
+
+#[test]
+fn quake_names_keep_original_bytes_and_limit_team_nicks_before_stripping() {
+    use qwcore::proto::plain_name;
+    assert_eq!(plain_name(b"&cf00ti&cfffba&r"), b"tiba");
+    assert_eq!(plain_name(b"{ra} b&w &cx"), b"{ra} b&w &cx");
+    assert_eq!(plain_name(b"&cf00"), b"unnamed");
+    assert!(plain_name(b"").is_empty());
+    assert_eq!(plain_name(b"\xa6\xe3\xe6\xb0\xb0\xf4ib"), b"\xf4ib");
+    let mut p = Parser::default();
+    assert!(p.read_team_info(
+        br#"//tinfo 2 1 2 3 100 50 9 "&cf00abcdefghijklmnopqrstuvwxyz123" 1 2 3 4"#
+    ));
+    let team = p.team_info[2].as_ref().unwrap();
+    assert_eq!(team.nick, b"abcdefghijklmnopqrstuvwxyz1");
+    assert_eq!(team.counts, [1, 2, 3, 4]);
+    assert!(!p.read_team_info(br#"//tinfo 32 1 2 3 100 50 9 "bad""#));
+    let mut data = vec![11, 28, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    data.extend([0; 40]);
+    p.all_models = true;
+    run(&mut p, &data).unwrap();
+    assert!(!p.all_models && p.team_info[2].is_none());
 }

@@ -29,6 +29,8 @@ fn invalid(reason: &str) -> io::Error {
 }
 pub struct QwdReader<R: Read> {
     input: R,
+    pending: io::Cursor<Vec<u8>>,
+    wide: Option<bool>,
 }
 impl QwdReader<File> {
     pub fn open(path: impl AsRef<Path>) -> io::Result<Self> {
@@ -37,11 +39,16 @@ impl QwdReader<File> {
 }
 impl<R: Read> QwdReader<R> {
     pub fn new(input: R) -> Self {
-        Self { input }
+        Self {
+            input,
+            pending: io::Cursor::default(),
+            wide: None,
+        }
     }
     pub fn next_record(&mut self) -> io::Result<Option<Record>> {
+        let mut input = (&mut self.pending).chain(&mut self.input);
         let mut time = [0; 4];
-        if let Err(error) = self.input.read_exact(&mut time) {
+        if let Err(error) = input.read_exact(&mut time) {
             if error.kind() == io::ErrorKind::UnexpectedEof {
                 return Ok(None);
             }
@@ -52,11 +59,32 @@ impl<R: Read> QwdReader<R> {
             return Err(invalid("non-finite QWD time"));
         }
         let mut kind = [0];
-        self.input.read_exact(&mut kind)?;
+        input.read_exact(&mut kind)?;
         let kind = match kind[0] {
             0 => {
                 let mut bytes = [0; 36];
-                self.input.read_exact(&mut bytes)?;
+                input.read_exact(&mut bytes)?;
+                // Probe only the first command. Keep the next header even for non-seekable readers.
+                if self.wide.is_none() {
+                    let mut ahead = Vec::new();
+                    input.take(9).read_to_end(&mut ahead)?;
+                    let header = |data: &[u8]| {
+                        let [a, b, c, d, kind, ..] = data else {
+                            return false;
+                        };
+                        let when = f32::from_le_bytes([*a, *b, *c, *d]);
+                        *kind <= 2 && when >= time - 1. && when < time + 60.
+                    };
+                    let wide = !header(&ahead) && ahead.get(4..).is_some_and(header);
+                    self.wide = Some(wide);
+                    self.pending = io::Cursor::new(ahead);
+                }
+                if self.wide == Some(true) {
+                    bytes.copy_within(28..36, 24);
+                    (&mut self.pending)
+                        .chain(&mut self.input)
+                        .read_exact(&mut bytes[32..])?;
+                }
                 let mut r = Reader::new(&bytes);
                 let msec = r.u8().map_err(|e| invalid(&e.to_string()))?;
                 r.take(3).map_err(|e| invalid(&e.to_string()))?;
@@ -69,6 +97,7 @@ impl<R: Read> QwdReader<R> {
                         up: r.s16()?,
                         buttons: r.u8()?,
                         impulse: r.u8()?,
+                        ..Usercmd::default()
                     };
                     Ok(Kind::Command {
                         msec,
@@ -80,18 +109,18 @@ impl<R: Read> QwdReader<R> {
             }
             1 => {
                 let mut len = [0; 4];
-                self.input.read_exact(&mut len)?;
+                input.read_exact(&mut len)?;
                 let len = i32::from_le_bytes(len);
                 if !(0..=65536).contains(&len) {
                     return Err(invalid("bad dem_read length"));
                 }
                 let mut data = vec![0; len as usize];
-                self.input.read_exact(&mut data)?;
+                input.read_exact(&mut data)?;
                 Kind::Packet(data)
             }
             2 => {
                 let mut bytes = [0; 8];
-                self.input.read_exact(&mut bytes)?;
+                input.read_exact(&mut bytes)?;
                 let mut r = Reader::new(&bytes);
                 let outgoing = r.s32().map_err(|e| invalid(&e.to_string()))?;
                 let incoming = r.s32().map_err(|e| invalid(&e.to_string()))?;

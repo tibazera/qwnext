@@ -8,6 +8,22 @@ use std::path::{Component, Path, PathBuf};
 
 use crate::proto::checksum::block_checksum;
 
+/// Windows falls back to Latin-1 for paths from old configs. Unix accepts raw bytes.
+pub fn utf8_path(bytes: &[u8]) -> PathBuf {
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        PathBuf::from(std::ffi::OsStr::from_bytes(bytes))
+    }
+    #[cfg(not(unix))]
+    {
+        match std::str::from_utf8(bytes) {
+            Ok(s) => PathBuf::from(s),
+            Err(_) => PathBuf::from(bytes.iter().copied().map(char::from).collect::<String>()),
+        }
+    }
+}
+
 /// What is ours in the Quake folder: textures, models, configs.
 /// Searched after the mod of the server and before `qw`.
 pub const OWN_FOLDER: &str = "qwnext";
@@ -24,7 +40,7 @@ pub struct ArtPack {
 }
 
 /// Optional art release packs matching `src/fs/vfs.h`.
-pub const ART_PACKS: [ArtPack; 2] = [
+pub const ART_PACKS: [ArtPack; 3] = [
     ArtPack {
         name: "qwnext-arte.zip",
         size: 767_822_623,
@@ -34,6 +50,11 @@ pub const ART_PACKS: [ArtPack; 2] = [
         name: "qwnext-texturas.zip",
         size: 1_802_566_933,
         sha256: "957a85a4358e455c7e09b2f69bb17d7b0bb96cfef847bc3ec969b290f608f523",
+    },
+    ArtPack {
+        name: "qwnext-complementos-r1.zip",
+        size: 868_330_197,
+        sha256: "0fd39f453b9a7c56a793797d296fc4652ffa5bb3b9f8276a65019e8c0c41f110",
     },
 ];
 

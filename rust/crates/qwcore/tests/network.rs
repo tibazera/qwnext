@@ -220,3 +220,12 @@ fn unknown_proxy_defaults_and_manual_qtv_addresses_are_safe() {
     };
     assert!(QtvStream::connect(address, "name".into(), String::new()).is_err());
 }
+
+#[test]
+fn status_strips_color_codes_after_spectator_prefix() {
+    let mut info = ServerInfo::default();
+    assert!(parse_status_reply(b"\xff\xff\xff\xffn\\hostname\\local\\maxclients\\4\n1 12 10 15 \"&cf00ti&rba\" \"skin\" 4 13\n2 S 5 20 \"\\s\\&cf00\" \"skin\" 0 0\n",&mut info));
+    assert_eq!(info.people[0].name, "tiba");
+    assert!(info.people[1].spectator);
+    assert_eq!(info.people[1].name, "unnamed");
+}
