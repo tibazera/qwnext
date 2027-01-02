@@ -34,17 +34,17 @@ Uma pessoa mantém uma etapa ativa por vez. Se ficar impedida, registre `Bloquea
 | 08 | Colisão e movimento | 03, 04 | Concluída | @tibazera | 8 testes, 1.818.895 linhas C++ × Rust iguais bit a bit em 175 mapas |
 | 09 | VM QuakeC e validação | 03, 04 | Concluída | @tibazera (com Codex) | Integrada em `rust`; 252 comparações iguais ao C++ |
 | 10 | Predição, usercmd e reconciliação | 06, 08 | Concluída | @tibazera | Implementação direta em `rust`; 41.514 linhas iguais ao C++ |
-| 11 | Backend Vulkan e recursos GPU | 01, 02 | Em andamento | @tibazera | Implementação direta em `rust` |
-| 12 | Janela, input, áudio e frame pacing | 01, 02 | Livre | — | — |
+| 11 | Backend Vulkan e recursos GPU | 01, 02 | Em andamento | @tibazera | Integrada em `rust` (`ae1b421`); falta o CI confirmar a janela |
+| 12 | Janela, input, áudio e frame pacing | 01, 02 | Em andamento | @tibazera | Implementação direta em `rust` |
 | 13 | Cena, mundo, modelos e materiais | 04, 11 | Livre | — | — |
 | 14 | Backend de interface e fontes | 05, 11, 12 | Livre | — | — |
 | 15 | CSQC: builtins e integração do cliente | 09, 13 | Livre | — | — |
 | 16 | Iluminação, efeitos e pós-processamento | 13 | Livre | — | — |
 | 17 | Telas, HUDs, temas e minimapa | 07, 14 | Livre | — | — |
 | 18 | Recursos de jogo, transmissão e Speed Jump | 07, 10, 17 | Livre | — | — |
-| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Livre | — | — |
+| 19 | Servidor: host, rede, snapshots e VM | 06, 08, 09 | Em andamento | @tibazera (com Codex) | `rust-etapa-19-tiago` |
 | 20 | Jogo local, regras KTX e bots | 19 | Livre | — | — |
-| 21 | Downloads, arte e atualização | 04, 06 | Livre | — | — |
+| 21 | Downloads, arte e atualização | 04, 06 | Em andamento | @tibazera (com Codex) | `rust-etapa-21-tiago` |
 | 22 | Pacotes e instaladores Windows/Linux | 12, 21 | Livre | — | — |
 | 23 | Paridade completa e preparação de release | 07, 10, 15, 16, 18, 20, 22 | Livre | — | — |
 
