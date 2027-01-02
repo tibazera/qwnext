@@ -170,6 +170,15 @@ def jade():  # for maps with little light, so all of it is pale: jade in black l
     return dict(palace(), field=MAT("jd_jade", 1, 1.08, (1, 1, .97), 1.1), base=MAT("jd_black", 1, 2), deep=MAT("jd_verm", 1, 1.25), floor=MAT("jd_basalt", 1, 1.9, (.96, 1, 1.04)), dark=MAT("jd_black", 1, 2), gold=MAT("mt_gold", 1, 1.1))
 
 
+def pavilion():  # ivory between black lacquer, red pillars, a ceiling of jade: the rooms over the lava
+    return dict(jade(), field=MAT("mb_cream", .5, .98, (1.03, .97, .86), 1, True, .5), deep=MAT("jd_jade", 1, 1, (1, 1, .97), 1.1), red=MAT("jd_verm", 1, .9))
+
+
+def castle():  # walls of jade stone with a course of ivory, glazed roofs, red columns; its lamps are strong, so all of it is deeper
+    return dict(jade(), field=MAT("jd_jade", 1, .62, (1, 1, .97), 1.1), rose=MAT("mb_cream", .5, .64, (1.03, .98, .88), .9, True, .5), red=MAT("jd_verm", 1, .85), roof=MAT("jd_jade", 1, .55, (.55, 1, .85), 1.5),
+                floor=MAT("jd_basalt", 1, 1.7, (.96, 1, 1.04)), gold=MAT("mt_gold", 1, .8), deep=MAT("jd_verm", 1, .85))
+
+
 def wall(w, h, P, band=True, base=True, seed=1, panel=None):
     t = Tex(w, h).blocks(P["field"], 0, h, seed=seed)
     if band: t.waves(1, 14, P["band"], P["gold"]).line(0, P["gold"]).line(15, P["gold"])
@@ -305,7 +314,95 @@ def dm6(P):
                 metal4_4=Tex(64, 64).fill(P["field"]).fret(27, P["base"], P["gold"]).line(26, P["gold"]).line(37, P["gold"]), ground1_5=basalt(P, None), cop1_7=slab(64, 64, P, "base", "gold", inset=3, star=18), **{"*teleport": Tex(64, 64).fill(MAT("#undertow", 1, 1, (.8, 1.1, .75)))})
 
 
-MAPS = dict(dm6=(jade, dm6), aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
+def dm4(P):
+    panel = screen(64, 64, P)
+    return dict(mmetal1_3=panel, metal1_3=panel, cop1_2=basalt(P, "deep"), metal1_6=screen(64, 64, dict(P, field=P["deep"])), metal1_4=slab(64, 64, P, "base", "gold", inset=1.25).corners(4, 4, 56, 56, P["gold"]), metal6_1=pillar(32, 64, P), metal6_2=pillar(32, 64, P),
+                light3_7=lamp(32, 32, P), cop1_7=slab(64, 64, P, "red", "gold", inset=3, star=18), cop3_4=slab(64, 64, P, "base", "gold", inset=3, star=18), z_exit=slab(32, 32, P, "red", "gold", inset=2, star=9), metal5_8=slab(32, 48, P, "red", "gold", inset=2, star=9),
+                **{"*teleport": Tex(64, 64).fill(MAT("#undertow", 1, 1, (.8, 1.1, .75)))})
+
+
+def pillar(w, h, P):  # red lacquer, a key of gold at the foot
+    t = Tex(w, h).fill(P["red"])
+    return t.fret(h - 12, P["base"], P["gold"]).line(h - 13, P["gold"]).line(h - 2, P["gold"])
+
+
+def column(w, h, P):  # a round shaft of red lacquer
+    t = Tex(w, h).fill(P["red"]); x = (np.arange(w * U) + .5) / (w * U)
+    t.a *= (.55 + .6 * np.sin(np.pi * x) ** .8)[None, :, None]
+    return t
+
+
+def twice(t):  # a pattern of 64 for a picture of 128
+    x = Tex(t.w * 2, t.h * 2); x.a = np.tile(t.a, (2, 2, 1)); return x
+
+
+def ashlar(w, h, P, seed=1):  # every fourth course is of ivory
+    t = Tex(w, h).blocks(P["field"], 0, h, seed=seed)
+    for y in range(16, h, 64): t.blocks(P["rose"], y, min(16, h - y), seed=seed + 50)
+    return t
+
+
+def cornice(w, h, P, seed=1):  # the key runs along the top of the wall
+    return ashlar(w, h, P, seed).fret(1, P["base"], P["gold"]).line(0, P["gold"]).line(11, P["gold"])
+
+
+def roof(w, h, P):  # glazed tiles in rows, each row throwing a shadow on the next
+    t = Tex(w, h).fill(P["roof"]); yy, xx = np.mgrid[0:h * U, 0:w * U] / U
+    t.a *= ((.5 + .62 * np.abs(np.sin(np.pi * xx / 8)) ** .7) * (.62 + .5 * ((yy % 16) / 16) ** .6))[..., None]
+    for y in range(0, h, 16): t.a[y * U:y * U + 5] *= .45
+    return t
+
+
+def banner(w, h, P, behind=None):  # our own colors: red lacquer, a gold star, a fringe
+    t = behind or Tex(w, h).fill(P["base"]); m = 16 if behind else 0
+    t.fill(P["red"], m, m, w - 2 * m, h - 2 * m).rim(m + 2, m + 2, w - 2 * m - 4, h - 2 * m - 4, P["gold"], 1.25).corners(m + 5, m + 5, w - 2 * m - 10, h - 2 * m - 10, P["gold"], 1)
+    return t.star(w / 2, h / 2, (min(w, h) - 2 * m) * .3, P["gold"])
+
+
+def rosette(P):  # a round window of jade glass
+    t = ashlar(128, 128, P, 5); n = 128 * U; yy, xx = np.mgrid[0:n, 0:n] / U - 64; d = np.hypot(xx, yy); a = np.arctan2(yy, xx)
+    gold = Tex(128, 128).fill(P["gold"]).a; g = Tex(128, 128)
+    t.a[d < 58] = gold[d < 58]; glass = np.float32([110, 200, 165]) * (1.05 - d / 110)[..., None]
+    bars = (np.abs(d - 38) < 1) | (np.abs(np.sin(a * 6)) * d / 6 < .9) | (d < 20)
+    k = (d < 54) & ~bars
+    t.a[k] = glass[k]; g.a[k] = glass[k] * .6
+    return t.star(64, 64, 20, P["gold"]), g
+
+
+def carpet(P):
+    return slab(128, 128, P, "red", "base", inset=6).corners(12, 12, 104, 104, P["gold"], 1.5).star(64, 64, 26, P["gold"])
+
+
+def gate(w, h, P, seed):  # a door in the wall
+    t = ashlar(w, h, P, seed); d = door(w - 32, h - 40, dict(P, base=P["red"]))
+    t.fill(P["base"], 12, 36, w - 24, h - 36).rim(12, 36, w - 24, h - 36, P["gold"], 1)
+    t.a[40 * U:, 16 * U:(w - 16) * U] = d.a
+    return t
+
+
+def pane(w, h, P, seed, *box):  # a window in the wall
+    t, g = ashlar(w, h, P, seed), Tex(w, h); x, y, pw, ph = box; a, b = window(pw, ph, P); at = slice(y * U, (y + ph) * U), slice(x * U, (x + pw) * U)
+    t.a[at], g.a[at] = a.a, b.a
+    return t, g
+
+
+def schloss(P):
+    paving, hall, beams, garden = twice(basalt(P)), twice(basalt(P, "deep")), twice(screen(64, 64, P)), twice(octagons(dict(P, dark=P["field"])))
+    t = {n: ashlar(128, 128, P, i) for i, n in enumerate("102 072 073 026 104".split(), 1)}
+    t.update({n: paving for n in "114 115 153 089 143 113 046 090 065 110".split()}, **{n: hall for n in "142 003 086 169".split()}, **{n: garden for n in "148 148b 141".split()})
+    t.update({"101": cornice(128, 128, P, 3), "163": roof(128, 128, P), "158": twice(lattice(P)), "004": beams, "001": beams, "128": beams, "117": slab(64, 64, P, "rose", "base", inset=1.5), "093": stones(dict(P, field=P["rose"]), 9), "170": slab(64, 64, P, "base", "gold", inset=1.25)})
+    for n in ("103", "096"): t[n] = ashlar(128, 128, P, 12).fill(P["rose"], 0, 0, 12, 128).fill(P["rose"], 116, 0, 12, 128).edge(0, 0, 12, 128, True, .5).edge(116, 0, 12, 128, True, .5)
+    for n in ("071", "088", "121", "066"): t[n] = cornice(128, 64, P, 14)
+    for n, w, h in (("134", 32, 128), ("135", 32, 256), ("133", 16, 128)): t[n] = column(w, h, P)
+    for n in ("154", "059", "078"): t[n] = pillar(32, 128, P)
+    t.update({"094": Tex(64, 128).blocks(P["rose"], 0, 128, seed=15), "166": ashlar(128, 192, P, 16), "107": banner(128, 128, P, ashlar(128, 128, P, 17)), "138": banner(128, 128, P, ashlar(128, 128, P, 18)), "016": banner(128, 128, P), "019": banner(128, 128, P), "017": banner(64, 128, P), "040": banner(64, 96, P), "020": banner(64, 128, P),
+              "069": pane(128, 256, P, 19, 16, 16, 96, 240), "157": pane(128, 256, P, 19, 16, 16, 96, 240), "125": pane(64, 256, P, 20, 8, 80, 48, 176), "164": pane(320, 112, P, 21, 136, 16, 48, 80), "155": rosette(P), "156": rosette(P), "049": carpet(P), "050": carpet(P),
+              "147": gate(128, 192, P, 22), "030": gate(128, 192, P, 22), "160": gate(128, 256, P, 23), "061": gate(128, 256, P, 23), "063": slab(64, 128, P, "rose", "base", inset=3, star=20), "167": slab(64, 112, P, "red", "gold", inset=2), "168": slab(48, 48, P, "red", "gold", inset=2, star=14),
+              "161": lamp(32, 32, P), "162": Tex(32, 32).fill(P["base"]), "048": strip(128, 16, P), "*teleport": Tex(64, 64).fill(MAT("#undertow", 1, 1, (.8, 1.1, .75)))})
+    return t
+
+
+MAPS = dict(dm4=(pavilion, dm4), schloss=(castle, schloss), dm6=(jade, dm6), aerowalk=(palace, aerowalk), ztndm3=(south, ztndm3), e1m2=(keep, e1m2))
 
 
 def main():
