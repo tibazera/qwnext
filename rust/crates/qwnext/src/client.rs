@@ -348,6 +348,9 @@ impl Client {
             password: config.text("password").to_owned(),
             info: info.collect(),
             rate: config.int("rate").clamp(2500, 100_000) as u32,
+            csqc: config.is_on("cl_csqc"),
+            ezcsqc: config.is_on("cl_pext_ezcsqc"),
+            settings: Arc::new(config.clone()),
             ..Default::default()
         };
         self.last = Some((server.to_owned(), watch));
@@ -715,6 +718,7 @@ impl Client {
                 shell: &mut self.shell,
                 hud: &mut self.hud,
                 sound: &mut self.sound,
+                menu: self.menu.is_open(),
             };
             ended = game.advance(&input, past.into(), &mut tools, r).err();
         }
@@ -808,6 +812,7 @@ impl Client {
                 shell: &mut self.shell,
                 hud: &mut self.hud,
                 sound: &mut self.sound,
+                menu: self.menu.is_open(),
             };
             if !self.menu.is_open() {
                 game.overlay(ui, &mut tools, &self.palette);

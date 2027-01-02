@@ -2,6 +2,7 @@
 //! hundreds: [`Motion`] gives every player and entity a place on every frame, and [`OwnView`] our own player, ahead of the
 //! server instead of behind it. See `docs/modulos/client.md`, "Movimento".
 
+use super::config::Config;
 use super::predict::{Pending, Predictor, Solids, command, movevars, slot, solids, state};
 use super::scene::{is_current, newest_players};
 use crate::proto::consts::*;
@@ -20,6 +21,58 @@ const SNAP_SPEED: f64 = 3000.0;
 
 fn fade(age: f64) -> f32 {
     (-age / FADE).exp() as f32
+}
+
+/// How far ahead of the news the other players are drawn while playing, and how the error of that is taken back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ahead {
+    /// `cl_predict_players`; off: they are a packet late too.
+    pub players: bool,
+    /// `cl_predict_half`: only half of the way.
+    pub half: bool,
+    /// `cl_predict_scale`: less of it for who is slower than a run.
+    pub scale: bool,
+    /// `cl_predict_lerp`: 0 at once, 1 evenly, 2 fast and then slowly.
+    pub lerp: i32,
+    /// `_cl_predict_lerp_time`, in seconds.
+    pub lerp_time: f64,
+    /// `cl_nolerp`: everything just where the newest packet has it.
+    pub raw: bool,
+}
+
+impl Default for Ahead {
+    fn default() -> Self {
+        Ahead {
+            players: true,
+            half: false,
+            scale: false,
+            lerp: 2,
+            lerp_time: FADE,
+            raw: false,
+        }
+    }
+}
+
+impl Ahead {
+    pub fn of(c: &Config) -> Ahead {
+        Ahead {
+            players: c.is_on("cl_predict_players"),
+            half: c.is_on("cl_predict_half"),
+            scale: c.is_on("cl_predict_scale"),
+            lerp: c.int("cl_predict_lerp"),
+            lerp_time: f64::from(c.number("_cl_predict_lerp_time")) / 1000.0,
+            raw: c.is_on("cl_nolerp"),
+        }
+    }
+
+    fn fade(&self, age: f64) -> f32 {
+        match self.lerp {
+            _ if self.lerp_time <= 0.0 => 0.0,
+            0 => 0.0,
+            1 => (1.0 - age / self.lerp_time).max(0.0) as f32,
+            _ => (-age / self.lerp_time).exp() as f32,
+        }
+    }
 }
 
 /// The short way round.
@@ -94,6 +147,11 @@ pub struct Motion {
     offset: f64,
     /// Seconds between packets.
     step: f64,
+    /// The other players are guessed ahead.
+    guesses: bool,
+    pub ahead: Ahead,
+    /// What a module of the server moves itself: no packet has it, and players stand on it.
+    pub lifts: Vec<Physent>,
 }
 
 impl Default for Motion {
@@ -110,6 +168,9 @@ impl Default for Motion {
             packet: 0.0,
             offset: 0.0,
             step: 0.013,
+            guesses: false,
+            ahead: Ahead::default(),
+            lifts: Vec::new(),
         }
     }
 }
@@ -126,11 +187,14 @@ impl Motion {
         if p.servercount != self.servercount || now < self.now || now - self.now > 1.0 {
             *self = Motion {
                 servercount: p.servercount,
+                ahead: self.ahead,
+                lifts: std::mem::take(&mut self.lifts),
                 ..Default::default()
             };
         }
         self.now = now;
         self.own = None;
+        self.guesses = playing && self.ahead.players;
         let players = newest_players(p);
         let newest = players.max(p.valid_sequence);
         // a packet with only text or sounds says nothing here
@@ -147,7 +211,7 @@ impl Motion {
         playing: bool,
         map: Option<&Collision>,
     ) {
-        let old_fade = fade(self.now - self.taken);
+        let old_fades = [self.fade_of(0), self.fade_of(MAX_CLIENTS)];
         // When the packet was due: one every step, pulled a little towards each arrival. Taken as they come, the jitter of the
         // network would look like things speeding up and slowing down.
         // The records of an MVD have the clock of the server on them, and our numbers.
@@ -187,26 +251,36 @@ impl Motion {
         // MVDSV puts the others 1/77 s after the newest packet we had when we shot, 20 ms with a ping from 20 ms up. That
         // packet is half an interval old on average.
         let near = p.players[p.playernum].ping < 20;
+        let maxspeed = movevars(p).maxspeed;
         let ahead = if near { 1.0 / 77.0 } else { 0.02 } - self.step / 2.0;
         let mut blocks = None;
         for (j, s) in p.player_states.iter().enumerate() {
             if s.sequence == 0 || s.sequence != players {
                 continue;
             }
-            let guess = playing && j != p.playernum;
+            let guess = self.guesses && j != p.playernum;
+            // Only the lead gets shorter: with less of the time since the packet too, they would tremble at every packet.
+            let mut lead = ahead;
+            if lead > 0.0 && self.ahead.half {
+                lead *= 0.5;
+            }
+            if lead > 0.0 && self.ahead.scale && maxspeed > 0.0 {
+                let speed: f32 = s.velocity.iter().map(|v| v.abs()).sum();
+                lead *= f64::from((speed / maxspeed).min(1.0));
+            }
             let sample = Sample {
                 model: 0,
                 // how long before this packet the server ran the last command of that player
                 stamp: self.packet - f64::from(s.msec) * 0.001,
                 shift: 0.0,
-                late: if guess { -ahead } else { self.step },
+                late: if guess { -lead } else { self.step },
                 at: Pose {
                     origin: s.origin,
                     angles: s.viewangles,
                 },
                 guess: guess.then_some((s, map)),
             };
-            self.sample(p, j, sample, old_fade, &mut blocks);
+            self.sample(p, j, sample, old_fades[0], &mut blocks);
         }
         let plain = p.frames[slot(p.valid_sequence)].entities.iter();
         let plain = plain
@@ -229,7 +303,8 @@ impl Motion {
                 at: Pose { origin, angles },
                 guess: None,
             };
-            self.sample(p, MAX_CLIENTS + number, sample, old_fade, &mut blocks);
+            let index = MAX_CLIENTS + number;
+            self.sample(p, index, sample, old_fades[1], &mut blocks);
         }
     }
 
@@ -284,7 +359,11 @@ impl Motion {
             && !p.paused
         {
             // far enough for the next packet to be lost
-            let blocks = blocks.get_or_insert_with(|| solids(p));
+            let blocks = blocks.get_or_insert_with(|| {
+                let mut blocks = solids(p);
+                blocks.ents.extend(&self.lifts);
+                blocks
+            });
             let leg = ((self.packet - t.time - t.late + 2.0 * self.step) / 2.0).clamp(0.01, 0.05);
             let leg = leg as f32;
             let [forward, side, up] = player.movement;
@@ -338,11 +417,21 @@ impl Motion {
         }
     }
 
+    /// What is left of the corrections of this track.
+    fn fade_of(&self, index: usize) -> f32 {
+        let age = self.now - self.taken;
+        if self.guesses && index < MAX_CLIENTS {
+            self.ahead.fade(age)
+        } else {
+            fade(age)
+        }
+    }
+
     /// One that the newest packet did not bring is where its state says.
     fn shown(&self, index: usize, state: Pose) -> Pose {
         match self.tracks.get(index) {
-            Some(t) if self.packets != 0 && t.packet == self.packets => {
-                self.at(t, fade(self.now - self.taken))
+            Some(t) if self.packets != 0 && t.packet == self.packets && !self.ahead.raw => {
+                self.at(t, self.fade_of(index))
             }
             _ => state,
         }
@@ -417,6 +506,40 @@ impl Stairs {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OwnSettings {
+    /// `cl_nopred 0`; off: just where the server has us.
+    pub predict: bool,
+    /// `cl_predict_smoothview`: how slowly a correction fades, up to 2; 0: at once.
+    pub smooth: f32,
+}
+
+impl Default for OwnSettings {
+    fn default() -> Self {
+        OwnSettings {
+            predict: true,
+            smooth: 1.0,
+        }
+    }
+}
+
+impl OwnSettings {
+    pub fn of(c: &Config) -> OwnSettings {
+        OwnSettings {
+            predict: !c.is_on("cl_nopred"),
+            smooth: c.number("cl_predict_smoothview"),
+        }
+    }
+
+    fn fade(&self, age: f64) -> f32 {
+        if self.smooth < 0.1 {
+            0.0
+        } else {
+            fade(age / f64::from(self.smooth.min(2.0)))
+        }
+    }
+}
+
 /// After every command sent, and what of the news it was worked out from.
 struct Base {
     state: State,
@@ -435,6 +558,7 @@ pub struct OwnView {
     pub onground: bool,
     /// 3 = the eyes are under it, 2 = the waist.
     pub waterlevel: u8,
+    pub settings: OwnSettings,
     base: Option<Base>,
     predictor: Predictor,
     last: f64,
@@ -446,6 +570,11 @@ pub struct OwnView {
 }
 
 impl OwnView {
+    /// What the stairs take off the height of `origin`.
+    pub fn crouch(&self) -> f32 {
+        self.stairs.crouch
+    }
+
     /// After [`Motion::frame`]. `since` is how long ago the last command left. Holds still while the server is paused.
     pub fn frame(
         &mut self,
@@ -456,6 +585,17 @@ impl OwnView {
         m: &Motion,
     ) {
         if p.paused && self.base.is_some() {
+            return;
+        }
+        if !self.settings.predict {
+            let mut s = state(p, &p.player_states[p.playernum]);
+            (self.origin, self.velocity) = (s.origin, s.velocity);
+            // for the ground and the water
+            let still = command(&Usercmd::default(), 1.0);
+            player_move(map, &solids(p).ents, &movevars(p), &still, &mut s);
+            (self.onground, self.waterlevel) = (s.onground, s.waterlevel);
+            self.base = None;
+            self.stairs = Stairs::at(self.origin[2]);
             return;
         }
         let now = m.now();
@@ -519,7 +659,7 @@ impl OwnView {
             let before = old.as_ref().unwrap_or(base);
             let there = play(before);
             let (ride, _) = lift(before, was_on, m);
-            let left = fade(now - self.error_at);
+            let left = self.settings.fade(now - self.error_at);
             for k in 0..3 {
                 let gap = there.origin[k] + ride[k] - at[k];
                 self.error[k] = self.error[k] * left + gap;
@@ -540,14 +680,11 @@ impl OwnView {
         }
         self.ground = ground.map(|n| (n, height));
         if jumped {
-            self.stairs = Stairs {
-                z: at[2],
-                crouch: 0.0,
-            };
+            self.stairs = Stairs::at(at[2]);
         }
         self.onground = s.onground;
         self.waterlevel = s.waterlevel;
-        let left = fade(now - self.error_at);
+        let left = self.settings.fade(now - self.error_at);
         self.origin = [0, 1, 2].map(|k| at[k] + self.error[k] * left);
         self.origin[2] += self.stairs.step(at[2], s.onground, dt);
     }

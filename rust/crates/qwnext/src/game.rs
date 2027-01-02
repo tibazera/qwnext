@@ -6,6 +6,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use qwcore::client::camera::Camera;
+use qwcore::client::live::game::Eyes;
 use qwcore::client::live::{NetTimes, Print, Session};
 use qwcore::client::look::Look;
 use qwcore::client::motion::{Motion, OwnView, Pose};
@@ -31,6 +32,7 @@ use qwsound::{Ears, Sound};
 use crate::Failure;
 use crate::assets::{Loaded, Stage, load};
 use crate::hud::{Hud, View};
+use crate::predicted::{self, Predicted};
 use crate::ui::Ui;
 
 /// Packets read for one frame: more are left for the next.
@@ -53,6 +55,8 @@ pub struct Tools<'a> {
     pub shell: &'a mut Shell,
     pub hud: &'a mut Hud,
     pub sound: &'a mut Sound,
+    /// Something of the program is open over the game.
+    pub menu: bool,
 }
 
 /// What was made of the last frame, to be drawn.
@@ -128,6 +132,7 @@ pub struct Game {
     map: Option<i32>,
     motion: Motion,
     own: OwnView,
+    predicted: Predicted,
     particles: Particles,
     /// Where we look.
     angles: [f32; 3],
@@ -176,6 +181,7 @@ impl Game {
             map: None,
             motion: Motion::default(),
             own: OwnView::default(),
+            predicted: Predicted::default(),
             particles: Particles::default(),
             angles: [0.0; 3],
             turns: 0,
@@ -428,7 +434,9 @@ impl Game {
             }
         }
         let now = self.source.now();
-        let Tools { shell, hud, sound } = tools;
+        let Tools {
+            shell, hud, sound, ..
+        } = tools;
         for print in self.source.take_prints() {
             shell.console.print(print.raw.trim_end_matches('\n'));
             hud.print(&print, self.source.parser(), &shell.config, now);
@@ -566,6 +574,9 @@ impl Game {
         let Some(stage) = &mut self.stage else {
             return Ok(());
         };
+        let config = &tools.shell.config;
+        self.predicted
+            .settle(config, &mut self.motion, &mut self.own);
         let p = self.source.parser();
         let look = self.look.allowed(p);
         r.set_look(&look);
@@ -588,8 +599,24 @@ impl Game {
             self.motion.place(me, at);
             track = Some(me);
         }
+        let mut view = Default::default();
+        if let Source::Live(session) = &mut self.source {
+            let eyes = Eyes {
+                origin: if playing { self.own.origin } else { self.eye },
+                velocity: self.own.velocity,
+                onground: playing && self.own.onground,
+                angles: self.angles,
+                track,
+                size: r.size().map(|n| n as f32),
+                in_game: !tools.menu,
+            };
+            let (motion, own) = (&mut self.motion, &mut self.own);
+            view = self.predicted.show(session, config, motion, own, eyes);
+        }
+        let p = self.source.parser();
         let hulls = Some(&stage.hulls);
         let mut scene = build(p, &self.motion, track, hulls, &stage.vwep, &look);
+        predicted::add(&view, &mut scene, &look, &mut self.particles, now);
         let mut angles = self.angles;
         if p.intermission {
             (self.eye, angles) = (p.intermission_origin, p.intermission_angles);
@@ -598,18 +625,28 @@ impl Game {
             if !playing {
                 self.angles = angles; // the camera that flies goes on from there
             }
-            let weapon = usize::try_from(p.stats[2]).ok();
+            if playing && view.drawn && view.turned {
+                angles = view.angles;
+            }
+            let (weapon, frame) = match view.weapon {
+                Some((weapon, frame)) => (weapon, frame),
+                None => (p.stats[2], p.player_states[whose].weaponframe),
+            };
+            let weapon = usize::try_from(weapon).ok();
             let weapon = weapon.and_then(|w| p.models.get(w));
-            if let Some(model) = weapon.filter(|_| p.stats[0] > 0) {
+            if let Some(model) =
+                weapon.filter(|_| p.stats[0] > 0 && (!view.drawn || view.engine_weapon))
+            {
                 scene.entities.push(Entity {
                     who: Who::Hand,
                     model: model.clone(),
-                    frame: p.player_states[whose].weaponframe,
+                    frame,
                     origin: self.eye,
                     angles: [-angles[0], angles[1], angles[2]],
                     ..Default::default()
                 });
             }
+            predicted::hands(&view, &mut scene, self.eye, angles);
         } else if !playing && track.is_none() {
             let command = Command {
                 angles,
@@ -622,6 +659,7 @@ impl Game {
             spectator_move(&movevars(p), &command, &mut self.eye, &mut self.speed);
         }
         // the pickups among them are how the teammates' messages know what was taken
+        let seen = self.sounds;
         let new = (p.sound_event_count - self.sounds).min(p.sound_events.len() as u64);
         self.sounds = p.sound_event_count;
         let new = p.sound_events.range(p.sound_events.len() - new as usize..);
@@ -636,6 +674,13 @@ impl Game {
             angles,
             own: scene.tracked,
         };
+        if let Source::Live(session) = &mut self.source
+            && session.has_game()
+        {
+            self.predicted
+                .sounds(session, seen, tools.sound, stage.files());
+        }
+        let p = self.source.parser();
         tools.sound.frame(p, Some(&stage.hulls), &ears, now);
         stage.light(&p.lightstyles, now, &look, r);
         self.particles.frame(p, now, &look);
@@ -644,7 +689,7 @@ impl Game {
         let shell = &mut *tools.shell;
         shell.state.in_water = playing && self.own.waterlevel >= 2;
         if playing {
-            let own = self.own.origin;
+            let own = self.motion.player(me, &p.player_states[me]).origin;
             let events = shell.team.frame(
                 &shell.config,
                 p,

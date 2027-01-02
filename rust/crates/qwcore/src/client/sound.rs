@@ -6,6 +6,7 @@ mod wav;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use super::gameside::Noise;
 use crate::fs::Vfs;
 use crate::proto::svc::{Parser, Sound};
 use crate::world::Vec3;
@@ -139,6 +140,8 @@ pub struct Heard {
     statics: Option<usize>,
     dice: Dice,
     last: f64,
+    /// Events of the server that a client-side game played already, by their number.
+    left_out: Vec<u64>,
     /// How many were started, and how many could not be.
     pub started: u64,
     pub missing: u64,
@@ -152,6 +155,7 @@ impl Default for Heard {
             statics: None,
             dice: Dice(1),
             last: 0.0,
+            left_out: Vec::new(),
             started: 0,
             missing: 0,
         }
@@ -177,6 +181,32 @@ impl Heard {
     /// Forgets the events that were not heard yet: after a jump in a recording.
     pub fn skip(&mut self, p: &Parser) {
         self.seen = [p.sound_event_count, p.temp_event_count];
+    }
+
+    /// The event with this number, by the count of the parser, is not to be heard.
+    pub fn leave_out(&mut self, number: u64) {
+        self.left_out.push(number);
+    }
+
+    /// One of a client-side game, like those of the server. `false` when it is not in the bank.
+    pub fn make(&mut self, mixer: &mut Mixer, noise: &Noise) -> bool {
+        let channel = noise.channel.clamp(0, 255) as u8;
+        if noise.name.is_empty() {
+            mixer.stop(noise.entity, channel);
+            return true;
+        }
+        let numbers = noise.at.iter().chain([&noise.volume, &noise.attenuation]);
+        if !numbers.into_iter().all(|x| x.is_finite()) {
+            return true;
+        }
+        let source = Source {
+            entity: noise.entity,
+            channel,
+            volume: noise.volume.clamp(0.0, 1.0),
+            attenuation: noise.attenuation.max(0.0),
+            at: noise.at,
+        };
+        self.play(mixer, &noise.name, source)
     }
 
     /// `stopsound`: the sounds of the map come back.
@@ -238,7 +268,12 @@ impl Heard {
             mixer.set_statics(known);
         }
         let new = take_new(&mut self.seen[0], p.sound_event_count, p.sound_events.len());
-        for e in p.sound_events.range(p.sound_events.len() - new..) {
+        let left_out = std::mem::take(&mut self.left_out);
+        let numbers = p.sound_event_count - new as u64..;
+        for (number, e) in numbers.zip(p.sound_events.range(p.sound_events.len() - new..)) {
+            if left_out.contains(&number) {
+                continue;
+            }
             match e.sound {
                 Sound::Stop => mixer.stop(e.entity, e.channel),
                 Sound::Local(name) => _ = self.local(mixer, name.as_bytes(), 1.0),

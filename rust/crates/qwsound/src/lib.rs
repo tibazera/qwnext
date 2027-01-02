@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use qwcore::client::gameside::Noise;
 use qwcore::client::sound::{Bank, Heard, Mixer, Settings};
 use qwcore::fs::Vfs;
 use qwcore::proto::svc::Parser;
@@ -126,6 +127,22 @@ impl Sound {
             extra: self.extra.clone(),
             ready,
         }
+    }
+
+    /// The event of the server with this number is not to be heard in the next frame: a client-side game played it.
+    pub fn leave_out(&mut self, number: u64) {
+        self.heard.leave_out(number);
+    }
+
+    /// A sound of that game, read when it is first asked for. False: there is none.
+    pub fn make(&mut self, noise: &Noise, vfs: &Vfs) -> bool {
+        if self.coming.is_some() {
+            return true; // silence until the sounds of the map are here
+        }
+        if !noise.name.is_empty() && self.heard.bank().add(vfs, &noise.name).is_err() {
+            return false;
+        }
+        self.heard.make(&mut lock(&self.mixer), noise)
     }
 
     /// What happened since the last frame. `now` is the clock of the game, in seconds.

@@ -11,6 +11,7 @@ mod keys;
 mod menu;
 mod options;
 mod picture;
+mod predicted;
 mod ui;
 mod window;
 

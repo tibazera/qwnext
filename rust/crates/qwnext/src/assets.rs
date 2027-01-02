@@ -277,6 +277,10 @@ impl Stage {
         ([x, y, z + qwcore::client::scene::EYES], [0.0, s.yaw, 0.0])
     }
 
+    pub fn files(&self) -> &Vfs {
+        &self.vfs
+    }
+
     fn add_model(
         &mut self,
         name: Name,
