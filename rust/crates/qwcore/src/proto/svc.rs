@@ -113,6 +113,7 @@ pub enum Event {
 /// A CSQC host or predictor consumes its own bytecode-defined messages.
 /// Unsized messages require a handler; without one the rest of the packet is discarded.
 pub trait GameStream {
+    fn set_float_coords(&mut self, _wide: bool) {}
     fn update_entity(&mut self, number: u16, r: &mut Reader<'_>) -> Result<bool, ProtocolError>;
     fn remove_entity(&mut self, number: u16);
     fn event(&mut self, r: &mut Reader<'_>) -> Result<bool, ProtocolError>;
@@ -327,6 +328,12 @@ impl Parser {
         }
         Ok(())
     }
+    fn game_reader(&mut self) -> Option<&mut (dyn GameStream + 'static)> {
+        let wide = self.extensions().fte & protocol::FTE_FLOAT_COORDS != 0;
+        let game = self.game.as_deref_mut()?;
+        game.set_float_coords(wide);
+        Some(game)
+    }
     fn csqc_entities(&mut self, r: &mut Reader<'_>, sized: bool) -> Result<(), ProtocolError> {
         if self.extensions().fte & 0x40000000 == 0 {
             return Err(ProtocolError::Invalid("CSQC not negotiated"));
@@ -347,11 +354,11 @@ impl Parser {
             } else if sized {
                 let length = usize::from(r.u16()?);
                 let mut payload = Reader::new(r.take(length)?);
-                if let Some(game) = &mut self.game {
+                if let Some(game) = self.game_reader() {
                     game.update_entity(number, &mut payload)?;
                 }
             } else {
-                let read = if let Some(game) = &mut self.game {
+                let read = if let Some(game) = self.game_reader() {
                     game.update_entity(number, r)?
                 } else {
                     false
@@ -707,7 +714,7 @@ impl Parser {
                     if self.extensions().fte & 0x40000000 == 0 {
                         return Err(ProtocolError::Invalid("game packet without CSQC"));
                     }
-                    let read = if let Some(game) = &mut self.game {
+                    let read = if let Some(game) = self.game_reader() {
                         game.event(r)?
                     } else {
                         false
@@ -721,7 +728,7 @@ impl Parser {
                 90 => {
                     let length = usize::from(r.u16()?);
                     let mut payload = Reader::new(r.take(length)?);
-                    if let Some(game) = &mut self.game {
+                    if let Some(game) = self.game_reader() {
                         game.event(&mut payload)?;
                     }
                 }
@@ -850,7 +857,7 @@ impl Parser {
                     }));
                 }
                 23 => {
-                    let taken = if let Some(game) = &mut self.game {
+                    let taken = if let Some(game) = self.game_reader() {
                         game.temporary(r)?
                     } else {
                         false
@@ -863,7 +870,7 @@ impl Parser {
                 91 => {
                     let len = usize::from(r.u16()?);
                     let mut payload = Reader::new(r.take(len)?);
-                    let taken = if let Some(game) = &mut self.game {
+                    let taken = if let Some(game) = self.game_reader() {
                         game.temporary(&mut payload)?
                     } else {
                         false
