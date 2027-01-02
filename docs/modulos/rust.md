@@ -356,6 +356,26 @@ O cliente verifica o diário antes de processar os argumentos. `--rollback` inic
 Os nomes externos usam componentes ASCII de até 255 bytes. São recusados caminhos absolutos, travessia, unidades, fluxos alternativos, dispositivos do Windows, finais com ponto ou espaço, links simbólicos e pontos de nova análise. A verificação por componente pressupõe que outro processo não troque as pastas durante a operação. Os testes simulam interrupção do processo, sem garantia de persistência do diretório em queda de energia.
 
 **Evidência local no Windows.** Formatação, Clippy com avisos proibidos e 141 testes do workspace passaram. Os 15 novos testes cobrem o protocolo, HTTP local, reparo, ZIP e tar.gz sintéticos, contenção, disco cheio simulado, arquivo bloqueado, 11 cortes na instalação e 5 na volta, inclusive a recuperação com o programa em execução. As 775 linhas de `qwnext-web-reference` e do exemplo `web` coincidiram para nomes, versões, hashes e prefixos de manifestos. O CI usa `tools/compat/check_assets.py --label web`. Linux, TLS externo, pacotes completos e integração com o menu ainda não foram exercitados.
+
+### Etapa 15 — Módulo do servidor no cliente (CSQC)
+
+`qwcore::client::csqc` roda na partida o módulo que o servidor oferece (`csprogs.dat`) ou, quando o servidor anuncia EZCSQC, o preditor próprio. O comportamento é o descrito em [`csqc.md`](csqc.md). Nada aqui conhece o renderizador: cena, tela e sons saem em listas.
+
+| Entrada | Contrato |
+|---|---|
+| `Signon::announce`, `resolve`, `timeout`, `response` | O ciclo de vida: o que anunciar, achar o módulo por tamanho e checksum (cópia local ou um download), iniciar e dizer ao servidor `enablecsqc`, `disablecsqc` ou `ezcsqc_ready`. Falha ou 20 s sem progresso não impedem a entrada. `unload` e a troca de mapa descartam tudo. |
+| `Live::with(parser, função)` | Acesso ao módulo em uso, que mora em `Parser::game`. O estado do parser é emprestado ao módulo durante a chamada e volta depois. |
+| `packet`, `command`, `resent` | Cada pacote recebido, cada comando antes do envio (o módulo pode mudá-lo) e cada comando que o servidor virou. |
+| `frame(Frame, motion, moves) -> &View` | Um quadro: vista, entidades, arma, luzes, rastros e o que desenhar na tela (`Draw`: texto, imagem, letra ou área). |
+| `Host::sounds`, `Host::prints` | O que tocar e escrever. Quem chama esvazia as listas. |
+| `EzPredictor` | Animação da arma, projéteis e raio próprios, com as regras que o servidor manda em `setup`. |
+
+**O módulo não é confiável.** Laço sem fim, chamada profunda demais, ponteiro ou texto fora do lugar e excesso de memória desligam só o módulo, com o motivo em `Signon::error`; o jogo segue. Um número inválido que o módulo mesmo calculou (divisão por zero) conta como zero ao sair dele, sem desligá-lo, porque módulos reais fazem isso.
+
+**Evidência.** `tools/compat/check_csqc_client.py` compara com o C++, palavra por palavra, todas as variáveis e entidades em volta de cada chamada, a vista, os sons e os efeitos: 31 programas montados pelo script, entre eles cinco sequências do EZCSQC, 1.046 momentos iguais. `--module` aceita módulos reais: no Windows, 39 versões do módulo do KTX guardadas por instalações locais coincidiram também, carregadas, com comandos e quadros. O CI repete os programas montados.
+
+**Falta.** Ligar as listas à tela (17), à janela e ao som de uma partida ao vivo (18). O módulo em demos não roda, como no C++.
+
 ### Etapa 19 — Servidor local em Rust
 
 `qwserver` depende de `qwcore` e de `libloading` (etapa 20). Os exemplos executam a simulação e o protocolo em Rust, sem iniciar outro servidor. A integração com o comando `map` do cliente C++ continua como antes. O comportamento é o do ezquakesv, conferido passo a passo contra ele próprio (ver adiante).

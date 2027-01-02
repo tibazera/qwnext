@@ -523,8 +523,8 @@ pub fn add_players(to: &mut Solids, p: &Parser, m: &Motion) {
 /// which jumps a unit on every 16-unit step).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stairs {
-    z: f32,      // how high the eye has climbed
-    crouch: f32, // how far below the feet's place that leaves it
+    pub(super) z: f32, // how high the eye has climbed
+    crouch: f32,       // how far below the feet's place that leaves it
 }
 
 impl Stairs {

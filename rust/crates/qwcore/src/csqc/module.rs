@@ -92,7 +92,7 @@ impl<H> Module<H> {
     pub fn entity_of(&self, n: u16) -> i32 {
         self.numbers.get(&n).copied().unwrap_or(0)
     }
-    fn fail(&mut self, e: VmError) -> bool {
+    pub(crate) fn fail(&mut self, e: VmError) -> bool {
         if self.error.is_none() {
             if let Some(callback) = self.on_error {
                 callback(&mut self.host, &e)
@@ -155,7 +155,7 @@ impl<H> Module<H> {
         self.vm.set_ef(e, self.entnum, f32::from(n))
     }
 }
-impl<H> GameStream for Module<H> {
+impl<H: 'static> GameStream for Module<H> {
     fn set_float_coords(&mut self, wide: bool) {
         self.float_coords = wide;
     }

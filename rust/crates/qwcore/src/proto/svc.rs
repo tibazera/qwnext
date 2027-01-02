@@ -112,7 +112,15 @@ pub enum Event {
 
 /// A CSQC host or predictor consumes its own bytecode-defined messages.
 /// Unsized messages require a handler; without one the rest of the packet is discarded.
-pub trait GameStream {
+pub trait GameStream: std::any::Any {
+    /// Exchange the live snapshot with the host before and after a callback.
+    fn exchange(&mut self, _parser: &mut Parser) {}
+    fn heard(&mut self, _sound: &Sound) -> bool {
+        false
+    }
+    fn unload_on_map_change(&self) -> bool {
+        false
+    }
     fn set_float_coords(&mut self, _wide: bool) {}
     fn update_entity(&mut self, number: u16, r: &mut Reader<'_>) -> Result<bool, ProtocolError>;
     fn remove_entity(&mut self, number: u16);
@@ -360,14 +368,17 @@ impl Parser {
         value & protocol::CLIENT_ZEXT
     }
     fn emit_temporary(&mut self, value: Temporary, emit: &mut impl FnMut(Event)) {
-        if let Some(game) = &mut self.game {
-            match &value {
-                Temporary::Beam { .. } if game.own_beam(&value) => return,
+        if self
+            .with_game(|game| match &value {
+                Temporary::Beam { .. } => game.own_beam(&value),
                 Temporary::Particle {
                     kind: 3, position, ..
-                } if game.exploded(*position) => return,
-                _ => {}
-            }
+                } => game.exploded(*position),
+                _ => false,
+            })
+            .unwrap_or(false)
+        {
+            return;
         }
         match value {
             Temporary::Particle {
@@ -427,11 +438,22 @@ impl Parser {
         }
         Ok(())
     }
-    fn game_reader(&mut self) -> Option<&mut (dyn GameStream + 'static)> {
-        let wide = self.extensions().fte & protocol::FTE_FLOAT_COORDS != 0;
-        let game = self.game.as_deref_mut()?;
-        game.set_float_coords(wide);
-        Some(game)
+    pub(crate) fn with_game<T>(
+        &mut self,
+        call: impl FnOnce(&mut dyn GameStream) -> T,
+    ) -> Option<T> {
+        let mut game = self.game.take()?;
+        game.set_float_coords(self.extensions().fte & protocol::FTE_FLOAT_COORDS != 0);
+        game.exchange(self);
+        let result = call(game.as_mut());
+        game.exchange(self);
+        self.game = Some(game);
+        Some(result)
+    }
+    fn change_map(&mut self) {
+        if self.game.as_ref().is_some_and(|g| g.unload_on_map_change()) {
+            self.game = None
+        }
     }
     fn csqc_entities(&mut self, r: &mut Reader<'_>, sized: bool) -> Result<(), ProtocolError> {
         if self.extensions().fte & 0x40000000 == 0 {
@@ -447,21 +469,17 @@ impl Parser {
                 if number == 0 {
                     return Err(ProtocolError::Invalid("CSQC remove world"));
                 }
-                if let Some(game) = &mut self.game {
-                    game.remove_entity(number);
-                }
+                self.with_game(|game| game.remove_entity(number));
             } else if sized {
                 let length = usize::from(r.u16()?);
                 let mut payload = Reader::new(r.take(length)?);
-                if let Some(game) = self.game_reader() {
-                    game.update_entity(number, &mut payload)?;
-                }
+                self.with_game(|game| game.update_entity(number, &mut payload))
+                    .transpose()?;
             } else {
-                let read = if let Some(game) = self.game_reader() {
-                    game.update_entity(number, r)?
-                } else {
-                    false
-                };
+                let read = self
+                    .with_game(|game| game.update_entity(number, r))
+                    .transpose()?
+                    .unwrap_or(false);
                 if !read {
                     while !r.eof() {
                         r.u8()?;
@@ -661,6 +679,7 @@ impl Parser {
             match r.u8()? {
                 1 => {}
                 2 => {
+                    self.change_map();
                     emit(Event::Disconnect(if r.eof() {
                         Vec::new()
                     } else {
@@ -739,6 +758,7 @@ impl Parser {
                     self.sounds = vec![Vec::new()];
                     self.player_model = 0;
                     self.server = Some(data.clone());
+                    self.change_map();
                     emit(Event::ServerData(data));
                 }
                 12 => {
@@ -790,8 +810,8 @@ impl Parser {
                     if self.extensions().mvd1 & 1024 == 0 {
                         r.u16()?;
                         r.string()?;
-                    } else if let Some(game) = &mut self.game {
-                        game.setup(r)?;
+                    } else if let Some(result) = self.with_game(|game| game.setup(r)) {
+                        result?;
                     } else {
                         while !r.eof() {
                             r.u8()?;
@@ -825,11 +845,10 @@ impl Parser {
                     if self.extensions().fte & 0x40000000 == 0 {
                         return Err(ProtocolError::Invalid("game packet without CSQC"));
                     }
-                    let read = if let Some(game) = self.game_reader() {
-                        game.event(r)?
-                    } else {
-                        false
-                    };
+                    let read = self
+                        .with_game(|game| game.event(r))
+                        .transpose()?
+                        .unwrap_or(false);
                     if !read {
                         while !r.eof() {
                             r.u8()?;
@@ -839,9 +858,8 @@ impl Parser {
                 90 => {
                     let length = usize::from(r.u16()?);
                     let mut payload = Reader::new(r.take(length)?);
-                    if let Some(game) = self.game_reader() {
-                        game.event(&mut payload)?;
-                    }
+                    self.with_game(|game| game.event(&mut payload))
+                        .transpose()?;
                 }
                 10 => {
                     let kind = if self.mvd || self.extensions().mvd1 & 2 != 0 {
@@ -853,7 +871,7 @@ impl Parser {
                     for angle in &mut angles {
                         *angle = r.angle(self.extensions().fte & 0x8000 != 0)?;
                     }
-                    if !self.mvd && self.game.as_mut().is_some_and(|game| game.turned(angles)) {
+                    if !self.mvd && self.with_game(|game| game.turned(angles)).unwrap_or(false) {
                         if one {
                             return Ok(());
                         }
@@ -956,8 +974,16 @@ impl Parser {
                             .update_players(&mut self.players, self.incoming_sequence);
                     }
                 }
-                6 => emit(Event::Sound(Sound::classic(r, self.extensions())?)),
-                55 => emit(Event::Sound(Sound::extended(r, self.extensions())?)),
+                op @ (6 | 55) => {
+                    let sound = if op == 6 {
+                        Sound::classic(r, self.extensions())?
+                    } else {
+                        Sound::extended(r, self.extensions())?
+                    };
+                    if !self.with_game(|game| game.heard(&sound)).unwrap_or(false) {
+                        emit(Event::Sound(sound))
+                    }
+                }
                 16 => {
                     let word = r.s16()?;
                     emit(Event::Sound(Sound {
@@ -968,11 +994,10 @@ impl Parser {
                     }));
                 }
                 23 => {
-                    let taken = if let Some(game) = self.game_reader() {
-                        game.temporary(r)?
-                    } else {
-                        false
-                    };
+                    let taken = self
+                        .with_game(|game| game.temporary(r))
+                        .transpose()?
+                        .unwrap_or(false);
                     if !taken {
                         let value = effects::temporary(r, self.extensions())?;
                         self.emit_temporary(value, &mut emit);
@@ -981,11 +1006,10 @@ impl Parser {
                 91 => {
                     let len = usize::from(r.u16()?);
                     let mut payload = Reader::new(r.take(len)?);
-                    let taken = if let Some(game) = self.game_reader() {
-                        game.temporary(&mut payload)?
-                    } else {
-                        false
-                    };
+                    let taken = self
+                        .with_game(|game| game.temporary(&mut payload))
+                        .transpose()?
+                        .unwrap_or(false);
                     if !taken {
                         let value = effects::temporary(&mut payload, self.extensions())?;
                         self.emit_temporary(value, &mut emit);

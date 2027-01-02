@@ -65,7 +65,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           cmake -S .. -B ../build/compat -DCMAKE_BUILD_TYPE=Release -DQWNEXT_SERVER_REFERENCE=ON -DCMAKE_DISABLE_FIND_PACKAGE_Vulkan=ON
-          cmake --build ../build/compat --parallel 4 --target $(printf 'qwnext-%s-reference ' proto assets cfg net demo move motion vm input web scene art server)
+          cmake --build ../build/compat --parallel 4 --target $(printf 'qwnext-%s-reference ' proto assets cfg net demo move motion vm csqc-client input web scene art server)
           cargo build -p qwweb --example web --locked
           python3 ../tools/compat/check_assets.py --label web --reference ../build/compat/qwnext-web-reference --candidate target/debug/examples/web
           python3 ../tools/compat/check_svc.py --reference ../build/compat/qwnext-proto-reference --candidate target/debug/examples/svc
@@ -78,6 +78,7 @@ jobs:
           python3 ../tools/compat/check_input.py --reference ../build/compat/qwnext-input-reference --candidate target/debug/examples/input
           python3 ../tools/compat/check_scene.py --reference ../build/compat/qwnext-scene-reference --candidate target/debug/examples/scene
           python3 ../tools/compat/check_vm.py --reference ../build/compat/qwnext-vm-reference --candidate target/debug/examples/vm
+          python3 ../tools/compat/check_csqc_client.py --reference ../build/compat/qwnext-csqc-client-reference --candidate target/debug/examples/csqc_client
           python3 ../tools/compat/check_art.py --reference ../build/compat/qwnext-art-reference --candidate target/debug/examples/art
           cargo build -p qwserver --example server --locked
           python3 ../tools/compat/check_server.py --reference ../build/compat/qwnext-server-reference --candidate target/debug/examples/server

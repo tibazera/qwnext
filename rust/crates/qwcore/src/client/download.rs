@@ -66,6 +66,7 @@ impl Reply {
 
 #[derive(Default)]
 pub struct Transfer {
+    module: Option<super::csqc::Offer>,
     number: i32,
     name: String,
     bytes: Vec<u8>,
@@ -92,6 +93,17 @@ impl Transfer {
         Ok(format!("download {name}"))
     }
 
+    pub(super) fn module(&mut self, offer: super::csqc::Offer) -> String {
+        let cmd = format!("download {}", offer.remote());
+        *self = Self {
+            number: self.number,
+            name: offer.path(),
+            module: Some(offer),
+            active: true,
+            ..Default::default()
+        };
+        cmd
+    }
     pub fn percent(&self) -> u8 {
         self.percent
     }
@@ -197,7 +209,9 @@ impl Transfer {
                 }
             }
         }
-        let valid = if self.name.starts_with("maps/") {
+        let valid = if let Some(offer) = &self.module {
+            offer.matches(&self.bytes)
+        } else if self.name.starts_with("maps/") {
             crate::fs::valid_bsp(&self.bytes)
         } else if self.name.starts_with("skins/") {
             crate::world::mdl::load_pcx_skin(&self.bytes, 296, 194).is_some()

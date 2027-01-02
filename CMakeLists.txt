@@ -231,6 +231,8 @@ add_executable(qwnext-scene-reference EXCLUDE_FROM_ALL tools/compat/scene.cpp)
 target_link_libraries(qwnext-scene-reference PRIVATE qwcore)
 add_executable(qwnext-vm-reference EXCLUDE_FROM_ALL tools/compat/vm.cpp)
 target_link_libraries(qwnext-vm-reference PRIVATE qwcore)
+add_executable(qwnext-csqc-client-reference EXCLUDE_FROM_ALL tools/compat/csqc_client.cpp)
+target_link_libraries(qwnext-csqc-client-reference PRIVATE qwcore)
 add_executable(qwnext-art-reference EXCLUDE_FROM_ALL tools/compat/art.cpp)
 target_link_libraries(qwnext-art-reference PRIVATE qwcore)
 

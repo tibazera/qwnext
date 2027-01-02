@@ -6,6 +6,7 @@ pub mod camera;
 pub mod cfgimport;
 pub mod commands;
 pub mod console;
+pub mod csqc;
 pub mod download;
 pub mod effects;
 pub mod looks;
