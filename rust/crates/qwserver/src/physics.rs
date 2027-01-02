@@ -57,13 +57,17 @@ fn overlaps(v: &Game, e: i32, b: i32) -> Result<bool> {
 }
 pub(super) fn relink(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
     link(v, w, e)?;
-    for b in w.links.clone() {
-        if e != b
-            && v.alive(e)
-            && v.alive(b)
-            && v.ef(b, v.field(b"solid"))? == 1.
-            && overlaps(v, e, b)?
-        {
+    if v.ef(e, v.field(b"solid"))? == 0. {
+        return Ok(());
+    }
+    for b in query(
+        v,
+        w,
+        v.ev(e, v.field(b"absmin"))?,
+        v.ev(e, v.field(b"absmax"))?,
+        Query::Triggers,
+    )? {
+        if e != b && v.alive(e) && v.alive(b) && v.ef(b, v.field(b"solid"))? == 1. {
             touch(v, w, b, e)?
         }
     }
@@ -81,8 +85,10 @@ fn push(v: &mut Game, w: &mut World, e: i32, dt: f32) -> Result<()> {
         let mut moved = vec![(e, v.ev(e, org)?)];
         v.set_ev(e, org, add(moved[0].1, d))?;
         link(v, w, e)?;
-        let candidates = w.links.clone();
-        w.links.retain(|&id| id != e);
+        let candidates = 1..v.edict_count();
+        for node in &mut w.links {
+            node.retain(|&id| id != e);
+        }
         for b in candidates {
             if b == e || !v.alive(b) || matches!(v.ef(b, v.field(b"movetype"))? as i32, 0 | 7 | 8) {
                 continue;
@@ -93,7 +99,7 @@ fn push(v: &mut Game, w: &mut World, e: i32, dt: f32) -> Result<()> {
                 continue;
             }
             let p = v.ev(b, org)?;
-            let hit = trace(v, w, b, p, add(p, d), bounds(v, b)?, false)?;
+            let hit = trace(v, w, b, p, add(p, d), bounds(v, b)?, NORMAL)?;
             if hit.fraction < 1. && v.ef(b, v.field(b"solid"))? > 1. {
                 for (id, pos) in moved {
                     v.set_ev(id, org, pos)?;
@@ -179,7 +185,13 @@ pub(super) fn run(v: &mut Game, w: &mut World, dt: f32) -> Result<()> {
                 p,
                 end,
                 bounds(v, e)?,
-                v.ef(e, v.field(b"solid"))? <= 1.,
+                if kind == 9 {
+                    MISSILE
+                } else if v.ef(e, v.field(b"solid"))? <= 1. {
+                    NO_MONSTERS
+                } else {
+                    NORMAL
+                },
             )?;
             v.set_ev(e, org, t.endpos)?;
             relink(v, w, e)?;

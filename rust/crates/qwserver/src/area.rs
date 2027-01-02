@@ -1,5 +1,5 @@
 use super::*;
-use qwcore::world::collision::{PLAYER_BOX, PLAYER_MINS, Physent, Trace};
+use qwcore::world::collision::{PLAYER_BOX, Physent, Trace};
 pub(super) fn add(a: Vec3, b: Vec3) -> Vec3 {
     std::array::from_fn(|i| a[i] + b[i])
 }
@@ -22,7 +22,9 @@ pub(super) fn size(v: &mut Game, w: &mut World, e: i32, min: Vec3, max: Vec3) ->
     link(v, w, e)
 }
 pub(super) fn link(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
-    w.links.retain(|&x| x != e);
+    for node in &mut w.links {
+        node.retain(|&x| x != e);
+    }
     if e == 0 || !v.alive(e) {
         return Ok(());
     }
@@ -36,14 +38,92 @@ pub(super) fn link(v: &mut Game, w: &mut World, e: i32) -> Result<()> {
     v.set_ev(e, v.field(b"absmin"), sub(add(org, lo), pad))?;
     v.set_ev(e, v.field(b"absmax"), add(add(org, hi), pad))?;
     if v.ef(e, v.field(b"solid"))? != 0. {
-        w.links.push(e)
+        let mut index = 0;
+        let (mut min, mut max) = world_bounds(w)?;
+        for _ in 0..4 {
+            let (axis, dist) = split(min, max);
+            if v.ev(e, v.field(b"absmin"))?[axis] > dist {
+                min[axis] = dist;
+                index = index * 2 + 1;
+            } else if v.ev(e, v.field(b"absmax"))?[axis] < dist {
+                max[axis] = dist;
+                index = index * 2 + 2;
+            } else {
+                break;
+            }
+        }
+        w.links[index].push(e)
     }
     Ok(())
+}
+fn world_bounds(w: &World) -> Result<(Vec3, Vec3)> {
+    let (lo, hi) = w
+        .collision
+        .bounds(0)
+        .ok_or_else(|| error("missing world"))?;
+    Ok((sub(lo, [1.; 3]), add(hi, [1.; 3])))
+}
+fn split(lo: Vec3, hi: Vec3) -> (usize, f32) {
+    let axis = usize::from(hi[0] - lo[0] <= hi[1] - lo[1]);
+    (axis, (hi[axis] + lo[axis]) * 0.5)
+}
+
+#[derive(PartialEq)]
+pub(super) enum Query {
+    Triggers,
+    Solids,
+    Player,
+}
+
+pub(super) fn query(v: &Game, w: &World, lo: Vec3, hi: Vec3, kind: Query) -> Result<Vec<i32>> {
+    let (min, max) = world_bounds(w)?;
+    let mut stack = vec![(0usize, min, max)];
+    let mut list = vec![];
+    while let Some((index, mut min, mut max)) = stack.pop() {
+        for &e in &w.links[index] {
+            if !v.alive(e) {
+                continue;
+            }
+            let solid = v.ef(e, v.field(b"solid"))?;
+            if solid == 0. || (solid == 1.) != (kind == Query::Triggers) {
+                continue;
+            }
+            let a = v.ev(e, v.field(b"absmin"))?;
+            let b = v.ev(e, v.field(b"absmax"))?;
+            if (0..3).all(|i| lo[i] <= b[i] && hi[i] >= a[i]) {
+                list.push(e);
+            }
+        }
+        if index >= 15 {
+            continue;
+        }
+        let (axis, d) = split(min, max);
+        let (low, high) = (min, max);
+        min[axis] = d;
+        max[axis] = d;
+        let above = (index * 2 + 1, min, high);
+        let below = (index * 2 + 2, low, max);
+        // AddLinksToPmove visits the high child first, SV_AreaEdicts the low one.
+        let mut children = [(hi[axis] > d, above), (lo[axis] < d, below)];
+        if kind == Query::Player {
+            children.reverse();
+        }
+        for (visit, child) in children {
+            if visit {
+                stack.push(child)
+            }
+        }
+    }
+    Ok(list)
 }
 pub(super) fn solids(v: &Game, w: &World, pass: i32) -> Result<(Vec<Physent>, Vec<i32>)> {
     let mut list = vec![Physent::default()];
     let mut ids = vec![0];
-    for &e in &w.links {
+    let p = v.ev(pass, v.field(b"origin"))?;
+    for e in query(v, w, sub(p, [256.; 3]), add(p, [256.; 3]), Query::Player)? {
+        if list.len() == 2048 {
+            break;
+        }
         if !v.alive(e) || e == pass || (pass != 0 && v.ei(e, v.field(b"owner"))? == pass) {
             continue;
         }
@@ -60,54 +140,10 @@ pub(super) fn solids(v: &Game, w: &World, pass: i32) -> Result<(Vec<Physent>, Ve
     }
     Ok((list, ids))
 }
-fn clip_box(start: Vec3, end: Vec3, lo: Vec3, hi: Vec3, t: &mut Trace, e: i32) {
-    let d = sub(end, start);
-    let mut enter = 0f32;
-    let mut exit = 1f32;
-    let mut normal = [0.; 3];
-    let mut inside = true;
-    for i in 0..3 {
-        inside &= start[i] >= lo[i] && start[i] < hi[i];
-        if d[i] == 0. {
-            if start[i] < lo[i] || start[i] >= hi[i] {
-                return;
-            }
-            continue;
-        }
-        let (near, far) = if d[i] > 0. {
-            (lo[i], hi[i])
-        } else {
-            (hi[i], lo[i])
-        };
-        let f = (near - start[i]) / d[i];
-        if f >= enter {
-            enter = f;
-            normal = [0.; 3];
-            normal[i] = -d[i].signum()
-        }
-        exit = exit.min((far - start[i]) / d[i]);
-        if exit < enter {
-            return;
-        }
-    }
-    if inside {
-        t.startsolid = true;
-        t.allsolid = exit >= 1.;
-    } else if normal == [0.; 3] || exit <= 0. {
-        return;
-    }
-    let f = if inside {
-        0.
-    } else {
-        (enter - 0.03125 / dot(normal, d).abs()).max(0.)
-    };
-    if f < t.fraction {
-        t.fraction = f;
-        t.normal = normal;
-        t.endpos = add(start, d.map(|x| x * f));
-        t.ent = Some(e as usize)
-    }
-}
+pub(super) const NORMAL: i32 = 0;
+pub(super) const NO_MONSTERS: i32 = 1;
+pub(super) const MISSILE: i32 = 2;
+
 pub(super) fn trace(
     v: &Game,
     w: &World,
@@ -115,40 +151,61 @@ pub(super) fn trace(
     start: Vec3,
     end: Vec3,
     hull: (Vec3, Vec3),
-    brushes: bool,
+    mode: i32,
 ) -> Result<Trace> {
     let (lo, hi) = hull;
-    let (mut list, ids) = solids(v, w, pass)?;
-    for p in &mut list {
-        if p.model == PLAYER_BOX {
-            p.model = -1
-        }
+    let mut t = w
+        .collision
+        .trace_model(0, [0.; 3], lo, hi, start, end)
+        .ok_or_else(|| error("missing world"))?;
+    if t.fraction < 1. || t.startsolid {
+        t.ent = Some(0)
     }
-    let mut t = if hi[0] - lo[0] < 3. {
-        w.collision.trace_line(&list, &start, &end)
+    let expanded = if mode & MISSILE != 0 {
+        ([-15.; 3], [15.; 3])
     } else {
-        let offset = sub(PLAYER_MINS, lo);
-        let mut hit = w
-            .collision
-            .trace(&list, &sub(start, offset), &sub(end, offset));
-        hit.endpos = add(hit.endpos, offset);
-        hit
+        hull
     };
-    t.ent = t.ent.map(|i| ids[i] as usize);
-    if !brushes {
-        for (p, e) in list.iter().zip(ids) {
-            if p.model != -1 || v.ei(pass, v.field(b"owner"))? == e {
-                continue;
-            }
+    let min = std::array::from_fn(|i| start[i].min(end[i]) + expanded.0[i] - 1.);
+    let max = std::array::from_fn(|i| start[i].max(end[i]) + expanded.1[i] + 1.);
+    for e in query(v, w, min, max, Query::Solids)? {
+        if t.allsolid {
+            break;
+        }
+        let brush = v.ef(e, v.field(b"solid"))? == 4.;
+        if e == pass || (!brush && mode & NO_MONSTERS != 0) {
+            continue;
+        }
+        if pass != 0
+            && (v.ei(pass, v.field(b"owner"))? == e
+                || v.ei(e, v.field(b"owner"))? == pass
+                || (v.ev(pass, v.field(b"size"))?[0] != 0. && v.ev(e, v.field(b"size"))?[0] == 0.))
+        {
+            continue;
+        }
+        let (lo, hi) = if v.ef(e, v.field(b"flags"))? as i32 & 32 != 0 {
+            expanded
+        } else {
+            hull
+        };
+        let p = v.ev(e, v.field(b"origin"))?;
+        let mut hit = if brush {
+            let model = v.ef(e, v.field(b"modelindex"))? as usize;
+            model
+                .checked_sub(1)
+                .and_then(|i| w.collision.trace_model(i, p, lo, hi, start, end))
+                .ok_or_else(|| error("bad brush model"))?
+        } else {
             let (a, b) = bounds(v, e)?;
-            clip_box(
-                start,
-                end,
-                sub(add(p.origin, a), hi),
-                sub(add(p.origin, b), lo),
-                &mut t,
-                e,
-            )
+            let mut hit = Collision::trace_box(sub(a, hi), sub(b, lo), sub(start, p), sub(end, p));
+            hit.endpos = add(hit.endpos, p);
+            hit
+        };
+        t.startsolid |= hit.startsolid;
+        if hit.allsolid || hit.fraction < t.fraction {
+            hit.ent = Some(e as usize);
+            hit.startsolid = t.startsolid;
+            t = hit;
         }
     }
     Ok(t)
@@ -186,7 +243,7 @@ pub(super) fn bottom(v: &Game, w: &World, e: i32) -> Result<bool> {
             [x, y, lo[2]],
             [x, y, lo[2] - 36.],
             ([0.; 3], [0.; 3]),
-            true,
+            NO_MONSTERS,
         )
     };
     let mid = down((lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5)?;
@@ -218,10 +275,10 @@ pub(super) fn walk(v: &mut Game, w: &mut World, e: i32, delta: Vec3, drop: bool)
         start[2] += 18.;
         end[2] -= 18.
     }
-    let mut t = trace(v, w, e, start, end, bounds(v, e)?, false)?;
+    let mut t = trace(v, w, e, start, end, bounds(v, e)?, NORMAL)?;
     if t.startsolid && !drop && !fly {
         start[2] -= 18.;
-        t = trace(v, w, e, start, end, bounds(v, e)?, false)?
+        t = trace(v, w, e, start, end, bounds(v, e)?, NORMAL)?
     }
     if t.allsolid || t.startsolid || (fly && t.fraction < 1.) {
         return Ok(false);

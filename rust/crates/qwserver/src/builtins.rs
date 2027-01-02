@@ -81,7 +81,7 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
                     .collision
                     .bounds(i.saturating_sub(1))
                     .ok_or_else(|| error("bad inline model"))?;
-                size(v, w, e, lo, hi)?
+                size(v, w, e, sub(lo, [1.; 3]), add(hi, [1.; 3]))?
             }
             Ok(())
         }
@@ -145,16 +145,15 @@ fn dispatch(v: &mut Game, ctx: &mut Context<World>, n: i32) -> Result<()> {
                 v.v(a)?,
                 v.v(b)?,
                 ([0.; 3], [0.; 3]),
-                v.f(c)? != 0.,
+                v.f(c)? as i32,
             )?;
-            let content = w.collision.point_contents(&t.endpos);
             for (key, value) in [
                 ("trace_fraction", t.fraction),
                 ("trace_allsolid", u8::from(t.allsolid) as f32),
                 ("trace_startsolid", u8::from(t.startsolid) as f32),
-                ("trace_inopen", u8::from(content == -1) as f32),
-                ("trace_inwater", u8::from(content < -2) as f32),
-                ("trace_plane_dist", dot(t.normal, t.endpos)),
+                ("trace_inopen", u8::from(t.inopen) as f32),
+                ("trace_inwater", u8::from(t.inwater) as f32),
+                ("trace_plane_dist", t.plane_dist),
             ] {
                 v.set_f(v.global(key.as_bytes()), value)?
             }
