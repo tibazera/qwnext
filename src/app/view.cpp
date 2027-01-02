@@ -20,6 +20,7 @@
 
 #include "client/number.h"
 #include "client/assets.h"
+#include "client/gallery.h"
 #include "client/textures.h"
 #include "ui/font.h"
 #include "ui/rml.h"
@@ -113,6 +114,7 @@ int main(int argc, char** argv) {
     int shadows = 0;
     std::string fly;  // --fly FILE: a camera per line (X Y Z PITCH YAW ROLL); --out is then a command that takes RGBA frames
     float flyRate = 60;
+    float mapLight = 1, contrast = 1;
     for (int i = 1; i < argc; i++) {
         auto need = [&](int n) { return i + n < argc; };
         if (!std::strcmp(argv[i], "--basedir") && need(1)) basedir = argv[++i];
@@ -140,6 +142,8 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--frames") && need(1)) frames = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--pan") && need(1)) pan = static_cast<float>(qw::numberOf(argv[++i]));
         else if (!std::strcmp(argv[i], "--fly") && need(1)) fly = argv[++i];
+        else if (!std::strcmp(argv[i], "--map-light") && need(1)) mapLight = qw::realOf(argv[++i]);  // gl_modulate
+        else if (!std::strcmp(argv[i], "--contrast") && need(1)) contrast = qw::realOf(argv[++i]);  // v_contrast
         else if (!std::strcmp(argv[i], "--fly-rate") && need(1)) flyRate = std::max(1.0f, qw::realOf(argv[++i]));
         else if (!std::strcmp(argv[i], "--bloom")) bloom = true;
         else if (!std::strcmp(argv[i], "--colorlights")) colored = true;
@@ -209,6 +213,12 @@ int main(int argc, char** argv) {
     if (!r) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     qw::Assets assets(vfs, *r);
     assets.art = art;
+    const bool museum = map == qw::kGalleryMap;
+    if (museum) {  // as the client does: the skins before the map
+        for (const qw::WeaponSkin& s : qw::findSkins(vfs)) assets.gallery.skins[s.weapon].push_back(s);
+        if (const auto bodies = qw::Assets::ownBodies(vfs); !bodies.empty()) assets.gallery.skins["player"] = bodies;
+        assets.plateFont = "ui/fonts/SairaCondensed-Bold.ttf";
+    }
     if (!assets.loadPalette(err) || !assets.loadMap(map, err, precache)) { std::fprintf(stderr, "view: %s\n", err.c_str()); return 1; }
     if (!havePos) {  // a demo with nobody to follow: the spawn point, at eye height
         const auto& sp = assets.spawn();
@@ -316,6 +326,8 @@ int main(int argc, char** argv) {
     r->setSmoothing(msaa, aniso);
     if (bloom) r->setBloom(0.55f);
     r->setCaustics(caustics);
+    r->setMapLight(mapLight);
+    r->setContrast(contrast);
     r->setShadows(qw::shadowsOf(scene, shadows, cam.origin));
     r->setLights(assets.lights(scene, colored));
     if (!fly.empty()) {
@@ -332,6 +344,17 @@ int main(int argc, char** argv) {
             const double t = demoTime + n / flyRate;
             c.time = static_cast<float>(t);
             c.wet = hulls && hulls->pointContents(c.origin) == qw::kContentsWater;
+            if (museum) {
+                assets.gallery.sight.look(c.origin);
+                scene.entities = qw::galleryEntities(t, assets.gallery);
+                for (const qw::GalleryPlate& p : qw::gallerySigns(assets.gallery, true)) {
+                    qw::SceneEntity e;
+                    e.plate = p.text;
+                    std::copy_n(p.at, 3, e.origin);
+                    e.angles[1] = p.yaw, e.hang[0] = p.wide, e.hang[1] = p.high;
+                    scene.entities.push_back(std::move(e));
+                }
+            }
             draw = assets.resolve(scene, t);
             if (fx) {
                 bool clear = false;

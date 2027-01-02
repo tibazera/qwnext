@@ -1400,7 +1400,7 @@ public:
     void setShadows(const std::vector<std::array<float, 4>>& s, float dark) override { shadows_ = s; shadowDark_ = dark; }
     void setModelShade(int mode) override { modelShade_ = mode; }
     void setCaustics(float s) override { caustics_ = std::clamp(s, 0.0f, 2.0f); }
-    void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.5f, 3.0f); }
+    void setMapLight(float t) override { mapLight_ = std::clamp(t, 0.02f, 3.0f); }
     void setContrast(float c) override { contrast_ = std::clamp(c, 1.0f, 3.0f); }
     void setFastSky(bool on) override { fastSky_ = on; }
     void setSkybox(const uint8_t* faces, uint32_t size) override {

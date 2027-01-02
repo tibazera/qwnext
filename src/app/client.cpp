@@ -6536,7 +6536,7 @@ int main(int argc, char** argv) {
             if (menu.quitAsked && (!menu.open || SDL_GetTicks() - quitAskedAt > 4000)) menu.quitAsked = false;
             r->setContrast(cvarFloat("v_contrast"));
             r->setFxaa(cvarInt("vid_framebuffer_fxaa") != 0);
-            r->setMapLight(gallery ? 1 : cvarFloat("gl_modulate"));  // the museum is lit to be seen as it is
+            r->setMapLight(gallery ? 1 : std::max(cvarFloat("gl_modulate"), 0.5f));  // the museum is lit to be seen as it is
             {  // r_fx_fog: 1 always, 2 only with the eyes under water, slime or lava, which have colours of their own
                 qw::Renderer::Fog fog;
                 const int on = cvarInt("r_fx_fog");
